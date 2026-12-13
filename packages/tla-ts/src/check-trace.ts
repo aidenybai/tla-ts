@@ -70,6 +70,7 @@ interface TraceContext {
   isTraceRebuilt: boolean;
   hasPostconditions: boolean;
   captureOutput: <Result>(rebuild: () => Result) => { result: Result; lines: OutputLine[] };
+  printOutput: (lines: OutputLine[]) => void;
   forEachInitialState: (onState: (state: Value[]) => void) => void;
   findRebuiltInitialState: (isMatch: (state: Value[]) => boolean) => Value[] | undefined;
   findRebuiltSuccessor: (
@@ -587,23 +588,19 @@ export const createTraceBuilder = (context: TraceContext) => {
     target: number,
   ) =>
     runWhileExpanding(source, () =>
-      rebuildFrom(
-        state,
-        level,
-        {},
-        () =>
-          captureOutput(() =>
-            context.findRebuiltSuccessor(state, (candidate) =>
-              hasFingerprint(candidate.state, context.fingerprintStates[target]),
-            ),
-          ).result,
+      rebuildFrom(state, level, {}, () =>
+        captureOutput(() =>
+          context.findRebuiltSuccessor(state, (candidate) =>
+            hasFingerprint(candidate.state, context.fingerprintStates[target]),
+          ),
+        ),
       ),
     );
   const getPathStates = (path: number[]) => {
     const registers = new Map(runtime.registers);
     const namedRegisters = new Map(runtime.namedRegisters);
     const properties = new Map(runtime.properties);
-    const steps = runtime.runWithNewRandom(() => {
+    const rebuilt = runtime.runWithNewRandom(() => {
       const initial = captureOutput(() =>
         isReducing || isImpure(environment)
           ? runtime.runWithCurrentState(undefined, () =>
@@ -612,9 +609,10 @@ export const createTraceBuilder = (context: TraceContext) => {
               ),
             )
           : states[path[0]],
-      ).result;
-      if (!initial) return [];
-      const innerSteps: Successor[] = [{ state: initial, action: undefined }];
+      );
+      const lines = initial.lines;
+      if (!initial.result) return { steps: [], lines };
+      const innerSteps: Successor[] = [{ state: initial.result, action: undefined }];
       for (let position = 1; position < path.length; position++) {
         const previous = innerSteps[position - 1].state;
         if (path[position - 1] === path[position]) {
@@ -627,15 +625,16 @@ export const createTraceBuilder = (context: TraceContext) => {
           position,
           path[position],
         );
-        if (!successor) break;
-        innerSteps.push(successor);
+        lines.push(...successor.lines);
+        if (!successor.result) break;
+        innerSteps.push(successor.result);
       }
-      return innerSteps;
+      return { steps: innerSteps, lines };
     });
     runtime.registers = registers;
     runtime.namedRegisters = namedRegisters;
     runtime.properties = properties;
-    return steps;
+    return rebuilt;
   };
   const getIndexPath = (index: number) => {
     const path: number[] = [];
@@ -672,7 +671,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   };
   const getTrace = (index: number, lastSuccessor?: Successor, traceOptions: TraceOptions = {}) => {
     const path = getIndexPath(index);
-    const rebuiltSteps = isReducing && path.length > 1 ? getPathStates(path) : [];
+    const rebuiltSteps = isReducing && path.length > 1 ? getPathStates(path).steps : [];
     // Deviation from TLC: it fails with a TLC bug(2) or bug(4) when a step it rebuilds draws differently or reads a TLCGet value the search changed, where tla-ts prints the states the search found, labeled only by an action that still yields them.
     const isRebuilt = rebuiltSteps.length === path.length;
     const isSearchPath = isReducing && !isRebuilt;
@@ -735,7 +734,10 @@ export const createTraceBuilder = (context: TraceContext) => {
     return traceStep;
   };
   const getPathSteps = (path: number[]) => {
-    const steps = getPathStates(path);
+    const rebuilt = getPathStates(path);
+    const steps = rebuilt.steps;
+    // TLC's Tool#getState prints what each action prints as it looks for the state, so a failed rebuild prints before its error.
+    if (steps.length < path.length) context.printOutput(rebuilt.lines);
     if (steps.length === 0) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
     if (steps.length < path.length) throw new TlaEvaluationError(NEXT_RECOVERY_FAILURE);
     return steps;

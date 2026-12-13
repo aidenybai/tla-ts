@@ -1350,6 +1350,43 @@ describe("a fair action that Next splits into matches TLC", () => {
     );
   });
 
+  it.each([
+    [
+      'n = 0 /\\ x = TLCGet("distinct") % 2 /\\ PrintT(<<"init", x>>)',
+      "n' = (n + 1) % 3 /\\ x' = x",
+      "<>(n = 3)",
+      ['<<"init", 0>>', '<<"init", 1>>'],
+      "initial",
+    ],
+    [
+      "x = 0 /\\ n = 0",
+      'x < 2 /\\ x\' = x + 1 /\\ n\' = TLCGet("distinct") % 2 /\\ PrintT(<<"a", x, n\'>>)',
+      "[]<>(x = 5)",
+      ['<<"a", 0, 1>>', '<<"a", 1, 0>>', '<<"a", 0, 1>>', '<<"a", 1, 1>>'],
+      "next",
+    ],
+  ])(
+    "prints what a lasso's failed rebuild printed before its error, as TLC's Tool#getState does, with Init == %s and Next == %s",
+    async (init, next, property, expectedPrinted, recovered) => {
+      const printed: string[] = [];
+      const error = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == ${init}\nNext == ${next}\nSpec == Init /\\ [][Next]_<<x, n>>\nProp == ${property}\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onPrint: (text) => printed.push(String(text)),
+      }).catch((innerError: unknown) => innerError);
+      expect([
+        error instanceof TlaError && [error.message, getErrorExitCode(error)],
+        printed,
+      ]).toEqual([
+        [
+          `${UNEXPECTED_EVAL_EXCEPTION}Failed to recover the ${recovered} state from its fingerprint.`,
+          1,
+        ],
+        expectedPrinted,
+      ]);
+    },
+  );
+
   it("prints the lasso and then fails on an error in the step back, as TLC's LiveWorker#printTrace does", async () => {
     const traces: string[][] = [];
     const error = await check({
