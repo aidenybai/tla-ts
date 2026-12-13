@@ -1864,6 +1864,22 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("ranks the seed and fingerprint polynomial of the config record TLC creates with the checker", async () => {
+    const printed: string[] = [];
+    await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE x\nASSUME PrintT({ToString(1 + 6), ToString(1 + 4), ToString(1 + 2)})\nASSUME PrintT({"-79925955" \\o "1", "-79925955" \\o "65342442794"})\nASSUME PrintT({"bf" \\o "x", "bf" \\o "s", "simulat" \\o "f", "simulat" \\o "e", "rando" \\o "n", "rando" \\o "m"})\nInit == x = 0\nNext == UNCHANGED x\n====',
+      config: "INIT Init\nNEXT Next",
+      seed: 5n,
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual([
+      '{"5", "7", "3"}',
+      '{"-7992595565342442794", "-799259551"}',
+      '{"bfs", "bfx", "simulatf", "simulate", "randon", "random"}',
+    ]);
+  });
+
   it.each([
     [
       "A(p) == x < 2 /\\ x' = x + 1 /\\ PrintT(p)\nNext == A(CounterExample)",
@@ -6655,6 +6671,20 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("draws the initial states of an interval one at a time under coverage, as TLC's IntervalValue#elements does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..2147483647\nNext == x' = x\nPositive == x > 1\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Positive",
+      coverage: 1,
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => formatValue(step.state.x)),
+    ]).toEqual(["invariant-violation", "Positive", ["1"]]);
+  });
+
   it("counts the coverage of each invariant it checks in an initial state under -continue", async () => {
     const result = await check({
       source:
@@ -7030,6 +7060,15 @@ ASSUME TLCFP(a) = -887695703
     ],
   ])("counts the coverage of TLC's replay of %s", async (_name, definitions, config, expected) => {
     expect(await getCoverageCounts(definitions, config)).toEqual(expected);
+  });
+
+  it("counts no successor of an action whose rebuild fails, as TLC's Tool#getNextStates counts them once it has them all", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 0\nNext == x >= 0 /\\ (x' = x + 1 \\/ (x = 1 /\\ x' = 5 /\\ 1))\nInv == x < 2",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual(["3:3 3", "2:4 3 6 5 6 5 0", "3"]);
   });
 
   it("rebuilds the initial state of a counterexample that stutters there, as TLC's LiveWorker does", async () => {
@@ -10463,6 +10502,24 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("charges IsFiniteSet of Seq(S) the isFinite and isEmpty checks of S, as TLC's Sequences#isFinite does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS FiniteSets, Sequences\nVARIABLE x\nInit == x = FALSE\nNext == x' = IsFiniteSet(Seq(UNION {SUBSET {1}, {{2}}}))\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 56 of module M: 1",
+      "|line 5, col 14 to line 5, col 56 of module M: 1",
+      "||line 5, col 26 to line 5, col 55 of module M: 1",
+      "|||line 5, col 30 to line 5, col 54 of module M: 1",
+      "||||line 5, col 36 to line 5, col 54 of module M: 1:5",
+      "|||||line 5, col 37 to line 5, col 46 of module M: 1:2",
+      "||||||line 5, col 44 to line 5, col 46 of module M: 1",
+      "|||||line 5, col 49 to line 5, col 53 of module M: 1:1",
+      "||||||line 5, col 50 to line 5, col 52 of module M: 1",
+    ]);
+  });
+
   it.each([
     [
       "[a : 1..20, b : 1..10]",
@@ -13468,6 +13525,19 @@ ASSUME TLCFP(a) = -887695703
       expect(await getNextCoverageLines(`x' = x /\\ ${body}`)).toEqual(rows);
     },
   );
+
+  it("charges no range of an empty-domain function set that a comparison converts, as TLC does", async () => {
+    expect(
+      await getNextCoverageLines("x' = x /\\ {<<>>} = [{} -> UNION {SUBSET {1}, {{2}}}]"),
+    ).toEqual([
+      "line 5, col 9 to line 5, col 14 of module M: 1",
+      "line 5, col 19 to line 5, col 60 of module M: 1",
+      "|line 5, col 19 to line 5, col 24 of module M: 1",
+      "|line 5, col 28 to line 5, col 60 of module M: 1:2",
+      "||line 5, col 29 to line 5, col 30 of module M: 1",
+      "||line 5, col 35 to line 5, col 59 of module M: 1",
+    ]);
+  });
 
   it("charges each draw of a filter from a converted Cartesian product, as TLC's SetOfTuplesValue enumerates the SetEnumValue it keeps", async () => {
     expect(
