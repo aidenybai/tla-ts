@@ -2518,18 +2518,7 @@ const searchStates = (
     const cycleEnd = path[path.length - 1];
     const lastState = steps[steps.length - 1].state;
     const isStuttering = cycleStart === cycleEnd;
-    const loop = isStuttering
-      ? { result: undefined, lines: [] }
-      : captureOutput(() =>
-          traces.findStepAction(cycleEnd, lastState, steps.length, fingerprintStates[cycleStart], {
-            isHeld: false,
-          }),
-        );
-    const back =
-      isStuttering || loop.result
-        ? undefined
-        : traces.findSuccessorWithFingerprint(lastState, cycleEnd, steps.length, cycleStart);
-    if (!isStuttering && !loop.result && !back) {
+    const reportUnrecoveredLoop = (traceOutput: OutputLine[], error: TlaEvaluationError) => {
       options.onProgress?.({
         kind: "violation",
         status: "property-violation",
@@ -2537,11 +2526,31 @@ const searchStates = (
           name: properties[0],
           properties,
           trace,
-          traceOutput: loop.lines,
+          traceOutput,
           loopStart: undefined,
         },
       });
-      throw toLivenessFailure(new TlaEvaluationError(NEXT_RECOVERY_FAILURE));
+      throw toLivenessFailure(error);
+    };
+    const findLoop = () => {
+      try {
+        return captureOutput(() =>
+          traces.findStepAction(cycleEnd, lastState, steps.length, fingerprintStates[cycleStart], {
+            isHeld: false,
+          }),
+        );
+      } catch (error) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        return reportUnrecoveredLoop([], error);
+      }
+    };
+    const loop = isStuttering ? { result: undefined, lines: [] } : findLoop();
+    const back =
+      isStuttering || loop.result
+        ? undefined
+        : traces.findSuccessorWithFingerprint(lastState, cycleEnd, steps.length, cycleStart);
+    if (!isStuttering && !loop.result && !back) {
+      reportUnrecoveredLoop(loop.lines, new TlaEvaluationError(NEXT_RECOVERY_FAILURE));
     }
     return reportViolation(
       "liveness-violation",

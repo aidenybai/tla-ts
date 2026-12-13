@@ -38,6 +38,7 @@ import {
   getQuantifierElements,
   getReevaluatedDefinitions,
   getStartupValue,
+  getStaticVariableIndex,
   getSubstituteClosure,
   getUnassignedVariables,
   getUncachedDefinitions,
@@ -216,24 +217,6 @@ const getRunner = (expression: Expression, environment: Environment, isInit: boo
   return runner;
 };
 
-const getStaticVariableIndex = (
-  expression: Expression,
-  environment: Environment,
-  isPrimed: boolean,
-  visited = new Set<Definition>(),
-): number | undefined => {
-  if (expression.kind === "Prime" && isPrimed) {
-    return getStaticVariableIndex(expression.expression, environment, false, visited);
-  }
-  if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
-  const index = environment.variableIndex.get(expression.name);
-  if (index !== undefined) return isPrimed ? undefined : index;
-  const definition = getZeroArityBody(expression.name, environment);
-  if (!definition || visited.has(definition)) return undefined;
-  visited.add(definition);
-  return getStaticVariableIndex(definition.body, environment, isPrimed, visited);
-};
-
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>
   getStaticVariableIndex(target, environment, !isInit);
 
@@ -252,6 +235,9 @@ const getRuntimeVariableIndex = (
 ): number | undefined => {
   if (expression.kind === "Prime" && isPrimed) {
     return getRuntimeVariableIndex(expression.expression, scope, partial, run, false);
+  }
+  if (expression.kind === "Label") {
+    return getRuntimeVariableIndex(expression.body, scope, partial, run, isPrimed);
   }
   if (expression.kind === "Let") {
     const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
@@ -804,6 +790,11 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
   if (getUnchangedVariables(expression, environment))
     return compileConjunction([unchanged], environment, false);
   if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
+  const definition =
+    expression.kind === "Identifier" && !isLocallyResolved(expression)
+      ? getZeroArityBody(expression.name, environment)
+      : undefined;
+  let definitionRunner: Runner | undefined;
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index !== undefined) {
@@ -845,6 +836,16 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
         isFixed,
         onComplete,
       );
+      return;
+    }
+    // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
+    if (!binding && definition && getStartupValue(definition, environment) === undefined) {
+      definitionRunner ??= getRunner(
+        getUnchangedWrapper(definition.body, environment),
+        environment,
+        false,
+      );
+      definitionRunner(run, undefined, partial, action, isFixed, onComplete);
       return;
     }
     const context = getContext(run, scope, partial);

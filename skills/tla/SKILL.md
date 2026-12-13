@@ -18,16 +18,29 @@ An action is an atomic step in the model. Split operations at boundaries where a
 
 Use the existing project dependency when available. Otherwise, run `npx tla`, or install the package with the project's package manager. The npm package and command are both named `tla`.
 
-## Check TypeScript models
+## Read the docs
 
-- Top-level `let` declarations are state. An initializer sets the initial value. Without an initializer, tla-ts starts from every value of the declared type.
-- Exported functions that change state are actions. The checker calls them with every value of their parameter types. A guard that returns without changing state disables that action for those inputs.
-- Exported functions with no parameters that return a boolean are invariants. A `false` result is a violation.
-- Use literal unions for explicit input bounds. The default domains are integers from -3 to 3 for `number`, `""`, `"a"`, and `"b"` for `string`, and arrays up to length 3. These input domains don't bound values computed by actions. Keep reachable state finite too.
-- Call `process.exit()` at the top level only to skip unintended initial states. Never turn an invariant into an initial filter to make it pass.
-- Use `@eventually`, `@alwaysEventually`, `@eventuallyAlways`, or `@leadsTo other` for temporal properties. Add `@fair` or `@strongFair` only when the implementation or environment provides that scheduling guarantee.
-- Call `process.exit()` in an action to mark expected end states. Don't disable deadlock checking to hide an unexpected stop.
-- State constraints restrict exploration. Keep them separate from properties being checked, and disclose their effect on the result.
+The rules for what tla-ts checks change between versions, so read them from the docs before you write or run a model. Don't rely on what you remember.
+
+1. Fetch `https://tla-ts.com/llms.txt`. It links every page of the docs as Markdown.
+2. Read the pages for the work in front of you:
+   - [State and actions](https://tla-ts.com/docs/state-and-actions.md) says what counts as state and what counts as an action
+   - [Invariants and checks](https://tla-ts.com/docs/invariants.md) covers the rules tla-ts evaluates in every state
+   - [Types and bounds](https://tla-ts.com/docs/types-and-bounds.md) lists the values each type takes
+   - [Temporal properties](https://tla-ts.com/docs/temporal-properties.md) covers liveness, fairness and constraints
+   - [Separate models](https://tla-ts.com/docs/separate-models.md) covers `[name].tla.ts` files, classes and async code
+   - [Reading a failure](https://tla-ts.com/docs/reading-a-failure.md) explains the output of a failing run
+   - [Limits](https://tla-ts.com/docs/limits.md) says what a passing run doesn't tell you
+   - [CLI reference](https://tla-ts.com/docs/cli.md) lists every option and exit status
+   - [Checking a TLA+ spec](https://tla-ts.com/docs/checking-tla.md) covers `.tla` and `.cfg` files
+3. If the docs and the installed version disagree, trust `npx tla -help` and the checker's own output.
+
+The docs say what tla-ts does. These rules say how to use it honestly:
+
+- Never weaken an invariant, narrow a type or add a constraint to make a run pass. Change a property only when the requirements justify it.
+- Add a fairness tag only when the implementation or its environment gives that scheduling guarantee.
+- A constraint limits the search and isn't a property. Say what each one leaves out.
+- Keep reachable state finite. Bounds on inputs don't bound the values that actions compute.
 
 ## Run and investigate
 
