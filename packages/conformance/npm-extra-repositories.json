@@ -208,5 +208,10 @@
     "name": "underscore",
     "repository": "https://github.com/jashkenas/underscore.git",
     "commit": "4a4019e00beb2c42eda20c05f375a35983b748f0"
+  },
+  {
+    "name": "next",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "22ab07987c4de8e903097dd651c3a8ee99816a2a"
   }
 ]

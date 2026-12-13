@@ -8968,4 +8968,193 @@ index 061ade1..085cf70 100644
      }
 `,
   },
+  {
+    name: "path-to-regexp",
+    version: "9.0.0",
+    file: "src/index.ts",
+    line: 406,
+    project: "Path-to-Regexp",
+    title: "A malformed percent escape threw during routing",
+    summary:
+      "A path with an invalid percent escape made `match` throw instead of return a match or `false`.",
+    example:
+      "A request for `/%` made `match('/:id')` throw `URIError`. Route matching handles untrusted request paths, so a scanner can turn a normal miss into an exception.",
+    cause:
+      "The fix decodes a parameter with a helper that keeps the raw text when `decodeURIComponent` rejects it.",
+    action: 'matchPath("/%")',
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "handlesBadEncoding",
+    property:
+      "`matchPath` matches a path with three encodings, including two invalid ones. `handlesBadEncoding` requires each call to return without throwing.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ params = ""
+
+State 2: <matchPath("/%")>
+/\ threw = TRUE
+/\ params = ""`,
+    states: 4,
+    bundle: "node",
+    model: `import { match } from "./module.js";
+
+let threw = false;
+let params = "";
+
+export const matchPath = (input: "/%" | "/%ZZ" | "/ok") => {
+  threw = false;
+  try {
+    params = JSON.stringify(match("/:id")(input));
+  } catch {
+    threw = true;
+  }
+};
+
+export const handlesBadEncoding = () => !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 5f0674a..3112ccc 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -396,6 +396,14 @@ export type MatchFunction<P extends ParamData> = (path: string) => Match<P>;
+  */
+ export type Path = string | TokenData;
+\x20
++function tryDecode(value: string): string {
++  try {
++    return decodeURIComponent(value);
++  } catch {
++    return value;
++  }
++}
++
+ /**
+  * Transform a path into a match function.
+  */
+@@ -403,7 +411,7 @@ export function match<P extends ParamData>(
+   path: Path | Path[],
+   options: MatchOptions & ParseOptions = {},
+ ): MatchFunction<P> {
+-  const { decode = decodeURIComponent, delimiter = DEFAULT_DELIMITER } =
++  const { decode = tryDecode, delimiter = DEFAULT_DELIMITER } =
+     options;
+   const { regexp, keys } = pathToRegexp(path, options);
+\x20
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    file: "packages/next/src/shared/lib/get-hostname.ts",
+    line: 17,
+    project: "Next.js",
+    title: "An IPv6 Host header lost its address",
+    summary:
+      "`getHostname` read `[::1]:3000` as `[`, so host-based lookups saw a bracket instead of the address.",
+    example:
+      "A request to an IPv6 address sends `Host: [::1]:3000`. The helper split the header at the first colon, which is inside the brackets. Domain-locale selection and route-module lookups then received `[`.",
+    cause: "The fix keeps the bracketed address when the header starts with `[`.",
+    action: "parseHost(true)",
+    observation: "hostname",
+    actual: "[",
+    expected: "[::1]",
+    invariant: "keepsBrackets",
+    property:
+      "`parseHost` reads one IPv4 host and one IPv6 host, each with a port. `keepsBrackets` requires an IPv6 result to keep both brackets.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isIpv6 = FALSE
+/\ hostname = ""
+
+State 2: <parseHost(TRUE)>
+/\ isIpv6 = TRUE
+/\ hostname = "["`,
+    states: 3,
+    bundle: "node",
+    model: `import { getHostname } from "./module.js";
+
+let isIpv6 = false;
+let hostname = "";
+
+export const parseHost = (ipv6: boolean) => {
+  isIpv6 = ipv6;
+  hostname = getHostname({}, { host: ipv6 ? "[::1]:3000" : "example.com:3000" }) ?? "";
+};
+
+export const keepsBrackets = () => !isIpv6 || (hostname.startsWith("[") && hostname.endsWith("]"));`,
+    patch: `diff --git a/packages/next/src/shared/lib/get-hostname.ts b/packages/next/src/shared/lib/get-hostname.ts
+index e9beb51..f08983a 100644
+--- a/packages/next/src/shared/lib/get-hostname.ts
++++ b/packages/next/src/shared/lib/get-hostname.ts
+@@ -14,7 +14,10 @@ export function getHostname(
+   // hostname.
+   let hostname: string
+   if (headers?.host && !Array.isArray(headers.host)) {
+-    hostname = headers.host.toString().split(':', 1)[0]
++    const host = headers.host.toString()
++    hostname = host.startsWith('[')
++      ? host.slice(0, host.indexOf(']') + 1)
++      : host.split(':', 1)[0]
+   } else if (parsed.hostname) {
+     hostname = parsed.hostname
+   } else return
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    file: "packages/next/src/shared/lib/match-remote-pattern.ts",
+    line: 24,
+    project: "Next.js",
+    title: "An uppercase remote pattern rejected its own host",
+    summary: "A remote pattern with `Example.com` did not match `https://example.com`.",
+    example:
+      "DNS names are case-insensitive, and the URL parser lowercases them. The pattern reached picomatch as written, so `Example.com` produced a case-sensitive regular expression and every image from that host was rejected.",
+    cause: "The fix lowercases the pattern hostname before compiling it.",
+    action: "matchHost(true)",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "ignoresCase",
+    property:
+      "`matchHost` matches the same host through a lowercase pattern and an uppercase pattern. `ignoresCase` requires both calls to match.",
+    trace: String.raw`State 1: <Initial predicate>
+matches = TRUE
+
+State 2: <matchHost(TRUE)>
+matches = FALSE`,
+    states: 2,
+    dependencies: ["next@16.5.1"],
+    bundle: "node",
+    model: `import { matchRemotePattern } from "./module.js";
+
+let matches = true;
+
+export const matchHost = (isUppercase: boolean) => {
+  const pattern = { hostname: isUppercase ? "Example.com" : "example.com" };
+  const url = {
+    protocol: "https:",
+    port: "",
+    hostname: "example.com",
+    search: "",
+    pathname: "/logo.png",
+  };
+  matches = matchRemotePattern(pattern, url);
+};
+
+export const ignoresCase = () => matches;`,
+    patch: `diff --git a/packages/next/src/shared/lib/match-remote-pattern.ts b/packages/next/src/shared/lib/match-remote-pattern.ts
+index 657d8224..1b50b629 100644
+--- a/packages/next/src/shared/lib/match-remote-pattern.ts
++++ b/packages/next/src/shared/lib/match-remote-pattern.ts
+@@ -22,7 +22,7 @@ export function matchRemotePattern(
+       \`Pattern should define hostname but found\\n\${JSON.stringify(pattern)}\`
+     )
+   } else {
+-    if (!makeRe(pattern.hostname).test(url.hostname)) {
++    if (!makeRe(pattern.hostname.toLowerCase()).test(url.hostname)) {
+       return false
+     }
+   }
+`,
+  },
 ];
