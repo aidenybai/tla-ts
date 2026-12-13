@@ -48,5 +48,75 @@
     "name": "camelcase",
     "repository": "https://github.com/sindresorhus/camelcase.git",
     "commit": "328428291b2f5c0e41dd4a2d0e5a942eb9de3b70"
+  },
+  {
+    "name": "deep-eql",
+    "repository": "https://github.com/chaijs/deep-eql.git",
+    "commit": "8c140402693a23991e1d604a7a5a100a1795a190"
+  },
+  {
+    "name": "klona",
+    "repository": "https://github.com/lukeed/klona.git",
+    "commit": "6ad153073b7529769010ddbde1938372e1702f5b"
+  },
+  {
+    "name": "denque",
+    "repository": "https://github.com/invertase/denque.git",
+    "commit": "539105bb57854e997dd469221cdc52a0ad80e0a2"
+  },
+  {
+    "name": "radash",
+    "repository": "https://github.com/rayepps/radash.git",
+    "commit": "4cab1900d08e0997abc4f17aec3cbfe18958d766"
+  },
+  {
+    "name": "es-toolkit",
+    "repository": "https://github.com/toss/es-toolkit.git",
+    "commit": "d1d1a4e964e087425f386ea04ebebfc6e034c775"
+  },
+  {
+    "name": "d3-array",
+    "repository": "https://github.com/d3/d3-array.git",
+    "commit": "24c015e4d894ee44af6cf6a2cc9e300b1885b0d9"
+  },
+  {
+    "name": "d3-format",
+    "repository": "https://github.com/d3/d3-format.git",
+    "commit": "36eed1a337bac2e38b5b4d70cf7cb127f5de554f"
+  },
+  {
+    "name": "d3-time-format",
+    "repository": "https://github.com/d3/d3-time-format.git",
+    "commit": "1dbd1e14ea558a9b2301b0de47e412590920c48f"
+  },
+  {
+    "name": "d3-scale",
+    "repository": "https://github.com/d3/d3-scale.git",
+    "commit": "69056cda92e3d1d72ddd68a84f42246da5b1560d"
+  },
+  {
+    "name": "color",
+    "repository": "https://github.com/Qix-/color.git",
+    "commit": "4fda9a3edf1a966070e4cd9ed91e47b500df2110"
+  },
+  {
+    "name": "color-convert",
+    "repository": "https://github.com/Qix-/color-convert.git",
+    "commit": "5c106a633b5cd2de554d9c287ad31f9eeca7a271"
+  },
+  {
+    "name": "tinycolor2",
+    "repository": "https://github.com/bgrins/TinyColor.git",
+    "commit": "a93228a6782bfe9a6154da14f5a7ece3ad9fb6c4"
+  },
+  {
+    "name": "fecha",
+    "repository": "https://github.com/taylorhakes/fecha.git",
+    "commit": "2aa169dea2746dca03187abbfcceecf9002f9dd4"
+  },
+  {
+    "name": "timeago.js",
+    "repository": "https://github.com/hustcc/timeago.js.git",
+    "commit": "64fddbeee58878d319c793288bed86eacbcfd21f"
   }
 ]

@@ -5064,4 +5064,1091 @@ index 18bd32b..b966269 100644
  \tfor (let index = 0; index < characters.length; index++) {
 `,
   },
+  {
+    name: "micro-memoize",
+    version: "5.2.4",
+    file: "src/Cache.ts",
+    line: 318,
+    project: "micro-memoize",
+    title: "micro-memoize kept an entry in a cache of size zero",
+    summary:
+      "With `maxSize: 0`, the first call left one entry in the cache. Calling the function with the same input reused that entry.",
+    example:
+      "A chart lets readers choose how many layouts to keep. Setting the limit to zero still kept the last layout. The [option](https://github.com/planttheidea/micro-memoize/blob/d9572878b3db4041d3b68a9121e636f7a3eba953/src/internalTypes.ts#L257-L261) sets the maximum number of entries. The cache accepted zero and reported a size of one.",
+    cause:
+      "The cache added the new entry before checking the limit. It could only remove a previous entry. An empty cache had no previous entry to remove. The patch returns the computed value without linking it into a zero-capacity cache. Explicit writes use the same path.",
+    action: "store(0, false)",
+    observation: "size",
+    actual: 1,
+    expected: 0,
+    invariant: "respectsLimit",
+    property:
+      "The model gives the cache space for zero, one or two layouts. After a function call or a direct write, the number of entries must match the space available for one layout.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ size = 0
+/\ expected = 0
+
+State 2: <store(0,FALSE)>
+/\ size = 1
+/\ expected = 0`,
+    states: 2,
+    bundle: "browser",
+    entry: "src/index.ts",
+    dependencies: ["fast-equals@5.4.8", "fast-stringify@4.0.3"],
+    model: `import { memoize } from "./module.js";
+
+let size = 0;
+let expected = 0;
+
+export const store = (limit: 0 | 1 | 2, direct: boolean) => {
+  const layout = memoize((width: number) => width / 2, { maxSize: limit });
+  if (direct) layout.cache.set([800], 400);
+  else layout(800);
+  size = layout.cache.size;
+  expected = Math.min(limit, 1);
+};
+
+export const respectsLimit = () => size === expected;`,
+    patch: `diff --git a/src/Cache.ts b/src/Cache.ts
+index 2358828..1451763 100644
+--- a/src/Cache.ts
++++ b/src/Cache.ts
+@@ -304,4 +304,8 @@ export class Cache<Fn extends (...args: any[]) => any> {
+     const node = { k: key, n: prevHead, p: undefined, v: value };
+\x20
++    if (this.s === 0) {
++      return node;
++    }
++
+     if (this.p) {
+       node.v = this.w(node);
+`,
+  },
+  {
+    name: "keyv",
+    version: "6.2.0",
+    file: "core/keyv/src/keyv.ts",
+    line: 524,
+    project: "Keyv",
+    title: "Keyv counted the same lookup as a hit and a miss",
+    summary:
+      "After storing `undefined`, `get` counted a hit and `getMany` counted a miss for the same key.",
+    example:
+      "An album has no cover. The app stores that result as `undefined` so it knows it already checked. Keyv confirmed that the key existed. Reading one album counted as a hit. Reading the same album in a list lowered the reported hit rate.",
+    cause:
+      "A stored entry contains a value and an optional expiry time. The batch reader checked for a miss after it extracted the value. At that point, a stored `undefined` looked like a missing key. The patch checks whether the entry exists, as the single reader does.",
+    action: "read(0)",
+    observation: "hits",
+    actual: 0,
+    expected: 1,
+    invariant: "sameHitCount",
+    property:
+      "Node reads a stored `undefined`, a stored title and a missing key. The model compares the hit count from each batch with the count from the same read on its own.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ hits = 0
+/\ expected = 0
+
+State 2: <read(0)>
+/\ hits = 0
+/\ expected = 1`,
+    states: 2,
+    bundle: "node",
+    entry: "core/keyv/src/index.ts",
+    dependencies: ["hookified@3.3.0"],
+    record: `import { Keyv } from "./module.js";
+
+const results = [];
+for (const key of ["cover", "title", "artist"]) {
+  const cache = new Keyv({ stats: true });
+  await cache.set("cover", undefined);
+  await cache.set("title", "Overture");
+  await cache.get(key);
+  const single = cache.stats.hits;
+  cache.stats.reset();
+  await cache.getMany([key]);
+  results.push({ single, batch: cache.stats.hits });
+}
+console.log(JSON.stringify(results));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let hits = 0;
+let expected = 0;
+
+export const read = (sample: 0 | 1 | 2) => {
+  hits = outputs[sample].batch;
+  expected = outputs[sample].single;
+};
+
+export const sameHitCount = () => hits === expected;`,
+    patch: `diff --git a/core/keyv/src/keyv.ts b/core/keyv/src/keyv.ts
+index b771495..f70c326 100644
+--- a/core/keyv/src/keyv.ts
++++ b/core/keyv/src/keyv.ts
+@@ -521,6 +521,6 @@ export class Keyv<GenericValue = KeyvAny> extends Hookified {
+\x20
+ \t\t\tawait this.hookWithDeprecated(KeyvHooks.AFTER_GET_MANY, result);
+-\t\t\tfor (let i = 0; i < result.length; i++) {
+-\t\t\t\tif (result[i] === undefined) {
++\t\t\tfor (let i = 0; i < deserialized.length; i++) {
++\t\t\t\tif (deserialized[i] === undefined) {
+ \t\t\t\t\tthis.emitTelemetry(KeyvEvents.STAT_MISS, keys[i]);
+ \t\t\t\t} else {
+`,
+  },
+  {
+    name: "deep-eql",
+    version: "5.0.2",
+    file: "index.js",
+    line: 245,
+    project: "deep-eql",
+    title: "deep-eql treated different pixels as equal",
+    summary:
+      "Two one-byte views of a grayscale image read 40 and 90. The equality test returned `true`.",
+    example:
+      "A drawing app compares two pixels in a row. It stores the row in one array and uses a `DataView` for each pixel. The first view reads 40 and the second reads 90. When both pixels belonged to the same row, deep-eql said they matched.",
+    cause:
+      "The comparison read the entire row twice. It dropped the offset and length of each view when it built the byte arrays. The patch passes both values to `Uint8Array` so the comparison reads only the selected pixels.",
+    action: "compare(1, 90)",
+    observation: "isEqual",
+    actual: true,
+    expected: false,
+    invariant: "sameBrightness",
+    property:
+      "The model compares the first pixel with itself and with its neighbor. The pixels must compare equal exactly when their brightness values match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isEqual = TRUE
+/\ expected = TRUE
+
+State 2: <compare(1,90)>
+/\ isEqual = TRUE
+/\ expected = FALSE`,
+    states: 2,
+    model: `import equal from "./package/index.js";
+
+let isEqual = true;
+let expected = true;
+
+export const compare = (offset: 0 | 1, brightness: 40 | 90) => {
+  const row = new Uint8Array([40, brightness]);
+  const first = new DataView(row.buffer, 0, 1);
+  const other = new DataView(row.buffer, offset, 1);
+  isEqual = equal(first, other);
+  expected = first.getUint8(0) === other.getUint8(0);
+};
+
+export const sameBrightness = () => isEqual === expected;`,
+    patch: `diff --git a/index.js b/index.js
+index 8e5e333..562c4e7 100644
+--- a/index.js
++++ b/index.js
+@@ -243,5 +243,9 @@ function extensiveDeepEqualByType(leftHandOperand, rightHandOperand, leftHandTyp
+       return generatorEqual(leftHandOperand, rightHandOperand, options);
+     case 'DataView':
+-      return iterableEqual(new Uint8Array(leftHandOperand.buffer), new Uint8Array(rightHandOperand.buffer), options);
++      return iterableEqual(
++        new Uint8Array(leftHandOperand.buffer, leftHandOperand.byteOffset, leftHandOperand.byteLength),
++        new Uint8Array(rightHandOperand.buffer, rightHandOperand.byteOffset, rightHandOperand.byteLength),
++        options
++      );
+     case 'ArrayBuffer':
+       return iterableEqual(new Uint8Array(leftHandOperand), new Uint8Array(rightHandOperand), options);
+`,
+  },
+  {
+    name: "klona",
+    version: "2.0.6",
+    file: "src/index.js",
+    line: 67,
+    project: "klona",
+    title: "klona copied three notes from a one-note selection",
+    summary:
+      "A copy of a one-note `DataView` started at the first note and included all three notes.",
+    example:
+      "A sequencer stores the MIDI notes 60, 64 and 67 in a row. A musician selected the middle note with `new DataView(notes.buffer, 1, 1)` and copied it. Reading the first note from the copy gave 60. The selection started at 64.",
+    cause:
+      "klona copied the buffer and passed it as the only argument to `DataView`. The constructor started at byte zero and used the entire buffer. The patch keeps the offset and length in both the default and full versions of klona.",
+    action: "copy(false, 1)",
+    observation: "notes",
+    actual: "60,64,67",
+    expected: "64",
+    invariant: "keepsSelection",
+    property:
+      "The model selects one or two notes at either of two starting positions. The copy must keep the selected notes in order.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ notes = ""
+/\ expected = ""
+
+State 2: <copy(FALSE,1)>
+/\ notes = "60,64,67"
+/\ expected = "64"`,
+    states: 5,
+    model: `import { klona } from "./package/src/index.js";
+
+let notes = "";
+let expected = "";
+
+export const copy = (fromFirst: boolean, length: 1 | 2) => {
+  const start = fromFirst ? 0 : 1;
+  const row = new Uint8Array([60, 64, 67]);
+  const selected = new DataView(row.buffer, start, length);
+  const clone = klona(selected);
+  notes = new Uint8Array(clone.buffer, clone.byteOffset, clone.byteLength).join(",");
+  expected = row.slice(start, start + length).join(",");
+};
+
+export const keepsSelection = () => notes === expected;`,
+    patch: `diff --git a/src/full.js b/src/full.js
+index b5f86c3..9a7df37 100644
+--- a/src/full.js
++++ b/src/full.js
+@@ -30,5 +30,5 @@ export function klona(x) {
+ \t\ttmp = new RegExp(x.source, x.flags);
+ \t} else if (str === '[object DataView]') {
+-\t\ttmp = new x.constructor( klona(x.buffer) );
++\t\ttmp = new x.constructor( klona(x.buffer), x.byteOffset, x.byteLength );
+ \t} else if (str === '[object ArrayBuffer]') {
+ \t\ttmp = x.slice(0);
+diff --git a/src/index.js b/src/index.js
+index 4b866ba..9712987 100755
+--- a/src/index.js
++++ b/src/index.js
+@@ -65,5 +65,5 @@ export function klona(x) {
+\x20
+ \tif (str === '[object DataView]') {
+-\t\treturn new x.constructor( klona(x.buffer) );
++\t\treturn new x.constructor( klona(x.buffer), x.byteOffset, x.byteLength );
+ \t}
+\x20
+`,
+  },
+  {
+    name: "denque",
+    version: "2.1.0",
+    file: "index.js",
+    line: 187,
+    project: "Denque",
+    title: "Denque lost the first song when it removed the last",
+    summary:
+      "`removeOne(-1)` returned the right song. It also lost the first song and left an empty slot at the end of the queue.",
+    example:
+      "A playlist contains A, B and C. Removing the last song returned C. The next song should have been A. Instead the queue held B and an empty slot. A test that checked only the return value passed.",
+    cause:
+      "Denque counted from the end to find the song. It then used the original negative index to decide which songs to move. The loop skipped every song and advanced the front of the queue. The patch uses the position counted from the front for both single and group removals. It moves the shorter side and closes the gap even when the queue wraps around.",
+    action: "remove(1, false)",
+    observation: "playlist",
+    actual: "C:B,",
+    expected: "C:A,B",
+    invariant: "keepsOtherSongs",
+    property:
+      "The model removes the last or next-to-last song, alone or with the following song. The removed songs and the rest of the queue must match `Array.splice`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ playlist = ""
+/\ expected = ""
+
+State 2: <remove(1,FALSE)>
+/\ playlist = "C:B,"
+/\ expected = "C:A,B"`,
+    states: 4,
+    model: `import Denque from "./package/index.js";
+
+let playlist = "";
+let expected = "";
+
+export const remove = (fromEnd: 1 | 2, pair: boolean) => {
+  const songs = ["A", "B", "C"];
+  const queue = new Denque(songs.slice());
+  const removed = pair ? queue.remove(-fromEnd, 2) : [queue.removeOne(-fromEnd)];
+  const selected = songs.splice(-fromEnd, pair ? 2 : 1);
+  playlist = removed.join(",") + ":" + queue.toArray().join(",");
+  expected = selected.join(",") + ":" + songs.join(",");
+};
+
+export const keepsOtherSongs = () => playlist === expected;`,
+    patch: `diff --git a/index.js b/index.js
+index 6b2e9d8..f1c1266 100644
+--- a/index.js
++++ b/index.js
+@@ -181,6 +181,6 @@ Denque.prototype.removeOne = function removeOne(index) {
+   var len = this._list.length;
+   if (i >= size || i < -size) return void 0;
+-  if (i < 0) i += size;
+-  i = (this._head + i) & this._capacityMask;
++  if (index < 0) index += size;
++  i = (this._head + index) & this._capacityMask;
+   var item = this._list[i];
+   var k;
+@@ -212,5 +212,4 @@ Denque.prototype.remove = function remove(index, count) {
+   var i = index;
+   var removed;
+-  var del_count = count;
+   // expect a number or return undefined
+   if ((i !== (i | 0))) {
+@@ -219,5 +218,4 @@ Denque.prototype.remove = function remove(index, count) {
+   if (this._head === this._tail) return void 0;
+   var size = this.size();
+-  var len = this._list.length;
+   if (i >= size || i < -size || count < 1) return void 0;
+   if (i < 0) i += size;
+@@ -238,43 +236,17 @@ Denque.prototype.remove = function remove(index, count) {
+     removed[k] = this._list[(this._head + i + k) & this._capacityMask];
+   }
+-  i = (this._head + i) & this._capacityMask;
+-  if (index + count === size) {
+-    this._tail = (this._tail - count + len) & this._capacityMask;
+-    for (k = count; k > 0; k--) {
+-      this._list[i = (i + 1 + len) & this._capacityMask] = void 0;
+-    }
+-    return removed;
+-  }
+-  if (index === 0) {
+-    this._head = (this._head + count + len) & this._capacityMask;
+-    for (k = count - 1; k > 0; k--) {
+-      this._list[i = (i + 1 + len) & this._capacityMask] = void 0;
+-    }
+-    return removed;
+-  }
+-  if (i < size / 2) {
+-    this._head = (this._head + index + count + len) & this._capacityMask;
+-    for (k = index; k > 0; k--) {
+-      this.unshift(this._list[i = (i - 1 + len) & this._capacityMask]);
+-    }
+-    i = (this._head - 1 + len) & this._capacityMask;
+-    while (del_count > 0) {
+-      this._list[i = (i - 1 + len) & this._capacityMask] = void 0;
+-      del_count--;
++  var head = this._head;
++  var mask = this._capacityMask;
++  if (i < size - i - count) {
++    for (k = i - 1; k >= 0; k--) {
++      this._list[(head + k + count) & mask] = this._list[(head + k) & mask];
+     }
+-    if (index < 0) this._tail = i;
++    for (k = 0; k < count; k++) this.shift();
+   } else {
+-    this._tail = i;
+-    i = (i + count + len) & this._capacityMask;
+-    for (k = size - (count + index); k > 0; k--) {
+-      this.push(this._list[i++]);
+-    }
+-    i = this._tail;
+-    while (del_count > 0) {
+-      this._list[i = (i + 1 + len) & this._capacityMask] = void 0;
+-      del_count--;
++    for (k = i; k < size - count; k++) {
++      this._list[(head + k) & mask] = this._list[(head + k + count) & mask];
+     }
++    for (k = 0; k < count; k++) this.pop();
+   }
+-  if (this._head < 2 && this._tail > 10000 && this._tail <= len >>> 2) this._shrinkArray();
+   return removed;
+ };
+`,
+  },
+  {
+    name: "radash",
+    version: "12.1.1",
+    file: "src/number.ts",
+    line: 42,
+    project: "Radash",
+    title: "Radash reversed the endpoints of a countdown",
+    summary: "`inRange(3, 3, 0)` excluded 3. The same countdown included 0, its stopping point.",
+    example:
+      "A countdown shows 3, 2 and 1. The [Radash documentation](https://github.com/rayepps/radash/blob/4cab1900d08e0997abc4f17aec3cbfe18958d766/docs/number/in-range.mdx#L3) says the range includes the starting number and excludes the end in either direction. Filtering with `inRange(value, 3, 0)` showed 2, 1 and 0.",
+    cause:
+      "Radash sorted the bounds before it compared the value. That always included the smaller number. The patch keeps the original order and reverses the comparisons for a descending range.",
+    action: "tick(false, 0)",
+    observation: "isVisible",
+    actual: false,
+    expected: true,
+    invariant: "startsOnFirstTick",
+    property:
+      "The model counts up from 0 to 3 and down from 3 to 0. In either direction, it must include the first three ticks and skip the last.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isVisible = TRUE
+/\ expected = TRUE
+
+State 2: <tick(FALSE,0)>
+/\ isVisible = FALSE
+/\ expected = TRUE`,
+    states: 2,
+    bundle: "browser",
+    model: `import { inRange } from "./module.js";
+
+let isVisible = true;
+let expected = true;
+
+export const tick = (ascending: boolean, elapsed: 0 | 1 | 2 | 3) => {
+  isVisible = ascending ? inRange(elapsed, 0, 3) : inRange(3 - elapsed, 3, 0);
+  expected = elapsed < 3;
+};
+
+export const startsOnFirstTick = () => isVisible === expected;`,
+    patch: `diff --git a/src/number.ts b/src/number.ts
+index 8d7478c..3a4f80d 100644
+--- a/src/number.ts
++++ b/src/number.ts
+@@ -40,5 +40,7 @@ export function inRange(number: number, start: number, end?: number): boolean {
+   }
+\x20
+-  return number >= Math.min(start, end) && number < Math.max(start, end)
++  return start > end
++    ? number <= start && number > end
++    : number >= start && number < end
+ }
+\x20
+`,
+  },
+  {
+    name: "es-toolkit",
+    version: "1.54.0",
+    file: "src/math/percentile.ts",
+    line: 54,
+    project: "es-toolkit",
+    title: "es-toolkit picked the eighth score for the seventh percentile",
+    summary:
+      "For scores from 1 through 100, the nearest rank for 7% is 7. `percentile` returned 8.",
+    example:
+      "A teacher ranks 100 scores from 1 to 100. Under the nearest rank rule, the seventh percentile is the seventh score in the sorted list. The function chose the eighth score.",
+    cause:
+      "Multiplying 100 by `7 / 100` produced `7.000000000000001`. Rounding up moved the result to the next score. The patch multiplies by the percentage first and checks the lower rank's percentage before moving up. This also handles fractional percentages that land on a rank.",
+    action: "rank(7)",
+    observation: "score",
+    actual: 8,
+    expected: 7,
+    invariant: "sameRank",
+    property:
+      "The model checks four percentiles of the scores 1 through 100. For this list, each percentile must equal the score at that rank.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ score = 0
+/\ expected = 0
+
+State 2: <rank(7)>
+/\ score = 8
+/\ expected = 7`,
+    states: 5,
+    bundle: "browser",
+    model: `import { percentile } from "./module.js";
+
+let score = 0;
+let expected = 0;
+
+export const rank = (percent: 7 | 25 | 56 | 100) => {
+  const scores = Array.from({ length: 100 }, (_value, index) => index + 1);
+  score = percentile(scores, percent);
+  expected = percent;
+};
+
+export const sameRank = () => score === expected;`,
+    patch: `diff --git a/src/math/percentile.ts b/src/math/percentile.ts
+index eba109f..23a8eef 100644
+--- a/src/math/percentile.ts
++++ b/src/math/percentile.ts
+@@ -52,5 +52,6 @@ export function percentile(arr: readonly number[], percentile: number): number {
+   }
+\x20
+-  const index = Math.ceil(sorted.length * (percentile / 100)) - 1;
++  const lowerRank = Math.floor((sorted.length * percentile) / 100);
++  const index = percentile <= (lowerRank * 100) / sorted.length ? lowerRank - 1 : lowerRank;
+   return sorted[index];
+ }
+`,
+  },
+  {
+    name: "d3-array",
+    version: "3.2.5",
+    file: "src/quantile.js",
+    line: 42,
+    project: "d3-array",
+    title: "d3-array marked the highest reading as the median",
+    summary: "For three readings and two gaps, `median` returned 20. `medianIndex` pointed to 30.",
+    example:
+      "A chart records 30, a gap, 10, another gap and 20. Sorting the three readings puts 20 in the middle. The chart used `medianIndex` to highlight that point. It marked the first point, 30, even though `median` gave the correct value.",
+    cause:
+      "The value calculation skipped missing readings. The index calculation counted all five positions, then moved the gaps to the end and picked the third reading. The patch keeps the original positions of the numeric readings and finds the middle of that shorter list.",
+    action: "mark(false, false)",
+    observation: "highlight",
+    actual: 30,
+    expected: 20,
+    invariant: "marksMedian",
+    property:
+      "The model places two gaps in a series of three readings. With or without the gaps, the index must point to 20.",
+    trace: String.raw`State 1: <Initial predicate>
+highlight = 20
+
+State 2: <mark(FALSE,FALSE)>
+highlight = 30`,
+    states: 1,
+    bundle: "browser",
+    entry: "src/median.js",
+    model: `import { medianIndex } from "./module.js";
+
+let highlight = 20;
+
+export const mark = (complete: boolean, reverse: boolean) => {
+  const readings = complete ? [30, 10, 20] : [30, null, 10, null, 20];
+  if (reverse) readings.reverse();
+  highlight = readings[medianIndex(readings)] ?? 0;
+};
+
+export const marksMedian = () => highlight === 20;`,
+    patch: `diff --git a/src/quantile.js b/src/quantile.js
+index 75d9726..71040bb 100644
+--- a/src/quantile.js
++++ b/src/quantile.js
+@@ -35,10 +35,10 @@ export function quantileSorted(values, p, valueof = number) {
+ export function quantileIndex(values, p, valueof = number) {
+   if (isNaN(p = +p)) return;
+-  numbers = Float64Array.from(values, (_, i) => number(valueof(values[i], i, values)));
++  numbers = Float64Array.from(values, (value, i) => number(valueof(value, i, values)));
+   if (p <= 0) return minIndex(numbers);
+   if (p >= 1) return maxIndex(numbers);
+   var numbers,
+-      index = Uint32Array.from(values, (_, i) => i),
+-      j = numbers.length - 1,
++      index = Uint32Array.from(numbers, (_, i) => i).filter(i => !isNaN(numbers[i])),
++      j = index.length - 1,
+       i = Math.floor(j * p);
+   quickselect(index, i, 0, j, (i, j) => ascendingDefined(numbers[i], numbers[j]));
+`,
+  },
+  {
+    name: "d3-format",
+    version: "3.1.3",
+    file: "src/locale.js",
+    line: 80,
+    project: "d3-format",
+    title: "d3-format copied a unit prefix into a blank label",
+    summary:
+      "The label for a missing value depended on the previous number. After 1,000 it read `k`. After 1,000,000 it read `M`.",
+    example:
+      'A chart uses `formatLocale({ nan: "" })` to leave gaps blank. Its SI formatter writes 1,000 as `1.0k`. When the next reading was missing, the label kept the k. Formatting that missing reading first gave an empty label.',
+    cause:
+      "The formatter remembered the scale of the last number. It checked whether the finished label was numeric before it added a prefix. JavaScript converts an empty string to zero in that check. The patch tests the original value once and uses that result when it adds the prefix.",
+    action: "label(1000)",
+    observation: "text",
+    actual: "k",
+    expected: "",
+    invariant: "leavesGap",
+    property:
+      "The model formats a number, then a missing reading. The second label must stay empty for each scale.",
+    trace: String.raw`State 1: <Initial predicate>
+text = ""
+
+State 2: <label(1000)>
+text = "k"`,
+    states: 4,
+    bundle: "browser",
+    entry: "src/index.js",
+    model: `import { formatLocale } from "./module.js";
+
+let text = "";
+
+export const label = (value: 1000 | 1000000 | 1000000000) => {
+  const format = formatLocale({ nan: "" }).format(".2s");
+  format(value);
+  text = format(NaN);
+};
+
+export const leavesGap = () => text === "";`,
+    patch: `diff --git a/src/locale.js b/src/locale.js
+index 7a40df5..6c195dd 100644
+--- a/src/locale.js
++++ b/src/locale.js
+@@ -78,5 +78,6 @@ export default function(locale) {
+\x20
+         // Perform the initial formatting.
+-        value = isNaN(value) ? nan : formatType(Math.abs(value), precision);
++        var missing = isNaN(value);
++        value = missing ? nan : formatType(Math.abs(value), precision);
+\x20
+         // Trim insignificant zeros.
+@@ -88,5 +89,5 @@ export default function(locale) {
+         // Compute the prefix and suffix.
+         valuePrefix = (valueNegative ? (sign === "(" ? sign : minus) : sign === "-" || sign === "(" ? "" : sign) + valuePrefix;
+-        valueSuffix = (type === "s" && !isNaN(value) && prefixExponent !== undefined ? prefixes[8 + prefixExponent / 3] : "") + valueSuffix + (valueNegative && sign === "(" ? ")" : "");
++        valueSuffix = (type === "s" && !missing && prefixExponent !== undefined ? prefixes[8 + prefixExponent / 3] : "") + valueSuffix + (valueNegative && sign === "(" ? ")" : "");
+\x20
+         // Break the formatted value into the integer “value” part that can be
+`,
+  },
+  {
+    name: "d3-time-format",
+    version: "4.1.1",
+    file: "src/locale.js",
+    line: 221,
+    project: "d3-time-format",
+    title: "d3-time-format moved a Thursday to Monday",
+    summary:
+      "Parsing the ISO week date `2024-W09-4` gave February 26. The fourth day of that week was February 29.",
+    example:
+      'A calendar exports Thursday, February 29 as `2024-W09-4`. Reading it back with `utcParse("%G-W%V-%u")` put the entry on Monday, three days early. Sunday moved back six days.',
+    cause:
+      "The parser stored the weekday from `%u` in one field. The ISO week calculation looked only for the field from `%w` and chose Monday whenever it was absent. The patch uses `%u` when available and converts Sunday from 7 to 0, as the other week formats do.",
+    action: "read(4)",
+    observation: "date",
+    actual: "2024-02-26",
+    expected: "2024-02-29",
+    invariant: "keepsWeekday",
+    property:
+      "The model reads Monday, Thursday and Sunday of the same ISO week. Each date must fall the right number of days after February 26.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ date = ""
+/\ expected = ""
+
+State 2: <read(4)>
+/\ date = "2024-02-26"
+/\ expected = "2024-02-29"`,
+    states: 4,
+    bundle: "browser",
+    entry: "src/index.js",
+    dependencies: ["d3-time@3.1.1"],
+    model: `import { utcParse } from "./module.js";
+
+let date = "";
+let expected = "";
+
+export const read = (weekday: 1 | 4 | 7) => {
+  const parse = utcParse("%G-W%V-%u");
+  const day = parse("2024-W09-" + weekday);
+  date = day.toISOString().slice(0, 10);
+  expected = new Date(Date.UTC(2024, 1, 25 + weekday)).toISOString().slice(0, 10);
+};
+
+export const keepsWeekday = () => date === expected;`,
+    patch: `diff --git a/src/locale.js b/src/locale.js
+index cc0dac2..a15e7d2 100644
+--- a/src/locale.js
++++ b/src/locale.js
+@@ -219,5 +219,5 @@ export default function formatLocale(locale) {
+       if ("V" in d) {
+         if (d.V < 1 || d.V > 53) return null;
+-        if (!("w" in d)) d.w = 1;
++        if (!("w" in d)) d.w = "u" in d ? d.u % 7 : 1;
+         if ("Z" in d) {
+           week = utcDate(newDate(d.y, 0, 1)), day = week.getUTCDay();
+`,
+  },
+  {
+    name: "d3-scale",
+    version: "4.0.3",
+    file: "src/quantize.js",
+    line: 41,
+    project: "d3-scale",
+    title: "d3-scale gave the legend a function in place of a color",
+    summary:
+      "A quantize scale used gray for missing values. Asking `scale.unknown()` for that color returned the scale itself.",
+    example:
+      'A map uses `scaleQuantize().unknown("gray")` to fill regions with no data. The map drew them in gray. The legend called `scale.unknown()` to read the same color and got a function.',
+    cause:
+      "The setter returns the scale so callers can chain methods. The getter returned the same thing. The patch makes the getter return the stored value, as it does on threshold and quantile scales.",
+    action: "read(false, false)",
+    observation: "color",
+    actual: "function",
+    expected: "gray",
+    invariant: "matchesMap",
+    property:
+      "The model sets a missing color, then reads it back on the original scale or a copy. The getter must return the same color the scale uses for a missing value.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ color = ""
+/\ expected = ""
+
+State 2: <read(FALSE,FALSE)>
+/\ color = "function"
+/\ expected = "gray"`,
+    states: 3,
+    bundle: "browser",
+    entry: "src/index.js",
+    dependencies: [
+      "d3-array@3.2.5",
+      "d3-format@3.1.3",
+      "d3-interpolate@3.0.2",
+      "d3-time@3.1.1",
+      "d3-time-format@4.1.1",
+    ],
+    model: `import { scaleQuantize } from "./module.js";
+
+let color = "";
+let expected = "";
+
+export const read = (copy: boolean, dark: boolean) => {
+  const scale = scaleQuantize().unknown(dark ? "black" : "gray");
+  const legend = copy ? scale.copy() : scale;
+  const value = legend.unknown();
+  color = typeof value === "string" ? value : typeof value;
+  expected = scale(null);
+};
+
+export const matchesMap = () => color === expected;`,
+    patch: `diff --git a/src/quantize.js b/src/quantize.js
+index 0f54003..cf4a9c4 100644
+--- a/src/quantize.js
++++ b/src/quantize.js
+@@ -39,5 +39,5 @@ export default function quantize() {
+\x20
+   scale.unknown = function(_) {
+-    return arguments.length ? (unknown = _, scale) : scale;
++    return arguments.length ? (unknown = _, scale) : unknown;
+   };
+\x20
+`,
+  },
+  {
+    name: "color",
+    version: "5.0.3",
+    file: "index.js",
+    line: 358,
+    project: "Color",
+    title: "Color made a transparent layer opaque in grayscale",
+    summary: "`Color.rgb(20, 80, 140, 0.5).grayscale()` changed the opacity from 50% to 100%.",
+    example:
+      "A designer places a translucent blue layer over a photo. Switching that layer to grayscale hid the photo underneath. Even a fully transparent layer became visible.",
+    cause:
+      "The method calculated one brightness value and used it for all three color channels. It left out the fourth channel, so the new color took the default opacity of 1. The patch passes the original alpha to `Color.rgb`.",
+    action: "convert(50)",
+    observation: "opacity",
+    actual: 100,
+    expected: 50,
+    invariant: "keepsOpacity",
+    property:
+      "The model converts a blue layer to gray at three opacity levels. The opacity must stay the same.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ opacity = 100
+/\ expected = 100
+
+State 2: <convert(50)>
+/\ opacity = 100
+/\ expected = 50`,
+    states: 3,
+    bundle: "browser",
+    dependencies: ["color-convert@3.1.3", "color-string@2.1.4"],
+    model: `import Color from "./module.js";
+
+let opacity = 100;
+let expected = 100;
+
+export const convert = (percent: 50 | 75 | 100) => {
+  const blue = Color.rgb(20, 80, 140, percent / 100);
+  opacity = blue.grayscale().alpha() * 100;
+  expected = percent;
+};
+
+export const keepsOpacity = () => opacity === expected;`,
+    patch: `diff --git a/index.js b/index.js
+index 5a3e268..4564036 100644
+--- a/index.js
++++ b/index.js
+@@ -356,5 +356,5 @@ Color.prototype = {
+ \t\tconst rgb = this.rgb().color;
+ \t\tconst value = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11;
+-\t\treturn Color.rgb(value, value, value);
++\t\treturn Color.rgb(value, value, value, this.valpha);
+ \t},
+\x20
+`,
+  },
+  {
+    name: "color-convert",
+    version: "3.1.3",
+    file: "conversions.js",
+    line: 960,
+    project: "color-convert",
+    title: "color-convert swapped black and white in CMYK",
+    summary:
+      "Converting black from grayscale to CMYK requested no ink. Converting white requested 100% black ink.",
+    example:
+      "A print preview starts with a grayscale ramp. The direct conversion of black, `convert.gray.cmyk(0)`, returned four zeros. Going through RGB gave `[0, 0, 0, 100]`. The two routes agreed at 50% gray, the shade in the existing [CMYK test](https://github.com/Qix-/color-convert/blob/5c106a633b5cd2de554d9c287ad31f9eeca7a271/test/basic.js#L240).",
+    cause:
+      "The grayscale percentage measures light. The last CMYK channel measures black ink. The converter copied one number into the other. The patch subtracts the light percentage from 100 to get the ink percentage.",
+    action: "print(0)",
+    observation: "ink",
+    actual: 0,
+    expected: 100,
+    invariant: "matchesGray",
+    property:
+      "The model converts five grays from black to white. The percent of black ink and the gray level must add up to 100.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ ink = 100
+/\ gray = 0
+
+State 2: <print(0)>
+/\ ink = 0
+/\ gray = 0`,
+    states: 5,
+    bundle: "browser",
+    entry: "index.js",
+    dependencies: ["color-name@2.1.1"],
+    model: `import convert from "./module.js";
+
+let ink = 100;
+let gray = 0;
+
+export const print = (level: 0 | 25 | 50 | 75 | 100) => {
+  ink = convert.gray.cmyk(level)[3];
+  gray = level;
+};
+
+export const matchesGray = () => ink + gray === 100;`,
+    patch: `diff --git a/conversions.js b/conversions.js
+index c6aac2c..66b47a2 100644
+--- a/conversions.js
++++ b/conversions.js
+@@ -958,5 +958,5 @@ convert.gray.hwb = function (gray) {
+\x20
+ convert.gray.cmyk = function (gray) {
+-\treturn [0, 0, 0, gray[0]];
++\treturn [0, 0, 0, 100 - gray[0]];
+ };
+\x20
+`,
+  },
+  {
+    name: "tinycolor2",
+    version: "1.6.0",
+    file: "mod.js",
+    line: 264,
+    project: "TinyColor",
+    title: "TinyColor changed a swatch when it copied it",
+    summary: "Cloning `#33669971` gave `#33669970`. The copy lost one step of opacity.",
+    example:
+      "A palette editor uses `clone()` so a designer can edit a copy. The [method promises the same color](https://github.com/bgrins/TinyColor/blob/a93228a6782bfe9a6154da14f5a7ece3ad9fb6c4/README.md#L481-L484). Before the designer changed anything, saving the copy already gave a different hex code.",
+    cause:
+      "TinyColor printed the color as RGBA and parsed that text again. Printing rounded 113/255 to 0.44. Converting that fraction back to a byte gave 112. The patch copies the stored channels directly into a new instance. It updates the source and the unminified builds. The minified browser build needs regeneration before release.",
+    action: "copy(71)",
+    observation: "hex",
+    actual: "#33669970",
+    expected: "#33669971",
+    invariant: "sameSwatch",
+    property:
+      "The model copies three swatches with different alpha bytes. Each eight-digit hex code must survive the copy.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ hex = ""
+/\ expected = ""
+
+State 2: <copy(71)>
+/\ hex = "#33669970"
+/\ expected = "#33669971"`,
+    states: 4,
+    model: `import tinycolor from "./package/mod.js";
+
+let hex = "";
+let expected = "";
+
+export const copy = (suffix: 71 | 80 | 99) => {
+  const original = tinycolor("#336699" + suffix);
+  expected = original.toHex8String();
+  hex = original.clone().toHex8String();
+};
+
+export const sameSwatch = () => hex === expected;`,
+    patch: `diff --git a/mod.js b/mod.js
+index be6b382..1be5b99 100644
+--- a/mod.js
++++ b/mod.js
+@@ -262,5 +262,5 @@ tinycolor.prototype = {
+   },
+   clone: function () {
+-    return tinycolor(this.toString());
++    return Object.assign(Object.create(tinycolor.prototype), this);
+   },
+\x20
+diff --git a/npm/cjs/tinycolor.js b/npm/cjs/tinycolor.js
+index 4f584ca..fb6d541 100644
+--- a/npm/cjs/tinycolor.js
++++ b/npm/cjs/tinycolor.js
+@@ -216,5 +216,5 @@
+     },
+     clone: function clone() {
+-      return tinycolor(this.toString());
++      return Object.assign(Object.create(tinycolor.prototype), this);
+     },
+     _applyModification: function _applyModification(fn, args) {
+diff --git a/npm/esm/tinycolor.js b/npm/esm/tinycolor.js
+index 374f5ea..e110acf 100644
+--- a/npm/esm/tinycolor.js
++++ b/npm/esm/tinycolor.js
+@@ -210,5 +210,5 @@ tinycolor.prototype = {
+   },
+   clone: function clone() {
+-    return tinycolor(this.toString());
++    return Object.assign(Object.create(tinycolor.prototype), this);
+   },
+   _applyModification: function _applyModification(fn, args) {
+diff --git a/npm/tinycolor.js b/npm/tinycolor.js
+index 52601df..25a3b81 100644
+--- a/npm/tinycolor.js
++++ b/npm/tinycolor.js
+@@ -219,5 +219,5 @@
+     },
+     clone: function clone() {
+-      return tinycolor(this.toString());
++      return Object.assign(Object.create(tinycolor.prototype), this);
+     },
+     _applyModification: function _applyModification(fn, args) {
+diff --git a/tinycolor.js b/tinycolor.js
+index e52a3d5..09f7401 100644
+--- a/tinycolor.js
++++ b/tinycolor.js
+@@ -215,5 +215,5 @@
+     },
+     clone: function clone() {
+-      return tinycolor(this.toString());
++      return Object.assign(Object.create(tinycolor.prototype), this);
+     },
+     _applyModification: function _applyModification(fn, args) {
+`,
+  },
+  {
+    name: "fecha",
+    version: "4.2.3",
+    file: "src/fecha.ts",
+    line: 172,
+    project: "Fecha",
+    title: "Fecha printed 100 hundredths of a second",
+    summary:
+      "At 995 milliseconds, `ss.SS` printed `00.100`. Reading that as a decimal makes the time look almost nine tenths of a second early.",
+    example:
+      "A stopwatch displays hundredths of a second. At 995 milliseconds the field grew from two digits to three. The [format table](https://github.com/taylorhakes/fecha/blob/2aa169dea2746dca03187abbfcceecf9002f9dd4/README.md#L290-L305) gives `SS` a range of 00 to 99. A single `S` also produced 10.",
+    cause:
+      "The formatter rounded the fraction on its own, leaving the seconds field unchanged. The patch takes the first one or two digits of the milliseconds. It updates the source and both module builds. The minified build and source maps need regeneration before release.",
+    action: "show(995, false)",
+    observation: "display",
+    actual: "00.100",
+    expected: "00.99",
+    invariant: "keepsDigits",
+    property:
+      "The model formats three times near the end of a second. Each fraction must match the first one or two digits of the three-digit field.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ display = ""
+/\ expected = ""
+
+State 2: <show(995,FALSE)>
+/\ display = "00.100"
+/\ expected = "00.99"`,
+    states: 3,
+    bundle: "browser",
+    model: `import { format } from "./module.js";
+
+let display = "";
+let expected = "";
+
+export const show = (milliseconds: 995 | 998 | 999, tenths: boolean) => {
+  const time = new Date(milliseconds);
+  display = format(time, tenths ? "ss.S" : "ss.SS");
+  expected = format(time, "ss.SSS").slice(0, tenths ? 4 : 5);
+};
+
+export const keepsDigits = () => display === expected;`,
+    patch: `diff --git a/lib/fecha.js b/lib/fecha.js
+index db93109..ee57995 100644
+--- a/lib/fecha.js
++++ b/lib/fecha.js
+@@ -123,8 +123,8 @@ var formatFlags = {
+     ss: function (dateObj) { return pad(dateObj.getSeconds()); },
+     S: function (dateObj) {
+-        return String(Math.round(dateObj.getMilliseconds() / 100));
++        return String(Math.floor(dateObj.getMilliseconds() / 100));
+     },
+     SS: function (dateObj) {
+-        return pad(Math.round(dateObj.getMilliseconds() / 10), 2);
++        return pad(Math.floor(dateObj.getMilliseconds() / 10), 2);
+     },
+     SSS: function (dateObj) { return pad(dateObj.getMilliseconds(), 3); },
+diff --git a/lib/fecha.umd.js b/lib/fecha.umd.js
+index b61a0f6..1d1aac9 100644
+--- a/lib/fecha.umd.js
++++ b/lib/fecha.umd.js
+@@ -129,8 +129,8 @@
+       ss: function (dateObj) { return pad(dateObj.getSeconds()); },
+       S: function (dateObj) {
+-          return String(Math.round(dateObj.getMilliseconds() / 100));
++          return String(Math.floor(dateObj.getMilliseconds() / 100));
+       },
+       SS: function (dateObj) {
+-          return pad(Math.round(dateObj.getMilliseconds() / 10), 2);
++          return pad(Math.floor(dateObj.getMilliseconds() / 10), 2);
+       },
+       SSS: function (dateObj) { return pad(dateObj.getMilliseconds(), 3); },
+diff --git a/src/fecha.ts b/src/fecha.ts
+index 6f6bcff..5cb7d87 100644
+--- a/src/fecha.ts
++++ b/src/fecha.ts
+@@ -170,7 +170,7 @@ const formatFlags: Record<
+   ss: (dateObj: Date): string => pad(dateObj.getSeconds()),
+   S: (dateObj: Date): string =>
+-    String(Math.round(dateObj.getMilliseconds() / 100)),
++    String(Math.floor(dateObj.getMilliseconds() / 100)),
+   SS: (dateObj: Date): string =>
+-    pad(Math.round(dateObj.getMilliseconds() / 10), 2),
++    pad(Math.floor(dateObj.getMilliseconds() / 10), 2),
+   SSS: (dateObj: Date): string => pad(dateObj.getMilliseconds(), 3),
+   a: (dateObj: Date, i18n: I18nSettings): string =>
+`,
+  },
+  {
+    name: "timeago.js",
+    version: "4.3.1",
+    file: "src/utils/date.ts",
+    line: 108,
+    project: "timeago.js",
+    title: "timeago.js treated timestamp zero as today",
+    summary:
+      "One minute after the Unix epoch appeared in the past when the reference time was `0`. The same call with `new Date(0)` put it one minute ahead.",
+    example:
+      "A timeline starts at midnight UTC on January 1, 1970. Its first event is at 00:01. Setting `relativeDate` to 0 made the formatter use the current time. At 01:00 UTC that day, the label read `59 minutes ago`. The numeric timestamp and the Date object refer to the same instant.",
+    cause:
+      "The formatter treated zero as a missing reference, so the formatter read the system clock. The patch uses the current time only when the reference is absent.",
+    action: "compare(false, 1)",
+    observation: "label",
+    actual: "59 minutes ago",
+    expected: "in 1 minute",
+    invariant: "afterStart",
+    property:
+      "Node fixes the clock at 01:00 UTC. The model checks events one and two minutes after midnight. The labels must count forward from midnight whether the reference is a number or a Date.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ label = ""
+/\ expected = ""
+
+State 2: <compare(FALSE,1)>
+/\ label = "59 minutes ago"
+/\ expected = "in 1 minute"`,
+    states: 3,
+    bundle: "browser",
+    entry: "src/index.ts",
+    record: `import { format } from "./module.js";
+import { mock } from "node:test";
+
+const labels = [];
+mock.timers.enable({ apis: ["Date"], now: 3600000 });
+try {
+  for (const relativeDate of [0, new Date(0)]) {
+    labels.push([60000, 120000].map(time => format(time, "en_US", { relativeDate })));
+  }
+} finally {
+  mock.timers.reset();
+}
+console.log(JSON.stringify(labels));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let label = "";
+let expected = "";
+
+export const compare = (asDate: boolean, minutes: 1 | 2) => {
+  label = outputs[asDate ? 1 : 0][minutes - 1];
+  expected = minutes === 1 ? "in 1 minute" : "in 2 minutes";
+};
+
+export const afterStart = () => label === expected;`,
+    patch: `diff --git a/src/utils/date.ts b/src/utils/date.ts
+index 3edbd41..9701784 100644
+--- a/src/utils/date.ts
++++ b/src/utils/date.ts
+@@ -106,5 +106,5 @@ export function formatDiff(diff: number, localeFunc: LocaleFunc): string {
+  */
+ export function diffSec(date: TDate, relativeDate?: TDate): number {
+-  const relDate = relativeDate ? toDate(relativeDate) : new Date();
++  const relDate = relativeDate === undefined ? new Date() : toDate(relativeDate);
+   return (+relDate - +toDate(date)) / 1000;
+ }
+`,
+  },
 ];
