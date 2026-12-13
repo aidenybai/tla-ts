@@ -1456,6 +1456,25 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it("warns about the changed variable that ENABLED of a fair step reaches first in Tool#enabledUnchanged's order, after the one the step reaches first", async () => {
+    const warnings: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES b, c, e\nvars == <<b, c, e>>\n\nInit == b = 0 /\\ c = 0 /\\ e = 0\nA == b' = 1 - b /\\ c' = 1 - c /\\ UNCHANGED <<e, b, c>>\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect([result.status, warnings]).toEqual([
+      "liveness-violation",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 7, col 49 to line 7, col 49 of module M",
+        "The variable c was changed while it is specified as UNCHANGED at\nline 7, col 52 to line 7, col 52 of module M",
+      ],
+    ]);
+  });
+
   it("warns about a changed variable that a LET definition names under UNCHANGED with -coverage, which evaluates the definition at each reference as TLC does", async () => {
     const warnings: string[] = [];
     await check({
