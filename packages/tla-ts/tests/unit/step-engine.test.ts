@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { constants, createContext, runInContext, runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
+import { createRuntime } from "../../src/runtime";
+import { getStandardOperators } from "../../src/standard-modules";
 import {
   createShape,
   findRecordKey,
@@ -15,6 +17,7 @@ import {
   lookup,
 } from "../../src/step-engine/heap";
 import {
+  applyFunction,
   combineFunctions,
   createFunction,
   createRecord,
@@ -22,6 +25,8 @@ import {
   getEntryContribution,
   getValueFingerprint,
   getValueHash,
+  stringToUnits,
+  TextUnits,
   updateFunction,
   type FunctionValue,
   type Value,
@@ -4372,6 +4377,71 @@ export const tick = () => {
     const native = await checkModel(getSource(2), "default");
     expect(native.message).toContain("too far: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("transfers a long string's code units as a tuple", () => {
+  it("reads a surrogate pair one code unit at a time without expanding the tuple", () => {
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+    expect(applyFunction(units, 1026)).toBe(0xde00);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+
+    const changed = updateFunction(units, [1025], 0, () => 98);
+    expect(applyFunction(changed, 1025)).toBe(98);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+  });
+
+  const getSequences = () =>
+    getStandardOperators("Sequences", () => undefined, createRuntime(false), {
+      readFile: undefined,
+      writeFile: undefined,
+      makeDirectory: undefined,
+    });
+
+  it("reads the length and tail of a long tuple without expanding the source", () => {
+    const operators = getSequences();
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    const length = operators?.find((operator) => operator.name === "Len");
+    const tail = operators?.find((operator) => operator.name === "Tail");
+    expect(length?.evaluate([units])).toBe(1026);
+    const rest = tail?.evaluate([units]);
+    expect(rest).toBeInstanceOf(TextUnits);
+    expect(rest).toHaveProperty("text", `${"a".repeat(1023)}😀`);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+  });
+
+  it("stores a short SubSeq as a plain tuple without expanding the source", () => {
+    const operators = getSequences();
+    const subSeq = operators?.find((operator) => operator.name === "SubSeq");
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(subSeq?.evaluate([units, 1, 1])).toEqual(stringToUnits("a"));
+    expect(subSeq?.evaluate([units, 1, 1024])).toEqual(stringToUnits("a".repeat(1024)));
+    expect(subSeq?.evaluate([units, 1025, 1026])).toEqual(stringToUnits("😀"));
+    expect(subSeq?.evaluate([units, 1026, 1025])).toEqual(stringToUnits(""));
+    const last = subSeq?.evaluate([units, 1026, 1026]);
+    expect(last).not.toBeInstanceOf(TextUnits);
+    expect(last).toEqual(stringToUnits("\ude00"));
+    expect(subSeq?.evaluate([units, 1, 1025])).toBeInstanceOf(TextUnits);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+  });
+
+  it("preserves its domain and lone surrogates when a worker clones it", () => {
+    const text = "a😀\ud800".repeat(1024);
+    const tuple = stringToUnits(text);
+    const copy = structuredClone(tuple);
+    expect(copy.functionClass).toBe("tuple");
+    expect([...copy.domain]).toEqual(
+      Array.from({ length: text.length }, (_value, index) => index + 1),
+    );
+    expect(copy.range).toEqual(
+      Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)),
+    );
+    expect(getValueFingerprint(tuple)).toBe(getValueFingerprint(copy));
+    expect(getValueHash(tuple)).toBe(getValueHash(copy));
   });
 });
 
