@@ -4696,4 +4696,372 @@ index c7ae849..f10726b 100644
    a: string | string[] | RegExpMatchArray,
 `,
   },
+  {
+    name: "cli-truncate",
+    version: "6.2.0",
+    file: "index.js",
+    line: 90,
+    project: "cli-truncate",
+    title: "cli-truncate put three dots in one column",
+    summary:
+      'With `truncationCharacter: "..."`, shortening a label to one column returned all three dots.',
+    example:
+      'A terminal table narrows the song title column to one character. The caller asks `cliTruncate("Overture", 1, { truncationCharacter: "..." })` for the label. The result, `...`, ran two columns into the next cell. A two-column limit still returned all three dots.',
+    cause:
+      "The one-column shortcut returned the entire marker. The other paths also assumed the marker would fit. The patch measures it first. When it fills the available space, `sliceAnsi()` keeps only the part that fits without splitting a wide character.",
+    action: "fit(1, true)",
+    observation: "width",
+    actual: 3,
+    expected: 1,
+    invariant: "withinColumn",
+    property:
+      "Node shortens the label with a dot or three dots in one, two and four columns. All the characters are ASCII, so the string length counts the occupied columns. The model checks that the label fits.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ width = 1
+/\ limit = 1
+
+State 2: <fit(1,TRUE)>
+/\ width = 3
+/\ limit = 1`,
+    states: 3,
+    dependencies: ["slice-ansi@10.0.1", "string-width@8.3.0"],
+    record: `import truncate from "./package/index.js";
+
+const lengths = [1, 2, 4].map((columns) =>
+  [".", "..."].map((truncationCharacter) =>
+    truncate("Overture", columns, { truncationCharacter }).length
+  )
+);
+console.log(JSON.stringify(lengths));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let width = 1;
+let limit = 1;
+
+export const fit = (columns: 1 | 2 | 4, threeDots: boolean) => {
+  const index = columns === 4 ? 2 : columns - 1;
+  width = outputs[index][threeDots ? 1 : 0];
+  limit = columns;
+};
+
+export const withinColumn = () => width <= limit;`,
+    patch: `diff --git a/index.js b/index.js
+index 5f79387..4006ba4 100644
+--- a/index.js
++++ b/index.js
+@@ -88,6 +88,6 @@ export default function cliTruncate(text, columns, options = {}) {
+ \t}
+\x20
+-\tif (columns === 1) {
+-\t\treturn truncationCharacter;
++\tif (stringWidth(truncationCharacter) >= columns) {
++\t\treturn sliceAnsi(truncationCharacter, 0, columns);
+ \t}
+\x20
+`,
+  },
+  {
+    name: "fraction.js",
+    version: "5.3.4",
+    file: "src/fraction.js",
+    line: 713,
+    project: "Fraction.js",
+    title: "Fraction.js returned a negative absolute value",
+    summary:
+      "The base-four logarithm of one half is −0.5. Calling `abs()` on the result still gave −0.5.",
+    example:
+      "A chart uses a logarithm to measure distance from a baseline of 1. Both 2 and 1/2 should sit half a step from the baseline on a base-four scale. For 1/2, `new Fraction(1, 2).log(4).abs().valueOf()` returned a negative distance.",
+    cause:
+      "The logarithm reduced the ratio to `1/-2`. Fraction.js stores the sign separately and expects a positive denominator. Clearing the sign left the negative denominator in place. The patch moves the minus sign to the numerator before construction. The same change applies to the source and both module formats. The browser build needs regeneration before release.",
+    action: "measure(2, true)",
+    observation: "distance",
+    actual: -0.5,
+    expected: 0.5,
+    invariant: "halfStep",
+    property:
+      "The model takes the absolute value of the base-four logarithm of 2 and 1/2. It repeats the check with 3 and 1/3 in base nine. The distance should always be one half.",
+    trace: String.raw`State 1: <Initial predicate>
+distance = "0.5"
+
+State 2: <measure(2,TRUE)>
+distance = "-0.5"`,
+    states: 3,
+    model: `import Fraction from "./package/dist/fraction.mjs";
+
+let distance = 0.5;
+
+export const measure = (factor: 2 | 3, reciprocal: boolean) => {
+  const value = reciprocal ? new Fraction(1, factor) : new Fraction(factor);
+  distance = value.log(factor * factor).abs().valueOf();
+};
+
+export const halfStep = () => distance === 0.5;`,
+    patch: `diff --git a/dist/fraction.js b/dist/fraction.js
+index 816d5db..6add3d5 100644
+--- a/dist/fraction.js
++++ b/dist/fraction.js
+@@ -704,7 +704,6 @@ Fraction.prototype = {
+     }
+\x20
+-    return retN !== null && retD !== null
+-      ? newFraction(retN, retD)
+-      : null;
++    if (retN === null || retD === null) return null;
++    return retD < C_ZERO ? newFraction(-retN, -retD) : newFraction(retN, retD);
+   },
+\x20
+diff --git a/dist/fraction.mjs b/dist/fraction.mjs
+index f6267c4..77c82c2 100644
+--- a/dist/fraction.mjs
++++ b/dist/fraction.mjs
+@@ -704,7 +704,6 @@ Fraction.prototype = {
+     }
+\x20
+-    return retN !== null && retD !== null
+-      ? newFraction(retN, retD)
+-      : null;
++    if (retN === null || retD === null) return null;
++    return retD < C_ZERO ? newFraction(-retN, -retD) : newFraction(retN, retD);
+   },
+\x20
+diff --git a/src/fraction.js b/src/fraction.js
+index 4292c48..883dfc8 100644
+--- a/src/fraction.js
++++ b/src/fraction.js
+@@ -710,7 +710,6 @@ Fraction.prototype = {
+     }
+\x20
+-    return retN !== null && retD !== null
+-      ? newFraction(retN, retD)
+-      : null;
++    if (retN === null || retD === null) return null;
++    return retD < C_ZERO ? newFraction(-retN, -retD) : newFraction(retN, retD);
+   },
+\x20
+`,
+  },
+  {
+    name: "filesize",
+    version: "11.0.36",
+    file: "src/filesize.js",
+    line: 180,
+    project: "filesize",
+    title: "filesize lost digits before applying the requested precision",
+    summary:
+      "The same 1,536 bytes became `2.000 kB` or `1.536 kB` with four significant digits. The result depended on a second setting.",
+    example:
+      "A table formats 1,536 bytes with `{ precision: 4, round: 0 }`. The [precision setting](https://github.com/avoidwork/filesize.js/blob/0a36248c9465d019bb0e03b60fff946ec27bec63/README.md#L68-L82) takes priority over `round`. The table should show `1.536 kB`. It showed `2.000 kB`.",
+    cause:
+      "The formatter first rounded 1.536 to 2. Applying four significant digits could only add zeros. The patch applies the requested precision directly to the scaled number. It keeps the existing rule for whole bytes and bits. When the result reaches the next unit, the formatter repeats that step in the new unit.",
+    action: "format(0)",
+    observation: "label",
+    actual: "2.000 kB",
+    expected: "1.536 kB",
+    invariant: "keepsFourDigits",
+    property:
+      "The model requests four significant digits and varies `round` from zero through three. The label should stay the same in all four cases.",
+    trace: String.raw`State 1: <Initial predicate>
+label = "1.536 kB"
+
+State 2: <format(0)>
+label = "2.000 kB"`,
+    states: 1,
+    model: `import { filesize } from "./package/src/filesize.js";
+
+let label = "1.536 kB";
+
+export const format = (round: 0 | 1 | 2 | 3) => {
+  label = filesize(1536, { precision: 4, round });
+};
+
+export const keepsFourDigits = () => label === "1.536 kB";`,
+    patch: `diff --git a/src/filesize.js b/src/filesize.js
+index ecf4f14..c6ec28c 100644
+--- a/src/filesize.js
++++ b/src/filesize.js
+@@ -177,13 +177,7 @@ export function filesize(
+ \te = valueResult.e;
+\x20
+-\t// Rounding + auto-increment ceiling
+-\tconst rounded = applyRounding(val, ceil, e, round, roundingFunc, autoExponent);
+-\tresult[0] = rounded.value;
+-\te = rounded.e;
+-
+-\t// Precision handling
+-\tif (precisionAdjusted > 0) {
+-\t\tconst precisionResult = applyPrecisionHandling(
+-\t\t\tresult[0],
++\tconst rounded = precisionAdjusted > 0
++\t\t? applyPrecisionHandling(
++\t\t\te === 0 ? roundingFunc(val) : val,
+ \t\t\tprecisionAdjusted,
+ \t\t\te,
+@@ -195,8 +189,8 @@ export function filesize(
+ \t\t\tround,
+ \t\t\texponent,
+-\t\t);
+-\t\tresult[0] = precisionResult.value;
+-\t\te = precisionResult.e;
+-\t}
++\t\t)
++\t\t: applyRounding(val, ceil, e, round, roundingFunc, autoExponent);
++\tresult[0] = rounded.value;
++\te = rounded.e;
+\x20
+ \t// Return the exponent only after every adjustment that other output
+diff --git a/src/helpers.js b/src/helpers.js
+index d34bbe9..de53866 100644
+--- a/src/helpers.js
++++ b/src/helpers.js
+@@ -362,5 +362,5 @@ export function applyPrecisionHandling(
+\x20
+ \t// Handle scientific notation by recalculating with incremented exponent
+-\tif (result.includes(E) && e < 8 && autoExponent) {
++\tif ((result.includes(E) || Number(result) === ceil) && e < 8 && autoExponent) {
+ \t\te++;
+ \t\t// Apply precision to the unrounded value; rounding to \`round\` decimals
+`,
+  },
+  {
+    name: "numeral",
+    version: "2.0.6",
+    file: "src/formats/time.js",
+    line: 22,
+    project: "Numeral.js",
+    title: "Numeral.js showed 60 seconds on a clock",
+    summary:
+      "A track lasting 59.5 seconds displayed as `0:00:60`. At the hour mark the display read `0:59:60`.",
+    example:
+      'A music player rounds each track\'s duration to the nearest second. For a track lasting 59.5 seconds, `numeral(59.5).format("00:00:00")` should display `0:01:00`. The player showed a zero in the minutes field and 60 in the seconds field.',
+    cause:
+      "The formatter computed hours and minutes before rounding the seconds left over. If that field reached 60, the minutes stayed put. The patch rounds the total first, then splits it into hours, minutes and seconds.",
+    action: "display(595)",
+    observation: "label",
+    actual: "0:00:60",
+    expected: "0:01:00",
+    invariant: "sameClock",
+    property:
+      "The model tries 59.4, 59.5 and 3,599.5 seconds. Formatting each duration should give the same clock reading as formatting its nearest whole second.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ label = ""
+/\ expected = ""
+
+State 2: <display(595)>
+/\ label = "0:00:60"
+/\ expected = "0:01:00"`,
+    states: 4,
+    model: `import numeral from "./package/numeral.js";
+
+let label = "";
+let expected = "";
+
+export const display = (tenths: 594 | 595 | 35995) => {
+  const seconds = tenths / 10;
+  label = numeral(seconds).format("00:00:00");
+  expected = numeral(Math.round(seconds)).format("00:00:00");
+};
+
+export const sameClock = () => label === expected;`,
+    patch: `diff --git a/numeral.js b/numeral.js
+index 22726c9..704af4d 100644
+--- a/numeral.js
++++ b/numeral.js
+@@ -981,7 +981,8 @@
+         },
+         format: function(value, format, roundingFunction) {
+-            var hours = Math.floor(value / 60 / 60),
+-                minutes = Math.floor((value - (hours * 60 * 60)) / 60),
+-                seconds = Math.round(value - (hours * 60 * 60) - (minutes * 60));
++            var total = Math.round(value),
++                hours = Math.floor(total / 3600),
++                minutes = Math.floor((total - hours * 3600) / 60),
++                seconds = total - hours * 3600 - minutes * 60;
+\x20
+             return hours + ':' + (minutes < 10 ? '0' + minutes : minutes) + ':' + (seconds < 10 ? '0' + seconds : seconds);
+diff --git a/src/formats/time.js b/src/formats/time.js
+index b2d6737..6c4b37e 100644
+--- a/src/formats/time.js
++++ b/src/formats/time.js
+@@ -18,7 +18,8 @@
+         },
+         format: function(value, format, roundingFunction) {
+-            var hours = Math.floor(value / 60 / 60),
+-                minutes = Math.floor((value - (hours * 60 * 60)) / 60),
+-                seconds = Math.round(value - (hours * 60 * 60) - (minutes * 60));
++            var total = Math.round(value),
++                hours = Math.floor(total / 3600),
++                minutes = Math.floor((total - hours * 3600) / 60),
++                seconds = total - hours * 3600 - minutes * 60;
+\x20
+             return hours + ':' + (minutes < 10 ? '0' + minutes : minutes) + ':' + (seconds < 10 ? '0' + seconds : seconds);
+`,
+  },
+  {
+    name: "camelcase",
+    version: "10.0.0",
+    file: "index.js",
+    line: 26,
+    project: "camelcase",
+    title: "An accent changed the next word in camelcase",
+    summary:
+      "`caféMenu` kept its capital M when the accent was part of the letter. Writing the same accent separately produced `cafémenu`.",
+    example:
+      "Two files use the name `caféMenu`. One stores the letter é as a single character. The other stores an e followed by a combining acute accent. The [word boundary tests](https://github.com/sindresorhus/camelcase/blob/328428291b2f5c0e41dd4a2d0e5a942eb9de3b70/test.js#L950-L962) keep marks with their letters. When the M followed the accent directly, camelcase lost the break between words.",
+    cause:
+      "The scan remembered whether the previous character was lowercase. Reading a combining accent reset that flag. The patch groups each letter with the marks that follow it so the scan sees the lowercase e before the M. It also skips those marks when checking whether a name starts with two capitals.",
+    action: "convert(true, false)",
+    observation: "keepsCapital",
+    actual: false,
+    expected: true,
+    invariant: "keepsSecondWord",
+    property:
+      "The model tries both spellings of é, with and without a hyphen before `Menu`. Every result should end in `Menu`.",
+    trace: String.raw`State 1: <Initial predicate>
+keepsCapital = TRUE
+
+State 2: <convert(TRUE,FALSE)>
+keepsCapital = FALSE`,
+    states: 3,
+    model: `import camelCase from "./package/index.js";
+
+let keepsCapital = true;
+
+export const convert = (separate: boolean, hyphen: boolean) => {
+  const name = separate ? "cafe\\u0301" : "café";
+  const result = camelCase(name + (hyphen ? "-" : "") + "Menu");
+  keepsCapital = result.endsWith("Menu");
+};
+
+export const keepsSecondWord = () => keepsCapital;`,
+    patch: `diff --git a/index.js b/index.js
+index 18bd32b..b966269 100644
+--- a/index.js
++++ b/index.js
+@@ -4,5 +4,5 @@ const ALPHABETIC = /\\p{Alphabetic}/v;
+ // A decimal digit in any script, not only ASCII like \`\\d\`. Other \\p{Number} characters, such as superscripts and Roman numerals, are not digit runs.
+ const DIGIT = /\\p{Decimal_Number}/v;
+-const LEADING_CAPITAL = /^\\p{Uppercase_Letter}(?!\\p{Uppercase_Letter})/v;
++const LEADING_CAPITAL = /^\\p{Uppercase_Letter}(?!\\p{Mark}*\\p{Uppercase_Letter})/v;
+ const SEPARATORS = /[ \\-._]+/v;
+ const LEADING_PREFIX = /^[$_]*/v;
+@@ -22,7 +22,9 @@ const SEPARATORS_AND_IDENTIFIER = new RegExp(SEPARATORS.source + IDENTIFIER.sour
+ const NUMBERS_AND_IDENTIFIER = new RegExp(String.raw\`\\p{Decimal_Number}+\` + IDENTIFIER.source, 'gv');
+\x20
++const splitLetters = string => string.match(/.\\p{Mark}*/gsv) ?? [];
++
+ const preserveCamelCase = (string, toLowerCase, toUpperCase, preserveConsecutiveUppercase) => {
+ \t// Iterate code points, not code units. Letters outside the basic multilingual plane need a surrogate pair, so indexing the string directly would see two meaningless halves per letter.
+-\tconst characters = [...string];
++\tconst characters = splitLetters(string);
+ \tlet isLastCharLower = false;
+ \tlet isLastCharUpper = false;
+@@ -79,5 +81,5 @@ const processWithCasePreservation = (input, toLowerCase, shouldPreserveConsecuti
+\x20
+ \t// Iterate code points, not code units (see preserveCamelCase)
+-\tconst characters = [...input];
++\tconst characters = splitLetters(input);
+\x20
+ \tfor (let index = 0; index < characters.length; index++) {
+`,
+  },
 ];
