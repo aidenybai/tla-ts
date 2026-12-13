@@ -274,7 +274,12 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const clock = options.clock ?? Date;
   const getShownName = (name: string) => options.shownNames?.get(name) ?? name;
   const capture = createOutputCapture(options.onPrint ?? console.log);
-  const prepared = prepareSearch({ ...options, onPrint: capture.print });
+  const prepared = prepareSearch({ ...options, onPrint: capture.print }, [
+    options.isGenerating ? "generate" : "simulate",
+    String(options.seed ?? 0n),
+    String(options.aril),
+    options.scheduler,
+  ]);
   const config = prepared.config;
   const specification = prepared.specification;
   const environment = prepared.environment;
@@ -435,6 +440,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           ["traces", Number(BigInt.asIntN(32, BigInt(workers.length) * traceLimit))],
           ["deadlock", config.checkDeadlock],
           ["seed", String(seed)],
+          // Deviation from TLC: Simulator#createConfig runs before Simulator#simulate reads the aril, so TLC reports "0" under any -aril.
           ["aril", String(options.aril)],
           ["worker", workers.length],
           ["install", "unknown"],
@@ -915,9 +921,11 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         }
         break;
       }
-      currentNode = successors[Math.floor(workerRandom.nextDouble() * successors.length)];
-      evaluatedNode = currentNode;
-      currentNode.deferred?.(currentNode.state);
+      const successor = successors[Math.floor(workerRandom.nextDouble() * successors.length)];
+      evaluatedNode = successor;
+      // TLC's SimulationWorker runs TLCDefer's callable before the successor becomes the current state, so a failing callable leaves it out of the trace.
+      successor.deferred?.(successor.state);
+      currentNode = successor;
       if (actionFlow) {
         const nextActionId = initActions.length + actionIndex;
         actionFlow.actionStats[currentActionId * actionFlow.actions.length + nextActionId]++;

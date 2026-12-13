@@ -515,7 +515,7 @@ const ExampleSource = (props: SourceProps) => {
         morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap max-sm:text-xs">
+          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
               variant="pill"
@@ -523,13 +523,17 @@ const ExampleSource = (props: SourceProps) => {
               onValueChange={(value) =>
                 state.setView(VIEWS.find((view) => view === value) ?? "typescript")
               }
-              className="mr-1 -ml-1.5"
+              className="mr-1 -ml-1.5 max-sm:justify-self-start"
             >
               <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
               <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
               <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
             </ToggleGroup.Root>
-            {state.result && !state.isBugHeld && <Verdict result={state.result} />}
+            {state.result && !state.isBugHeld && (
+              <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
+                <Verdict result={state.result} />
+              </span>
+            )}
           </output>
           <Code.Run
             isRunning={state.runState === "running"}
@@ -571,8 +575,9 @@ const ExampleSource = (props: SourceProps) => {
           <div
             ref={scrollRef}
             className={cn(
-              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6",
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6 transition-opacity duration-200 ease-out",
               heightClassName,
+              state.tourStep === 0 && "max-sm:opacity-0",
               state.isFull
                 ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
                 : props.children !== undefined && (state.isPreviewHidden ? "sm:pr-30" : "sm:pr-56"),
@@ -602,7 +607,7 @@ const ExamplePreview = () => {
     <div
       data-tour-preview
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/50 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/15 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
         state.isFull && "sm:short:[zoom:0.85] sm:tall:[zoom:1.5]",
       )}
@@ -612,17 +617,17 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:before:bg-transparent sm:focus-visible:outline-white motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
+          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
-        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white">
+        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground">
           Preview
         </span>
         {isHidden ? (
-          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
         ) : (
-          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
         )}
       </Button>
       <div

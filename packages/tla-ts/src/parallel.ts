@@ -36,6 +36,7 @@ import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
 import { spawnWorker } from "./worker";
+import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
 export interface StartMessage extends Pick<
   CheckOptions,
@@ -280,7 +281,12 @@ const checkWithWorkers = async (
   const environment = specification.environment;
   const search = createSearch(config, environment, created, report, []);
   // Tool's constructor describes the specification before TLC creates the checker.
-  getSpecDescription(config, environment, specification.instanceActions);
+  getSpecDescription(
+    config,
+    environment,
+    specification.instanceActions,
+    getCheckerConfigStrings(environment.runtime.seed),
+  );
   if (findAssumptionViolation(specification.assumptions, environment)) return fallBack();
   if (search.spec.init === undefined) return fallBack();
 

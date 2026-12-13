@@ -15,7 +15,6 @@ import {
   getPrintedCopy,
   hasLazyPart,
   isEqualLikeTlc,
-  isSameValue,
   type Value,
 } from "./values";
 
@@ -71,6 +70,7 @@ interface TraceContext {
   isTraceRebuilt: boolean;
   hasPostconditions: boolean;
   captureOutput: <Result>(rebuild: () => Result) => { result: Result; lines: OutputLine[] };
+  printOutput: (lines: OutputLine[]) => void;
   forEachInitialState: (onState: (state: Value[]) => void) => void;
   findRebuiltInitialState: (isMatch: (state: Value[]) => boolean) => Value[] | undefined;
   findRebuiltSuccessor: (
@@ -151,9 +151,8 @@ export const createTraceBuilder = (context: TraceContext) => {
     }
   };
   // TLC's Tool#getState fingerprints each state it rebuilds, which sorts its records in place.
-  const hasFingerprint = (state: Value[], index: number) => {
+  const hasFingerprint = (state: Value[], stored: Value[]) => {
     const fingerprintState = getFingerprintState(state);
-    const stored = context.fingerprintStates[index];
     return (
       getStateHash(fingerprintState) === getStateHash(stored) &&
       isSameState(fingerprintState, stored)
@@ -163,7 +162,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     runtime.runWithCurrentState(currentState, () => {
       let isFound = false;
       context.forEachInitialState((state) => {
-        isFound ||= hasFingerprint(state, index);
+        isFound ||= hasFingerprint(state, context.fingerprintStates[index]);
       });
     });
   const rebuildFrom = <Result>(
@@ -202,12 +201,13 @@ export const createTraceBuilder = (context: TraceContext) => {
         return error;
       }
     });
+  // TLC's TLCStateMut#equals compares the values in TLC's order, and SetEnumValue#equals sorts both sets.
   const isEqualState = (state: Value[], successor: Value[]) =>
-    state.every((value, position) => {
+    search.getTlcOrder().every((position) => {
+      const value = state[position];
       const error = getFingerprintError(value);
-      if (!error) return isSameValue(value, successor[position]);
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
-      if (isEvalException(error) && hasLazyPart(value)) throw error;
+      if (error && isEvalException(error) && hasLazyPart(value)) throw error;
       return isEqualOnRebuild(value, successor[position]);
     });
   const runWhileExpanding = <Result>(index: number, run: () => Result) => {
@@ -230,7 +230,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const isMatch = (successor: Successor) =>
       stepSearch.isHeld
         ? isEqualState(key, successor.state)
-        : isSameState(getFingerprintState(successor.state), key) &&
+        : hasFingerprint(successor.state, key) &&
           (stepSearch.printedState === undefined ||
             isEqualState(stepSearch.printedState, successor.state));
     return runWhileExpanding(index, () =>
@@ -586,32 +586,35 @@ export const createTraceBuilder = (context: TraceContext) => {
     source: number,
     level: number,
     target: number,
+    lines: OutputLine[] = [],
   ) =>
     runWhileExpanding(source, () =>
-      rebuildFrom(
-        state,
-        level,
-        {},
-        () =>
-          captureOutput(() =>
-            context.findRebuiltSuccessor(state, (candidate) =>
-              hasFingerprint(candidate.state, target),
-            ),
-          ).result,
-      ),
+      rebuildFrom(state, level, {}, () => {
+        const found = captureOutput(() =>
+          context.findRebuiltSuccessor(state, (candidate) =>
+            hasFingerprint(candidate.state, context.fingerprintStates[target]),
+          ),
+        );
+        lines.push(...found.lines);
+        return found.result;
+      }),
     );
-  const getPathStates = (path: number[]) => {
+  const getPathStates = (path: number[], lines: OutputLine[] = []) => {
     const registers = new Map(runtime.registers);
     const namedRegisters = new Map(runtime.namedRegisters);
     const properties = new Map(runtime.properties);
     const steps = runtime.runWithNewRandom(() => {
-      const initial = captureOutput(() =>
+      const rebuiltInitial = captureOutput(() =>
         isReducing || isImpure(environment)
           ? runtime.runWithCurrentState(undefined, () =>
-              context.findRebuiltInitialState((state) => hasFingerprint(state, path[0])),
+              context.findRebuiltInitialState((state) =>
+                hasFingerprint(state, context.fingerprintStates[path[0]]),
+              ),
             )
           : states[path[0]],
-      ).result;
+      );
+      lines.push(...rebuiltInitial.lines);
+      const initial = rebuiltInitial.result;
       if (!initial) return [];
       const innerSteps: Successor[] = [{ state: initial, action: undefined }];
       for (let position = 1; position < path.length; position++) {
@@ -625,6 +628,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           path[position - 1],
           position,
           path[position],
+          lines,
         );
         if (!successor) break;
         innerSteps.push(successor);
@@ -734,7 +738,9 @@ export const createTraceBuilder = (context: TraceContext) => {
     return traceStep;
   };
   const getPathSteps = (path: number[]) => {
-    const steps = getPathStates(path);
+    const lines: OutputLine[] = [];
+    const steps = getPathStates(path, lines);
+    if (steps.length < path.length) context.printOutput(lines);
     if (steps.length === 0) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
     if (steps.length < path.length) throw new TlaEvaluationError(NEXT_RECOVERY_FAILURE);
     return steps;
