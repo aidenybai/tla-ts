@@ -204,7 +204,6 @@ const checkLocalExport = (record: Value, name: string, localName: string | undef
   }
 };
 
-const PAD_MOST = 1 << 20;
 // V8's String::kMaxLength on 64-bit, past which Node throws "Invalid string length".
 const STRING_MOST = 2 ** 29 - 24;
 const ASCII = /^\p{ASCII}*$/u;
@@ -2503,11 +2502,18 @@ export const createNativePorts = (program: Program): NativePorts => {
           return isIndex(first) && isIndex(second) ? thisValue[method](first ?? 0, second) : NONE;
         case "padStart":
         case "padEnd":
-          return isIndex(first) &&
-            (second === undefined || typeof second === "string") &&
-            (first === undefined || first <= PAD_MOST)
-            ? thisValue[method](first ?? 0, second)
-            : NONE;
+          if (!isIndex(first) || (second !== undefined && typeof second !== "string")) return NONE;
+          return first !== undefined && first > STRING_MOST && second !== ""
+            ? throwStringLength()
+            : thisValue[method](first ?? 0, second);
+        case "repeat": {
+          if (!isIndex(first)) return NONE;
+          const count = Math.trunc(first ?? 0) || 0;
+          if (count < 0 || count === Infinity) return NONE;
+          return thisValue.length * count > STRING_MOST
+            ? throwStringLength()
+            : thisValue.repeat(count);
+        }
         case "concat": {
           if (!args.every((argument) => typeof argument === "string")) return NONE;
           let length = thisValue.length;
@@ -3032,6 +3038,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "ArrayIterator" && method === "next") return arrayIteratorNext(thisValue);
     if (builtin === "Array" && method === "map") return mapArray(thisValue, first, second);
+    if (builtin === "Array" && method === "join") return joinArray(thisValue, first);
     if (builtin === "Array" && method === "isArray") {
       if (!(first instanceof NObj)) return false;
       const objectClass = heap().getClass(first.id);
@@ -3710,6 +3717,33 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     heap().putOwn(made.id, "length", dataDesc(count, true, false, false));
     return made;
+  };
+  const joinArray = (target: NativeValue, separator: NativeValue): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    if (
+      !(target instanceof NObj) ||
+      length === undefined ||
+      (separator !== undefined && typeof separator !== "string")
+    ) {
+      return NONE;
+    }
+    const between = separator ?? ",";
+    let joinedLength = length === 0 ? 0 : (length - 1) * between.length;
+    for (let index = 0; index < length; index++) {
+      const value = getChainData(target, String(index));
+      if (typeof value === "string") joinedLength += value.length;
+      else if (typeof value === "number" || typeof value === "boolean") {
+        joinedLength += String(value).length;
+      } else if (value !== undefined && value !== null) return NONE;
+    }
+    if (joinedLength > STRING_MOST) return throwStringLength();
+    let joined = "";
+    for (let index = 0; index < length; index++) {
+      const value = getChainData(target, String(index));
+      if (index > 0) joined += between;
+      if (value !== undefined && value !== null) joined += String(value);
+    }
+    return joined;
   };
   const hasIndex = (target: NObj, key: string) => {
     const isPresent = hasOrdinaryProperty(target, key);

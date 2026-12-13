@@ -1217,6 +1217,8 @@ describe("the CLI with TypeScript files", () => {
       ["+=", "s += s"],
       ["a template", "s = `${s}${s}`"],
       ["a template, before its next substitution", 's = `${s}${s}${(i -= 0.25, "")}`'],
+      ["join", 's = [s, s].join("")'],
+      ["join with its default separator", "s = [s, s].join()"],
     ])("built by %s", (_name, step) => {
       const getText = (check: string) =>
         `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
@@ -1235,6 +1237,24 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    describe("pads, repeats and joins as Node does at and past the maximum length", () => {
+      const getText = (check: string) =>
+        `const get = (make) => {\n  try {\n    const made = make();\n    return made.length > 64 ? \`\${made.length}\` : made;\n  } catch (error) {\n    return \`\${error.constructor.name}:\${error.message}\`;\n  }\n};\nconst facts = [\n  get(() => "x".padEnd(2 ** 30, "")),\n  get(() => "x".padStart(Infinity, "")),\n  get(() => "ab".padStart(5)),\n  get(() => "ab".padEnd(5, "xy")),\n  get(() => "ab".padEnd(NaN, "xy")),\n  get(() => "x".padEnd(2 ** 29 - 24)),\n  get(() => "x".padEnd(2 ** 30)),\n  get(() => "x".padStart(Infinity)),\n  get(() => "ab".repeat(0)),\n  get(() => "".repeat(2 ** 40)),\n  get(() => "ab".repeat(2.7)),\n  get(() => "ab".repeat(NaN)),\n  get(() => "ab".repeat(-0.5)),\n  get(() => "x".repeat(2 ** 29 - 24)),\n  get(() => "x".repeat(2 ** 29)),\n  get(() => "x".repeat(-1)),\n  get(() => "x".repeat(Infinity)),\n  get(() => [1, null, undefined, true, "a", , -0, 2.5, NaN].join("-")),\n  get(() => [].join()),\n  get(() => [{ toString: () => "o" }, "p"].join("")),\n  get(() => {\n    const array = ["a", "b"];\n    Object.defineProperty(array, 1, { get: () => "g" });\n    return array.join("+");\n  }),\n  get(() => ["x".repeat(2 ** 28), "x".repeat(2 ** 28)].join("")),\n].join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("edges.mjs", getText, false);
+        expect(runNode(directory, "edges.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["edges.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("edges.mjs", getText, true);
+        const result = runCli(directory, ["edges.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "edges.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
     it("stops where Node prints the uncaught error at its operator", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -1248,18 +1268,26 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
-    it("stops where concat throws it, whose stack trace holds a string too long for a TLA+ value", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(
-        join(directory, "long.mjs"),
-        'let s = "x";\ntry {\n  for (let i = 0; i < 40; i++) s = s.concat(s);\n} catch {}\n',
-      );
-      const result = runCli(directory, ["long.mjs"]);
-      expect([0, 1]).not.toContain(result.status);
-      expect(result.stderr).toContain(
-        "tla-ts can't hold a string of 268435456 code units in a TLA+ value, which holds at most 134217728",
-      );
-    });
+    it.each([
+      ["concat", "s.concat(s)"],
+      ["repeat", "s.repeat(2)"],
+      ["padStart", "s.padStart(s.length * 2, s)"],
+      ["padEnd", "s.padEnd(s.length * 2, s)"],
+    ])(
+      "stops where %s throws it, whose stack trace holds a string too long for a TLA+ value",
+      (_name, expression) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "long.mjs"),
+          `let s = "x";\ntry {\n  for (let i = 0; i < 40; i++) s = ${expression};\n} catch {}\n`,
+        );
+        const result = runCli(directory, ["long.mjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stderr).toContain(
+          "tla-ts can't hold a string of 268435456 code units in a TLA+ value, which holds at most 134217728",
+        );
+      },
+    );
   });
 
   describe.each(["cjs", "mjs"])(
