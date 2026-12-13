@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { npmBugs } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
+import { BugsLink } from "@/components/project-links";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 import { Table } from "@/components/ui/table";
@@ -209,28 +210,38 @@ export const BugSource = (props: BugSourceProps) => {
   );
 };
 
-export const FoundBugs = () => (
-  <Table.Root>
-    <Table.Head>
-      <Table.HeadCell>Project</Table.HeadCell>
-      <Table.HeadCell>Bug</Table.HeadCell>
-      <Table.HeadCell className="text-right">Fix</Table.HeadCell>
-    </Table.Head>
-    <Table.Body>
-      {BUGS.map((bug) => (
-        <Table.Row key={bug.url}>
-          <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
-            <span className="flex items-center gap-2">
-              <ProjectLogo logo={bug.logo} className="h-3.5 w-5 text-foreground" />
-              <Link href={`${BUGS_ROUTE}/${bug.slug}`}>{bug.project}</Link>
-            </span>
-          </Table.Cell>
-          <Table.Cell className="text-pretty">{bug.summary}</Table.Cell>
-          <Table.Cell className="text-right max-sm:text-left">
-            <FixLink bug={bug} />
-          </Table.Cell>
-        </Table.Row>
-      ))}
-    </Table.Body>
-  </Table.Root>
-);
+interface FoundBugsProps {
+  limit?: number;
+}
+
+export const FoundBugs = (props: FoundBugsProps) => {
+  const bugs = props.limit === undefined ? BUGS : BUGS.slice(0, props.limit);
+  return (
+    <>
+      <Table.Root>
+        <Table.Head>
+          <Table.HeadCell>Project</Table.HeadCell>
+          <Table.HeadCell>Bug</Table.HeadCell>
+          <Table.HeadCell className="text-right">Fix</Table.HeadCell>
+        </Table.Head>
+        <Table.Body>
+          {bugs.map((bug) => (
+            <Table.Row key={bug.url}>
+              <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
+                <span className="flex items-center gap-2">
+                  <ProjectLogo logo={bug.logo} className="h-3.5 w-5 text-foreground" />
+                  <Link href={`${BUGS_ROUTE}/${bug.slug}`}>{bug.project}</Link>
+                </span>
+              </Table.Cell>
+              <Table.Cell className="text-pretty">{bug.summary}</Table.Cell>
+              <Table.Cell className="text-right max-sm:text-left">
+                <FixLink bug={bug} />
+              </Table.Cell>
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table.Root>
+      {bugs.length < BUGS.length && <BugsLink count={BUGS.length - bugs.length} />}
+    </>
+  );
+};

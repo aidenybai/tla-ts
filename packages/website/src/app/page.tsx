@@ -53,7 +53,7 @@ const Page = () => (
         <Section.Root>
           <Section.Title>{bugsHead.title}</Section.Title>
           <p className="text-pretty">{bugsHead.summary}</p>
-          <FoundBugs />
+          <FoundBugs limit={5} />
         </Section.Root>
         <Content sections={reference} />
         <Section.Root>
