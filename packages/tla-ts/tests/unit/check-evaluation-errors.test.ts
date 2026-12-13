@@ -1297,6 +1297,36 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["a tuple", "UNCHANGED <<y, Mixed>>", true],
+    ["a subscript", "[FALSE]_<<y, Mixed>>", true],
+    ["a nested tuple", "UNCHANGED <<y, <<x + 0, Mixed>>>>", true],
+    ["a LET definition of a tuple", "LET t == <<y, Mixed>> IN UNCHANGED t", true],
+    ["a tuple conjunct after the last assignment", "y' = y /\\ UNCHANGED <<x, Mixed>>", false],
+  ])(
+    "warns about a changed variable in a later element of %s as TLC does, since Tool#processUnchanged takes each element as an UNCHANGED item",
+    async (_title, unchanged, isWarned) => {
+      const warnings: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y, z\nMixed == <<z, x + 0>>\nInit == x = 0 /\\ y = 0 /\\ z = 0\nNext == z' = 1 /\\ x' = x /\\ ${unchanged}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([result.failure, result.generatedStates, result.distinctStates, warnings]).toEqual([
+        undefined,
+        1,
+        1,
+        isWarned
+          ? [
+              "The variable z was changed while it is specified as UNCHANGED at\nline 4, col 12 to line 4, col 12 of module M",
+            ]
+          : [],
+      ]);
+    },
+  );
+
+  it.each([
     ["holds", "ENABLED (UNCHANGED Flat)", []],
     [
       "warns after an element's variable changed",

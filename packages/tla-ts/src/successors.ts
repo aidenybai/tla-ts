@@ -673,14 +673,7 @@ const compileMembership = (
 const getUnchangedWrapper = (expression: Expression, environment: Environment): Expression => {
   const cached = environment.unchangedWrappers.get(expression);
   if (cached) return cached;
-  const wrapper: Expression =
-    expression.kind === "Tuple"
-      ? {
-          kind: "And",
-          operands: expression.elements.map((element) => getUnchangedWrapper(element, environment)),
-          location: expression.location,
-        }
-      : { kind: "Unchanged", expression, location: expression.location };
+  const wrapper: Expression = { kind: "Unchanged", expression, location: expression.location };
   environment.unchangedWrappers.set(expression, wrapper);
   return wrapper;
 };
@@ -789,7 +782,30 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
   const unchanged = getUnchangedWrapper(expression, environment);
   if (getUnchangedVariables(expression, environment))
     return compileConjunction([unchanged], environment, false);
-  if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
+  if (expression.kind === "Tuple") {
+    const runners = expression.elements.map((element) =>
+      getRunner(getUnchangedWrapper(element, environment), environment, false),
+    );
+    // TLC's Tool#processUnchanged takes each element of a tuple as an UNCHANGED item, which its all-assigned path still warns about.
+    const runFrom = (
+      index: number,
+      run: Run,
+      scope: Scope | undefined,
+      partial: State,
+      action: string | undefined,
+      onComplete: Continuation,
+    ): void => {
+      if (index === runners.length) {
+        onComplete(partial, action);
+        return;
+      }
+      runners[index](run, scope, partial, action, true, (nextPartial, nextAction) =>
+        runFrom(index + 1, run, scope, nextPartial, nextAction, onComplete),
+      );
+    };
+    return (run, scope, partial, action, _isFixed, onComplete) =>
+      runFrom(0, run, scope, partial, action, onComplete);
+  }
   const definition =
     expression.kind === "Identifier" && !isLocallyResolved(expression)
       ? getZeroArityBody(expression.name, environment)
