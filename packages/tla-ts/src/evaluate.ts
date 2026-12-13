@@ -41,6 +41,7 @@ import {
   chargeIsFinite,
   chargeRandomSubset,
   chargeSetOperation,
+  chargeRandomSetOfSubsets,
   chargeSize,
   costCoverage,
   countArgumentTuple,
@@ -780,6 +781,27 @@ export const getZeroArityBody = (name: string, environment: Environment) => {
   return definition?.kind === "Operator" && definition.params.length === 0 ? definition : undefined;
 };
 
+export const getStaticVariableIndex = (
+  expression: Expression,
+  environment: Environment,
+  isPrimed: boolean,
+  visited = new Set<Definition>(),
+): number | undefined => {
+  if (expression.kind === "Prime" && isPrimed) {
+    return getStaticVariableIndex(expression.expression, environment, false, visited);
+  }
+  if (expression.kind === "Label") {
+    return getStaticVariableIndex(expression.body, environment, isPrimed, visited);
+  }
+  if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
+  const index = environment.variableIndex.get(expression.name);
+  if (index !== undefined) return isPrimed ? undefined : index;
+  const definition = getZeroArityBody(expression.name, environment);
+  if (!definition || visited.has(definition)) return undefined;
+  visited.add(definition);
+  return getStaticVariableIndex(definition.body, environment, isPrimed, visited);
+};
+
 export interface UnchangedVariable {
   index: number;
   expression: Expression;
@@ -796,6 +818,10 @@ export const getUnchangedVariables = (
       getUnchangedVariables(element, environment, visited),
     );
     return variables.every((item) => item !== undefined) ? variables.flat() : undefined;
+  }
+  if (expression.kind === "Label") {
+    const index = getStaticVariableIndex(expression.body, environment, false);
+    return index === undefined ? undefined : [{ index, expression: written }];
   }
   if (expression.kind !== "Identifier" || visited.has(expression.name)) return undefined;
   const index = environment.variableIndex.get(expression.name);
@@ -3461,6 +3487,20 @@ const compileCoveredBuiltin = (
         throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
       }
       return cardinality(value);
+    };
+  }
+  if (
+    builtin.name === "RandomSetOfSubsets" &&
+    args.length === 3 &&
+    args.every((argument) => isValueArgument(argument, environment))
+  ) {
+    const picks = getEvaluator(args[0], environment);
+    const size = getEvaluator(args[1], environment);
+    const set = getEvaluator(args[2], environment);
+    return (context) => {
+      const values = [picks(context), size(context), set(context)];
+      chargeRandomSetOfSubsets(coverage, values[0], values[1], values[2]);
+      return builtin.evaluate(values, context);
     };
   }
   if (

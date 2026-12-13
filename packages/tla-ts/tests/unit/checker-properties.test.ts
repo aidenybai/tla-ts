@@ -1,12 +1,10 @@
 import { assume, gen, property } from "@anomaly/tear/pbt";
-import { createVitestPropTest } from "@anomaly/tear/pbt/vitest";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect } from "vite-plus/test";
 import { check, parseConfig, parseModule } from "../../src";
 import { TlaError } from "../../src/errors";
 import { readJson } from "../../src/json-reader";
 import { prettyPrint } from "../../src/pretty-print";
-
-const propTest = createVitestPropTest(it);
+import { testProperty } from "./property-seeds";
 
 interface Arithmetic {
   text: string;
@@ -55,7 +53,7 @@ const expectNamedError = (run: () => unknown) => {
 };
 
 describe("property: checker", () => {
-  propTest(
+  testProperty(
     "finds the orbit of a counter that steps around a modulus",
     { maxRuns: 40 },
     property(
@@ -74,7 +72,7 @@ describe("property: checker", () => {
     ),
   );
 
-  propTest(
+  testProperty(
     "reports the shortest way to break an invariant",
     { maxRuns: 40 },
     property(gen.int({ min: 0, max: 9 }), gen.int({ min: 1, max: 4 }), async (bound, stride) => {
@@ -86,7 +84,7 @@ describe("property: checker", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "evaluates integer arithmetic as floored division and a positive modulus",
     { maxRuns: 60 },
     property(arithmetic, async (drawn) => {
@@ -179,14 +177,14 @@ describe("property: parsers fail with a named error", () => {
     ".",
   ];
 
-  propTest(
+  testProperty(
     "parses a module or throws a TlaError",
     property(soup(moduleWords), gen.bool(), (body, isWrapped) => {
       expectNamedError(() => parseModule(isWrapped ? `---- MODULE M ----\n${body}\n====` : body));
     }),
   );
 
-  propTest(
+  testProperty(
     "parses a config or throws a TlaError",
     property(
       soup([
@@ -234,7 +232,7 @@ describe("property: parsers fail with a named error", () => {
     ),
   );
 
-  propTest(
+  testProperty(
     "reads JSON or throws a TlaError",
     property(
       soup([
@@ -292,14 +290,14 @@ describe("property: pretty printer", () => {
     { maxDepth: 4 },
   );
 
-  propTest(
+  testProperty(
     "changes only the white space of a value",
     property(printed, (value) => {
       expect(prettyPrint(value).replaceAll(/\s/g, "")).toBe(value.replaceAll(/\s/g, ""));
     }),
   );
 
-  propTest(
+  testProperty(
     "keeps a value that already fits on one line",
     property(printed, (value) => {
       assume(value.length <= 40);

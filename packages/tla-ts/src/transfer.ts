@@ -327,8 +327,9 @@ export const createStateDecoder =
       readObject<Item[]>(Array.isArray, (keep) => {
         const length = words[cursor + 1];
         cursor += 2;
-        const list: Item[] = keep([]);
-        for (let index = 0; index < length; index++) list.push(readItem());
+        // eslint-disable-next-line unicorn/no-new-array
+        const list = keep(new Array<Item>(length));
+        for (let index = 0; index < length; index++) list[index] = readItem();
         return list;
       });
     const readInts = () => {
@@ -353,10 +354,10 @@ export const createStateDecoder =
         return keep(Array.from(words.subarray(cursor - length, cursor)));
       });
     };
-    // V8 keeps a list that is pushed to packed, where one made at its length would hold holes.
     const decodeValues = (length: number) => {
-      const values: Value[] = [];
-      for (let index = 0; index < length; index++) values.push(decodeValue());
+      // eslint-disable-next-line unicorn/no-new-array
+      const values = new Array<Value>(length);
+      for (let index = 0; index < length; index++) values[index] = decodeValue();
       return values;
     };
     const decodeKeys = () => {
