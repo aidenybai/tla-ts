@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vp run @tla-ts/website#dev",
     "build": "vp run tla#build",
-    "test": "pnpm --filter tla --filter @tla-ts/conformance --filter @tla-ts/lint-plugin test",
+    "test": "pnpm --filter tla test && pnpm --filter @tla-ts/conformance --filter @tla-ts/lint-plugin test",
     "publint": "vp run tla#publint",
     "fmt": "vp fmt",
     "lint": "vp run @tla-ts/lint-plugin#build && vp lint",
