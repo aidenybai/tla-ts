@@ -101,6 +101,9 @@ describe("parseModule reads operators like SANY", () => {
     "p[TRUE \\in 1]",
     "p[<<1, 2>> \\in 1]",
     "[<<i + 1>> \\in {} -> 3]",
+    "p[i \\in 1 |-> 2]",
+    "p[i, j \\in 1 |-> 2]",
+    "p'[<<i, j>> \\in 1 |-> 2]",
   ])(
     "rejects %s, whose bound SANY's SBracketCases takes for a function constructor's",
     (expression) => {

@@ -6,7 +6,6 @@ import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import { createShape, DECLARATIVE_KINDS, isFunctionValue, type Shape } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
-import { stringToUnits } from "./step-engine/native-values";
 import {
   evaluate,
   getLazyArgument,
@@ -34,6 +33,7 @@ import {
   isModelValue,
   isNormalizedSet,
   REJECTION_BITS,
+  stringToUnits,
   type FunctionValue,
   type OperatorValue,
   updateFunction,
