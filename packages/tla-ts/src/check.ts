@@ -2104,7 +2104,7 @@ const searchStates = (
           modules: [...loadedModules],
           classes: [...loadedClasses],
         },
-        values.objects,
+        values.seeds,
         states,
         depths,
         index,
