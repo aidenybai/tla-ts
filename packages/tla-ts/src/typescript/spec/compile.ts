@@ -113,7 +113,7 @@ import { suspendDefinitions } from "./suspend";
 import { getFoldedLiteral, getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
-import { getModuleBlocks, getModuleKeys } from "./module-order";
+import { getModuleBlocks, getModuleId, getModuleKeys } from "./module-order";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -134,7 +134,7 @@ export interface JsTlaSpec {
 }
 
 interface JsTlaSteps {
-  steps: string | ((files: readonly ProgramFile[]) => string);
+  steps: string | ((files: readonly ProgramFile[], fileIds: readonly number[]) => string);
   entries: readonly string[];
   reads?: string;
   isTest262Host?: boolean;
@@ -2218,13 +2218,17 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-const getHostBuiltinModule = (files: readonly ProgramFile[], realm: HostRealm) => {
+const getHostBuiltinModule = (
+  files: readonly ProgramFile[],
+  fileIds: readonly number[],
+  realm: HostRealm,
+) => {
   const ids = new Set(
     files.flatMap((file) =>
       file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
     ),
   );
-  const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
+  const numbers = new Map(files.map((file, index) => [file.path, fileIds[index]]));
   const cases = [...ids].map(
     (id) =>
       `id = ${getUnitsOf(id)} -> ${isBuiltinModule(realm, id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
@@ -2489,6 +2493,7 @@ export const compileToJsTla = (
     };
   });
   const files = compiled.files;
+  const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
   const words = new Set([...program.words, ...model.entries]);
   const hostOnly = isModule
@@ -2543,7 +2548,8 @@ export const compileToJsTla = (
   const leftOut = new Set(
     runtime.gates.filter((gate) => !isIncluded(gate)).map((gate) => gate.group),
   );
-  const hostFile = files.findIndex((file) => file.kind === "host") + 1;
+  const hostIndex = files.findIndex((file) => file.kind === "host");
+  const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
   const hostImport =
     hostFile === 0
       ? "DefineHost(s, HostProperties)"
@@ -2646,7 +2652,7 @@ export const compileToJsTla = (
     {
       name: "HostFileLocation",
       arity: 1,
-      text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+      text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
     },
     {
       name: "HostProcess",
@@ -2656,7 +2662,7 @@ export const compileToJsTla = (
     {
       name: "HostBuiltinModule",
       arity: 1,
-      text: getHostBuiltinModule(files, runtime.realm),
+      text: getHostBuiltinModule(files, fileIds, runtime.realm),
     },
     {
       name: "HostNavigator",
@@ -2666,12 +2672,17 @@ export const compileToJsTla = (
     {
       name: "HostFilePath",
       arity: 1,
-      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
     },
     {
       name: "HostReactFile",
       arity: 1,
-      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [index + 1] : [])).join(", ")}}`,
+      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [fileIds[index]] : [])).join(", ")}}`,
+    },
+    {
+      name: "HostEntryFile",
+      arity: 0,
+      text: `HostEntryFile == ${fileIds[0]}`,
     },
     {
       name: "HostDefaultStackTraceLimit",
@@ -2794,7 +2805,7 @@ export const compileToJsTla = (
     ? model.agentSteps
     : typeof model.steps === "string"
       ? model.steps
-      : model.steps(files);
+      : model.steps(files, fileIds);
   if (steps === undefined) {
     throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
   }

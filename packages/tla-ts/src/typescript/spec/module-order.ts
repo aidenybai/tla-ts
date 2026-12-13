@@ -29,16 +29,24 @@ const getKeyText = (system: ProgramSystem, path: string) => {
   return `${typeof name === "string" ? name : ""}\0${path.slice(directory.length + 1)}`;
 };
 
+export const MODULE_ID_BASE = 65536;
+
+export const getModuleId = (key: string) =>
+  MODULE_ID_BASE + (Number.parseInt(key, 36) % (2 ** 30 - MODULE_ID_BASE));
+
 export const checkModuleKeys = (keys: ReadonlyMap<string, string>) => {
-  const paths = new Map<string, string>();
+  const paths = new Map<number, string>();
   for (const [path, key] of keys) {
-    const other = paths.get(key);
+    const id = getModuleId(key);
+    const other = paths.get(id);
     if (other !== undefined) {
       throw new TlaTypeScriptError(
-        `tla-ts can't tell the modules ${other} and ${path} apart, as both hash to the module key ${key}`,
+        keys.get(other) === key
+          ? `tla-ts can't tell the modules ${other} and ${path} apart, as both hash to the module key ${key}`
+          : `tla-ts can't tell the modules ${other} and ${path} apart, as both get the module id ${id}`,
       );
     }
-    paths.set(key, path);
+    paths.set(id, path);
   }
 };
 
