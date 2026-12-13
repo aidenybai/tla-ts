@@ -931,6 +931,39 @@ describe("the CLI with TypeScript files", () => {
         .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "")
         .replace(/Finished in \S+/g, "");
 
+    it("loads TypeScript only in the process that checks the group", () => {
+      const directory = writeModules(copyFixtures("passing"));
+      expect(runNode(directory, "alone.mjs").status).toBe(0);
+      const hook = `import { registerHooks } from "node:module";
+import { workerData } from "node:worker_threads";
+registerHooks({
+  resolve: (specifier, context, next) => {
+    if (specifier === "@typescript/typescript6") {
+      console.error(workerData?.sharedGroup === undefined ? "parent" : "group");
+    }
+    return next(specifier, context);
+  },
+});`;
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          `data:text/javascript,${encodeURIComponent(hook)}`,
+          DIST_CLI,
+          "-shared",
+          "first.ts",
+          "second.ts",
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(result.status).toBe(12);
+      expect(new Set(result.stderr.trim().split("\n"))).toEqual(new Set(["group"]));
+      expect(getChecks(result.stdout)).toEqual([
+        "pass",
+        "Error: Invariant isSecond is violated by the initial state:",
+      ]);
+    });
+
     it("prints each file's check as a run of the file alone prints it", () => {
       const directory = writeModules(copyFixtures("passing"));
       expect(runNode(directory, "alone.mjs").status).toBe(0);
