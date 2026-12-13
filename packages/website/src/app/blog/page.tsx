@@ -302,7 +302,7 @@ const Page = () => (
           <Article.Paragraph>
             I tried TLA-ts to find bugs in popular JavaScript packages.
           </Article.Paragraph>
-          <FoundBugs />
+          <FoundBugs isPreview />
           <Article.Paragraph>
             {renderProse(
               "Most of these are edge cases that nobody thought to write a test for, like a tab being counted as one column or a multiplier overflowing.",

@@ -152,11 +152,11 @@ export const BugSource = (props: BugSourceProps) => {
 };
 
 interface FoundBugsProps {
-  limit?: number;
+  isPreview?: boolean;
 }
 
 export const FoundBugs = (props: FoundBugsProps) => {
-  const bugs = props.limit === undefined ? BUGS : BUGS.slice(0, props.limit);
+  const bugs = props.isPreview ? BUGS.slice(0, 5) : BUGS;
   return (
     <>
       <Table.Root>
