@@ -7,6 +7,7 @@ import { constants, createContext, runInContext, runInNewContext, Script } from 
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import type { LearnedSource } from "../../src/typescript/spec/eval-code";
+import { getSchedulingReason } from "../../src/typescript/spec/prepare";
 
 interface ScriptResult {
   status: string;
@@ -28,12 +29,14 @@ const WORKER = `const { register } = require("node:module");
     compileToJsTla: compile.compileToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     steps: prepare.SCRIPT_STEPS,
+    agentSteps: prepare.getAgentSteps({ kind: "check", ended: "TRUE" }),
+    getAgentSteps: prepare.getAgentSteps,
   }));
   loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     try {
-      const model = spec.isTest262Host ? { steps: loaded.steps, entries: [], isTest262Host: true } : undefined;
+      const model = spec.isTest262Host ? { steps: loaded.steps, agentSteps: spec.sought === undefined ? loaded.agentSteps : loaded.getAgentSteps({ kind: "search", sought: spec.sought }), entries: [], isTest262Host: true } : undefined;
       const compiled = loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model, learned: spec.learned });
       const appended = compiled.loadModule("ProgramCode").replace("\\n====", "\\n" + spec.appended + "\\n====");
       const code = spec.edit === undefined ? appended : appended.replace(new RegExp(spec.edit[0]), spec.edit[1]);
@@ -96,6 +99,7 @@ interface Spec {
   isModule: boolean;
   appended: string;
   isTest262Host?: boolean;
+  sought?: string;
   edit?: [string, string];
   learned?: LearnedSource[];
   answer?: string;
@@ -1018,6 +1022,38 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("starts a Unicode RegExp at the character containing lastIndex", () => {
+    const getSource = (first: number) => String.raw`
+      const text = "x😀𐐀z";
+      function checkMatch(pattern, offset, start, end) {
+        pattern.lastIndex = offset;
+        const match = pattern.exec(text);
+        if (match === null || match.index !== start || match[0] !== text.slice(start, end) ||
+            match.indices[0][0] !== start || match.indices[0][1] !== end ||
+            pattern.lastIndex !== end) throw new Error("wrong match");
+      }
+      checkMatch(/./duy, 2, ${first}, 3);
+      checkMatch(/\p{Letter}+/dgv, 4, 3, 6);
+      checkMatch(/(?:)/dgu, 4, 3, 3);
+      checkMatch(/z/dgu, 2, 5, 6);
+      checkMatch(/./dy, 2, 2, 3);
+      checkMatch(/$/duy, text.length, 6, 6);
+      const sticky = /z/duy;
+      sticky.lastIndex = 2;
+      if (sticky.exec(text) !== null || sticky.lastIndex !== 0) throw new Error("wrong reset");
+    `;
+
+    it("agrees with Node on the match, its indices and the next offset", async () => {
+      expect(() => runInNewContext(getSource(1))).not.toThrow();
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+    });
+
+    it("rejects a match starting on the trailing surrogate", async () => {
+      expect(() => runInNewContext(getSource(2))).toThrow("wrong match");
+      expect((await checkScript(getSource(2))).message).toContain(THREW);
+    });
+  });
+
   describe("holds a long string of runs of consecutive code points as the runs", () => {
     const literal = `${[
       ...Array.from({ length: 5000 }, (_value, index) => 0x4e00 + index),
@@ -1094,6 +1130,201 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
+    });
+  });
+
+  describe("searches after a leading unbounded character set", () => {
+    const getSource = (expected: string) => `
+      const text = "a".repeat(512) + "!aaaab";
+      const pattern = /a+?(b)/dg;
+      pattern.lastIndex = 2;
+      const match = pattern.exec(text);
+      const result = [
+        match?.index,
+        match?.indices?.[1].join("-"),
+        pattern.lastIndex,
+        /a{1,3}b/.exec(text)?.index,
+        /a{5,}b/.test(text),
+        /a*b/.exec("aa!b")?.index,
+        /a+b|a!/.exec("aa!")?.index,
+        /a+?b/y.test(text),
+        /[^!]+b/u.exec("😀!𐐀b")?.index,
+        "x  y  ".replace(/\\s+$/g, ""),
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("keeps the earliest match, captures, and the next lastIndex", async () => {
+      const source = getSource("513,517-518,518,514,false,3,1,false,3,x  y");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a match that starts inside the successful run", async () => {
+      const source = getSource("514,517-518,518,514,false,3,1,false,3,x  y");
+      expect(() => runInNewContext(source)).toThrow("513,517-518");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+  });
+
+  it("keeps multiline alternatives when skipping a failed run", async () => {
+    const source = `
+      const result = [
+        "   a  b   ".replace(/^\\s+|\\s+$/g, ""),
+        "  x  \\n y ".replace(/^\\s+|\\s+$/gm, ""),
+        /^ok|\\s+$/m.exec("ab\\nok ")?.[0],
+        /^a|b+c|a+!/.exec("xaa!")?.[0],
+        /a*b/.exec("x".repeat(256) + "b")?.index,
+        /a*b/.exec("x".repeat(256) + "aab")?.index,
+      ].join();
+      if (result !== "a  b,x\\ny,ok,aa!,256,256") throw new Error(result);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source)).message).toBeUndefined();
+  });
+
+  describe("finishes a greedy repetition at the end of a pattern", () => {
+    const getSource = (expected: string) => `
+      const text = "ab".repeat(4096) + "!";
+      const match = /^((?:(a)|(b))+)/d.exec(text);
+      const result = [
+        match?.[1].length,
+        match?.[2],
+        match?.[3],
+        match?.indices?.[3].join("-"),
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("resets the captures on the last of 8192 iterations", async () => {
+      const source = getSource("8192,,b,8191-8192");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a capture left over from the previous iteration", async () => {
+      const source = getSource("8192,a,b,8191-8192");
+      expect(() => runInNewContext(source)).toThrow("8192,,b,8191-8192");
+      expect((await checkScript(source)).message).toContain(THREW);
+    });
+
+    it("skips an empty branch before a long run of different widths", async () => {
+      const source = `
+      const text = "ab".repeat(2048) + "a!";
+      const match = /^((?:|ab|(a))*)/d.exec(text);
+      if (match?.[1].length !== 4097 || match.indices?.[2].join("-") !== "4096-4097") {
+        throw new Error("wrong last iteration");
+      }
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("matches backwards and keeps the first nonempty alternative", async () => {
+      const source = `
+        const text = "ab".repeat(2048) + "!";
+        const match = /(?<=((?:(a)|(b))+))!/d.exec(text);
+        const result = [
+          match?.indices?.[1].join("-"),
+          match?.[2],
+          match?.[3],
+          /(?<!a)b/i.exec("abB")?.index,
+          /(?=([ab]))[AB]/i.exec("xyb")?.[1],
+          /(?<=a(?=b))b/.exec("ab")?.index,
+          /^(?:|a)*/.exec("aa!")?.[0],
+          /^(?:ab|a)+b/.exec("abab")?.[0],
+          /^(?:ab|a){0,2}/.exec("ababa")?.[0],
+          /^(?:ab|a|b){2,}/.exec("ab")?.[0],
+          /^(?:a|aa)+?/.exec("aaaa")?.[0],
+        ].join();
+        if (result !== "0-4096,a,,2,b,1,aa,abab,abab,ab,a") throw new Error(result);
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+  });
+
+  it("backtracks before an end anchor when alternatives have different lengths", async () => {
+    const source = `
+      const text = "ab".repeat(2048);
+      const match = /^((a)|(b))+$/d.exec(text);
+      const result = [
+        match?.indices?.[1].join("-"),
+        match?.[2],
+        match?.[3],
+        /^(?:a|ab)+$/.exec("ab")?.[0],
+        /^(?:ab|a)+b$/.exec("abab")?.[0],
+        /^(?:a|b)+$/m.exec("abb\\ncc")?.[0],
+        /(?<=^((a)|(b))+)!/d.exec("ab!x")?.indices?.[2].join("-"),
+      ].join();
+      if (result !== "4095-4096,,b,ab,abab,abb,0-1") throw new Error(result);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    expect((await checkScript(source)).message).toBeUndefined();
+  });
+
+  describe("replays the last character of a repetition with captures", () => {
+    it("skips failed runs only when the last capture is independent of the start", async () => {
+      const source = String.raw`
+      const text = "a".repeat(2048) + "!aaab";
+      const match = /(a)+\1b/d.exec(text);
+      const result = [
+        match?.index,
+        match?.indices?.[1].join("-"),
+        /(a)*\1b/.exec("ab")?.index,
+        /(?:(?i:(a))|(b))+!/.exec("AbA!")?.[1],
+        /(?:(?i:(a))|(b))+!/.exec("AbB!")?.index,
+        /(?:(a)|[^b])+b/.exec("xacb")?.[1],
+      ].join();
+      if (result !== "2049,2050-2051,1,A,,") throw new Error(result);
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("keeps the last iteration in the direction of matching", async () => {
+      const source = `
+        const text = "a😀".repeat(4096);
+        const forward = /^((a)|(😀)){8192}$/du.exec(text);
+        const backward = /(?<=^((a)|(😀)){8192})!/du.exec(text + "!");
+        if (forward?.indices?.[3].join("-") !== "12286-12288" || forward[2] !== undefined) {
+          throw new Error("wrong last capture");
+        }
+        if (backward?.indices?.[2].join("-") !== "0-1" || backward[3] !== undefined) {
+          throw new Error("wrong first capture");
+        }
+        if (/^((a)|(😀)){8193,}/u.test(text)) throw new Error("too few iterations");
+      `;
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    const getSource = (expected: string) => String.raw`
+      const text = "ab".repeat(4096);
+      const same = /^((a)|(b))+\1$/d.exec(text + "b");
+      const lazy = /^((a)|(b))+?b$/d.exec(text);
+      const overlap = /^((a)|(a))+\2!$/d.exec("aaaa!");
+      const result = [
+        same?.indices?.[3].join("-"),
+        lazy?.indices?.[2].join("-"),
+        overlap?.[2],
+        overlap?.[3],
+        /(a)*\1b/.exec("ab")?.index,
+        /([a-z]|[^!])+b/i.exec("a1B!")?.[1],
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("backtracks over counts and alternatives when a backreference fails", async () => {
+      const source = getSource("8191-8192,8190-8191,,a,1,1");
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects a capture from the first alternative after backtracking", async () => {
+      const source = getSource("8191-8192,8190-8191,a,,1,1");
+      expect(() => runInNewContext(source)).toThrow("8191-8192,8190-8191,,a,1,1");
+      expect((await checkScript(source)).message).toContain(THREW);
     });
   });
 
@@ -1736,6 +1967,46 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const wrong = expected.replace("267604:143:567419", "267604:143:567418");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("copies buffer pages independently across slice, copyWithin and transfer", () => {
+    const source = `
+      const buffer = new ArrayBuffer(769, { maxByteLength: 1024 });
+      const source = new Uint8Array(buffer);
+      source[255] = 1;
+      source[256] = 2;
+      source[511] = 3;
+      source[768] = 4;
+      const full = new Uint8Array(buffer.slice());
+      const middle = new Uint8Array(buffer.slice(256, 768));
+      const tail = new Uint8Array(buffer.slice(255));
+      source[256] = 5;
+      full[511] = 6;
+      middle[0] = 7;
+      tail[1] = 8;
+      if (full[256] !== 2 || source[256] !== 5 || source[511] !== 3) throw new Error("shared write");
+      if (middle[255] !== 3 || tail[0] !== 1 || tail[513] !== 4) throw new Error("offset");
+      source.copyWithin(256, 0, 512);
+      if (source[511] !== 1 || source[512] !== 5) throw new Error("overlap");
+      buffer.resize(512);
+      buffer.resize(769);
+      const moved = new Uint8Array(buffer.transfer(1024));
+      if (source.length !== 0 || moved[511] !== 1 || moved[512] !== 0 || moved[768] !== 0) {
+        throw new Error("resize");
+      }
+      if (full[768] !== 4 || middle[0] !== 7 || tail[1] !== 8) throw new Error("detached copy");
+    `;
+
+    it("preserves the original bytes and clears the truncated range", async () => {
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects an overlapping copy that reads the bytes it just wrote", async () => {
+      const wrong = source.replace("source[512] !== 5", "source[512] !== 0");
+      expect(() => runInNewContext(wrong)).toThrow("overlap");
+      expect((await checkScript(wrong)).message).toContain(THREW);
     });
   });
 
@@ -6397,10 +6668,10 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
     }
   });
 
-  it("stops where a test starts one of test262's agents, which run in parallel", async () => {
-    const source = `Reflect.get(globalThis, "$262").agent.start("");`;
+  it("stops where a test reads the clock of test262's agent", async () => {
+    const source = `$262.agent.start("");\n$262.agent.monotonicNow();`;
     expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
-      "tla-ts can't model test262's agents, which run in parallel",
+      "tla-ts can't read the host's clock",
     );
   });
 
@@ -6428,6 +6699,217 @@ describe.concurrent("gives test262's host a $262 whose createRealm makes a new c
       (await checkScript(getRealmSource("false,false,true,true,true"), true, "", "spec.ts", true))
         .message,
     ).toContain(THREW);
+  });
+});
+
+describe.concurrent("suspends test262's agent where it calls $262.agent's methods", () => {
+  const PROGRAM = `
+    const agent = $262.agent;
+    const log = [];
+    function poll(n) { let last = 1; for (let i = 0; i < n; i++) last = agent.getReport(); return last; }
+    log.push(poll(2));
+    function withDefault(x = agent.getReport()) { return x; }
+    log.push(withDefault());
+    const object = { method() { return agent.getReport(); } };
+    log.push(object.method());
+    function thrower() { agent.sleep(1); throw new Error("thrown"); }
+    try { thrower(); } catch (error) { log.push(error.message); } finally { log.push("finally"); }
+    function outer() { let x = 1; function inner() { agent.sleep(1); return x; } x = 2; return inner(); }
+    log.push(outer());
+    function add(a, b) { return a + b; }
+    log.push(add(agent.getReport() === null ? 1 : 2, add(3, (agent.sleep(1), 4))));
+    function depth(n) { if (n === 0) { agent.sleep(1); return 0; } return 1 + depth(n - 1); }
+    log.push(depth(3));
+    const bound = add.bind(null, 10);
+    function viaBound() { agent.sleep(1); return bound(5); }
+    log.push(viaBound());
+    class Counter { count = 7; read() { agent.sleep(1); return this.count; } }
+    log.push(new Counter().read());
+    for (let i = 0; i < 2; i++) { const j = i; log.push((() => { agent.sleep(1); return j; })()); }
+    function locals(a) { let b = a + 1; agent.sleep(1); b += a; return a * 10 + b; }
+    log.push(locals(1));
+    const fromOther = new ($262.createRealm().Function)("agent", "agent.sleep(1); return [] instanceof Array;");
+    log.push(fromOther(agent), [] instanceof Array);
+  `;
+  const getSource = (expected: string) =>
+    `${PROGRAM}\nif (log.join() !== ${JSON.stringify(expected)}) throw new Error(log.join());`;
+  const getNewGlobal = () => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY));
+  const node: string = runInContext(
+    `${PROGRAM}\nlog.join()`,
+    Object.assign(createContext(constants.DONT_CONTEXTIFY), {
+      $262: { agent: { getReport: () => null, sleep: () => {} }, createRealm: getNewGlobal },
+    }),
+  );
+
+  it("agrees with Node", async () => {
+    expect(node).toBe(",,,thrown,finally,2,8,3,15,7,0,1,13,true,true");
+    expect((await checkScript(getSource(node), true, "", "spec.ts", true)).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const wrong = node.replace("13,true,true", "13,true,false");
+    expect((await checkScript(getSource(wrong), true, "", "spec.ts", true)).message).toContain(
+      THREW,
+    );
+  });
+
+  it("stops where it suspends in a call that the host or a generator makes", async () => {
+    const calls = [
+      "({ get value() { return agent.getReport(); } }).value;",
+      "[1].forEach(() => agent.sleep(1));",
+      "(function* () { agent.sleep(1); })().next();",
+      "(async () => { agent.sleep(1); })();",
+      "new (function () { agent.sleep(1); })();",
+    ];
+    for (const call of calls) {
+      const source = `const agent = $262.agent;\n${call}`;
+      expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+        "tla-ts can't suspend test262's agent other than in calls of its own functions",
+      );
+    }
+  });
+
+  it("stops where it suspends in eval code", async () => {
+    const source = `const agent = $262.agent;\neval("agent.sleep(1)");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't suspend test262's agent in eval code",
+    );
+  });
+
+  it("reports a main agent that waits forever for a report", async () => {
+    const source = `const agent = $262.agent;
+      while (agent.getReport() === null) agent.sleep(1);`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).status).toBe(
+      "liveness-violation",
+    );
+  });
+});
+
+describe.concurrent("runs test262's agents in every order their synchronization allows", () => {
+  const AGENT = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (sab) {
+      const a = new Int32Array(sab);
+      $262.agent.report(Atomics.wait(a, 1, 0, 10) + "," + Atomics.wait(a, 0, 0));
+    });
+  \`);
+  const a = new Int32Array(new SharedArrayBuffer(8));
+  $262.agent.broadcast(a.buffer);
+  function wake() { let count; while ((count = Atomics.notify(a, 0)) === 0) {} return count; }
+  const woken = wake();
+  function getReport() { let report; while ((report = $262.agent.getReport()) === null) {} return report; }
+  const reports = getReport() + "," + woken;`;
+  const RACE = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (sab) {
+      Atomics.store(new Int32Array(sab), 0, 1);
+      $262.agent.leaving();
+    });
+  \`);
+  const a = new Int32Array(new SharedArrayBuffer(4));
+  $262.agent.broadcast(a.buffer);
+  if (Atomics.load(a, 0) !== 1) throw new Error("the main agent loads first");`;
+  const getSource = (expected: string) =>
+    `${AGENT}\nif (reports !== ${JSON.stringify(expected)}) throw new Error(reports);`;
+
+  it("reads the bytes another agent copied after growing the shared buffer", async () => {
+    const source = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (buffer) {
+      const bytes = new Uint8Array(buffer);
+      const copy = bytes.slice(0, 2);
+      buffer.grow(6);
+      bytes.set(copy, 4);
+      bytes.copyWithin(0, 2, 4);
+      $262.agent.report(bytes[0] + "," + copy[0]);
+    });
+  \`);
+  const buffer = new SharedArrayBuffer(4, { maxByteLength: 6 });
+  const bytes = new Uint8Array(buffer);
+  bytes.set([1, 2, 3, 4]);
+  $262.agent.broadcast(buffer);
+  let report;
+  while ((report = $262.agent.getReport()) === null) {}
+  if (report !== "3,1" || buffer.byteLength !== 6 || bytes[0] !== 3 || bytes[1] !== 4 ||
+      bytes[4] !== 1 || bytes[5] !== 2) throw new Error("shared copy");`;
+    const result = await checkScript(source, true, "", "spec.ts", true);
+    expect(result.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("agrees with Node where an agent times out, waits and is woken", async () => {
+    const result = await checkScript(getSource("timed-out,ok,1"), true, "", "spec.ts", true);
+    expect(result.message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkScript(getSource("timed-out,ok,2"), true, "", "spec.ts", true);
+    expect(result.message).toContain(THREW);
+  });
+
+  it("stops where a test starts a second agent", async () => {
+    const source = `$262.agent.start("");\n$262.agent.start("");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't yet explore the orders of more than one of test262's agents",
+    );
+  });
+
+  it("stops where an agent throws", async () => {
+    const source = `$262.agent.start("throw 1;");\n$262.agent.getReport();`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't tell what the host does with an exception that one of test262's agents throws",
+    );
+  });
+
+  it("stops where an agent queues a job", async () => {
+    const source = `$262.agent.start("Promise.resolve().then(function () {});");\n$262.agent.getReport();`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't run the jobs, tasks and asynchronous waits of test262's agents",
+    );
+  });
+
+  it("stops where a test waits asynchronously on memory that it shares with an agent", async () => {
+    const source = `$262.agent.start("$262.agent.receiveBroadcast(function () {});");
+const a = new Int32Array(new SharedArrayBuffer(4));
+$262.agent.broadcast(a.buffer);
+Atomics.waitAsync(a, 0, 0);`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't run asynchronous waits on memory that test262's agents share",
+    );
+  });
+
+  it("never passes a race that fails in some orders, and names its assertion", async () => {
+    const failed = await checkScript(RACE, true, "", "spec.ts", true);
+    expect(failed.message).toContain(THREW);
+    const passed = await checkSpec({
+      source: `"use strict";\n${RACE}`,
+      fileName: "spec.ts",
+      isModule: false,
+      appended: "",
+      isTest262Host: true,
+      sought: `r.c.type = "normal"`,
+    });
+    expect(passed.status).toBe("invariant-violation");
+    expect(getSchedulingReason(failed.status, failed.message, failed.prints)).toBe(
+      "tla-ts can't tell whether the test throws Error: the main agent loads first, which the host's scheduling decides",
+    );
+  });
+
+  const getUnthrown = (source: string) =>
+    checkSpec({
+      source: `"use strict";\n${source}`,
+      fileName: "spec.ts",
+      isModule: false,
+      appended: "",
+      isTest262Host: true,
+      sought: `~(r.c.type = "throw" /\\ ApplyTo(DescribeResult, r).name = <<69, 114, 114, 111, 114>>)`,
+    });
+
+  it("never passes a negative test that throws in only some orders", async () => {
+    expect((await checkScript(RACE, true, "", "spec.ts", true)).message).toContain(THREW);
+    expect((await getUnthrown(RACE)).status).toBe("invariant-violation");
+  });
+
+  it("passes a negative test that throws in every order", async () => {
+    const source = RACE.replace("Atomics.store(new Int32Array(sab), 0, 1);", "");
+    expect((await getUnthrown(source)).status).toBe("success");
   });
 });
 

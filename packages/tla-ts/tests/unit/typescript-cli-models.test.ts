@@ -635,6 +635,16 @@ describe("the CLI with TypeScript files", () => {
       'const parse = async (text: string) => JSON.parse(text);\nparse("tru");\n',
       'const parse = async (text: string) => JSON.parse(text);\nparse("tru").catch(() => {});\n',
     ],
+    [
+      "an error whose JSON.parse message holds a carriage return",
+      'JSON.parse("[1,\\r\\n x]");\n',
+      'JSON.parse("[1,\\r\\n 2]");\n',
+    ],
+    [
+      "an error whose JSON.parse message holds a form feed",
+      'JSON.parse("[\\f]");\n',
+      'JSON.parse("[1]");\n',
+    ],
   ])(
     "exits with Node's code and stderr where a script leaves %s uncaught",
     (_value, script, caught) => {
@@ -947,6 +957,23 @@ export const measure = (box: Box) => {
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
         "tla-ts calls no shout: its parameter text is any, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("finds no call of a re-exported function at a local function's offsets", () => {
+      const directory = writePackage('shout("hi")');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        'export const shout = (text: any) => text.toUpperCase();\nexport { quiet } from "./quiet.ts";\n',
+      );
+      writeFileSync(
+        join(directory, "quiet.ts"),
+        "export const quiet = (text: any) => text.toLowerCase();\n",
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls no quiet: its parameter text is any, whose values tla-ts can't list\n",
       );
     });
 

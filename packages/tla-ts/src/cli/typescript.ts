@@ -59,28 +59,27 @@ export interface CompiledInput extends LearnedInput {
   isLowered?: boolean;
 }
 
-const TLC_ESCAPES = new Map([
-  ["n", "\n"],
-  ["t", "\t"],
-]);
-
 // The escapes of a TLA+ string literal, which TLC reads and prints.
 const TLA_ESCAPES = new Map([
   ['"', '\\"'],
   ["\\", "\\\\"],
   ["\n", "\\n"],
   ["\t", "\\t"],
+  ["\f", "\\f"],
+  ["\r", "\\r"],
 ]);
+
+const TLC_ESCAPES = new Map([...TLA_ESCAPES].map((entry) => [entry[1][1], entry[0]]));
 
 const isNodeText = (text: string) =>
   text.isWellFormed() &&
   [...text].every((character) => {
     const code = character.codePointAt(0) ?? 0;
-    return code === 9 || code === 10 || (code >= 32 && code < 127) || code > 159;
+    return TLA_ESCAPES.has(character) || (code >= 32 && code < 127) || code > 159;
   });
 
 const getTlaString = (text: string) =>
-  `"${text.replace(/["\\\n\t]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
+  `"${text.replace(/["\\\n\t\f\r]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
 
 const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
@@ -362,8 +361,7 @@ const getJsTlaScriptSteps = (
   const stop = getTlaString("tla-ts can't print what Node prints for this uncaught exception");
   const characters = [
     ...new Set([
-      "\t",
-      "\n",
+      ...TLA_ESCAPES.keys(),
       ...Array.from({ length: 95 }, (_value, index) => String.fromCharCode(index + 32)),
       ...files.flatMap((file) => [...[...file.lines.values(), ...file.sites.values()].join("")]),
     ]),
