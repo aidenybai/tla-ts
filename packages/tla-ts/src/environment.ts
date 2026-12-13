@@ -105,6 +105,7 @@ import {
 } from "./resolve";
 import { getSanyName } from "./root-key";
 import { createRuntime, type ExportChecks } from "./runtime";
+import { ExportTables } from "./export-tables";
 import { getSanyStandardModules } from "./sany/modules";
 import {
   CORE_OPERATORS,
@@ -2642,6 +2643,9 @@ export const createEnvironment = (
     unchangedWrappers: new WeakMap(),
     isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
+  if (exportChecks?.tables instanceof ExportTables) {
+    environment.releaseExportInput = exportChecks.tables.createRelease(environment);
+  }
   for (const values of preparedValues) {
     for (const [definition, value] of values) {
       const id = facts.ids.get(definition);
