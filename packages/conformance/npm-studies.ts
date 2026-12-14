@@ -257982,4 +257982,155 @@ console.log(JSON.stringify({ value }));
          hasContent = true;
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1132,
+    project: "js-yaml",
+    slug: "js-yaml-key-anchor-alias",
+    title: "an anchored key stored its anchor on the mapping (E76Z)",
+    summary:
+      "`load` bound the anchor of a key written on the mapping's first line to the mapping itself, so an alias of it was the whole mapping instead of the key.",
+    example:
+      "The test suite writes `&a a: &b b` and then `*b : *a`. The anchor belongs to the key `a`, so the second pair is `b: a`; js-yaml stored `&a` on the mapping and `*a` became the mapping, making the result self-referential.",
+    cause:
+      "`readBlockMapping` took the pending tag and anchor of the outer node for the mapping, even when the property stood on the same line as the first key. The fix passes that case down, registers the anchor on the composed key node instead, and leaves the mapping without properties.",
+    action: "checkKeyAlias()",
+    observation: "readsAlias",
+    actual: false,
+    expected: true,
+    invariant: "keepsAlias",
+    property:
+      "`checkKeyAlias` loads the case and records whether the alias reads the key. `keepsAlias` requires the parsed mapping.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsAlias = FALSE
+
+State 2: <checkKeyAlias>
+/\ tested = TRUE
+/\ readsAlias = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsAlias = false;
+
+export const checkKeyAlias = () => {
+  tested = true;
+  readsAlias = outputs.value === '{"a":"b","b":"a"}';
+};
+
+export const keepsAlias = () => !tested || readsAlias;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let value = null;
+try {
+  value = JSON.stringify(yaml.load("&a a: &b b\\n*b : *a\\n"));
+} catch {
+  value = null;
+}
+console.log(JSON.stringify({ value }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1028,7 +1028,7 @@
+   return false;
+ }
+ 
+-function readBlockMapping(state, nodeIndent, flowIndent) {
++function readBlockMapping(state, nodeIndent, flowIndent, anchorOnKey) {
+   var following,
+       allowCompact,
+       _line,
+@@ -1050,7 +1050,7 @@
+   // it can still be flow sequence/mapping or a scalar
+   if (state.firstTabInLine !== -1) return false;
+ 
+-  if (state.anchor !== null) {
++  if (state.anchor !== null && !anchorOnKey) {
+     state.anchorMap[state.anchor] = _result;
+   }
+ 
+@@ -1132,6 +1132,14 @@
+           keyTag = state.tag;
+           keyNode = state.result;
+ 
++          if (anchorOnKey) {
++            // The property stood on the key's line, so it anchors the key node.
++            state.anchorMap[_anchor] = keyNode;
++            _tag = null;
++            _anchor = null;
++            anchorOnKey = false;
++          }
++
+         } else if (detected) {
+           throwError(state, 'can not read an implicit mapping pair; a colon is missed');
+ 
+@@ -1365,9 +1373,12 @@
+ function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+   var allowBlockStyles,
+       allowBlockScalars,
++      allowBlockSequences,
+       allowBlockCollections,
+       indentStatus = 1, // 1: this>parent, 0: this=parent, -1: this<parent
+       atNewLine  = false,
++      anchorOnKey = false,
++      nodeColumn = -1,
+       hasContent = false,
+       typeIndex,
+       typeQuantity,
+@@ -1389,6 +1400,8 @@
+     CONTEXT_BLOCK_OUT === nodeContext ||
+     CONTEXT_BLOCK_IN  === nodeContext;
+ 
++  allowBlockSequences = allowBlockCollections;
++
+   if (allowToSeek) {
+     if (skipSeparationSpace(state, true, -1)) {
+       atNewLine = true;
+@@ -1404,6 +1417,8 @@
+   }
+ 
+   if (indentStatus === 1) {
++    nodeColumn = state.position - state.lineStart;
++
+     while (readTagProperty(state) || readAnchorProperty(state)) {
+       if (skipSeparationSpace(state, true, -1)) {
+         atNewLine = true;
+@@ -1417,7 +1432,11 @@
+           indentStatus = -1;
+         }
+       } else {
+-        allowBlockCollections = false;
++        // A block mapping may follow an anchor on the same line, but a block
++        // sequence may not: its indicator has to start the line.
++        allowBlockSequences = false;
++        allowBlockCollections = state.tag === null && allowBlockStyles;
++        anchorOnKey = state.anchor !== null;
+       }
+     }
+   }
+@@ -1433,12 +1452,12 @@
+       flowIndent = parentIndent + 1;
+     }
+ 
+-    blockIndent = state.position - state.lineStart;
++    blockIndent = atNewLine || nodeColumn === -1 ? state.position - state.lineStart : nodeColumn;
+ 
+     if (indentStatus === 1) {
+       if (allowBlockCollections &&
+-          (readBlockSequence(state, blockIndent) ||
+-           readBlockMapping(state, blockIndent, flowIndent)) ||
++          (allowBlockSequences && readBlockSequence(state, blockIndent) ||
++           readBlockMapping(state, blockIndent, flowIndent, anchorOnKey)) ||
+           readFlowCollection(state, flowIndent)) {
+         hasContent = true;
+       } else {
+`,
+  },
 ];
