@@ -38937,4 +38937,69 @@ diff --git a/pkgs/core/src/locale/ar-DZ/_lib/formatLong/index.ts b/pkgs/core/src
  };
 `,
   },
+  {
+    name: "semver",
+    version: "7.8.6",
+    file: "ranges/simplify.js",
+    line: 28,
+    project: "semver",
+    slug: "semver-simplify-range-no-match",
+    title: "simplifyRange returned a wildcard when no version matched",
+    summary: '`simplifyRange(["1.0.0"], "2.0.0")` returned the empty range, which matches 1.0.0.',
+    example:
+      "The simplified range is built from the listed versions that satisfy the input. When none does, no piece is produced and the empty string is returned, which semver treats as `*`: the result matches the listed version that the input range excludes.",
+    cause: "The fix returns the original range when the list contributed no match.",
+    action: "checkNoMatch()",
+    observation: "keepsNone",
+    actual: false,
+    expected: true,
+    invariant: "keepsNoMatch",
+    property:
+      "Node simplifies a range that no listed version satisfies and asks whether the simplified range still matches that version. The model checks it, and `keepsNoMatch` requires the listed version to stay unmatched.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsNone = FALSE
+
+State 2: <checkNoMatch>
+/\ tested = TRUE
+/\ keepsNone = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsNone = false;
+
+export const checkNoMatch = () => {
+  tested = true;
+  keepsNone = outputs.matchesListed === false && outputs.originalMatches === false;
+};
+
+export const keepsNoMatch = () => !tested || keepsNone;`,
+    record: `const { default: simplifyRange } = await import("./package/ranges/simplify.js");
+const { default: satisfies } = await import("./package/functions/satisfies.js");
+
+const list = ["1.0.0"];
+const simplified = simplifyRange(list, "2.0.0");
+console.log(
+  JSON.stringify({
+    simplified,
+    matchesListed: satisfies(list[0], simplified),
+    originalMatches: satisfies(list[0], "2.0.0"),
+  }),
+);`,
+    patch: `diff --git a/ranges/simplify.js b/ranges/simplify.js
+--- a/ranges/simplify.js
++++ b/ranges/simplify.js
+@@ -29,6 +29,10 @@
+     set.push([first, null])
+   }
+\x20
++  if (set.length === 0) {
++    return range
++  }
++
+   const ranges = []
+   for (const [min, max] of set) {
+     if (min === max) {
+`,
+  },
 ];
