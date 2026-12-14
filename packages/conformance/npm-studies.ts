@@ -39471,4 +39471,270 @@ console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
  const parseDayPeriodPatterns = {
 `,
   },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "locale/eo.js",
+    line: 34,
+    project: "moment",
+    slug: "moment-esperanto-meridiem",
+    title: "parse could not read the Esperanto AM and PM",
+    summary: "`parse` rejected `a.t.m.` and `p.t.m.`, the Esperanto AM and PM.",
+    example:
+      "The meridiem pattern stopped after the last letter and left the final dot the formatter writes unread.",
+    cause: "The fix makes the final dot optional.",
+    action: "parseMeridiem()",
+    observation: "parsesMeridiem",
+    actual: false,
+    expected: true,
+    invariant: "keepsMeridiem",
+    property:
+      "Node formats 6:00 and 15:00 with the AM/PM token in the Esperanto locale and parses each text back, recording whether the hour survives. The model checks it, and `keepsMeridiem` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesMeridiem = FALSE
+
+State 2: <parseMeridiem>
+/\ tested = TRUE
+/\ parsesMeridiem = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMeridiem = false;
+
+export const parseMeridiem = () => {
+  tested = true;
+  parsesMeridiem = outputs.am && outputs.pm;
+};
+
+export const keepsMeridiem = () => !tested || parsesMeridiem;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+await import("./package/locale/eo.js");
+
+const parses = (hour) => {
+  const date = moment.utc([2023, 0, 1, hour]);
+  const text = date.locale("eo").format("h a");
+  const parsed = moment.utc(text, "h a", "eo", true);
+  return parsed.isValid() && parsed.hour() === hour;
+};
+console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
+    patch: `diff --git a/locale/eo.js b/locale/eo.js
+--- a/locale/eo.js
++++ b/locale/eo.js
+@@ -31,7 +31,7 @@
+             LLLL: 'dddd[n], [la] D[-an de] MMMM, YYYY HH:mm',
+             llll: 'ddd, [la] D[-an de] MMM, YYYY HH:mm',
+         },
+-        meridiemParse: /[ap]\\.t\\.m/i,
++        meridiemParse: /[ap]\\.t\\.m\\.?/i,
+         isPM: function (input) {
+             return input.charAt(0).toLowerCase() === 'p';
+         },
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "locale/si.js",
+    line: 65,
+    project: "moment",
+    slug: "moment-sinhala-meridiem",
+    title: "parse could not read the Sinhala abbreviated AM and PM",
+    summary: "`parse` rejected `පෙ.ව.` and `ප.ව.`, the Sinhala abbreviated AM and PM.",
+    example:
+      "The pattern listed `පෙ.ව` and `ප.ව` without the final dot, so the last character was left unread.",
+    cause: "The fix includes the final dot.",
+    action: "parseMeridiem()",
+    observation: "parsesMeridiem",
+    actual: false,
+    expected: true,
+    invariant: "keepsMeridiem",
+    property:
+      "Node formats 6:00 and 15:00 with the AM/PM token in the Sinhala locale and parses each text back, recording whether the hour survives. The model checks it, and `keepsMeridiem` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesMeridiem = FALSE
+
+State 2: <parseMeridiem>
+/\ tested = TRUE
+/\ parsesMeridiem = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMeridiem = false;
+
+export const parseMeridiem = () => {
+  tested = true;
+  parsesMeridiem = outputs.am && outputs.pm;
+};
+
+export const keepsMeridiem = () => !tested || parsesMeridiem;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+await import("./package/locale/si.js");
+
+const parses = (hour) => {
+  const date = moment.utc([2023, 0, 1, hour]);
+  const text = date.locale("si").format("h a");
+  const parsed = moment.utc(text, "h a", "si", true);
+  return parsed.isValid() && parsed.hour() === hour;
+};
+console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
+    patch: `diff --git a/locale/si.js b/locale/si.js
+--- a/locale/si.js
++++ b/locale/si.js
+@@ -62,7 +62,7 @@
+         ordinal: function (number) {
+             return number + ' වැනි';
+         },
+-        meridiemParse: /පෙර වරු|පස් වරු|පෙ.ව|ප.ව./,
++        meridiemParse: /පෙර වරු|පස් වරු|පෙ.ව.|ප.ව./,
+         isPM: function (input) {
+             return input === 'ප.ව.' || input === 'පස් වරු';
+         },
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "locale/ta.js",
+    line: 105,
+    project: "moment",
+    slug: "moment-tamil-meridiem",
+    title: "parse could not read the Tamil AM and PM",
+    summary: "`parse` rejected the Tamil times `௬ காலை` and `௩ எற்பாடு` that the formatter writes.",
+    example:
+      "Every meridiem string began with a space, so the formatted time contained two spaces and the parser left one unread.",
+    cause: "The fix drops the leading space from the strings.",
+    action: "parseMeridiem()",
+    observation: "parsesMeridiem",
+    actual: false,
+    expected: true,
+    invariant: "keepsMeridiem",
+    property:
+      "Node formats 6:00 and 15:00 with the AM/PM token in the Tamil locale and parses each text back, recording whether the hour survives. The model checks it, and `keepsMeridiem` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesMeridiem = FALSE
+
+State 2: <parseMeridiem>
+/\ tested = TRUE
+/\ parsesMeridiem = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMeridiem = false;
+
+export const parseMeridiem = () => {
+  tested = true;
+  parsesMeridiem = outputs.am && outputs.pm;
+};
+
+export const keepsMeridiem = () => !tested || parsesMeridiem;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+await import("./package/locale/ta.js");
+
+const parses = (hour) => {
+  const date = moment.utc([2023, 0, 1, hour]);
+  const text = date.locale("ta").format("h A");
+  const parsed = moment.utc(text, "h A", "ta", true);
+  return parsed.isValid() && parsed.hour() === hour;
+};
+console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
+    patch: `diff --git a/locale/ta.js b/locale/ta.js
+--- a/locale/ta.js
++++ b/locale/ta.js
+@@ -102,19 +102,19 @@
+         meridiemParse: /யாமம்|வைகறை|காலை|நண்பகல்|எற்பாடு|மாலை/,
+         meridiem: function (hour, minute, isLower) {
+             if (hour < 2) {
+-                return ' யாமம்';
++                return 'யாமம்';
+             } else if (hour < 6) {
+-                return ' வைகறை'; // வைகறை
++                return 'வைகறை'; // வைகறை
+             } else if (hour < 10) {
+-                return ' காலை'; // காலை
++                return 'காலை'; // காலை
+             } else if (hour < 14) {
+-                return ' நண்பகல்'; // நண்பகல்
++                return 'நண்பகல்'; // நண்பகல்
+             } else if (hour < 18) {
+-                return ' எற்பாடு'; // எற்பாடு
++                return 'எற்பாடு'; // எற்பாடு
+             } else if (hour < 22) {
+-                return ' மாலை'; // மாலை
++                return 'மாலை'; // மாலை
+             } else {
+-                return ' யாமம்';
++                return 'யாமம்';
+             }
+         },
+         meridiemHour: function (hour, meridiem) {
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "locale/ug-cn.js",
+    line: 35,
+    project: "moment",
+    slug: "moment-uyghur-meridiem",
+    title: "parse could not read the Uyghur afternoon",
+    summary: "`parse` rejected `چۈشتىن كېيىن`, the Uyghur afternoon.",
+    example:
+      "The pattern listed the short `چۈش` before the longer `چۈشتىن كېيىن`, so it matched the short word and left the rest unread.",
+    cause: "The fix tries the longer phrase first.",
+    action: "parseMeridiem()",
+    observation: "parsesMeridiem",
+    actual: false,
+    expected: true,
+    invariant: "keepsMeridiem",
+    property:
+      "Node formats 6:00 and 15:00 with the AM/PM token in the Uyghur locale and parses each text back, recording whether the hour survives. The model checks it, and `keepsMeridiem` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesMeridiem = FALSE
+
+State 2: <parseMeridiem>
+/\ tested = TRUE
+/\ parsesMeridiem = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMeridiem = false;
+
+export const parseMeridiem = () => {
+  tested = true;
+  parsesMeridiem = outputs.am && outputs.pm;
+};
+
+export const keepsMeridiem = () => !tested || parsesMeridiem;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+await import("./package/locale/ug-cn.js");
+
+const parses = (hour) => {
+  const date = moment.utc([2023, 0, 1, hour]);
+  const text = date.locale("ug-cn").format("h A");
+  const parsed = moment.utc(text, "h A", "ug-cn", true);
+  return parsed.isValid() && parsed.hour() === hour;
+};
+console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
+    patch: `diff --git a/locale/ug-cn.js b/locale/ug-cn.js
+--- a/locale/ug-cn.js
++++ b/locale/ug-cn.js
+@@ -32,7 +32,7 @@
+             LLL: 'YYYY-يىلىM-ئاينىڭD-كۈنى، HH:mm',
+             LLLL: 'dddd، YYYY-يىلىM-ئاينىڭD-كۈنى، HH:mm',
+         },
+-        meridiemParse: /يېرىم كېچە|سەھەر|چۈشتىن بۇرۇن|چۈش|چۈشتىن كېيىن|كەچ/,
++        meridiemParse: /يېرىم كېچە|سەھەر|چۈشتىن بۇرۇن|چۈشتىن كېيىن|چۈش|كەچ/,
+         meridiemHour: function (hour, meridiem) {
+             if (hour === 12) {
+                 hour = 0;
+`,
+  },
 ];
