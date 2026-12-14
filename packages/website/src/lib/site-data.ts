@@ -1,3 +1,5 @@
+import type { TraceStep } from "./search";
+
 export interface Token {
   content: string;
   style: Record<string, string>;
@@ -44,6 +46,13 @@ interface CodeBlock {
   source: Source;
 }
 
+export interface BugModelBlock {
+  kind: "model";
+  typescript: Source;
+  tla: Source;
+  trace: TraceStep[];
+}
+
 interface TableBlock {
   kind: "table";
   header: string[];
@@ -56,7 +65,33 @@ interface ListBlock {
   items: string[];
 }
 
-export type ContentBlock = HeadingBlock | ParagraphBlock | CodeBlock | TableBlock | ListBlock;
+interface DiffLine {
+  kind: "addition" | "deletion" | "context";
+  number: number;
+  tokens: Token[];
+}
+
+export interface DiffHunk {
+  lines: DiffLine[];
+}
+
+export const getDiffSummary = (additions: number, deletions: number) =>
+  `${additions} ${additions === 1 ? "line" : "lines"} added, ${deletions} removed`;
+
+interface DiffBlock {
+  kind: "diff";
+  path: string;
+  hunks: DiffHunk[];
+}
+
+export type ContentBlock =
+  | HeadingBlock
+  | ParagraphBlock
+  | CodeBlock
+  | BugModelBlock
+  | TableBlock
+  | ListBlock
+  | DiffBlock;
 
 export interface ContentSection {
   title: string;
@@ -68,4 +103,15 @@ export interface Chapter {
   summary: string;
   blocks: ContentBlock[];
   sections: ContentSection[];
+}
+
+export interface BugListing {
+  slug: string;
+  project: string;
+  downloads: number;
+  stars: number;
+  title: string;
+  summary: string;
+  additions: number;
+  deletions: number;
 }

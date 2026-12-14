@@ -3,6 +3,7 @@ import type { Bound, Definition, Expression } from "../../ast";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
+import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
 import {
   findUnnamedCommonJsExport,
@@ -68,8 +69,8 @@ BindingValue(s, name) == GetValue(s, Val(ResolveBinding(s, ModelContext(s), name
 \* as a program that requires the module reads it there.
 CalledValue(s, name) ==
   IF Len(name) <= 15 \/ SubSeq(name, 1, 15) # N("module.exports.") THEN BindingValue(s, name) ELSE
-  IF 1 \notin DOMAIN s.required THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o " in a file that Node runs as no CommonJS module") ELSE
-  LET exports == Get(s, s.required[1].module, SV("exports")) IN
+  IF HostEntryFile \notin DOMAIN s.required THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o " in a file that Node runs as no CommonJS module") ELSE
+  LET exports == Get(s, s.required[HostEntryFile].module, SV("exports")) IN
   IF IsAbrupt(exports) THEN exports ELSE
   LET f == Get(exports.s, Val(exports), Str(SubSeq(name, 16, Len(name)))) IN
   IF IsAbrupt(f) \/ IsCallable(f.s, Val(f)) THEN f
@@ -151,7 +152,7 @@ IsReactError(r) ==
   /\ "callers" \in DOMAIN O(r.s, r.c.value).slots.trace
   /\ LET trace == O(r.s, r.c.value).slots.trace
          top == IF "at" \in DOMAIN trace THEN trace.at ELSE trace.callers.site
-     IN top # <<>> /\ HostReactFile(top[1])
+     IN top # <<>> /\ HostReactFile(PositionFile(top))
 \* Whether a component whose render with react-dom/server threw thrown is still mounted: where the
 \* render returned, or threw an error that React made, as a component that loops on its updates
 \* makes, and that react-dom/server makes too where a component suspends without a Suspense boundary,
@@ -2149,7 +2150,7 @@ const planModel = (
   }
   const convertingCalls = new Map<string, string>();
   const callTables = new Map<string, string>();
-  const exportTables = new Map<string, number>();
+  const exportTables = new ExportTables();
   const defineCalls = (name: string, bounds: Bound[], isSkippable: boolean) => {
     const defineTable = (domain: string, call: string) =>
       define(
@@ -2176,7 +2177,9 @@ const planModel = (
           (operatorName) =>
             `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args)`,
         );
-        return defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
+        const calls = defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
+        exportTables.addReader(converting, "call", calls);
+        return calls;
       }
       const converted = innerConverters.map((converter, index) =>
         index === 0 ? "e1 == a[1]" : `e${index + 1} == ${converter}(e${index}.s, a[${index + 1}])`,
@@ -2193,6 +2196,7 @@ const planModel = (
           ? [`${table}[v]`]
           : bounds.map((_bound, index) => (index === 0 ? `${table}[v[1]]` : `v[${index + 1}]`));
       const calls = defineTable(domains, `ApplyTo(${check}, <<${values.join(", ")}>>)`);
+      exportTables.addReader(table, "argument", calls);
       if (isShared) convertingCalls.set(key, calls);
       return calls;
     }
@@ -2605,12 +2609,12 @@ const planModel = (
       "CONSTANTS TsNull, TsUndefined",
       `VARIABLE ${variable}`,
       `vars == <<${variable}>>`,
-      "CanonicalState(s) == CanonicalStateOf(s, InitialState)",
+      "CanonicalState(s) == CanonicalStateOf(s, InitialState, HostFileIds)",
       settle,
       isModule
-        ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, 1>>]).env)`
+        ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`
         : isCommonJs
-          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
+          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,

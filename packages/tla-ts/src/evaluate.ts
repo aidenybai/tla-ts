@@ -338,6 +338,7 @@ export interface Environment {
   facts: DefinitionFacts;
   narrowDefinitions: ReadonlySet<Definition>;
   startupValues: (Value | undefined)[];
+  releaseExportInput?: (definition: Definition) => void;
   deferredStartup: Map<Definition, StartupDeferral>;
   startupErrors: (TlaAssertionError | undefined)[];
   tlcEvalValues: WeakMap<Expression, Value>;
@@ -1509,6 +1510,7 @@ const evaluateAtStartup = (
   }
   markNormalized(value);
   environment.startupValues[definitionId] = value;
+  environment.releaseExportInput?.(definition);
 };
 
 const getPendingSubstitute = (substitute: StartupSubstitute, environment: Environment) => {
