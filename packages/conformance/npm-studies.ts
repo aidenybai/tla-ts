@@ -14412,7 +14412,7 @@ console.log(
      /^abr/i,
      /^mai/i,
 -    /^xun/i,
-+    /^xuñ/i,
++    /^xu[nñ]/i,
      /^xul/i,
      /^ago/i,
      /^set/i,
@@ -14806,6 +14806,162 @@ console.log(
 -  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
 +  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
 +  any: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/match/index.ts",
+    line: 53,
+    project: "date-fns",
+    slug: "date-fns-gaelic-month-parse",
+    title: "parse could not read the Gaelic months as the locale writes them",
+    summary:
+      "`parse` rejected `Am Faoilleach`, the Gaelic name for January, and read `Dùbh` as October.",
+    example:
+      "The month patterns were written for the bare names (`fa`, `ge`, `mà`, …), but the locale writes every full name with its article (`Am Faoilleach`, `An Gearran`, `An t-Iuchar`), so each full name was rejected. October and December also shared the single pattern `^d`, and the abbreviated December `Dùbh` therefore became October.",
+    cause: "The fix allows the article in front of each pattern and tells `dà` from `dù`.",
+    action: "checkGaelicMonth()",
+    observation: "parsedValue",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsMonth",
+    property:
+      "Node formats January with the Scottish Gaelic locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires January.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedValue = -1
+
+State 2: <checkGaelicMonth>
+/\ tested = TRUE
+/\ parsedValue = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedValue = -1;
+
+export const checkGaelicMonth = () => {
+  tested = true;
+  parsedValue = outputs.value;
+};
+
+export const keepsMonth = () => !tested || parsedValue === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "MMMM", { locale: gd });
+const back = parse(text, "MMMM", reference, { locale: gd });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -45,18 +45,18 @@
+     /^d/i,
+   ] as const,
+   any: [
+-    /^fa/i,
+-    /^ge/i,
+-    /^mà/i,
+-    /^gi/i,
+-    /^c/i,
+-    /^ò/i,
+-    /^i/i,
+-    /^l/i,
+-    /^su/i,
+-    /^d/i,
+-    /^sa/i,
+-    /^d/i,
++    /^(am )?fa/i,
++    /^(an )?ge/i,
++    /^(am )?mà/i,
++    /^(an )?gi/i,
++    /^(an )?c/i,
++    /^(an t-)?ò/i,
++    /^(an t-)?i/i,
++    /^(an )?l/i,
++    /^(an t-)?su/i,
++    /^(an )?dà/i,
++    /^(an t-)?sa/i,
++    /^(an )?dù/i,
+   ] as const,
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/match/index.ts",
+    line: 70,
+    project: "date-fns",
+    slug: "date-fns-gaelic-weekday-parse",
+    title: "parse read the Gaelic Thursday as Sunday",
+    summary: "`parse` returned Sunday for `Diardaoin`, the Gaelic name for Thursday.",
+    example:
+      "Every Gaelic day name starts with `Di`, and the parse table held only the first letter (`d`, `l`, `m`, …). `Diardaoin` and `Dihaoine` both matched the Sunday entry, and Tuesday to Saturday were unreachable.",
+    cause:
+      "The fix matches the letters after `Di`, or the short form that the abbreviated and narrow widths write.",
+    action: "checkGaelicWeekday()",
+    observation: "parsedValue",
+    actual: 0,
+    expected: 4,
+    invariant: "keepsWeekday",
+    property:
+      "Node formats a Thursday with the Scottish Gaelic locale, parses the text back and records the weekday. The model checks it, and `keepsWeekday` requires Thursday.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedValue = 0
+
+State 2: <checkGaelicWeekday>
+/\ tested = TRUE
+/\ parsedValue = 0`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedValue = 0;
+
+export const checkGaelicWeekday = () => {
+  tested = true;
+  parsedValue = outputs.value;
+};
+
+export const keepsWeekday = () => !tested || parsedValue === 4;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 5, 12);
+const text = format(date, "EEEE", { locale: gd });
+const back = parse(text, "EEEE", reference, { locale: gd });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -68,7 +68,7 @@
+ };
+ const parseDayPatterns = {
+   narrow: [/^d/i, /^l/i, /^m/i, /^c/i, /^a/i, /^h/i, /^s/i] as const,
+-  any: [/^d/i, /^l/i, /^m/i, /^c/i, /^a/i, /^h/i, /^s/i] as const,
++  any: [/^(did|dò)/i, /^(dil|lu)/i, /^(dim|mà)/i, /^(dic|ci)/i, /^(dia|ar)/i, /^(dih|ha)/i, /^(dis|sa)/i] as const,
  };
 \x20
  const matchDayPeriodPatterns = {
