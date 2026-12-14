@@ -25057,4 +25057,209 @@ console.log(JSON.stringify({ first: parses(0), second: parses(11) }));`,
      /^4/,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ru/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-russian-narrow-december",
+    title: "parse could not read the Russian narrow December",
+    summary: "`parse` failed on `Д`, the Russian narrow name of December.",
+    example:
+      "The narrow parse table ended with `/^я/`, a copy of January's entry, so the letter the formatter writes for December never matched.",
+    cause: "The fix uses the December letter.",
+    action: "checkRussianDecember()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and December with the narrow month token in the Russian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkRussianDecember>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkRussianDecember = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ru } = await import("./package/pkgs/core/src/locale/ru/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month, day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, day, 12);
+  try {
+    const text = format(date, "MMMMM", { locale: ru });
+    const back = parse(text, "MMMMM", reference, { locale: ru });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(11, 1), second: parses(11, 31) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ru/_lib/match/index.ts b/pkgs/core/src/locale/ru/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ru/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ru/_lib/match/index.ts
+@@ -45,7 +45,7 @@
+     /^с/i,
+     /^о/i,
+     /^н/i,
+-    /^я/i,
++    /^д/i,
+   ] as const,
+   any: [
+     /^я/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lb/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-luxembourgish-narrow-day",
+    title: "parse could not read the Luxembourgish narrow weekdays",
+    summary: "`parse` failed on `D`, the Luxembourgish narrow name of Tuesday and Thursday.",
+    example:
+      "The parse table only held the two-letter forms, so the single letters the narrow token writes matched no entry.",
+    cause: "The fix maps the narrow letters to their days.",
+    action: "checkLuxembourgishDays()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January 2 and January 4 with the narrow day token in the Luxembourgish locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkLuxembourgishDays>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkLuxembourgishDays = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lb } = await import("./package/pkgs/core/src/locale/lb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month, day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, day, 12);
+  try {
+    const text = format(date, "EEEEE", { locale: lb });
+    const back = parse(text, "EEEEE", reference, { locale: lb });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0, 2), second: parses(0, 4) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lb/_lib/match/index.ts b/pkgs/core/src/locale/lb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/lb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/lb/_lib/match/index.ts
+@@ -67,6 +67,7 @@
+   wide: /^(sonndeg|méindeg|dënschdeg|mëttwoch|donneschdeg|freideg|samschdeg)/i,
+ };
+ const parseDayPatterns = {
++  narrow: [/^s/i, /^m/i, /^d/i, /^m/i, /^d/i, /^f/i, /^s/i] as const,
+   any: [/^so/i, /^mé/i, /^dë/i, /^më/i, /^do/i, /^f/i, /^sa/i] as const,
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/nb/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-norwegian-narrow-day",
+    title: "parse could not read the Norwegian narrow weekdays",
+    summary: "`parse` failed on `T`, the Norwegian narrow name of Tuesday and Thursday.",
+    example:
+      "The parse table only held the two-letter forms, so the single letters the narrow token writes matched no entry.",
+    cause: "The fix maps the narrow letters to their days.",
+    action: "checkNorwegianDays()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January 2 and January 4 with the narrow day token in the Norwegian Bokmål locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkNorwegianDays>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkNorwegianDays = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { nb } = await import("./package/pkgs/core/src/locale/nb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month, day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, day, 12);
+  try {
+    const text = format(date, "EEEEE", { locale: nb });
+    const back = parse(text, "EEEEE", reference, { locale: nb });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0, 2), second: parses(0, 4) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/nb/_lib/match/index.ts b/pkgs/core/src/locale/nb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/nb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/nb/_lib/match/index.ts
+@@ -67,6 +67,7 @@
+   wide: /^(søndag|mandag|tirsdag|onsdag|torsdag|fredag|lørdag)/i,
+ };
+ const parseDayPatterns = {
++  narrow: [/^s/i, /^m/i, /^t/i, /^o/i, /^t/i, /^f/i, /^l/i] as const,
+   any: [/^s/i, /^m/i, /^ti/i, /^o/i, /^to/i, /^f/i, /^l/i] as const,
+ };
+\x20
+`,
+  },
 ];
