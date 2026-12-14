@@ -12492,4 +12492,56 @@ export const acceptsRelease = () => !tested || accepted;`,
    // first non-zero number
 `,
   },
+  {
+    name: "bytes",
+    version: "3.1.2",
+    slug: "bytes-padded-size",
+    file: "index.js",
+    line: 151,
+    project: "bytes",
+    title: "parse read a padded size as one byte",
+    summary: '`parse(" 1kb ")` returned 1 instead of 1024.',
+    example:
+      'The parser matched the size only when the string had no surrounding spaces; a padded value fell back to `parseInt`, which read the leading number and stopped at the space. A configuration value like `" 512mb"` became 512 bytes instead of 512 MiB, so a limit was a thousand times smaller than written.',
+    cause: "The fix trims the string before matching the size.",
+    action: "parsePadded()",
+    observation: "bytes",
+    actual: 1,
+    expected: 1024,
+    invariant: "keepsUnit",
+    property:
+      "The model parses the padded string ` 1kb ` and records the byte count. `keepsUnit` requires the kilo unit to survive the padding.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ bytes = 0
+
+State 2: <parsePadded>
+/\ tested = TRUE
+/\ bytes = 1`,
+    states: 2,
+    model: `import parse from "./package/index.js";
+
+let tested = false;
+let bytes = 0;
+
+export const parsePadded = () => {
+  tested = true;
+  bytes = parse(" 1kb ");
+};
+
+export const keepsUnit = () => !tested || bytes === 1024;`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -147,6 +147,8 @@
+     return null;
+   }
+\x20
++  val = val.trim();
++
+   // Test if the string passed is valid
+   var results = parseRegExp.exec(val);
+   var floatValue;
+`,
+  },
 ];
