@@ -44,6 +44,7 @@ export interface FailureOptions {
   initialState?: Value[];
   outDegrees?: number[];
   callStack?: Expression[];
+  liveCallStack?: Expression[];
   isReplaySkipped?: boolean;
   fingerprint?: FingerprintFailure;
   replayError?: TlaEvaluationError;
@@ -82,6 +83,7 @@ export const getFailureExitCode = (
       return getCodeExitCode(error);
     case "liveness":
       if (failureOptions.fingerprint) return EXIT_STATUS.specEvaluationFailure;
+      if (failureOptions.callStack) return getReplayExitCode(failureOptions.replayError ?? error);
       return error instanceof TlaModuleError ? error.exitCode : getErrorExitCode(error);
     default:
       if (!isReplayed && failureOptions.phase === "next" && !is174) return getCodeExitCode(error);

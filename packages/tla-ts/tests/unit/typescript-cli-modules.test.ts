@@ -1670,6 +1670,38 @@ describe("the CLI with TypeScript files", () => {
     ]);
   });
 
+  it("prints the line and message of an error in an imported file", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "word.mjs"), 'export const word = "éα😀";\n');
+    writeFileSync(
+      join(directory, "fail.mjs"),
+      'import { word } from "./word.mjs";\nthrow new Error(word);\n',
+    );
+    writeFileSync(join(directory, "main.mjs"), 'import "./fail.mjs";\n');
+    const node = runNode(directory, "main.mjs");
+    expect(node.status).toBe(1);
+    expect(node.stderr).toContain("fail.mjs:2");
+    expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  it("reads the right source for functions in separate modules", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "word.mjs"), 'export const word = () => "éα😀";\n');
+    writeFileSync(join(directory, "size.mjs"), "export const size = (s) => s.length;\n");
+    writeFileSync(
+      join(directory, "main.mjs"),
+      `import { word } from "./word.mjs";
+import { size } from "./size.mjs";
+const local = () => 1;
+if (String(word) !== '() => "éα😀"' || String(size) !== "(s) => s.length" ||
+    String(local) !== "() => 1") throw new Error("wrong source");
+`,
+    );
+    const node = runNode(directory, "main.mjs");
+    expect(node.status).toBe(0);
+    expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
   const getCharacters = (start: number, length: number) =>
     Array.from({ length }, (_value, index) => String.fromCodePoint(start + index)).join("");
 
@@ -1787,4 +1819,26 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
       "tla-ts can't print what Node prints for this uncaught exception",
     );
   });
+});
+
+describe("number a state's objects in the program's file order", () => {
+  it.each(["shop", "store"])(
+    "dumps x's exports before y's whichever module ids the package %s gives them",
+    (name) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ name }));
+      writeFileSync(join(directory, "x.cjs"), "module.exports = { mark: 71717 };\n");
+      writeFileSync(join(directory, "y.cjs"), "module.exports = { mark: 82828 };\n");
+      writeFileSync(
+        join(directory, "main.cts"),
+        'const x = require("./x.cjs");\nconst y = require("./y.cjs");\nlet calls = 0;\nmodule.exports.check = (n: 0 | 1) => {\n  calls = Math.min(calls + 1, 2);\n  const items: number[][] = [[x.mark + y.mark]];\n  return calls === 2 && n === 1 ? items[1][0] : calls;\n};\n',
+      );
+      expect(runCli(directory, ["-noGenerateSpecTE", "-dump", "states", "main.cts"]).status).toBe(
+        14,
+      );
+      const first = readFileSync(join(directory, "states.dump"), "utf8").split("State 2:")[0];
+      const xMark = first.indexOf("i |-> 71717");
+      expect([xMark >= 0, xMark < first.indexOf("i |-> 82828")]).toEqual([true, true]);
+    },
+  );
 });

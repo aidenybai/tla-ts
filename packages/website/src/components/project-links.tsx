@@ -4,6 +4,7 @@ import { CopyIcon } from "@/components/copy-icon";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { COPY_STATUS_TEXT, useCopy } from "@/hooks/use-copy";
+import { BUGS_ROUTE } from "@/router";
 
 export const ProjectLinks = () => {
   const copy = useCopy(prompt);
@@ -32,6 +33,17 @@ const ARROW_LINK_CLASS_NAME =
 export const ExamplesLink = () => (
   <a href="/playground" className={ARROW_LINK_CLASS_NAME}>
     View more examples in the playground
+    <IconArrowRightShort aria-hidden className="size-3.5" />
+  </a>
+);
+
+interface BugsLinkProps {
+  count: number;
+}
+
+export const BugsLink = (props: BugsLinkProps) => (
+  <a href={BUGS_ROUTE} className={ARROW_LINK_CLASS_NAME}>
+    View {props.count} more bugs
     <IconArrowRightShort aria-hidden className="size-3.5" />
   </a>
 );

@@ -1,5 +1,6 @@
 import type { ContentBlock, ContentSection } from "@/lib/site-data";
 import { Code } from "./code";
+import { Diff } from "./diff";
 import { Section } from "./section";
 import { cn } from "cn";
 import { InlineCode } from "@/components/ui/inline-code";
@@ -84,6 +85,16 @@ const Block = (props: BlockProps) => {
       </Code.Root>
     );
   }
+  if (block.kind === "diff") {
+    return (
+      <Diff.Root>
+        <Diff.Header path={block.path} hunks={block.hunks} />
+        {block.hunks.map((hunk) => (
+          <Diff.Hunk key={hunk.lines[0].number} hunk={hunk} />
+        ))}
+      </Diff.Root>
+    );
+  }
   return (
     <Table.Root>
       <Table.Head>
@@ -99,8 +110,21 @@ const Block = (props: BlockProps) => {
               {item.row
                 .map((cell, index) => ({ cell, order: index }))
                 .map((entry) => (
-                  <Table.Cell key={entry.order} className="sm:first:whitespace-nowrap">
-                    <Text text={entry.cell} />
+                  <Table.Cell
+                    key={entry.order}
+                    label={
+                      entry.order > 0 && block.header.length > 2
+                        ? block.header[entry.order]
+                        : undefined
+                    }
+                  >
+                    {entry.order === 0 ? (
+                      <div className="sm:w-max sm:max-w-72">
+                        <Text text={entry.cell} />
+                      </div>
+                    ) : (
+                      <Text text={entry.cell} />
+                    )}
                   </Table.Cell>
                 ))}
             </Table.Row>
