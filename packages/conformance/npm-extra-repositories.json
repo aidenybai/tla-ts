@@ -223,5 +223,20 @@
     "name": "@tanstack/store",
     "repository": "https://github.com/TanStack/store.git",
     "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
+  },
+  {
+    "name": "ip",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "netmask",
+    "repository": "https://github.com/rs/node-netmask.git",
+    "commit": "3bd8b11b8dd8ca44e33319a502f63bc529869c95"
+  },
+  {
+    "name": "flat",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "1d68e1d06c0210cff31e5c61ac177f3e2d3fa564"
   }
 ]

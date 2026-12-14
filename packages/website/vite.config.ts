@@ -20,6 +20,7 @@ import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getBugReplay } from "./scripts/bug-replay";
+import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS } from "./scripts/npm-bugs";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -314,6 +315,7 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
+    category: BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,

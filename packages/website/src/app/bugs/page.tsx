@@ -5,9 +5,11 @@ import { Article } from "@/components/article";
 import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
-import { BugSource, FoundBugs } from "@/components/found-bugs";
+import { BugIndex } from "@/components/bug-index";
+import { BugCards, BugSource } from "@/components/found-bugs";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
 
+const PINNED_COUNT = 3;
 const listings = [...featuredBugs, ...npmBugs];
 const route = import.meta.env.SSR ? undefined : getCurrentRoute();
 const studies = await Promise.all(
@@ -23,7 +25,7 @@ const Page = (props: PageProps) => {
   return (
     <Article.Root>
       <Article.Navigation>
-        <Article.Home />
+        <Article.Back href={study ? BUGS_ROUTE : "/"}>{study ? "Bugs" : "Home"}</Article.Back>
       </Article.Navigation>
       <div id="content">
         {study ? (
@@ -39,12 +41,19 @@ const Page = (props: PageProps) => {
           </>
         ) : (
           <>
-            <Docs.Title>{bugsHead.title}</Docs.Title>
+            <Docs.Title>
+              {bugsHead.title} <span className="text-faint tabular-nums">{listings.length}</span>
+            </Docs.Title>
             <Docs.Summary>
               <p>{bugsHead.summary}</p>
             </Docs.Summary>
             <Docs.Body>
-              <FoundBugs bugs={listings} />
+              <BugCards bugs={featuredBugs.slice(0, PINNED_COUNT)} />
+              <BugIndex.Root bugs={listings}>
+                <BugIndex.Tabs />
+                <BugIndex.Search />
+                <BugIndex.List />
+              </BugIndex.Root>
             </Docs.Body>
           </>
         )}

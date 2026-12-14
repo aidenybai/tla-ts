@@ -2659,6 +2659,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("collects coverage of a program's own operators within a small heap, as JS.tla's stay unexpanded", () => {
+    const directory = copyFixtures("passing");
+    cpSync(
+      join(import.meta.dirname, "../fixtures/typescript/examples/hour-clock/hour-clock.ts"),
+      join(directory, "hour-clock.ts"),
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=300", DIST_CLI, "-coverage", "1", "hour-clock.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, ""]);
+    const statistics = result.stdout.slice(
+      result.stdout.indexOf("\n<"),
+      result.stdout.indexOf("End of statistics."),
+    );
+    expect(statistics.replaceAll(/line \d+/g, "line N")).toBe(
+      [
+        "",
+        "<model line N, col 10 to line N, col 14 of module ProgramCode>: 0",
+        "<Init line N, col 1 to line N, col 4 of module ProgramCode>: 12:12",
+        "  line N, col 9 to line N, col 28 of module ProgramCode: 12",
+        "  |line N, col 19 to line N, col 28 of module ProgramCode: 1",
+        "<tick line N, col 1 to line N, col 4 of module ProgramCode>: 0:12",
+        "  line N, col 9 to line N, col 50 of module ProgramCode: 12",
+        "<isHour line N, col 1 to line N, col 6 of module ProgramCode>",
+        "  line N, col 11 to line N, col 42 of module ProgramCode: 12",
+        "",
+      ].join("\n"),
+    );
+  });
+
   describe("stops a check that runs out of the heap that Node gives it", () => {
     const getScript = (count: number) =>
       `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
