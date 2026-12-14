@@ -609,7 +609,9 @@ export const getDefinitionExpressions = (definition: Definition) =>
     ? [...definition.bounds.map((bound) => bound.set), definition.body]
     : [definition.body];
 
-export const getChildren = (expression: Expression): Expression[] => {
+const NO_CHILDREN: readonly Expression[] = [];
+
+export const getChildren = (expression: Expression): readonly Expression[] => {
   switch (expression.kind) {
     case "Number":
     case "Decimal":
@@ -617,7 +619,7 @@ export const getChildren = (expression: Expression): Expression[] => {
     case "Identifier":
     case "OperatorReference":
     case "ExceptAt":
-      return [];
+      return NO_CHILDREN;
     case "Apply":
       return expression.args;
     case "Lambda":
