@@ -41876,4 +41876,441 @@ console.log(JSON.stringify({ isEqual, error }));`,
  };
 `,
   },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    file: "src/plugin/customParseFormat/index.js",
+    line: 55,
+    project: "Day.js",
+    slug: "dayjs-localized-meridiem-parse",
+    title: "strict parse read the afternoon meridiem as morning",
+    summary: "`customParseFormat` rejected the localized afternoon text that `format` produced.",
+    example:
+      "Formatting 15:30 in Japanese gave `3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
+    cause:
+      "The parser scanned hours 1 through 24 and marked a meridiem as afternoon only when the first match came after hour 12, so a form that first appears at hour 12 (`午後`, `오후`, `PM`) was read as morning. The fix treats hour 12 as afternoon.",
+    action: "checkMeridiem()",
+    observation: "parsesAfternoon",
+    actual: false,
+    expected: true,
+    invariant: "keepsMeridiem",
+    property:
+      "`checkMeridiem` formats 15:30 in the Japanese locale with `h A` and parses the text back strictly, recording whether it parses. `keepsMeridiem` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesAfternoon = FALSE
+
+State 2: <checkMeridiem>
+/\ tested = TRUE
+/\ parsesAfternoon = FALSE`,
+    states: 2,
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesAfternoon = false;
+
+export const checkMeridiem = () => {
+  tested = true;
+  parsesAfternoon = outputs.parsed;
+};
+
+export const keepsMeridiem = () => !tested || parsesAfternoon;`,
+    record: `import dayjs from "dayjs";
+import "dayjs/locale/ja.js";
+import plugin from "./module.js";
+
+dayjs.extend(plugin);
+dayjs.locale("ja");
+const text = dayjs(new Date(Date.UTC(2023, 0, 1, 15, 30))).format("h A");
+const parsed = dayjs(text, "h A", true);
+console.log(JSON.stringify({ text, parsed: parsed.isValid() }));`,
+    patch: `diff --git a/src/plugin/customParseFormat/index.js b/src/plugin/customParseFormat/index.js
+--- a/src/plugin/customParseFormat/index.js
++++ b/src/plugin/customParseFormat/index.js
+@@ -52,7 +52,7 @@
+     for (let i = 1; i <= 24; i += 1) {
+       // todo: fix input === meridiem(i, 0, isLowerCase)
+       if (input.indexOf(meridiem(i, 0, isLowerCase)) > -1) {
+-        isAfternoon = i > 12
++        isAfternoon = i > 11
+         break
+       }
+     }
+`,
+  },
+  {
+    name: "klona",
+    version: "2.0.6",
+    file: "src/index.js",
+    line: 25,
+    project: "klona",
+    slug: "klona-deep-clone-overflow",
+    title: "klona threw on a deeply nested object",
+    summary: "`klona` threw `RangeError` on an object nested 10,000 levels deep.",
+    example:
+      "A 10,000-level object cloned with its leaf intact once the traversal kept its own stack.",
+    cause:
+      "`klona` copied each nested value with a recursive call, so every level added a stack frame until the stack overflowed. The fix creates each container, queues it with its source and fills the queue in a loop.",
+    action: "checkDepth()",
+    observation: "clonesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsClone",
+    property:
+      "`checkDepth` builds a 10,000-level object, clones it and walks the copy to its leaf. `keepsClone` requires the walk to reach depth 10,000 with the leaf intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ clonesDeep = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ clonesDeep = FALSE`,
+    states: 2,
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let clonesDeep = false;
+
+export const checkDepth = () => {
+  tested = true;
+  clonesDeep = outputs.cloned && outputs.error === "";
+};
+
+export const keepsClone = () => !tested || clonesDeep;`,
+    record: `import { klona } from "./module.js";
+
+const build = (depth) => {
+  let root = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let cloned = false;
+try {
+  let node = klona(build(10000));
+  let depth = 0;
+  while (node.child) {
+    node = node.child;
+    depth += 1;
+  }
+  cloned = depth === 10000 && node.leaf === 1;
+} catch (caught) {
+  error = caught.constructor.name;
+}
+console.log(JSON.stringify({ cloned, error }));`,
+    patch: `diff --git a/src/index.js b/src/index.js
+--- a/src/index.js
++++ b/src/index.js
+@@ -1,56 +1,23 @@
+-export function klona(x) {
+-	if (typeof x !== 'object') return x;
++function makeContainer(x) {
++	var str=Object.prototype.toString.call(x);
+\x20
+-	var k, tmp, str=Object.prototype.toString.call(x);
+-
+ 	if (str === '[object Object]') {
+ 		if (x.constructor !== Object && typeof x.constructor === 'function') {
+-			tmp = new x.constructor();
+-			for (k in x) {
+-				if (x.hasOwnProperty(k) && tmp[k] !== x[k]) {
+-					tmp[k] = klona(x[k]);
+-				}
+-			}
+-		} else {
+-			tmp = {}; // null
+-			for (k in x) {
+-				if (k === '__proto__') {
+-					Object.defineProperty(tmp, k, {
+-						value: klona(x[k]),
+-						configurable: true,
+-						enumerable: true,
+-						writable: true,
+-					});
+-				} else {
+-					tmp[k] = klona(x[k]);
+-				}
+-			}
++			return new x.constructor();
+ 		}
+-		return tmp;
++		return {};
+ 	}
+\x20
+ 	if (str === '[object Array]') {
+-		k = x.length;
+-		for (tmp=Array(k); k--;) {
+-			tmp[k] = klona(x[k]);
+-		}
+-		return tmp;
++		return Array(x.length);
+ 	}
+\x20
+ 	if (str === '[object Set]') {
+-		tmp = new Set;
+-		x.forEach(function (val) {
+-			tmp.add(klona(val));
+-		});
+-		return tmp;
++		return new Set;
+ 	}
+\x20
+ 	if (str === '[object Map]') {
+-		tmp = new Map;
+-		x.forEach(function (val, key) {
+-			tmp.set(klona(key), klona(val));
+-		});
+-		return tmp;
++		return new Map;
+ 	}
+\x20
+ 	if (str === '[object Date]') {
+@@ -58,24 +25,85 @@
+ 	}
+\x20
+ 	if (str === '[object RegExp]') {
+-		tmp = new RegExp(x.source, x.flags);
++		var tmp = new RegExp(x.source, x.flags);
+ 		tmp.lastIndex = x.lastIndex;
+ 		return tmp;
+ 	}
+\x20
+ 	if (str === '[object DataView]') {
+-		return new x.constructor( klona(x.buffer) );
++		return new x.constructor(x.buffer.slice(0));
+ 	}
+\x20
+ 	if (str === '[object ArrayBuffer]') {
+ 		return x.slice(0);
+ 	}
+\x20
+-	// ArrayBuffer.isView(x)
+-	// ~> \`new\` bcuz \`Buffer.slice\` => ref
+ 	if (str.slice(-6) === 'Array]') {
+ 		return new x.constructor(x);
+ 	}
+\x20
+ 	return x;
+ }
++
++function cloneInto(value, stack) {
++	if (typeof value !== 'object') return value;
++	var target = makeContainer(value);
++	if (target !== value) {
++		stack.push([value, target]);
++	}
++	return target;
++}
++
++export function klona(x) {
++	if (typeof x !== 'object') return x;
++
++	var root = makeContainer(x);
++	if (root === x) return x;
++
++	var stack = [[x, root]];
++
++	while (stack.length) {
++		var pair = stack.pop();
++		var source = pair[0];
++		var target = pair[1];
++		var str = Object.prototype.toString.call(source);
++		var k;
++
++		if (str === '[object Object]') {
++			if (source.constructor !== Object && typeof source.constructor === 'function') {
++				for (k in source) {
++					if (source.hasOwnProperty(k) && target[k] !== source[k]) {
++						target[k] = cloneInto(source[k], stack);
++					}
++				}
++			} else {
++				for (k in source) {
++					if (k === '__proto__') {
++						Object.defineProperty(target, k, {
++							value: cloneInto(source[k], stack),
++							configurable: true,
++							enumerable: true,
++							writable: true,
++						});
++					} else {
++						target[k] = cloneInto(source[k], stack);
++					}
++				}
++			}
++		} else if (str === '[object Array]') {
++			for (k = source.length; k--;) {
++				target[k] = cloneInto(source[k], stack);
++			}
++		} else if (str === '[object Set]') {
++			source.forEach(function (val) {
++				target.add(cloneInto(val, stack));
++			});
++		} else if (str === '[object Map]') {
++			source.forEach(function (val, key) {
++				target.set(cloneInto(key, stack), cloneInto(val, stack));
++			});
++		}
++	}
++
++	return root;
++}
+`,
+  },
+  {
+    name: "deepmerge",
+    version: "4.3.1",
+    file: "index.js",
+    line: 67,
+    project: "deepmerge",
+    slug: "deepmerge-deep-merge-overflow",
+    title: "deepmerge threw on a deeply nested object",
+    summary: "`deepmerge` threw `RangeError` on two objects nested 10,000 levels deep.",
+    example:
+      "Two 10,000-level objects merged with their leaf intact once the merge kept its own queue.",
+    cause:
+      "`mergeObject` called `deepmerge` once per level and the default array merge cloned each element with the same recursive call, so every level added a stack frame until the stack overflowed. The fix creates each destination object, queues it and fills the queue in a loop.",
+    action: "checkDepth()",
+    observation: "mergesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsMerge",
+    property:
+      "`checkDepth` merges two 10,000-level objects and walks the result to its leaf. `keepsMerge` requires the walk to reach depth 10,000 with the leaf intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ mergesDeep = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ mergesDeep = FALSE`,
+    states: 2,
+    dependencies: ["is-mergeable-object@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let mergesDeep = false;
+
+export const checkDepth = () => {
+  tested = true;
+  mergesDeep = outputs.merged && outputs.error === "";
+};
+
+export const keepsMerge = () => !tested || mergesDeep;`,
+    record: `import merge from "./package/index.js";
+
+const build = (depth) => {
+  let root = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let merged = false;
+try {
+  let node = merge(build(10000), build(10000));
+  let depth = 0;
+  while (node.child) {
+    node = node.child;
+    depth += 1;
+  }
+  merged = depth === 10000 && node.leaf === 1;
+} catch (caught) {
+  error = caught.constructor.name;
+}
+console.log(JSON.stringify({ merged, error }));`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -6,8 +6,8 @@
+\x20
+ function cloneUnlessOtherwiseSpecified(value, options) {
+ 	return (options.clone !== false && options.isMergeableObject(value))
+-		? deepmerge(emptyTarget(value), value, options)
+-		: value
++		? startMerge(emptyTarget(value), value, options)
++		: value;
+ }
+\x20
+ function defaultArrayMerge(target, source, options) {
+@@ -51,8 +51,7 @@
+ 			&& Object.propertyIsEnumerable.call(target, key)) // and also unsafe if they're nonenumerable.
+ }
+\x20
+-function mergeObject(target, source, options) {
+-	var destination = {}
++function mergeObject(target, source, options, destination) {
+ 	if (options.isMergeableObject(target)) {
+ 		getKeys(target).forEach(function(key) {
+ 			destination[key] = cloneUnlessOtherwiseSpecified(target[key], options)
+@@ -64,7 +63,10 @@
+ 		}
+\x20
+ 		if (propertyIsOnObject(target, key) && options.isMergeableObject(source[key])) {
+-			destination[key] = getMergeFunction(key, options)(target[key], source[key], options)
++			var mergeFunction = getMergeFunction(key, options)
++			destination[key] = mergeFunction === deepmerge
++				? startMerge(target[key], source[key], options)
++				: mergeFunction(target[key], source[key], options)
+ 		} else {
+ 			destination[key] = cloneUnlessOtherwiseSpecified(source[key], options)
+ 		}
+@@ -72,6 +74,21 @@
+ 	return destination
+ }
+\x20
++function startMerge(target, source, options) {
++	var sourceIsArray = Array.isArray(source)
++	var targetIsArray = Array.isArray(target)
++
++	if (sourceIsArray !== targetIsArray) {
++		return cloneUnlessOtherwiseSpecified(source, options)
++	} else if (sourceIsArray) {
++		return options.arrayMerge(target, source, options)
++	}
++
++	var destination = {}
++	options.pendingMerges.push([target, source, destination])
++	return destination
++}
++
+ function deepmerge(target, source, options) {
+ 	options = options || {}
+ 	options.arrayMerge = options.arrayMerge || defaultArrayMerge
+@@ -79,18 +96,16 @@
+ 	// cloneUnlessOtherwiseSpecified is added to \`options\` so that custom arrayMerge()
+ 	// implementations can use it. The caller may not replace it.
+ 	options.cloneUnlessOtherwiseSpecified = cloneUnlessOtherwiseSpecified
++	options.pendingMerges = []
+\x20
+-	var sourceIsArray = Array.isArray(source)
+-	var targetIsArray = Array.isArray(target)
+-	var sourceAndTargetTypesMatch = sourceIsArray === targetIsArray
++	var result = startMerge(target, source, options)
+\x20
+-	if (!sourceAndTargetTypesMatch) {
+-		return cloneUnlessOtherwiseSpecified(source, options)
+-	} else if (sourceIsArray) {
+-		return options.arrayMerge(target, source, options)
+-	} else {
+-		return mergeObject(target, source, options)
++	while (options.pendingMerges.length) {
++		var pending = options.pendingMerges.pop()
++		mergeObject(pending[0], pending[1], options, pending[2])
+ 	}
++
++	return result
+ }
+\x20
+ deepmerge.all = function deepmergeAll(array, options) {
+`,
+  },
 ];

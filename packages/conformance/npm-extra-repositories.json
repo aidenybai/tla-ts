@@ -238,5 +238,10 @@
     "name": "flat",
     "repository": "https://github.com/hughsk/flat.git",
     "commit": "1d68e1d06c0210cff31e5c61ac177f3e2d3fa564"
+  },
+  {
+    "name": "deepmerge",
+    "repository": "https://github.com/TehShrike/deepmerge.git",
+    "commit": "d774850765a872f0cd642b0c87fc7e841af71f4c"
   }
 ]
