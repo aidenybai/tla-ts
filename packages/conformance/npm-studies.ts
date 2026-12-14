@@ -258133,4 +258133,219 @@ console.log(JSON.stringify({ value }));
        } else {
 `,
   },
+  {
+    name: "smol-toml",
+    version: "1.9.1",
+    bundle: "node",
+    entry: "src/index.ts",
+    file: "src/date.ts",
+    line: 117,
+    project: "smol-toml",
+    slug: "smol-toml-invalid-calendar-date",
+    title: "a date in a month that has no such day was accepted (feb-29)",
+    summary:
+      "`parse` accepted `2100-02-29T15:15:15Z`, a February 29th in a year that has no leap day, and reported it as March 1st.",
+    example:
+      'The TOML test suite feeds `"not a leap year" = 2100-02-29T15:15:15Z`. The parser passed the calendar fields to the `Date` constructor, which maps an impossible day onto the next month, so the document parsed instead of failing.',
+    cause:
+      "`TomlDate` only checked that the constructed `Date` was a valid time, and every day from 1 to 31 produces one because the constructor rolls over. The fix compares the month and day of the constructed date with the written ones and blanks the value when they differ, so the parser reports an invalid date.",
+    action: "checkInvalidDate()",
+    observation: "rejectsInvalidDate",
+    actual: false,
+    expected: true,
+    invariant: "keepsInvalidDate",
+    property:
+      "`checkInvalidDate` parses the case and records whether it is rejected. `keepsInvalidDate` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsInvalidDate = FALSE
+
+State 2: <checkInvalidDate>
+/\ tested = TRUE
+/\ rejectsInvalidDate = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsInvalidDate = false;
+
+export const checkInvalidDate = () => {
+  tested = true;
+  rejectsInvalidDate = outputs.rejected === true;
+};
+
+export const keepsInvalidDate = () => !tested || rejectsInvalidDate;`,
+    record: `import { parse } from "./module.js";
+
+let rejected = false;
+try {
+  parse("not-a-leap-year = 2100-02-29T15:15:15Z");
+  rejected = false;
+} catch {
+  rejected = true;
+}
+console.log(JSON.stringify({ rejected }));
+`,
+    patch: `diff --git a/src/date.ts b/src/date.ts
+index bea3e5d..8b0dba9 100644
+--- a/src/date.ts
++++ b/src/date.ts
+@@ -104,6 +104,15 @@ export class TomlDate extends Date {
+ 			}
+ 		}
+ 
++		// A day the month does not have would roll over into the next month instead.
++		if (date && hasDate) {
++			let month = +date.slice(5, 7)
++			let day = +date.slice(8, 10)
++			let probe = new Date(Date.UTC(+date.slice(0, 4), month - 1, day))
++
++			if (probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) date = ''
++		}
++
+ 		super(date)
+ 		if (!isNaN(this.getTime())) {
+ 			this.#hasDate = hasDate
+`,
+  },
+  {
+    name: "@ltd/j-toml",
+    version: "1.38.0",
+    bundle: "node",
+    entry: "dist/NPM/index.js",
+    file: "dist/NPM/index.js",
+    line: 2246,
+    project: "j-toml",
+    slug: "j-toml-comment-control-characters",
+    title: "a control character in a trailing comment was accepted (comment-null)",
+    summary:
+      "`parse` accepted a NUL byte in a comment that followed a key/value pair, although the same byte was rejected in a comment on its own line.",
+    example:
+      "The TOML test suite appends a NUL byte to the comment on a key/value line. The parser checked comments that occupy a whole line for control characters but never checked a comment appended to a value or a table header.",
+    cause:
+      "The control-character guard ran only in the branch that reads a line starting with `#`. The fix applies the same test to the comment text after a key/value pair and after a table header, so every comment is checked.",
+    action: "checkControlCharacter()",
+    observation: "rejectsControlCharacter",
+    actual: false,
+    expected: true,
+    invariant: "keepsControlCharacter",
+    property:
+      "`checkControlCharacter` parses the case and records whether it is rejected. `keepsControlCharacter` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsControlCharacter = FALSE
+
+State 2: <checkControlCharacter>
+/\ tested = TRUE
+/\ rejectsControlCharacter = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsControlCharacter = false;
+
+export const checkControlCharacter = () => {
+  tested = true;
+  rejectsControlCharacter = outputs.rejected === true;
+};
+
+export const keepsControlCharacter = () => !tested || rejectsControlCharacter;`,
+    record: `import TOML from "./module.js";
+
+let rejected = false;
+try {
+  TOML.parse("a = 1 # " + String.fromCharCode(0));
+  rejected = false;
+} catch {
+  rejected = true;
+}
+console.log(JSON.stringify({ rejected }));`,
+    patch: `diff --git a/dist/NPM/index.js b/dist/NPM/index.js
+index 4088da3..a5548ee 100644
+--- a/dist/NPM/index.js
++++ b/dist/NPM/index.js
+@@ -2231,6 +2231,7 @@ const Root = ()        => {
+ 				const table        = prepareTable(rootTable, leadingKeys);
+ 				if ( lineRest ) {
+ 					lineRest[0]==='#' || throws(SyntaxError$1(\`Unexpect charachtor after table header\` + where(' at ')));
++					__CONTROL_CHARACTER_EXCLUDE_test(lineRest) && throws(SyntaxError$1(\`Control characters other than Tab are not permitted in comments\` + where(', which was found at ')));
+ 				}
+ 				lastSectionTable = appendTable(table, finalKey, asArrayItem, tag);
+ 				preserveComment && lineRest && ( lastSectionTable[commentForThis] = asArrayItem ? lineRest.slice(1) : table[commentFor(finalKey)] = lineRest.slice(1) );
+@@ -2244,6 +2245,7 @@ const Root = ()        => {
+ 				typeof rest==='string' || ( rest = x        (rest) );
+ 				if ( rest ) {
+ 					rest[0]==='#' || throws(SyntaxError$1(\`Unexpect charachtor after key/value pair\` + where(' at ')));
++					__CONTROL_CHARACTER_EXCLUDE_test(rest) && throws(SyntaxError$1(\`Control characters other than Tab are not permitted in comments\` + where(', which was found at ')));
+ 					if ( preserveComment ) { forComment.table[commentFor(forComment.finalKey)] = rest.slice(1); }
+ 				}
+ 			}
+`,
+  },
+  {
+    name: "@ltd/j-toml",
+    version: "1.38.0",
+    bundle: "node",
+    entry: "dist/NPM/index.js",
+    file: "dist/NPM/index.js",
+    line: 2137,
+    project: "j-toml",
+    slug: "j-toml-inline-table-missing-comma",
+    title: "an inline table without a comma between properties was accepted (no-comma-01)",
+    summary:
+      "`parse` accepted `t = {x = 3 y = 4}`, two inline table properties with no comma between them.",
+    example:
+      "The TOML test suite writes `t = {x = 3 y = 4}`. After a property the parser only consumed a comma when one was present and then looped, so the following property was read as if the comma had been there.",
+    cause:
+      "The inline table loop treated a comma as optional, since it is optional only before the closing brace in the multi-line mode. The fix requires the character after a property to be the comma, unless the table is closed.",
+    action: "checkMissingComma()",
+    observation: "rejectsMissingComma",
+    actual: false,
+    expected: true,
+    invariant: "keepsMissingComma",
+    property:
+      "`checkMissingComma` parses the case and records whether it is rejected. `keepsMissingComma` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsMissingComma = FALSE
+
+State 2: <checkMissingComma>
+/\ tested = TRUE
+/\ rejectsMissingComma = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsMissingComma = false;
+
+export const checkMissingComma = () => {
+  tested = true;
+  rejectsMissingComma = outputs.rejected === true;
+};
+
+export const keepsMissingComma = () => !tested || rejectsMissingComma;`,
+    record: `import TOML from "./module.js";
+
+let rejected = false;
+try {
+  TOML.parse("t = {x = 3 y = 4}");
+  rejected = false;
+} catch {
+  rejected = true;
+}
+console.log(JSON.stringify({ rejected }));`,
+    patch: `diff --git a/dist/NPM/index.js b/dist/NPM/index.js
+index 4088da3..411f9cf 100644
+--- a/dist/NPM/index.js
++++ b/dist/NPM/index.js
+@@ -2146,6 +2146,7 @@ const equalInlineTable = function * (            table       , finalKey        ,
+ 				const rest             = assign(ForComment(inlineTable, lineRest));
+ 				lineRest = ( typeof rest==='string' ? rest : yield rest ) || throws(SyntaxError$1(\`Inline Table is intended to appear on a single line\` + where(', which broken at ')));
+ 				if ( lineRest[0]==='}' ) { break; }
++				lineRest[0]===',' || throws(SyntaxError$1(\`Missing comma between Inline Table properties\` + where(', which was found at ')));
+ 				if ( lineRest[0]===',' ) {
+ 					lineRest = lineRest.replace(SYM_WHITESPACE, '') || throws(SyntaxError$1(\`Inline Table is intended to appear on a single line\` + where(', which broken at ')));
+ 					lineRest[0]==='}' && throws(SyntaxError$1(\`The last property of an Inline Table can not have a trailing comma\` + where(', which was found at ')));
+`,
+  },
 ];
