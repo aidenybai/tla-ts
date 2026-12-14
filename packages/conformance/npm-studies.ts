@@ -23549,6 +23549,7 @@ console.log(
     file: "src/regex.ts",
     line: 1,
     project: "uuid",
+    slug: "uuid-microsoft-variant",
     title: "validate rejected a well-formed UUID of the Microsoft variant",
     summary:
       '`uuid.validate("a987fbc9-4bed-3078-cf07-9141ba07c9f3")` returned false, and `parse` threw.',
