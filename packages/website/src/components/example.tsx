@@ -30,20 +30,16 @@ import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
 import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
-import { Code } from "./code";
+import { Code, type ModelView } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { Spinner } from "@/components/ui/spinner";
 import { Verdict } from "./verdict";
-
-const VIEWS = ["typescript", "tla", "statechart"] as const;
-
-type View = (typeof VIEWS)[number];
 
 const FLIGHT_MS = 520;
 const MAZE_START: Square = { x: 0, y: 6 };
-const TOUR_VIEWS: View[] = [
+const TOUR_VIEWS: ModelView[] = [
   "typescript",
   "typescript",
   "statechart",
@@ -116,8 +112,8 @@ interface ExampleState {
   call: MazeCall | undefined;
   setCall: (call: MazeCall) => void;
   tla: Source | undefined;
-  view: View;
-  setView: (view: View) => void;
+  view: ModelView;
+  setView: (view: ModelView) => void;
   isRunning: boolean;
   /** The check's own state, which the tour holds back from the result until its search step. */
   runState: "idle" | "running" | "done";
@@ -155,7 +151,7 @@ const ExampleRoot = (props: RootProps) => {
     [start],
   );
   const [call, setCall] = useState<MazeCall>();
-  const [view, setView] = useState<View>("typescript");
+  const [view, setView] = useState<ModelView>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
   const [isPreviewHidden, setIsPreviewHidden] = useState(false);
@@ -214,17 +210,21 @@ const ExampleRoot = (props: RootProps) => {
   };
   const press = () => {
     if (isRunning) return;
+    worker.start();
     setHasRun(true);
     setView("typescript");
     setIsPreviewHidden(false);
     setStart({ ...start });
     setCall(undefined);
     setIsRunWaiting(true);
-    setFull(true);
+    setIsTourPaused(false);
+    if (isFull) showTourStep(0);
+    else setFull(true);
     const voice = voiceRef.current;
     if (!voice) return;
+    if (voice.error) voice.load();
     voice.currentTime = 0;
-    void voice.play().catch(() => undefined);
+    void voice.play().catch(() => setIsTourPaused(true));
   };
   const handleFull = useEffectEvent(() => {
     const root = rootRef.current;
@@ -232,6 +232,7 @@ const ExampleRoot = (props: RootProps) => {
     if (!root || !from) return;
     fromRectRef.current = undefined;
     flightRef.current?.cancel();
+    if (!isFull) root.querySelector<HTMLElement>("[data-run]")?.focus({ preventScroll: true });
     if (isReduced) {
       if (isFull) showTourStep(0);
       return;
@@ -257,6 +258,23 @@ const ExampleRoot = (props: RootProps) => {
   });
   useLayoutEffect(() => {
     handleFull();
+  }, [isFull]);
+  useEffect(() => {
+    if (!isFull) return;
+    const covered: HTMLElement[] = [];
+    for (
+      let inside = rootRef.current?.parentElement;
+      inside && inside !== document.body;
+      inside = inside.parentElement
+    )
+      for (const beside of inside.parentElement?.children ?? [])
+        if (beside !== inside && beside instanceof HTMLElement && !beside.inert) {
+          beside.inert = true;
+          covered.push(beside);
+        }
+    return () => {
+      for (const beside of covered) beside.inert = false;
+    };
   }, [isFull]);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -315,7 +333,10 @@ const ExampleRoot = (props: RootProps) => {
         )}
         <div
           ref={rootRef}
-          onPointerEnter={(event) => event.pointerType === "mouse" && worker.start()}
+          onPointerMove={(event) =>
+            (event.movementX !== 0 || event.movementY !== 0) && worker.start()
+          }
+          onPointerDown={worker.start}
           onFocus={worker.start}
           data-example
           className={cn(
@@ -452,8 +473,12 @@ const ExampleSource = (props: SourceProps) => {
     return () => clearInterval(growing);
   }, [isGrowing, isReduced]);
   const heightClassName = state.isFull
-    ? "h-[calc(100dvh-22rem)] sm:h-[min(calc(100dvh-10rem),36rem)]"
+    ? "short:h-[calc(100dvh-19rem)] tall:h-[calc(100dvh-22rem)] sm:short:h-[min(calc(100dvh-5rem),32rem)] sm:tall:h-[min(calc(100dvh-10rem),36rem)]"
     : "h-80 sm:h-[27.5rem]";
+  const [openedChart, setOpenedChart] = useState(search);
+  if (state.view === "statechart" && openedChart !== search) setOpenedChart(search);
+  const isChartKept =
+    state.view === "statechart" || (search !== undefined && openedChart === search);
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled && !state.isBugHeld ? state.result : undefined;
   const rows = useMemo(
@@ -469,7 +494,7 @@ const ExampleSource = (props: SourceProps) => {
     [example, tla, lineMarks, openFolds, result],
   );
   return (
-    <div className="w-full">
+    <div inert={state.isFull} className="w-full">
       <Code.Root
         source={isCompiled ? tla : played}
         rows={isCompiled ? rows : undefined}
@@ -485,22 +510,13 @@ const ExampleSource = (props: SourceProps) => {
         morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
-            <ToggleGroup.Root
-              label="View"
-              variant="pill"
-              value={state.view}
-              isDisabled={state.isRunning}
-              onValueChange={(value) =>
-                state.setView(VIEWS.find((view) => view === value) ?? "typescript")
-              }
-              className="mr-1 -ml-1.5"
-            >
-              <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
-              <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
-              <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
-            </ToggleGroup.Root>
-            {state.result && !state.isBugHeld && <Verdict result={state.result} />}
+          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
+            <Code.Views view={state.view} setView={state.setView} />
+            {state.result && !state.isBugHeld && (
+              <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
+                <Verdict result={state.result} />
+              </span>
+            )}
           </output>
           <Code.Run
             isRunning={state.runState === "running"}
@@ -510,33 +526,44 @@ const ExampleSource = (props: SourceProps) => {
           />
         </Code.Header>
         {props.children}
-        {state.view === "statechart" ? (
+        {isChartKept && (
           <div
             data-tour-chart
+            hidden={state.view !== "statechart"}
             className={cn(
-              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
+              "relative -mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
               heightClassName,
-              state.isFull && "sm:pr-80",
+              state.isFull && "sm:short:pr-52 sm:tall:pr-80",
               state.tourStep !== undefined && "[&_[data-chrome]]:hidden",
             )}
           >
+            {search === undefined && (
+              <div role="status" className="absolute inset-0 grid place-items-center">
+                <span className="sr-only">Checking…</span>
+                <Spinner className="size-5 text-muted-foreground transition-opacity delay-150 duration-150 ease-out starting:opacity-0" />
+              </div>
+            )}
             <Suspense>
               <ExampleChart
                 search={search}
                 colors={colors}
                 shownCount={growth.count}
-                isBugFramed={(state.tourStep ?? 0) >= BUG_STEP}
+                isBugFramed={state.view === "statechart" && (state.tourStep ?? 0) >= BUG_STEP}
                 onHover={state.hoverState}
               />
             </Suspense>
           </div>
-        ) : (
+        )}
+        {state.view !== "statechart" && (
           <div
             ref={scrollRef}
             className={cn(
-              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6",
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6 transition-opacity duration-200 ease-out",
               heightClassName,
-              state.isFull && "sm:w-[calc(100%-19rem)]",
+              state.tourStep === 0 && "max-sm:opacity-0",
+              state.isFull
+                ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
+                : props.children !== undefined && (state.isPreviewHidden ? "sm:pr-30" : "sm:pr-56"),
             )}
           >
             <div
@@ -544,7 +571,7 @@ const ExampleSource = (props: SourceProps) => {
               {...scrub.handlers}
               className="origin-top-left transition-transform duration-500 ease-[cubic-bezier(0.3,1,0.4,1)] motion-reduce:transition-none"
             >
-              <div className={cn(state.isFull && "sm:[zoom:1.25]")}>
+              <div className={cn(state.isFull && "sm:tall:[zoom:1.25]")}>
                 <Code.Content />
               </div>
             </div>
@@ -563,9 +590,9 @@ const ExamplePreview = () => {
     <div
       data-tour-preview
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/50 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/15 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
-        state.isFull && "sm:[zoom:1.5]",
+        state.isFull && "sm:short:[zoom:0.85] sm:tall:[zoom:1.5]",
       )}
     >
       <Button
@@ -573,17 +600,17 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "group/preview w-full justify-between gap-3 rounded-none text-xs sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
+          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
-        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white">
+        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground">
           Preview
         </span>
         {isHidden ? (
-          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
         ) : (
-          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-white" />
+          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
         )}
       </Button>
       <div
@@ -623,7 +650,8 @@ const ExampleTour = () => {
   const code = state.example.typescript.code;
   const tla = state.tla?.code;
   const testCode = state.example.test.code;
-  const isWide = state.tourStep !== undefined && matchMedia("(min-width: 40rem)").matches;
+  const isWide = useMediaQuery("(min-width: 40rem)");
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const steps = useMemo((): TourStep[] => {
     const codeLineCount = code.split("\n").length;
     const testLines = {
@@ -652,7 +680,7 @@ const ExampleTour = () => {
         getTargets: getPreview,
       },
       {
-        note: "a test can't check for every bug",
+        note: "a test can’t check for every bug",
         startsAt: 6,
         place: "below",
         isZoomed: true,
@@ -683,7 +711,7 @@ const ExampleTour = () => {
         note: "My coding agent fixes the bug and checks it again.",
         panel: (
           <AgentSession.Root title="Claude Code" directory="~/maze">
-            <AgentSession.Prompt>fix the bug tla-ts found</AgentSession.Prompt>
+            <AgentSession.Prompt>fix the bug TLA-ts found</AgentSession.Prompt>
             <AgentSession.Tool name="Bash" input="npx tla maze.ts" />
             <AgentSession.Result>Invariant heartIsSafe is violated.</AgentSession.Result>
             <AgentSession.Tool name="Update" input="maze.ts" />
@@ -757,7 +785,9 @@ const ExampleTour = () => {
         onClose={() => state.setTourStep(undefined)}
         onAction={() => {
           state.setTourStep(undefined);
-          document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
+          document.getElementById("install")?.scrollIntoView({
+            behavior: isReduced ? "auto" : "smooth",
+          });
         }}
       />
     </Suspense>

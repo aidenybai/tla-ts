@@ -219,6 +219,18 @@ describe("liveness matches TLC", () => {
     ]);
   });
 
+  it('orders the successors a liveness step adds by the VIEW at their own TLCGet("level"), as TLC\'s SetOfStates does', async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' \\in {(x + 1) % 7, (x * 2) % 7, (x + 3) % 7}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nView == IF TLCGet("level") = 0 THEN x * 13 ELSE x\nLive == <>(x = 9)\n====',
+      config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Live",
+    });
+    expect([
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual([[0, 1, 4], 0]);
+  });
+
   it("follows a step from a state a VIEW merges to a state the search stores later, as TLC does", async () => {
     const result = await check({
       source: [
@@ -459,7 +471,7 @@ describe("liveness matches TLC", () => {
       result.status,
       result.failure?.message,
       result.failure?.trace?.map((step) => step.state.x),
-      result.failure?.callStack
+      result.failure?.liveCallStack
         ?.filter((expression, index, stack) => expression !== stack[index - 1])
         .map((expression) => {
           const range = expression.location.range;
@@ -516,6 +528,60 @@ describe("liveness matches TLC", () => {
     });
     expect([result.status, printed]).toEqual(["success", ['"s"']]);
   });
+
+  it.each([
+    [
+      "a guard SANY levels constant that reads a variable",
+      'IF PrintT(<<"g", w>>) THEN K(1) ELSE FALSE',
+      "success",
+      [
+        '<<"K", 1>>',
+        '<<"K", 1>>',
+        '<<"g", 0>>',
+        '<<"K", 1>>',
+        '<<"g", 0>>',
+        '<<"K", 1>>',
+        '<<"g", 1>>',
+        '<<"K", 1>>',
+        '<<"g", 1>>',
+        '<<"K", 1>>',
+      ],
+    ],
+    [
+      "a state-level guard that prints before it reads a variable",
+      'IF PrintT("g") /\\ w = 0 THEN K(1) ELSE TRUE',
+      "success",
+      [
+        '"g"',
+        '"g"',
+        '<<"K", 1>>',
+        '<<"K", 1>>',
+        '"g"',
+        '<<"K", 1>>',
+        '"g"',
+        '<<"K", 1>>',
+        '"g"',
+        '"g"',
+      ],
+    ],
+    [
+      "a state-level guard that is false without reading a variable",
+      "IF FALSE /\\ w = 0 THEN K(1) ELSE w = 0",
+      "liveness-violation",
+      [],
+    ],
+  ])(
+    "evaluates %s on no state as it translates the property, as TLC's Liveness#astToLive tries every IF guard",
+    async (_title, condition, status, expected) => {
+      const printed: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE w\nK(a) == PrintT(<<"K", a>>)\nInit == w = 0\nNext == w' = (w + 1) % 2\nSpec == Init /\\ [][Next]_w\nLive == []<>(${condition})\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE",
+        onPrint: (text) => printed.push(String(text)),
+      });
+      expect([result.status, printed]).toEqual([status, expected]);
+    },
+  );
 
   it("finds the level of a spec whose initial predicate calls a recursive LET operator", async () => {
     const result = await check({
@@ -1217,7 +1283,7 @@ describe("a fair action that Next splits into matches TLC", () => {
     );
     expect([
       result.failure?.exitCode,
-      result.failure?.callStack?.flatMap((expression, index, stack) => {
+      result.failure?.liveCallStack?.flatMap((expression, index, stack) => {
         const range = expression.location.range;
         return range && expression !== stack[index - 1]
           ? [`${range.start.line}.${range.start.column}-${range.end.line}.${range.end.column}`]
@@ -1280,6 +1346,63 @@ describe("a fair action that Next splits into matches TLC", () => {
       [
         [`${UNEXPECTED_EVAL_EXCEPTION}Failed to recover the next state from its fingerprint.`, 1],
         [["0", "1", "2"]],
+      ],
+    );
+  });
+
+  it("prints what each step it rebuilds prints before it fails to rebuild a lasso's prefix, as TLC's LiveWorker#printTrace does", async () => {
+    const printed: string[] = [];
+    let isLivenessStarted = false;
+    const error = await check({
+      source: [
+        "---- MODULE Lv ----",
+        "EXTENDS Integers, Sequences, TLC",
+        "VARIABLES x, y, n",
+        "vars == <<x, y, n>>",
+        'Op(p) == (y\' = p % 3) /\\ PrintT(<<"op", p>>)',
+        "Init == x = 0 /\\ y = 0 /\\ n = 0 /\\ TLCSet(1, 0)",
+        "A0 == x < 3 /\\ x' = x + 1 /\\ Op((IF TLCSet(1, TLCGet(1) + 1) THEN TLCGet(1) % 3 ELSE 0)) /\\ n' = n",
+        "A1 == n = 0 /\\ n' = 1 /\\ UNCHANGED <<x, y>>",
+        "Next == A0 \\/ A1",
+        "Spec == Init /\\ [][Next]_vars /\\ WF_vars(A0)",
+        "Prop == []<>(n = 1)",
+        "====",
+      ].join("\n"),
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      onPrint: (text) => {
+        if (isLivenessStarted) printed.push(text);
+      },
+      onProgress: (progress) => {
+        if (progress.kind === "liveness-started") isLivenessStarted = true;
+      },
+    }).catch((innerError: unknown) => innerError);
+    expect([
+      error instanceof TlaError && [error.message, getErrorExitCode(error)],
+      printed,
+    ]).toEqual([
+      [`${UNEXPECTED_EVAL_EXCEPTION}Failed to recover the next state from its fingerprint.`, 1],
+      ['<<"op", 1>>', '<<"op", 2>>'],
+    ]);
+  });
+
+  it("prints the lasso and then fails on an error in the step back, as TLC's LiveWorker#printTrace does", async () => {
+    const traces: string[][] = [];
+    const error = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nvars == <<x, y>>\nInit == x = 0 /\\ y = 0\nA == x = 0 /\\ x' = 1 /\\ y' = Init\nE == x = 0 /\\ y = 0 /\\ x' = 2 /\\ y' = 1\nB == x = 1 /\\ x' = 2 /\\ y' = y\nF == x = 2 /\\ y = 1 /\\ x' = 0 /\\ y' = 0\nNext == A \\/ E \\/ B \\/ F\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(Next)\nNever == []<>(x = 5)\nView == x\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Never\nVIEW View",
+      onProgress: (progress) => {
+        if (progress.kind !== "violation") return;
+        traces.push(progress.violation.trace.map((step) => formatValue(step.state.y)));
+      },
+    }).catch((innerError: unknown) => innerError);
+    expect([error instanceof TlaError && [error.message, getErrorExitCode(error)], traces]).toEqual(
+      [
+        [
+          `${getUnexpectedException("java.lang.RuntimeException")}Attempted to compare equality of boolean TRUE with non-boolean:\n1`,
+          1,
+        ],
+        [["0", "TRUE", "TRUE"]],
       ],
     );
   });
@@ -1377,4 +1500,66 @@ describe("a fair action that Next splits into matches TLC", () => {
       ]);
     },
   );
+
+  it.each([
+    [
+      "a step past its leading disjunct",
+      "A == (x' = 1 \\/ x' = \"a\") /\\ n = 0 /\\ n' = 1",
+      "A",
+      'string "a" with non-string:\n1',
+      3,
+    ],
+    [
+      "a step past its leading \\E",
+      "A == (\\E v \\in {1, 2} : x' = IF v = 1 THEN 1 ELSE \"a\") /\\ n = 0 /\\ n' = 1",
+      "A",
+      'string "a" with non-string:\n1',
+      3,
+    ],
+    [
+      "its only step past a disjunct that assigned first",
+      "A == ((x' = \"a\" /\\ n = 5) \\/ x' = 1) /\\ n = 0 /\\ n' = 1",
+      "A",
+      'integer 1 with non-integer:\n"a"',
+      2,
+    ],
+    [
+      "a step its second disjunct took",
+      "A1 == n = 0 /\\ n' = 1 /\\ x' = 1\nA2 == n = 0 /\\ n' = 1 /\\ x' = \"a\"\nA == A1 \\/ A2",
+      "A1 \\/ A2",
+      'string "a" with non-string:\n1',
+      3,
+    ],
+  ])(
+    "evaluates the fair action on %s and fails where TLC's comparison does",
+    async (_step, action, next, comparison, states) => {
+      const result = await checkFair(
+        `VARIABLES x, n\nvars == <<x, n>>\n${action}\nB == n = 1 /\\ UNCHANGED vars\nNext == ${next} \\/ B\nSpec == x = 0 /\\ n = 0 /\\ [][Next]_vars /\\ WF_n(A)\nProp == <>(n = 1)`,
+      );
+      expect([
+        result.failure?.message,
+        result.failure?.exitCode,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual([
+        `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of ${comparison}`,
+        255,
+        states,
+        states,
+      ]);
+    },
+  );
+
+  it("tests a step its second membership action took against the first one's set, as TLC does", async () => {
+    const result = await checkFair(
+      `CONSTANT M\nVARIABLE v\nA1 == v' \\in IF v = M THEN {1} ELSE {}\nA2 == v' \\in IF v = M THEN {"a"} ELSE {}\nB == v # M /\\ UNCHANGED v\nSpec == v = M /\\ [][A1 \\/ A2 \\/ B]_v /\\ WF_v(A1 \\/ A2)\nProp == <>(v # M)`,
+      "CONSTANT M = M\nSPECIFICATION Spec\nPROPERTY Prop",
+    );
+    expect([
+      result.failure !== undefined,
+      result.failure?.exitCode,
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual([true, 255, 3, 3]);
+  });
 });

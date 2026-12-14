@@ -211,6 +211,23 @@ describe("_POSSIBLE matches TLC", () => {
     },
   );
 
+  it.each([
+    ["", "Naturals"],
+    ["_POSSIBLE Seen", "Integers"],
+  ])(
+    "applies the arithmetic Java method of the module a config of %s loads, as TLC's _Possible instances TLCExt, which extends Integers",
+    async (config, module) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x <= 2) % 3\nSeen == x = 2\n====",
+        config: `INIT Init\nNEXT Next\n${config}`,
+      });
+      expect(result.failure?.message).toContain(
+        `public static tlc2.value.impl.IntValue tlc2.module.${module}.Mod(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue)`,
+      );
+    },
+  );
+
   it("rejects predicates TLC cannot track", async () => {
     const body = "AtOne == x = 1\nConstant == TRUE\nArgument(n) == x = n\nTemporal == <>(x = 1)";
     const cases = [

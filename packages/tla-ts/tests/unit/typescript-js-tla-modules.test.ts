@@ -495,6 +495,50 @@ if (self[key] === 1) throw new Error("observed");
     });
   });
 
+  describe("runs import() in a module whose module id needs more than 28 bits", () => {
+    const getFiles = (expected: string) => ({
+      "main.js": `import { load } from "./a.js";
+        const log = [];
+        load().then((ns) => log.push(ns.value));
+        setTimeout(() => { if (log.join() !== "${expected}") throw new Error(log.join()); });`,
+      "a.js": 'export const load = () => import("./b.js");',
+      "b.js": "export const value = 2;",
+    });
+
+    it("agrees with Node", async () => {
+      expect((await checkModules(getFiles("2"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModules(getFiles("3"))).message).toContain(THREW);
+    });
+  });
+
+  describe("evaluates a diamond with a cycle in Node's order, once per module", () => {
+    const getGraph = (expected: string) => ({
+      "main.mjs": `import "./a.mjs";
+        import "./b.mjs";
+        import "./a.mjs";
+        import "./d.mjs";
+        if (globalThis.log.join() !== "${expected}") throw new Error(globalThis.log.join());`,
+      "a.mjs":
+        'import "./c.mjs"; import "./d.mjs"; import "./c.mjs"; (globalThis.log ??= []).push("a");',
+      "b.mjs": 'import "./d.mjs"; import "./a.mjs"; (globalThis.log ??= []).push("b");',
+      "c.mjs": 'import "./a.mjs"; import "./d.mjs"; (globalThis.log ??= []).push("c");',
+      "d.mjs": '(globalThis.log ??= []).push("d");',
+    });
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getGraph("d,c,a,b"), "main.mjs");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another order", async () => {
+      const result = await checkEntry(getGraph("c,d,a,b"), "main.mjs");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+  });
+
   it("stops where a script imports itself, which Node loads again as a module", async () => {
     const files = { "main.js": `import("./main.js");` };
     expect((await checkModules(files, false)).message).toContain(
@@ -676,6 +720,25 @@ if (self[key] === 1) throw new Error("observed");
           })
         ).message,
       ).toBeUndefined();
+    });
+
+    describe("rejects with the error of the first import that throws, whichever module id is lower", () => {
+      const getFiles = (expected: string) => ({
+        "main.js": `const log = [];
+          import("./both.mjs").catch((error) => log.push(error.message));
+          setTimeout(() => { if (log.join() !== "${expected}") throw new Error(log.join()); });`,
+        "both.mjs": 'import "./first.mjs"; import "./second.mjs";',
+        "first.mjs": 'throw new Error("first");',
+        "second.mjs": 'throw new Error("second");',
+      });
+
+      it("agrees with Node", async () => {
+        expect((await checkModules(getFiles("first"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect((await checkModules(getFiles("second"))).message).toContain(THREW);
+      });
     });
   });
 });

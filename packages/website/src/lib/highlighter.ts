@@ -21,7 +21,7 @@ interface Palette {
 const LIGHT: Palette = {
   foreground: "#21201c",
   keyword: "#6f42c1",
-  string: "#22863a",
+  string: "#1c7632",
   number: "#005cc5",
   comment: "#6a737d",
 };
@@ -87,7 +87,10 @@ const getToken = (content: string, style: Record<string, string>, prefix: string
   },
 });
 
-const getHighlightedLines = (code: string, language: Exclude<Language, "tlaplus" | "text">) =>
+export const getHighlightedLines = (
+  code: string,
+  language: Exclude<Language, "tlaplus" | "text">,
+) =>
   codeToTokens(code, { lang: language, themes: HIGHLIGHTS_THEMES, defaultColor: false }).tokens.map(
     (line) => line.map((token) => getToken(token.content, token.htmlStyle ?? {}, "--hls-")),
   );

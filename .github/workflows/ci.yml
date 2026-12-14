@@ -62,6 +62,8 @@ jobs:
             command: pnpm run check
           - task: typecheck
             command: pnpm run typecheck
+          - task: website size
+            command: pnpm --filter @tla-ts/website build && pnpm --filter @tla-ts/website size
 
     steps:
       - uses: actions/checkout@v4

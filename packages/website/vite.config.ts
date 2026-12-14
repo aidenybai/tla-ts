@@ -1,11 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { globSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
 import tailwindcss from "@tailwindcss/vite";
 import typescript from "@typescript/typescript6";
 import react from "@vitejs/plugin-react";
 import { createServer, defineConfig, type Plugin } from "vite-plus";
+import { TlaConfigError } from "../tla-ts/src/errors";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
 import { getLineMarks } from "./src/lib/line-marks";
@@ -15,12 +17,20 @@ import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
-import { getPageFile, NOT_FOUND_ROUTE } from "./src/router";
+import { fillRoot } from "./src/lib/page-html";
+import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
+import { getBugReplay } from "./scripts/bug-replay";
+import { NPM_BUGS } from "./scripts/npm-bugs";
+import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
+import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
+  BugListing,
+  Chapter,
   CompiledExample,
   ContentBlock,
   ContentSection,
+  DiffHunk,
   Source,
 } from "./src/lib/site-data";
 
@@ -132,9 +142,16 @@ const getBenchmarks = (): Benchmark[] => {
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
-const REFERENCE_TITLES = ["CLI", "API"];
-const REFERENCE_BLOCK =
-  /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
+const REFERENCE_TITLES = ["CLI"];
+const CONTENT_BLOCK =
+  /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|(?<list>(?:^(?:- |\d+\. ).*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
+const CODE_LANGUAGES = new Map<string, "typescript" | "tsx" | "tlaplus" | "text">([
+  ["ts", "typescript"],
+  ["tsx", "tsx"],
+  ["tla", "tlaplus"],
+  ["text", "text"],
+]);
+const LIST_MARK = /^(?:- |\d+\. )/;
 
 const getCells = (row: string) =>
   row
@@ -142,28 +159,109 @@ const getCells = (row: string) =>
     .slice(1, -1)
     .map((cell) => cell.trim());
 
+const getPatchFiles = (patch: string) =>
+  parsePatchFiles(patch.replaceAll(/^$/gm, " "), undefined, true).flatMap((entry) => entry.files);
+
+const getDiff = (
+  file: FileDiffMetadata,
+  highlight: Awaited<ReturnType<typeof createHighlighter>>,
+): ContentBlock => {
+  const indent = Math.min(
+    ...[...file.deletionLines, ...file.additionLines]
+      .map((line) => line.search(/\S/))
+      .filter((column) => column >= 0),
+  );
+  const getTokens = (lines: string[], start: number, count: number) =>
+    highlight(
+      lines
+        .slice(start, start + count)
+        .map((line) => line.slice(indent).trimEnd())
+        .join("\n"),
+      "typescript",
+    ).lines;
+  return {
+    kind: "diff",
+    path: file.name.replace(/^b\//, ""),
+    hunks: file.hunks.map((hunk) => {
+      const before = getTokens(file.deletionLines, hunk.deletionLineIndex, hunk.deletionCount);
+      const after = getTokens(file.additionLines, hunk.additionLineIndex, hunk.additionCount);
+      const getLines = (
+        kind: "addition" | "deletion" | "context",
+        start: number,
+        count: number,
+      ) => {
+        const isDeletion = kind === "deletion";
+        const offset = start - (isDeletion ? hunk.deletionLineIndex : hunk.additionLineIndex);
+        return Array.from({ length: count }, (_line, index) => ({
+          kind,
+          number: (isDeletion ? hunk.deletionStart : hunk.additionStart) + offset + index,
+          tokens: (isDeletion ? before : after)[offset + index],
+        }));
+      };
+      const lines: DiffHunk["lines"] = [];
+      const additions: DiffHunk["lines"] = [];
+      for (const part of hunk.hunkContent) {
+        if (part.type === "change") {
+          lines.push(...getLines("deletion", part.deletionLineIndex, part.deletions));
+          additions.push(...getLines("addition", part.additionLineIndex, part.additions));
+          continue;
+        }
+        lines.push(...additions, ...getLines("context", part.additionLineIndex, part.lines));
+        additions.length = 0;
+      }
+      lines.push(...additions);
+      const end = lines.findLastIndex(
+        (line) => line.kind !== "context" || line.tokens.some((token) => token.content.trim()),
+      );
+      return { lines: lines.slice(0, end + 1) };
+    }),
+  };
+};
+
+const plainHighlight = (code: string): Source => ({
+  code,
+  lines: code.split("\n").map((line) => [{ content: line, style: {} }]),
+});
+
+const FUZZ_SLUGS = new Set(NPM_FUZZ_STUDIES.map((study) => study.slug));
+
+const getBlocks = (body: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
+  [...body.matchAll(CONTENT_BLOCK)].flatMap((match): ContentBlock | ContentBlock[] => {
+    const groups = match.groups ?? {};
+    if (groups.language === "diff")
+      return getPatchFiles(groups.code).map((file) => getDiff(file, highlight));
+    if (groups.code !== undefined) {
+      return {
+        kind: "code",
+        source: highlight(groups.code, CODE_LANGUAGES.get(groups.language) ?? "shellscript"),
+      };
+    }
+    if (groups.heading !== undefined) return { kind: "heading", text: groups.heading };
+    if (groups.list !== undefined) {
+      const items = groups.list.trim().split("\n");
+      return {
+        kind: "list",
+        isOrdered: !items[0].startsWith("- "),
+        items: items.map((item) => item.replace(LIST_MARK, "")),
+      };
+    }
+    if (groups.table === undefined) return { kind: "paragraph", text: groups.paragraph };
+    const rows = groups.table.trim().split("\n").map(getCells);
+    return { kind: "table", header: rows[0], rows: rows.slice(2) };
+  });
+
 const getReference = (
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): ContentSection[] => {
   const readme = readFileSync(README_URL, "utf8");
   return REFERENCE_TITLES.map((title) => {
     const start = readme.indexOf(`## ${title}\n`);
-    const body = readme.slice(readme.indexOf("\n", start), readme.indexOf("\n## ", start));
     return {
       title,
-      blocks: [...body.matchAll(REFERENCE_BLOCK)].map((match): ContentBlock => {
-        const groups = match.groups ?? {};
-        if (groups.code !== undefined) {
-          return {
-            kind: "code",
-            source: highlight(groups.code, groups.language === "ts" ? "typescript" : "shellscript"),
-          };
-        }
-        if (groups.heading !== undefined) return { kind: "heading", text: groups.heading };
-        if (groups.table === undefined) return { kind: "paragraph", text: groups.paragraph };
-        const rows = groups.table.trim().split("\n").map(getCells);
-        return { kind: "table", header: rows[0], rows: rows.slice(2) };
-      }),
+      blocks: getBlocks(
+        readme.slice(readme.indexOf("\n", start), readme.indexOf("\n## ", start)),
+        highlight,
+      ),
     };
   });
 };
@@ -179,16 +277,163 @@ const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =
     ]),
   );
 
+const ORIGIN = "https://tla-ts.com";
+const DOCS = "virtual:docs";
+const DOCS_URL = new URL("./docs/", import.meta.url);
+const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
+
+const BUGS_MODULE = "virtual:bugs";
+const BUG_CHAPTER = "virtual:bug/";
+const BUGS_URL = new URL("./bugs/", import.meta.url);
+const FEATURED_BUGS = [
+  { slug: "t3code", project: "t3code" },
+  { slug: "effect", project: "Effect" },
+  { slug: "solid", project: "SolidJS" },
+  { slug: "ink", project: "Ink" },
+  { slug: "typescript", project: "TypeScript" },
+];
+const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
+const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
+
+const readChapter = (slug: string, directory: URL) => {
+  const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
+  if (study) return study;
+  const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, directory), "utf8"))?.groups;
+  if (!groups) throw new Error(`${slug}.md needs a title and a summary`);
+  return groups;
+};
+
+const getBugListing = (
+  bug: Pick<BugListing, "slug" | "project"> & Partial<Pick<BugListing, "downloads" | "stars">>,
+): BugListing => {
+  const chapter = readChapter(bug.slug, BUGS_URL);
+  const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
+    (block) => block.groups?.language === "diff",
+  )?.groups?.code;
+  if (!patch) throw new TlaConfigError(`${bug.slug} needs a proposed patch`);
+  const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
+  return {
+    ...bug,
+    downloads: bug.downloads ?? 0,
+    stars: bug.stars ?? 0,
+    title: chapter.title,
+    summary: chapter.summary,
+    additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
+    deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
+  };
+};
+
+const getChapter = (
+  slug: string,
+  directory: URL,
+  highlight: Awaited<ReturnType<typeof createHighlighter>>,
+): Chapter => {
+  const chapter = readChapter(slug, directory);
+  const parts = `\n${chapter.body}`.split(/\n## /);
+  return {
+    title: chapter.title,
+    summary: chapter.summary,
+    blocks: getBlocks(parts[0], highlight),
+    sections: parts.slice(1).map((part) => ({
+      title: part.slice(0, part.indexOf("\n")),
+      blocks: getBlocks(part.slice(part.indexOf("\n")), highlight),
+    })),
+  };
+};
+
+const DOCS_LINK = /\]\((?<route>\/docs(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
+
+const getChapterFile = (slug: string) => `${getDocsRoute(slug).slice(1)}.md`;
+
+const getLlms = () =>
+  readFileSync(new URL("./llms.txt", import.meta.url), "utf8").replace(
+    "%DOCS%",
+    DOCS_GROUPS.map(
+      (group) =>
+        `### ${group.title}\n\n${group.slugs
+          .map((slug) => {
+            const chapter = readChapter(slug, DOCS_URL);
+            return `- [${chapter.title}](${ORIGIN}/${getChapterFile(slug)}): ${chapter.summary}`;
+          })
+          .join("\n")}`,
+    ).join("\n\n"),
+  );
+
+const docs = (): Plugin => ({
+  name: "docs",
+  resolveId: (id) => (id === DOCS ? `\0${DOCS}` : undefined),
+  async load(id) {
+    if (id !== `\0${DOCS}`) return undefined;
+    for (const slug of DOCS_SLUGS)
+      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
+    const highlight = await createHighlighter();
+    return `export const chapters = ${JSON.stringify(
+      Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapter(slug, DOCS_URL, highlight)])),
+    )};`;
+  },
+});
+
+const bugs = (): Plugin => {
+  let highlighter: Promise<Awaited<ReturnType<typeof createHighlighter>>> | undefined;
+  return {
+    name: "bugs",
+    resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
+    async load(id) {
+      if (id === `\0${BUGS_MODULE}`) {
+        const listings = Array.from(NPM_BUGS, (entry) =>
+          getBugListing({
+            slug: entry[0],
+            project: entry[1].project,
+            downloads: entry[1].downloads,
+            stars: entry[1].stars,
+          }),
+        );
+        const chapters = BUG_SLUGS.map(
+          (slug) =>
+            `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
+        );
+        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugSections = {${chapters.join(",")}};`;
+      }
+      if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
+      const slug = id.slice(BUG_CHAPTER.length + 1);
+      if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
+      highlighter ??= createHighlighter();
+      const chapter = getChapter(
+        slug,
+        BUGS_URL,
+        FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
+      );
+      const blocks = chapter.sections.find((section) => section.title === "The model")?.blocks;
+      const model = blocks?.findLast((block) => block.kind === "code");
+      const log = chapter.sections
+        .find((section) => section.title === "What TLA-ts found")
+        ?.blocks.find((block) => block.kind === "code");
+      if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
+      const replay = getBugReplay(slug, log.source.code);
+      blocks[blocks.indexOf(model)] = {
+        kind: "model",
+        typescript: model.source,
+        tla: (await highlighter)(replay.tla, "tlaplus"),
+        trace: replay.trace,
+      };
+      return `export default ${JSON.stringify(chapter.sections)};`;
+    },
+  };
+};
+
 const siteData = (): Plugin => ({
   name: "site-data",
   resolveId: (id) => (id === SITE_DATA ? `\0${SITE_DATA}` : undefined),
   async load(id) {
     if (id !== `\0${SITE_DATA}`) return undefined;
     const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
-    for (const path of [...paths, fileURLToPath(README_URL)]) this.addWatchFile(path);
+    for (const path of [...paths, fileURLToPath(README_URL), ...BUG_PATHS]) this.addWatchFile(path);
     const highlight = await createHighlighter();
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
+      `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
+      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map(getBugListing))};`,
+      `export const npmBugCount = ${NPM_BUGS.size};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
@@ -422,25 +667,76 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-const ROUTES = ["/playground", "/blog"];
-const ORIGIN = "https://tla-ts.com";
-const EMPTY_ROOT = '<div id="root"></div>';
+const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
+const ROUTES = ["/playground", "/blog", ...SHELL_ROUTES];
+const CHAPTER_ROUTES = [
+  ...DOCS_SLUGS.slice(1).map(getDocsRoute),
+  ...BUG_SLUGS.map((slug) => `${BUGS_ROUTE}/${slug}`),
+];
+const PAGE_TITLE = "%PAGE_TITLE%";
+const PAGE_SUMMARY = "%PAGE_SUMMARY%";
+const PAGE_PATH = "%PAGE_PATH%";
+const BUGS_HEAD = {
+  title: "Bugs found",
+  summary: "TLA-ts found these bugs in JavaScript and TypeScript projects.",
+};
+
+const escapeHtml = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+const fillHead = (html: string, route: string) => {
+  const chapter =
+    route === BUGS_ROUTE
+      ? BUGS_HEAD
+      : getShellRoute(route) === BUGS_ROUTE
+        ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
+        : readChapter(getDocsSlug(route), DOCS_URL);
+  return html
+    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title))
+    .replaceAll(PAGE_SUMMARY, () => escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(PAGE_PATH, () => route);
+};
+
+const loadPrerender = async () => {
+  const server = await createServer({
+    server: { middlewareMode: true },
+    appType: "custom",
+    cacheDir: "node_modules/.vite-prerender",
+  });
+  const prerender = await server.ssrLoadModule("/src/prerender.tsx");
+  await server.close();
+  return prerender;
+};
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 
 const getVersion = () =>
   `${JSON.parse(readFileSync(new URL("../tla-ts/package.json", import.meta.url), "utf8")).version}\n`;
 
+const shells = new Map<string, string>();
+
 const pages = (): Plugin => ({
   name: "pages",
   generateBundle() {
     this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
+    this.emitFile({ type: "asset", fileName: "llms.txt", source: getLlms() });
+    for (const slug of DOCS_SLUGS) {
+      this.emitFile({
+        type: "asset",
+        fileName: getChapterFile(slug),
+        source: readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8").replace(
+          DOCS_LINK,
+          `](${ORIGIN}$<route>.md$<hash>)`,
+        ),
+      });
+    }
     this.emitFile({
       type: "asset",
       fileName: "sitemap.xml",
-      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
+      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES, ...CHAPTER_ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
     });
   },
   configureServer(server) {
@@ -451,29 +747,32 @@ const pages = (): Plugin => ({
     server.middlewares.use((request, _response, next) => {
       const route = request.url?.replace(/\/$/, "");
       if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
+      if (route !== undefined && CHAPTER_ROUTES.includes(route))
+        request.url = `${getShellRoute(route)}.html`;
       next();
     });
   },
   transformIndexHtml: {
     order: "post",
     async handler(html, context) {
-      if (context.server) return html;
-      const server = await createServer({
-        server: { middlewareMode: true },
-        appType: "custom",
-        cacheDir: "node_modules/.vite-prerender",
-      });
-      const prerender = await server.ssrLoadModule("/src/prerender.tsx");
-      await server.close();
+      if (context.server) {
+        const requested = context.originalUrl?.replace(/[?#].*$/, "").replace(/\/$/, "");
+        const shellRoute = context.path.slice(0, -".html".length);
+        return SHELL_ROUTES.includes(shellRoute)
+          ? fillHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? shellRoute)
+          : html;
+      }
+      const prerender = await loadPrerender();
       const route = context.path.replace(/(?:index)?\.html$/, "");
       const pageFile = getPageFile(route).slice(1);
       const page = Object.values(context.bundle ?? {}).find(
         (chunk) => chunk.type === "chunk" && chunk.facadeModuleId?.endsWith(pageFile),
       );
+      const preloadedFonts = [...PRELOADED_FONTS, ...(PRELOADED_ROUTE_FONTS.get(route) ?? [])];
       const fontPreloads = Object.values(context.bundle ?? {})
         .filter(
           (asset) =>
-            asset.type === "asset" && asset.names.some((name) => PRELOADED_FONTS.includes(name)),
+            asset.type === "asset" && asset.names.some((name) => preloadedFonts.includes(name)),
         )
         .map(
           (asset) =>
@@ -485,14 +784,27 @@ const pages = (): Plugin => ({
           (fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`,
         ),
       ].join("");
-      return html
-        .replace("</head>", `${preloads}</head>`)
+      const shell = html
+        .replace("</head>", () => `${preloads}</head>`)
         .replace(STYLESHEET, (link, fileName) => {
           const styles = context.bundle?.[fileName];
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
-        })
-        .replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);
+        });
+      if (!SHELL_ROUTES.includes(route)) return fillRoot(shell, prerender.getHtml(route));
+      shells.set(route, shell);
+      return fillRoot(fillHead(shell, route), prerender.getHtml(route));
     },
+  },
+  async writeBundle(options) {
+    const prerender = await loadPrerender();
+    for (const route of SHELL_ROUTES)
+      mkdirSync(join(options.dir ?? "dist", route), { recursive: true });
+    for (const route of CHAPTER_ROUTES) {
+      writeFileSync(
+        join(options.dir ?? "dist", `${route}.html`),
+        fillRoot(fillHead(shells.get(getShellRoute(route)) ?? "", route), prerender.getHtml(route)),
+      );
+    }
   },
 });
 
@@ -501,6 +813,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     siteData(),
+    docs(),
+    bugs(),
     outlines(),
     compilations(),
     typescriptLibraries(),
@@ -523,6 +837,6 @@ export default defineConfig({
     },
   },
   // @pierre/icons imports its own files without extensions, which Node's ESM loader rejects.
-  ssr: { noExternal: ["@pierre/icons", "react-tweet"] },
+  ssr: { noExternal: ["@pierre/icons"] },
   worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },
 });

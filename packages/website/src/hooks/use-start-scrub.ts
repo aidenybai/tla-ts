@@ -3,7 +3,7 @@ import type { Square } from "@/components/maze-scene";
 import type { Source } from "@/lib/site-data";
 
 const START_NAMES = ["x", "y"] as const;
-const MOST_START = 6;
+export const MOST_START = 6;
 const SCRUB_PX = 14;
 const SCRUB_KEYS = new Map([
   ["ArrowUp", 1],

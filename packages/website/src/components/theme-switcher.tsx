@@ -1,8 +1,10 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 
 const STORAGE_KEY = "tla-ts-theme";
 const THEME_EVENT = "tla-ts-theme-change";
+const PRESS_STORED_THEME = `{const theme=localStorage.getItem("${STORAGE_KEY}")??"system";for(const option of document.currentScript.previousElementSibling.children)option.setAttribute("aria-pressed",option.dataset.value===theme)}`;
 
 const subscribeToTheme = (onChange: () => void) => {
   addEventListener(THEME_EVENT, onChange);
@@ -39,15 +41,19 @@ export const useTheme = () => ({
 
 const ThemeSwitcherRoot = (props: RootProps) => {
   const theme = useTheme();
+  const isHydrated = useIsHydrated();
   return (
-    <ToggleGroup.Root
-      label="Theme"
-      variant="outline"
-      value={theme.theme}
-      onValueChange={theme.setTheme}
-    >
-      {props.children}
-    </ToggleGroup.Root>
+    <>
+      <ToggleGroup.Root
+        label="Theme"
+        variant="outline"
+        value={theme.theme}
+        onValueChange={theme.setTheme}
+      >
+        {props.children}
+      </ToggleGroup.Root>
+      {!isHydrated && <script dangerouslySetInnerHTML={{ __html: PRESS_STORED_THEME }} />}
+    </>
   );
 };
 

@@ -18,6 +18,9 @@ import type { CheckResult } from "../src/check";
 import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
 import {
+  AGENT_CONFIG,
+  getAgentSteps,
+  getSchedulingReason,
   getScriptSteps,
   prepareDifferentialRuntime,
   prepareRuntime,
@@ -718,15 +721,33 @@ const getEmitted = (program: string, isModule: boolean) => {
 const getUnitsTuple = (text: string) =>
   `<<${Array.from(text, (character) => character.charCodeAt(0)).join(", ")}>>`;
 
-const ASYNC_STEPS = getScriptSteps(
-  `IF (\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)}) THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`,
-);
+const ASYNC_PASSED = `(\\E i \\in DOMAIN r.s.out : r.s.out[i] = ${getUnitsTuple(ASYNC_COMPLETE)}) /\\ (\\A i \\in DOMAIN r.s.out : r.s.out[i] # ${getUnitsTuple(ASYNC_FAILURE)})`;
+
+const ASYNC_ENDED = `IF ${ASYNC_PASSED} THEN TRUE ELSE Assert(FALSE, "${ASYNC_FAILURE}")`;
+
+interface TestSteps {
+  steps: string;
+  agentSteps: string;
+  passed: string;
+}
+
+const SCRIPT_TEST_STEPS: TestSteps = {
+  steps: SCRIPT_STEPS,
+  agentSteps: getAgentSteps({ kind: "check", ended: "TRUE" }),
+  passed: `r.c.type = "normal"`,
+};
+
+const ASYNC_TEST_STEPS: TestSteps = {
+  steps: getScriptSteps(ASYNC_ENDED),
+  agentSteps: getAgentSteps({ kind: "check", ended: ASYNC_ENDED }),
+  passed: `r.c.type = "normal" /\\ ${ASYNC_PASSED}`,
+};
 
 const compileProgram = (
   program: string,
   path: string,
   isModule: boolean,
-  steps: string,
+  steps: TestSteps,
   candidates: readonly string[],
   runtime = RUNTIME,
 ) => {
@@ -734,7 +755,8 @@ const compileProgram = (
   return compileToJsTla(program, path, runtime, {
     isModule,
     model: {
-      steps,
+      steps: steps.steps,
+      agentSteps: steps.agentSteps,
       entries: [],
       isTest262Host: true,
       candidates,
@@ -768,7 +790,7 @@ const checkProgram = async (
   program: string,
   path: string,
   isModule: boolean,
-  steps: string,
+  steps: TestSteps,
   thrownType?: string,
   candidates: readonly string[] = [],
 ): Promise<TestRun> => {
@@ -829,9 +851,47 @@ const checkProgram = async (
       );
     }
     const isEnded = result.status === "success" || result.status === "deadlock";
-    if (thrownType !== undefined) return getThrownRun(id, thrownType, isEnded, result, prints);
-    if (isEnded) return { id, outcome: "pass", reason: "" };
-    return getFailedRun(id, result.failure?.message ?? result.status);
+    const run: TestRun =
+      thrownType !== undefined
+        ? getThrownRun(id, thrownType, isEnded, result, prints)
+        : isEnded
+          ? { id, outcome: "pass", reason: "" }
+          : getFailedRun(id, result.failure?.message ?? result.status);
+    if (
+      !spec.config.startsWith(AGENT_CONFIG) ||
+      isEnded ||
+      (run.outcome !== "pass" && run.outcome !== "wrong")
+    ) {
+      return run;
+    }
+    const passed =
+      thrownType === undefined
+        ? steps.passed
+        : `r.c.type = "throw" /\\ ApplyTo(DescribeResult, r).name = ${getUnitsTuple(thrownType)}`;
+    const searched = await check(
+      compileProgram(
+        program,
+        path,
+        isModule,
+        {
+          ...steps,
+          agentSteps: getAgentSteps({
+            kind: "search",
+            sought: run.outcome === "pass" ? `~(${passed})` : passed,
+          }),
+        },
+        candidates,
+      ),
+    );
+    if (searched.status === "success") return run;
+    if (searched.status !== "invariant-violation") {
+      return getFailedRun(id, searched.failure?.message ?? searched.status);
+    }
+    return {
+      id,
+      outcome: "untranslatable",
+      reason: getSchedulingReason(result.status, result.failure?.message, prints),
+    };
   } catch (error) {
     if (!(error instanceof TlaTypeScriptError)) return getFailedRun(id, String(error));
     return { id, outcome: "untranslatable", reason: getFirstLine(error.message) };
@@ -914,7 +974,7 @@ const runTest = async (path: string): Promise<TestRun> => {
     program,
     isLinked ? programPath : "test262.js",
     metadata.isModule,
-    isAsync ? ASYNC_STEPS : SCRIPT_STEPS,
+    isAsync ? ASYNC_TEST_STEPS : SCRIPT_TEST_STEPS,
     metadata.thrownType,
     candidates.map(getModulePath),
   );
