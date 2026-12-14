@@ -43548,4 +43548,139 @@ console.log(
 \x20
 `,
   },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 374,
+    project: "luxon",
+    slug: "luxon-meridiem-without-hour",
+    title: "parse ignored a meridiem without an hour",
+    summary: "`fromFormat` ignored the `a` token when the format had no hour.",
+    example:
+      "Parsing `June 15 PM` with `MMMM d a` returned midnight, and parsing `PM` alone with `a` returned an invalid `DateTime`.",
+    cause:
+      "The meridiem adjusted an hour only when the format also supplied one. The fix treats a meridiem without an hour as noon for PM and midnight for AM.",
+    action: "checkMeridiem()",
+    observation: "keepsMeridiem",
+    actual: false,
+    expected: true,
+    invariant: "readsMeridiem",
+    property:
+      "`checkMeridiem` parses `June 15 PM` and `June 15 AM` with `MMMM d a`, recording the hour of each. `readsMeridiem` requires noon and midnight.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsMeridiem = FALSE
+
+State 2: <checkMeridiem>
+/\ tested = TRUE
+/\ keepsMeridiem = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsMeridiem = false;
+
+export const checkMeridiem = () => {
+  tested = true;
+  keepsMeridiem = outputs.noon === 12 && outputs.midnight === 0;
+};
+
+export const readsMeridiem = () => !tested || keepsMeridiem;`,
+    record: `import { DateTime } from "./module.js";
+
+const hourOf = (text: string) => {
+  const parsed = DateTime.fromFormat(text, "MMMM d a");
+  return parsed.isValid ? parsed.hour : null;
+};
+
+console.log(
+  JSON.stringify({ noon: hourOf("June 15 PM"), midnight: hourOf("June 15 AM") }),
+);`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -369,6 +369,14 @@
+\x20
+   if (!isUndefined(matches.q)) {
+     matches.M = (matches.q - 1) * 3 + 1;
++  }
++
++  if (
++    isUndefined(matches.h) &&
++    isUndefined(matches.H) &&
++    !isUndefined(matches.a)
++  ) {
++    matches.h = 12;
+   }
+\x20
+   if (!isUndefined(matches.h)) {
+`,
+  },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 382,
+    project: "luxon",
+    slug: "luxon-era-without-year",
+    title: "parse ignored an era without a year",
+    summary: "`fromFormat` parsed `June 15 BC` as a date in the common era.",
+    example:
+      '`fromFormat("June 15 BC", "MMMM d G")` returned June 15 of the current year with the era still AD.',
+    cause:
+      "The era flipped the sign of a year only when the format also supplied one. The fix applies a BC era to the current year when no year token is present.",
+    action: "checkEra()",
+    observation: "parsesEra",
+    actual: false,
+    expected: true,
+    invariant: "keepsEra",
+    property:
+      "`checkEra` parses `June 15 BC` with `MMMM d G` and records the era and the current year. `keepsEra` requires the parsed year to be the negative of the current year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesEra = FALSE
+
+State 2: <checkEra>
+/\ tested = TRUE
+/\ parsesEra = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesEra = false;
+
+export const checkEra = () => {
+  tested = true;
+  parsesEra = outputs.year === -outputs.current;
+};
+
+export const keepsEra = () => !tested || parsesEra;`,
+    record: `import { DateTime } from "./module.js";
+
+const current = DateTime.now().year;
+const parsed = DateTime.fromFormat("June 15 BC", "MMMM d G");
+console.log(
+  JSON.stringify({ current, year: parsed.isValid ? parsed.year : null }),
+);`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -379,8 +379,8 @@
+     }
+   }
+\x20
+-  if (matches.G === 0 && matches.y) {
+-    matches.y = -matches.y;
++  if (matches.G === 0) {
++    matches.y = matches.y ? -matches.y : -DateTime.now().year;
+   }
+\x20
+   if (!isUndefined(matches.u)) {
+`,
+  },
 ];
