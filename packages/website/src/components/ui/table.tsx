@@ -6,8 +6,10 @@ interface PartProps {
 }
 
 const TableRoot = (props: PartProps) => (
-  <div className="relative overflow-x-auto rounded-xl border">
-    <table className="w-full border-collapse text-left text-sm">{props.children}</table>
+  <div className="relative overflow-x-auto rounded-[0.875rem] border">
+    <table className="w-full border-collapse text-left text-sm text-foreground tabular-nums">
+      {props.children}
+    </table>
   </div>
 );
 
@@ -31,13 +33,18 @@ const TableHeadCell = (props: CellProps) => (
 const TableBody = (props: PartProps) => <tbody>{props.children}</tbody>;
 
 const TableRow = (props: PartProps) => (
-  <tr className="border-b last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-1.5">
+  <tr className="border-b transition-colors last:border-b-0 hover:bg-muted/50 max-sm:flex max-sm:flex-col max-sm:py-1.5">
     {props.children}
   </tr>
 );
 
 const TableCell = (props: CellProps) => (
-  <td className={cn("px-4 py-2.5 align-top max-sm:py-1 sm:not-last:border-e", props.className)}>
+  <td
+    className={cn(
+      "h-10 px-4 py-2.5 align-middle max-sm:h-auto max-sm:py-1 sm:not-last:border-e",
+      props.className,
+    )}
+  >
     {props.children}
   </td>
 );
