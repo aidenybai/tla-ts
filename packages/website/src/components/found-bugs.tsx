@@ -1,9 +1,12 @@
+import { IconSearch } from "@pierre/icons";
+import { type ReactNode, useState } from "react";
 import { cn } from "cn";
 import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { Link } from "@/components/ui/link";
 import { type BugListing, getDiffSummary } from "@/lib/site-data";
+import { createPartsContext } from "@/lib/utils";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
 interface Logo {
@@ -195,53 +198,116 @@ const BugName = (props: BugProps) => (
   </span>
 );
 
-export const FoundBugs = () => (
-  <>
-    <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
-      {featuredBugs.map((bug) => (
-        <li
-          key={bug.slug}
-          className="relative flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <BugName bug={bug} />
-            <FixLink bug={bug} />
-          </div>
-          <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
-            <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
-          </div>
-        </li>
-      ))}
-    </ul>
-    {npmBugCount > 0 && <BugsLink count={npmBugCount} />}
-  </>
-);
-
-interface BugIndexProps {
+interface BugCardsProps {
   bugs: BugListing[];
 }
 
-export const BugIndex = (props: BugIndexProps) => (
+export const BugCards = (props: BugCardsProps) => (
   <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
-    {props.bugs.map((bug, index) => (
+    {props.bugs.map((bug) => (
       <li
         key={bug.slug}
-        className="relative flex items-center gap-x-3 gap-y-0.5 border-b px-4 last:border-b-0 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11"
+        className="relative flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
       >
-        <div
-          className={cn(
-            "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
-            props.bugs[index - 1]?.project === bug.project &&
-              "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
-          )}
-        >
+        <div className="flex items-center justify-between gap-4">
           <BugName bug={bug} />
+          <FixLink bug={bug} />
         </div>
-        <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
-          {bug.title}
-        </span>
-        <FixLink bug={bug} />
+        <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
+          <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
+        </div>
       </li>
     ))}
   </ul>
 );
+
+export const FoundBugs = () => (
+  <>
+    <BugCards bugs={featuredBugs} />
+    {npmBugCount > 0 && <BugsLink count={npmBugCount} />}
+  </>
+);
+
+interface BugIndexState {
+  query: string;
+  setQuery: (query: string) => void;
+  matches: BugListing[];
+}
+
+const bugIndexContext = createPartsContext<BugIndexState>("BugIndex.Root");
+
+interface BugIndexRootProps {
+  bugs: BugListing[];
+  children: ReactNode;
+}
+
+const BugIndexRoot = (props: BugIndexRootProps) => {
+  const [query, setQuery] = useState("");
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = props.bugs.filter((bug) => {
+    const text = `${bug.project} ${bug.title} ${bug.summary}`.toLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+  return (
+    <bugIndexContext.PartsContext value={{ query, setQuery, matches }}>
+      {props.children}
+    </bugIndexContext.PartsContext>
+  );
+};
+
+const BugIndexSearch = () => {
+  const index = bugIndexContext.useParts();
+  return (
+    <label className="relative flex items-center">
+      <IconSearch className="pointer-events-none absolute left-3 size-4 text-faint" />
+      <input
+        type="search"
+        aria-label="Search bugs"
+        placeholder="Search bugs"
+        value={index.query}
+        onChange={(event) => index.setQuery(event.target.value)}
+        className="h-9 w-full rounded-lg border bg-card pr-3 pl-9 text-sm text-foreground outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint max-sm:text-base pointer-coarse:h-11 [&::-webkit-search-cancel-button]:appearance-none"
+      />
+    </label>
+  );
+};
+
+const BugIndexList = () => {
+  const index = bugIndexContext.useParts();
+  if (index.matches.length === 0)
+    return (
+      <p role="status" className="rounded-[0.875rem] border px-4 py-2.5 text-sm wrap-anywhere">
+        No bugs match “{index.query.trim()}”.
+      </p>
+    );
+  return (
+    <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
+      {index.matches.map((bug, position) => (
+        <li
+          key={bug.slug}
+          className="relative flex items-center gap-x-3 gap-y-0.5 border-b px-4 last:border-b-0 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11"
+        >
+          <div
+            className={cn(
+              "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
+              index.matches[position - 1]?.project === bug.project &&
+                "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
+            )}
+          >
+            <BugName bug={bug} />
+          </div>
+          <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
+            {bug.title}
+          </span>
+          <FixLink bug={bug} />
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+export const BugIndex = {
+  Root: BugIndexRoot,
+  Search: BugIndexSearch,
+  List: BugIndexList,
+};
