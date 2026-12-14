@@ -10734,4 +10734,63 @@ index 3363e8c..f6f9a92 100644
    // byte 0-5: timestamp (48 bits)
 `,
   },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    file: "packages/typescript/src/api/path.ts",
+    line: 200,
+    project: "TypeScript",
+    title: "An empty directory turned a relative child into an absolute path",
+    summary: "`combinePaths(ensureTrailingDirectorySeparator(''), 'x')` returned `/x`, the volume root.",
+    example:
+      "Adding a trailing separator to the empty string produced `/`, the root of the volume. A caller that resolves a child file against an empty directory, which means a relative base, then read from the filesystem root instead of the working directory.",
+    cause: "The fix does not add a separator to an empty path.",
+    action: "resolveChild(true)",
+    observation: "staysRelative",
+    actual: false,
+    expected: true,
+    invariant: "keepsRelative",
+    property:
+      "`resolveChild` resolves `x` under an empty directory and under `dir`. `keepsRelative` requires both combined paths to stay relative.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ staysRelative = TRUE
+
+State 2: <resolveChild(TRUE)>
+/\ tested = TRUE
+/\ staysRelative = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import {
+  combinePaths,
+  ensureTrailingDirectorySeparator,
+  getRootLength,
+} from "./module.js";
+
+let tested = false;
+let staysRelative = true;
+
+export const resolveChild = (emptyDirectory: boolean) => {
+  tested = true;
+  const directory = emptyDirectory ? "" : "dir";
+  const combined = combinePaths(ensureTrailingDirectorySeparator(directory), "x");
+  staysRelative = getRootLength(combined) === 0;
+};
+
+export const keepsRelative = () => !tested || staysRelative;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..2607f1059 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -198,7 +198,7 @@ export function removeTrailingDirectorySeparator(path: string): string {
+  * Adds a trailing directory separator to a path, if it does not already have one.
+  */
+ export function ensureTrailingDirectorySeparator(path: string): string {
+-    if (!hasTrailingDirectorySeparator(path)) {
++    if (path.length > 0 && !hasTrailingDirectorySeparator(path)) {
+         return path + directorySeparator;
+     }
+     return path;
+`,
+  },
 ];
