@@ -31317,4 +31317,219 @@ console.log(JSON.stringify({ first: parses("MMMM", 0), second: parses("MMMM", 2)
    narrow: [
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/match/index.ts",
+    line: 65,
+    project: "date-fns",
+    slug: "date-fns-icelandic-narrow-day",
+    title: "parse could not read the Icelandic narrow Tuesday",
+    summary: "`parse` failed on `Þ` and `L`, the Icelandic narrow names of Tuesday and Saturday.",
+    example:
+      "The narrow pattern listed `s`, `m`, `t`, `w` and `f` but neither `þ` nor `l`, so those two days matched nothing.",
+    cause: "The fix lists both letters.",
+    action: "checkIcelandicDays()",
+    observation: "parsesDay",
+    actual: false,
+    expected: true,
+    invariant: "keepsDay",
+    property:
+      "Node formats Tuesday and Saturday in the Icelandic locale with the narrow day token and parses each text back, recording whether the parse returns the same day. The model checks it, and `keepsDay` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesDay = FALSE
+
+State 2: <checkIcelandicDays>
+/\ tested = TRUE
+/\ parsesDay = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesDay = false;
+
+export const checkIcelandicDays = () => {
+  tested = true;
+  parsesDay = outputs.first && outputs.second;
+};
+
+export const keepsDay = () => !tested || parsesDay;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, 0, day, 12);
+  try {
+    const text = format(date, "EEEEE", { locale: is });
+    const back = parse(text, "EEEEE", reference, { locale: is });
+    return !Number.isNaN(back.getTime()) && back.getUTCDay() === date.getUTCDay();
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(2), second: parses(6) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/match/index.ts b/pkgs/core/src/locale/is/_lib/match/index.ts
+--- a/pkgs/core/src/locale/is/_lib/match/index.ts
++++ b/pkgs/core/src/locale/is/_lib/match/index.ts
+@@ -63,7 +63,7 @@
+ };
+\x20
+ const matchDayPatterns = {
+-  narrow: /^[smtwf]/i,
++  narrow: /^[smtwfþl]/i,
+   short: /^(su|má|þr|mi|fi|fö|la)/i,
+   abbreviated: /^(sun|mán|þri|mið|fim|fös|lau)\\.?/i,
+   wide: /^(sunnudagur|mánudagur|þriðjudagur|miðvikudagur|fimmtudagur|föstudagur|laugardagur)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
+    line: 70,
+    project: "date-fns",
+    slug: "date-fns-sorani-narrow-day",
+    title: "parse could not read the Central Kurdish narrow weekdays",
+    summary:
+      "`parse` failed on `ی-ش` and `چ-ش`, the Central Kurdish narrow names of Sunday and Wednesday.",
+    example:
+      "The narrow pattern matched only the first letter of the hyphenated names, and the narrow parse rows held the Latin letters `s`, `m`, `t` instead of the Kurdish ones.",
+    cause: "The fix lists the full names and parses their letters.",
+    action: "checkSoraniDays()",
+    observation: "parsesDay",
+    actual: false,
+    expected: true,
+    invariant: "keepsDay",
+    property:
+      "Node formats Sunday and Wednesday in the Central Kurdish locale with the narrow day token and parses each text back, recording whether the parse returns the same day. The model checks it, and `keepsDay` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesDay = FALSE
+
+State 2: <checkSoraniDays>
+/\ tested = TRUE
+/\ parsesDay = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesDay = false;
+
+export const checkSoraniDays = () => {
+  tested = true;
+  parsesDay = outputs.first && outputs.second;
+};
+
+export const keepsDay = () => !tested || parsesDay;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, 0, day, 12);
+  try {
+    const text = format(date, "EEEEE", { locale: ckb });
+    const back = parse(text, "EEEEE", reference, { locale: ckb });
+    return !Number.isNaN(back.getTime()) && back.getUTCDay() === date.getUTCDay();
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(1), second: parses(4) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+@@ -68,13 +68,13 @@
+ };
+\x20
+ const matchDayPatterns = {
+-  narrow: /^(ش|ی|د|س|چ|پ|هە)/i,
++  narrow: /^(ی-ش|د-ش|س-ش|چ-ش|پ-ش|هە|ش)/i,
+   short: /^(یە-شە|دوو-شە|سێ-شە|چو-شە|پێ-شە|هە|شە)/i,
+   abbreviated: /^(یەک-شەم|دوو-شەم|سێ-شەم|چوار-شەم|پێنخ-شەم|هەینی|شەمە)/i,
+   wide: /^(یەک شەمە|دوو شەمە|سێ شەمە|چوار شەمە|پێنج شەمە|هەینی|شەمە)/i,
+ };
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
++  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^هە/i, /^ش/i] as const,
+   any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/kn/_lib/match/index.ts",
+    line: 63,
+    project: "date-fns",
+    slug: "date-fns-kannada-narrow-day",
+    title: "parse could not read the Kannada narrow Monday",
+    summary: "`parse` failed on `ಮಂ`, the Kannada narrow name of Monday.",
+    example:
+      "The narrow pattern tried `ಮ` before the longer `ಮಂ`, so it consumed one character and left the rest of the text unread.",
+    cause: "The fix tries the longer form first.",
+    action: "checkKannadaDays()",
+    observation: "parsesDay",
+    actual: false,
+    expected: true,
+    invariant: "keepsDay",
+    property:
+      "Node formats Sunday and Monday in the Kannada locale with the narrow day token and parses each text back, recording whether the parse returns the same day. The model checks it, and `keepsDay` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesDay = FALSE
+
+State 2: <checkKannadaDays>
+/\ tested = TRUE
+/\ parsesDay = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesDay = false;
+
+export const checkKannadaDays = () => {
+  tested = true;
+  parsesDay = outputs.first && outputs.second;
+};
+
+export const keepsDay = () => !tested || parsesDay;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { kn } = await import("./package/pkgs/core/src/locale/kn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, 0, day, 12);
+  try {
+    const text = format(date, "EEEEE", { locale: kn });
+    const back = parse(text, "EEEEE", reference, { locale: kn });
+    return !Number.isNaN(back.getTime()) && back.getUTCDay() === date.getUTCDay();
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(1), second: parses(2) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/kn/_lib/match/index.ts b/pkgs/core/src/locale/kn/_lib/match/index.ts
+--- a/pkgs/core/src/locale/kn/_lib/match/index.ts
++++ b/pkgs/core/src/locale/kn/_lib/match/index.ts
+@@ -61,7 +61,7 @@
+ };
+\x20
+ const matchDayPatterns = {
+-  narrow: /^(ಭಾ|ಸೋ|ಮ|ಬು|ಗು|ಶು|ಶ)/i,
++  narrow: /^(ಭಾ|ಸೋ|ಮಂ|ಬು|ಗು|ಶು|ಶ)/i,
+   short: /^(ಭಾನು|ಸೋಮ|ಮಂಗಳ|ಬುಧ|ಗುರು|ಶುಕ್ರ|ಶನಿ)/i,
+   abbreviated: /^(ಭಾನು|ಸೋಮ|ಮಂಗಳ|ಬುಧ|ಗುರು|ಶುಕ್ರ|ಶನಿ)/i,
+   wide: /^(ಭಾನುವಾರ|ಸೋಮವಾರ|ಮಂಗಳವಾರ|ಬುಧವಾರ|ಗುರುವಾರ|ಶುಕ್ರವಾರ|ಶನಿವಾರ)/i,
+`,
+  },
 ];
