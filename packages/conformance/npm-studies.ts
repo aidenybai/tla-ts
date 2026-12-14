@@ -42598,4 +42598,532 @@ console.log(JSON.stringify({ name: cloned.constructor.name, length: cloned.lengt
      }
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1365,
+    project: "js-yaml",
+    slug: "js-yaml-deep-load-overflow",
+    title: "parse threw on a deeply nested document",
+    summary: "`load` threw `RangeError` on a document nested 5,000 levels deep.",
+    example:
+      "A 5,000-level flow document loaded to 5,000 nested arrays once the parser kept its own stack.",
+    cause:
+      "`composeNode` and the collection readers called each other once per nesting level, so every level added a stack frame until the stack overflowed. The fix runs them as generators on an explicit stack, so the JavaScript stack stays flat.",
+    action: "checkParse()",
+    observation: "parsesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsParse",
+    property:
+      "`checkParse` loads a flow document nested 5,000 levels deep and walks the result to its center, recording the depth or the error. `keepsParse` requires 5,000 levels and no error.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesDeep = FALSE
+
+State 2: <checkParse>
+/\ tested = TRUE
+/\ parsesDeep = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesDeep = false;
+
+export const checkParse = () => {
+  tested = true;
+  parsesDeep = outputs.depth === 5000 && outputs.error === "";
+};
+
+export const keepsParse = () => !tested || parsesDeep;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let error = "";
+let depth = 0;
+try {
+  let node = yaml.load("[".repeat(5000) + "]".repeat(5000));
+  while (Array.isArray(node) && node.length === 1) {
+    node = node[0];
+    depth += 1;
+  }
+  if (Array.isArray(node)) depth += 1;
+} catch (caught) {
+  error = (caught as Error).constructor.name;
+}
+console.log(JSON.stringify({ depth, error }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -703,7 +703,41 @@
+   throwError(state, 'unexpected end of the stream within a double quoted scalar');
+ }
+\x20
+-function readFlowCollection(state, nodeIndent) {
++
++// Runs a generator that yields child generators on an explicit stack, so a
++// deeply nested document does not grow the JavaScript call stack.
++function drive(gen) {
++  var stack = [gen],
++      input,
++      step,
++      current;
++
++  while (stack.length) {
++    current = stack[stack.length - 1];
++
++    try {
++      step = current.next(input);
++    } catch (error) {
++      stack.pop();
++      if (!stack.length) throw error;
++      input = undefined;
++      stack[stack.length - 1].throw(error);
++      continue;
++    }
++
++    if (step.done) {
++      stack.pop();
++      input = step.value;
++    } else {
++      stack.push(step.value);
++      input = undefined;
++    }
++  }
++
++  return input;
++}
++
++function* readFlowCollection(state, nodeIndent) {
+   var readNext = true,
+       _line,
+       _lineStart,
+@@ -777,7 +811,7 @@
+     _line = state.line; // Save the current line.
+     _lineStart = state.lineStart;
+     _pos = state.position;
+-    composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
++    yield composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+     keyTag = state.tag;
+     keyNode = state.result;
+     skipSeparationSpace(state, true, nodeIndent);
+@@ -788,7 +822,7 @@
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+-      composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
++      yield composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+       valueNode = state.result;
+     }
+\x20
+@@ -958,7 +992,7 @@
+   return true;
+ }
+\x20
+-function readBlockSequence(state, nodeIndent) {
++function* readBlockSequence(state, nodeIndent) {
+   var _line,
+       _tag      = state.tag,
+       _anchor   = state.anchor,
+@@ -1005,7 +1039,7 @@
+     }
+\x20
+     _line = state.line;
+-    composeNode(state, nodeIndent, CONTEXT_BLOCK_IN, false, true);
++    yield composeNode(state, nodeIndent, CONTEXT_BLOCK_IN, false, true);
+     _result.push(state.result);
+     skipSeparationSpace(state, true, -1);
+\x20
+@@ -1028,7 +1062,7 @@
+   return false;
+ }
+\x20
+-function readBlockMapping(state, nodeIndent, flowIndent) {
++function* readBlockMapping(state, nodeIndent, flowIndent) {
+   var following,
+       allowCompact,
+       _line,
+@@ -1101,7 +1135,7 @@
+       _keyLineStart = state.lineStart;
+       _keyPos = state.position;
+\x20
+-      if (!composeNode(state, flowIndent, CONTEXT_FLOW_OUT, false, true)) {
++      if (!(yield composeNode(state, flowIndent, CONTEXT_FLOW_OUT, false, true))) {
+         // Neither implicit nor explicit notation.
+         // Reading is done. Go to the epilogue.
+         break;
+@@ -1161,7 +1195,7 @@
+         _keyPos = state.position;
+       }
+\x20
+-      if (composeNode(state, nodeIndent, CONTEXT_BLOCK_OUT, true, allowCompact)) {
++      if (yield composeNode(state, nodeIndent, CONTEXT_BLOCK_OUT, true, allowCompact)) {
+         if (atExplicitKey) {
+           keyNode = state.result;
+         } else {
+@@ -1362,7 +1396,7 @@
+   return true;
+ }
+\x20
+-function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
++function* composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+   var allowBlockStyles,
+       allowBlockScalars,
+       allowBlockCollections,
+@@ -1436,10 +1470,20 @@
+     blockIndent = state.position - state.lineStart;
+\x20
+     if (indentStatus === 1) {
+-      if (allowBlockCollections &&
+-          (readBlockSequence(state, blockIndent) ||
+-           readBlockMapping(state, blockIndent, flowIndent)) ||
+-          readFlowCollection(state, flowIndent)) {
++      var composed = false;
++
++      if (allowBlockCollections) {
++        composed = yield readBlockSequence(state, blockIndent);
++        if (!composed) {
++          composed = yield readBlockMapping(state, blockIndent, flowIndent);
++        }
++      }
++
++      if (!composed) {
++        composed = yield readFlowCollection(state, flowIndent);
++      }
++
++      if (composed) {
+         hasContent = true;
+       } else {
+         if ((allowBlockScalars && readBlockScalar(state, flowIndent)) ||
+@@ -1469,7 +1513,7 @@
+     } else if (indentStatus === 0) {
+       // Special case: block sequences are allowed to have same indentation level as the parent.
+       // http://www.yaml.org/spec/1.2/spec.html#id2799784
+-      hasContent = allowBlockCollections && readBlockSequence(state, blockIndent);
++      hasContent = allowBlockCollections && (yield readBlockSequence(state, blockIndent));
+     }
+   }
+\x20
+@@ -1622,7 +1666,7 @@
+     throwError(state, 'directives end mark is expected');
+   }
+\x20
+-  composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true);
++  drive(composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true));
+   skipSeparationSpace(state, true, -1);
+\x20
+   if (state.checkLineBreaks &&
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/dumper.js",
+    line: 797,
+    project: "js-yaml",
+    slug: "js-yaml-deep-dump-overflow",
+    title: "dump threw on a deeply nested document",
+    summary: "`dump` threw `RangeError` on an object nested 5,000 levels deep.",
+    example: "A 5,000-level object serialized to flow style once the dumper kept its own stack.",
+    cause:
+      "`writeNode` and the mapping and sequence writers called each other once per nesting level, and the duplicate scan recursed the same way, so every level added a stack frame until the stack overflowed. The fix runs the writers as generators on an explicit stack and walks the duplicate scan with an explicit stack.",
+    action: "checkDump()",
+    observation: "dumpsDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsDump",
+    property:
+      "`checkDump` dumps a 5,000-level object in flow style and records the output length or the error. `keepsDump` requires a non-empty output and no error.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dumpsDeep = FALSE
+
+State 2: <checkDump>
+/\ tested = TRUE
+/\ dumpsDeep = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dumpsDeep = false;
+
+export const checkDump = () => {
+  tested = true;
+  dumpsDeep = outputs.length > 0 && outputs.error === "";
+};
+
+export const keepsDump = () => !tested || dumpsDeep;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+const build = (depth: number) => {
+  let root: { child?: unknown; leaf?: number } = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let length = 0;
+try {
+  length = yaml.dump(build(5000), { flowLevel: 0 }).length;
+} catch (caught) {
+  error = (caught as Error).constructor.name;
+}
+console.log(JSON.stringify({ length, error }));`,
+    patch: `diff --git a/lib/dumper.js b/lib/dumper.js
+--- a/lib/dumper.js
++++ b/lib/dumper.js
+@@ -559,7 +559,41 @@
+   return result;
+ }
+\x20
+-function writeFlowSequence(state, level, object) {
++
++// Runs a generator that yields child generators on an explicit stack, so a
++// deeply nested document does not grow the JavaScript call stack.
++function drive(gen) {
++  var stack = [gen],
++      input,
++      step,
++      current;
++
++  while (stack.length) {
++    current = stack[stack.length - 1];
++
++    try {
++      step = current.next(input);
++    } catch (error) {
++      stack.pop();
++      if (!stack.length) throw error;
++      input = undefined;
++      stack[stack.length - 1].throw(error);
++      continue;
++    }
++
++    if (step.done) {
++      stack.pop();
++      input = step.value;
++    } else {
++      stack.push(step.value);
++      input = undefined;
++    }
++  }
++
++  return input;
++}
++
++function* writeFlowSequence(state, level, object) {
+   var _result = '',
+       _tag    = state.tag,
+       index,
+@@ -574,10 +608,13 @@
+     }
+\x20
+     // Write only valid elements, put null instead of invalid elements.
+-    if (writeNode(state, level, value, false, false) ||
+-        (typeof value === 'undefined' &&
+-         writeNode(state, level, null, false, false))) {
++    var wrote = yield writeNode(state, level, value, false, false);
+\x20
++    if (!wrote && typeof value === 'undefined') {
++      wrote = yield writeNode(state, level, null, false, false);
++    }
++
++    if (wrote) {
+       if (_result !== '') _result += ',' + (!state.condenseFlow ? ' ' : '');
+       _result += state.dump;
+     }
+@@ -587,7 +624,7 @@
+   state.dump = '[' + _result + ']';
+ }
+\x20
+-function writeBlockSequence(state, level, object, compact) {
++function* writeBlockSequence(state, level, object, compact) {
+   var _result = '',
+       _tag    = state.tag,
+       index,
+@@ -602,10 +639,13 @@
+     }
+\x20
+     // Write only valid elements, put null instead of invalid elements.
+-    if (writeNode(state, level + 1, value, true, true, false, true) ||
+-        (typeof value === 'undefined' &&
+-         writeNode(state, level + 1, null, true, true, false, true))) {
++    var wrote = yield writeNode(state, level + 1, value, true, true, false, true);
+\x20
++    if (!wrote && typeof value === 'undefined') {
++      wrote = yield writeNode(state, level + 1, null, true, true, false, true);
++    }
++
++    if (wrote) {
+       if (!compact || _result !== '') {
+         _result += generateNextLine(state, level);
+       }
+@@ -624,7 +664,7 @@
+   state.dump = _result || '[]'; // Empty sequence if no valid values.
+ }
+\x20
+-function writeFlowMapping(state, level, object) {
++function* writeFlowMapping(state, level, object) {
+   var _result       = '',
+       _tag          = state.tag,
+       objectKeyList = Object.keys(object),
+@@ -648,7 +688,7 @@
+       objectValue = state.replacer.call(object, objectKey, objectValue);
+     }
+\x20
+-    if (!writeNode(state, level, objectKey, false, false)) {
++    if (!(yield writeNode(state, level, objectKey, false, false))) {
+       continue; // Skip this pair because of invalid key;
+     }
+\x20
+@@ -656,7 +696,7 @@
+\x20
+     pairBuffer += state.dump + (state.condenseFlow ? '"' : '') + ':' + (state.condenseFlow ? '' : ' ');
+\x20
+-    if (!writeNode(state, level, objectValue, false, false)) {
++    if (!(yield writeNode(state, level, objectValue, false, false))) {
+       continue; // Skip this pair because of invalid value.
+     }
+\x20
+@@ -670,7 +710,7 @@
+   state.dump = '{' + _result + '}';
+ }
+\x20
+-function writeBlockMapping(state, level, object, compact) {
++function* writeBlockMapping(state, level, object, compact) {
+   var _result       = '',
+       _tag          = state.tag,
+       objectKeyList = Object.keys(object),
+@@ -707,7 +747,7 @@
+       objectValue = state.replacer.call(object, objectKey, objectValue);
+     }
+\x20
+-    if (!writeNode(state, level + 1, objectKey, true, true, true)) {
++    if (!(yield writeNode(state, level + 1, objectKey, true, true, true))) {
+       continue; // Skip this pair because of invalid key.
+     }
+\x20
+@@ -728,7 +768,7 @@
+       pairBuffer += generateNextLine(state, level);
+     }
+\x20
+-    if (!writeNode(state, level + 1, objectValue, true, explicitPair)) {
++    if (!(yield writeNode(state, level + 1, objectValue, true, explicitPair))) {
+       continue; // Skip this pair because of invalid value.
+     }
+\x20
+@@ -794,7 +834,7 @@
+ // Serializes \`object\` and writes it to global \`result\`.
+ // Returns true on success, or false on invalid object.
+ //
+-function writeNode(state, level, object, block, compact, iskey, isblockseq) {
++function* writeNode(state, level, object, block, compact, iskey, isblockseq) {
+   state.tag = null;
+   state.dump = object;
+\x20
+@@ -831,12 +871,12 @@
+     }
+     if (type === '[object Object]') {
+       if (block && (Object.keys(state.dump).length !== 0)) {
+-        writeBlockMapping(state, level, state.dump, compact);
++        yield writeBlockMapping(state, level, state.dump, compact);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + state.dump;
+         }
+       } else {
+-        writeFlowMapping(state, level, state.dump);
++        yield writeFlowMapping(state, level, state.dump);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + ' ' + state.dump;
+         }
+@@ -844,15 +884,15 @@
+     } else if (type === '[object Array]') {
+       if (block && (state.dump.length !== 0)) {
+         if (state.noArrayIndent && !isblockseq && level > 0) {
+-          writeBlockSequence(state, level - 1, state.dump, compact);
++        yield writeBlockSequence(state, level - 1, state.dump, compact);
+         } else {
+-          writeBlockSequence(state, level, state.dump, compact);
++        yield writeBlockSequence(state, level, state.dump, compact);
+         }
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + state.dump;
+         }
+       } else {
+-        writeFlowSequence(state, level, state.dump);
++        yield writeFlowSequence(state, level, state.dump);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + ' ' + state.dump;
+         }
+@@ -916,30 +956,37 @@
+ }
+\x20
+ function inspectNode(object, objects, duplicatesIndexes) {
+-  var objectKeyList,
++  var stack = [object],
++      node,
++      objectKeyList,
+       index,
+       length;
+\x20
+-  if (object !== null && typeof object === 'object') {
+-    index = objects.indexOf(object);
++  while (stack.length) {
++    node = stack.pop();
++
++    if (node === null || typeof node !== 'object') continue;
++
++    index = objects.indexOf(node);
+     if (index !== -1) {
+       if (duplicatesIndexes.indexOf(index) === -1) {
+         duplicatesIndexes.push(index);
+       }
+-    } else {
+-      objects.push(object);
++      continue;
++    }
+\x20
+-      if (Array.isArray(object)) {
+-        for (index = 0, length = object.length; index < length; index += 1) {
+-          inspectNode(object[index], objects, duplicatesIndexes);
+-        }
+-      } else {
+-        objectKeyList = Object.keys(object);
++    objects.push(node);
+\x20
+-        for (index = 0, length = objectKeyList.length; index < length; index += 1) {
+-          inspectNode(object[objectKeyList[index]], objects, duplicatesIndexes);
+-        }
++    if (Array.isArray(node)) {
++      for (index = node.length - 1; index >= 0; index -= 1) {
++        stack.push(node[index]);
+       }
++    } else {
++      objectKeyList = Object.keys(node);
++
++      for (index = objectKeyList.length - 1; index >= 0; index -= 1) {
++        stack.push(node[objectKeyList[index]]);
++      }
+     }
+   }
+ }
+@@ -957,7 +1004,7 @@
+     value = state.replacer.call({ '': value }, '', value);
+   }
+\x20
+-  if (writeNode(state, 0, value, true, true)) return state.dump + '\\n';
++  if (drive(writeNode(state, 0, value, true, true))) return state.dump + '\\n';
+\x20
+   return '';
+ }
+`,
+  },
 ];

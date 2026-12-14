@@ -248,5 +248,10 @@
     "name": "rfdc",
     "repository": "https://github.com/davidmarkclements/rfdc.git",
     "commit": "4336f6a3ddeb8473c040a7bee516604a8fabf16f"
+  },
+  {
+    "name": "js-yaml",
+    "repository": "https://github.com/nodeca/js-yaml.git",
+    "commit": "2cef47bebf60da141b78b085f3dea3b5733dcc12"
   }
 ]
