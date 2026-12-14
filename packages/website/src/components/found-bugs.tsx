@@ -164,7 +164,7 @@ const FixLink = (props: BugProps) => (
   <a
     href={getBugPatchRoute(props.bug.slug)}
     aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title}`}
-    className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:-my-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+    className="relative z-10 rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:-my-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
   >
     <span className="text-success">+{props.bug.additions}</span>{" "}
     <span className="text-destructive">−{props.bug.deletions}</span>
@@ -194,17 +194,18 @@ export const FoundBugs = (props: FoundBugsProps) => {
         {bugs.map((bug) => (
           <li
             key={bug.slug}
-            className="flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
+            className="relative flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
           >
             <div className="flex items-center justify-between gap-4">
-              <span className="flex min-w-0 items-center gap-2 font-medium text-foreground pointer-coarse:[&_a]:-my-3.5 pointer-coarse:[&_a]:py-3.5">
+              <span className="flex min-w-0 items-center gap-2 text-foreground">
                 <ProjectLogo bug={bug} className="h-3.5 w-5" />
-                <Link
+                <a
                   href={`${BUGS_ROUTE}/${bug.slug}`}
-                  label={`${bug.project} case study. ${bug.title}`}
+                  aria-label={`${bug.project} case study. ${bug.title}`}
+                  className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint"
                 >
                   {bug.project}
-                </Link>
+                </a>
               </span>
               <FixLink bug={bug} />
             </div>
