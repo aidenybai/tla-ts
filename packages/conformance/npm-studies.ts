@@ -39832,4 +39832,202 @@ console.log(
 \x20
 `,
   },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "moment.js",
+    line: 1166,
+    project: "moment",
+    slug: "moment-inflected-months",
+    title: "the localized long dates could not be parsed in eight locales",
+    summary:
+      "`parse` rejected long dates that moment itself formats, such as `15 Ιουνίου 2023` and `15. kesäkuuta 2023`.",
+    example:
+      "For locales that inflect month names, the localized long pattern uses the format form (`Ιουνίου`, `kesäkuuta`, `lipnja`) while the parse tables were built from the standalone form, so `MMMM` matched nothing. The token pattern was also a generic word matcher that swallowed literal suffixes such as the Finnish `ta`.",
+    cause:
+      "The fix builds the month parse tables and token patterns from both the standalone and the format forms.",
+    action: "checkLongDates()",
+    observation: "parsesLongDates",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongDates",
+    property:
+      "Node formats the same date with the localized `LL` and `LLL` tokens in eight locales and parses each text back strictly, recording the results. The model checks it, and `keepsLongDates` requires all sixteen.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesLongDates = FALSE
+
+State 2: <checkLongDates>
+/\ tested = TRUE
+/\ parsesLongDates = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongDates = false;
+
+export const checkLongDates = () => {
+  tested = true;
+  parsesLongDates = Object.values(outputs).every(Boolean);
+};
+
+export const keepsLongDates = () => !tested || parsesLongDates;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+const codes = ["el", "fi", "hr", "uk", "lt", "hy-am", "tg", "oc-lnc"];
+for (const code of codes) {
+  await import("./package/locale/" + code + ".js");
+}
+
+const results = {};
+for (const code of codes) {
+  for (const token of ["LL", "LLL"]) {
+    const date = moment.utc([2023, 5, 15, 14, 30, 45]);
+    const text = date.locale(code).format(token);
+    const parsed = moment.utc(text, token, code, true);
+    results[code + token] = parsed.isValid();
+  }
+}
+console.log(JSON.stringify(results));`,
+    patch: `diff --git a/moment.js b/moment.js
+--- a/moment.js
++++ b/moment.js
+@@ -1008,6 +1008,7 @@
+             // this is not used
+             this._monthsParse = [];
+             this._longMonthsParse = [];
++            this._longMonthsParseFormat = [];
+             this._shortMonthsParse = [];
+             for (i = 0; i < 12; ++i) {
+                 mom = createUTC([2000, i]);
+@@ -1016,6 +1017,10 @@
+                     ''
+                 ).toLocaleLowerCase();
+                 this._longMonthsParse[i] = this.months(mom, '').toLocaleLowerCase();
++                this._longMonthsParseFormat[i] = this.months(
++                    mom,
++                    'D MMMM'
++                ).toLocaleLowerCase();
+             }
+         }
+\x20
+@@ -1025,6 +1030,9 @@
+                 return ii !== -1 ? ii : null;
+             } else {
+                 ii = indexOf.call(this._longMonthsParse, llc);
++                if (ii === -1) {
++                    ii = indexOf.call(this._longMonthsParseFormat, llc);
++                }
+                 return ii !== -1 ? ii : null;
+             }
+         } else {
+@@ -1067,7 +1075,11 @@
+             mom = createUTC([2000, i]);
+             if (strict && !this._longMonthsParse[i]) {
+                 this._longMonthsParse[i] = new RegExp(
+-                    '^' + this.months(mom, '').replace('.', '') + '$',
++                    '^(' +
++                        this.months(mom, '').replace('.', '') +
++                        '|' +
++                        this.months(mom, 'D MMMM') +
++                        ')$',
+                     'i'
+                 );
+                 this._shortMonthsParse[i] = new RegExp(
+@@ -1077,7 +1089,13 @@
+             }
+             if (!strict && !this._monthsParse[i]) {
+                 regex =
+-                    '^' + this.months(mom, '') + '|^' + this.monthsShort(mom, '');
++                    '^(' +
++                    this.months(mom, '') +
++                    '|' +
++                    this.months(mom, 'D MMMM') +
++                    '|' +
++                    this.monthsShort(mom, '') +
++                    ')';
+                 this._monthsParse[i] = new RegExp(regex.replace('.', ''), 'i');
+             }
+             // test the regex
+@@ -1144,42 +1162,24 @@
+     }
+\x20
+     function monthsShortRegex(isStrict) {
+-        if (this._monthsParseExact) {
+-            if (!hasOwnProp(this, '_monthsRegex')) {
+-                computeMonthsParse.call(this);
+-            }
+-            if (isStrict) {
+-                return this._monthsShortStrictRegex;
+-            } else {
+-                return this._monthsShortRegex;
+-            }
++        if (!hasOwnProp(this, '_monthsRegex')) {
++            computeMonthsParse.call(this);
++        }
++        if (isStrict) {
++            return this._monthsShortStrictRegex;
+         } else {
+-            if (!hasOwnProp(this, '_monthsShortRegex')) {
+-                this._monthsShortRegex = defaultMonthsShortRegex;
+-            }
+-            return this._monthsShortStrictRegex && isStrict
+-                ? this._monthsShortStrictRegex
+-                : this._monthsShortRegex;
++            return this._monthsShortRegex;
+         }
+     }
+\x20
+     function monthsRegex(isStrict) {
+-        if (this._monthsParseExact) {
+-            if (!hasOwnProp(this, '_monthsRegex')) {
+-                computeMonthsParse.call(this);
+-            }
+-            if (isStrict) {
+-                return this._monthsStrictRegex;
+-            } else {
+-                return this._monthsRegex;
+-            }
++        if (!hasOwnProp(this, '_monthsRegex')) {
++            computeMonthsParse.call(this);
++        }
++        if (isStrict) {
++            return this._monthsStrictRegex;
+         } else {
+-            if (!hasOwnProp(this, '_monthsRegex')) {
+-                this._monthsRegex = defaultMonthsRegex;
+-            }
+-            return this._monthsStrictRegex && isStrict
+-                ? this._monthsStrictRegex
+-                : this._monthsRegex;
++            return this._monthsRegex;
+         }
+     }
+\x20
+@@ -1194,15 +1194,23 @@
+             i,
+             mom,
+             shortP,
+-            longP;
++            longP,
++            formatP;
+         for (i = 0; i < 12; i++) {
+             // make the regex if we don't have it already
+             mom = createUTC([2000, i]);
+             shortP = regexEscape(this.monthsShort(mom, ''));
+             longP = regexEscape(this.months(mom, ''));
++            formatP = regexEscape(this.months(mom, 'D MMMM'));
+             shortPieces.push(shortP);
+             longPieces.push(longP);
++            if (formatP !== longP) {
++                longPieces.push(formatP);
++            }
+             mixedPieces.push(longP);
++            if (formatP !== longP) {
++                mixedPieces.push(formatP);
++            }
+             mixedPieces.push(shortP);
+         }
+         // Sorting makes sure if one month (or abbr) is a prefix of another it
+`,
+  },
 ];
