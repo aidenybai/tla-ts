@@ -41876,4 +41876,2366 @@ console.log(JSON.stringify({ isEqual, error }));`,
  };
 `,
   },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    file: "src/plugin/customParseFormat/index.js",
+    line: 55,
+    project: "Day.js",
+    slug: "dayjs-localized-meridiem-parse",
+    title: "strict parse read the afternoon meridiem as morning",
+    summary: "`customParseFormat` rejected the localized afternoon text that `format` produced.",
+    example:
+      "Formatting 15:30 in Japanese gave `3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
+    cause:
+      "The parser scanned hours 1 through 24 and marked a meridiem as afternoon only when the first match came after hour 12, so a form that first appears at hour 12 (`午後`, `오후`, `PM`) was read as morning. The fix treats hour 12 as afternoon.",
+    action: "checkMeridiem()",
+    observation: "parsesAfternoon",
+    actual: false,
+    expected: true,
+    invariant: "keepsMeridiem",
+    property:
+      "`checkMeridiem` formats 15:30 in the Japanese locale with `h A` and parses the text back strictly, recording whether it parses. `keepsMeridiem` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesAfternoon = FALSE
+
+State 2: <checkMeridiem>
+/\ tested = TRUE
+/\ parsesAfternoon = FALSE`,
+    states: 2,
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesAfternoon = false;
+
+export const checkMeridiem = () => {
+  tested = true;
+  parsesAfternoon = outputs.parsed;
+};
+
+export const keepsMeridiem = () => !tested || parsesAfternoon;`,
+    record: `import dayjs from "dayjs";
+import "dayjs/locale/ja.js";
+import plugin from "./module.js";
+
+dayjs.extend(plugin);
+dayjs.locale("ja");
+const text = dayjs(new Date(Date.UTC(2023, 0, 1, 15, 30))).format("h A");
+const parsed = dayjs(text, "h A", true);
+console.log(JSON.stringify({ text, parsed: parsed.isValid() }));`,
+    patch: `diff --git a/src/plugin/customParseFormat/index.js b/src/plugin/customParseFormat/index.js
+--- a/src/plugin/customParseFormat/index.js
++++ b/src/plugin/customParseFormat/index.js
+@@ -52,7 +52,7 @@
+     for (let i = 1; i <= 24; i += 1) {
+       // todo: fix input === meridiem(i, 0, isLowerCase)
+       if (input.indexOf(meridiem(i, 0, isLowerCase)) > -1) {
+-        isAfternoon = i > 12
++        isAfternoon = i > 11
+         break
+       }
+     }
+`,
+  },
+  {
+    name: "klona",
+    version: "2.0.6",
+    file: "src/index.js",
+    line: 25,
+    project: "klona",
+    slug: "klona-deep-clone-overflow",
+    title: "klona threw on a deeply nested object",
+    summary: "`klona` threw `RangeError` on an object nested 10,000 levels deep.",
+    example:
+      "A 10,000-level object cloned with its leaf intact once the traversal kept its own stack.",
+    cause:
+      "`klona` copied each nested value with a recursive call, so every level added a stack frame until the stack overflowed. The fix creates each container, queues it with its source and fills the queue in a loop.",
+    action: "checkDepth()",
+    observation: "clonesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsClone",
+    property:
+      "`checkDepth` builds a 10,000-level object, clones it and walks the copy to its leaf. `keepsClone` requires the walk to reach depth 10,000 with the leaf intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ clonesDeep = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ clonesDeep = FALSE`,
+    states: 2,
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let clonesDeep = false;
+
+export const checkDepth = () => {
+  tested = true;
+  clonesDeep = outputs.cloned && outputs.error === "";
+};
+
+export const keepsClone = () => !tested || clonesDeep;`,
+    record: `import { klona } from "./module.js";
+
+const build = (depth) => {
+  let root = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let cloned = false;
+try {
+  let node = klona(build(10000));
+  let depth = 0;
+  while (node.child) {
+    node = node.child;
+    depth += 1;
+  }
+  cloned = depth === 10000 && node.leaf === 1;
+} catch (caught) {
+  error = caught.constructor.name;
+}
+console.log(JSON.stringify({ cloned, error }));`,
+    patch: `diff --git a/src/index.js b/src/index.js
+--- a/src/index.js
++++ b/src/index.js
+@@ -1,56 +1,23 @@
+-export function klona(x) {
+-	if (typeof x !== 'object') return x;
++function makeContainer(x) {
++	var str=Object.prototype.toString.call(x);
+\x20
+-	var k, tmp, str=Object.prototype.toString.call(x);
+-
+ 	if (str === '[object Object]') {
+ 		if (x.constructor !== Object && typeof x.constructor === 'function') {
+-			tmp = new x.constructor();
+-			for (k in x) {
+-				if (x.hasOwnProperty(k) && tmp[k] !== x[k]) {
+-					tmp[k] = klona(x[k]);
+-				}
+-			}
+-		} else {
+-			tmp = {}; // null
+-			for (k in x) {
+-				if (k === '__proto__') {
+-					Object.defineProperty(tmp, k, {
+-						value: klona(x[k]),
+-						configurable: true,
+-						enumerable: true,
+-						writable: true,
+-					});
+-				} else {
+-					tmp[k] = klona(x[k]);
+-				}
+-			}
++			return new x.constructor();
+ 		}
+-		return tmp;
++		return {};
+ 	}
+\x20
+ 	if (str === '[object Array]') {
+-		k = x.length;
+-		for (tmp=Array(k); k--;) {
+-			tmp[k] = klona(x[k]);
+-		}
+-		return tmp;
++		return Array(x.length);
+ 	}
+\x20
+ 	if (str === '[object Set]') {
+-		tmp = new Set;
+-		x.forEach(function (val) {
+-			tmp.add(klona(val));
+-		});
+-		return tmp;
++		return new Set;
+ 	}
+\x20
+ 	if (str === '[object Map]') {
+-		tmp = new Map;
+-		x.forEach(function (val, key) {
+-			tmp.set(klona(key), klona(val));
+-		});
+-		return tmp;
++		return new Map;
+ 	}
+\x20
+ 	if (str === '[object Date]') {
+@@ -58,24 +25,85 @@
+ 	}
+\x20
+ 	if (str === '[object RegExp]') {
+-		tmp = new RegExp(x.source, x.flags);
++		var tmp = new RegExp(x.source, x.flags);
+ 		tmp.lastIndex = x.lastIndex;
+ 		return tmp;
+ 	}
+\x20
+ 	if (str === '[object DataView]') {
+-		return new x.constructor( klona(x.buffer) );
++		return new x.constructor(x.buffer.slice(0));
+ 	}
+\x20
+ 	if (str === '[object ArrayBuffer]') {
+ 		return x.slice(0);
+ 	}
+\x20
+-	// ArrayBuffer.isView(x)
+-	// ~> \`new\` bcuz \`Buffer.slice\` => ref
+ 	if (str.slice(-6) === 'Array]') {
+ 		return new x.constructor(x);
+ 	}
+\x20
+ 	return x;
+ }
++
++function cloneInto(value, stack) {
++	if (typeof value !== 'object') return value;
++	var target = makeContainer(value);
++	if (target !== value) {
++		stack.push([value, target]);
++	}
++	return target;
++}
++
++export function klona(x) {
++	if (typeof x !== 'object') return x;
++
++	var root = makeContainer(x);
++	if (root === x) return x;
++
++	var stack = [[x, root]];
++
++	while (stack.length) {
++		var pair = stack.pop();
++		var source = pair[0];
++		var target = pair[1];
++		var str = Object.prototype.toString.call(source);
++		var k;
++
++		if (str === '[object Object]') {
++			if (source.constructor !== Object && typeof source.constructor === 'function') {
++				for (k in source) {
++					if (source.hasOwnProperty(k) && target[k] !== source[k]) {
++						target[k] = cloneInto(source[k], stack);
++					}
++				}
++			} else {
++				for (k in source) {
++					if (k === '__proto__') {
++						Object.defineProperty(target, k, {
++							value: cloneInto(source[k], stack),
++							configurable: true,
++							enumerable: true,
++							writable: true,
++						});
++					} else {
++						target[k] = cloneInto(source[k], stack);
++					}
++				}
++			}
++		} else if (str === '[object Array]') {
++			for (k = source.length; k--;) {
++				target[k] = cloneInto(source[k], stack);
++			}
++		} else if (str === '[object Set]') {
++			source.forEach(function (val) {
++				target.add(cloneInto(val, stack));
++			});
++		} else if (str === '[object Map]') {
++			source.forEach(function (val, key) {
++				target.set(cloneInto(key, stack), cloneInto(val, stack));
++			});
++		}
++	}
++
++	return root;
++}
+`,
+  },
+  {
+    name: "deepmerge",
+    version: "4.3.1",
+    file: "index.js",
+    line: 67,
+    project: "deepmerge",
+    slug: "deepmerge-deep-merge-overflow",
+    title: "deepmerge threw on a deeply nested object",
+    summary: "`deepmerge` threw `RangeError` on two objects nested 10,000 levels deep.",
+    example:
+      "Two 10,000-level objects merged with their leaf intact once the merge kept its own queue.",
+    cause:
+      "`mergeObject` called `deepmerge` once per level and the default array merge cloned each element with the same recursive call, so every level added a stack frame until the stack overflowed. The fix creates each destination object, queues it and fills the queue in a loop.",
+    action: "checkDepth()",
+    observation: "mergesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsMerge",
+    property:
+      "`checkDepth` merges two 10,000-level objects and walks the result to its leaf. `keepsMerge` requires the walk to reach depth 10,000 with the leaf intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ mergesDeep = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ mergesDeep = FALSE`,
+    states: 2,
+    dependencies: ["is-mergeable-object@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let mergesDeep = false;
+
+export const checkDepth = () => {
+  tested = true;
+  mergesDeep = outputs.merged && outputs.error === "";
+};
+
+export const keepsMerge = () => !tested || mergesDeep;`,
+    record: `import merge from "./package/index.js";
+
+const build = (depth) => {
+  let root = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let merged = false;
+try {
+  let node = merge(build(10000), build(10000));
+  let depth = 0;
+  while (node.child) {
+    node = node.child;
+    depth += 1;
+  }
+  merged = depth === 10000 && node.leaf === 1;
+} catch (caught) {
+  error = caught.constructor.name;
+}
+console.log(JSON.stringify({ merged, error }));`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -6,8 +6,8 @@
+\x20
+ function cloneUnlessOtherwiseSpecified(value, options) {
+ 	return (options.clone !== false && options.isMergeableObject(value))
+-		? deepmerge(emptyTarget(value), value, options)
+-		: value
++		? startMerge(emptyTarget(value), value, options)
++		: value;
+ }
+\x20
+ function defaultArrayMerge(target, source, options) {
+@@ -51,8 +51,7 @@
+ 			&& Object.propertyIsEnumerable.call(target, key)) // and also unsafe if they're nonenumerable.
+ }
+\x20
+-function mergeObject(target, source, options) {
+-	var destination = {}
++function mergeObject(target, source, options, destination) {
+ 	if (options.isMergeableObject(target)) {
+ 		getKeys(target).forEach(function(key) {
+ 			destination[key] = cloneUnlessOtherwiseSpecified(target[key], options)
+@@ -64,7 +63,10 @@
+ 		}
+\x20
+ 		if (propertyIsOnObject(target, key) && options.isMergeableObject(source[key])) {
+-			destination[key] = getMergeFunction(key, options)(target[key], source[key], options)
++			var mergeFunction = getMergeFunction(key, options)
++			destination[key] = mergeFunction === deepmerge
++				? startMerge(target[key], source[key], options)
++				: mergeFunction(target[key], source[key], options)
+ 		} else {
+ 			destination[key] = cloneUnlessOtherwiseSpecified(source[key], options)
+ 		}
+@@ -72,6 +74,21 @@
+ 	return destination
+ }
+\x20
++function startMerge(target, source, options) {
++	var sourceIsArray = Array.isArray(source)
++	var targetIsArray = Array.isArray(target)
++
++	if (sourceIsArray !== targetIsArray) {
++		return cloneUnlessOtherwiseSpecified(source, options)
++	} else if (sourceIsArray) {
++		return options.arrayMerge(target, source, options)
++	}
++
++	var destination = {}
++	options.pendingMerges.push([target, source, destination])
++	return destination
++}
++
+ function deepmerge(target, source, options) {
+ 	options = options || {}
+ 	options.arrayMerge = options.arrayMerge || defaultArrayMerge
+@@ -79,18 +96,16 @@
+ 	// cloneUnlessOtherwiseSpecified is added to \`options\` so that custom arrayMerge()
+ 	// implementations can use it. The caller may not replace it.
+ 	options.cloneUnlessOtherwiseSpecified = cloneUnlessOtherwiseSpecified
++	options.pendingMerges = []
+\x20
+-	var sourceIsArray = Array.isArray(source)
+-	var targetIsArray = Array.isArray(target)
+-	var sourceAndTargetTypesMatch = sourceIsArray === targetIsArray
++	var result = startMerge(target, source, options)
+\x20
+-	if (!sourceAndTargetTypesMatch) {
+-		return cloneUnlessOtherwiseSpecified(source, options)
+-	} else if (sourceIsArray) {
+-		return options.arrayMerge(target, source, options)
+-	} else {
+-		return mergeObject(target, source, options)
++	while (options.pendingMerges.length) {
++		var pending = options.pendingMerges.pop()
++		mergeObject(pending[0], pending[1], options, pending[2])
+ 	}
++
++	return result
+ }
+\x20
+ deepmerge.all = function deepmergeAll(array, options) {
+`,
+  },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 66,
+    project: "rfdc",
+    slug: "rfdc-deep-clone-overflow",
+    title: "rfdc threw on a deeply nested object",
+    summary: "`rfdc` threw `RangeError` on an object nested 10,000 levels deep.",
+    example:
+      "A 10,000-level object cloned with its leaf intact once the default clone kept its own queue.",
+    cause:
+      "The default cloner copied each nested value with a recursive call, so every level added a stack frame until the stack overflowed. The fix creates each container, queues it with its source and fills the queue in a loop.",
+    action: "checkDepth()",
+    observation: "clonesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsClone",
+    property:
+      "`checkDepth` builds a 10,000-level object, clones it with the default options and walks the copy to its leaf. `keepsClone` requires the walk to reach depth 10,000 with the leaf intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ clonesDeep = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ clonesDeep = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let clonesDeep = false;
+
+export const checkDepth = () => {
+  tested = true;
+  clonesDeep = outputs.cloned && outputs.error === "";
+};
+
+export const keepsClone = () => !tested || clonesDeep;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const rfdc = require("./package/index.js");
+
+const build = (depth: number) => {
+  let root = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let cloned = false;
+try {
+  let node = rfdc()(build(10000));
+  let depth = 0;
+  while (node.child) {
+    node = node.child;
+    depth += 1;
+  }
+  cloned = depth === 10000 && node.leaf === 1;
+} catch (caught) {
+  error = (caught as Error).constructor.name;
+}
+console.log(JSON.stringify({ cloned, error }));`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -15,8 +15,8 @@
+\x20
+   const constructorHandlers = new Map()
+   constructorHandlers.set(Date, (o) => new Date(o))
+-  constructorHandlers.set(Map, (o, fn) => new Map(cloneArray(Array.from(o), fn)))
+-  constructorHandlers.set(Set, (o, fn) => new Set(cloneArray(Array.from(o), fn)))
++  constructorHandlers.set(Map, (o, fn) => new Map(Array.from(o, (entry) => [cloneValue(entry[0], fn), cloneValue(entry[1], fn)])))
++  constructorHandlers.set(Set, (o, fn) => new Set(Array.from(o, (value) => cloneValue(value, fn))))
+   if (opts.constructorHandlers) {
+     for (const handler of opts.constructorHandlers) {
+       constructorHandlers.set(handler[0], handler[1])
+@@ -24,9 +24,34 @@
+   }
+\x20
+   let handler = null
++  const pending = []
+\x20
+   return opts.proto ? cloneProto : clone
+\x20
++  function drain () {
++    while (pending.length) fill(pending.pop())
++  }
++
++  function cloneValue (cur, fn) {
++    if (typeof cur !== 'object' || cur === null) return cur
++    if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
++      return handler(cur, fn)
++    }
++    if (ArrayBuffer.isView(cur)) return copyBuffer(cur)
++    return fn(cur)
++  }
++
++  function fill (job) {
++    const source = job.source
++    const target = job.target
++    const keys = job.keys
++    const schedule = job.proto ? scheduleProto : schedulePlain
++    for (let index = 0; index < keys.length; index++) {
++      const k = keys[index]
++      target[k] = cloneValue(source[k], schedule)
++    }
++  }
++
+   function cloneArray (a, fn) {
+     const keys = Object.keys(a)
+     const a2 = new Array(keys.length)
+@@ -46,50 +71,51 @@
+     return a2
+   }
+\x20
+-  function clone (o) {
+-    if (typeof o !== 'object' || o === null) return o
+-    if (Array.isArray(o)) return cloneArray(o, clone)
++  function schedulePlain (o) {
++    if (Array.isArray(o)) {
++      const keys = Object.keys(o)
++      const o2 = new Array(keys.length)
++      pending.push({ source: o, target: o2, keys: keys, proto: false })
++      return o2
++    }
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+-      return handler(o, clone)
++      return handler(o, schedulePlain)
+     }
+     const o2 = {}
+-    for (const k in o) {
+-      if (Object.hasOwnProperty.call(o, k) === false) continue
+-      const cur = o[k]
+-      if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
+-      } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, clone)
+-      } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
+-      } else {
+-        o2[k] = clone(cur)
+-      }
+-    }
++    pending.push({ source: o, target: o2, keys: Object.keys(o), proto: false })
+     return o2
+   }
+\x20
+-  function cloneProto (o) {
+-    if (typeof o !== 'object' || o === null) return o
+-    if (Array.isArray(o)) return cloneArray(o, cloneProto)
++  function scheduleProto (o) {
++    if (Array.isArray(o)) {
++      const keys = Object.keys(o)
++      const o2 = new Array(keys.length)
++      pending.push({ source: o, target: o2, keys: keys, proto: true })
++      return o2
++    }
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+-      return handler(o, cloneProto)
++      return handler(o, scheduleProto)
+     }
+     const o2 = {}
+-    for (const k in o) {
+-      const cur = o[k]
+-      if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
+-      } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, cloneProto)
+-      } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
+-      } else {
+-        o2[k] = cloneProto(cur)
+-      }
+-    }
++    const keys = []
++    for (const k in o) keys.push(k)
++    pending.push({ source: o, target: o2, keys: keys, proto: true })
+     return o2
+   }
++
++  function clone (o) {
++    if (typeof o !== 'object' || o === null) return o
++    const o2 = schedulePlain(o)
++    drain()
++    return o2
++  }
++
++  function cloneProto (o) {
++    if (typeof o !== 'object' || o === null) return o
++    const o2 = scheduleProto(o)
++    drain()
++    return o2
++  }
+ }
+\x20
+ function rfdcCircles (opts) {
+`,
+  },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 51,
+    project: "rfdc",
+    slug: "rfdc-typed-array-top-level",
+    title: "rfdc copied a typed array as a plain object",
+    summary: "`rfdc` returned a plain object for a typed array passed to `clone`.",
+    example:
+      "`rfdc()(new Uint8Array([1, 2]))` returned `{ 0: 1, 1: 2 }`, while the README lists `TypedArray (copied)` as supported.",
+    cause:
+      "The cloner checked arrays and constructor handlers, then copied every other object key by key, and only checked for an `ArrayBuffer` view for nested values. The fix copies a view at the top of `clone` and `cloneProto`.",
+    action: "checkView()",
+    observation: "clonesView",
+    actual: false,
+    expected: true,
+    invariant: "keepsView",
+    property:
+      "`checkView` clones a `Uint8Array` with the default options and records the constructor name and contents. `keepsView` requires a `Uint8Array` of the same contents.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ clonesView = FALSE
+
+State 2: <checkView>
+/\ tested = TRUE
+/\ clonesView = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let clonesView = false;
+
+export const checkView = () => {
+  tested = true;
+  clonesView = outputs.name === "Uint8Array" && outputs.first === 1 && outputs.length === 2;
+};
+
+export const keepsView = () => !tested || clonesView;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const rfdc = require("./package/index.js");
+
+const cloned = rfdc()(new Uint8Array([1, 2]));
+console.log(JSON.stringify({ name: cloned.constructor.name, length: cloned.length, first: cloned[0] }));`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -49,6 +49,7 @@
+   function clone (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, clone)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, clone)
+     }
+@@ -72,6 +73,7 @@
+   function cloneProto (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, cloneProto)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, cloneProto)
+     }
+@@ -136,6 +138,7 @@
+   function clone (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, clone)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, clone)
+     }
+@@ -168,6 +171,7 @@
+   function cloneProto (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, cloneProto)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, cloneProto)
+     }
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1365,
+    project: "js-yaml",
+    slug: "js-yaml-deep-load-overflow",
+    title: "parse threw on a deeply nested document",
+    summary: "`load` threw `RangeError` on a document nested 5,000 levels deep.",
+    example:
+      "A 5,000-level flow document loaded to 5,000 nested arrays once the parser kept its own stack.",
+    cause:
+      "`composeNode` and the collection readers called each other once per nesting level, so every level added a stack frame until the stack overflowed. The fix runs them as generators on an explicit stack, so the JavaScript stack stays flat.",
+    action: "checkParse()",
+    observation: "parsesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsParse",
+    property:
+      "`checkParse` loads a flow document nested 5,000 levels deep and walks the result to its center, recording the depth or the error. `keepsParse` requires 5,000 levels and no error.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesDeep = FALSE
+
+State 2: <checkParse>
+/\ tested = TRUE
+/\ parsesDeep = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesDeep = false;
+
+export const checkParse = () => {
+  tested = true;
+  parsesDeep = outputs.depth === 5000 && outputs.error === "";
+};
+
+export const keepsParse = () => !tested || parsesDeep;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let error = "";
+let depth = 0;
+try {
+  let node = yaml.load("[".repeat(5000) + "]".repeat(5000));
+  while (Array.isArray(node) && node.length === 1) {
+    node = node[0];
+    depth += 1;
+  }
+  if (Array.isArray(node)) depth += 1;
+} catch (caught) {
+  error = (caught as Error).constructor.name;
+}
+console.log(JSON.stringify({ depth, error }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -703,7 +703,41 @@
+   throwError(state, 'unexpected end of the stream within a double quoted scalar');
+ }
+\x20
+-function readFlowCollection(state, nodeIndent) {
++
++// Runs a generator that yields child generators on an explicit stack, so a
++// deeply nested document does not grow the JavaScript call stack.
++function drive(gen) {
++  var stack = [gen],
++      input,
++      step,
++      current;
++
++  while (stack.length) {
++    current = stack[stack.length - 1];
++
++    try {
++      step = current.next(input);
++    } catch (error) {
++      stack.pop();
++      if (!stack.length) throw error;
++      input = undefined;
++      stack[stack.length - 1].throw(error);
++      continue;
++    }
++
++    if (step.done) {
++      stack.pop();
++      input = step.value;
++    } else {
++      stack.push(step.value);
++      input = undefined;
++    }
++  }
++
++  return input;
++}
++
++function* readFlowCollection(state, nodeIndent) {
+   var readNext = true,
+       _line,
+       _lineStart,
+@@ -777,7 +811,7 @@
+     _line = state.line; // Save the current line.
+     _lineStart = state.lineStart;
+     _pos = state.position;
+-    composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
++    yield composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+     keyTag = state.tag;
+     keyNode = state.result;
+     skipSeparationSpace(state, true, nodeIndent);
+@@ -788,7 +822,7 @@
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+-      composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
++      yield composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+       valueNode = state.result;
+     }
+\x20
+@@ -958,7 +992,7 @@
+   return true;
+ }
+\x20
+-function readBlockSequence(state, nodeIndent) {
++function* readBlockSequence(state, nodeIndent) {
+   var _line,
+       _tag      = state.tag,
+       _anchor   = state.anchor,
+@@ -1005,7 +1039,7 @@
+     }
+\x20
+     _line = state.line;
+-    composeNode(state, nodeIndent, CONTEXT_BLOCK_IN, false, true);
++    yield composeNode(state, nodeIndent, CONTEXT_BLOCK_IN, false, true);
+     _result.push(state.result);
+     skipSeparationSpace(state, true, -1);
+\x20
+@@ -1028,7 +1062,7 @@
+   return false;
+ }
+\x20
+-function readBlockMapping(state, nodeIndent, flowIndent) {
++function* readBlockMapping(state, nodeIndent, flowIndent) {
+   var following,
+       allowCompact,
+       _line,
+@@ -1101,7 +1135,7 @@
+       _keyLineStart = state.lineStart;
+       _keyPos = state.position;
+\x20
+-      if (!composeNode(state, flowIndent, CONTEXT_FLOW_OUT, false, true)) {
++      if (!(yield composeNode(state, flowIndent, CONTEXT_FLOW_OUT, false, true))) {
+         // Neither implicit nor explicit notation.
+         // Reading is done. Go to the epilogue.
+         break;
+@@ -1161,7 +1195,7 @@
+         _keyPos = state.position;
+       }
+\x20
+-      if (composeNode(state, nodeIndent, CONTEXT_BLOCK_OUT, true, allowCompact)) {
++      if (yield composeNode(state, nodeIndent, CONTEXT_BLOCK_OUT, true, allowCompact)) {
+         if (atExplicitKey) {
+           keyNode = state.result;
+         } else {
+@@ -1362,7 +1396,7 @@
+   return true;
+ }
+\x20
+-function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
++function* composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+   var allowBlockStyles,
+       allowBlockScalars,
+       allowBlockCollections,
+@@ -1436,10 +1470,20 @@
+     blockIndent = state.position - state.lineStart;
+\x20
+     if (indentStatus === 1) {
+-      if (allowBlockCollections &&
+-          (readBlockSequence(state, blockIndent) ||
+-           readBlockMapping(state, blockIndent, flowIndent)) ||
+-          readFlowCollection(state, flowIndent)) {
++      var composed = false;
++
++      if (allowBlockCollections) {
++        composed = yield readBlockSequence(state, blockIndent);
++        if (!composed) {
++          composed = yield readBlockMapping(state, blockIndent, flowIndent);
++        }
++      }
++
++      if (!composed) {
++        composed = yield readFlowCollection(state, flowIndent);
++      }
++
++      if (composed) {
+         hasContent = true;
+       } else {
+         if ((allowBlockScalars && readBlockScalar(state, flowIndent)) ||
+@@ -1469,7 +1513,7 @@
+     } else if (indentStatus === 0) {
+       // Special case: block sequences are allowed to have same indentation level as the parent.
+       // http://www.yaml.org/spec/1.2/spec.html#id2799784
+-      hasContent = allowBlockCollections && readBlockSequence(state, blockIndent);
++      hasContent = allowBlockCollections && (yield readBlockSequence(state, blockIndent));
+     }
+   }
+\x20
+@@ -1622,7 +1666,7 @@
+     throwError(state, 'directives end mark is expected');
+   }
+\x20
+-  composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true);
++  drive(composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true));
+   skipSeparationSpace(state, true, -1);
+\x20
+   if (state.checkLineBreaks &&
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/dumper.js",
+    line: 797,
+    project: "js-yaml",
+    slug: "js-yaml-deep-dump-overflow",
+    title: "dump threw on a deeply nested document",
+    summary: "`dump` threw `RangeError` on an object nested 5,000 levels deep.",
+    example: "A 5,000-level object serialized to flow style once the dumper kept its own stack.",
+    cause:
+      "`writeNode` and the mapping and sequence writers called each other once per nesting level, and the duplicate scan recursed the same way, so every level added a stack frame until the stack overflowed. The fix runs the writers as generators on an explicit stack and walks the duplicate scan with an explicit stack.",
+    action: "checkDump()",
+    observation: "dumpsDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsDump",
+    property:
+      "`checkDump` dumps a 5,000-level object in flow style and records the output length or the error. `keepsDump` requires a non-empty output and no error.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dumpsDeep = FALSE
+
+State 2: <checkDump>
+/\ tested = TRUE
+/\ dumpsDeep = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dumpsDeep = false;
+
+export const checkDump = () => {
+  tested = true;
+  dumpsDeep = outputs.length > 0 && outputs.error === "";
+};
+
+export const keepsDump = () => !tested || dumpsDeep;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+const build = (depth: number) => {
+  let root: { child?: unknown; leaf?: number } = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let length = 0;
+try {
+  length = yaml.dump(build(5000), { flowLevel: 0 }).length;
+} catch (caught) {
+  error = (caught as Error).constructor.name;
+}
+console.log(JSON.stringify({ length, error }));`,
+    patch: `diff --git a/lib/dumper.js b/lib/dumper.js
+--- a/lib/dumper.js
++++ b/lib/dumper.js
+@@ -559,7 +559,41 @@
+   return result;
+ }
+\x20
+-function writeFlowSequence(state, level, object) {
++
++// Runs a generator that yields child generators on an explicit stack, so a
++// deeply nested document does not grow the JavaScript call stack.
++function drive(gen) {
++  var stack = [gen],
++      input,
++      step,
++      current;
++
++  while (stack.length) {
++    current = stack[stack.length - 1];
++
++    try {
++      step = current.next(input);
++    } catch (error) {
++      stack.pop();
++      if (!stack.length) throw error;
++      input = undefined;
++      stack[stack.length - 1].throw(error);
++      continue;
++    }
++
++    if (step.done) {
++      stack.pop();
++      input = step.value;
++    } else {
++      stack.push(step.value);
++      input = undefined;
++    }
++  }
++
++  return input;
++}
++
++function* writeFlowSequence(state, level, object) {
+   var _result = '',
+       _tag    = state.tag,
+       index,
+@@ -574,10 +608,13 @@
+     }
+\x20
+     // Write only valid elements, put null instead of invalid elements.
+-    if (writeNode(state, level, value, false, false) ||
+-        (typeof value === 'undefined' &&
+-         writeNode(state, level, null, false, false))) {
++    var wrote = yield writeNode(state, level, value, false, false);
+\x20
++    if (!wrote && typeof value === 'undefined') {
++      wrote = yield writeNode(state, level, null, false, false);
++    }
++
++    if (wrote) {
+       if (_result !== '') _result += ',' + (!state.condenseFlow ? ' ' : '');
+       _result += state.dump;
+     }
+@@ -587,7 +624,7 @@
+   state.dump = '[' + _result + ']';
+ }
+\x20
+-function writeBlockSequence(state, level, object, compact) {
++function* writeBlockSequence(state, level, object, compact) {
+   var _result = '',
+       _tag    = state.tag,
+       index,
+@@ -602,10 +639,13 @@
+     }
+\x20
+     // Write only valid elements, put null instead of invalid elements.
+-    if (writeNode(state, level + 1, value, true, true, false, true) ||
+-        (typeof value === 'undefined' &&
+-         writeNode(state, level + 1, null, true, true, false, true))) {
++    var wrote = yield writeNode(state, level + 1, value, true, true, false, true);
+\x20
++    if (!wrote && typeof value === 'undefined') {
++      wrote = yield writeNode(state, level + 1, null, true, true, false, true);
++    }
++
++    if (wrote) {
+       if (!compact || _result !== '') {
+         _result += generateNextLine(state, level);
+       }
+@@ -624,7 +664,7 @@
+   state.dump = _result || '[]'; // Empty sequence if no valid values.
+ }
+\x20
+-function writeFlowMapping(state, level, object) {
++function* writeFlowMapping(state, level, object) {
+   var _result       = '',
+       _tag          = state.tag,
+       objectKeyList = Object.keys(object),
+@@ -648,7 +688,7 @@
+       objectValue = state.replacer.call(object, objectKey, objectValue);
+     }
+\x20
+-    if (!writeNode(state, level, objectKey, false, false)) {
++    if (!(yield writeNode(state, level, objectKey, false, false))) {
+       continue; // Skip this pair because of invalid key;
+     }
+\x20
+@@ -656,7 +696,7 @@
+\x20
+     pairBuffer += state.dump + (state.condenseFlow ? '"' : '') + ':' + (state.condenseFlow ? '' : ' ');
+\x20
+-    if (!writeNode(state, level, objectValue, false, false)) {
++    if (!(yield writeNode(state, level, objectValue, false, false))) {
+       continue; // Skip this pair because of invalid value.
+     }
+\x20
+@@ -670,7 +710,7 @@
+   state.dump = '{' + _result + '}';
+ }
+\x20
+-function writeBlockMapping(state, level, object, compact) {
++function* writeBlockMapping(state, level, object, compact) {
+   var _result       = '',
+       _tag          = state.tag,
+       objectKeyList = Object.keys(object),
+@@ -707,7 +747,7 @@
+       objectValue = state.replacer.call(object, objectKey, objectValue);
+     }
+\x20
+-    if (!writeNode(state, level + 1, objectKey, true, true, true)) {
++    if (!(yield writeNode(state, level + 1, objectKey, true, true, true))) {
+       continue; // Skip this pair because of invalid key.
+     }
+\x20
+@@ -728,7 +768,7 @@
+       pairBuffer += generateNextLine(state, level);
+     }
+\x20
+-    if (!writeNode(state, level + 1, objectValue, true, explicitPair)) {
++    if (!(yield writeNode(state, level + 1, objectValue, true, explicitPair))) {
+       continue; // Skip this pair because of invalid value.
+     }
+\x20
+@@ -794,7 +834,7 @@
+ // Serializes \`object\` and writes it to global \`result\`.
+ // Returns true on success, or false on invalid object.
+ //
+-function writeNode(state, level, object, block, compact, iskey, isblockseq) {
++function* writeNode(state, level, object, block, compact, iskey, isblockseq) {
+   state.tag = null;
+   state.dump = object;
+\x20
+@@ -831,12 +871,12 @@
+     }
+     if (type === '[object Object]') {
+       if (block && (Object.keys(state.dump).length !== 0)) {
+-        writeBlockMapping(state, level, state.dump, compact);
++        yield writeBlockMapping(state, level, state.dump, compact);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + state.dump;
+         }
+       } else {
+-        writeFlowMapping(state, level, state.dump);
++        yield writeFlowMapping(state, level, state.dump);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + ' ' + state.dump;
+         }
+@@ -844,15 +884,15 @@
+     } else if (type === '[object Array]') {
+       if (block && (state.dump.length !== 0)) {
+         if (state.noArrayIndent && !isblockseq && level > 0) {
+-          writeBlockSequence(state, level - 1, state.dump, compact);
++        yield writeBlockSequence(state, level - 1, state.dump, compact);
+         } else {
+-          writeBlockSequence(state, level, state.dump, compact);
++        yield writeBlockSequence(state, level, state.dump, compact);
+         }
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + state.dump;
+         }
+       } else {
+-        writeFlowSequence(state, level, state.dump);
++        yield writeFlowSequence(state, level, state.dump);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + ' ' + state.dump;
+         }
+@@ -916,30 +956,37 @@
+ }
+\x20
+ function inspectNode(object, objects, duplicatesIndexes) {
+-  var objectKeyList,
++  var stack = [object],
++      node,
++      objectKeyList,
+       index,
+       length;
+\x20
+-  if (object !== null && typeof object === 'object') {
+-    index = objects.indexOf(object);
++  while (stack.length) {
++    node = stack.pop();
++
++    if (node === null || typeof node !== 'object') continue;
++
++    index = objects.indexOf(node);
+     if (index !== -1) {
+       if (duplicatesIndexes.indexOf(index) === -1) {
+         duplicatesIndexes.push(index);
+       }
+-    } else {
+-      objects.push(object);
++      continue;
++    }
+\x20
+-      if (Array.isArray(object)) {
+-        for (index = 0, length = object.length; index < length; index += 1) {
+-          inspectNode(object[index], objects, duplicatesIndexes);
+-        }
+-      } else {
+-        objectKeyList = Object.keys(object);
++    objects.push(node);
+\x20
+-        for (index = 0, length = objectKeyList.length; index < length; index += 1) {
+-          inspectNode(object[objectKeyList[index]], objects, duplicatesIndexes);
+-        }
++    if (Array.isArray(node)) {
++      for (index = node.length - 1; index >= 0; index -= 1) {
++        stack.push(node[index]);
+       }
++    } else {
++      objectKeyList = Object.keys(node);
++
++      for (index = objectKeyList.length - 1; index >= 0; index -= 1) {
++        stack.push(node[objectKeyList[index]]);
++      }
+     }
+   }
+ }
+@@ -957,7 +1004,7 @@
+     value = state.replacer.call({ '': value }, '', value);
+   }
+\x20
+-  if (writeNode(state, 0, value, true, true)) return state.dump + '\\n';
++  if (drive(writeNode(state, 0, value, true, true))) return state.dump + '\\n';
+\x20
+   return '';
+ }
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/YearParser.ts",
+    line: 43,
+    project: "date-fns",
+    slug: "date-fns-parse-yyy-year",
+    title: "parse rejected the three-digit year that format wrote",
+    summary: "`parse` rejected the `yyy` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "yyy")` wrote `2023`, but parsing that text with `yyy` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearYYY()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearYYY` formats June 15, 2023 with `yyy`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearYYY>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearYYY = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "yyy");
+const parsed = parse(text, "yyy", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/YearParser.ts b/pkgs/core/src/parse/_lib/parsers/YearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/YearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/YearParser.ts
+@@ -40,6 +40,11 @@
+           }),
+           valueCallback,
+         );
++      case "yyy":
++        return mapValue(
++          parseNDigits(4, dateString) ?? parseNDigits(3, dateString),
++          valueCallback,
++        );
+       default:
+         return mapValue(parseNDigits(token.length, dateString), valueCallback);
+     }
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts",
+    line: 33,
+    project: "date-fns",
+    slug: "date-fns-parse-week-year-yyy",
+    title: "parse rejected the three-digit week year that format wrote",
+    summary: "`parse` rejected the `YYY` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "YYY")` wrote `2023`, but parsing that text with `YYY` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearYYY()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearYYY` formats June 15, 2023 with `YYY`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearYYY>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearYYY = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "YYY");
+const parsed = parse(text, "YYY", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
+@@ -30,6 +30,11 @@
+           }),
+           valueCallback,
+         );
++      case "YYY":
++        return mapValue(
++          parseNDigits(4, dateString) ?? parseNDigits(3, dateString),
++          valueCallback,
++        );
+       default:
+         return mapValue(parseNDigits(token.length, dateString), valueCallback);
+     }
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts",
+    line: 13,
+    project: "date-fns",
+    slug: "date-fns-parse-extended-year-uu",
+    title: "parse rejected the two-digit extended year that format wrote",
+    summary: "`parse` rejected the `uu` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "uu")` wrote `2023`, but parsing that text with `uu` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearUU()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearUU` formats June 15, 2023 with `uu`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearUU>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearUU = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "uu");
+const parsed = parse(text, "uu", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+@@ -10,6 +10,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "uu") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(2, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts",
+    line: 13,
+    project: "date-fns",
+    slug: "date-fns-parse-extended-year-uuu",
+    title: "parse rejected the three-digit extended year that format wrote",
+    summary: "`parse` rejected the `uuu` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "uuu")` wrote `2023`, but parsing that text with `uuu` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearUUU()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearUUU` formats June 15, 2023 with `uuu`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearUUU>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearUUU = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "uuu");
+const parsed = parse(text, "uuu", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+@@ -10,6 +10,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "uuu") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(3, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts",
+    line: 16,
+    project: "date-fns",
+    slug: "date-fns-parse-iso-year-rr",
+    title: "parse rejected the two-digit ISO year that format wrote",
+    summary: "`parse` rejected the `RR` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "RR")` wrote `2023`, but parsing that text with `RR` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearRR()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearRR` formats June 15, 2023 with `RR`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearRR>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearRR = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "RR");
+const parsed = parse(text, "RR", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+@@ -13,6 +13,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "RR") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(2, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts",
+    line: 16,
+    project: "date-fns",
+    slug: "date-fns-parse-iso-year-rrr",
+    title: "parse rejected the three-digit ISO year that format wrote",
+    summary: "`parse` rejected the `RRR` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "RRR")` wrote `2023`, but parsing that text with `RRR` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearRRR()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearRRR` formats June 15, 2023 with `RRR`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearRRR>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearRRR = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "RRR");
+const parsed = parse(text, "RRR", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+@@ -13,6 +13,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "RRR") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(3, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 374,
+    project: "luxon",
+    slug: "luxon-meridiem-without-hour",
+    title: "parse ignored a meridiem without an hour",
+    summary: "`fromFormat` ignored the `a` token when the format had no hour.",
+    example:
+      "Parsing `June 15 PM` with `MMMM d a` returned midnight, and parsing `PM` alone with `a` returned an invalid `DateTime`.",
+    cause:
+      "The meridiem adjusted an hour only when the format also supplied one. The fix treats a meridiem without an hour as noon for PM and midnight for AM.",
+    action: "checkMeridiem()",
+    observation: "keepsMeridiem",
+    actual: false,
+    expected: true,
+    invariant: "readsMeridiem",
+    property:
+      "`checkMeridiem` parses `June 15 PM` and `June 15 AM` with `MMMM d a`, recording the hour of each. `readsMeridiem` requires noon and midnight.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsMeridiem = FALSE
+
+State 2: <checkMeridiem>
+/\ tested = TRUE
+/\ keepsMeridiem = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsMeridiem = false;
+
+export const checkMeridiem = () => {
+  tested = true;
+  keepsMeridiem = outputs.noon === 12 && outputs.midnight === 0;
+};
+
+export const readsMeridiem = () => !tested || keepsMeridiem;`,
+    record: `import { DateTime } from "./module.js";
+
+const hourOf = (text: string) => {
+  const parsed = DateTime.fromFormat(text, "MMMM d a");
+  return parsed.isValid ? parsed.hour : null;
+};
+
+console.log(
+  JSON.stringify({ noon: hourOf("June 15 PM"), midnight: hourOf("June 15 AM") }),
+);`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -369,6 +369,14 @@
+\x20
+   if (!isUndefined(matches.q)) {
+     matches.M = (matches.q - 1) * 3 + 1;
++  }
++
++  if (
++    isUndefined(matches.h) &&
++    isUndefined(matches.H) &&
++    !isUndefined(matches.a)
++  ) {
++    matches.h = 12;
+   }
+\x20
+   if (!isUndefined(matches.h)) {
+`,
+  },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 382,
+    project: "luxon",
+    slug: "luxon-era-without-year",
+    title: "parse ignored an era without a year",
+    summary: "`fromFormat` parsed `June 15 BC` as a date in the common era.",
+    example:
+      '`fromFormat("June 15 BC", "MMMM d G")` returned June 15 of the current year with the era still AD.',
+    cause:
+      "The era flipped the sign of a year only when the format also supplied one. The fix applies a BC era to the current year when no year token is present.",
+    action: "checkEra()",
+    observation: "parsesEra",
+    actual: false,
+    expected: true,
+    invariant: "keepsEra",
+    property:
+      "`checkEra` parses `June 15 BC` with `MMMM d G` and records the era and the current year. `keepsEra` requires the parsed year to be the negative of the current year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesEra = FALSE
+
+State 2: <checkEra>
+/\ tested = TRUE
+/\ parsesEra = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesEra = false;
+
+export const checkEra = () => {
+  tested = true;
+  parsesEra = outputs.year === -outputs.current;
+};
+
+export const keepsEra = () => !tested || parsesEra;`,
+    record: `import { DateTime } from "./module.js";
+
+const current = DateTime.now().year;
+const parsed = DateTime.fromFormat("June 15 BC", "MMMM d G");
+console.log(
+  JSON.stringify({ current, year: parsed.isValid ? parsed.year : null }),
+);`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -379,8 +379,8 @@
+     }
+   }
+\x20
+-  if (matches.G === 0 && matches.y) {
+-    matches.y = -matches.y;
++  if (matches.G === 0) {
++    matches.y = matches.y ? -matches.y : -DateTime.now().year;
+   }
+\x20
+   if (!isUndefined(matches.u)) {
+`,
+  },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/formatter.js",
+    line: 320,
+    project: "luxon",
+    slug: "luxon-five-digit-year-format",
+    title: "format wrote the literal text yyyyy",
+    summary: '`toFormat("yyyyy")` returned the string `yyyyy` instead of a year.',
+    example:
+      "Formatting March 4, 2023 with `yyyyy` returned `yyyyy`, while the parser documents `yyyyy` as four to six digit years.",
+    cause:
+      "The formatter handled `yy`, `yyyy` and `yyyyyy` but had no `yyyyy` case, so the token fell through to the literal branch. The fix pads the year to five digits.",
+    action: "checkFormat()",
+    observation: "writesYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsYear",
+    property:
+      "`checkFormat` formats March 4, 2023 with `yyyyy` and parses the text back with the same token. `keepsYear` requires the text `02023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ writesYear = FALSE
+
+State 2: <checkFormat>
+/\ tested = TRUE
+/\ writesYear = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let writesYear = false;
+
+export const checkFormat = () => {
+  tested = true;
+  writesYear = outputs.text === "02023" && outputs.year === 2023;
+};
+
+export const keepsYear = () => !tested || writesYear;`,
+    record: `import { DateTime } from "./module.js";
+
+const text = DateTime.fromObject({ year: 2023, month: 3, day: 4 }).toFormat(
+  "yyyyy",
+);
+const parsed = DateTime.fromFormat(text, "yyyyy");
+console.log(
+  JSON.stringify({ text, year: parsed.isValid ? parsed.year : null }),
+);`,
+    patch: `diff --git a/src/impl/formatter.js b/src/impl/formatter.js
+--- a/src/impl/formatter.js
++++ b/src/impl/formatter.js
+@@ -322,6 +322,11 @@
+             return useDateTimeFormatter
+               ? string({ year: "numeric" }, "year")
+               : this.num(dt.year, 4);
++          case "yyyyy":
++            // like 00012
++            return useDateTimeFormatter
++              ? string({ year: "numeric" }, "year")
++              : this.num(dt.year, 5);
+           case "yyyyyy":
+             // like 000012
+             return useDateTimeFormatter
+`,
+  },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 424,
+    project: "luxon",
+    slug: "luxon-localized-date-early-year",
+    title: "parse rejected the localized date that format wrote for early years",
+    summary: "`fromFormat` rejected the `D` text that `toFormat` produced for years below 1000.",
+    example:
+      'For March 4 in year 999, `toFormat("D")` wrote `3/3/999`, and parsing that text with `D` returned an invalid `DateTime`.',
+    cause:
+      "The macro expanded the localized date's year to `yyyyy`, which reads four to six digits, while the formatter writes a year as short as one digit. The fix reads a macro year with `y`, which accepts one to six digits.",
+    action: "checkLocalized()",
+    observation: "parsesYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsYear",
+    property:
+      "`checkLocalized` formats March 4 in year 999 with `D` and parses the text back with the same token. `keepsYear` requires the parsed year 999.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesYear = FALSE
+
+State 2: <checkLocalized>
+/\ tested = TRUE
+/\ parsesYear = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesYear = false;
+
+export const checkLocalized = () => {
+  tested = true;
+  parsesYear = outputs.year === 999;
+};
+
+export const keepsYear = () => !tested || parsesYear;`,
+    record: `import { DateTime } from "./module.js";
+
+const text = DateTime.fromObject({
+  year: 999,
+  month: 3,
+  day: 4,
+}).toFormat("D");
+const parsed = DateTime.fromFormat(text, "D");
+console.log(
+  JSON.stringify({ text, year: parsed.isValid ? parsed.year : null }),
+);`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -421,7 +421,7 @@
+     return token;
+   }
+\x20
+-  return tokens;
++  return tokens.map((t) => (t.val === "yyyyy" ? { ...t, val: "y" } : t));
+ }
+\x20
+ export function expandMacroTokens(tokens, locale) {
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    file: "src/plugin/customParseFormat/index.js",
+    line: 40,
+    project: "Day.js",
+    slug: "dayjs-localized-month-with-space",
+    title: "customParseFormat could not parse month names with spaces",
+    summary:
+      "The parser rejected localized month names that contain spaces, such as Vietnamese `tháng 6`.",
+    example:
+      "Formatting June with `MMMM` in Vietnamese wrote `tháng 6`. Parsing that text back strictly returned an invalid date, and every month failed the same way in Vietnamese, Klingon, Mongolian, Scottish Gaelic, Irish, Maori, Kurdish and Arabic (Iraq).",
+    cause:
+      "The month token matched a single word, so a name with a space or a hyphen stopped at its first word. The fix builds the token pattern from the locale's own month names.",
+    action: "checkMonth()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "`checkMonth` formats June in the Vietnamese locale with `MMMM` and parses the text back strictly. `keepsMonth` requires the parsed month to be June.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkMonth>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkMonth = () => {
+  tested = true;
+  parsesMonth = outputs.month === 5;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `import dayjs from "dayjs";
+import "dayjs/locale/vi.js";
+import plugin from "./module.js";
+
+dayjs.extend(plugin);
+dayjs.locale("vi");
+const text = dayjs(new Date(Date.UTC(2023, 5, 15))).format("MMMM");
+const parsed = dayjs(text, "MMMM", true);
+console.log(
+  JSON.stringify({ text, month: parsed.isValid() ? parsed.month() : null }),
+);`,
+    patch: `diff --git a/src/plugin/customParseFormat/index.js b/src/plugin/customParseFormat/index.js
+--- a/src/plugin/customParseFormat/index.js
++++ b/src/plugin/customParseFormat/index.js
+@@ -37,6 +37,17 @@
+   zone.offset = offsetFromString(input)
+ }]
+\x20
++const escapeRegExp = (value) => value.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')
++
++const localePattern = (values) => new RegExp(
++  '^(' + values
++    .filter((value) => value)
++    .map(escapeRegExp)
++    .sort((a, b) => b.length - a.length)
++    .join('|') + ')',
++  'i'
++)
++
+ const getLocalePart = (name) => {
+   const part = locale[name]
+   return part && (
+@@ -150,7 +161,15 @@
+   for (let i = 0; i < length; i += 1) {
+     const token = array[i]
+     const parseTo = expressions[token]
+-    const regex = parseTo && parseTo[0]
++    let regex = parseTo && parseTo[0]
++    if (regex && locale) {
++      if (token === 'MMMM') {
++        regex = localePattern(getLocalePart('months'))
++      } else if (token === 'MMM') {
++        const months = getLocalePart('months')
++        regex = localePattern(getLocalePart('monthsShort') || months.map((month) => month.slice(0, 3)))
++      }
++    }
+     const parser = parseTo && parseTo[1]
+     if (parser) {
+       array[i] = { regex, parser }
+`,
+  },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    file: "src/plugin/customParseFormat/index.js",
+    line: 91,
+    project: "Day.js",
+    slug: "dayjs-localized-ordinal-parse",
+    title: "customParseFormat could not read a localized ordinal date",
+    summary:
+      "`Do` parsing failed for locales whose ordinal text has no ASCII digits, such as Nepali `१५`.",
+    example:
+      "Formatting the 15th in the Nepali locale with `Do` wrote `१५`. Parsing that text back strictly returned an invalid date, and every day failed in the 83 locales whose ordinal is a bare number, such as Afrikaans.",
+    cause:
+      "The `Do` token matched digits followed by letters, so a bare number never matched, and the parser read the day with an ASCII digit pattern and compared `ordinal()` as a string. The fix builds the pattern from the locale's own ordinals and finds the day by that comparison.",
+    action: "checkOrdinal()",
+    observation: "parsesOrdinal",
+    actual: false,
+    expected: true,
+    invariant: "keepsOrdinal",
+    property:
+      "`checkOrdinal` formats the 15th in the Nepali locale with `Do` and parses the text back strictly. `keepsOrdinal` requires the parsed day to be the 15th.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesOrdinal = FALSE
+
+State 2: <checkOrdinal>
+/\ tested = TRUE
+/\ parsesOrdinal = FALSE`,
+    states: 2,
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesOrdinal = false;
+
+export const checkOrdinal = () => {
+  tested = true;
+  parsesOrdinal = outputs.day === 15;
+};
+
+export const keepsOrdinal = () => !tested || parsesOrdinal;`,
+    record: `import dayjs from "dayjs";
+import advancedFormat from "dayjs/plugin/advancedFormat.js";
+import "dayjs/locale/ne.js";
+import plugin from "./module.js";
+
+dayjs.extend(advancedFormat);
+dayjs.extend(plugin);
+dayjs.locale("ne");
+const text = dayjs(new Date(2023, 0, 15)).format("Do");
+const parsed = dayjs(text, "Do", true);
+console.log(
+  JSON.stringify({ text, day: parsed.isValid() ? parsed.date() : null }),
+);`,
+    patch: `diff --git a/src/plugin/customParseFormat/index.js b/src/plugin/customParseFormat/index.js
+--- a/src/plugin/customParseFormat/index.js
++++ b/src/plugin/customParseFormat/index.js
+@@ -10,6 +10,7 @@
+ const matchSigned = /[+-]?\\d+/ // -inf - inf
+ const matchOffset = /[+-]\\d\\d:?(\\d\\d)?|Z/ // +00:00 -00:00 +0000 or -0000 +00 or Z
+ const matchWord = /\\d*[^-_:/,()\\s\\d]+/ // Word
++const matchOrdinal = /\\d+[^-_:/,()\\s\\d]*/ // Ordinal
+\x20
+ let locale = {}
+\x20
+@@ -37,6 +38,17 @@
+   zone.offset = offsetFromString(input)
+ }]
+\x20
++const escapeRegExp = (value) => value.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')
++
++const localePattern = (values) => new RegExp(
++  '^(' + values
++    .filter((value) => value)
++    .map(escapeRegExp)
++    .sort((a, b) => b.length - a.length)
++    .join('|') + ')',
++  'i'
++)
++
+ const getLocalePart = (name) => {
+   const part = locale[name]
+   return part && (
+@@ -88,15 +100,20 @@
+   hh: [match1to2, addInput('hours')],
+   D: [match1to2, addInput('day')],
+   DD: [match2, addInput('day')],
+-  Do: [matchWord, function (input) {
+-    const { ordinal } = locale;
+-    [this.day] = input.match(/\\d+/)
+-    if (!ordinal) return
+-    for (let i = 1; i <= 31; i += 1) {
+-      if (ordinal(i).replace(/\\[|\\]/g, '') === input) {
+-        this.day = i
++  Do: [matchOrdinal, function (input) {
++    const { ordinal } = locale
++    if (ordinal) {
++      for (let i = 1; i <= 31; i += 1) {
++        if (String(ordinal(i)).replace(/\\[|\\]/g, '') === input) {
++          this.day = i
++          return
++        }
+       }
+     }
++    const digits = input.match(/\\d+/)
++    if (digits) {
++      this.day = +digits[0]
++    }
+   }],
+   w: [match1to2, addInput('week')],
+   ww: [match2, addInput('week')],
+@@ -150,7 +167,12 @@
+   for (let i = 0; i < length; i += 1) {
+     const token = array[i]
+     const parseTo = expressions[token]
+-    const regex = parseTo && parseTo[0]
++    let regex = parseTo && parseTo[0]
++    if (regex && locale && token === 'Do' && locale.ordinal) {
++      regex = localePattern(
++        Array.from({ length: 31 }, (_, index) => String(locale.ordinal(index + 1)).replace(/\\[|\\]/g, ''))
++      )
++    }
+     const parser = parseTo && parseTo[1]
+     if (parser) {
+       array[i] = { regex, parser }
+`,
+  },
+  {
+    name: "superjson",
+    version: "2.2.7",
+    file: "src/transformer.ts",
+    line: 104,
+    project: "superjson",
+    slug: "superjson-error-subclass",
+    title: "deserialize restored a TypeError as a plain Error",
+    summary:
+      "`deserialize` returned an `Error` for a serialized `TypeError`, so `instanceof TypeError` failed.",
+    example:
+      'Serializing `new TypeError("boom")` and deserializing it returned an `Error` whose name was `TypeError`, while the README lists `Error` as a supported type.',
+    cause:
+      "The deserializer always constructed `Error` and copied the name. The fix picks the global constructor named by the serialized error when it is an `Error` subclass, and falls back to `Error`.",
+    action: "checkTypeError()",
+    observation: "restoresType",
+    actual: false,
+    expected: true,
+    invariant: "keepsErrorType",
+    property:
+      "`checkTypeError` serializes a `TypeError` and deserializes it, recording the constructor name. `keepsErrorType` requires a `TypeError`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ restoresType = FALSE
+
+State 2: <checkTypeError>
+/\ tested = TRUE
+/\ restoresType = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let restoresType = false;
+
+export const checkTypeError = () => {
+  tested = true;
+  restoresType = outputs.name === "TypeError";
+};
+
+export const keepsErrorType = () => !tested || restoresType;`,
+    record: `import superjson from "./module.js";
+
+const error = superjson.deserialize(superjson.serialize(new TypeError("boom")));
+console.log(
+  JSON.stringify({ name: error.constructor.name }),
+);`,
+    patch: `diff --git a/src/transformer.ts b/src/transformer.ts
+--- a/src/transformer.ts
++++ b/src/transformer.ts
+@@ -99,10 +99,15 @@
+       return baseError;
+     },
+     (v, superJson) => {
++      const ErrorConstructor =
++        typeof (globalThis as any)[v.name] === 'function' &&
++        (globalThis as any)[v.name].prototype instanceof Error
++          ? (globalThis as any)[v.name]
++          : Error;
+       const e =
+         'cause' in v
+-          ? new Error(v.message, { cause: v.cause })
+-          : new Error(v.message);
++          ? new ErrorConstructor(v.message, { cause: v.cause })
++          : new ErrorConstructor(v.message);
+       e.name = v.name;
+       e.stack = v.stack;
+\x20
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-paragraph-indent",
+    title: "paragraph text kept the indentation of its lines",
+    summary:
+      "`parse` kept the leading spaces of a paragraph's continuation lines, which the CommonMark spec strips.",
+    example:
+      "Parsing `foo` followed by an indented `# bar` line returned `<p>foo    # bar</p>`, while the spec expects `<p>foo# bar</p>`.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses `foo` followed by an indented `# bar` line and joins the output lines. `keepsIndent` requires `<p>foo# bar</p>`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<p>foo# bar</p>";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const nl = String.fromCharCode(10);
+const html = (await marked.parse("foo" + nl + "    # bar" + nl)).split(nl).join("");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-paragraph-trailing-space",
+    title: "paragraph text kept the spaces at its end",
+    summary:
+      "`parse` kept trailing spaces at the end of a paragraph, which the CommonMark spec strips.",
+    example:
+      "Parsing `aaa` with five trailing spaces and then `bbb` with five trailing spaces returned `<p>aaa<br>bbb     </p>`, while the spec expects no trailing spaces before `</p>`.",
+    cause:
+      "The paragraph tokenizer removed only the final newline and left the spaces before it in the text. The fix strips trailing spaces and tabs from the paragraph.",
+    action: "checkSpace()",
+    observation: "dropsSpace",
+    actual: false,
+    expected: true,
+    invariant: "keepsParagraph",
+    property:
+      "`checkSpace` parses the two lines and joins the output lines. `keepsParagraph` requires `<p>aaa<br>bbb</p>`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsSpace = FALSE
+
+State 2: <checkSpace>
+/\ tested = TRUE
+/\ dropsSpace = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsSpace = false;
+
+export const checkSpace = () => {
+  tested = true;
+  dropsSpace = outputs.html === "<p>aaa<br>bbb</p>";
+};
+
+export const keepsParagraph = () => !tested || dropsSpace;`,
+    record: `import { marked } from "./module.js";
+
+const nl = String.fromCharCode(10);
+const html = (await marked.parse("aaa     " + nl + "bbb     " + nl)).split(nl).join("");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/[ \\t]+$/, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
 ];
