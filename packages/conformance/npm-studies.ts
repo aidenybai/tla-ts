@@ -10793,4 +10793,70 @@ index a1c7ea789..2607f1059 100644
      return path;
 `,
   },
+  {
+    name: "undici",
+    version: "8.14.0",
+    entry: "index.js",
+    file: "lib/web/fetch/util.js",
+    line: 156,
+    project: "undici",
+    title: "Headers accepted a DEL value that the request layer rejected",
+    summary:
+      "`new Headers({ a: 'b\u007Fc' })` succeeded, but `fetch` with the same value failed with `fetch failed`.",
+    example:
+      "DEL (0x7F) is allowed by the Fetch header-value check and rejected by the HTTP writer. A value from user input passed validation and then failed at request time with an opaque error. A gateway that validates with `Headers` saw a valid header while every request that carried it failed.",
+    cause:
+      "The fix rejects DEL when the header value is validated, so construction and the request layer agree.",
+    action: "buildHeaders()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsDel",
+    property:
+      "Node constructs `Headers` with a value that contains DEL and records whether it throws. The model reads that flag, and `rejectsDel` requires the constructor to reject the value.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <buildHeaders>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import { Headers } from "./module.js";
+
+let threw = false;
+try {
+  new Headers({ a: "b\\u007Fc" });
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ threw }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const buildHeaders = () => {
+  tested = true;
+  threw = outputs.threw;
+};
+
+export const rejectsDel = () => !tested || threw;`,
+    patch: `diff --git a/lib/web/fetch/util.js b/lib/web/fetch/util.js
+index 46c50d4..bc7123c 100644
+--- a/lib/web/fetch/util.js
++++ b/lib/web/fetch/util.js
+@@ -153,7 +153,8 @@ function isValidHeaderValue (potentialValue) {
+     potentialValue[potentialValue.length - 1] === ' ' ||
+     potentialValue.includes('\\n') ||
+     potentialValue.includes('\\r') ||
+-    potentialValue.includes('\\0')
++    potentialValue.includes('\\0') ||
++    potentialValue.includes('\\u007F')
+   ) === false
+ }
+\x20
+`,
+  },
 ];
