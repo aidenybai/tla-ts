@@ -44108,4 +44108,134 @@ console.log(
 \x20
 `,
   },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-paragraph-indent",
+    title: "paragraph text kept the indentation of its lines",
+    summary:
+      "`parse` kept the leading spaces of a paragraph's continuation lines, which the CommonMark spec strips.",
+    example:
+      "Parsing `foo` followed by an indented `# bar` line returned `<p>foo    # bar</p>`, while the spec expects `<p>foo# bar</p>`.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses `foo` followed by an indented `# bar` line and joins the output lines. `keepsIndent` requires `<p>foo# bar</p>`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<p>foo# bar</p>";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const nl = String.fromCharCode(10);
+const html = (await marked.parse("foo" + nl + "    # bar" + nl)).split(nl).join("");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-paragraph-trailing-space",
+    title: "paragraph text kept the spaces at its end",
+    summary:
+      "`parse` kept trailing spaces at the end of a paragraph, which the CommonMark spec strips.",
+    example:
+      "Parsing `aaa` with five trailing spaces and then `bbb` with five trailing spaces returned `<p>aaa<br>bbb     </p>`, while the spec expects no trailing spaces before `</p>`.",
+    cause:
+      "The paragraph tokenizer removed only the final newline and left the spaces before it in the text. The fix strips trailing spaces and tabs from the paragraph.",
+    action: "checkSpace()",
+    observation: "dropsSpace",
+    actual: false,
+    expected: true,
+    invariant: "keepsParagraph",
+    property:
+      "`checkSpace` parses the two lines and joins the output lines. `keepsParagraph` requires `<p>aaa<br>bbb</p>`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsSpace = FALSE
+
+State 2: <checkSpace>
+/\ tested = TRUE
+/\ dropsSpace = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsSpace = false;
+
+export const checkSpace = () => {
+  tested = true;
+  dropsSpace = outputs.html === "<p>aaa<br>bbb</p>";
+};
+
+export const keepsParagraph = () => !tested || dropsSpace;`,
+    record: `import { marked } from "./module.js";
+
+const nl = String.fromCharCode(10);
+const html = (await marked.parse("aaa     " + nl + "bbb     " + nl)).split(nl).join("");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/[ \\t]+$/, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
 ];

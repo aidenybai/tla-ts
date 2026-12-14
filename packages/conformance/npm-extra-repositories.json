@@ -258,5 +258,10 @@
     "name": "superjson",
     "repository": "https://github.com/flightcontrolhq/superjson.git",
     "commit": "84d65e855e723f230d496e993611415d383ae9ab"
+  },
+  {
+    "name": "marked",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "6fed793743fcc52829378a229119983cc39b56a1"
   }
 ]
