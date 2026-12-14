@@ -20,29 +20,19 @@ const finalMix = (hash: number) => {
   return ((second ^ (second >>> 16)) >>> 0) & 0x3fffffff;
 };
 
-interface StringWords {
-  words: number[];
-  length: number;
-}
-
-const getStringWords = (value: string): StringWords => {
+const mixUtf8 = (hash: number, value: string) => {
   const bytes = encoder.encode(value);
-  const words: number[] = [];
-  for (let index = 0; index < bytes.length; index += 4)
-    words.push(
+  let mixed = hash;
+  for (let index = 0; index < bytes.length; index += 4) {
+    mixed = mix(
+      mixed,
       bytes[index] |
         ((bytes[index + 1] ?? 0) << 8) |
         ((bytes[index + 2] ?? 0) << 16) |
         ((bytes[index + 3] ?? 0) << 24),
     );
-  return { words, length: bytes.length };
-};
-
-const mixWords = (hash: number, encoded: StringWords) => {
-  let mixed = hash;
-  const words = encoded.words;
-  for (let index = 0; index < words.length; index++) mixed = mix(mixed, words[index]);
-  return mixed ^ encoded.length;
+  }
+  return mixed ^ bytes.length;
 };
 
 const mixInt = (hash: number, high: number, low: number) => {
@@ -72,37 +62,24 @@ const mixAscii = (hash: number, value: string): number | undefined => {
   return mixed ^ length;
 };
 
-export const createHasher = () => {
-  const stringWords = new Map<string, StringWords>();
-  const stringHashes = new Map<string, number>();
-  const mixString = (hash: number, value: string) => {
-    const fast = mixAscii(hash, value);
-    if (fast !== undefined) return fast;
-    const known = stringWords.get(value);
-    const encoded = known ?? getStringWords(value);
-    if (known === undefined) stringWords.set(value, encoded);
-    return mixWords(hash, encoded);
-  };
-  return {
-    hashString: (value: string) => {
-      const cached = stringHashes.get(value);
-      if (cached !== undefined) return cached;
-      const hash = finalMix(mixString(0, value));
-      stringHashes.set(value, hash);
-      return hash;
-    },
-    hashIntAndStrings: (high: number, low: number, strings: string[]) => {
-      let hash = mixInt(mix(0, PAIR_HEADER), high, low);
-      let meaningful = MEANINGFUL_LIMIT - 1;
-      for (let index = 0; index < strings.length; index++) {
-        if (meaningful === 0) return finalMix(hash);
-        hash = mixString(mix(hash, PAIR_HEADER), strings[index]);
-        meaningful--;
-      }
-      return finalMix(meaningful === 0 ? hash : mixInt(hash, 0, 0));
-    },
-  };
+const mixString = (hash: number, value: string) => {
+  const fast = mixAscii(hash, value);
+  return fast !== undefined ? fast : mixUtf8(hash, value);
 };
+
+export const createHasher = () => ({
+  hashString: (value: string) => finalMix(mixString(0, value)),
+  hashIntAndStrings: (high: number, low: number, strings: string[]) => {
+    let hash = mixInt(mix(0, PAIR_HEADER), high, low);
+    let meaningful = MEANINGFUL_LIMIT - 1;
+    for (let index = 0; index < strings.length; index++) {
+      if (meaningful === 0) return finalMix(hash);
+      hash = mixString(mix(hash, PAIR_HEADER), strings[index]);
+      meaningful--;
+    }
+    return finalMix(meaningful === 0 ? hash : mixInt(hash, 0, 0));
+  },
+});
 
 export interface Int63 {
   high: number;
