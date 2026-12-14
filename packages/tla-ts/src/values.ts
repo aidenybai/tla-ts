@@ -7367,7 +7367,13 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
       return writeParenthesized(writer, value.right, isStrict, isParenthesizedOperand(value.right));
     case "FilteredSet":
       writeText(writer, value.source ? `{${value.source.names} \\in ` : "{x \\in ");
-      writeInner(writer, value.base, isStrict, false);
+      // TLC's SetPredValue#convertAndCache replaces inVal, which toString prints, with the filtered elements.
+      writeInner(
+        writer,
+        value.isCached && value.enumerated ? value.enumerated : value.base,
+        isStrict,
+        false,
+      );
       return writeText(
         writer,
         value.source ? ` : <expression ${value.source.predicate}> }` : " : ...}",

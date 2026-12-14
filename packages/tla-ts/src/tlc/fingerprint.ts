@@ -1,4 +1,5 @@
 import {
+  convertAndCacheSet,
   createUnfingerprintableError,
   getIntervalSize,
   getStringRank,
@@ -7,7 +8,6 @@ import {
   isNormalizedSet,
   setNormalized,
   toFiniteFunction,
-  toFiniteSet,
   type ModelValue,
   type ObjectValue,
   type Value,
@@ -353,7 +353,7 @@ const toFingerprintedSet = (value: ObjectValue) => {
   if (value.kind === "InfiniteSet" || value.kind === "SequenceSet") {
     throw createUnfingerprintableError(value);
   }
-  return toFiniteSet(value);
+  return convertAndCacheSet(value);
 };
 
 // TLC's Value#fingerPrint normalizes the value in place, which sorts the fields of its records.
