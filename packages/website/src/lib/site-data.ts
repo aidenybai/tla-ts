@@ -98,6 +98,8 @@ export interface Chapter {
 export interface BugListing {
   slug: string;
   project: string;
+  downloads: number;
+  stars: number;
   title: string;
   summary: string;
   additions: number;

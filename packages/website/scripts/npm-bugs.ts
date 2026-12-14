@@ -2,12 +2,24 @@ import extraRepositories from "../../conformance/npm-extra-repositories.json";
 import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
+import popularity from "./popularity.json";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const repositories = [...corpus, ...extraRepositories];
 
+const POPULARITY: Record<string, { downloads: number; stars: number }> = popularity;
+
+const getDownloads = (name: string) => POPULARITY[name]?.downloads ?? 0;
+
+const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES].sort(
+  (left, right) =>
+    getDownloads(right.name) - getDownloads(left.name) ||
+    (POPULARITY[right.name]?.stars ?? 0) - (POPULARITY[left.name]?.stars ?? 0) ||
+    left.project.localeCompare(right.project),
+);
+
 export const NPM_BUGS = new Map(
-  [...NPM_STUDIES, ...NPM_FUZZ_STUDIES].map((study) => {
+  studies.map((study) => {
     const pin = repositories.find((entry) => entry.name === study.name);
     if (!pin) throw new TlaConfigError(`Unknown npm package: ${study.name}`);
     const revision = `${pin.repository.slice(0, -4)}/blob/${pin.commit}`;
@@ -20,6 +32,8 @@ export const NPM_BUGS = new Map(
         project: study.project,
         title: study.title,
         summary: study.summary,
+        downloads: POPULARITY[study.name]?.downloads ?? 0,
+        stars: POPULARITY[study.name]?.stars ?? 0,
         body: `
 ## The bug
 
