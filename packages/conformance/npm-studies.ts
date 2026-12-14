@@ -61887,4 +61887,150 @@ console.log(JSON.stringify({ value: text }));`,
 \x20
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-key-tag-74h7",
+    title: "a tag on a mapping key was applied to the mapping (74H7)",
+    summary:
+      "`load` threw `unknown tag` because a tag on a mapping key was attached to the mapping (YAML test suite case 74H7).",
+    example:
+      "The YAML test suite case 74H7 writes a tag before the first key of a block mapping (`!!str a: b`). The tag belongs to the key, while js-yaml attached it to the mapping and rejected it.",
+    cause:
+      "The node reader used the column after the tag as the mapping indent and kept the tag for the mapping node. The fix records the property's column as the mapping indent, hands the tag to the first key, and keeps a nested key reader from clearing the pending tag.",
+    action: "checkCase1()",
+    observation: "parsesCase1",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase1",
+    property:
+      "`checkCase1` loads the YAML test suite case 74H7 and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase1 = FALSE
+
+State 2: <checkCase1>
+/\ tested = TRUE
+/\ parsesCase1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase1 = false;
+
+export const checkCase1 = () => {
+  tested = true;
+  parsesCase1 = outputs.value === "{\\"23\\":false,\\"a\\":\\"b\\",\\"c\\":42,\\"e\\":\\"f\\",\\"g\\":\\"h\\"}";
+};
+
+export const keepsCase1 = () => !tested || parsesCase1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+const sort = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(sort)
+    : value && typeof value === "object"
+      ? Object.fromEntries(
+          Object.keys(value as object)
+            .sort()
+            .map((key) => [key, sort((value as Record<string, unknown>)[key])]),
+        )
+      : value;
+
+let text = null;
+try {
+  text = JSON.stringify(sort(yaml.load("!!str a: b\\nc: !!int 42\\ne: !!str f\\ng: h\\n!!str 23: !!bool false\\n")));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1129,7 +1129,13 @@
+           detected = true;
+           atExplicitKey = false;
+           allowCompact = false;
+-          keyTag = state.tag;
++          if (state.pendingKeyTag) {
++            keyTag = state.pendingKeyTag;
++            _tag = null;
++            state.pendingKeyTag = null;
++          } else {
++            keyTag = state.tag;
++          }
+           keyNode = state.result;
+\x20
+         } else if (detected) {
+@@ -1374,12 +1380,15 @@
+       typeList,
+       type,
+       flowIndent,
+-      blockIndent;
++      blockIndent,
++      ownPendingKeyTag = false;
+\x20
+   if (state.listener !== null) {
+     state.listener('open', state);
+   }
+\x20
++  var nodeStartIndent = state.position - state.lineStart;
++
+   state.tag    = null;
+   state.anchor = null;
+   state.kind   = null;
+@@ -1417,7 +1426,12 @@
+           indentStatus = -1;
+         }
+       } else {
+-        allowBlockCollections = false;
++        var nextChar = state.input.charCodeAt(state.position),
++            lineEnd = state.input.indexOf('\\n', state.position),
++            rest = state.input.slice(state.position, lineEnd === -1 ? state.input.length : lineEnd);
++        allowBlockCollections = allowBlockStyles && !allowToSeek &&
++          nextChar !== 0x5B/* [ */ && nextChar !== 0x7B/* { */ &&
++          rest.indexOf(':') !== -1;
+       }
+     }
+   }
+@@ -1426,6 +1440,11 @@
+     allowBlockCollections = atNewLine || allowCompact;
+   }
+\x20
++  if (state.tag !== null && !atNewLine) {
++    state.pendingKeyTag = state.tag;
++    ownPendingKeyTag = true;
++  }
++
+   if (indentStatus === 1 || CONTEXT_BLOCK_OUT === nodeContext) {
+     if (CONTEXT_FLOW_IN === nodeContext || CONTEXT_FLOW_OUT === nodeContext) {
+       flowIndent = parentIndent;
+@@ -1433,7 +1452,7 @@
+       flowIndent = parentIndent + 1;
+     }
+\x20
+-    blockIndent = state.position - state.lineStart;
++    blockIndent = state.tag === null && !atNewLine ? state.position - state.lineStart : (atNewLine ? state.position - state.lineStart : nodeStartIndent);
+\x20
+     if (indentStatus === 1) {
+       if (allowBlockCollections &&
+@@ -1473,6 +1492,10 @@
+     }
+   }
+\x20
++  if (ownPendingKeyTag) {
++    state.pendingKeyTag = null;
++  }
++
+   if (state.tag === null) {
+     if (state.anchor !== null) {
+       state.anchorMap[state.anchor] = state.result;
+`,
+  },
 ];
