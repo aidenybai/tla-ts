@@ -18783,7 +18783,7 @@ console.log(
     line: 9,
     project: "date-fns",
     slug: "date-fns-haitian-era-parse",
-    title: "parse could not read the Haitian era",
+    title: "parse could not read the Haitian narrow era",
     summary: "`parse` failed on `ap. J.-K 2023`, the Haitian way to write 2023 in the current era.",
     example:
       "The abbreviated pattern expected `ap.J-K`, without the space and dot the formatter writes, and the wide pattern said `avan Jezi Kris` where the locale writes `anvan Jezi Kris`.",
@@ -23755,11 +23755,11 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     file: "pkgs/core/src/locale/ht/_lib/match/index.ts",
     line: 9,
     project: "date-fns",
-    slug: "date-fns-haitian-era-parse",
+    slug: "date-fns-haitian-narrow-era-parse",
     title: "parse could not read the Haitian era names",
-    summary: "`parse` failed on `av. J.-K` and on the full `anvan Jezi Kris`.",
+    summary: "`parse` failed on `av. J.-K`, the Haitian narrow era name.",
     example:
-      "The narrow pattern omitted the spaces and the final dot of `J.-K`, and the parse table listed only `av`/`ap`, while the full name starts `anvan`.",
+      "The narrow pattern omitted the spaces and the final dot of `J.-K`, so `av. J.-K`, which the formatter writes, never matched, and the shared parse table listed only `av`/`ap` while the full name starts `anvan`.",
     cause: "The fix matches the written narrow form and the full word.",
     action: "checkHaitianEra()",
     observation: "parsesEra",
@@ -23957,6 +23957,351 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
  const parseEraPatterns = {
 -  any: [/^pr/i, /^(po|nova)/i] as const,
 +  any: [/^pr/i, /^(po|nova|a)/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sl/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-slovenian-narrow-era-parse",
+    title: "parse could not read the Slovenian narrow era",
+    summary: "`parse` failed on `po n. št.`, the Slovenian narrow name of the current era.",
+    example:
+      "The era table had an abbreviated and a wide pattern but no narrow one, so the narrow token the formatter writes never matched.",
+    cause: "The fix adds the narrow pattern for the two written forms.",
+    action: "checkSlovenianEra()",
+    observation: "parsesEra",
+    actual: false,
+    expected: true,
+    invariant: "keepsEra",
+    property:
+      "Node formats 2011 with its era in the Slovenian locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesEra = FALSE
+
+State 2: <checkSlovenianEra>
+/\ tested = TRUE
+/\ parsesEra = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesEra = false;
+
+export const checkSlovenianEra = () => {
+  tested = true;
+  parsesEra = outputs.narrow && outputs.wide;
+};
+
+export const keepsEra = () => !tested || parsesEra;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sl } = await import("./package/pkgs/core/src/locale/sl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2011, 5, 15, 12);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: sl });
+    const back = parse(text, token, reference, { locale: sl });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sl/_lib/match/index.ts b/pkgs/core/src/locale/sl/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sl/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sl/_lib/match/index.ts
+@@ -7,6 +7,7 @@
+ const parseOrdinalNumberPattern = /\\d+/i;
+\x20
+ const matchEraPatterns = {
++  narrow: /^(pr\\. n\\. št\\.|po n\\. št\\.)/i,
+   abbreviated: /^(pr\\. n\\. št\\.|po n\\. št\\.)/i,
+   wide: /^(pred Kristusom|pred na[sš]im [sš]tetjem|po Kristusu|po na[sš]em [sš]tetju|na[sš]ega [sš]tetja)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ja/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-japanese-narrow-era-parse",
+    title: "parse could not read the Japanese narrow era",
+    summary: "`parse` failed on `AC`, the Japanese narrow name of the current era.",
+    example: "The narrow pattern accepted `BC` and `AD` but not `AC`, the value the locale writes.",
+    cause: "The fix accepts the `AC` spelling.",
+    action: "checkJapaneseEra()",
+    observation: "parsesEra",
+    actual: false,
+    expected: true,
+    invariant: "keepsEra",
+    property:
+      "Node formats 2011 with its era in the Japanese locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesEra = FALSE
+
+State 2: <checkJapaneseEra>
+/\ tested = TRUE
+/\ parsesEra = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesEra = false;
+
+export const checkJapaneseEra = () => {
+  tested = true;
+  parsesEra = outputs.narrow && outputs.wide;
+};
+
+export const keepsEra = () => !tested || parsesEra;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ja } = await import("./package/pkgs/core/src/locale/ja/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2011, 5, 15, 12);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ja });
+    const back = parse(text, token, reference, { locale: ja });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ja/_lib/match/index.ts b/pkgs/core/src/locale/ja/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ja/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ja/_lib/match/index.ts
+@@ -7,7 +7,7 @@
+ const parseOrdinalNumberPattern = /\\d+/i;
+\x20
+ const matchEraPatterns = {
+-  narrow: /^(B\\.?C\\.?|A\\.?D\\.?)/i,
++  narrow: /^(B\\.?C\\.?|A\\.?[CD]\\.?)/i,
+   abbreviated: /^(紀元[前後]|西暦)/i,
+   wide: /^(紀元[前後]|西暦)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-croatian-era-parse",
+    title: "parse could not read the Croatian era abbreviation",
+    summary: "`parse` failed on `AD`, the Croatian narrow name of the current era.",
+    example:
+      "The parse table listed `pr` for the earlier era and `po`/`nova` for the current one, but not the `AD` the formatter writes.",
+    cause: "The fix also accepts the abbreviation.",
+    action: "checkCroatianEra()",
+    observation: "parsesEra",
+    actual: false,
+    expected: true,
+    invariant: "keepsEra",
+    property:
+      "Node formats 2011 with its era in the Croatian locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesEra = FALSE
+
+State 2: <checkCroatianEra>
+/\ tested = TRUE
+/\ parsesEra = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesEra = false;
+
+export const checkCroatianEra = () => {
+  tested = true;
+  parsesEra = outputs.narrow && outputs.wide;
+};
+
+export const keepsEra = () => !tested || parsesEra;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2011, 5, 15, 12);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: hr });
+    const back = parse(text, token, reference, { locale: hr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/match/index.ts b/pkgs/core/src/locale/hr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /^(Prije Krista|prije nove ere|Poslije Krista|nova era)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^pr/i, /^(po|nova)/i] as const,
++  any: [/^pr/i, /^(po|nova|a)/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ka/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-kannada-era-parse",
+    title: "parse could not read the Kannada era abbreviation",
+    summary: "`parse` failed on `ჩ.წ`, the Kannada narrow name of the current era.",
+    example:
+      "The parse table listed only the long forms, so the abbreviation the formatter writes never matched.",
+    cause: "The fix also accepts the abbreviated forms.",
+    action: "checkKannadaEra()",
+    observation: "parsesEra",
+    actual: false,
+    expected: true,
+    invariant: "keepsEra",
+    property:
+      "Node formats 2011 with its era in the Kannada locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesEra = FALSE
+
+State 2: <checkKannadaEra>
+/\ tested = TRUE
+/\ parsesEra = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesEra = false;
+
+export const checkKannadaEra = () => {
+  tested = true;
+  parsesEra = outputs.narrow && outputs.wide;
+};
+
+export const keepsEra = () => !tested || parsesEra;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ka } = await import("./package/pkgs/core/src/locale/ka/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2011, 5, 15, 12);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ka });
+    const back = parse(text, token, reference, { locale: ka });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ka/_lib/match/index.ts b/pkgs/core/src/locale/ka/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ka/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ka/_lib/match/index.ts
+@@ -13,8 +13,8 @@
+ };
+ const parseEraPatterns = {
+   any: [
+-    /^(ჩვენს წელთაღრიცხვამდე|ქრისტეშობამდე)/i,
+-    /^(ჩვენი წელთაღრიცხვით|ქრისტეშობიდან)/i,
++    /^(ჩვენს წელთაღრიცხვამდე|ქრისტეშობამდე|ჩვ?\\.წ-მდე)/i,
++    /^(ჩვენი წელთაღრიცხვით|ქრისტეშობიდან|ჩვ?\\.წ)/i,
+   ] as const,
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-gaelic-era-parse",
+    title: "parse could not read the Gaelic era names",
+    summary: "`parse` failed on `R` and `ro Chrìosta`, the Gaelic earlier-era names.",
+    example:
+      "The earlier-era pattern was `^b`, which no Gaelic era value starts with, so none of the earlier-era names matched on input.",
+    cause: "The fix matches the written forms of both eras.",
+    action: "checkGaelicEra()",
+    observation: "parsesEra",
+    actual: false,
+    expected: true,
+    invariant: "keepsEra",
+    property:
+      "Node formats the previous era in the Scottish Gaelic locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesEra = FALSE
+
+State 2: <checkGaelicEra>
+/\ tested = TRUE
+/\ parsesEra = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesEra = false;
+
+export const checkGaelicEra = () => {
+  tested = true;
+  parsesEra = outputs.narrow && outputs.wide;
+};
+
+export const keepsEra = () => !tested || parsesEra;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(-1, 5, 15, 12);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: gd });
+    const back = parse(text, token, reference, { locale: gd });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /^(ro Chrìosta|ron aois choitchinn|anno domini|aois choitcheann)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^b/i, /^(a|c)/i] as const,
++  any: [/^r/i, /^(a|c)/i] as const,
  };
 \x20
  const matchQuarterPatterns = {
