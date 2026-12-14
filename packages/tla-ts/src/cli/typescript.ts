@@ -652,29 +652,74 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   };
 };
 
+// Node's amaro widens a tab to the next multiple of 4 columns and counts these characters as one column.
+const isOneColumn = (unit: number) =>
+  (unit >= 0x20 && unit < 0x7f) || (unit >= 0xa0 && unit < 0x250 && unit !== 0xad);
+
+const getExpanded = (line: string) => {
+  let expanded = "";
+  for (const character of line) {
+    expanded += character === "\t" ? " ".repeat(4 - (expanded.length % 4)) : character;
+  }
+  return expanded;
+};
+
+const isOneColumnText = (text: string) =>
+  [...text].every((character) => character === "\t" || isOneColumn(character.charCodeAt(0)));
+
+const getStrippingSnippet = (text: string, start: number, end: number) => {
+  // Node's amaro drops a CRLF line's \r, except on the line after the span.
+  const lines = text.split("\n");
+  const first = text.slice(0, start).split("\n").length - 1;
+  const last = text.slice(0, end).split("\n").length - 1;
+  const spanned = lines.slice(first, last + 1).map((line) => line.replace(/\r$/, ""));
+  const before = first > 0 ? [lines[first - 1].replace(/\r$/, "")] : [];
+  const after = lines[last + 1] ? [lines[last + 1]] : [];
+  const column = start - (text.lastIndexOf("\n", start - 1) + 1);
+  const isShowable =
+    [...before, ...spanned, ...after].every(
+      (line) => !line.includes("\t") || isOneColumnText(line.replace(/\r$/, "")),
+    ) &&
+    (first !== last || isOneColumnText(spanned[0].slice(0, column + end - start)));
+  if (!isShowable) return undefined;
+  if (first === last) {
+    const prefix = getExpanded(spanned[0].slice(0, column)).length;
+    const width = getExpanded(spanned[0].slice(0, column + end - start)).length - prefix;
+    return [...before, spanned[0], `${" ".repeat(prefix)}${"^".repeat(width)}`, ...after]
+      .map(getExpanded)
+      .join("\n");
+  }
+  return [
+    ...before.map((line) => `    ${getExpanded(line)}`),
+    `  > ${getExpanded(spanned[0])}`,
+    ...spanned.slice(1, -1).map((line) => `    ${getExpanded(line)}`),
+    `  > ${getExpanded(spanned[spanned.length - 1])}`,
+    ...after.map((line) => `    ${getExpanded(line)}`),
+  ].join("\n");
+};
+
 const compileRejection = async (path: string, error: TlaStrippingError) => {
-  if (fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path)) throw error;
-  const ts = (await import("@typescript/typescript6")).default;
+  const realPath = fileSystem.realpathSync(path);
+  if (fileSystem.realpathSync(error.fileName) !== realPath) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+    );
+  }
   const text = fileSystem.readFileSync(path, "utf8");
-  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
-  const start = sourceFile.getLineAndCharacterOfPosition(error.start);
-  const end = sourceFile.getLineAndCharacterOfPosition(error.end);
+  const snippet = /\r(?!\n)|[\u2028\u2029]/.test(text)
+    ? undefined
+    : getStrippingSnippet(text, error.start, error.end);
+  if (snippet === undefined) {
+    throw new TlaTypeScriptError(`tla-ts can't print Node's code frame for ${error.message}`);
+  }
+  const ts = (await import("@typescript/typescript6")).default;
   const isModule =
-    ts.getImpliedNodeFormatForFile(path, undefined, ts.sys, {
+    ts.getImpliedNodeFormatForFile(realPath, undefined, ts.sys, {
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
     }) === ts.ModuleKind.ESNext;
-  if (isModule || start.line !== end.line) throw error;
-  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/);
-  const shown = [
-    ...(start.line > 0 ? [lines[start.line - 1]] : []),
-    lines[start.line],
-    `${lines[start.line].slice(0, start.character).replace(/[^\t]/g, " ")}${"^".repeat(end.character - start.character)}`,
-    ...(start.line + 2 < lines.length || (lines[start.line + 1] ?? "") !== ""
-      ? [lines[start.line + 1]]
-      : []),
-  ];
-  const message = `${pathToFileURL(fileSystem.realpathSync(path)).href}:${start.line + 1}\n${shown.join("\n")}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  if (!isNodeText(message)) throw error;
+  const line = text.slice(0, error.start).split("\n").length;
+  const location = `${pathToFileURL(realPath).href}:${line}`;
+  const message = `${isModule ? `${MODULE_UNCAUGHT_LOCATION}\n\n` : ""}${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
   return compileNodeExit(path, message);
 };
 
