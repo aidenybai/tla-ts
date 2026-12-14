@@ -33,7 +33,7 @@ const TableHeadCell = (props: CellProps) => (
 const TableBody = (props: PartProps) => <tbody>{props.children}</tbody>;
 
 const TableRow = (props: PartProps) => (
-  <tr className="border-b transition-colors last:border-b-0 hover:bg-muted/50 max-sm:flex max-sm:flex-col max-sm:py-1.5">
+  <tr className="border-b last:border-b-0 hover:bg-muted/50 max-sm:flex max-sm:flex-col max-sm:py-1.5">
     {props.children}
   </tr>
 );
