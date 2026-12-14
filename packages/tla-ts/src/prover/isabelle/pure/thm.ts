@@ -42,6 +42,7 @@ import {
 } from "./seq";
 import { substType, type TyEnv } from "./type";
 import {
+  HAS_VAR,
   abstractOver,
   aconv,
   betapply,
@@ -339,39 +340,73 @@ export interface Instantiation {
   readonly term: Term;
 }
 
-const instantiateTerm = (insts: readonly Instantiation[], term: Term): Term => {
-  const find = (variable: Var) =>
-    insts.find(
-      (inst) =>
-        inst.variable.name === variable.name &&
-        inst.variable.index === variable.index &&
-        eqTyp(inst.variable.type, variable.type),
-    )?.term;
-  const subst = (current: Term): Term => {
-    switch (current.kind) {
-      case "Var":
-        return find(current) ?? current;
-      case "Abs": {
-        const body = subst(current.body);
-        return body === current.body ? current : mkAbs(current.name, current.type, body);
-      }
-      case "App": {
-        const fun = subst(current.fun);
-        const arg = subst(current.arg);
-        return fun === current.fun && arg === current.arg ? current : mkApp(fun, arg);
-      }
-      default:
-        return current;
+const substOneVar = (firstVar: Var, firstTerm: Term, current: Term): Term => {
+  if ((current.flags & HAS_VAR) === 0) return current;
+  switch (current.kind) {
+    case "Var":
+      return current.index === firstVar.index &&
+        current.name === firstVar.name &&
+        eqTyp(firstVar.type, current.type)
+        ? firstTerm
+        : current;
+    case "Abs": {
+      const body = substOneVar(firstVar, firstTerm, current.body);
+      return body === current.body ? current : mkAbs(current.name, current.type, body);
     }
-  };
-  return subst(term);
+    case "App": {
+      const fun = substOneVar(firstVar, firstTerm, current.fun);
+      const arg = substOneVar(firstVar, firstTerm, current.arg);
+      return fun === current.fun && arg === current.arg ? current : mkApp(fun, arg);
+    }
+    default:
+      return current;
+  }
+};
+
+const substManyVars = (insts: readonly Instantiation[], current: Term): Term => {
+  if ((current.flags & HAS_VAR) === 0) return current;
+  switch (current.kind) {
+    case "Var": {
+      for (let index = 0; index < insts.length; index++) {
+        const inst = insts[index];
+        const variable = inst.variable;
+        if (
+          variable.index === current.index &&
+          variable.name === current.name &&
+          eqTyp(variable.type, current.type)
+        ) {
+          return inst.term;
+        }
+      }
+      return current;
+    }
+    case "Abs": {
+      const body = substManyVars(insts, current.body);
+      return body === current.body ? current : mkAbs(current.name, current.type, body);
+    }
+    case "App": {
+      const fun = substManyVars(insts, current.fun);
+      const arg = substManyVars(insts, current.arg);
+      return fun === current.fun && arg === current.arg ? current : mkApp(fun, arg);
+    }
+    default:
+      return current;
+  }
+};
+
+const instantiateTerm = (insts: readonly Instantiation[], term: Term): Term => {
+  if ((term.flags & HAS_VAR) === 0 || insts.length === 0) return term;
+  if (insts.length === 1) return substOneVar(insts[0].variable, insts[0].term, term);
+  return substManyVars(insts, term);
 };
 
 export const instantiate = (insts: readonly Instantiation[], thm: Thm): Thm => {
   if (insts.length === 0) return thm;
-  for (const inst of insts)
+  for (let index = 0; index < insts.length; index++) {
+    const inst = insts[index];
     if (!eqTyp(inst.variable.type, fastypeOf(inst.term)))
       throw new TlaIsabelleError("THM", "instantiate: type conflict");
+  }
   const prop = instantiateTerm(insts, thm.prop);
   const tpairs = thm.tpairs.map((pair): Tpair => [
     instantiateTerm(insts, pair[0]),
@@ -383,18 +418,30 @@ export const instantiate = (insts: readonly Instantiation[], thm: Thm): Thm => {
 const instantiateTypesTerm = (tyenv: TyEnv, term: Term): Term => {
   if (maxidxOfTerm(term) < 0) return term;
   switch (term.kind) {
-    case "Const":
-      return mkConst(term.name, substType(tyenv, term.type));
-    case "Free":
-      return mkFree(term.name, substType(tyenv, term.type));
-    case "Var":
-      return mkVar(term.name, term.index, substType(tyenv, term.type));
+    case "Const": {
+      const type = substType(tyenv, term.type);
+      return type === term.type ? term : mkConst(term.name, type);
+    }
+    case "Free": {
+      const type = substType(tyenv, term.type);
+      return type === term.type ? term : mkFree(term.name, type);
+    }
+    case "Var": {
+      const type = substType(tyenv, term.type);
+      return type === term.type ? term : mkVar(term.name, term.index, type);
+    }
     case "Bound":
       return term;
-    case "Abs":
-      return mkAbs(term.name, substType(tyenv, term.type), instantiateTypesTerm(tyenv, term.body));
-    case "App":
-      return mkApp(instantiateTypesTerm(tyenv, term.fun), instantiateTypesTerm(tyenv, term.arg));
+    case "Abs": {
+      const type = substType(tyenv, term.type);
+      const body = instantiateTypesTerm(tyenv, term.body);
+      return type === term.type && body === term.body ? term : mkAbs(term.name, type, body);
+    }
+    case "App": {
+      const fun = instantiateTypesTerm(tyenv, term.fun);
+      const arg = instantiateTypesTerm(tyenv, term.arg);
+      return fun === term.fun && arg === term.arg ? term : mkApp(fun, arg);
+    }
   }
 };
 
