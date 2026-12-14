@@ -313,6 +313,8 @@ export const createIndex = (exprs: Expressions) => {
     getNegative: (symbol: string) => negative.get(symbol),
     findEqualRight: (term: Expr) => getLatestFirst(equalLeftRight, term),
     findEqualLeft: (term: Expr) => getLatestFirst(equalRightLeft, term),
+    getEqualRightRaw: (term: Expr) => equalLeftRight.get(term),
+    getEqualLeftRaw: (term: Expr) => equalRightLeft.get(term),
     findDisequalities: (term: Expr) => [
       ...getLatestFirst(unequalLeftRight, term).map((other) =>
         exprs.enot(exprs.eapp("=", [term, other])),

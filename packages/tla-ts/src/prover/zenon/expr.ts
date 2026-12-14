@@ -114,8 +114,11 @@ const isBinder = (expression: Expr): expression is BinderExpr =>
 const unionNames = (left: string[], right: string[]) => {
   if (left.length === 0) return right;
   if (right.length === 0) return left;
-  const result = [...right];
-  for (const name of left) if (!result.includes(name)) result.unshift(name);
+  const result = right.slice();
+  for (let index = 0; index < left.length; index++) {
+    const name = left[index];
+    if (!result.includes(name)) result.unshift(name);
+  }
   return result;
 };
 
@@ -269,13 +272,84 @@ export const preunify = (left: Expr, right: Expr) => xpreunify(NO_PAIRS, left, r
 
 type Substitution = [Expr, Expr][];
 
-const lookup = (map: Substitution, variable: Expr) => map.find((pair) => pair[0] === variable)?.[1];
+const lookup = (map: Substitution, variable: Expr) => {
+  for (let index = 0; index < map.length; index++) {
+    if (map[index][0] === variable) return map[index][1];
+  }
+  return undefined;
+};
 
-const isIrrelevant = (names: string[], map: Substitution) =>
-  names.every((name) => map.every((pair) => pair[0].symbol !== name));
+const isIrrelevant = (names: string[], map: Substitution) => {
+  if (names.length === 0 || map.length === 0) return true;
+  if (map.length === 1) {
+    const target = map[0][0].symbol;
+    for (let index = 0; index < names.length; index++) {
+      if (names[index] === target) return false;
+    }
+    return true;
+  }
+  for (let index = 0; index < names.length; index++) {
+    const name = names[index];
+    for (let pairIndex = 0; pairIndex < map.length; pairIndex++) {
+      if (map[pairIndex][0].symbol === name) return false;
+    }
+  }
+  return true;
+};
 
-const hasConflict = (variable: Expr, map: Substitution) =>
-  map.some((pair) => pair[1].freeVars.includes(variable.symbol));
+const hasConflict = (variable: Expr, map: Substitution) => {
+  const symbol = variable.symbol;
+  for (let index = 0; index < map.length; index++) {
+    if (map[index][1].freeVars.includes(symbol)) return true;
+  }
+  return false;
+};
+
+const formatVarName = (index: number) => {
+  let remaining = index;
+  let letters = "";
+  while (remaining > 0) {
+    const offset = (remaining - 1) % 26;
+    letters += String.fromCharCode(97 + offset);
+    remaining = (remaining - 1 - offset) / 26;
+  }
+  return VAR_PREFIX + letters;
+};
+
+export type FrameStep =
+  | { kind: "not" }
+  | { kind: "app"; symbol: string; args: readonly Expr[]; position: number };
+
+const isPathMatchingExpr = (
+  boundVar: VarExpr,
+  expression: Expr,
+  steps: readonly FrameStep[],
+  depth: number,
+): boolean => {
+  let current = expression;
+  for (let index = depth; index < steps.length; index++) {
+    const step = steps[index];
+    if (step.kind === "not") {
+      if (current.kind !== "not") return false;
+      current = current.args[0];
+    } else {
+      if (
+        current.kind !== "app" ||
+        current.symbol !== step.symbol ||
+        current.args.length !== step.args.length
+      ) {
+        return false;
+      }
+      for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
+        if (argIndex !== step.position && current.args[argIndex] !== step.args[argIndex]) {
+          return false;
+        }
+      }
+      current = current.args[step.position];
+    }
+  }
+  return current === boundVar;
+};
 
 export const createExpressions = () => {
   const hasher = createHasher();
@@ -288,7 +362,7 @@ export const createExpressions = () => {
   let nextId = FALSE.id + 1;
   let createdCount = 0;
   // Zenon's Ext_focal takes the first five fresh names at startup, so the first name Zenon gives out is zenon_Vf.
-  let nameCounter = "e";
+  let nameIndex = 5;
 
   const mergeBinder = (candidate: BinderExpr) => {
     const bucket = binders.get(candidate.hash);
@@ -489,15 +563,11 @@ export const createExpressions = () => {
         ? enot(args[0])
         : binary(expression.kind, args[0], args[1]);
 
-  const newVar = () => {
-    const letters = [...nameCounter];
-    let position = 0;
-    while (position < letters.length && letters[position] === "z") letters[position++] = "a";
-    if (position === letters.length) letters.push("a");
-    else letters[position] = String.fromCharCode(letters[position].charCodeAt(0) + 1);
-    nameCounter = letters.join("");
-    return evar(VAR_PREFIX + nameCounter);
-  };
+  const reserveVar = () => ++nameIndex;
+
+  const materializeVar = (index: number) => evar(formatVarName(index));
+
+  const newVar = () => evar(formatVarName(++nameIndex));
 
   const enterBinder = (expression: BinderExpr, map: Substitution): [VarExpr, Substitution] => {
     const variable = expression.args[0];
@@ -582,6 +652,77 @@ export const createExpressions = () => {
     }
   };
 
+  const emptyTypeSkeleton = toInt63(hasher.hashString(""));
+  let identityLambda: BinderExpr | undefined;
+
+  const getPathLambda = (steps: readonly FrameStep[], getHole: () => VarExpr): BinderExpr => {
+    if (steps.length === 0 && identityLambda !== undefined) return identityLambda;
+    let skeleton = ZERO;
+    let freeVars = NO_STRINGS;
+    for (let index = steps.length - 1; index >= 0; index--) {
+      const step = steps[index];
+      if (step.kind === "not") {
+        skeleton = combine(SKELETONS.not, skeleton);
+      } else {
+        let appSkeleton = getSymbolInfo(step.symbol).skeleton;
+        let appVars = NO_STRINGS;
+        for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
+          const isHole = argIndex === step.position;
+          appSkeleton = combine(isHole ? skeleton : step.args[argIndex].skeleton, appSkeleton);
+          const argVars = isHole ? freeVars : step.args[argIndex].freeVars;
+          if (argVars.length > 0) appVars = unionNames(appVars, argVars);
+          else if (isHole && appVars.length > 1) appVars = appVars.toReversed();
+        }
+        skeleton = combine(SKELETONS.app, appSkeleton);
+        freeVars = appVars;
+      }
+    }
+    const lamSkeleton = combine(SKELETONS.lam, combine(emptyTypeSkeleton, skeleton));
+    const hash = hasher.hashIntAndStrings(lamSkeleton.high, lamSkeleton.low, freeVars);
+    const bucket = binders.get(hash);
+    if (bucket !== undefined) {
+      for (let index = 0; index < bucket.length; index++) {
+        const existing = bucket[index];
+        if (
+          existing.kind === "lam" &&
+          existing.symbol === "" &&
+          isPathMatchingExpr(existing.args[0], existing.args[1], steps, 0)
+        ) {
+          return existing;
+        }
+      }
+    }
+    const hole = getHole();
+    let frame: Expr = hole;
+    for (let index = steps.length - 1; index >= 0; index--) {
+      const step = steps[index];
+      if (step.kind === "not") {
+        frame = enot(frame);
+      } else {
+        const args = step.args.slice();
+        args[step.position] = frame;
+        frame = eapp(step.symbol, args);
+      }
+    }
+    const candidate: BinderExpr = {
+      kind: "lam",
+      symbol: "",
+      args: [hole, frame],
+      id: nextId++,
+      hash,
+      skeleton: lamSkeleton,
+      freeVars,
+      size: 1,
+      taus: frame.taus,
+      metas: frame.metas,
+    };
+    if (bucket === undefined) binders.set(hash, [candidate]);
+    else bucket.push(candidate);
+    if (steps.length === 0) identityLambda = candidate;
+    createdCount++;
+    return candidate;
+  };
+
   return {
     evar,
     emeta,
@@ -589,6 +730,7 @@ export const createExpressions = () => {
     enot,
     binary,
     binder,
+    getPathLambda,
     eand: (left: Expr, right: Expr) => binary("and", left, right),
     eor: (left: Expr, right: Expr) => binary("or", left, right),
     eimply: (left: Expr, right: Expr) => binary("imply", left, right),
@@ -598,6 +740,8 @@ export const createExpressions = () => {
     etau: (variable: VarExpr, type: string, body: Expr) => binder("tau", variable, type, body),
     elam: (variable: VarExpr, type: string, body: Expr) => binder("lam", variable, type, body),
     newVar,
+    reserveVar,
+    materializeVar,
     substitute,
     substituteSecondOrder,
     apply: (lambda: Expr, argument: Expr) => {

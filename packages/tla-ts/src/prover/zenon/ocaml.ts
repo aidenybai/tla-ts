@@ -50,13 +50,37 @@ const mixInt = (hash: number, high: number, low: number) => {
   return mix(hash, taggedHigh ^ (taggedHigh >> 31) ^ ((low << 1) | 1));
 };
 
+const mixAscii = (hash: number, value: string): number | undefined => {
+  const length = value.length;
+  let mixed = hash;
+  let index = 0;
+  for (; index + 3 < length; index += 4) {
+    const first = value.charCodeAt(index);
+    const second = value.charCodeAt(index + 1);
+    const third = value.charCodeAt(index + 2);
+    const fourth = value.charCodeAt(index + 3);
+    if ((first | second | third | fourth) >= 128) return undefined;
+    mixed = mix(mixed, first | (second << 8) | (third << 16) | (fourth << 24));
+  }
+  if (index < length) {
+    const first = value.charCodeAt(index);
+    const second = index + 1 < length ? value.charCodeAt(index + 1) : 0;
+    const third = index + 2 < length ? value.charCodeAt(index + 2) : 0;
+    if ((first | second | third) >= 128) return undefined;
+    mixed = mix(mixed, first | (second << 8) | (third << 16));
+  }
+  return mixed ^ length;
+};
+
 export const createHasher = () => {
   const stringWords = new Map<string, StringWords>();
   const stringHashes = new Map<string, number>();
   const mixString = (hash: number, value: string) => {
-    const cached = stringWords.get(value);
-    const encoded = cached ?? getStringWords(value);
-    if (cached === undefined) stringWords.set(value, encoded);
+    const fast = mixAscii(hash, value);
+    if (fast !== undefined) return fast;
+    const known = stringWords.get(value);
+    const encoded = known ?? getStringWords(value);
+    if (known === undefined) stringWords.set(value, encoded);
     return mixWords(hash, encoded);
   };
   return {
