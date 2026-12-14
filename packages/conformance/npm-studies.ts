@@ -258694,4 +258694,82 @@ console.log(JSON.stringify({ html: marked.parse(markdown) }));
      }
 `,
   },
+  {
+    name: "unorm",
+    version: "1.6.0",
+    file: "lib/unorm.js",
+    line: 54,
+    project: "unorm",
+    slug: "unorm-hangul-range-bound",
+    title: "the hangul decomposition ran past the last syllable",
+    summary:
+      "`nfd` split U+D7A4, the code point just past the Hangul syllable block, into a leading consonant and a vowel.",
+    example:
+      "The syllable block ends at U+D7A3, and U+D7A4 is unassigned, so normalizing it must leave it alone as the platform does. unorm returned U+1113 U+1161 for it in every normalization form.",
+    cause:
+      "The guard that keeps non-syllables out of the Hangul arithmetic rejected code points above the block but not the one equal to its end, so U+D7A4 was treated as a syllable whose index does not exist. The fix makes the comparison inclusive.",
+    action: "checkHangulBound()",
+    observation: "keepsUnassigned",
+    actual: false,
+    expected: true,
+    invariant: "keepsHangulBound",
+    property:
+      "`checkHangulBound` decomposes U+D7A4 and records the code points. `keepsHangulBound` requires the code point to be left alone.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsUnassigned = FALSE
+
+State 2: <checkHangulBound>
+/\ tested = TRUE
+/\ keepsUnassigned = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsUnassigned = false;
+
+export const checkHangulBound = () => {
+  tested = true;
+  keepsUnassigned = outputs.decomposed === "D7A4";
+};
+
+export const keepsHangulBound = () => !tested || keepsUnassigned;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const unorm = require("./package/lib/unorm.js");
+
+const text = String.fromCharCode(0xd7a4);
+const decomposed = [...unorm.nfd(text)]
+  .map((character) => character.codePointAt(0)!.toString(16).toUpperCase())
+  .join(",");
+
+console.log(JSON.stringify({ decomposed }));
+`,
+    patch: `diff --git a/lib/unorm.js b/lib/unorm.js
+--- a/lib/unorm.js
++++ b/lib/unorm.js
+@@ -51,7 +51,7 @@
+    }
+    function fromRuleBasedJamo(next, cp, needFeature){
+       var j;
+-      if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount < cp)){
++      if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount <= cp)){
+          return next(cp, needFeature);
+       }
+       if(LBase <= cp && cp < LBase + LCount){
+diff --git a/src/unorm.js b/src/unorm.js
+--- a/src/unorm.js
++++ b/src/unorm.js
+@@ -54,7 +54,7 @@
+          return !!needFeature ? next(cp, needFeature) : new UChar(cp, null);
+       }
+       function fromRuleBasedJamo(next, cp, needFeature){
+-         if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount < cp)){
++         if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount <= cp)){
+             return next(cp, needFeature); 
+          }
+          if(LBase <= cp && cp < LBase + LCount){
+`,
+  },
 ];

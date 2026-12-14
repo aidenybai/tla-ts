@@ -288,5 +288,10 @@
     "name": "html-entities",
     "repository": "https://github.com/mdevils/html-entities.git",
     "commit": "9ee63a120597292967f7d0d704d68d33950625ee"
+  },
+  {
+    "name": "unorm",
+    "repository": "https://github.com/walling/unorm.git",
+    "commit": "26c36c3ce6cd66d3c5bf7867736cb1f2b49fe6b1"
   }
 ]
