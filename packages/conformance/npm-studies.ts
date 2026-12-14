@@ -32005,4 +32005,71 @@ console.log(
    const mask = ip.fromPrefixLen(parseInt(cidrParts[1], 10));
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parseISO/index.ts",
+    line: 318,
+    project: "date-fns",
+    slug: "date-fns-parseiso-offset-hours",
+    title: "parseISO accepted a timezone offset of 24 hours or more",
+    summary: "`parseISO` accepted an offset of `+24:00` and moved the timestamp by a full day.",
+    example:
+      "The offset validator checked only the minutes, so any hour value passed. `+99:00` was accepted and shifted the timestamp by four days.",
+    cause: "The fix bounds the offset hours to 0-23.",
+    action: "checkIsoOffset()",
+    observation: "keepsOffset",
+    actual: false,
+    expected: true,
+    invariant: "keepsOffsetRange",
+    property:
+      "Node parses a timestamp with an offset of 23:59, of 24:00 and of 99:00, recording whether each is accepted. The model checks it, and `keepsOffsetRange` requires the first to parse and the other two to be invalid.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsOffset = FALSE
+
+State 2: <checkIsoOffset>
+/\ tested = TRUE
+/\ keepsOffset = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsOffset = false;
+
+export const checkIsoOffset = () => {
+  tested = true;
+  keepsOffset = outputs.valid && !outputs.dayOverflow && !outputs.huge;
+};
+
+export const keepsOffsetRange = () => !tested || keepsOffset;`,
+    record: `const { parseISO } = await import("./package/pkgs/core/src/parseISO/index.ts");
+
+const accepts = (text) => {
+  try {
+    return !Number.isNaN(parseISO(text).getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(
+  JSON.stringify({
+    valid: accepts("2023-06-15T10:30:45+23:59"),
+    dayOverflow: accepts("2023-06-15T10:30:45+24:00"),
+    huge: accepts("2023-06-15T10:30:45+99:00"),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parseISO/index.ts b/pkgs/core/src/parseISO/index.ts
+--- a/pkgs/core/src/parseISO/index.ts
++++ b/pkgs/core/src/parseISO/index.ts
+@@ -315,6 +315,6 @@
+   );
+ }
+\x20
+-function validateTimezone(_hours: number, minutes: number): boolean {
+-  return minutes >= 0 && minutes <= 59;
++function validateTimezone(hours: number, minutes: number): boolean {
++  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+ }
+`,
+  },
 ];
