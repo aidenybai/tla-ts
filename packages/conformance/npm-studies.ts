@@ -14487,4 +14487,328 @@ console.log(
  const matchDayPeriodPatterns = {
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    slug: "date-fns-croatian-weekday-parse",
+    title: "parse could not read the Croatian day names",
+    summary:
+      "`parse` rejected `nedjelja`, the Croatian name for Sunday, and read `subota` as Sunday.",
+    example:
+      "The Croatian day parse table held English prefixes (`su`, `m`, `tu`, `w`, `th`, `f`, `sa`) that match none of `nedjelja`, `ponedjeljak`, `utorak`, `srijeda`, `četvrtak`, `petak` or `subota`, with one exception: `subota` starts with `su`, so Saturday parsed as Sunday and the other days were invalid.",
+    cause: "The fix uses the Croatian prefixes (`ne`, `po`, `ut`, `sr`, `če`, `pe`, `su`).",
+    action: "checkCroatianWeekday()",
+    observation: "parsedValue",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsWeekday",
+    property:
+      "Node formats a Sunday with the Croatian locale, parses the text back and records the weekday, or minus one when the parse fails. The model checks it, and `keepsWeekday` requires Sunday.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedValue = -1
+
+State 2: <checkCroatianWeekday>
+/\ tested = TRUE
+/\ parsedValue = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedValue = -1;
+
+export const checkCroatianWeekday = () => {
+  tested = true;
+  parsedValue = outputs.value;
+};
+
+export const keepsWeekday = () => !tested || parsedValue === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 1, 12);
+const text = format(date, "EEEE", { locale: hr });
+const back = parse(text, "EEEE", reference, { locale: hr });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/match/index.ts b/pkgs/core/src/locale/hr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/match/index.ts
+@@ -81,8 +81,8 @@
+   wide: /^(nedjelja|ponedjeljak|utorak|srijeda|(četvrtak|cetvrtak)|petak|subota)/i,
+ };
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^n/i, /^p/i, /^u/i, /^s/i, /^č/i, /^p/i, /^s/i] as const,
++  any: [/^ne/i, /^po/i, /^ut/i, /^sr/i, /^če/i, /^pe/i, /^su/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/af/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-afrikaans-month-parse",
+    title: "parse could not read the Afrikaans December",
+    summary: "`parse` rejected `Desember` and `Des`, the Afrikaans forms of December.",
+    example:
+      "The locale writes `Desember` and `Des`, but both the abbreviated match pattern and the parse table spelled December `Dec`, and the parse table held only abbreviations, so `Maart` failed too. A December formatted in Afrikaans and parsed back was invalid.",
+    cause:
+      "The fix spells December `Des` in the matcher and accepts the full `Desember` and `Maart` in the parse table.",
+    action: "checkAfrikaansMonth()",
+    observation: "parsedValue",
+    actual: -1,
+    expected: 11,
+    invariant: "keepsMonth",
+    property:
+      "Node formats December with the Afrikaans locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires December.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedValue = -1
+
+State 2: <checkAfrikaansMonth>
+/\ tested = TRUE
+/\ parsedValue = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedValue = -1;
+
+export const checkAfrikaansMonth = () => {
+  tested = true;
+  parsedValue = outputs.value;
+};
+
+export const keepsMonth = () => !tested || parsedValue === 11;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { af } = await import("./package/pkgs/core/src/locale/af/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 11, 15, 12);
+const text = format(date, "MMMM", { locale: af });
+const back = parse(text, "MMMM", reference, { locale: af });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/af/_lib/match/index.ts b/pkgs/core/src/locale/af/_lib/match/index.ts
+--- a/pkgs/core/src/locale/af/_lib/match/index.ts
++++ b/pkgs/core/src/locale/af/_lib/match/index.ts
+@@ -26,7 +26,7 @@
+\x20
+ const matchMonthPatterns = {
+   narrow: /^[jfmasond]/i,
+-  abbreviated: /^(Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Dec)\\.?/i,
++  abbreviated: /^(Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Des)\\.?/i,
+   wide: /^(Januarie|Februarie|Maart|April|Mei|Junie|Julie|Augustus|September|Oktober|November|Desember)/i,
+ };
+ const parseMonthPatterns = {
+@@ -47,7 +47,7 @@
+   any: [
+     /^Jan/i,
+     /^Feb/i,
+-    /^Mrt/i,
++    /^(Mrt|Maart)/i,
+     /^Apr/i,
+     /^Mei/i,
+     /^Jun/i,
+@@ -56,7 +56,7 @@
+     /^Sep/i,
+     /^Okt/i,
+     /^Nov/i,
+-    /^Dec/i,
++    /^(Des|Desember)/i,
+   ] as const,
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ka/_lib/match/index.ts",
+    line: 31,
+    project: "date-fns",
+    slug: "date-fns-georgian-month-parse",
+    title: "parse could not read the Georgian month names",
+    summary: "`parse` rejected `იანვარი`, the Georgian name for January.",
+    example:
+      "The month match pattern stopped after the first two letters of the name, so `იანვარი` left `ნვარი` unread and the whole text was rejected. No full Georgian month name could be parsed.",
+    cause:
+      "The fix matches the whole month name, or the shorter form when that is what the text holds, and maps each form to its month.",
+    action: "checkGeorgianMonth()",
+    observation: "parsedValue",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsMonth",
+    property:
+      "Node formats January with the Georgian locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires January.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedValue = -1
+
+State 2: <checkGeorgianMonth>
+/\ tested = TRUE
+/\ parsedValue = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedValue = -1;
+
+export const checkGeorgianMonth = () => {
+  tested = true;
+  parsedValue = outputs.value;
+};
+
+export const keepsMonth = () => !tested || parsedValue === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ka } = await import("./package/pkgs/core/src/locale/ka/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "MMMM", { locale: ka });
+const back = parse(text, "MMMM", reference, { locale: ka });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ka/_lib/match/index.ts b/pkgs/core/src/locale/ka/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ka/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ka/_lib/match/index.ts
+@@ -28,15 +28,15 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  any: /^(ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
++  any: /^(იანვარი|თებერვალი|მარტი|აპრილი|მაისი|ივნისი|ივლისი|აგვისტო|სექტემბერი|ოქტომბერი|ნოემბერი|დეკემბერი|იან|თებ|მარ|აპრ|მაი|ივნ|ივლ|აგვ|სექ|ოქტ|ნოე|დეკ|ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
+ };
+ const parseMonthPatterns = {
+   any: [
+     /^ია/i,
+     /^თ/i,
+-    /^მარ/i,
++    /^მა(რ|$)/i,
+     /^აპ/i,
+-    /^მაი/i,
++    /^(მაი|მს)/i,
+     /^ი?ვნ/i,
+     /^ი?ვლ/i,
+     /^აგ/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
+    line: 49,
+    project: "date-fns",
+    slug: "date-fns-kurdish-month-parse",
+    title: "parse read the Kurdish January as December",
+    summary: "`parse` returned December for `کانوونی دووەم`, the Central Kurdish name for January.",
+    example:
+      "The entry for December was written `/^|کان-یەک/`, and its empty first alternative matches any text, so every month that the earlier entries did not claim fell through to December. September, October and November also matched only their abbreviated spellings, which the formatter does not write.",
+    cause:
+      "The fix removes the empty alternative and accepts both the abbreviated and the full spellings.",
+    action: "checkKurdishMonth()",
+    observation: "parsedValue",
+    actual: 11,
+    expected: 0,
+    invariant: "keepsMonth",
+    property:
+      "Node formats January with the Central Kurdish locale, parses the text back and records the month. The model checks it, and `keepsMonth` requires January.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedValue = 11
+
+State 2: <checkKurdishMonth>
+/\ tested = TRUE
+/\ parsedValue = 11`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedValue = 11;
+
+export const checkKurdishMonth = () => {
+  tested = true;
+  parsedValue = outputs.value;
+};
+
+export const keepsMonth = () => !tested || parsedValue === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "MMMM", { locale: ckb });
+const back = parse(text, "MMMM", reference, { locale: ckb });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+@@ -52,7 +52,7 @@
+     /^ک-ی/i,
+   ] as const,
+   any: [
+-    /^کان-دوو/i,
++    /^(کان-دوو|کانوونی دووەم)/i,
+     /^شوب/i,
+     /^ئاد/i,
+     /^نیس/i,
+@@ -60,10 +60,10 @@
+     /^حوز/i,
+     /^تەم/i,
+     /^ئاب/i,
+-    /^ئەل/i,
+-    /^تش-یەک/i,
+-    /^تش-دوو/i,
+-    /^|کان-یەک/i,
++    /^(ئەل|ئەیل)/i,
++    /^(تش-یەک|تشرینی یەکەم)/i,
++    /^(تش-دوو|تشرینی دووەم)/i,
++    /^(کان-یەک|کانوونی یەکەم)/i,
+   ] as const,
+ };
+\x20
+@@ -74,8 +74,8 @@
+   wide: /^(یەک شەمە|دوو شەمە|سێ شەمە|چوار شەمە|پێنج شەمە|هەینی|شەمە)/i,
+ };
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
++  any: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+`,
+  },
 ];
