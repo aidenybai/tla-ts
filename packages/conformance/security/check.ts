@@ -11,10 +11,14 @@ const proofs: Array<[string, string]> = [
 const cli = join(import.meta.dirname, "../../tla-ts/dist/cli.js");
 
 for (const [name, invariant] of proofs) {
-  const result = spawnSync(process.execPath, [cli, join(import.meta.dirname, "proofs", `${name}.ts`)], {
-    encoding: "utf8",
-    env: { ...process.env, TZ: "UTC" },
-  });
+  const result = spawnSync(
+    process.execPath,
+    [cli, join(import.meta.dirname, "proofs", `${name}.ts`)],
+    {
+      encoding: "utf8",
+      env: { ...process.env, TZ: "UTC" },
+    },
+  );
   const output = `${result.stdout}\n${result.stderr}`;
   if (!output.includes(`Invariant ${invariant} is violated.`)) {
     console.error(output);

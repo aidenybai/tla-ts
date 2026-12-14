@@ -93,7 +93,8 @@ const replay = (finding: Finding): { expected: string; actual: string } => {
     const equal = equalities.get(finding.pkg);
     if (!equal) throw new Error(`Unknown equality function: ${finding.pkg}`);
     const copy = clonePlain(value);
-    if (finding.property === "reflexive") return { expected: "true", actual: guard(() => equal(value, value)) };
+    if (finding.property === "reflexive")
+      return { expected: "true", actual: guard(() => equal(value, value)) };
     if (finding.property === "equal-content")
       return { expected: "true", actual: guard(() => equal(value, copy)) };
     return {
@@ -130,9 +131,15 @@ for (const finding of findings) byPackage[finding.pkg] = (byPackage[finding.pkg]
 console.log(`issues replayed: ${findings.length - failures.length}/${findings.length}`);
 console.log(byPackage);
 for (const failure of failures.slice(0, 8))
-  console.log(failure.finding.pkg, failure.finding.fn, failure.finding.property, failure.finding.input.slice(0, 60), {
-    expected: failure.finding.expected.slice(0, 40),
-    actual: failure.finding.actual.slice(0, 40),
-    replayed: failure.replayed,
-  });
+  console.log(
+    failure.finding.pkg,
+    failure.finding.fn,
+    failure.finding.property,
+    failure.finding.input.slice(0, 60),
+    {
+      expected: failure.finding.expected.slice(0, 40),
+      actual: failure.finding.actual.slice(0, 40),
+      replayed: failure.replayed,
+    },
+  );
 if (failures.length > 0) process.exitCode = 1;

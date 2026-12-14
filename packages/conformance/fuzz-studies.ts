@@ -115,7 +115,8 @@ const literal = (value: unknown): string => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const copyRecord = (importLine: string, expression: string) => (witness: string) => `${importLine}
+const copyRecord = (importLine: string, expression: string) => (witness: string) =>
+  `${importLine}
 
 ${fingerprint}
 
@@ -123,13 +124,15 @@ const value = ${literal(parseCanonical(witness))};
 const copy = ${expression};
 console.log(JSON.stringify({ safe: fingerprint(copy) === fingerprint(value) }));`;
 
-const compareRecord = (importName: string, specifier: string) => (witness: string) => `import { ${importName} } from "${specifier}";
+const compareRecord = (importName: string, specifier: string) => (witness: string) =>
+  `import { ${importName} } from "${specifier}";
 
 const value = ${literal(parseCanonical(witness))};
 const copy = ${literal(parseCanonical(witness))};
 console.log(JSON.stringify({ safe: ${importName}(value, copy) === true }));`;
 
-const rfdcRecord = (factory: string) => (witness: string) => `import createClone from "./package/index.js";
+const rfdcRecord = (factory: string) => (witness: string) =>
+  `import createClone from "./package/index.js";
 
 ${fingerprint}
 

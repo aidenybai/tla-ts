@@ -113,8 +113,7 @@ const findings: Finding[] = JSON.parse(
 );
 const measure = (finding: Finding, value: unknown) => {
   const equality = equalities.get(finding.pkg);
-  if (equality)
-    return { expected: "true", actual: String(equality(value, clonePlain(value))) };
+  if (equality) return { expected: "true", actual: String(equality(value, clonePlain(value))) };
   const clone = cloners.get(`${finding.pkg}|${finding.fn}`);
   if (clone) return { expected: formatCanonical(value), actual: formatCanonical(clone(value)) };
   const base = isRecord(value) ? value.left : undefined;

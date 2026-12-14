@@ -9816,8 +9816,7 @@ index 7f1377ac..10a6eb20 100644
       "`parseSetCookie` accepted `Expires` in year 1500, and `stringifySetCookie` then threw because it requires years 1601 to 9999.",
     example:
       "A header with `Expires=Fri, 01 Jan 1500 00:00:00 GMT` parsed into a cookie with a year-1500 date. Passing that cookie back to `stringifySetCookie` threw `cookie expires is invalid`. A proxy that parses and re-emits `Set-Cookie` failed on a header the parser had accepted.",
-    cause:
-      "The fix ignores an `Expires` date outside the range the serializer accepts.",
+    cause: "The fix ignores an `Expires` date outside the range the serializer accepts.",
     action: "roundTrip(true)",
     observation: "threw",
     actual: true,
@@ -10018,8 +10017,7 @@ index a1c7ea7..509b2d5 100644
     line: 292,
     project: "proper-lockfile",
     title: "A release deleted a lock that another process owned",
-    summary:
-      "After another process replaced the lock, `release()` removed the new lock anyway.",
+    summary: "After another process replaced the lock, `release()` removed the new lock anyway.",
     example:
       "Process A holds a lock. A stale check lets process B remove the lock and create its own. A then calls release, which deletes B's lock directory without checking ownership. A third process can acquire the lock while B still holds it, so mutual exclusion fails.",
     cause:
@@ -10188,7 +10186,8 @@ index 9f4010c..d7b3ab4 100644
     line: 318,
     project: "TypeScript",
     title: "Normalizing a lone parent segment kept its child",
-    summary: "`normalizePath('a/..')` returned `'a'`, so a path that steps up stayed inside its child.",
+    summary:
+      "`normalizePath('a/..')` returned `'a'`, so a path that steps up stayed inside its child.",
     example:
       "`a/..` names the directory that contains `a`. The normalizer kept the only segment instead of removing it. A containment check that normalizes `a/..` and compares prefixes then keeps files it should exclude.",
     cause: "The fix resolves the popped only segment to the root instead of the segment.",
@@ -10368,7 +10367,8 @@ index a1c7ea789..6408035a4 100644
     line: 241,
     project: "TypeScript",
     title: "A double slash after a leading dot made a relative path absolute",
-    summary: "`normalizePath('.//a')` returned `/a`, so a relative path resolved from the filesystem root.",
+    summary:
+      "`normalizePath('.//a')` returned `/a`, so a relative path resolved from the filesystem root.",
     example:
       "The fast path removed the leading `./` from `.//a` and left `/a`, which is absolute. A relative path supplied by a caller could resolve from the root of the volume instead of the project directory. `.///a` and `.////a` behaved the same way.",
     cause: "The fix strips the leading `./` only when the next character is not another separator.",
@@ -10482,9 +10482,10 @@ index a94d7551..dc026250 100644
     line: 322,
     project: "TypeScript",
     title: "Normalizing a relative path dropped unresolved parent segments",
-    summary: "`normalizePath('a/../../b')` returned `'b'`, so a path that steps above its base resolved inside it.",
+    summary:
+      "`normalizePath('a/../../b')` returned `'b'`, so a path that steps above its base resolved inside it.",
     example:
-      "One `..` cancels `a`, and the second has nothing left to cancel, so it must stay in the path. TypeScript dropped it, so the result named `b` in the working directory instead of `b` one directory above. `a/../..` became `\"\"` instead of `\"..\"`, and `../a/../../b` became `b` instead of `../../b`. A containment or include check that normalizes then compares prefixes is wrong for these paths.",
+      'One `..` cancels `a`, and the second has nothing left to cancel, so it must stay in the path. TypeScript dropped it, so the result named `b` in the working directory instead of `b` one directory above. `a/../..` became `""` instead of `".."`, and `../a/../../b` became `b` instead of `../../b`. A containment or include check that normalizes then compares prefixes is wrong for these paths.',
     cause: "The fix keeps an unresolved parent segment and prepends it to the normalized result.",
     action: "normalize()",
     observation: "result",
@@ -10613,8 +10614,7 @@ index 821c6ea..00b5429 100644
     line: 265,
     project: "Effect",
     title: "A date-only string rolled an impossible day into the next month",
-    summary:
-      "`DateTime.make('2023-02-30')` returned `Some`, and the date was March 2.",
+    summary: "`DateTime.make('2023-02-30')` returned `Some`, and the date was March 2.",
     example:
       "Date-only strings are parsed with `new Date`, which rolls February 30 to March 2. `make` only rejected an invalid `Date`, so an impossible calendar date passed as a valid DateTime while month 13 was rejected. A birthday or an expiry became a different day.",
     cause: "The fix compares the parsed year, month and day with the date-only string.",
@@ -10749,7 +10749,8 @@ index 3363e8c..f6f9a92 100644
     line: 200,
     project: "TypeScript",
     title: "An empty directory turned a relative child into an absolute path",
-    summary: "`combinePaths(ensureTrailingDirectorySeparator(''), 'x')` returned `/x`, the volume root.",
+    summary:
+      "`combinePaths(ensureTrailingDirectorySeparator(''), 'x')` returned `/x`, the volume root.",
     example:
       "Adding a trailing separator to the empty string produced `/`, the root of the volume. A caller that resolves a child file against an empty directory, which means a relative base, then read from the filesystem root instead of the working directory.",
     cause: "The fix does not add a separator to an empty path.",
@@ -10876,7 +10877,7 @@ index 46c50d4..bc7123c 100644
     project: "rfdc",
     title: "Cloning attacker JSON replaced the prototype instead of copying a key",
     summary:
-      "`clone(JSON.parse('{\"__proto__\":{\"isAdmin\":true}}'))` dropped the own key and set the clone's prototype.",
+      '`clone(JSON.parse(\'{"__proto__":{"isAdmin":true}}\'))` dropped the own key and set the clone\'s prototype.',
     example:
       "`JSON.parse` creates an own enumerable `__proto__` key. The clone wrote every key with `o2[k] = value`, and assigning `__proto__` sets the prototype. The cloned object lost the data key, gained inherited properties such as `isAdmin`, and reported `Object.getPrototypeOf(cloned)` as the payload. A check like `if (user.isAdmin)` saw attacker data that was not in the input's own keys.",
     cause:
@@ -10887,7 +10888,7 @@ index 46c50d4..bc7123c 100644
     expected: true,
     invariant: "keepsProtoKey",
     property:
-      "`clonePayload` clones `{\"__proto__\":{\"isAdmin\":true}}` and records whether the clone has an own `__proto__` key and no inherited `isAdmin`. `keepsProtoKey` requires the key to survive as data.",
+      '`clonePayload` clones `{"__proto__":{"isAdmin":true}}` and records whether the clone has an own `__proto__` key and no inherited `isAdmin`. `keepsProtoKey` requires the key to survive as data.',
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ isOwn = TRUE

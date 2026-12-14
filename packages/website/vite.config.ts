@@ -370,30 +370,30 @@ const docs = (): Plugin => ({
 const bugs = (): Plugin => {
   let highlighter: Promise<Awaited<ReturnType<typeof createHighlighter>>> | undefined;
   return {
-  name: "bugs",
-  resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
-  async load(id) {
-    if (id === `\0${BUGS_MODULE}`) {
-      const listings = Array.from(NPM_BUGS, (entry) =>
-        getBugListing({ slug: entry[0], project: entry[1].project }),
+    name: "bugs",
+    resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
+    async load(id) {
+      if (id === `\0${BUGS_MODULE}`) {
+        const listings = Array.from(NPM_BUGS, (entry) =>
+          getBugListing({ slug: entry[0], project: entry[1].project }),
+        );
+        const chapters = BUG_SLUGS.map(
+          (slug) =>
+            `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
+        );
+        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugChapters = {${chapters.join(",")}};`;
+      }
+      if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
+      const slug = id.slice(BUG_CHAPTER.length + 1);
+      if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
+      highlighter ??= createHighlighter();
+      const chapter = getChapter(
+        slug,
+        BUGS_URL,
+        FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
       );
-      const chapters = BUG_SLUGS.map(
-        (slug) =>
-          `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
-      );
-      return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugChapters = {${chapters.join(",")}};`;
-    }
-    if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
-    const slug = id.slice(BUG_CHAPTER.length + 1);
-    if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
-    highlighter ??= createHighlighter();
-    const chapter = getChapter(
-      slug,
-      BUGS_URL,
-      FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
-    );
-    return `export default ${JSON.stringify({ title: chapter.title, sections: chapter.sections })};`;
-  },
+      return `export default ${JSON.stringify({ title: chapter.title, sections: chapter.sections })};`;
+    },
   };
 };
 

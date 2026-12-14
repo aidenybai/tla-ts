@@ -15,10 +15,7 @@ const repositories = [
   ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
 ];
 
-const studies = [
-  ...NPM_STUDIES,
-  ...NPM_FUZZ_STUDIES.filter((_study, index) => index % 100 === 0),
-];
+const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES.filter((_study, index) => index % 100 === 0)];
 
 for (const study of studies) {
   const repository = repositories.find((entry) => entry.packages.includes(study.name));
