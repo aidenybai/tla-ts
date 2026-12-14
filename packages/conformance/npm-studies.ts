@@ -60024,4 +60024,394 @@ console.log(JSON.stringify({ value: text }));`,
        skipSeparationSpace(state, true, nodeIndent);
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-6wpf",
+    title: "a folded quoted scalar kept the trailing spaces at the line break (6WPF)",
+    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
+    example:
+      "The YAML test suite case 6WPF quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
+    cause:
+      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
+    action: "checkFold1()",
+    observation: "parsesFold1",
+    actual: false,
+    expected: true,
+    invariant: "keepsFold1",
+    property:
+      "`checkFold1` loads the YAML test suite case 6WPF and compares the JSON form of the value. `keepsFold1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFold1 = FALSE
+
+State 2: <checkFold1>
+/\ tested = TRUE
+/\ parsesFold1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFold1 = false;
+
+export const checkFold1 = () => {
+  tested = true;
+  parsesFold1 = outputs.value === "\\" foo\\\\nbar\\\\nbaz \\"";
+};
+
+export const keepsFold1 = () => !tested || parsesFold1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n\\"\\n  foo \\n \\n    bar\\n\\n  baz\\n\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-7a4e",
+    title: "a folded quoted scalar kept the trailing spaces at the line break (7A4E)",
+    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
+    example:
+      "The YAML test suite case 7A4E quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
+    cause:
+      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
+    action: "checkFold2()",
+    observation: "parsesFold2",
+    actual: false,
+    expected: true,
+    invariant: "keepsFold2",
+    property:
+      "`checkFold2` loads the YAML test suite case 7A4E and compares the JSON form of the value. `keepsFold2` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFold2 = FALSE
+
+State 2: <checkFold2>
+/\ tested = TRUE
+/\ parsesFold2 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFold2 = false;
+
+export const checkFold2 = () => {
+  tested = true;
+  parsesFold2 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
+};
+
+export const keepsFold2 = () => !tested || parsesFold2;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\" 1st non-empty\\n\\n 2nd non-empty \\n\\t3rd non-empty \\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-9tfx",
+    title: "a folded quoted scalar kept the trailing spaces at the line break (9TFX)",
+    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
+    example:
+      "The YAML test suite case 9TFX quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
+    cause:
+      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
+    action: "checkFold3()",
+    observation: "parsesFold3",
+    actual: false,
+    expected: true,
+    invariant: "keepsFold3",
+    property:
+      "`checkFold3` loads the YAML test suite case 9TFX and compares the JSON form of the value. `keepsFold3` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFold3 = FALSE
+
+State 2: <checkFold3>
+/\ tested = TRUE
+/\ parsesFold3 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFold3 = false;
+
+export const checkFold3 = () => {
+  tested = true;
+  parsesFold3 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
+};
+
+export const keepsFold3 = () => !tested || parsesFold3;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n\\" 1st non-empty\\n\\n 2nd non-empty \\n 3rd non-empty \\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-de56-01",
+    title: "a folded quoted scalar kept the trailing spaces at the line break (DE56/01)",
+    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
+    example:
+      "The YAML test suite case DE56/01 quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
+    cause:
+      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
+    action: "checkFold4()",
+    observation: "parsesFold4",
+    actual: false,
+    expected: true,
+    invariant: "keepsFold4",
+    property:
+      "`checkFold4` loads the YAML test suite case DE56/01 and compares the JSON form of the value. `keepsFold4` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFold4 = FALSE
+
+State 2: <checkFold4>
+/\ tested = TRUE
+/\ parsesFold4 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFold4 = false;
+
+export const checkFold4 = () => {
+  tested = true;
+  parsesFold4 = outputs.value === "\\"2 trailing\\\\t tab\\"";
+};
+
+export const keepsFold4 = () => !tested || parsesFold4;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\"2 trailing\\\\t  \\n    tab\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-de56-03",
+    title: "a folded quoted scalar kept the trailing spaces at the line break (DE56/03)",
+    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
+    example:
+      "The YAML test suite case DE56/03 quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
+    cause:
+      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
+    action: "checkFold5()",
+    observation: "parsesFold5",
+    actual: false,
+    expected: true,
+    invariant: "keepsFold5",
+    property:
+      "`checkFold5` loads the YAML test suite case DE56/03 and compares the JSON form of the value. `keepsFold5` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFold5 = FALSE
+
+State 2: <checkFold5>
+/\ tested = TRUE
+/\ parsesFold5 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFold5 = false;
+
+export const checkFold5 = () => {
+  tested = true;
+  parsesFold5 = outputs.value === "\\"4 trailing\\\\t tab\\"";
+};
+
+export const keepsFold5 = () => !tested || parsesFold5;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\"4 trailing\\\\\\t  \\n    tab\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
 ];
