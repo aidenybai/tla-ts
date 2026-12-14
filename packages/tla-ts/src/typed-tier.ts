@@ -9490,8 +9490,10 @@ const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
 };
 
 interface StateTable {
-  slots: Int32Array;
+  hashes: Int32Array;
+  indices: Int32Array;
   mask: number;
+  zeroIndex: number;
 }
 
 interface HashSetTable {
@@ -9501,20 +9503,25 @@ interface HashSetTable {
 }
 
 const growTable = (table: StateTable) => {
-  const old = table.slots;
-  const slots = new Int32Array(old.length * 2);
+  const oldHashes = table.hashes;
+  const oldIndices = table.indices;
+  const hasIndices = oldIndices.length > 0;
+  const hashes = new Int32Array(oldHashes.length * 2);
+  const indices = hasIndices ? new Int32Array(oldIndices.length * 2) : oldIndices;
   const mask = table.mask * 2 + 1;
-  table.slots = slots;
+  table.hashes = hashes;
+  table.indices = indices;
   table.mask = mask;
-  for (let position = 0; position < old.length; position += 3) {
-    const entry = old[position + 2];
-    if (entry === 0) continue;
-    let slot = old[position] & mask;
-    while (slots[slot * 3 + 2] !== 0) slot = (slot + 1) & mask;
-    const base = slot * 3;
-    slots[base] = old[position];
-    slots[base + 1] = old[position + 1];
-    slots[base + 2] = entry;
+  for (let position = 0; position < oldHashes.length; position += 2) {
+    const low = oldHashes[position];
+    const high = oldHashes[position + 1];
+    if (low === 0 && high === 0) continue;
+    let slot = low & mask;
+    while (hashes[slot << 1] !== 0 || hashes[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
+    const base = slot << 1;
+    hashes[base] = low;
+    hashes[base + 1] = high;
+    if (hasIndices) indices[slot] = oldIndices[position >> 1];
   }
 };
 
@@ -9983,9 +9990,13 @@ const search = (
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
+  const hasTableIndices = isPathKept || check.liveness !== undefined;
+  const isIndexReadOnAdd = check.liveness !== undefined;
   const table: StateTable = {
-    slots: new Int32Array(3 << 17),
+    hashes: new Int32Array(2 << 17),
+    indices: new Int32Array(hasTableIndices ? 1 << 17 : 0),
     mask: (1 << 17) - 1,
+    zeroIndex: -1,
   };
   const keyHash = new Int32Array(2);
   const statistics = { generated: 0, distinct: 0, depth: 0 };
@@ -9995,19 +10006,29 @@ const search = (
   const findState = (isAdded: boolean) => {
     const low = keyHash[0];
     const high = keyHash[1];
-    const slots = table.slots;
-    for (let slot = low & table.mask; ; slot = (slot + 1) & table.mask) {
-      const base = slot * 3;
-      const entry = slots[base + 2];
-      if (entry === 0) {
+    if (low === 0 && high === 0) {
+      if (table.zeroIndex !== -1) return table.zeroIndex;
+      if (!isAdded) return -1;
+      table.zeroIndex = statistics.distinct;
+      if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
+      return -1;
+    }
+    const hashes = table.hashes;
+    const mask = table.mask;
+    for (let slot = low & mask; ; slot = (slot + 1) & mask) {
+      const base = slot << 1;
+      const storedLow = hashes[base];
+      if (storedLow === low && hashes[base + 1] === high) {
+        return !isAdded || isIndexReadOnAdd ? table.indices[slot] : 0;
+      }
+      if (storedLow === 0 && hashes[base + 1] === 0) {
         if (!isAdded) return -1;
-        slots[base] = low;
-        slots[base + 1] = high;
-        slots[base + 2] = statistics.distinct + 1;
-        if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
+        hashes[base] = low;
+        hashes[base + 1] = high;
+        if (hasTableIndices) table.indices[slot] = statistics.distinct;
+        if (++statistics.distinct * 4 > (mask + 1) * 3) growTable(table);
         return -1;
       }
-      if (slots[base] === low && slots[base + 1] === high) return entry - 1;
     }
   };
   // TLC fingerprints the view of a state in place of the state.
