@@ -5,7 +5,8 @@ import { Article } from "@/components/article";
 import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
-import { BugCards, BugIndex, BugSource } from "@/components/found-bugs";
+import { BugIndex } from "@/components/bug-index";
+import { BugCards, BugSource } from "@/components/found-bugs";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
 
 const PINNED_COUNT = 3;
