@@ -127,7 +127,12 @@ const removeName = (name: string, names: string[]) => {
 export const difference = (left: Expr[], right: Expr[]) =>
   left.filter((inner) => !right.includes(inner));
 
+const NO_STRINGS: string[] = [];
+const NO_EXPRS: Expr[] = [];
+const BINARY_KEYS = { and: -1, or: -2, imply: -3, equiv: -4 };
+
 export const union = (left: Expr[], right: Expr[]) => {
+  if (left.length === 0) return right;
   const added = difference(left, right);
   return added.length === 0 ? right : [...added.reverse(), ...right];
 };
@@ -276,10 +281,10 @@ export const createExpressions = () => {
   const hasher = createHasher();
   const binders = new Map<number, BinderExpr[]>();
   const vars = new Map<string, VarExpr>();
-  const negations = new Map<number, NotExpr>();
-  const metaExprs = new Map<number, MetaExpr>();
+  const negations: (NotExpr | undefined)[] = [];
+  const metaExprs: (MetaExpr | undefined)[] = [];
   const interned = new Map<number, Expr[]>();
-  const symbolIds = new Map<string, number>();
+  const symbolInfo = new Map<string, { id: number; skeleton: Int63 }>();
   let nextId = FALSE.id + 1;
   let createdCount = 0;
   // Zenon's Ext_focal takes the first five fresh names at startup, so the first name Zenon gives out is zenon_Vf.
@@ -297,12 +302,12 @@ export const createExpressions = () => {
     return candidate;
   };
 
-  const getSymbolId = (symbol: string) => {
-    const known = symbolIds.get(symbol);
+  const getSymbolInfo = (symbol: string) => {
+    const known = symbolInfo.get(symbol);
     if (known !== undefined) return known;
-    const id = symbolIds.size;
-    symbolIds.set(symbol, id);
-    return id;
+    const created = { id: symbolInfo.size, skeleton: toInt63(hasher.hashString(symbol)) };
+    symbolInfo.set(symbol, created);
+    return created;
   };
 
   const evar = (name: string): VarExpr => {
@@ -318,7 +323,7 @@ export const createExpressions = () => {
       freeVars: [name],
       size: 1,
       taus: 0,
-      metas: [],
+      metas: NO_EXPRS,
     };
     vars.set(name, result);
     createdCount++;
@@ -326,7 +331,7 @@ export const createExpressions = () => {
   };
 
   const emeta = (quantified: Expr): MetaExpr => {
-    const known = metaExprs.get(quantified.id);
+    const known = metaExprs[quantified.id];
     if (known !== undefined) return known;
     const skeleton = combine(SKELETONS.meta, quantified.skeleton);
     const result: MetaExpr = {
@@ -334,20 +339,21 @@ export const createExpressions = () => {
       symbol: "",
       args: [quantified],
       id: nextId++,
-      hash: hasher.hashIntAndStrings(skeleton.high, skeleton.low, []),
+      hash: hasher.hashIntAndStrings(skeleton.high, skeleton.low, NO_STRINGS),
       skeleton,
-      freeVars: [],
+      freeVars: NO_STRINGS,
       size: 1,
       taus: 0,
       metas: [quantified],
     };
-    metaExprs.set(quantified.id, result);
+    metaExprs[quantified.id] = result;
     createdCount++;
     return result;
   };
 
   const eapp = (symbol: string, args: Expr[]): AppExpr => {
-    let key = getSymbolId(symbol);
+    const info = getSymbolInfo(symbol);
+    let key = info.id;
     for (let index = 0; index < args.length; index++) {
       key = Math.imul(key, 0x01000193) ^ args[index].id;
     }
@@ -372,18 +378,18 @@ export const createExpressions = () => {
         if (isSame) return inner;
       }
     }
-    let skeleton = toInt63(hasher.hashString(symbol));
-    let freeVars: string[] = [];
+    let skeleton = info.skeleton;
+    let freeVars = NO_STRINGS;
     let size = 1;
     let taus = 0;
-    let metas: Expr[] = [];
+    let metas = NO_EXPRS;
     for (let index = 0; index < args.length; index++) {
       const arg = args[index];
       skeleton = combine(arg.skeleton, skeleton);
-      freeVars = unionNames(freeVars, arg.freeVars);
+      if (arg.freeVars.length > 0) freeVars = unionNames(freeVars, arg.freeVars);
       size += arg.size;
-      taus = Math.max(arg.taus, taus);
-      metas = union(arg.metas, metas);
+      if (arg.taus > taus) taus = arg.taus;
+      if (arg.metas.length > 0) metas = union(arg.metas, metas);
     }
     const finalSkeleton = combine(SKELETONS.app, skeleton);
     const result: AppExpr = {
@@ -405,7 +411,7 @@ export const createExpressions = () => {
   };
 
   const enot = (operand: Expr): NotExpr => {
-    const known = negations.get(operand.id);
+    const known = negations[operand.id];
     if (known !== undefined) return known;
     const skeleton = combine(SKELETONS.not, operand.skeleton);
     const result: NotExpr = {
@@ -420,13 +426,14 @@ export const createExpressions = () => {
       taus: operand.taus,
       metas: operand.metas,
     };
-    negations.set(operand.id, result);
+    negations[operand.id] = result;
     createdCount++;
     return result;
   };
 
   const binary = (kind: "and" | "or" | "imply" | "equiv", left: Expr, right: Expr): BinaryExpr => {
-    const key = Math.imul(Math.imul(getSymbolId(""), 0x01000193) ^ left.id, 0x01000193) ^ right.id;
+    const key =
+      Math.imul(Math.imul(BINARY_KEYS[kind], 0x01000193) ^ left.id, 0x01000193) ^ right.id;
     const bucket = interned.get(key);
     if (bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {

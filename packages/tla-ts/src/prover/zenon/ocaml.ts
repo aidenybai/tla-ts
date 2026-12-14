@@ -1,6 +1,5 @@
 const TWO_32 = 4294967296;
-const TWO_31 = 2147483648;
-const TWO_30 = 1073741824;
+const INV_TWO_32 = 1 / TWO_32;
 
 const PAIR_HEADER = 0x800;
 
@@ -41,14 +40,14 @@ const getStringWords = (value: string): StringWords => {
 
 const mixWords = (hash: number, encoded: StringWords) => {
   let mixed = hash;
-  for (const word of encoded.words) mixed = mix(mixed, word);
+  const words = encoded.words;
+  for (let index = 0; index < words.length; index++) mixed = mix(mixed, words[index]);
   return mixed ^ encoded.length;
 };
 
 const mixInt = (hash: number, high: number, low: number) => {
-  const taggedLow = (low * 2 + 1) % TWO_32;
-  const taggedHigh = high * 2 + Math.floor((low * 2 + 1) / TWO_32);
-  return mix(hash, (taggedHigh ^ (taggedHigh < 0 ? -1 : 0) ^ taggedLow) | 0);
+  const taggedHigh = (high << 1) | (low >>> 31);
+  return mix(hash, taggedHigh ^ (taggedHigh >> 31) ^ ((low << 1) | 1));
 };
 
 export const createHasher = () => {
@@ -71,19 +70,14 @@ export const createHasher = () => {
     hashIntAndStrings: (high: number, low: number, strings: string[]) => {
       let hash = mixInt(mix(0, PAIR_HEADER), high, low);
       let meaningful = MEANINGFUL_LIMIT - 1;
-      for (const value of strings) {
+      for (let index = 0; index < strings.length; index++) {
         if (meaningful === 0) return finalMix(hash);
-        hash = mixString(mix(hash, PAIR_HEADER), value);
+        hash = mixString(mix(hash, PAIR_HEADER), strings[index]);
         meaningful--;
       }
       return finalMix(meaningful === 0 ? hash : mixInt(hash, 0, 0));
     },
   };
-};
-
-const wrapHigh = (value: number) => {
-  const wrapped = ((value % TWO_31) + TWO_31) % TWO_31;
-  return wrapped >= TWO_30 ? wrapped - TWO_31 : wrapped;
 };
 
 export interface Int63 {
@@ -93,12 +87,13 @@ export interface Int63 {
 
 export const combine = (left: Int63, right: Int63): Int63 => {
   const product = right.low * 131;
-  const productCarry = Math.floor(product / TWO_32);
-  const sum = left.low + (product - productCarry * TWO_32) + 1;
-  const sumCarry = Math.floor(sum / TWO_32);
+  const productLow = product >>> 0;
+  const productCarry = (product - productLow) * INV_TWO_32;
+  const sum = left.low + productLow + 1;
+  const isOverflow = sum >= TWO_32;
   return {
-    high: wrapHigh(left.high + right.high * 131 + productCarry + sumCarry),
-    low: sum - sumCarry * TWO_32,
+    high: (((left.high + right.high * 131 + productCarry + (isOverflow ? 1 : 0)) | 0) << 1) >> 1,
+    low: isOverflow ? sum - TWO_32 : sum,
   };
 };
 
