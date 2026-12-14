@@ -1375,12 +1375,24 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (operator === "!==" && !isHostValue(left) && !isHostValue(result)) {
         return !isStrictlyEqual(left, result);
       }
-      if ((operator === "==" || operator === "!=") && !isHostValue(left) && !isHostValue(result)) {
+      if (
+        (operator === "==" || operator === "!=") &&
+        !isHostValue(left) &&
+        !isHostValue(result) &&
+        !(left instanceof Raw) &&
+        !(result instanceof Raw)
+      ) {
         const isNullishLeft = left === null || left === undefined;
         const isNullishRight = result === null || result === undefined;
         if (isNullishLeft && isNullishRight) return operator === "==";
         if (isNullishLeft || isNullishRight) return operator === "!=";
-        if (typeof left === typeof result) {
+        if (
+          (typeof left === "number" && typeof result === "number") ||
+          (typeof left === "string" && typeof result === "string") ||
+          (typeof left === "boolean" && typeof result === "boolean") ||
+          (left instanceof NObj && result instanceof NObj) ||
+          (left instanceof NSym && result instanceof NSym)
+        ) {
           const isEqual = isStrictlyEqual(left, result);
           return operator === "==" ? isEqual : !isEqual;
         }
