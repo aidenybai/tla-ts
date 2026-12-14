@@ -211,7 +211,12 @@ export const FoundBugs = (props: FoundBugsProps) => {
                   </Link>
                 </span>
               </Table.Cell>
-              <Table.Cell className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
+              <Table.Cell
+                className={
+                  props.bugs &&
+                  "[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal"
+                }
+              >
                 <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
               </Table.Cell>
               <Table.Cell className="text-right max-sm:text-left">
