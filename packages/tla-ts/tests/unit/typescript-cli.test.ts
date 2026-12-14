@@ -329,6 +329,47 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("replays the array length and tuple element of a type parameter's bound", () => {
+    const checkRows = (last: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "rows.ts"),
+        `type Batch = readonly [readonly 0[]];\nexport const length_2 = (items: readonly 0[]) => items.length;\nexport const read = <First extends Batch>(rows: First) => rows[0].length;\nexport const check = <Second extends Batch>(rows: Second) => {\n  if (rows[0].length === ${last}) throw new Error("rows");\n  return rows[0].length;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { read, check } from "./rows.ts"; for (const row of [[], [0], [0, 0], [0, 0, 0]]) if (read([row]) !== check([row])) throw new Error("length");',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls read with First := {<<element>> : element \\in (UNION {[1..length_4 -> ({0})] : length_4 \\in 0..3})}; arrays up to length 3",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls check with Second := {<<element_3>> : element_3 \\in (UNION {[1..length_7 -> ({0})] : length_7 \\in 0..3})}; arrays up to length 3",
+      );
+      return { node, result };
+    };
+
+    it("checks the same four lengths as Node", () => {
+      const checks = checkRows(4);
+      expect(checks.node.status).toBe(0);
+      expect(checks.result.status).toBe(0);
+      expect(checks.result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("reports the throw on the last length", () => {
+      const checks = checkRows(3);
+      expect(checks.node.stderr).toContain("Error: rows");
+      expect(checks.result.status).not.toBe(0);
+      expect(checks.result.stdout).toContain('"check throws: rows"');
+    });
+  });
+
   describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
     const DEPTH = 40;
     const getModel = (thrown: string) =>
