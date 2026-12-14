@@ -233,5 +233,10 @@
     "name": "netmask",
     "repository": "https://github.com/rs/node-netmask.git",
     "commit": "3bd8b11b8dd8ca44e33319a502f63bc529869c95"
+  },
+  {
+    "name": "flat",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "1d68e1d06c0210cff31e5c61ac177f3e2d3fa564"
   }
 ]

@@ -41172,4 +41172,505 @@ diff --git a/locale/ug-cn.js b/locale/ug-cn.js
          meridiemHour: function (hour, meridiem) {
 `,
   },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "moment.js",
+    line: 4978,
+    project: "moment",
+    slug: "moment-quarter-ordinal-parse",
+    title: "parse could not read the ordinal quarter",
+    summary: "`parse` rejected the `Qo` text that `format` produced.",
+    example:
+      "`moment('2nd', 'Qo', true)` returned an invalid date and left `2nd` in the unused input.",
+    cause:
+      "`Qo` had a format token but no parse regex or parse token, so parsing fell back to the literal text `Qo`. The fix matches the ordinal forms that the locale writes for quarters 1 through 4 and reads the leading number.",
+    action: "checkQuarter()",
+    observation: "parsesQuarter",
+    actual: false,
+    expected: true,
+    invariant: "keepsQuarter",
+    property:
+      "`checkQuarter` formats June 15 with `Qo` and parses the text back strictly, recording whether it parses. `keepsQuarter` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesQuarter = FALSE
+
+State 2: <checkQuarter>
+/\ tested = TRUE
+/\ parsesQuarter = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesQuarter = false;
+
+export const checkQuarter = () => {
+  tested = true;
+  parsesQuarter = outputs.parsed;
+};
+
+export const keepsQuarter = () => !tested || parsesQuarter;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+
+const date = moment.utc([2023, 5, 15]);
+const text = date.format("Qo");
+const parsed = moment.utc(text, "Qo", true);
+console.log(JSON.stringify({ text, parsed: parsed.isValid() }));`,
+    patch: `diff --git a/moment.js b/moment.js
+--- a/moment.js
++++ b/moment.js
+@@ -4976,9 +4976,26 @@
+     // PARSING
+\x20
+     addRegexToken('Q', match1);
++    addRegexToken('Qo', function (isStrict, locale) {
++        var cache = locale._ordinalParseRegex || (locale._ordinalParseRegex = {});
++        if (cache.Q) {
++            return cache.Q;
++        }
++        var pieces = [];
++        for (var i = 1; i <= 4; i++) {
++            pieces.push(regexEscape(String(locale.ordinal(i, 'Q'))));
++        }
++        pieces.sort(function (a, b) {
++            return b.length - a.length;
++        });
++        return (cache.Q = new RegExp(pieces.join('|')));
++    });
+     addParseToken('Q', function (input, array) {
+         array[MONTH] = (toInt(input) - 1) * 3;
+     });
++    addParseToken('Qo', function (input, array) {
++        array[MONTH] = (toInt(input.match(match1to2)[0]) - 1) * 3;
++    });
+\x20
+     // MOMENTS
+\x20
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "moment.js",
+    line: 5017,
+    project: "moment",
+    slug: "moment-day-of-year-ordinal-parse",
+    title: "parse could not read the ordinal day of the year",
+    summary: "`parse` rejected the `DDDo` text that `format` produced.",
+    example:
+      "`moment('166th', 'DDDo', true)` returned an invalid date and left `166th` in the unused input.",
+    cause:
+      "`DDDo` had a format token but no parse regex or parse token, while `DDD` and `DDDD` had both. The fix matches the ordinal forms that the locale writes for days 1 through 366 and reads the leading number.",
+    action: "checkDayOfYear()",
+    observation: "parsesDayOfYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsDayOfYear",
+    property:
+      "`checkDayOfYear` formats June 15 with `DDDo` and parses the text back strictly, recording whether it parses. `keepsDayOfYear` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesDayOfYear = FALSE
+
+State 2: <checkDayOfYear>
+/\ tested = TRUE
+/\ parsesDayOfYear = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesDayOfYear = false;
+
+export const checkDayOfYear = () => {
+  tested = true;
+  parsesDayOfYear = outputs.parsed;
+};
+
+export const keepsDayOfYear = () => !tested || parsesDayOfYear;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+
+const date = moment.utc([2023, 5, 15]);
+const text = date.format("DDDo");
+const parsed = moment.utc(text, "DDDo", true);
+console.log(JSON.stringify({ text, parsed: parsed.isValid() }));`,
+    patch: `diff --git a/moment.js b/moment.js
+--- a/moment.js
++++ b/moment.js
+@@ -5020,9 +5020,26 @@
+\x20
+     addRegexToken('DDD', match1to3);
+     addRegexToken('DDDD', match3);
++    addRegexToken('DDDo', function (isStrict, locale) {
++        var cache = locale._ordinalParseRegex || (locale._ordinalParseRegex = {});
++        if (cache.DDDo) {
++            return cache.DDDo;
++        }
++        var pieces = [];
++        for (var i = 1; i <= 366; i++) {
++            pieces.push(regexEscape(String(locale.ordinal(i, 'DDD'))));
++        }
++        pieces.sort(function (a, b) {
++            return b.length - a.length;
++        });
++        return (cache.DDDo = new RegExp(pieces.join('|')));
++    });
+     addParseToken(['DDD', 'DDDD'], function (input, array, config) {
+         config._dayOfYear = toInt(input);
+     });
++    addParseToken('DDDo', function (input, array, config) {
++        config._dayOfYear = toInt(input.match(match1to3)[0]);
++    });
+\x20
+     // HELPERS
+\x20
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "moment.js",
+    line: 2001,
+    project: "moment",
+    slug: "moment-week-ordinal-parse",
+    title: "parse could not read the ordinal week",
+    summary: "`parse` rejected the `wo` text that `format` produced.",
+    example: "`moment('24th', 'wo', true)` returned an invalid date with the week out of range.",
+    cause:
+      "`wo` had a format token but no parse regex or parse token, so the ordinal reached the week parser as text. The fix matches the ordinal forms that the locale writes for weeks 1 through 53 and reads the leading number.",
+    action: "checkWeek()",
+    observation: "parsesWeek",
+    actual: false,
+    expected: true,
+    invariant: "keepsWeek",
+    property:
+      "`checkWeek` formats June 15 with `wo` and parses the text back strictly, recording whether it parses. `keepsWeek` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesWeek = FALSE
+
+State 2: <checkWeek>
+/\ tested = TRUE
+/\ parsesWeek = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesWeek = false;
+
+export const checkWeek = () => {
+  tested = true;
+  parsesWeek = outputs.parsed;
+};
+
+export const keepsWeek = () => !tested || parsesWeek;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+
+const date = moment.utc([2023, 5, 15]);
+const text = date.format("wo");
+const parsed = moment.utc(text, "wo", true);
+console.log(JSON.stringify({ text, parsed: parsed.isValid() }));`,
+    patch: `diff --git a/moment.js b/moment.js
+--- a/moment.js
++++ b/moment.js
+@@ -2008,12 +2008,29 @@
+     addRegexToken('W', match1to2, match1to2NoLeadingZero);
+     addRegexToken('WW', match1to2, match2);
+\x20
++    addRegexToken('wo', function (isStrict, locale) {
++        var cache = locale._ordinalParseRegex || (locale._ordinalParseRegex = {});
++        if (cache.wo) {
++            return cache.wo;
++        }
++        var pieces = [];
++        for (var i = 1; i <= 53; i++) {
++            pieces.push(regexEscape(String(locale.ordinal(i, 'w'))));
++        }
++        pieces.sort(function (a, b) {
++            return b.length - a.length;
++        });
++        return (cache.wo = new RegExp(pieces.join('|')));
++    });
+     addWeekParseToken(
+         ['w', 'ww', 'W', 'WW'],
+         function (input, week, config, token) {
+             week[token.substr(0, 1)] = toInt(input);
+         }
+     );
++    addWeekParseToken(['wo'], function (input, week, config, token) {
++        week[token.substr(0, 1)] = toInt(input.match(match1to2)[0]);
++    });
+\x20
+     // HELPERS
+\x20
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "moment.js",
+    line: 2002,
+    project: "moment",
+    slug: "moment-iso-week-ordinal-parse",
+    title: "parse could not read the ordinal ISO week",
+    summary: "`parse` rejected the `Wo` text that `format` produced.",
+    example:
+      "`moment('24th', 'Wo', true)` returned an invalid date with the ISO week out of range.",
+    cause:
+      "`Wo` had a format token but no parse regex or parse token, so the ordinal reached the week parser as text. The fix matches the ordinal forms that the locale writes for ISO weeks 1 through 53 and reads the leading number.",
+    action: "checkIsoWeek()",
+    observation: "parsesIsoWeek",
+    actual: false,
+    expected: true,
+    invariant: "keepsIsoWeek",
+    property:
+      "`checkIsoWeek` formats June 15 with `Wo` and parses the text back strictly, recording whether it parses. `keepsIsoWeek` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesIsoWeek = FALSE
+
+State 2: <checkIsoWeek>
+/\ tested = TRUE
+/\ parsesIsoWeek = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesIsoWeek = false;
+
+export const checkIsoWeek = () => {
+  tested = true;
+  parsesIsoWeek = outputs.parsed;
+};
+
+export const keepsIsoWeek = () => !tested || parsesIsoWeek;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+
+const date = moment.utc([2023, 5, 15]);
+const text = date.format("Wo");
+const parsed = moment.utc(text, "Wo", true);
+console.log(JSON.stringify({ text, parsed: parsed.isValid() }));`,
+    patch: `diff --git a/moment.js b/moment.js
+--- a/moment.js
++++ b/moment.js
+@@ -2008,12 +2008,29 @@
+     addRegexToken('W', match1to2, match1to2NoLeadingZero);
+     addRegexToken('WW', match1to2, match2);
+\x20
++    addRegexToken('Wo', function (isStrict, locale) {
++        var cache = locale._ordinalParseRegex || (locale._ordinalParseRegex = {});
++        if (cache.Wo) {
++            return cache.Wo;
++        }
++        var pieces = [];
++        for (var i = 1; i <= 53; i++) {
++            pieces.push(regexEscape(String(locale.ordinal(i, 'W'))));
++        }
++        pieces.sort(function (a, b) {
++            return b.length - a.length;
++        });
++        return (cache.Wo = new RegExp(pieces.join('|')));
++    });
+     addWeekParseToken(
+         ['w', 'ww', 'W', 'WW'],
+         function (input, week, config, token) {
+             week[token.substr(0, 1)] = toInt(input);
+         }
+     );
++    addWeekParseToken(['Wo'], function (input, week, config, token) {
++        week[token.substr(0, 1)] = toInt(input.match(match1to2)[0]);
++    });
+\x20
+     // HELPERS
+\x20
+`,
+  },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "moment.js",
+    line: 723,
+    project: "moment",
+    slug: "moment-five-digit-year-parse",
+    title: "strict parse rejected the five-digit year",
+    summary: "`parse` rejected the `YYYYY` text that `format` produced.",
+    example:
+      "`moment('02023', 'YYYYY', true)` returned an invalid date and left `02023` in the unused input.",
+    cause:
+      "The strict regex for `YYYYY` was `match6`, which requires six digits, while `format('YYYYY')` writes five. The fix matches five digits in strict mode, as `YYYYYY` already matched six.",
+    action: "checkFiveDigitYear()",
+    observation: "parsesFiveDigitYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsFiveDigitYear",
+    property:
+      "`checkFiveDigitYear` formats June 15 with `YYYYY` and parses the text back strictly, recording whether it parses. `keepsFiveDigitYear` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFiveDigitYear = FALSE
+
+State 2: <checkFiveDigitYear>
+/\ tested = TRUE
+/\ parsesFiveDigitYear = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFiveDigitYear = false;
+
+export const checkFiveDigitYear = () => {
+  tested = true;
+  parsesFiveDigitYear = outputs.parsed;
+};
+
+export const keepsFiveDigitYear = () => !tested || parsesFiveDigitYear;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+
+const date = moment.utc([2023, 5, 15]);
+const text = date.format("YYYYY");
+const parsed = moment.utc(text, "YYYYY", true);
+console.log(JSON.stringify({ text, parsed: parsed.isValid() }));`,
+    patch: `diff --git a/moment.js b/moment.js
+--- a/moment.js
++++ b/moment.js
+@@ -720,7 +720,7 @@
+     addRegexToken('Y', matchSigned);
+     addRegexToken('YY', match1to2, match2);
+     addRegexToken('YYYY', match1to4, match4);
+-    addRegexToken('YYYYY', match1to6, match6);
++    addRegexToken('YYYYY', match1to6, /\\d{5}/);
+     addRegexToken('YYYYYY', match1to6, match6);
+\x20
+     addParseToken(['YYYYY', 'YYYYYY'], YEAR);
+`,
+  },
+  {
+    name: "flat",
+    version: "6.0.1",
+    file: "index.js",
+    line: 38,
+    project: "flat",
+    slug: "flat-deep-flatten-overflow",
+    title: "flatten threw on a deeply nested object",
+    summary: "`flatten` threw `RangeError` on an object nested 20,000 levels deep.",
+    example: "A 20,000-level object flattened to one key once the traversal kept its own stack.",
+    cause:
+      "`flatten` recursed once per nesting level, so each level added a stack frame until the stack overflowed.",
+    action: "checkDepth()",
+    observation: "flattens",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlatten",
+    property:
+      "`checkDepth` builds a 20,000-level object, flattens it and records the key count or the error. `keepsFlatten` requires one key and no error.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ flattens = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ flattens = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let flattens = false;
+
+export const checkDepth = () => {
+  tested = true;
+  flattens = outputs.error === "" && outputs.keys === 1;
+};
+
+export const keepsFlatten = () => !tested || flattens;`,
+    record: `const { flatten } = await import("./package/index.js");
+
+let root = { leaf: 1 };
+for (let level = 0; level < 20000; level += 1) {
+  root = { child: root };
+}
+
+let error = "";
+let keys = 0;
+try {
+  keys = Object.keys(flatten(root)).length;
+} catch (caught) {
+  error = caught.constructor.name;
+}
+console.log(JSON.stringify({ keys, error }));`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -17,33 +17,49 @@
+   const transformKey = opts.transformKey || keyIdentity
+   const output = {}
+\x20
+-  function step (object, prev, currentDepth) {
+-    currentDepth = currentDepth || 1
+-    Object.keys(object).forEach(function (key) {
+-      const value = object[key]
+-      const isarray = opts.safe && Array.isArray(value)
+-      const type = Object.prototype.toString.call(value)
+-      const isbuffer = isBuffer(value)
+-      const isobject = (
+-        type === '[object Object]' ||
+-        type === '[object Array]'
+-      )
++  const frames = [{
++    object: target,
++    prev: '',
++    depth: 1,
++    keys: Object.keys(target),
++    index: 0
++  }]
+\x20
+-      const newKey = prev
+-        ? prev + delimiter + transformKey(key)
+-        : transformKey(key)
++  while (frames.length) {
++    const frame = frames[frames.length - 1]
++    if (frame.index === frame.keys.length) {
++      frames.pop()
++      continue
++    }
++    const key = frame.keys[frame.index]
++    frame.index += 1
++    const value = frame.object[key]
++    const isarray = opts.safe && Array.isArray(value)
++    const type = Object.prototype.toString.call(value)
++    const isbuffer = isBuffer(value)
++    const isobject = (
++      type === '[object Object]' ||
++      type === '[object Array]'
++    )
+\x20
+-      if (!isarray && !isbuffer && isobject && Object.keys(value).length &&
+-        (!opts.maxDepth || currentDepth < maxDepth)) {
+-        return step(value, newKey, currentDepth + 1)
+-      }
++    const newKey = frame.prev
++      ? frame.prev + delimiter + transformKey(key)
++      : transformKey(key)
+\x20
++    if (!isarray && !isbuffer && isobject && Object.keys(value).length &&
++      (!opts.maxDepth || frame.depth < maxDepth)) {
++      frames.push({
++        object: value,
++        prev: newKey,
++        depth: frame.depth + 1,
++        keys: Object.keys(value),
++        index: 0
++      })
++    } else {
+       output[newKey] = value
+-    })
++    }
+   }
+\x20
+-  step(target)
+-
+   return output
+ }
+\x20
+`,
+  },
 ];
