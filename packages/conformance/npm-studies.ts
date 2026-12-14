@@ -43683,4 +43683,71 @@ console.log(
    if (!isUndefined(matches.u)) {
 `,
   },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/formatter.js",
+    line: 320,
+    project: "luxon",
+    slug: "luxon-five-digit-year-format",
+    title: "format wrote the literal text yyyyy",
+    summary: '`toFormat("yyyyy")` returned the string `yyyyy` instead of a year.',
+    example:
+      "Formatting March 4, 2023 with `yyyyy` returned `yyyyy`, while the parser documents `yyyyy` as four to six digit years.",
+    cause:
+      "The formatter handled `yy`, `yyyy` and `yyyyyy` but had no `yyyyy` case, so the token fell through to the literal branch. The fix pads the year to five digits.",
+    action: "checkFormat()",
+    observation: "writesYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsYear",
+    property:
+      "`checkFormat` formats March 4, 2023 with `yyyyy` and parses the text back with the same token. `keepsYear` requires the text `02023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ writesYear = FALSE
+
+State 2: <checkFormat>
+/\ tested = TRUE
+/\ writesYear = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let writesYear = false;
+
+export const checkFormat = () => {
+  tested = true;
+  writesYear = outputs.text === "02023" && outputs.year === 2023;
+};
+
+export const keepsYear = () => !tested || writesYear;`,
+    record: `import { DateTime } from "./module.js";
+
+const text = DateTime.fromObject({ year: 2023, month: 3, day: 4 }).toFormat(
+  "yyyyy",
+);
+const parsed = DateTime.fromFormat(text, "yyyyy");
+console.log(
+  JSON.stringify({ text, year: parsed.isValid ? parsed.year : null }),
+);`,
+    patch: `diff --git a/src/impl/formatter.js b/src/impl/formatter.js
+--- a/src/impl/formatter.js
++++ b/src/impl/formatter.js
+@@ -322,6 +322,11 @@
+             return useDateTimeFormatter
+               ? string({ year: "numeric" }, "year")
+               : this.num(dt.year, 4);
++          case "yyyyy":
++            // like 00012
++            return useDateTimeFormatter
++              ? string({ year: "numeric" }, "year")
++              : this.num(dt.year, 5);
+           case "yyyyyy":
+             // like 000012
+             return useDateTimeFormatter
+`,
+  },
 ];
