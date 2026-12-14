@@ -685,8 +685,7 @@ export const createExpressions = () => {
     body: Expr,
   ) => {
     const freeVars = removeName(variable.symbol, body.freeVars);
-    const freeVarsMask =
-      freeVars === body.freeVars ? body.freeVarsMask : getFreeVarsMask(freeVars);
+    const freeVarsMask = freeVars === body.freeVars ? body.freeVarsMask : getFreeVarsMask(freeVars);
     const structHash =
       Math.imul(Math.imul(STRUCT_TAGS[kind], FNV_PRIME) ^ getSymbolId(type), FNV_PRIME) ^
       body.structHash;

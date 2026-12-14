@@ -501,8 +501,11 @@ const firstOrderMatchAt = (
   return undefined;
 };
 
-const firstOrderMatch = (pattern: Term, object: Term, env: MatchEnv) =>
-  firstOrderMatchAt(false, env, pattern, object);
+export const firstOrderMatchPattern = (
+  pattern: Term,
+  object: Term,
+  env: MatchEnv,
+): MatchEnv | undefined => firstOrderMatchAt(false, env, pattern, object);
 
 const matchBind = (
   tenv: TEnv,
@@ -527,7 +530,7 @@ const matchBind = (
 
 type HigherOrderOutcome = MatchEnv | undefined | typeof NOT_PATTERN;
 
-const higherOrderMatch = (pattern: Term, object: Term, env: MatchEnv): MatchEnv | undefined => {
+export const matchPattern = (pattern: Term, object: Term, env: MatchEnv): MatchEnv | undefined => {
   if (pattern.kind !== "Abs" && object.kind !== "Abs") {
     let patHead: Term = pattern;
     let patDepth = 0;
@@ -622,17 +625,8 @@ const higherOrderMatch = (pattern: Term, object: Term, env: MatchEnv): MatchEnv 
   if (matchedTyEnv === undefined) return undefined;
   const initial = matchedTyEnv === env.tyenv ? env : { tyenv: matchedTyEnv, tenv: env.tenv };
   const outcome = visit(EMPTY_BINDERS, pattern, object, initial);
-  return outcome === NOT_PATTERN ? firstOrderMatch(pattern, object, initial) : outcome;
+  return outcome === NOT_PATTERN ? firstOrderMatchPattern(pattern, object, initial) : outcome;
 };
-
-export const matchPattern = (pattern: Term, object: Term, env: MatchEnv): MatchEnv | undefined =>
-  higherOrderMatch(pattern, object, env);
-
-export const firstOrderMatchPattern = (
-  pattern: Term,
-  object: Term,
-  env: MatchEnv,
-): MatchEnv | undefined => firstOrderMatch(pattern, object, env);
 
 export const matches = (pattern: Term, object: Term, tyenv: TyEnv, tenv: TEnv) =>
   matchPattern(pattern, object, { tyenv, tenv }) !== undefined;
