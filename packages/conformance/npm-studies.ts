@@ -20845,7 +20845,7 @@ console.log(
     file: "pkgs/core/src/locale/ro/_lib/match/index.ts",
     line: 9,
     project: "date-fns",
-    slug: "date-fns-romanian-weekday-parse",
+    slug: "date-fns-romanian-weekday-width-parse",
     title: "parse could not read the Romanian abbreviated Thursday",
     summary: "`parse` failed on `joi`, the Romanian abbreviation for Thursday.",
     example:
