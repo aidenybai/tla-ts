@@ -276,6 +276,7 @@ export const encodeSmt = (
   session: EncodingSession,
   header: SmtHeader,
   encoding: SmtEncoding,
+  isCompact = false,
 ) => {
   const simplified = sortRecordFields(
     simplifyRecordEqualities({ kind: "Sequent", sequent: prepared }),
@@ -320,6 +321,16 @@ export const encodeSmt = (
         (hyp.definition.kind === "Operator" || hyp.definition.kind === "Recursive") &&
         !isExpanded(hyp),
     );
+  if (isCompact) {
+    const parts: string[] = [`(set-logic ${header.logic})\n`];
+    if (isIdvUsed) parts.push("(declare-sort Idv 0)\n");
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
+      if (!line.startsWith(";")) parts.push(`${replaceTokens(resolve(line), NATIVE_OPERATORS)}\n`);
+    }
+    parts.push("(check-sat)\n(exit)\n");
+    return parts.join("");
+  }
   const printCommand = (line: string) => {
     if (line.startsWith(";")) return line;
     const command = layOutCommand(replaceTokens(resolve(line), NATIVE_OPERATORS));

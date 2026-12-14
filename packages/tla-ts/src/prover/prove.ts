@@ -137,6 +137,7 @@ export const TLAPM_VERSION = "b91fb6c";
 interface BackendInput {
   obligation: PrintedObligation;
   sequent: Sequent;
+  getShipped?: () => Sequent;
   fingerprint: string;
   method: Method;
   session: EncodingSession;
@@ -165,7 +166,9 @@ const getLocation = (obligation: PrintedObligation) =>
     : "<unknown location>";
 
 const encodeSmtProblem = (input: BackendInput) => {
-  const shipped = shipFirstOrder(input.sequent, input.settings);
+  const shipped = input.getShipped
+    ? input.getShipped()
+    : shipFirstOrder(input.sequent, input.settings);
   const encoding = encodeSmt(
     shipped,
     input.session,
@@ -176,6 +179,7 @@ const encodeSmtProblem = (input: BackendInput) => {
       logic: input.settings.smtLogic,
     },
     input.settings.smtEncoding,
+    input.isHeaderOmitted === true,
   );
   const header =
     input.isHeaderOmitted === true
@@ -198,7 +202,12 @@ const ENCODERS: Record<Backend, Encoder> = {
   z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true, getNote: getSmtNote },
   zenon: {
     encode: (input) =>
-      input.write(encodeZenon(input.obligation.id, shipFirstOrder(input.sequent, input.settings))),
+      input.write(
+        encodeZenon(
+          input.obligation.id,
+          input.getShipped ? input.getShipped() : shipFirstOrder(input.sequent, input.settings),
+        ),
+      ),
     suffix: ".znn",
     getProof: (_method, input, decision) =>
       `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`,
@@ -207,7 +216,7 @@ const ENCODERS: Record<Backend, Encoder> = {
     encode: (input) =>
       encodeIsabelle(
         input.obligation.id,
-        shipFirstOrder(input.sequent, input.settings),
+        input.getShipped ? input.getShipped() : shipFirstOrder(input.sequent, input.settings),
         input.method.tactic ?? "auto",
         input.name,
         { location: getLocation(input.obligation), fingerprint: input.fingerprint },
@@ -458,6 +467,11 @@ const proveWithBackends = async (
     run.results.set(fingerprint, run.results.get(fingerprint) ?? new Map());
     return { obligation: { ...getObligationBase(obligation), status: "trivial" }, attempts };
   }
+  let shipped: Sequent | undefined;
+  const getShipped = () => {
+    if (shipped === undefined) shipped = shipFirstOrder(sequent, run.settings);
+    return shipped;
+  };
   for (const method of methods.provers) {
     const prior = getPrior(method);
     if (prior && isProvedAttempt(prior)) {
@@ -509,6 +523,7 @@ const proveWithBackends = async (
           encoder.encode({
             obligation,
             sequent,
+            getShipped,
             fingerprint,
             method,
             session,
