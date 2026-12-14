@@ -15366,4 +15366,221 @@ console.log(JSON.stringify({ valid }));`,
      night: /lejl/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hi/_lib/match/index.ts",
+    line: 75,
+    project: "date-fns",
+    slug: "date-fns-hindi-period-parse",
+    title: "parse could not read the Hindi day periods its formatter writes",
+    summary:
+      '`parse("सुबह", "B", reference, {{ locale: hi }})` failed, though the Hindi formatter writes that word for the morning.',
+    example:
+      "The match pattern stopped after the first letters of the period words (`सु` of `सुबह`, `दो` of `दोपहर`, `रा` of `रात`, `शा` of `शाम`), leaving the rest of the word unread. Only the long `पूर्वाह्न` and `अपराह्न` forms were consumed whole, so the morning, noon, afternoon, evening and night periods all failed to parse.",
+    cause: "The fix matches each full word the localizer writes.",
+    action: "checkHindiPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats five in the morning with the Hindi locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkHindiPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkHindiPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.valid;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hi } = await import("./package/pkgs/core/src/locale/hi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(5, 0, 0, 0);
+const text = format(date, "B", { locale: hi });
+const back = parse(text, "B", reference, { locale: hi });
+const valid =
+  !Number.isNaN(back.getTime()) && format(back, "B", { locale: hi }) === text;
+console.log(JSON.stringify({ valid }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hi/_lib/match/index.ts b/pkgs/core/src/locale/hi/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hi/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hi/_lib/match/index.ts
+@@ -85,7 +85,7 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(पू|अ|म|द.\\?|सु|दो|शा|रा)/i,
+-  any: /^(पूर्वाह्न|अपराह्न|म|द.\\?|सु|दो|शा|रा)/i,
++  any: /^(पूर्वाह्न|अपराह्न|मध्यरात्रि|दोपहर|सुबह|शाम|रात)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bg/_lib/match/index.ts",
+    line: 75,
+    project: "date-fns",
+    slug: "date-fns-bulgarian-period-parse",
+    title: "parse could not read the Bulgarian day periods its formatter writes",
+    summary:
+      '`parse("през нощта", "B", reference, {{ locale: bg }})` failed, though the Bulgarian formatter writes that phrase for the night.',
+    example:
+      "The match pattern listed truncated phrases (`преди о`, `след о`, `в по`, `на о`, `през`, `веч`, `сут`, `следо`) that stopped inside the words the formatter writes (`преди обяд`, `след обяд`, `в полунощ`, `на обяд`, `през нощта`, `вечерта`, `сутринта`, `следобед`). Every period failed to parse.",
+    cause: "The fix lists the full phrases.",
+    action: "checkBulgarianPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats midnight with the Bulgarian locale, parses the text back and records whether the result is valid and formats back to the same phrase. The model checks it, and `keepsPeriod` requires the round trip.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkBulgarianPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkBulgarianPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.valid;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bg } = await import("./package/pkgs/core/src/locale/bg/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(0, 0, 0, 0);
+const text = format(date, "B", { locale: bg });
+const back = parse(text, "B", reference, { locale: bg });
+const valid =
+  !Number.isNaN(back.getTime()) && format(back, "B", { locale: bg }) === text;
+console.log(JSON.stringify({ valid }));`,
+    patch: `diff --git a/pkgs/core/src/locale/bg/_lib/match/index.ts b/pkgs/core/src/locale/bg/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bg/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bg/_lib/match/index.ts
+@@ -68,7 +68,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^(преди о|след о|в по|на о|през|веч|сут|следо)/i,
++  any: /^(преди обяд|след обяд|в полунощ|на обяд|през нощта|вечерта|сутринта|следобед)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ka/_lib/match/index.ts",
+    line: 75,
+    project: "date-fns",
+    slug: "date-fns-georgian-period-parse",
+    title: "parse could not read the Georgian day periods its formatter writes",
+    summary:
+      '`parse("საღამოს", "B", reference, {{ locale: ka }})` failed, though the Georgian formatter writes that word for the evening.',
+    example:
+      "The match pattern knew only `შუაღ` and `დილ`, so `შუაღამით` and `დილით` were cut short, and `შუადღისას`, `ნაშუადღევს`, `საღამოს` and `ღამით` did not match at all. All five periods failed to parse.",
+    cause: "The fix matches the full words the localizer writes.",
+    action: "checkGeorgianPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats six in the evening with the Georgian locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkGeorgianPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkGeorgianPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.valid;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ka } = await import("./package/pkgs/core/src/locale/ka/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(18, 0, 0, 0);
+const text = format(date, "B", { locale: ka });
+const back = parse(text, "B", reference, { locale: ka });
+const valid =
+  !Number.isNaN(back.getTime()) && format(back, "B", { locale: ka }) === text;
+console.log(JSON.stringify({ valid }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ka/_lib/match/index.ts b/pkgs/core/src/locale/ka/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ka/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ka/_lib/match/index.ts
+@@ -28,15 +28,15 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  any: /^(ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
++  any: /^(იანვარი|თებერვალი|მარტი|აპრილი|მაისი|ივნისი|ივლისი|აგვისტო|სექტემბერი|ოქტომბერი|ნოემბერი|დეკემბერი|იან|თებ|მარ|აპრ|მაი|ივნ|ივლ|აგვ|სექ|ოქტ|ნოე|დეკ|ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
+ };
+ const parseMonthPatterns = {
+   any: [
+     /^ია/i,
+     /^თ/i,
+-    /^მარ/i,
++    /^მა(რ|$)/i,
+     /^აპ/i,
+-    /^მაი/i,
++    /^(მაი|მს)/i,
+     /^ი?ვნ/i,
+     /^ი?ვლ/i,
+     /^აგ/i,
+@@ -57,7 +57,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^([ap]\\.?\\s?m\\.?|შუაღ|დილ)/i,
++  any: /^([ap]\\.?\\s?m\\.?|შუაღამით|შუადღისას|დილით|ნაშუადღევს|საღამოს|ღამით)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
 ];
