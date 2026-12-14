@@ -10410,4 +10410,63 @@ index a1c7ea789..48828e58a 100644
      if (simplified !== path) {
 `,
   },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-double-slash",
+    file: "packages/next/src/shared/lib/router/utils/remove-path-prefix.ts",
+    line: 32,
+    project: "Next.js",
+    title: "A double slash survived base path removal",
+    summary:
+      "`removePathPrefix('/base//x', '/base')` returned `//x`, so the route after the base path did not match `/x`.",
+    example:
+      "A client can request `/base//x`. An edge proxy that collapses `//` sees `/base/x`, while Next sees `/base//x`. After the base path is removed the route is `//x`, which does not match `/x`, so the proxy and the app disagree about the same request.",
+    cause: "The fix collapses the separators that the prefix removal exposed.",
+    action: "strip(true)",
+    observation: "path",
+    actual: "//x",
+    expected: "/x",
+    invariant: "keepsSingleSlash",
+    property:
+      "`strip` removes a base path from `/base/x` and from `/base//x`. `keepsSingleSlash` requires both results to be `/x`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ path = ""
+
+State 2: <strip(TRUE)>
+/\ tested = TRUE
+/\ path = "//x"`,
+    states: 3,
+    bundle: "browser",
+    model: `import { removePathPrefix } from "./module.js";
+
+let tested = false;
+let path = "";
+
+export const strip = (doubleSlash: boolean) => {
+  tested = true;
+  path = removePathPrefix(doubleSlash ? "/base//x" : "/base/x", "/base");
+};
+
+export const keepsSingleSlash = () => !tested || path === "/x";`,
+    patch: `diff --git a/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts b/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts
+index a94d7551..dc026250 100644
+--- a/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts
++++ b/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts
+@@ -28,9 +28,10 @@ export function removePathPrefix(path: string, prefix: string): string {
+   // Remove the prefix from the path via slicing.
+   const withoutPrefix = path.slice(prefix.length)
+\x20
+-  // If the path without the prefix starts with a \`/\` we can return it as is.
++  // If the path without the prefix starts with a \`/\` we can return it as is,
++  // collapsing the separators that the prefix removal exposed.
+   if (withoutPrefix.startsWith('/')) {
+-    return withoutPrefix
++    return withoutPrefix.replace(/^\\/+/, '/')
+   }
+\x20
+   // If the path without the prefix doesn't start with a \`/\` we need to add it
+`,
+  },
 ];
