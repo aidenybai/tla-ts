@@ -10669,4 +10669,69 @@ index 8394221..7dd08ab 100644
  // ECMA-262 date-only strings already parse as UTC.
 `,
   },
+  {
+    name: "uuid",
+    version: "14.0.3",
+    entry: "src/index.ts",
+    file: "src/v7.ts",
+    line: 99,
+    project: "uuid",
+    title: "A timestamp beyond 48 bits wrapped into the past",
+    summary: "`v7({ msecs: 2 ** 48 })` produced a UUID whose timestamp was 0.",
+    example:
+      "The v7 timestamp field is 48 bits. A caller that passes microseconds, or any value above 2^48 minus 1, gets a timestamp modulo 2^48, so the ID sorts in the past. The library truncated the value silently.",
+    cause: "The fix rejects a timestamp outside the 48-bit range.",
+    action: "generate()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "keepsTimestamp",
+    property:
+      "Node generates a v7 UUID with `msecs: 2 ** 48` and records whether it throws. The model reads that flag, and `keepsTimestamp` requires the out-of-range timestamp to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <generate>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import { v7 } from "./module.js";
+
+let threw = false;
+let id = "";
+try {
+  id = v7({ msecs: 2 ** 48 });
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ id, threw }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const generate = () => {
+  tested = true;
+  threw = outputs.threw;
+};
+
+export const keepsTimestamp = () => !tested || threw;`,
+    patch: `diff --git a/src/v7.ts b/src/v7.ts
+index 3363e8c..f6f9a92 100644
+--- a/src/v7.ts
++++ b/src/v7.ts
+@@ -97,6 +97,9 @@ function v7Bytes(
+\x20
+   // Defaults
+   msecs ??= Date.now();
++  if (msecs < 0 || msecs > 0xffffffffffff) {
++    throw new RangeError("Timestamp is out of range");
++  }
+   seq ??= v7Sequence(rnds);
+\x20
+   // byte 0-5: timestamp (48 bits)
+`,
+  },
 ];
