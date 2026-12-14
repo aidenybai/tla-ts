@@ -257868,4 +257868,118 @@ console.log(JSON.stringify({ accepted }));
    if (state.checkLineBreaks &&
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1420,
+    project: "js-yaml",
+    slug: "js-yaml-anchored-compact-key",
+    title: "an anchored key started a mapping on the same line (ZH7C)",
+    summary:
+      "`load` threw `end of the stream or a document separator is expected` for a document whose first key carries an anchor.",
+    example:
+      "The test suite writes `&a a: b` and then `c: &d d`. The anchor on the first key forbade reading the block mapping that starts on the same line, so the parser stopped after the first line and reported the second one as stray text.",
+    cause:
+      "`composeNode` cleared the block-collection permission whenever a node property was not followed by a line break, and it took the mapping's indentation from the character after the property, so a following key at the anchor's column ended the mapping. The fix keeps the permission for an anchor, starts the mapping at the anchor's column, and still refuses a block sequence there, whose indicator has to begin its own line.",
+    action: "checkAnchoredKey()",
+    observation: "readsMapping",
+    actual: false,
+    expected: true,
+    invariant: "keepsMapping",
+    property:
+      "`checkAnchoredKey` loads the case and records whether both keys are read. `keepsMapping` requires the parsed mapping.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsMapping = FALSE
+
+State 2: <checkAnchoredKey>
+/\ tested = TRUE
+/\ readsMapping = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsMapping = false;
+
+export const checkAnchoredKey = () => {
+  tested = true;
+  readsMapping = outputs.value === '{"a":"b","c":"d"}';
+};
+
+export const keepsMapping = () => !tested || readsMapping;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let value = null;
+try {
+  value = JSON.stringify(yaml.load("&a a: b\\nc: &d d\\n"));
+} catch {
+  value = null;
+}
+console.log(JSON.stringify({ value }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1365,9 +1365,11 @@
+ function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+   var allowBlockStyles,
+       allowBlockScalars,
++      allowBlockSequences,
+       allowBlockCollections,
+       indentStatus = 1, // 1: this>parent, 0: this=parent, -1: this<parent
+       atNewLine  = false,
++      nodeColumn = -1,
+       hasContent = false,
+       typeIndex,
+       typeQuantity,
+@@ -1389,6 +1391,8 @@
+     CONTEXT_BLOCK_OUT === nodeContext ||
+     CONTEXT_BLOCK_IN  === nodeContext;
+ 
++  allowBlockSequences = allowBlockCollections;
++
+   if (allowToSeek) {
+     if (skipSeparationSpace(state, true, -1)) {
+       atNewLine = true;
+@@ -1404,6 +1408,8 @@
+   }
+ 
+   if (indentStatus === 1) {
++    nodeColumn = state.position - state.lineStart;
++
+     while (readTagProperty(state) || readAnchorProperty(state)) {
+       if (skipSeparationSpace(state, true, -1)) {
+         atNewLine = true;
+@@ -1417,7 +1423,10 @@
+           indentStatus = -1;
+         }
+       } else {
+-        allowBlockCollections = false;
++        // A block mapping may follow an anchor on the same line, but a block
++        // sequence may not: its indicator has to start the line.
++        allowBlockSequences = false;
++        allowBlockCollections = state.tag === null && allowBlockStyles;
+       }
+     }
+   }
+@@ -1433,11 +1442,11 @@
+       flowIndent = parentIndent + 1;
+     }
+ 
+-    blockIndent = state.position - state.lineStart;
++    blockIndent = atNewLine || nodeColumn === -1 ? state.position - state.lineStart : nodeColumn;
+ 
+     if (indentStatus === 1) {
+       if (allowBlockCollections &&
+-          (readBlockSequence(state, blockIndent) ||
++          (allowBlockSequences && readBlockSequence(state, blockIndent) ||
+            readBlockMapping(state, blockIndent, flowIndent)) ||
+           readFlowCollection(state, flowIndent)) {
+         hasContent = true;
+`,
+  },
 ];
