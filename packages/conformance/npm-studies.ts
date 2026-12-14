@@ -10103,4 +10103,136 @@ index 97b6637..11b5a9f 100644
 \x20
 `,
   },
+  {
+    name: "qs",
+    version: "6.17.1",
+    entry: "lib/index.js",
+    file: "lib/parse.js",
+    line: 141,
+    project: "qs",
+    title: "Padding a query hid its parameters from the limit",
+    summary:
+      "`qs.parse('&&&&a=1', { parameterLimit: 1 })` returned `{}`, because empty pairs counted against the limit.",
+    example:
+      "An attacker or an edge proxy can prepend `&` characters to a query. The parser spends its parameter budget on empty pairs and drops the real ones. A backend with a parameter limit then sees fewer parameters than the edge sent, so the two disagree about the same request.",
+    cause: "The fix counts only non-empty pairs against the limit.",
+    action: "parsePadding()",
+    observation: "kept",
+    actual: false,
+    expected: true,
+    invariant: "keepsParameter",
+    property:
+      "Node parses a padded query with a limit of one and records whether `a` survived. The model reads that flag, and `keepsParameter` requires the real pair to be kept.",
+    trace: String.raw`State 1: <Initial predicate>
+kept = TRUE
+
+State 2: <parsePadding>
+kept = FALSE`,
+    states: 1,
+    dependencies: ["es-define-property@1.0.1", "side-channel@1.1.0"],
+    bundle: "node",
+    record: `import qs from "./module.js";
+
+const result = qs.parse("&&&&a=1", { parameterLimit: 1 });
+console.log(JSON.stringify({ kept: result.a === "1" }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let kept = true;
+
+export const parsePadding = () => {
+  kept = outputs.kept;
+};
+
+export const keepsParameter = () => kept;`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 9f4010c..d7b3ab4 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -138,13 +138,21 @@ var parseValues = function parseQueryStringValues(str, options) {
+     cleanStr = cleanStr.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
+\x20
+     var limit = options.parameterLimit === Infinity ? void undefined : options.parameterLimit;
+-    var parts = cleanStr.split(
+-        options.delimiter,
+-        options.throwOnLimitExceeded && typeof limit !== 'undefined' ? limit + 1 : limit
+-    );
++    var parts = cleanStr.split(options.delimiter);
+\x20
+-    if (options.throwOnLimitExceeded && typeof limit !== 'undefined' && parts.length > limit) {
+-        throw new RangeError('Parameter limit exceeded. Only ' + limit + ' parameter' + (limit === 1 ? '' : 's') + ' allowed.');
++    if (typeof limit !== 'undefined') {
++        var kept = [];
++        for (var p = 0; p < parts.length; p += 1) {
++            if (parts[p] !== '') {
++                kept[kept.length] = parts[p];
++            }
++        }
++
++        if (options.throwOnLimitExceeded && kept.length > limit) {
++            throw new RangeError('Parameter limit exceeded. Only ' + limit + ' parameter' + (limit === 1 ? '' : 's') + ' allowed.');
++        }
++
++        parts = kept.slice(0, limit);
+     }
+\x20
+     var skipIndex = -1; // Keep track of where the utf8 sentinel was found
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    file: "packages/typescript/src/api/path.ts",
+    line: 318,
+    project: "TypeScript",
+    title: "Normalizing a lone parent segment kept its child",
+    summary: "`normalizePath('a/..')` returned `'a'`, so a path that steps up stayed inside its child.",
+    example:
+      "`a/..` names the directory that contains `a`. The normalizer kept the only segment instead of removing it. A containment check that normalizes `a/..` and compares prefixes then keeps files it should exclude.",
+    cause: "The fix resolves the popped only segment to the root instead of the segment.",
+    action: "normalize(true)",
+    observation: "normalized",
+    actual: "a",
+    expected: "",
+    invariant: "cancelsParent",
+    property:
+      "`normalize` normalizes `a/..` and `a/b/..`. `cancelsParent` requires each parent segment to cancel the segment before it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isSingle = FALSE
+/\ tested = FALSE
+/\ normalized = ""
+
+State 2: <normalize(TRUE)>
+/\ isSingle = TRUE
+/\ tested = TRUE
+/\ normalized = "a"`,
+    states: 3,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let isSingle = false;
+let tested = false;
+let normalized = "";
+
+export const normalize = (singleSegment: boolean) => {
+  isSingle = singleSegment;
+  tested = true;
+  normalized = normalizePath(singleSegment ? "a/.." : "a/b/..");
+};
+
+export const cancelsParent = () => !tested || normalized === (isSingle ? "" : "a");`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..bcaa5745c 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -315,7 +315,7 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                     normalized = path.substring(0, Math.max(rootLength, path.lastIndexOf(directorySeparator, normalizedUpTo - 2)));
+                 }
+                 else {
+-                    normalized = path.substring(0, normalizedUpTo);
++                    normalized = root;
+                 }
+             }
+             else {
+`,
+  },
 ];
