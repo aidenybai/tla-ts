@@ -13529,4 +13529,67 @@ export const keepsSameYear = () => !tested || keepsYear;`,
 \x20
 `,
   },
+  {
+    name: "bytes",
+    version: "3.1.2",
+    bundle: "node",
+    entry: "index.js",
+    slug: "bytes-unknown-unit",
+    file: "index.js",
+    line: 156,
+    project: "bytes",
+    title: "parse dropped a unit it did not know and returned the leading digits",
+    summary: '`bytes.parse("1KiB")` returned 1 byte and `bytes.parse("12px")` returned 12.',
+    example:
+      "The documentation lists the units `b`, `kb`, `mb`, `gb`, `tb` and `pb`, and says the parser returns `null` on error. When the text did not match a supported unit, the parser ran `parseInt` over the leading digits and assumed bytes, so any unknown or malformed suffix was thrown away: `1KiB` (the powers-of-two spelling the same documentation describes) became one byte, `1e3kb` became one byte, and `12px` became twelve bytes. The caller had no way to tell that the unit was not understood.",
+    cause:
+      "The fix reads the whole string as a number when the unit-bearing pattern fails, so unknown trailing text yields `null`, while plain numbers still parse.",
+    action: "checkUnknownUnit()",
+    observation: "rejectedUnit",
+    actual: false,
+    expected: true,
+    invariant: "rejectsUnknownUnit",
+    property:
+      'Node parses `"1KiB"` and `"12px"` and records whether each call returns `null`. The model checks the recorded answers, and `rejectsUnknownUnit` requires both to be rejected.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectedUnit = FALSE
+
+State 2: <checkUnknownUnit>
+/\ tested = TRUE
+/\ rejectedUnit = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectedUnit = false;
+
+export const checkUnknownUnit = () => {
+  tested = true;
+  rejectedUnit = outputs.rejectedUnsupportedUnit && outputs.rejectedJunkUnit;
+};
+
+export const rejectsUnknownUnit = () => !tested || rejectedUnit;`,
+    record: `const { default: bytes } = await import("./module.js");
+
+console.log(
+  JSON.stringify({
+    rejectedUnsupportedUnit: bytes.parse("1KiB") === null,
+    rejectedJunkUnit: bytes.parse("12px") === null,
+  }),
+);`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -154,7 +154,7 @@
+\x20
+   if (!results) {
+     // Nothing could be extracted from the given string
+-    floatValue = parseInt(val, 10);
++    floatValue = val.trim() === '' ? NaN : Number(val);
+     unit = 'b'
+   } else {
+     // Retrieve the value and the unit
+`,
+  },
 ];
