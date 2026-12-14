@@ -3,7 +3,6 @@ import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { Link } from "@/components/ui/link";
-import { Table } from "@/components/ui/table";
 import { type BugListing, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
@@ -165,7 +164,7 @@ const FixLink = (props: BugProps) => (
   <a
     href={getBugPatchRoute(props.bug.slug)}
     aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title}`}
-    className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+    className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:-my-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
   >
     <span className="text-success">+{props.bug.additions}</span>{" "}
     <span className="text-destructive">−{props.bug.deletions}</span>
@@ -191,41 +190,30 @@ export const FoundBugs = (props: FoundBugsProps) => {
   const bugs = props.bugs ?? featuredBugs;
   return (
     <>
-      <Table.Root>
-        <Table.Head>
-          <Table.HeadCell>Project</Table.HeadCell>
-          <Table.HeadCell>Bug</Table.HeadCell>
-          <Table.HeadCell className="text-right">Fix</Table.HeadCell>
-        </Table.Head>
-        <Table.Body>
-          {bugs.map((bug) => (
-            <Table.Row key={bug.slug}>
-              <Table.Cell className="sm:whitespace-nowrap">
-                <span className="flex items-center gap-2">
-                  <ProjectLogo bug={bug} className="h-3.5 w-5 text-foreground" />
-                  <Link
-                    href={`${BUGS_ROUTE}/${bug.slug}`}
-                    label={`${bug.project} case study. ${bug.title}`}
-                  >
-                    {bug.project}
-                  </Link>
-                </span>
-              </Table.Cell>
-              <Table.Cell
-                className={
-                  props.bugs &&
-                  "[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal"
-                }
-              >
-                <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
-              </Table.Cell>
-              <Table.Cell label="Fix" className="text-right max-sm:order-1 max-sm:text-left">
-                <FixLink bug={bug} />
-              </Table.Cell>
-            </Table.Row>
-          ))}
-        </Table.Body>
-      </Table.Root>
+      <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
+        {bugs.map((bug) => (
+          <li
+            key={bug.slug}
+            className="flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <span className="flex min-w-0 items-center gap-2 font-medium text-foreground pointer-coarse:[&_a]:-my-3.5 pointer-coarse:[&_a]:py-3.5">
+                <ProjectLogo bug={bug} className="h-3.5 w-5" />
+                <Link
+                  href={`${BUGS_ROUTE}/${bug.slug}`}
+                  label={`${bug.project} case study. ${bug.title}`}
+                >
+                  {bug.project}
+                </Link>
+              </span>
+              <FixLink bug={bug} />
+            </div>
+            <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
+              <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
+            </div>
+          </li>
+        ))}
+      </ul>
       {!props.bugs && npmBugCount > 0 && <BugsLink count={npmBugCount} />}
     </>
   );
