@@ -9873,4 +9873,85 @@ index 005b07d..2560f3e 100644
          if (!val) break;
 `,
   },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-impossible-date",
+    entry: "packages/effect/src/Schema.ts",
+    file: "packages/effect/src/SchemaGetter.ts",
+    line: 1056,
+    project: "Effect",
+    title: "An impossible calendar date passed a date schema",
+    summary:
+      "`Schema.DateFromString` decoded `2023-02-30` to March 2, because the parser kept the rollover that `Date` applies.",
+    example:
+      "ISO 8601 has no February 30. `new Date('2023-02-30')` rolls over to March 2, and the schema only checked that the result was a valid `Date`. A birthday or an expiry field accepted a date that never existed. February 29 of a non-leap year and April 31 behaved the same way.",
+    cause:
+      "The fix checks the parsed year, month and day against the date part of the input before it accepts the result.",
+    action: "decode()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsImpossibleDate",
+    property:
+      "Node decodes `2023-02-30` with the real schema and records whether it throws. The model reads that flag, and `rejectsImpossibleDate` requires the impossible date to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <decode>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "browser",
+    record: `import { DateFromString, decodeUnknownSync } from "./module.js";
+
+let threw = false;
+let value = "";
+try {
+  value = decodeUnknownSync(DateFromString)("2023-02-30").toISOString();
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ throws: threw, value }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const decode = () => {
+  tested = true;
+  threw = outputs.throws;
+};
+
+export const rejectsImpossibleDate = () => !tested || threw;`,
+    patch: `diff --git a/packages/effect/src/SchemaGetter.ts b/packages/effect/src/SchemaGetter.ts
+index 715df7c..f8b6c38 100644
+--- a/packages/effect/src/SchemaGetter.ts
++++ b/packages/effect/src/SchemaGetter.ts
+@@ -1054,7 +1054,21 @@ export function BigInt<E extends string | number | bigint | boolean>(): Getter<b
+  * @since 4.0.0
+  */
+ export function Date<E extends string | number | Date>(): Getter<Date, E> {
+-  return transform((u) => new globalThis.Date(u))
++  return transform((u) => {
++    const date = new globalThis.Date(u)
++    if (typeof u === "string") {
++      const match = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(u)
++      if (
++        match !== null &&
++        (date.getUTCFullYear() !== Number(match[1]) ||
++          date.getUTCMonth() + 1 !== Number(match[2]) ||
++          date.getUTCDate() !== Number(match[3]))
++      ) {
++        throw new globalThis.Error(\`Invalid date: \${u}\`)
++      }
++    }
++    return date
++  })
+ }
+\x20
+ /**
+`,
+  },
 ];
