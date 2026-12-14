@@ -81,7 +81,7 @@ const Block = (props: BlockProps) => {
   }
   if (block.kind === "paragraph") {
     return (
-      <p className="text-pretty">
+      <p className="text-pretty wrap-anywhere">
         <Text text={block.text} />
       </p>
     );
