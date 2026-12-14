@@ -1,14 +1,4 @@
-import witnesses from "./security/witnesses.json";
 import { parseCanonical } from "./security/canonical";
-
-interface Witness {
-  pkg: string;
-  fn: string;
-  property: string;
-  witness: string;
-  expected: string;
-  actual: string;
-}
 
 interface FuzzStudy {
   name: string;
@@ -484,24 +474,79 @@ const roots: Record<string, FuzzRoot> = {
   },
 };
 
-const short = (text: string) => (text.length > 64 ? `${text.slice(0, 61)}...` : text);
-
 export const NPM_FUZZ_STUDIES: FuzzStudy[] = [];
-for (const [index, witness] of (witnesses satisfies Witness[]).entries()) {
-  const root = roots[`${witness.pkg}|${witness.fn}`];
-  if (!root) continue;
+interface Representative {
+  root: string;
+  slug: string;
+  witness: string;
+  title: string;
+  summary: string;
+  example: string;
+}
+
+const representatives: Representative[] = [
+  {
+    root: "klona|clone",
+    slug: "klona-holes",
+    witness: "array:[hole]",
+    title: "klona filled a sparse array's hole with undefined",
+    summary: "`klona([,])` returned a copy whose hole was an own `undefined`.",
+    example:
+      "klona copies an array by walking every index and assigning it, so a hole becomes an own `undefined`. A caller that checks `index in copy`, or serializes the copy, sees a different array than the source.",
+  },
+  {
+    root: "lodash|clone",
+    slug: "lodash-holes",
+    witness: "array:[hole]",
+    title: "cloneDeep filled a sparse array's hole with undefined",
+    summary: "`cloneDeep([,])` returned a copy whose hole was an own `undefined`.",
+    example:
+      "Lodash's deep clone iterates every index of an array and assigns the value, so a hole becomes an own `undefined`. A sparse array that a caller relies on, such as one built by `delete`, comes back dense.",
+  },
+  {
+    root: "dequal|isEqual",
+    slug: "dequal-constructor",
+    witness: 'object:{"constructor":array:[]}',
+    title: "dequal compared a record with a constructor field unequal to its copy",
+    summary: "`dequal({constructor: []}, {constructor: []})` returned false.",
+    example:
+      "The comparator reads `value.constructor` to choose a strategy. When the record carries its own `constructor` field, that field shadows the prototype's, so two equal records compare unequal. A cache or a dedupe pass then treats equal payloads as different.",
+  },
+  {
+    root: "underscore|isEqual",
+    slug: "underscore-constructor",
+    witness: 'object:{"constructor":array:[]}',
+    title: "underscore.isEqual rejected equal records with a constructor field",
+    summary: "`isEqual({constructor: []}, {constructor: []})` returned false.",
+    example:
+      "The comparator compares `a.constructor` with `b.constructor`. When `constructor` is a data field holding an object, the two fields are different objects and the records compare unequal, so equal payloads take different paths.",
+  },
+  {
+    root: "fast-equals|isEqual",
+    slug: "fast-equals-constructor",
+    witness: 'object:{"constructor":array:[]}',
+    title: "fast-equals rejected equal records with a constructor field",
+    summary: "`deepEqual({constructor: []}, {constructor: []})` returned false.",
+    example:
+      "The comparator uses `value.constructor` as the record's type. A record whose own `constructor` field holds an array is compared as that array's type, so two equal records compare unequal.",
+  },
+];
+
+for (const representative of representatives) {
+  const root = roots[representative.root];
+  if (!root) throw new Error(`Unknown fuzz root: ${representative.root}`);
   NPM_FUZZ_STUDIES.push({
-    name: witness.pkg,
+    name: representative.root.split("|")[0],
     version: root.version,
     bundle: root.bundle,
     entry: root.entry,
-    slug: `${witness.pkg}-${witness.fn}-${index}`,
+    slug: representative.slug,
     file: root.file,
     line: root.line,
     project: root.project,
-    title: `${root.verb} ${short(witness.witness)} changed it`,
-    summary: `\`${short(witness.witness)}\` should stay \`${short(witness.expected)}\`, but the package returned \`${short(witness.actual)}\`.`,
-    example: `${root.verb} \`${short(witness.witness)}\` gave \`${short(witness.actual)}\`. The package's own contract with the caller is that the result keeps the value's content, so a caller that trusts the copy sees different data.`,
+    title: representative.title,
+    summary: representative.summary,
+    example: representative.example,
     cause: root.cause,
     action: "check()",
     observation: "safe",
@@ -509,10 +554,10 @@ for (const [index, witness] of (witnesses satisfies Witness[]).entries()) {
     expected: true,
     invariant: "keepsContract",
     property:
-      "The model runs the package on the minimized witness and reads whether the result kept the value's content. The invariant `keepsContract` requires it to.",
+      "The model runs the package on the representative input and reads whether the result kept the value's content. The invariant `keepsContract` requires it to.",
     trace,
     states: 2,
-    record: root.record(witness.witness),
+    record: root.record(representative.witness),
     model,
     patch: root.patch,
   });
