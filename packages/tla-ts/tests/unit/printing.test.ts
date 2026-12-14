@@ -956,8 +956,15 @@ describe("printing matches TLC", () => {
     ["{7} \\in {S, {7}, [a |-> 1]}", true],
     ['{{7}} \\subseteq {S, {7}, "x"}', true],
     ["{7} \\in {{7}, S, 1}", false],
+    ["0..2 # S", true],
+    ["S # 0..2", true],
+    ["<<0..2>> # <<S>>", true],
+    ["S \\in SUBSET {0, 2}", true],
+    ["S \\notin SUBSET {0}", true],
+    ["S \\in SUBSET Nat", true],
+    ["{0} \\in SUBSET S", false],
   ])(
-    'searches S == {2, 0} for "b" after %s as TLC does, whose scan of an unsorted literal calls SetEnumValue#equals, which sorts both sets',
+    'searches S == {2, 0} for "b" after %s as TLC does, whose SetEnumValue#equals sorts both sets and SubsetValue#member sorts the candidate',
     async (expression, isSorted) => {
       const result = await check({
         source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
