@@ -43750,4 +43750,70 @@ console.log(
              return useDateTimeFormatter
 `,
   },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 424,
+    project: "luxon",
+    slug: "luxon-localized-date-early-year",
+    title: "parse rejected the localized date that format wrote for early years",
+    summary: "`fromFormat` rejected the `D` text that `toFormat` produced for years below 1000.",
+    example:
+      'For March 4 in year 999, `toFormat("D")` wrote `3/3/999`, and parsing that text with `D` returned an invalid `DateTime`.',
+    cause:
+      "The macro expanded the localized date's year to `yyyyy`, which reads four to six digits, while the formatter writes a year as short as one digit. The fix reads a macro year with `y`, which accepts one to six digits.",
+    action: "checkLocalized()",
+    observation: "parsesYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsYear",
+    property:
+      "`checkLocalized` formats March 4 in year 999 with `D` and parses the text back with the same token. `keepsYear` requires the parsed year 999.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesYear = FALSE
+
+State 2: <checkLocalized>
+/\ tested = TRUE
+/\ parsesYear = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesYear = false;
+
+export const checkLocalized = () => {
+  tested = true;
+  parsesYear = outputs.year === 999;
+};
+
+export const keepsYear = () => !tested || parsesYear;`,
+    record: `import { DateTime } from "./module.js";
+
+const text = DateTime.fromObject({
+  year: 999,
+  month: 3,
+  day: 4,
+}).toFormat("D");
+const parsed = DateTime.fromFormat(text, "D");
+console.log(
+  JSON.stringify({ text, year: parsed.isValid ? parsed.year : null }),
+);`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -421,7 +421,7 @@
+     return token;
+   }
+\x20
+-  return tokens;
++  return tokens.map((t) => (t.val === "yyyyy" ? { ...t, val: "y" } : t));
+ }
+\x20
+ export function expandMacroTokens(tokens, locale) {
+`,
+  },
 ];
