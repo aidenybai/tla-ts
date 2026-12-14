@@ -10540,4 +10540,62 @@ index a1c7ea789..dbf079ef0 100644
                  }
 `,
   },
+  {
+    name: "uuid",
+    version: "14.0.3",
+    entry: "src/index.ts",
+    file: "src/v1.ts",
+    line: 172,
+    project: "uuid",
+    title: "An out-of-range clock sequence produced an invalid UUID",
+    summary:
+      "`v1({clockseq: 0x4000})` set the variant bits to `110`, and `uuid.validate` rejected the result.",
+    example:
+      "The `clockseq` option is documented as 14-bit. A caller that passes a 16-bit random value puts a bit into the variant field, so the UUID is no longer RFC 9562. `uuid.validate` returned false for the library's own output, and a downstream parser can reject it.",
+    cause: "The fix masks the clock sequence to 14 bits before writing the bytes.",
+    action: "generate()",
+    observation: "valid",
+    actual: false,
+    expected: true,
+    invariant: "keepsVariant",
+    property:
+      "Node generates a v1 UUID with `clockseq: 0x4000` and validates it. The model reads whether the UUID is valid, and `keepsVariant` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ valid = TRUE
+
+State 2: <generate>
+/\ tested = TRUE
+/\ valid = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import { v1, validate } from "./module.js";
+
+const id = v1({ clockseq: 0x4000, node: [0, 0, 0, 0, 0, 0] });
+console.log(JSON.stringify({ id, valid: validate(id) }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let valid = true;
+
+export const generate = () => {
+  tested = true;
+  valid = outputs.valid;
+};
+
+export const keepsVariant = () => !tested || valid;`,
+    patch: `diff --git a/src/v1.ts b/src/v1.ts
+index 821c6ea..00b5429 100644
+--- a/src/v1.ts
++++ b/src/v1.ts
+@@ -170,6 +170,7 @@ function v1Bytes(
+   msecs ??= Date.now();
+   nsecs ??= 0;
+   clockseq ??= ((rnds[8] << 8) | rnds[9]) & 0x3fff;
++  clockseq &= 0x3fff;
+   if (node == null) {
+     node = rnds.slice(10, 16);
+\x20
+`,
+  },
 ];
