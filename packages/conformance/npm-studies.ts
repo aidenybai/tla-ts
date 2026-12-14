@@ -13059,4 +13059,152 @@ export const acceptsPartialComparator = () => !tested || accepted;`,
    const op = m ? m[1] : '=';
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    bundle: "node",
+    entry: "pkgs/core/src/index.ts",
+    slug: "date-fns-iso-week-year-parse",
+    file: "pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts",
+    line: 8,
+    project: "date-fns",
+    title: "parse could not read a five-digit ISO week year",
+    summary: '`parse("10000", "R")` was invalid, though format emits that text.',
+    example:
+      "The ISO week-numbering year is written with the same digits as the year, and `format with RRRR` emits `10000`. The parser read exactly four digits, so any week year past 9999 failed and its own output could not be read back.",
+    cause:
+      "The fix reads at least as many digits as the token has letters and accepts longer years.",
+    action: "parseWeekYear()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsWeekYear",
+    property:
+      "The model parses the text `10000` with `R` and records whether it produced a valid date. `acceptsWeekYear` requires the five-digit year to parse.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <parseWeekYear>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    model: `import { parse } from "./module.js";
+
+let tested = false;
+let accepted = false;
+
+export const parseWeekYear = () => {
+  tested = true;
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 0, 1);
+  const back = parse("10000", "R", reference);
+  accepted = Number.isFinite(back.getTime());
+};
+
+export const acceptsWeekYear = () => !tested || accepted;`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+@@ -2,18 +2,15 @@
+ import { constructFrom } from "../../../constructFrom/index.ts";
+ import { Parser } from "../Parser.ts";
+ import type { ParseFlags, ParseResult } from "../types.ts";
+-import { parseNDigitsSigned } from "../utils.ts";
+\x20
+ // ISO week-numbering year
+ export class ISOWeekYearParser extends Parser<number> {
+   priority = 130;
+\x20
+   parse(dateString: string, token: string): ParseResult<number> {
+-    if (token === "R") {
+-      return parseNDigitsSigned(4, dateString);
+-    }
+-
+-    return parseNDigitsSigned(token.length, dateString);
++    const match = dateString.match(new RegExp(\`^[+-]?\\\\d{\${token.length},}\`));
++    if (!match) return null;
++    return { value: Number(match[0]), rest: dateString.slice(match[0].length) };
+   }
+\x20
+   set<DateType extends Date>(
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    bundle: "node",
+    entry: "pkgs/core/src/index.ts",
+    slug: "date-fns-local-week-year-parse",
+    file: "pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts",
+    line: 8,
+    project: "date-fns",
+    title: "parse could not read a five-digit local week year",
+    summary: '`parse("10000", "Y")` was invalid, though format emits that text.',
+    example:
+      "The local week-numbering year is written with the same digits as the year, and `format with Y` emits `10000`. The parser read exactly four digits for `Y` and exactly the token length for longer forms, so a week year past 9999 failed to parse.",
+    cause:
+      "The fix reads at least as many digits as the token has letters and keeps `YY` as the two-digit form.",
+    action: "parseLocalWeekYear()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsLocalWeekYear",
+    property:
+      "The model parses the text `10000` with `Y` and records whether it produced a valid date. `acceptsLocalWeekYear` requires the five-digit year to parse.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <parseLocalWeekYear>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    model: `import { parse } from "./module.js";
+
+let tested = false;
+let accepted = false;
+
+export const parseLocalWeekYear = () => {
+  tested = true;
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 0, 1);
+  const back = parse("10000", "Y", reference);
+  accepted = Number.isFinite(back.getTime());
+};
+
+export const acceptsLocalWeekYear = () => !tested || accepted;`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
+@@ -21,8 +21,8 @@
+     });
+\x20
+     switch (token) {
+-      case "Y":
+-        return mapValue(parseNDigits(4, dateString), valueCallback);
++      case "YY":
++        return mapValue(parseNDigits(2, dateString), valueCallback);
+       case "Yo":
+         return mapValue(
+           match.ordinalNumber(dateString, {
+@@ -30,8 +30,14 @@
+           }),
+           valueCallback,
+         );
+-      default:
+-        return mapValue(parseNDigits(token.length, dateString), valueCallback);
++      default: {
++        const match = dateString.match(new RegExp(\`^[+-]?\\\\d{\${token.length},}\`));
++        if (!match) return null;
++        return mapValue(
++          { value: Number(match[0]), rest: dateString.slice(match[0].length) },
++          valueCallback,
++        );
++      }
+     }
+   }
+\x20
+`,
+  },
 ];
