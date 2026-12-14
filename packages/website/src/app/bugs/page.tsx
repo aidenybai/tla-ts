@@ -24,7 +24,7 @@ const Page = (props: PageProps) => {
   return (
     <Article.Root>
       <Article.Navigation>
-        <Article.Home />
+        <Article.Back href={study ? BUGS_ROUTE : "/"}>{study ? "Bugs" : "Home"}</Article.Back>
       </Article.Navigation>
       <div id="content">
         {study ? (
