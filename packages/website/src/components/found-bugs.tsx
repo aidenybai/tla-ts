@@ -182,40 +182,66 @@ export const BugSource = (props: BugProps) => (
   </p>
 );
 
-interface FoundBugsProps {
-  bugs?: BugListing[];
+const BugName = (props: BugProps) => (
+  <span className="flex min-w-0 items-center gap-2 text-foreground">
+    <ProjectLogo bug={props.bug} className="h-3.5 w-5" />
+    <a
+      href={`${BUGS_ROUTE}/${props.bug.slug}`}
+      aria-label={`${props.bug.project} case study. ${props.bug.title}`}
+      className="truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint"
+    >
+      {props.bug.project}
+    </a>
+  </span>
+);
+
+export const FoundBugs = () => (
+  <>
+    <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
+      {featuredBugs.map((bug) => (
+        <li
+          key={bug.slug}
+          className="relative flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <BugName bug={bug} />
+            <FixLink bug={bug} />
+          </div>
+          <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
+            <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
+          </div>
+        </li>
+      ))}
+    </ul>
+    {npmBugCount > 0 && <BugsLink count={npmBugCount} />}
+  </>
+);
+
+interface BugIndexProps {
+  bugs: BugListing[];
 }
 
-export const FoundBugs = (props: FoundBugsProps) => {
-  const bugs = props.bugs ?? featuredBugs;
-  return (
-    <>
-      <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
-        {bugs.map((bug) => (
-          <li
-            key={bug.slug}
-            className="relative flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <span className="flex min-w-0 items-center gap-2 text-foreground">
-                <ProjectLogo bug={bug} className="h-3.5 w-5" />
-                <a
-                  href={`${BUGS_ROUTE}/${bug.slug}`}
-                  aria-label={`${bug.project} case study. ${bug.title}`}
-                  className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint"
-                >
-                  {bug.project}
-                </a>
-              </span>
-              <FixLink bug={bug} />
-            </div>
-            <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
-              <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {!props.bugs && npmBugCount > 0 && <BugsLink count={npmBugCount} />}
-    </>
-  );
-};
+export const BugIndex = (props: BugIndexProps) => (
+  <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
+    {props.bugs.map((bug, index) => (
+      <li
+        key={bug.slug}
+        className="relative flex items-center gap-x-3 gap-y-0.5 border-b px-4 last:border-b-0 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11"
+      >
+        <div
+          className={cn(
+            "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
+            props.bugs[index - 1]?.project === bug.project &&
+              "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
+          )}
+        >
+          <BugName bug={bug} />
+        </div>
+        <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
+          {bug.title}
+        </span>
+        <FixLink bug={bug} />
+      </li>
+    ))}
+  </ul>
+);
