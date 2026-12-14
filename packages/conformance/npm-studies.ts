@@ -13693,4 +13693,128 @@ console.log(
    }
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hy/_lib/match/index.ts",
+    line: 48,
+    project: "date-fns",
+    slug: "date-fns-armenian-month-parse",
+    title: "parse read the Armenian June as January",
+    summary: '`parse("հունիս", "MMMM", reference, {{ locale: hy }})` returned January.',
+    example:
+      "The Armenian locale writes `հունիս` for June, but its pattern for January is `^հու`, which also matches the first three letters of `հունիս`. January comes first in the list, so the parser stopped there and returned January. Every Armenian date formatted with the full month name and parsed back moved to the start of the year.",
+    cause: "The fix narrows January's pattern to `^հունվ`.",
+    action: "checkArmenianMonth()",
+    observation: "parsedMonth",
+    actual: 0,
+    expected: 5,
+    invariant: "keepsMonth",
+    property:
+      "Node formats June with the Armenian locale, parses the text back and records the month. The model checks it, and `keepsMonth` requires the parsed date to stay in June.",
+    trace: String.raw`
+/\ tested = FALSE
+/\ parsedMonth = 0
+
+State 2: <checkArmenianMonth>
+/\ tested = TRUE
+/\ parsedMonth = 0`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedMonth = 0;
+
+export const checkArmenianMonth = () => {
+  tested = true;
+  parsedMonth = outputs.month;
+};
+
+export const keepsMonth = () => !tested || parsedMonth === 5;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hy } = await import("./package/pkgs/core/src/locale/hy/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "MMMM", { locale: hy });
+console.log(JSON.stringify({ month: parse(text, "MMMM", reference, { locale: hy }).getUTCMonth() }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hy/_lib/match/index.ts b/pkgs/core/src/locale/hy/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hy/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hy/_lib/match/index.ts
+@@ -45,7 +45,7 @@
+     /^դ/i,
+   ] as const,
+   any: [
+-    /^հու/i,
++    /^հունվ/i,
+     /^փ/i,
+     /^մար/i,
+     /^ա/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/km/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    slug: "date-fns-khmer-weekday-parse",
+    title: "parse read the Khmer Thursday as Wednesday",
+    summary: '`parse("ព្រហស្បតិ៍", "EEEE", reference, {{ locale: km }})` returned Wednesday.',
+    example:
+      "The Khmer locale writes `ព្រហស្បតិ៍` for Thursday, but its pattern for Wednesday is `^ព`, which also matches the first letter of the Thursday name. Wednesday comes first in the list, so the parser stopped there and returned Wednesday. A weekday taken from Khmer text was one day early.",
+    cause: "The fix makes Wednesday's pattern `^ព(?!្)`, so it no longer matches the Thursday name.",
+    action: "checkKhmerWeekday()",
+    observation: "parsedWeekday",
+    actual: 3,
+    expected: 4,
+    invariant: "keepsWeekday",
+    property:
+      "Node formats a Thursday with the Khmer locale, parses the text back and records the weekday. The model checks it, and `keepsWeekday` requires the parsed date to stay on Thursday.",
+    trace: String.raw`
+/\ tested = FALSE
+/\ parsedWeekday = 3
+
+State 2: <checkKhmerWeekday>
+/\ tested = TRUE
+/\ parsedWeekday = 3`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedWeekday = 3;
+
+export const checkKhmerWeekday = () => {
+  tested = true;
+  parsedWeekday = outputs.weekday;
+};
+
+export const keepsWeekday = () => !tested || parsedWeekday === 4;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { km } = await import("./package/pkgs/core/src/locale/km/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 5, 12);
+const text = format(date, "EEEE", { locale: km });
+console.log(JSON.stringify({ weekday: parse(text, "EEEE", reference, { locale: km }).getUTCDay() }));`,
+    patch: `diff --git a/pkgs/core/src/locale/km/_lib/match/index.ts b/pkgs/core/src/locale/km/_lib/match/index.ts
+--- a/pkgs/core/src/locale/km/_lib/match/index.ts
++++ b/pkgs/core/src/locale/km/_lib/match/index.ts
+@@ -68,7 +68,7 @@
+ };
+ const parseDayPatterns = {
+   narrow: [/^អា/i, /^ច/i, /^អ/i, /^ព/i, /^ព្រ/i, /^សុ/i, /^ស/i] as const,
+-  any: [/^អា/i, /^ច/i, /^អ/i, /^ព/i, /^ព្រ/i, /^សុ/i, /^សៅ/i] as const,
++  any: [/^អា/i, /^ច/i, /^អ/i, /^ព(?!្)/i, /^ព្រ/i, /^សុ/i, /^សៅ/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+`,
+  },
 ];
