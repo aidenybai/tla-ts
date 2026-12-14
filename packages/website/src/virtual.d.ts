@@ -16,9 +16,9 @@ declare module "virtual:docs" {
 
 declare module "virtual:bugs" {
   export const npmBugs: import("@/lib/site-data").BugListing[];
-  export const bugChapters: Record<
+  export const bugSections: Record<
     string,
-    () => Promise<Pick<import("@/lib/site-data").Chapter, "title" | "sections">>
+    () => Promise<import("@/lib/site-data").ContentSection[]>
   >;
 }
 

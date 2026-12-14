@@ -1,4 +1,4 @@
-import { bugChapters, npmBugs } from "virtual:bugs";
+import { bugSections, npmBugs } from "virtual:bugs";
 import { bugsHead, featuredBugs } from "virtual:site-data";
 import NotFound from "@/app/404/page";
 import { Article } from "@/components/article";
@@ -13,7 +13,7 @@ const route = import.meta.env.SSR ? undefined : getCurrentRoute();
 const studies = await Promise.all(
   listings
     .filter((bug) => route === undefined || route === `${BUGS_ROUTE}/${bug.slug}`)
-    .map(async (bug) => ({ ...bug, ...(await bugChapters[bug.slug]()) })),
+    .map(async (bug) => ({ ...bug, sections: await bugSections[bug.slug]() })),
 );
 
 const Page = (props: PageProps) => {

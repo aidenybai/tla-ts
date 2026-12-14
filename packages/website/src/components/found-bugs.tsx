@@ -4,7 +4,7 @@ import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { Link } from "@/components/ui/link";
 import { Table } from "@/components/ui/table";
-import type { BugListing } from "@/lib/site-data";
+import { type BugListing, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
 interface Logo {
@@ -164,7 +164,7 @@ interface BugProps {
 const FixLink = (props: BugProps) => (
   <a
     href={getBugPatchRoute(props.bug.slug)}
-    aria-label={`${props.bug.project} proposed patch, ${props.bug.additions} lines added, ${props.bug.deletions} removed`}
+    aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title}`}
     className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
   >
     <span className="text-success">+{props.bug.additions}</span>{" "}
@@ -203,7 +203,12 @@ export const FoundBugs = (props: FoundBugsProps) => {
               <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
                 <span className="flex items-center gap-2">
                   <ProjectLogo bug={bug} className="h-3.5 w-5 text-foreground" />
-                  <Link href={`${BUGS_ROUTE}/${bug.slug}`}>{bug.project}</Link>
+                  <Link
+                    href={`${BUGS_ROUTE}/${bug.slug}`}
+                    label={`${bug.project} case study. ${bug.title}`}
+                  >
+                    {bug.project}
+                  </Link>
                 </span>
               </Table.Cell>
               <Table.Cell className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
