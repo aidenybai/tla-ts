@@ -59328,4 +59328,80 @@ console.log(JSON.stringify({ html }));`,
      }
 `,
   },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 390,
+    project: "luxon",
+    slug: "luxon-ordinal-366",
+    title: "parse rejected the 366th day of the year",
+    summary:
+      '`fromFormat("366", "o")` returned an invalid `DateTime` because the current year has 365 days.',
+    example:
+      "The parser resolved a day-of-year ordinal against the current year, so the longest ordinal, 366, was rejected whenever that year was not a leap year. Formatting the last day of a leap year with `o` writes 366, which could not be parsed back.",
+    cause:
+      "The ordinal was handed to `fromObject` with the current year, which has no 366th day. The fix moves to the next year that has the requested day when the current one does not.",
+    action: "checkOrdinal()",
+    observation: "parsesOrdinal",
+    actual: false,
+    expected: true,
+    invariant: "keepsOrdinal",
+    property:
+      "`checkOrdinal` parses 366 with the `o` token and records the re-formatted text and whether the date is the last day of December. `keepsOrdinal` requires `366` and a December 31 date.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesOrdinal = FALSE
+
+State 2: <checkOrdinal>
+/\ tested = TRUE
+/\ parsesOrdinal = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesOrdinal = false;
+
+export const checkOrdinal = () => {
+  tested = true;
+  parsesOrdinal = outputs.text === "366" && outputs.leap === true;
+};
+
+export const keepsOrdinal = () => !tested || parsesOrdinal;`,
+    record: `import { DateTime } from "./module.js";
+
+const parsed = DateTime.fromFormat("366", "o");
+console.log(
+  JSON.stringify({
+    text: parsed.isValid ? parsed.toFormat("o") : null,
+    leap: parsed.isValid && parsed.month === 12 && parsed.day === 31,
+  }),
+);`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -396,6 +396,19 @@
+     return r;
+   }, {});
+\x20
++  if (vals.ordinal !== undefined && vals.month === undefined) {
++    // A day of the year is written by \`o\` and \`ooo\`, so the longest ordinal
++    // (366) must parse even when the current year is not a leap year.
++    let year = vals.year === undefined ? DateTime.now().year : vals.year;
++    for (let attempt = 0; attempt < 8; attempt += 1) {
++      if (vals.ordinal <= DateTime.local(year, 12, 31).ordinal) {
++        break;
++      }
++      year += 1;
++    }
++    vals.year = year;
++  }
++
+   return [vals, zone, specificOffset];
+ }
+\x20
+`,
+  },
 ];
