@@ -19072,4 +19072,612 @@ console.log(
 \x20
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/te/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-telugu-era-parse",
+    title: "parse read the Telugu current era as the earlier one",
+    summary:
+      "`parse` returned year -2022 for `క్రీ.శ. 2023`, the Telugu abbreviation for the current era.",
+    example:
+      "The era matched, but the parse patterns expected the text to begin with `పూ` or `సా`, while the abbreviation begins with `క్రీ`. No era was claimed and the year became its BC counterpart.",
+    cause: "The fix looks for the era markers anywhere in the matched text.",
+    action: "checkTeluguEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkTeluguEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkTeluguEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { te } = await import("./package/pkgs/core/src/locale/te/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "G y", { locale: te });
+const back = parse(text, "G y", reference, { locale: te });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/te/_lib/match/index.ts b/pkgs/core/src/locale/te/_lib/match/index.ts
+--- a/pkgs/core/src/locale/te/_lib/match/index.ts
++++ b/pkgs/core/src/locale/te/_lib/match/index.ts
+@@ -10,10 +10,10 @@
+   narrow: /^(క్రీ\\.పూ\\.|క్రీ\\.శ\\.)/i,
+   abbreviated:
+     /^(క్రీ\\.?\\s?పూ\\.?|ప్ర\\.?\\s?శ\\.?\\s?పూ\\.?|క్రీ\\.?\\s?శ\\.?|సా\\.?\\s?శ\\.?)/i,
+-  wide: /^(క్రీస్తు పూర్వం|ప్రస్తుత శకానికి పూర్వం|క్రీస్తు శకం|ప్రస్తుత శకం)/i,
++  wide: /^(క్రీస్తు పూర్వం|ప్రస్తుత శకానికి పూర్వం|క్రీస్తుశకం|క్రీస్తు శకం|ప్రస్తుత శకం)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^(పూ|శ)/i, /^సా/i] as const,
++  any: [/పూ/i, /శ/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+@@ -27,7 +27,7 @@
+\x20
+ const matchMonthPatterns = {
+   narrow: /^(జూ|జు|జ|ఫి|మా|ఏ|మే|ఆ|సె|అ|న|డి)/i,
+-  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్|అక్టో|నవ|డిసె)/i,
++  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్టెం|అక్టో|నవం|డిసెం)/i,
+   wide: /^(జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|మే|జూన్|జులై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్)/i,
+ };
+ const parseMonthPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/oc/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-occitan-era-parse",
+    title: "parse could not read the Occitan era",
+    summary:
+      "`parse` failed on `apr. J.C. 2023`, the Occitan way to write 2023 in the current era.",
+    example:
+      "The patterns expected `apr.J-C` without the spaces and final dot the formatter writes in `apr. J.C.`, so no era matched and the whole parse failed.",
+    cause: "The fix matches the form the formatter writes.",
+    action: "checkOccitanEra()",
+    observation: "parsedYear",
+    actual: -9999,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -9999
+
+State 2: <checkOccitanEra>
+/\ tested = TRUE
+/\ parsedYear = -9999`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -9999;
+
+export const checkOccitanEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { oc } = await import("./package/pkgs/core/src/locale/oc/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "G y", { locale: oc });
+const back = parse(text, "G y", reference, { locale: oc });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/oc/_lib/match/index.ts b/pkgs/core/src/locale/oc/_lib/match/index.ts
+--- a/pkgs/core/src/locale/oc/_lib/match/index.ts
++++ b/pkgs/core/src/locale/oc/_lib/match/index.ts
+@@ -7,8 +7,8 @@
+ const parseOrdinalNumberPattern = /\\d+/i;
+\x20
+ const matchEraPatterns = {
+-  narrow: /^(ab\\.J\\.C|apr\\.J\\.C|apr\\.J\\.-C)/i,
+-  abbreviated: /^(ab\\.J\\.-C|ab\\.J-C|apr\\.J\\.-C|apr\\.J-C|ap\\.J-C)/i,
++  narrow: /^(ab\\.? J\\.C\\.?|apr\\.? J\\.C\\.?)/i,
++  abbreviated: /^(ab\\.? J\\.C\\.?|apr\\.? J\\.C\\.?)/i,
+   wide: /^(abans Jèsus-Crist|après Jèsus-Crist)/i,
+ };
+ const parseEraPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/kn/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-kannada-era-parse",
+    title: "parse read the Kannada current era as the earlier one",
+    summary:
+      "`parse` returned year -2022 for `ಕ್ರಿ.ಶ 2023`, the Kannada abbreviation for the current era.",
+    example:
+      "The era matched, but the parse patterns expected the text to begin with `ಪೂ` or `ಪ್ರ`, while the abbreviation begins with `ಕ್ರಿ`. The era was not claimed and the year became its BC counterpart.",
+    cause: "The fix looks for the era markers anywhere in the matched text.",
+    action: "checkKannadaEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkKannadaEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkKannadaEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { kn } = await import("./package/pkgs/core/src/locale/kn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "G y", { locale: kn });
+const back = parse(text, "G y", reference, { locale: kn });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/kn/_lib/match/index.ts b/pkgs/core/src/locale/kn/_lib/match/index.ts
+--- a/pkgs/core/src/locale/kn/_lib/match/index.ts
++++ b/pkgs/core/src/locale/kn/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /^(ಕ್ರಿಸ್ತ ಪೂರ್ವ|ಕ್ರಿಸ್ತ ಶಕ|ಪ್ರಸಕ್ತ ಶಕ)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^ಪೂ/i, /^(ಶ|ಪ್ರ)/i] as const,
++  any: [/ಪೂ/i, /ಶ/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ka/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-georgian-era-parse",
+    title: "parse read the Georgian current era as the earlier one",
+    summary:
+      "`parse` returned year -2022 for `ჩვ.წ 2023`, the Georgian abbreviation for the current era.",
+    example:
+      "The abbreviated form `ჩვ.წ-მდე` was cut short at `ჩვ.წ`, and the parse patterns knew only the full phrases, so the abbreviation claimed no era and the year became its BC counterpart.",
+    cause: "The fix matches the whole abbreviation and maps the letters as well as the phrases.",
+    action: "checkGeorgianEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkGeorgianEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkGeorgianEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ka } = await import("./package/pkgs/core/src/locale/ka/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "G y", { locale: ka });
+const back = parse(text, "G y", reference, { locale: ka });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ka/_lib/match/index.ts b/pkgs/core/src/locale/ka/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ka/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ka/_lib/match/index.ts
+@@ -7,15 +7,12 @@
+ const parseOrdinalNumberPattern = /\\d+/i;
+\x20
+ const matchEraPatterns = {
+-  narrow: /^(ჩვ?\\.წ)/i,
+-  abbreviated: /^(ჩვ?\\.წ)/i,
++  narrow: /^(ჩვ?\\.წ-მდე|ჩვ?\\.წ)/i,
++  abbreviated: /^(ჩვ?\\.წ-მდე|ჩვ?\\.წ)/i,
+   wide: /^(ჩვენს წელთაღრიცხვამდე|ქრისტეშობამდე|ჩვენი წელთაღრიცხვით|ქრისტეშობიდან)/i,
+ };
+ const parseEraPatterns = {
+-  any: [
+-    /^(ჩვენს წელთაღრიცხვამდე|ქრისტეშობამდე)/i,
+-    /^(ჩვენი წელთაღრიცხვით|ქრისტეშობიდან)/i,
+-  ] as const,
++  any: [/მდე|^ჩვენს|^ქრისტეშობამდე/i, /^ჩვ|^ქრისტეშობიდან/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+@@ -28,15 +25,15 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  any: /^(ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
++  any: /^(იანვარი|თებერვალი|მარტი|აპრილი|მაისი|ივნისი|ივლისი|აგვისტო|სექტემბერი|ოქტომბერი|ნოემბერი|დეკემბერი|იან|თებ|მარ|აპრ|მაი|ივნ|ივლ|აგვ|სექ|ოქტ|ნოე|დეკ|ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
+ };
+ const parseMonthPatterns = {
+   any: [
+     /^ია/i,
+     /^თ/i,
+-    /^მარ/i,
++    /^მა(რ|$)/i,
+     /^აპ/i,
+-    /^მაი/i,
++    /^(მაი|მს)/i,
+     /^ი?ვნ/i,
+     /^ი?ვლ/i,
+     /^აგ/i,
+@@ -57,7 +54,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^([ap]\\.?\\s?m\\.?|შუაღ|დილ)/i,
++  any: /^([ap]\\.?\\s?m\\.?|შუაღამით|შუადღისას|დილით|ნაშუადღევს|საღამოს|ღამით)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/pt/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-portuguese-era-parse",
+    title: "parse read the Portuguese current era as the earlier one",
+    summary:
+      "`parse` returned year -2022 for `d.C. 2023`, the Portuguese abbreviation for the current era.",
+    example:
+      "The era matched, but the parse patterns expected `ac` and `dc` without the dots the abbreviations contain, so no era was claimed and the year became its BC counterpart.",
+    cause: "The fix identifies each era by its leading letter.",
+    action: "checkPortugueseEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkPortugueseEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkPortugueseEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { pt } = await import("./package/pkgs/core/src/locale/pt/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "G y", { locale: pt });
+const back = parse(text, "G y", reference, { locale: pt });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/pt/_lib/match/index.ts b/pkgs/core/src/locale/pt/_lib/match/index.ts
+--- a/pkgs/core/src/locale/pt/_lib/match/index.ts
++++ b/pkgs/core/src/locale/pt/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /^(antes de cristo|antes da era comum|depois de cristo|era comum)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^ac/i, /^dc/i] as const,
++  any: [/^a/i, /^d/i] as const,
+   wide: [
+     /^(antes de cristo|antes da era comum)/i,
+     /^(depois de cristo|era comum)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-arabic-era-parse",
+    title: "parse read the Arabic current era as the earlier one",
+    summary:
+      "`parse` returned year -2022 for `ب.م. 2023`, the Arabic abbreviation for the current era.",
+    example:
+      "The era matched, but the parse patterns expected the words `قبل` and `بعد`, while the abbreviation contains only their first letters `ق` and `ب`. The era was not claimed and the year became its BC counterpart.",
+    cause: "The fix matches the letters the abbreviation contains.",
+    action: "checkArabicEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkArabicEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkArabicEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ar } = await import("./package/pkgs/core/src/locale/ar/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "G y", { locale: ar });
+const back = parse(text, "G y", reference, { locale: ar });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ar/_lib/match/index.ts b/pkgs/core/src/locale/ar/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /(قبل|بعد) الميلاد/,
+ };
+ const parseEraPatterns = {
+-  any: [/قبل/, /بعد/] as const,
++  any: [/ق/, /ب/] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+@@ -21,6 +21,7 @@
+   wide: /الربع (الأول|الثاني|الثالث|الرابع)/,
+ };
+ const parseQuarterPatterns = {
++  wide: [/الأول/, /الثاني/, /الثالث/, /الرابع/] as const,
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ta/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-tamil-era-parse",
+    title: "parse read the Tamil current era as the earlier one",
+    summary:
+      "`parse` returned year -2022 for `அன்னோ டோமினி 2023`, the Tamil name of the current era.",
+    example:
+      "The wide phrase was matched, but the parse patterns only knew the abbreviations `கி.மு.` and `கி.பி.`, so the wide era claimed no year sign and the year became its BC counterpart.",
+    cause: "The fix also accepts the wide words.",
+    action: "checkTamilEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkTamilEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkTamilEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ta } = await import("./package/pkgs/core/src/locale/ta/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "GGGG y", { locale: ta });
+const back = parse(text, "GGGG y", reference, { locale: ta });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ta/_lib/match/index.ts b/pkgs/core/src/locale/ta/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ta/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ta/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /^(கிறிஸ்துவுக்கு\\sமுன்|அன்னோ\\sடோமினி)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/கி\\.?\\s?மு\\.?/, /கி\\.?\\s?பி\\.?/] as const,
++  any: [/மு|முன்/, /பி|அன்னோ/] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mk/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-macedonian-era-parse",
+    title: "parse could not read the Macedonian era",
+    summary:
+      "`parse` failed on `пред н. е. 2023`, the Macedonian abbreviation for the earlier era.",
+    example:
+      "The pattern required the letters `пр` to run straight into `н`, while the abbreviated form writes `пред н. е.`. The era never matched and the whole parse failed.",
+    cause: "The fix accepts the full `пред` as well as the short forms.",
+    action: "checkMacedonianEra()",
+    observation: "parsedYear",
+    actual: -9999,
+    expected: -1,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -9999
+
+State 2: <checkMacedonianEra>
+/\ tested = TRUE
+/\ parsedYear = -9999`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -9999;
+
+export const checkMacedonianEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mk } = await import("./package/pkgs/core/src/locale/mk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(-1, 5, 15, 12);
+const text = format(date, "G y", { locale: mk });
+const back = parse(text, "G y", reference, { locale: mk });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/mk/_lib/match/index.ts b/pkgs/core/src/locale/mk/_lib/match/index.ts
+--- a/pkgs/core/src/locale/mk/_lib/match/index.ts
++++ b/pkgs/core/src/locale/mk/_lib/match/index.ts
+@@ -7,8 +7,8 @@
+ const parseOrdinalNumberPattern = /\\d+/i;
+\x20
+ const matchEraPatterns = {
+-  narrow: /^((пр)?н\\.?\\s?е\\.?)/i,
+-  abbreviated: /^((пр)?н\\.?\\s?е\\.?)/i,
++  narrow: /^(пр\\.?\\s?н\\.?\\s?е\\.?|н\\.?\\s?е\\.?)/i,
++  abbreviated: /^(пред\\.?\\s?н\\.?\\s?е\\.?|пр\\.?\\s?н\\.?\\s?е\\.?|н\\.?\\s?е\\.?)/i,
+   wide: /^(пред нашата ера|нашата ера)/i,
+ };
+ const parseEraPatterns = {
+@@ -66,7 +66,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^(претп|попл|полноќ|утро|пладне|вечер|ноќ)/i,
++  any: /^(претпладне|попладне|полноќ|напладне|наутро|навечер|ноќе)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
 ];
