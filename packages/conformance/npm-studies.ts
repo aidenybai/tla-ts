@@ -13449,4 +13449,84 @@ console.log(
      v = v.toFixed(4);                // Handle additional decimal for proper rounding.
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    bundle: "node",
+    entry: "pkgs/core/src/index.ts",
+    slug: "date-fns-year-token-width",
+    file: "pkgs/core/src/parse/_lib/parsers/YearParser.ts",
+    line: 38,
+    project: "date-fns",
+    title: "parse could not read a year wider than its token",
+    summary:
+      '`parse("2023", "yyy", reference)` was invalid, though `format` writes that text for the year.',
+    example:
+      "The table in this parser, copied from Unicode TR35, shows `yyy` writing `1234` for the year 1234 and `yyyy` writing `12345` for the year 12345. The parser read at most as many digits as the token had letters, so the extra digit was left over and the whole text failed. Any year wider than its token could not be read back, including `10000` with `yyyy`.",
+    cause: "The fix reads every digit of the year and keeps `yy` as the two-digit form.",
+    action: "parseWideYear()",
+    observation: "keepsYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsSameYear",
+    property:
+      "The model formats the year 2023 with `yyy`, parses the text back, and `keepsSameYear` requires the result to keep that year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsYear = TRUE
+
+State 2: <parseWideYear>
+/\ tested = TRUE
+/\ keepsYear = FALSE`,
+    states: 2,
+    model: `import { format, parse } from "./module.js";
+
+let tested = false;
+let keepsYear = true;
+
+export const parseWideYear = () => {
+  tested = true;
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(12);
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 0, 1);
+  const back = parse(format(date, "yyy"), "yyy", reference);
+  keepsYear = Number.isFinite(back.getTime()) && back.getUTCFullYear() === 2023;
+};
+
+export const keepsSameYear = () => !tested || keepsYear;`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/YearParser.ts b/pkgs/core/src/parse/_lib/parsers/YearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/YearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/YearParser.ts
+@@ -31,8 +31,8 @@
+     });
+\x20
+     switch (token) {
+-      case "y":
+-        return mapValue(parseNDigits(4, dateString), valueCallback);
++      case "yy":
++        return mapValue(parseNDigits(2, dateString), valueCallback);
+       case "yo":
+         return mapValue(
+           match.ordinalNumber(dateString, {
+@@ -40,8 +40,14 @@
+           }),
+           valueCallback,
+         );
+-      default:
+-        return mapValue(parseNDigits(token.length, dateString), valueCallback);
++      default: {
++        const year = dateString.match(/^\\d+/);
++        if (!year) return null;
++        return mapValue(
++          { value: Number(year[0]), rest: dateString.slice(year[0].length) },
++          valueCallback,
++        );
++      }
+     }
+   }
+\x20
+`,
+  },
 ];
