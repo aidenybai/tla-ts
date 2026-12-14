@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import ts from "@typescript/typescript6";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
+import { NPM_FUZZ_STUDIES } from "../fuzz-studies";
 import { NPM_STUDIES } from "../npm-studies";
 import { checkNpmFile, fetchNpmRepository, getNpmRepositories } from "./npm-corpus";
 
@@ -14,7 +15,12 @@ const repositories = [
   ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
 ];
 
-for (const study of NPM_STUDIES) {
+const studies = [
+  ...NPM_STUDIES,
+  ...NPM_FUZZ_STUDIES.filter((_study, index) => index % 100 === 0),
+];
+
+for (const study of studies) {
   const repository = repositories.find((entry) => entry.packages.includes(study.name));
   if (!repository) throw new TlaConfigError(`Unknown npm package: ${study.name}`);
   if (!fileSystem.existsSync(join(repository.directory, ".git")))
