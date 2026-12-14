@@ -206,7 +206,7 @@ export const FoundBugs = (props: FoundBugsProps) => {
                   <Link href={`${BUGS_ROUTE}/${bug.slug}`}>{bug.project}</Link>
                 </span>
               </Table.Cell>
-              <Table.Cell>
+              <Table.Cell className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
                 <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
               </Table.Cell>
               <Table.Cell className="text-right max-sm:text-left">
