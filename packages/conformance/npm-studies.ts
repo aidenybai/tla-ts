@@ -258483,4 +258483,80 @@ console.log(JSON.stringify({ html: marked.parse(markdown) }));
    def(token: Tokens.Def): RendererOutput {
 `,
   },
+  {
+    name: "marked",
+    version: "18.4.1",
+    bundle: "node",
+    entry: "src/marked.ts",
+    file: "src/Parser.ts",
+    line: 88,
+    project: "marked",
+    slug: "marked-nested-block-in-item",
+    title: "a nested block ran into the text of its list item",
+    summary:
+      "`parse` put a nested list or block quote on the same line as the text of the list item that contains it.",
+    example:
+      "Parsing `- a` with a nested `  - b` returned `<li>a<ul>` instead of putting the nested list on its own line, which the spec requires after a list item's text. The same fault joined block quotes and code blocks to the text of their item.",
+    cause:
+      "The parse loop appended each token's output directly, and a block renderer starts with its opening tag while a text token has no trailing line break, so the two ended up on one line. The fix starts a nested list or block quote on a new line when the output so far does not end with one.",
+    action: "checkNestedItem()",
+    observation: "splitsItem",
+    actual: false,
+    expected: true,
+    invariant: "keepsNestedItem",
+    property:
+      "`checkNestedItem` parses a list with a nested item and records the html it produced. `keepsNestedItem` requires the nested list to start on its own line.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ splitsItem = FALSE
+
+State 2: <checkNestedItem>
+/\ tested = TRUE
+/\ splitsItem = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let splitsItem = false;
+
+export const checkNestedItem = () => {
+  tested = true;
+  splitsItem = outputs.html === \`<ul>
+<li>a
+<ul>
+<li>b</li>
+</ul>
+</li>
+</ul>
+\`;
+};
+
+export const keepsNestedItem = () => !tested || splitsItem;`,
+    record: `import { marked } from "./module.js";
+
+const markdown = \`- a
+  - b\`;
+
+console.log(JSON.stringify({ html: marked.parse(markdown) }));
+`,
+    patch: `diff --git a/src/Parser.ts b/src/Parser.ts
+--- a/src/Parser.ts
++++ b/src/Parser.ts
+@@ -82,10 +82,14 @@
+           break;
+         }
+         case 'blockquote': {
++          // A block that follows a list item's text starts on its own line.
++          if (out && !out.endsWith('\\n')) out += '\\n';
+           out += this.renderer.blockquote(token);
+           break;
+         }
+         case 'list': {
++          // A block that follows a list item's text starts on its own line.
++          if (out && !out.endsWith('\\n')) out += '\\n';
+           out += this.renderer.list(token);
+           break;
+         }
+`,
+  },
 ];
