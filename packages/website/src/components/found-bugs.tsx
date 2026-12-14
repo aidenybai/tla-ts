@@ -187,8 +187,6 @@ interface FoundBugsProps {
   bugs?: BugListing[];
 }
 
-const DOWNLOADS = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-
 export const FoundBugs = (props: FoundBugsProps) => {
   const bugs = props.bugs ?? featuredBugs;
   return (
@@ -196,7 +194,6 @@ export const FoundBugs = (props: FoundBugsProps) => {
       <Table.Root>
         <Table.Head>
           <Table.HeadCell>Project</Table.HeadCell>
-          <Table.HeadCell className="text-right">Downloads</Table.HeadCell>
           <Table.HeadCell>Bug</Table.HeadCell>
           <Table.HeadCell className="text-right">Fix</Table.HeadCell>
         </Table.Head>
@@ -213,12 +210,6 @@ export const FoundBugs = (props: FoundBugsProps) => {
                     {bug.project}
                   </Link>
                 </span>
-              </Table.Cell>
-              <Table.Cell
-                label="Downloads"
-                className="text-right max-sm:order-1 max-sm:text-left sm:whitespace-nowrap"
-              >
-                {bug.downloads > 0 ? DOWNLOADS.format(bug.downloads) : "—"}
               </Table.Cell>
               <Table.Cell
                 className={

@@ -29,9 +29,12 @@ export const encodeWorkerValues = (
   );
   const encoder = createStateEncoder();
   const kept = encoder.encodeEach(entries.map((entry) => entry.value));
+  const encoded = encoder.finish();
+  const words = new Int32Array(new SharedArrayBuffer(encoded.words.byteLength));
+  words.set(encoded.words);
   const values: WorkerValues = {
     valued: kept.map((index) => entries[index].key),
-    values: encoder.finish(),
+    values: { words, strings: encoded.strings, count: encoded.count },
     deferred: preparedModules.flatMap((prepared, moduleIndex) =>
       prepared.module.definitions.flatMap((definition, definitionIndex): [number, number][] =>
         environment.deferredStartup.has(definition) ? [[moduleIndex, definitionIndex]] : [],
