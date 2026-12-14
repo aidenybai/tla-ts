@@ -13592,4 +13592,105 @@ console.log(
      // Retrieve the value and the unit
 `,
   },
+  {
+    name: "luxon",
+    version: "3.7.2",
+    bundle: "node",
+    entry: "src/luxon.js",
+    slug: "luxon-negative-duration-iso",
+    file: "src/duration.js",
+    line: 547,
+    project: "luxon",
+    title: "toISO wrote the sign of a negative duration inside the string",
+    summary:
+      '`Duration.fromObject({ days: -1 }).toISO()` returned `"P-1D"`, which is not ISO 8601.',
+    example:
+      "`toISO` is documented as returning an ISO 8601 string, but it wrote each negative component with its own sign: a minus one day duration became `P-1D` and minus five hours thirty minutes became `PT-5H-30M`. ISO 8601 signs the whole duration, so the standard parsers that JavaScript ships, `Temporal.Duration.from`, accept `-P1D` and `-PT5H30M` and throw a `RangeError` on both of the strings luxon wrote. Only luxon's own lenient parser could read them back.",
+    cause:
+      "The fix writes one leading sign when every component is negative and emits the absolute values; a duration with mixed signs keeps the old per-component form, which ISO 8601 cannot express.",
+    action: "checkNegativeDurationISO()",
+    observation: "wroteIsoSign",
+    actual: false,
+    expected: true,
+    invariant: "keepsIsoSign",
+    property:
+      "Node records the text of a negative day duration, a negative time duration and a positive duration. The model checks all three, and `keepsIsoSign` requires the negative ones to carry the ISO sign and the positive one to stay unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ wroteIsoSign = FALSE
+
+State 2: <checkNegativeDurationISO>
+/\ tested = TRUE
+/\ wroteIsoSign = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let wroteIsoSign = false;
+
+export const checkNegativeDurationISO = () => {
+  tested = true;
+  wroteIsoSign =
+    outputs.negativeDays === "-P1D" &&
+    outputs.negativeTime === "-PT5H30M" &&
+    outputs.positive === "P3YT45S";
+};
+
+export const keepsIsoSign = () => !tested || wroteIsoSign;`,
+    record: `const { Duration } = await import("./module.js");
+
+console.log(
+  JSON.stringify({
+    negativeDays: Duration.fromObject({ days: -1 }).toISO(),
+    negativeTime: Duration.fromObject({ hours: -5, minutes: -30 }).toISO(),
+    positive: Duration.fromObject({ years: 3, seconds: 45 }).toISO(),
+  }),
+);`,
+    patch: `diff --git a/src/duration.js b/src/duration.js
+--- a/src/duration.js
++++ b/src/duration.js
+@@ -548,19 +548,33 @@
+     // we could use the formatter, but this is an easier way to get the minimum string
+     if (!this.isValid) return null;
+\x20
+-    let s = "P";
+-    if (this.years !== 0) s += this.years + "Y";
+-    if (this.months !== 0 || this.quarters !== 0) s += this.months + this.quarters * 3 + "M";
+-    if (this.weeks !== 0) s += this.weeks + "W";
+-    if (this.days !== 0) s += this.days + "D";
++    const values = [
++      this.years,
++      this.months + this.quarters * 3,
++      this.weeks,
++      this.days,
++      this.hours,
++      this.minutes,
++      roundTo(this.seconds + this.milliseconds / 1000, 3),
++    ];
++    // ISO 8601 signs the whole duration, not each component, so an all-negative
++    // duration is written as -P1D rather than P-1D. Mixed signs have no ISO form.
++    const isNegative = values.some((value) => value < 0) && values.every((value) => value <= 0);
++    const scale = isNegative ? -1 : 1;
++
++    let s = isNegative ? "-P" : "P";
++    if (this.years !== 0) s += this.years * scale + "Y";
++    if (this.months !== 0 || this.quarters !== 0) s += (this.months + this.quarters * 3) * scale + "M";
++    if (this.weeks !== 0) s += this.weeks * scale + "W";
++    if (this.days !== 0) s += this.days * scale + "D";
+     if (this.hours !== 0 || this.minutes !== 0 || this.seconds !== 0 || this.milliseconds !== 0)
+       s += "T";
+-    if (this.hours !== 0) s += this.hours + "H";
+-    if (this.minutes !== 0) s += this.minutes + "M";
++    if (this.hours !== 0) s += this.hours * scale + "H";
++    if (this.minutes !== 0) s += this.minutes * scale + "M";
+     if (this.seconds !== 0 || this.milliseconds !== 0)
+       // this will handle "floating point madness" by removing extra decimal places
+       // https://stackoverflow.com/questions/588004/is-floating-point-math-broken
+-      s += roundTo(this.seconds + this.milliseconds / 1000, 3) + "S";
++      s += roundTo(this.seconds + this.milliseconds / 1000, 3) * scale + "S";
+     if (s === "P") s += "T0S";
+     return s;
+   }
+`,
+  },
 ];
