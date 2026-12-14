@@ -805,6 +805,31 @@ describe("a worker's program", () => {
     expect(getRankedStrings()).toEqual(strings);
   });
 
+  it("posts the words of its startup values once, for every worker to read in place", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const check = createCheckEnvironment(
+      config,
+      {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        natives,
+        preparedModules: compiled.preparedModules,
+      },
+      () => {},
+    );
+    reportStartup(check.specification, config, undefined);
+    const words = encodeWorkerValues(compiled.preparedModules, check.specification.environment)
+      .values.values.words;
+    const posted = structuredClone(words);
+    const first = words[0];
+    posted[0] = first + 1;
+    expect([words.buffer instanceof SharedArrayBuffer, words[0] === first + 1]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
   it("reads a state that holds the runtime's initial state as the worker's own", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);

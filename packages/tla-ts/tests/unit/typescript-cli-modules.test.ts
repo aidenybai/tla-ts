@@ -2042,3 +2042,25 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 });
+
+describe("number a state's objects in the program's file order", () => {
+  it.each(["shop", "store"])(
+    "dumps x's exports before y's whichever module ids the package %s gives them",
+    (name) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ name }));
+      writeFileSync(join(directory, "x.cjs"), "module.exports = { mark: 71717 };\n");
+      writeFileSync(join(directory, "y.cjs"), "module.exports = { mark: 82828 };\n");
+      writeFileSync(
+        join(directory, "main.cts"),
+        'const x = require("./x.cjs");\nconst y = require("./y.cjs");\nlet calls = 0;\nmodule.exports.check = (n: 0 | 1) => {\n  calls = Math.min(calls + 1, 2);\n  const items: number[][] = [[x.mark + y.mark]];\n  return calls === 2 && n === 1 ? items[1][0] : calls;\n};\n',
+      );
+      expect(runCli(directory, ["-noGenerateSpecTE", "-dump", "states", "main.cts"]).status).toBe(
+        14,
+      );
+      const first = readFileSync(join(directory, "states.dump"), "utf8").split("State 2:")[0];
+      const xMark = first.indexOf("i |-> 71717");
+      expect([xMark >= 0, xMark < first.indexOf("i |-> 82828")]).toEqual([true, true]);
+    },
+  );
+});

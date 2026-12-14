@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
+import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
@@ -606,15 +607,18 @@ const getDispatch = (
   low: number,
   high: number,
   getArm: (id: number) => Operand,
+  getArmId: (index: number) => number,
 ): Operand => {
   if (low === high) return getArm(low);
   const middle = Math.floor((low + high) / 2);
   return ifThen(
-    apply("<=", [id, numeral(middle)]),
-    getDispatch(id, low, middle, getArm),
-    getDispatch(id, middle + 1, high, getArm),
+    apply("<=", [id, numeral(getArmId(middle))]),
+    getDispatch(id, low, middle, getArm, getArmId),
+    getDispatch(id, middle + 1, high, getArm, getArmId),
   );
 };
+
+const getIndex = (index: number) => index;
 
 const isPassed = (object: ts.ObjectLiteralExpression) =>
   (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
@@ -1036,6 +1040,22 @@ export const specialize = (
   for (const sourceFile of sourceFiles) countNames(sourceFile);
   const isProcessNode = isHostProcess(files);
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
+  if (evalFiles.length >= MODULE_ID_BASE) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't number ${evalFiles.length} eval sources, as module ids start at ${MODULE_ID_BASE}`,
+    );
+  }
+  const fileIds = [
+    ...moduleKeys.map(getModuleId),
+    ...evalFiles.map((_sourceFile, index) => index + 1),
+  ];
+  const sourceRanks = fileIds
+    .map((_id, index) => index)
+    .toSorted((left, right) => fileIds[left] - fileIds[right]);
+  const getFileId = (sourceFile: ts.SourceFile) => {
+    const file = fileNumbers.get(sourceFile) ?? 0;
+    return file === 0 ? 0 : fileIds[file - 1];
+  };
   const fileStarts = new Map(
     sourceFiles.map((sourceFile, index) => [
       sourceFile,
@@ -1177,7 +1197,8 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    const numbers = [file, position.line + 1, position.character + 1 - wrapper];
+    const id = fileIds[file - 1];
+    const numbers = [id >> 16, id & 0xffff, position.line + 1, position.character + 1 - wrapper];
     return numbers.every((number) => number >= 0 && number <= 0xffff)
       ? codeUnits(String.fromCharCode(...numbers))
       : tuple(numbers.map(numeral));
@@ -1213,7 +1234,7 @@ export const specialize = (
       throw new TlaTypeScriptError("tla-ts can't find the source text of this code", node);
     }
     return tuple([
-      numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+      numeral(getFileId(node.getSourceFile())),
       numeral(segment.at + range.start - segment.start + 1),
       numeral(segment.at + range.end - segment.start),
     ]);
@@ -1635,7 +1656,9 @@ export const specialize = (
             options("r.s", "ctx"),
             apply("HostImportCall", [
               "o.s",
-              numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+              numeral(
+                isEvalCode(node) ? fileIds[files.length - 1] : getFileId(node.getSourceFile()),
+              ),
               apply("Val", ["r"]),
               apply("Val", ["o"]),
             ]),
@@ -4236,7 +4259,7 @@ export const specialize = (
     }
     if (ts.isThrowStatement(node)) {
       const thrown = value(node.expression, scope);
-      const site = [fileNumbers.get(node.getSourceFile()) ?? 0, throwIndexes.get(node) ?? 0];
+      const site = [getFileId(node.getSourceFile()), throwIndexes.get(node) ?? 0];
       return (state, context) =>
         apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
     }
@@ -5359,7 +5382,14 @@ export const specialize = (
     file.targets.size === 0
       ? tuple([])
       : [...file.targets]
-          .map((target) => parenthesized(apply(":>", [codeUnits(target[0]), numeral(target[1])])))
+          .map((target) =>
+            parenthesized(
+              apply(":>", [
+                codeUnits(target[0]),
+                numeral(target[1] === 0 ? 0 : fileIds[target[1] - 1]),
+              ]),
+            ),
+          )
           .reduce((left, right) => apply("@@", [left, right]));
   const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(codeUnits));
   const getFailures = (file: ProgramFile) => {
@@ -5621,9 +5651,9 @@ export const specialize = (
         `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("module")],
-          ["facade", numeral(file.facade ?? 0)],
+          ["facade", numeral(file.facade === undefined ? 0 : fileIds[file.facade - 1])],
           [
             "body",
             recordOf([
@@ -5662,7 +5692,7 @@ export const specialize = (
           `ModuleNode${moduleKeys[number - 1]}`,
           [],
           recordOf([
-            ["file", numeral(number)],
+            ["file", numeral(fileIds[number - 1])],
             ["kind", string("commonjs")],
             ["code", code],
             ["filename", codeUnits(file.path)],
@@ -5712,7 +5742,7 @@ export const specialize = (
         `ModuleNode${moduleKeys[0]}`,
         [],
         recordOf([
-          ["file", numeral(1)],
+          ["file", numeral(fileIds[0])],
           ["kind", string("script")],
           ["targets", getTargets(entry)],
           ["names", getNames(entry)],
@@ -5728,7 +5758,7 @@ export const specialize = (
         `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("json")],
           ["isValid", getBool(file.json !== undefined)],
           ["text", codeUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
@@ -5744,7 +5774,7 @@ export const specialize = (
         `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("rejected")],
         ]),
       ),
@@ -5773,7 +5803,7 @@ export const specialize = (
         `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("host")],
           ["code", code],
         ]),
@@ -5798,9 +5828,9 @@ export const specialize = (
   currentFile = 0;
   const program =
     entry.kind === "module"
-      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(1)])])
+      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(fileIds[0])])])
       : entry.kind === "commonjs"
-        ? apply("RequireFile", ["s", numeral(1), numeral(0)])
+        ? apply("RequireFile", ["s", numeral(fileIds[0]), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
   const evalEntries = evals.sources.map((source): EvalEntry =>
     source.kind !== "parsed"
@@ -5837,6 +5867,7 @@ export const specialize = (
     innerCount: number,
     getArm: (id: number) => Operand,
     message: string,
+    getArmId: (index: number) => number,
   ) =>
     addDefinition(
       defineOperator(
@@ -5844,7 +5875,9 @@ export const specialize = (
         params,
         onLine(
           toCode(
-            innerCount === 0 ? getUnreachable(message) : getDispatch(id, 1, innerCount, getArm),
+            innerCount === 0
+              ? getUnreachable(message)
+              : getDispatch(id, 1, innerCount, getArm, getArmId),
           ),
           2,
         ),
@@ -5857,6 +5890,7 @@ export const specialize = (
     instantiations.length,
     (code) => instantiations[code - 1]("s", "ctx"),
     "tla-ts can't instantiate a function the program doesn't declare",
+    getIndex,
   );
   defineDispatch(
     "CallCode",
@@ -5865,6 +5899,7 @@ export const specialize = (
     codes.length,
     (code) => apply(`Code${codes[code - 1].suffix}`, ["s", "f", "ctx", "args"]),
     "tla-ts can't call a function the program doesn't define",
+    getIndex,
   );
   defineDispatch(
     "RunBody",
@@ -5873,6 +5908,7 @@ export const specialize = (
     bodies.length,
     (number) => bodies[number - 1]("s", "ctx"),
     "tla-ts can't run a generator the program doesn't define",
+    getIndex,
   );
   for (const code of codes) {
     if (code.definition !== undefined) addDefinition(code.definition, code.file);
@@ -5884,6 +5920,7 @@ export const specialize = (
     loops.length,
     (id) => apply(`Loop${loops[id - 1].suffix}`, ["s", "ctx", "loop", "v"]),
     "tla-ts can't run a loop the program doesn't have",
+    getIndex,
   );
   for (const current of loops) {
     if (current.body !== undefined) {
@@ -5893,26 +5930,30 @@ export const specialize = (
       );
     }
   }
+  const fileRanks = sourceRanks.filter((index) => index < files.length);
+  const getRankId = (rank: number) => fileIds[fileRanks[rank - 1]];
   defineDispatch(
     "ModuleNode",
     ["id"],
     "id",
     files.length === 1 && entry.kind === "script" ? 0 : files.length,
-    (number) => `ModuleNode${moduleKeys[number - 1]}`,
+    (rank) => `ModuleNode${moduleKeys[fileRanks[rank - 1]]}`,
     "tla-ts can't load a module the program doesn't have",
+    getRankId,
   );
   defineDispatch(
     "ModuleDeclarations",
     ["s", "ctx", "node"],
     "node.file",
     moduleDeclarations.length,
-    (number) => {
-      const declarations = moduleDeclarations[number - 1];
+    (rank) => {
+      const declarations = moduleDeclarations[fileRanks[rank - 1]];
       return declarations === undefined
         ? getUnreachable("tla-ts can't link a module the program doesn't have")
         : apply(declarations, ["s", "ctx"]);
     },
     "",
+    getRankId,
   );
   addDefinition(defineOperator("Program", ["s"], program));
   addDefinition(
@@ -5939,6 +5980,22 @@ export const specialize = (
     ),
     defineOperator("SourcePatches", [], tuple(sources.map((source) => getPatches(source.patches)))),
     defineOperator(
+      "SourceIndex",
+      ["id"],
+      onLine(
+        toCode(
+          getDispatch(
+            "id",
+            1,
+            sourceRanks.length,
+            (rank) => numeral(sourceRanks[rank - 1] + 1),
+            (rank) => fileIds[sourceRanks[rank - 1]],
+          ),
+        ),
+        2,
+      ),
+    ),
+    defineOperator(
       "SourceUnits",
       ["t"],
       onLine(
@@ -5952,7 +6009,7 @@ export const specialize = (
                   apply("SubSeq", [
                     subscript(
                       tuple(sources.map((_value, position) => getSourceTextName(position))),
-                      [subscript("t", [numeral(1)])],
+                      [apply("SourceIndex", [subscript("t", [numeral(1)])])],
                     ),
                     subscript("t", [numeral(2)]),
                     subscript("t", [numeral(3)]),
@@ -5960,7 +6017,13 @@ export const specialize = (
                 ]),
               ),
               onLine(
-                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [numeral(1)])])),
+                defineOperator(
+                  "p",
+                  [],
+                  subscript("SourcePatches", [
+                    apply("SourceIndex", [subscript("t", [numeral(1)])]),
+                  ]),
+                ),
                 6,
               ),
             ],
