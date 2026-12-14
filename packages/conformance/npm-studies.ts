@@ -26203,4 +26203,591 @@ console.log(JSON.stringify({ sunday: parses(7), thursday: parses(11) }));`,
      /^(il-)?ħad/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/se/_lib/match/index.ts",
+    line: 74,
+    project: "date-fns",
+    slug: "date-fns-sami-noon",
+    title: "parse could not read the Northern Sami noon",
+    summary: "`parse` failed on `gaskabeaivi` and `gaskabeavvi`, the Northern Sami noon.",
+    example:
+      "The pattern listed only `gaskabeaivvi`, so the spellings with one or two `v`s that the narrow and wide tokens write matched nothing.",
+    cause: "The fix accepts any continuation of the noon word.",
+    action: "checkSamiNoon()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats noon with the narrow and the wide token in the Northern Sami locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkSamiNoon>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkSamiNoon = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { se } = await import("./package/pkgs/core/src/locale/se/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: se });
+    const back = parse(text, token, reference, { locale: se });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("b", 12), second: parses("bbbb", 12) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/se/_lib/match/index.ts b/pkgs/core/src/locale/se/_lib/match/index.ts
+--- a/pkgs/core/src/locale/se/_lib/match/index.ts
++++ b/pkgs/core/src/locale/se/_lib/match/index.ts
+@@ -73,7 +73,7 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow:
+-    /^(gaskaidja|gaskabeaivvi|(på) (iđđes|maŋŋel gaskabeaivvi|eahkes|ihkku)|[ap])/i,
++    /^(gaskaidja|gaskabea\\w*|(på) (iđđes|maŋŋel gaskabeaivvi|eahkes|ihkku)|[ap])/i,
+   any: /^([ap]\\.?\\s?m\\.?|gaskaidja|gaskabeaivvi|(på) (iđđes|maŋŋel gaskabeaivvi|eahkes|ihkku))/i,
+ };
+ const parseDayPeriodPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz/_lib/match/index.ts",
+    line: 74,
+    project: "date-fns",
+    slug: "date-fns-uzbek-narrow-noon",
+    title: "parse could not read the Uzbek narrow noon",
+    summary: "`parse` failed on `p.`, the Uzbek narrow noon.",
+    example:
+      "The narrow pattern listed `p` without the dot that the formatter writes, so the dot was left unread and the text was rejected.",
+    cause: "The fix accepts the dot.",
+    action: "checkUzbekNoon()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats noon with the narrow and the wide token in the Uzbek locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkUzbekNoon>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkUzbekNoon = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { uz } = await import("./package/pkgs/core/src/locale/uz/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: uz });
+    const back = parse(text, token, reference, { locale: uz });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("bbbbb", 12), second: parses("bbbb", 12) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/uz/_lib/match/index.ts b/pkgs/core/src/locale/uz/_lib/match/index.ts
+--- a/pkgs/core/src/locale/uz/_lib/match/index.ts
++++ b/pkgs/core/src/locale/uz/_lib/match/index.ts
+@@ -72,7 +72,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|y\\.t|p| (ertalab|tushdan keyin|kechqurun|tun))/i,
++  narrow: /^(a|p\\.?|y\\.t|p\\.?| (ertalab|tushdan keyin|kechqurun|tun))/i,
+   any: /^([ap]\\.?\\s?m\\.?|yarim tun|peshin| (ertalab|tushdan keyin|kechqurun|tun))/i,
+ };
+ const parseDayPeriodPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/vi/_lib/match/index.ts",
+    line: 102,
+    project: "date-fns",
+    slug: "date-fns-vietnamese-narrow-periods",
+    title: "parse could not read the Vietnamese narrow day periods",
+    summary: "`parse` failed on `am` and `tr`, the Vietnamese narrow morning and noon.",
+    example:
+      "The narrow pattern matched the first letter of `am` and never listed `tr`, so the rest of each text was left unread.",
+    cause: "The fix lists the full forms and accepts `tr` in the parse table.",
+    action: "checkVietnamesePeriods()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats morning and noon in the Vietnamese locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkVietnamesePeriods>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkVietnamesePeriods = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { vi } = await import("./package/pkgs/core/src/locale/vi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: vi });
+    const back = parse(text, token, reference, { locale: vi });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("bbbbb", 6), second: parses("bbbbb", 12) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/vi/_lib/match/index.ts b/pkgs/core/src/locale/vi/_lib/match/index.ts
+--- a/pkgs/core/src/locale/vi/_lib/match/index.ts
++++ b/pkgs/core/src/locale/vi/_lib/match/index.ts
+@@ -100,7 +100,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|nửa đêm|trưa|(giờ) (sáng|chiều|tối|đêm))/i,
++  narrow: /^(am|pm|tr|a|p|nửa đêm|trưa|(giờ) (sáng|chiều|tối|đêm))/i,
+   abbreviated: /^(am|pm|nửa đêm|trưa|(giờ) (sáng|chiều|tối|đêm))/i,
+   wide: /^(ch[^i]*|sa|nửa đêm|trưa|(giờ) (sáng|chiều|tối|đêm))/i,
+ };
+@@ -109,7 +109,7 @@
+     am: /^(a|sa)/i,
+     pm: /^(p|ch[^i]*)/i,
+     midnight: /nửa đêm/i,
+-    noon: /trưa/i,
++    noon: /^tr/i,
+     morning: /sáng/i,
+     afternoon: /chiều/i,
+     evening: /tối/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sq/_lib/match/index.ts",
+    line: 74,
+    project: "date-fns",
+    slug: "date-fns-albanian-midnight-noon",
+    title: "parse could not read the Albanian midnight and noon",
+    summary: "`parse` failed on `mesnatë` and `d`, the Albanian midnight and narrow noon.",
+    example:
+      "The midnight name only appeared inside the `në …` group, and the narrow pattern had no entry for the noon letter `d`.",
+    cause: "The fix lists the names on their own and matches the noon letter.",
+    action: "checkAlbanianPeriods()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats midnight and noon in the Albanian locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkAlbanianPeriods>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkAlbanianPeriods = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sq } = await import("./package/pkgs/core/src/locale/sq/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: sq });
+    const back = parse(text, token, reference, { locale: sq });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("b", 0), second: parses("bbbbb", 12) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sq/_lib/match/index.ts b/pkgs/core/src/locale/sq/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sq/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sq/_lib/match/index.ts
+@@ -72,15 +72,15 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(p|m|me|në (mëngjes|mbasdite|mbrëmje|mesnatë))/i,
+-  any: /^([pm]\\.?\\s?d\\.?|drek|në (mëngjes|mbasdite|mbrëmje|mesnatë))/i,
++  narrow: /^(p|m|d|mesnatë|me|në (mëngjes|mbasdite|mbrëmje|mesnatë))/i,
++  any: /^([pm]\\.?\\s?d\\.?|drek|mesnatë|në (mëngjes|mbasdite|mbrëmje|mesnatë))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+     am: /^p/i,
+     pm: /^m/i,
+     midnight: /^me/i,
+-    noon: /^dr/i,
++    noon: /^d/i,
+     morning: /mëngjes/i,
+     afternoon: /mbasdite/i,
+     evening: /mbrëmje/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/km/_lib/match/index.ts",
+    line: 74,
+    project: "date-fns",
+    slug: "date-fns-khmer-midnight",
+    title: "parse could not read the Khmer midnight",
+    summary: "`parse` failed on the Khmer midnight, which starts with a zero-width space.",
+    example:
+      "The midnight value begins with a zero-width space that neither the match pattern nor the parse entry allowed, so the text never matched.",
+    cause: "The fix allows the zero-width space.",
+    action: "checkKhmerMidnight()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats midnight with the abbreviated and the wide token in the Khmer locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkKhmerMidnight>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkKhmerMidnight = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { km } = await import("./package/pkgs/core/src/locale/km/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: km });
+    const back = parse(text, token, reference, { locale: km });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("b", 0), second: parses("bbbb", 0) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/km/_lib/match/index.ts b/pkgs/core/src/locale/km/_lib/match/index.ts
+--- a/pkgs/core/src/locale/km/_lib/match/index.ts
++++ b/pkgs/core/src/locale/km/_lib/match/index.ts
+@@ -72,15 +72,15 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(ព្រឹក|ល្ងាច|ពេលព្រឹក|ពេលថ្ងៃត្រង់|ពេលល្ងាច|ពេលរសៀល|ពេលយប់|ពេលកណ្ដាលអធ្រាត្រ)/i,
+-  any: /^(ព្រឹក|ល្ងាច|ពេលព្រឹក|ពេលថ្ងៃត្រង់|ពេលល្ងាច|ពេលរសៀល|ពេលយប់|ពេលកណ្ដាលអធ្រាត្រ)/i,
++  narrow: /^\\u200b?(ព្រឹក|ល្ងាច|ពេលព្រឹក|ពេលថ្ងៃត្រង់|ពេលល្ងាច|ពេលរសៀល|ពេលយប់|ពេលកណ្ដាលអធ្រាត្រ)/i,
++  any: /^\\u200b?(ព្រឹក|ល្ងាច|ពេលព្រឹក|ពេលថ្ងៃត្រង់|ពេលល្ងាច|ពេលរសៀល|ពេលយប់|ពេលកណ្ដាលអធ្រាត្រ)/i,
+ };
+\x20
+ const parseDayPeriodPatterns = {
+   any: {
+     am: /^ព្រឹក/i,
+     pm: /^ល្ងាច/i,
+-    midnight: /^ពេលកណ្ដាលអធ្រាត្រ/i,
++    midnight: /^\\u200b?ពេលកណ្ដាលអធ្រាត្រ/i,
+     noon: /^ពេលថ្ងៃត្រង់/i,
+     morning: /ពេលព្រឹក/i,
+     afternoon: /ពេលរសៀល/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/oc/_lib/match/index.ts",
+    line: 78,
+    project: "date-fns",
+    slug: "date-fns-occitan-midnight-noon",
+    title: "parse could not read the Occitan midnight and noon",
+    summary: "`parse` failed on `mièjanuèch` and `miègjorn`, the Occitan midnight and noon.",
+    example:
+      "The pattern only allowed the words inside a `del …` group and never listed the two names on their own.",
+    cause: "The fix lists them.",
+    action: "checkOccitanPeriods()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats midnight and noon in the Occitan locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkOccitanPeriods>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkOccitanPeriods = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { oc } = await import("./package/pkgs/core/src/locale/oc/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: oc });
+    const back = parse(text, token, reference, { locale: oc });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("b", 0), second: parses("b", 12) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/oc/_lib/match/index.ts b/pkgs/core/src/locale/oc/_lib/match/index.ts
+--- a/pkgs/core/src/locale/oc/_lib/match/index.ts
++++ b/pkgs/core/src/locale/oc/_lib/match/index.ts
+@@ -76,7 +76,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /(^(a\\.?m|p\\.?m))|(ante meridiem|post meridiem)|((del |de la |de l’)(matin|aprèp-miègjorn|vèspre|ser|nuèch))/i,
++  any: /(^(a\\.?m|p\\.?m))|(ante meridiem|post meridiem)|mièjanuèch|miègjorn|((del |de la |de l’)(matin|aprèp-miègjorn|vèspre|ser|nuèch))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lb/_lib/match/index.ts",
+    line: 73,
+    project: "date-fns",
+    slug: "date-fns-luxembourgish-narrow-pm",
+    title: "parse could not read the Luxembourgish narrow afternoon",
+    summary: "`parse` failed on `nom.`, the Luxembourgish narrow afternoon.",
+    example: "The narrow pattern expected the `ë` in `nomë`, while the formatter writes `nom.`.",
+    cause: "The fix makes the `ë` optional.",
+    action: "checkLuxembourgishPm()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats midnight and afternoon in the Luxembourgish locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkLuxembourgishPm>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkLuxembourgishPm = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lb } = await import("./package/pkgs/core/src/locale/lb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: lb });
+    const back = parse(text, token, reference, { locale: lb });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 15) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lb/_lib/match/index.ts b/pkgs/core/src/locale/lb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/lb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/lb/_lib/match/index.ts
+@@ -71,7 +71,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(mo\\.?|nomë\\.?|Mëtternuecht|mëttes|moies|nomëttes|owes|nuets)/i,
++  narrow: /^(mo\\.?|nom[ëe]?\\.?|Mëtternuecht|mëttes|moies|nomëttes|owes|nuets)/i,
+   abbreviated:
+     /^(moi\\.?|nomët\\.?|Mëtternuecht|mëttes|moies|nomëttes|owes|nuets)/i,
+   wide: /^(moies|nomëttes|Mëtternuecht|mëttes|moies|nomëttes|owes|nuets)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/it/_lib/match/index.ts",
+    line: 74,
+    project: "date-fns",
+    slug: "date-fns-italian-narrow-pm",
+    title: "parse could not read the Italian narrow afternoon",
+    summary: "`parse` failed on `p.`, the Italian narrow afternoon.",
+    example: "The narrow pattern listed `p` without the dot that the formatter writes.",
+    cause: "The fix accepts the dot.",
+    action: "checkItalianPm()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats midnight and afternoon in the Italian locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkItalianPm>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkItalianPm = () => {
+  tested = true;
+  parsesPeriod = outputs.first && outputs.second;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { it } = await import("./package/pkgs/core/src/locale/it/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, token, { locale: it });
+    const back = parse(text, token, reference, { locale: it });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 15) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/it/_lib/match/index.ts b/pkgs/core/src/locale/it/_lib/match/index.ts
+--- a/pkgs/core/src/locale/it/_lib/match/index.ts
++++ b/pkgs/core/src/locale/it/_lib/match/index.ts
+@@ -73,7 +73,7 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow:
+-    /^(a|m\\.|p|mezzanotte|mezzogiorno|(di|del) (mattina|pomeriggio|sera|notte))/i,
++    /^(a|m\\.|p\\.?|mezzanotte|mezzogiorno|(di|del) (mattina|pomeriggio|sera|notte))/i,
+   any: /^([ap]\\.?\\s?m\\.?|mezzanotte|mezzogiorno|(di|del) (mattina|pomeriggio|sera|notte))/i,
+ };
+ const parseDayPeriodPatterns = {
+`,
+  },
 ];
