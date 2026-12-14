@@ -22746,4 +22746,110 @@ console.log(
    wide: /^(vasárnap|hétfő|kedd|szerda|csütörtök|péntek|szombat)/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/kn/_lib/formatDistance/index.ts",
+    line: 24,
+    project: "date-fns",
+    slug: "date-fns-kannada-weeks",
+    title: "formatDuration threw when the duration had weeks",
+    summary:
+      "`formatDuration({ weeks: 3 }, { locale: kn })` threw, because the Kannada distance table has no week entries.",
+    example:
+      "`formatDuration` writes each unit by asking the locale's distance table for it, and the Kannada table left out `aboutXWeeks` and `xWeeks` with a TODO. A duration with weeks read `undefined.one` and threw instead of returning text.",
+    cause:
+      "The fix adds the Kannada week entries and drops the type that allowed them to be missing.",
+    action: "checkKannadaWeeks()",
+    observation: "rendered",
+    actual: false,
+    expected: true,
+    invariant: "rendersWeeks",
+    property:
+      "Node formats a three-week duration in Kannada and records whether it returned text instead of throwing. The model checks it, and `rendersWeeks` requires text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rendered = FALSE
+
+State 2: <checkKannadaWeeks>
+/\ tested = TRUE
+/\ rendered = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rendered = false;
+
+export const checkKannadaWeeks = () => {
+  tested = true;
+  rendered = outputs.rendered;
+};
+
+export const rendersWeeks = () => !tested || rendered;`,
+    record: `const { formatDuration } = await import("./package/pkgs/core/src/formatDuration/index.ts");
+const { kn } = await import("./package/pkgs/core/src/locale/kn/index.ts");
+
+let rendered = false;
+try {
+  rendered = formatDuration({ weeks: 3 }, { locale: kn }).length > 0;
+} catch {
+  rendered = false;
+}
+console.log(JSON.stringify({ rendered }));`,
+    patch: `diff --git a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts
+--- a/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts
++++ b/pkgs/core/src/locale/kn/_lib/formatDistance/index.ts
+@@ -15,13 +15,7 @@
+   other: Tense;
+ };
+\x20
+-// note: no implementation for weeks
+-type FormatDistanceLocaleNoWeeks = Omit<
+-  FormatDistanceLocale<FormatDistanceTokenValue>,
+-  "aboutXWeeks" | "xWeeks"
+->;
+-
+-const formatDistanceLocale: FormatDistanceLocaleNoWeeks = {
++const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {
+   lessThanXSeconds: {
+     one: {
+       default: "1 ಸೆಕೆಂಡ್‌ಗಿಂತ ಕಡಿಮೆ",
+@@ -121,11 +115,31 @@
+     },
+   },
+\x20
+-  // TODO
+-  // aboutXWeeks: {},
++  aboutXWeeks: {
++    one: {
++      default: "ಸುಮಾರು 1 ವಾರ",
++      future: "ಸುಮಾರು 1 ವಾರದಲ್ಲಿ",
++      past: "ಸುಮಾರು 1 ವಾರದ ಹಿಂದೆ",
++    },
++    other: {
++      default: "ಸುಮಾರು {{count}} ವಾರಗಳು",
++      future: "ಸುಮಾರು {{count}} ವಾರಗಳಲ್ಲಿ",
++      past: "ಸುಮಾರು {{count}} ವಾರಗಳ ಹಿಂದೆ",
++    },
++  },
+\x20
+-  // TODO
+-  // xWeeks: {},
++  xWeeks: {
++    one: {
++      default: "1 ವಾರ",
++      future: "1 ವಾರದಲ್ಲಿ",
++      past: "1 ವಾರದ ಹಿಂದೆ",
++    },
++    other: {
++      default: "{{count}} ವಾರಗಳು",
++      future: "{{count}} ವಾರಗಳಲ್ಲಿ",
++      past: "{{count}} ವಾರಗಳ ಹಿಂದೆ",
++    },
++  },
+\x20
+   aboutXMonths: {
+     one: {
+`,
+  },
 ];
