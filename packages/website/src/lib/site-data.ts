@@ -105,9 +105,12 @@ export interface Chapter {
   sections: ContentSection[];
 }
 
+export type BugCategory = "correctness" | "security" | "performance";
+
 export interface BugListing {
   slug: string;
   project: string;
+  category: BugCategory;
   downloads: number;
   stars: number;
   title: string;

@@ -5,7 +5,8 @@ import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { Link } from "@/components/ui/link";
-import { type BugListing, getDiffSummary } from "@/lib/site-data";
+import { ToggleGroup } from "@/components/ui/toggle-group";
+import { type BugCategory, type BugListing, getDiffSummary } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
@@ -228,7 +229,19 @@ export const FoundBugs = () => (
   </>
 );
 
+type BugTab = "all" | BugCategory;
+
+const BUG_TABS: { value: BugTab; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "correctness", label: "Correctness" },
+  { value: "security", label: "Security" },
+  { value: "performance", label: "Performance" },
+];
+
 interface BugIndexState {
+  bugs: BugListing[];
+  tab: BugTab;
+  setTab: (tab: BugTab) => void;
   query: string;
   setQuery: (query: string) => void;
   matches: BugListing[];
@@ -242,16 +255,45 @@ interface BugIndexRootProps {
 }
 
 const BugIndexRoot = (props: BugIndexRootProps) => {
+  const [tab, setTab] = useState<BugTab>("all");
   const [query, setQuery] = useState("");
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = props.bugs.filter((bug) => {
     const text = `${bug.project} ${bug.title} ${bug.summary}`.toLowerCase();
-    return terms.every((term) => text.includes(term));
+    return (tab === "all" || bug.category === tab) && terms.every((term) => text.includes(term));
   });
   return (
-    <bugIndexContext.PartsContext value={{ query, setQuery, matches }}>
+    <bugIndexContext.PartsContext
+      value={{ bugs: props.bugs, tab, setTab, query, setQuery, matches }}
+    >
       {props.children}
     </bugIndexContext.PartsContext>
+  );
+};
+
+const BugIndexTabs = () => {
+  const index = bugIndexContext.useParts();
+  return (
+    <ToggleGroup.Root
+      label="Bug category"
+      variant="pill"
+      className="max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:px-1"
+      value={index.tab}
+      onValueChange={(value) =>
+        index.setTab(BUG_TABS.find((tab) => tab.value === value)?.value ?? "all")
+      }
+    >
+      {BUG_TABS.map((tab) => (
+        <ToggleGroup.Item key={tab.value} value={tab.value}>
+          {tab.label}
+          <span className="ml-1 text-faint tabular-nums max-sm:hidden">
+            {tab.value === "all"
+              ? index.bugs.length
+              : index.bugs.filter((bug) => bug.category === tab.value).length}
+          </span>
+        </ToggleGroup.Item>
+      ))}
+    </ToggleGroup.Root>
   );
 };
 
@@ -277,7 +319,7 @@ const BugIndexList = () => {
   if (index.matches.length === 0)
     return (
       <p role="status" className="rounded-[0.875rem] border px-4 py-2.5 text-sm wrap-anywhere">
-        No bugs match “{index.query.trim()}”.
+        {index.query.trim() === "" ? "No bugs here yet." : `No bugs match “${index.query.trim()}”.`}
       </p>
     );
   return (
@@ -308,6 +350,7 @@ const BugIndexList = () => {
 
 export const BugIndex = {
   Root: BugIndexRoot,
+  Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   List: BugIndexList,
 };

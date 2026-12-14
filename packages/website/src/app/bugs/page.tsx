@@ -49,6 +49,7 @@ const Page = (props: PageProps) => {
             <Docs.Body>
               <BugCards bugs={featuredBugs.slice(0, PINNED_COUNT)} />
               <BugIndex.Root bugs={listings}>
+                <BugIndex.Tabs />
                 <BugIndex.Search />
                 <BugIndex.List />
               </BugIndex.Root>
