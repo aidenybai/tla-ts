@@ -17298,4 +17298,639 @@ console.log(
    any: {
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hu/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-hungarian-quarter-parse",
+    title: "parse could not read the Hungarian abbreviated quarter",
+    summary: "`parse` failed on `I. n.év`, the Hungarian abbreviation for the first quarter.",
+    example:
+      "The abbreviated match pattern only allowed a digit before `n.év`, so the roman numeral the formatter writes never matched. The parse patterns were also anchored to the end of the text, which `negyedév` never satisfies.",
+    cause:
+      "The fix accepts the roman numerals in the abbreviation and matches them at the start, with lookaheads so `I` cannot claim `IV`.",
+    action: "checkHungarianQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Hungarian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkHungarianQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkHungarianQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hu } = await import("./package/pkgs/core/src/locale/hu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQ", { locale: hu });
+const back = parse(text, "QQQ", reference, { locale: hu });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/hu/_lib/match/index.ts b/pkgs/core/src/locale/hu/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hu/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hu/_lib/match/index.ts
+@@ -19,11 +19,11 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^[1234]\\.?/i,
+-  abbreviated: /^[1234]?\\.?\\s?n\\.év/i,
++  abbreviated: /^([1234]|I|II|III|IV)\\.?\\s?n\\.év/i,
+   wide: /^([1234]|I|II|III|IV)?\\.?\\s?negyedév/i,
+ };
+ const parseQuarterPatterns = {
+-  any: [/1|I$/i, /2|II$/i, /3|III/i, /4|IV/i] as const,
++  any: [/^(1|I(?![IV]))/i, /^(2|II(?!I))/i, /^(3|III)/i, /^(4|IV)/i] as const,
+ };
+\x20
+ const matchMonthPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bg/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-bulgarian-quarter-parse",
+    title: "parse could not read the Bulgarian quarter ordinal",
+    summary: "`parse` failed on `1-во тримес.`, the Bulgarian abbreviation for the first quarter.",
+    example:
+      "The pattern spelled the ordinal ending with a Latin `o` (`[врт]?o?`), while the locale writes the Cyrillic `о` in `-во`. Every abbreviated and wide quarter failed to match.",
+    cause: "The fix accepts either letter.",
+    action: "checkBulgarianQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Bulgarian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkBulgarianQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkBulgarianQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bg } = await import("./package/pkgs/core/src/locale/bg/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQ", { locale: bg });
+const back = parse(text, "QQQ", reference, { locale: bg });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/bg/_lib/match/index.ts b/pkgs/core/src/locale/bg/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bg/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bg/_lib/match/index.ts
+@@ -18,8 +18,8 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+-  abbreviated: /^[1234](-?[врт]?o?)? тримес.?/i,
+-  wide: /^[1234](-?[врт]?о?)? тримесечие/i,
++  abbreviated: /^[1234](-?[врт]?[оo]?)? тримес.?/i,
++  wide: /^[1234](-?[врт]?[оo]?)? тримесечие/i,
+ };
+ const parseQuarterPatterns = {
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+@@ -68,7 +68,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^(преди о|след о|в по|на о|през|веч|сут|следо)/i,
++  any: /^(преди обяд|след обяд|в полунощ|на обяд|през нощта|вечерта|сутринта|следобед)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-azerbaijani-quarter-parse",
+    title: "parse could not read the Azerbaijani quarter suffix",
+    summary: "`parse` failed on `3cü kvartal`, the Azerbaijani name of the third quarter.",
+    example:
+      "The wide pattern allowed `ci` after the digit, but the locale writes `cü` (`3cü kvartal`). The wide quarter never matched.",
+    cause: "The fix accepts the `cü` suffix.",
+    action: "checkAzerbaijaniQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 2,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Azerbaijani locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkAzerbaijaniQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkAzerbaijaniQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 2;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 6, 15, 12);
+const text = format(date, "QQQQ", { locale: az });
+const back = parse(text, "QQQQ", reference, { locale: az });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/match/index.ts b/pkgs/core/src/locale/az/_lib/match/index.ts
+--- a/pkgs/core/src/locale/az/_lib/match/index.ts
++++ b/pkgs/core/src/locale/az/_lib/match/index.ts
+@@ -18,7 +18,7 @@
+ const matchQuarterPatterns = {
+   narrow: /^[1234]$/i,
+   abbreviated: /^K[1234]$/i,
+-  wide: /^[1234](ci)? kvartal$/i,
++  wide: /^[1234](c[üu]|ci)? kvartal$/i,
+ };
+ const parseQuarterPatterns = {
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-arabic-quarter-parse",
+    title: "parse could not read the Arabic quarter words",
+    summary: "`parse` failed on `الربع الرابع`, the Arabic name of the fourth quarter.",
+    example:
+      "The wide pattern matched the words, but the parse table only knew the digits, so the matched Arabic word claimed no quarter and the parse failed.",
+    cause: "The fix adds parse patterns for the four words.",
+    action: "checkArabicQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 3,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Arabic locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkArabicQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkArabicQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 3;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ar } = await import("./package/pkgs/core/src/locale/ar/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 9, 15, 12);
+const text = format(date, "QQQQ", { locale: ar });
+const back = parse(text, "QQQQ", reference, { locale: ar });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ar/_lib/match/index.ts b/pkgs/core/src/locale/ar/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar/_lib/match/index.ts
+@@ -21,6 +21,7 @@
+   wide: /الربع (الأول|الثاني|الثالث|الرابع)/,
+ };
+ const parseQuarterPatterns = {
++  wide: [/الأول/, /الثاني/, /الثالث/, /الرابع/] as const,
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-scottish-gaelic-quarter-parse",
+    title: "parse could not read the Gaelic quarter names",
+    summary: "`parse` failed on `a' chiad chairteal`, the Gaelic name of the first quarter.",
+    example:
+      "The wide pattern expected a digit followed by `cairteal`, but the locale writes `a' chiad chairteal`, `an dàrna cairteal`, `an treas cairteal` and `an ceathramh cairteal`. No wide quarter matched.",
+    cause: "The fix matches the phrases and adds parse patterns for them.",
+    action: "checkGaelicQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Scottish Gaelic locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkGaelicQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkGaelicQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQQ", { locale: gd });
+const back = parse(text, "QQQQ", reference, { locale: gd });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -18,9 +18,10 @@
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+   abbreviated: /^c[1234]/i,
+-  wide: /^[1234](cd|na|tr|mh)? cairteal/i,
++  wide: /^(a' chiad|an dàrna|an treas|an ceathramh) (c|ch)airteal/i,
+ };
+ const parseQuarterPatterns = {
++  wide: [/chiad/, /dàrna/, /treas/, /ceathramh/] as const,
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+ };
+\x20
+@@ -45,18 +46,18 @@
+     /^d/i,
+   ] as const,
+   any: [
+-    /^fa/i,
+-    /^ge/i,
+-    /^mà/i,
+-    /^gi/i,
+-    /^c/i,
+-    /^ò/i,
+-    /^i/i,
+-    /^l/i,
+-    /^su/i,
+-    /^d/i,
+-    /^sa/i,
+-    /^d/i,
++    /^(am )?fa/i,
++    /^(an )?ge/i,
++    /^(am )?mà/i,
++    /^(an )?gi/i,
++    /^(an )?c/i,
++    /^(an t-)?ò/i,
++    /^(an t-)?i/i,
++    /^(an )?l/i,
++    /^(an t-)?su/i,
++    /^(an )?dà/i,
++    /^(an t-)?sa/i,
++    /^(an )?dù/i,
+   ] as const,
+ };
+\x20
+@@ -68,12 +69,12 @@
+ };
+ const parseDayPatterns = {
+   narrow: [/^d/i, /^l/i, /^m/i, /^c/i, /^a/i, /^h/i, /^s/i] as const,
+-  any: [/^d/i, /^l/i, /^m/i, /^c/i, /^a/i, /^h/i, /^s/i] as const,
++  any: [/^(did|dò)/i, /^(dil|lu)/i, /^(dim|mà)/i, /^(dic|ci)/i, /^(dia|ar)/i, /^(dih|ha)/i, /^(dis|sa)/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(a|p|mi|n|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
++  any: /^([ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(sa |san |aig |air an )?(mhadainn|madainn|feasgar|oidhche))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/vi/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-vietnamese-quarter-parse",
+    title: "parse read the Vietnamese second quarter as the first",
+    summary:
+      "`parse` returned the first quarter for `quý II`, the Vietnamese name of the second quarter.",
+    example:
+      "The parse patterns were anchored to the end of the text (`/(1|i)$/`, `/(2|ii)$/`), so the last `i` of `II` matched the first pattern and `quý II` became the first quarter. The abbreviated `Q1` form only worked because it ends in a digit.",
+    cause: "The fix matches the whole numeral, with or without the `quý` or `Q` prefix.",
+    action: "checkVietnameseQuarter()",
+    observation: "parsedQuarter",
+    actual: 0,
+    expected: 1,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Vietnamese locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = 0
+
+State 2: <checkVietnameseQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = 0`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = 0;
+
+export const checkVietnameseQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { vi } = await import("./package/pkgs/core/src/locale/vi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 3, 15, 12);
+const text = format(date, "QQQQ", { locale: vi });
+const back = parse(text, "QQQQ", reference, { locale: vi });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/vi/_lib/match/index.ts b/pkgs/core/src/locale/vi/_lib/match/index.ts
+--- a/pkgs/core/src/locale/vi/_lib/match/index.ts
++++ b/pkgs/core/src/locale/vi/_lib/match/index.ts
+@@ -21,7 +21,7 @@
+   wide: /^quý ([1234]|i{1,3}v?)/i,
+ };
+ const parseQuarterPatterns = {
+-  any: [/(1|i)$/i, /(2|ii)$/i, /(3|iii)$/i, /(4|iv)$/i] as const,
++  any: [/^(q|quý )?(1|i)$/i, /^(q|quý )?(2|ii)$/i, /^(q|quý )?(3|iii)$/i, /^(q|quý )?(4|iv)$/i] as const,
+ };
+\x20
+ const matchMonthPatterns = {
+@@ -100,9 +100,9 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|nửa đêm|trưa|(giờ) (sáng|chiều|tối|đêm))/i,
+-  abbreviated: /^(am|pm|nửa đêm|trưa|(giờ) (sáng|chiều|tối|đêm))/i,
+-  wide: /^(ch[^i]*|sa|nửa đêm|trưa|(giờ) (sáng|chiều|tối|đêm))/i,
++  narrow: /^(a|p|nửa đêm|trưa|(giờ )?(sáng|chiều|tối|đêm))/i,
++  abbreviated: /^(am|pm|nửa đêm|trưa|(giờ )?(sáng|chiều|tối|đêm))/i,
++  wide: /^(ch[^i]*|sa|nửa đêm|giữa trưa|trưa|(vào buổi |vào ban |giờ )?(sáng|chiều|tối|đêm))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ht/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-haitian-quarter-parse",
+    title: "parse could not read the Haitian abbreviated quarter",
+    summary: "`parse` failed on `1ye trim.`, the Haitian abbreviation for the first quarter.",
+    example:
+      "The abbreviated values are `1ye trim.` to `4ye trim.`, but the match pattern expected a leading `t` followed by a digit. No abbreviated quarter matched.",
+    cause: "The fix matches the digit, the suffix and the abbreviation of `trimès`.",
+    action: "checkHaitianQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Haitian Creole locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkHaitianQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkHaitianQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ht } = await import("./package/pkgs/core/src/locale/ht/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQ", { locale: ht });
+const back = parse(text, "QQQ", reference, { locale: ht });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ht/_lib/match/index.ts b/pkgs/core/src/locale/ht/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ht/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ht/_lib/match/index.ts
+@@ -17,7 +17,7 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+-  abbreviated: /^t[1234]/i,
++  abbreviated: /^[1234](ye|yèm)? trim\\.?/i,
+   wide: /^[1234](ye|yèm)? trimès/i,
+ };
+ const parseQuarterPatterns = {
+@@ -73,12 +73,12 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(a|p|minwit|midi|mat\\.?|ap\\.?m\\.?|swa)/i,
+-  any: /^([ap]\\.?\\s?m\\.?|nan maten|nan aprèmidi|nan aswè)/i,
++  any: /^([ap]\\.?\\s?m\\.?|(nan )?(maten|aprèmidi|aswè|swa))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
++    am: /^a(\\.?\\s?m\\.?)?$/i,
++    pm: /^p(\\.?\\s?m\\.?)?$/i,
+     midnight: /^min/i,
+     noon: /^mid/i,
+     morning: /mat/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hi/_lib/match/index.ts",
+    line: 17,
+    project: "date-fns",
+    slug: "date-fns-hindi-quarter-parse",
+    title: "parse could not read the Hindi quarter words",
+    summary: "`parse` failed on `पहली तिमाही`, the Hindi name of the first quarter.",
+    example:
+      "The wide values are `पहली तिमाही`, `दूसरी तिमाही`, `तीसरी तिमाही` and `चौथी तिमाही`, but the pattern required a digit in front of the word and the parse table only knew digits. No wide quarter matched.",
+    cause: "The fix matches the words and adds parse patterns for them.",
+    action: "checkHindiQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Hindi locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkHindiQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkHindiQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hi } = await import("./package/pkgs/core/src/locale/hi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQQ", { locale: hi });
+const back = parse(text, "QQQQ", reference, { locale: hi });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/hi/_lib/match/index.ts b/pkgs/core/src/locale/hi/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hi/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hi/_lib/match/index.ts
+@@ -20,9 +20,10 @@
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+   abbreviated: /^ति[1234]/i,
+-  wide: /^[1234](पहली|दूसरी|तीसरी|चौथी)? तिमाही/i,
++  wide: /^(पहली|दूसरी|तीसरी|चौथी) तिमाही/i,
+ };
+ const parseQuarterPatterns = {
++  wide: [/पहली/, /दूसरी/, /तीसरी/, /चौथी/] as const,
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+ };
+\x20
+@@ -85,7 +86,7 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(पू|अ|म|द.\\?|सु|दो|शा|रा)/i,
+-  any: /^(पूर्वाह्न|अपराह्न|म|द.\\?|सु|दो|शा|रा)/i,
++  any: /^(पूर्वाह्न|अपराह्न|मध्यरात्रि|दोपहर|सुबह|शाम|रात)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
 ];
