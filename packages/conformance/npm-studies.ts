@@ -23386,4 +23386,71 @@ console.log(
  module.exports = subset
 `,
   },
+  {
+    name: "semver",
+    version: "7.8.6",
+    file: "ranges/subset.js",
+    line: 211,
+    project: "node-semver",
+    slug: "semver-subset-version-floor",
+    title: "subset ignored that no version is below `0.0.0`",
+    summary:
+      '`subset("<2.0.0", ">=0.0.0")` returned false, though every version below 2.0.0 is at least 0.0.0.',
+    example:
+      "A subrange with only an upper bound was treated as escaping below the super range's lower bound. But versions cannot be negative, so `<2.0.0` is entirely inside `>=0.0.0`. The rule must still reject `>=1.0.0`, which leaves releases below 1.0.0 uncovered.",
+    cause:
+      "The fix only allows the escape when the super range's lower bound is above the 0.0.0 floor.",
+    action: "checkVersionFloor()",
+    observation: "isSubset",
+    actual: false,
+    expected: true,
+    invariant: "respectsVersionFloor",
+    property:
+      "The model asks `subset` whether `<2.0.0` is inside `>=0.0.0` and whether it is inside `>=1.0.0`. `respectsVersionFloor` requires the first to be true and the second false.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isSubset = FALSE
+
+State 2: <checkVersionFloor>
+/\ tested = TRUE
+/\ isSubset = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isSubset = false;
+
+export const checkVersionFloor = () => {
+  tested = true;
+  isSubset = outputs.floor && !outputs.escape;
+};
+
+export const respectsVersionFloor = () => !tested || isSubset;`,
+    record: `const { default: subset } = await import("./package/ranges/subset.js");
+
+console.log(
+  JSON.stringify({
+    floor: subset("<2.0.0", ">=0.0.0"),
+    escape: subset("<2.0.0", ">=1.0.0"),
+  }),
+);`,
+    patch: `diff --git a/ranges/subset.js b/ranges/subset.js
+--- a/ranges/subset.js
++++ b/ranges/subset.js
+@@ -209,7 +209,12 @@
+   }
+\x20
+   if (lt && hasDomGT && !gt && gtltComp !== 0) {
+-    return false
++    const floorOkay = dom.every((c) =>
++      !(c.operator === '>' || c.operator === '>=') ||
++      (c.operator === '>=' && compare(c.semver, '0.0.0', options) <= 0))
++    if (!floorOkay) {
++      return false
++    }
+   }
+\x20
+   // we needed a prerelease range in a specific tuple, but didn't get one
+`,
+  },
 ];
