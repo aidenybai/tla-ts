@@ -13701,7 +13701,7 @@ console.log(
     project: "date-fns",
     slug: "date-fns-armenian-month-parse",
     title: "parse read the Armenian June as January",
-    summary: '`parse("հունիս", "MMMM", reference, {{ locale: hy }})` returned January.',
+    summary: '`parse("հունիս", "MMMM", reference, { locale: hy })` returned January.',
     example:
       "The Armenian locale writes `հունիս` for June, but its pattern for January is `^հու`, which also matches the first three letters of `հունիս`. January comes first in the list, so the parser stopped there and returned January. Every Armenian date formatted with the full month name and parsed back moved to the start of the year.",
     cause: "The fix narrows January's pattern to `^հունվ`.",
@@ -13763,7 +13763,7 @@ console.log(JSON.stringify({ month: parse(text, "MMMM", reference, { locale: hy 
     project: "date-fns",
     slug: "date-fns-khmer-weekday-parse",
     title: "parse read the Khmer Thursday as Wednesday",
-    summary: '`parse("ព្រហស្បតិ៍", "EEEE", reference, {{ locale: km }})` returned Wednesday.',
+    summary: '`parse("ព្រហស្បតិ៍", "EEEE", reference, { locale: km })` returned Wednesday.',
     example:
       "The Khmer locale writes `ព្រហស្បតិ៍` for Thursday, but its pattern for Wednesday is `^ព`, which also matches the first letter of the Thursday name. Wednesday comes first in the list, so the parser stopped there and returned Wednesday. A weekday taken from Khmer text was one day early.",
     cause: "The fix makes Wednesday's pattern `^ព(?!្)`, so it no longer matches the Thursday name.",
@@ -15061,7 +15061,7 @@ console.log(
     slug: "date-fns-german-period-parse",
     title: "parse could not read the German afternoon abbreviation",
     summary:
-      '`parse("nachmittags", "B", reference, {{ locale: de }})` failed, though the German formatter writes that word for noon.',
+      '`parse("nachmittags", "B", reference, { locale: de })` failed, though the German formatter writes that word for noon.',
     example:
       "The abbreviated pattern spelled the afternoon `nachm.` and stopped after the first five letters of `nachmittags`, leaving `ittags` unread, so the whole parse failed. Noon written in German and parsed back was invalid.",
     cause:
@@ -15128,7 +15128,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-romanian-period-parse",
     title: "parse could not read the Romanian day periods its formatter writes",
     summary:
-      '`parse("noapte", "B", reference, {{ locale: ro }})` failed, though the Romanian formatter writes that word for the night.',
+      '`parse("noapte", "B", reference, { locale: ro })` failed, though the Romanian formatter writes that word for the night.',
     example:
       "The match patterns were written with the cedilla letters and longer endings (`dimineaţa`, `după-amiaza`, `seara`, `noaptea`), while the formatter writes `dimineață`, `după-amiază`, `seară` and `noapte`. None of the five periods the locale formats could be parsed.",
     cause: "The fix spells the patterns the way the locale writes them.",
@@ -15219,7 +15219,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-vietnamese-period-parse",
     title: "parse could not read the Vietnamese day periods its formatter writes",
     summary:
-      '`parse("sáng", "B", reference, {{ locale: vi }})` failed, though the Vietnamese formatter writes that word for the morning.',
+      '`parse("sáng", "B", reference, { locale: vi })` failed, though the Vietnamese formatter writes that word for the morning.',
     example:
       "The match patterns accepted the period words only with a `giờ` prefix (`giờ sáng`), while the formatter writes the bare `sáng`, `chiều`, `tối` and `đêm`. Every period except midnight and noon failed to parse.",
     cause: "The fix makes the prefix optional and accepts the bare words.",
@@ -15289,7 +15289,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-maltese-period-parse",
     title: "parse could not read the Maltese day periods its formatter writes",
     summary:
-      '`parse("filgħodu", "B", reference, {{ locale: mt }})` failed, though the Maltese formatter writes that word for the morning.',
+      '`parse("filgħodu", "B", reference, { locale: mt })` failed, though the Maltese formatter writes that word for the morning.',
     example:
       "The match patterns required a `ta'` prefix and the words `għodwa` and `lejl`, while the formatter writes the bare `filgħodu`, `wara nofsinhar`, `filgħaxija` and `billejl`. None of the four day periods the locale formats could be parsed.",
     cause: "The fix makes the prefix optional and accepts the words the formatter writes.",
@@ -15375,7 +15375,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-hindi-period-parse",
     title: "parse could not read the Hindi day periods its formatter writes",
     summary:
-      '`parse("सुबह", "B", reference, {{ locale: hi }})` failed, though the Hindi formatter writes that word for the morning.',
+      '`parse("सुबह", "B", reference, { locale: hi })` failed, though the Hindi formatter writes that word for the morning.',
     example:
       "The match pattern stopped after the first letters of the period words (`सु` of `सुबह`, `दो` of `दोपहर`, `रा` of `रात`, `शा` of `शाम`), leaving the rest of the word unread. Only the long `पूर्वाह्न` and `अपराह्न` forms were consumed whole, so the morning, noon, afternoon, evening and night periods all failed to parse.",
     cause: "The fix matches each full word the localizer writes.",
@@ -15441,7 +15441,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-bulgarian-period-parse",
     title: "parse could not read the Bulgarian day periods its formatter writes",
     summary:
-      '`parse("през нощта", "B", reference, {{ locale: bg }})` failed, though the Bulgarian formatter writes that phrase for the night.',
+      '`parse("през нощта", "B", reference, { locale: bg })` failed, though the Bulgarian formatter writes that phrase for the night.',
     example:
       "The match pattern listed truncated phrases (`преди о`, `след о`, `в по`, `на о`, `през`, `веч`, `сут`, `следо`) that stopped inside the words the formatter writes (`преди обяд`, `след обяд`, `в полунощ`, `на обяд`, `през нощта`, `вечерта`, `сутринта`, `следобед`). Every period failed to parse.",
     cause: "The fix lists the full phrases.",
@@ -15507,7 +15507,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-georgian-period-parse",
     title: "parse could not read the Georgian day periods its formatter writes",
     summary:
-      '`parse("საღამოს", "B", reference, {{ locale: ka }})` failed, though the Georgian formatter writes that word for the evening.',
+      '`parse("საღამოს", "B", reference, { locale: ka })` failed, though the Georgian formatter writes that word for the evening.',
     example:
       "The match pattern knew only `შუაღ` and `დილ`, so `შუაღამით` and `დილით` were cut short, and `შუადღისას`, `ნაშუადღევს`, `საღამოს` and `ღამით` did not match at all. All five periods failed to parse.",
     cause: "The fix matches the full words the localizer writes.",
@@ -15592,7 +15592,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-swedish-period-parse",
     title: "parse could not read the Swedish morning abbreviation",
     summary:
-      '`parse("på morg.", "B", reference, {{ locale: sv }})` failed, though the Swedish formatter writes it for the morning.',
+      '`parse("på morg.", "B", reference, { locale: sv })` failed, though the Swedish formatter writes it for the morning.',
     example:
       "The abbreviated morning is `på morg.` and the afternoon `på efterm.`, but neither the match pattern nor the morning and afternoon parse patterns knew those short forms. The parse fell through to the night entry and midnight was reported as the period.",
     cause: "The fix accepts the abbreviated forms and matches the morning and afternoon prefixes.",
@@ -15669,7 +15669,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-nynorsk-period-parse",
     title: "parse could not read the Nynorsk morning abbreviation",
     summary:
-      '`parse("på morg.", "B", reference, {{ locale: nn }})` failed, though the Nynorsk formatter writes it for the morning.',
+      '`parse("på morg.", "B", reference, { locale: nn })` failed, though the Nynorsk formatter writes it for the morning.',
     example:
       "The abbreviated morning is `på morg.` and the afternoon `på etterm.`, while the match and parse patterns only listed the full `morgonen` and `ettermiddagen`. The parse produced the night period instead of the morning.",
     cause: "The fix accepts the abbreviated forms and matches the morning and afternoon prefixes.",
@@ -15746,7 +15746,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-norwegian-period-parse",
     title: "parse could not read the Norwegian morning abbreviation",
     summary:
-      '`parse("på morg.", "B", reference, {{ locale: nb }})` failed, though the Norwegian formatter writes it for the morning.',
+      '`parse("på morg.", "B", reference, { locale: nb })` failed, though the Norwegian formatter writes it for the morning.',
     example:
       "The abbreviated morning is `på morg.` and the afternoon `på etterm.`, but the patterns listed only `på morgenen` and `på ettermiddagen`. The parse reported the night period instead of the morning.",
     cause: "The fix accepts the abbreviated forms and matches the morning and afternoon prefixes.",
@@ -15823,7 +15823,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-french-period-parse",
     title: "parse could not read the French afternoon period",
     summary:
-      '`parse("après-midi", "B", reference, {{ locale: fr }})` failed, though the French formatter writes it for the afternoon.',
+      '`parse("après-midi", "B", reference, { locale: fr })` failed, though the French formatter writes it for the afternoon.',
     example:
       "The formatter writes `matin`, `après-midi`, `soir` and `nuit`, but the match pattern only accepted them with a leading `du ` or `de l'`. The bare `matin` and `après-midi` never matched, and the afternoon was also read as AM because the AM parse pattern was the bare letter `a`.",
     cause:
@@ -15897,7 +15897,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-thai-period-parse",
     title: "parse could not read the Thai midday period",
     summary:
-      '`parse("ตอนกลางวัน", "B", reference, {{ locale: th }})` failed, though the Thai formatter writes it for midday.',
+      '`parse("ตอนกลางวัน", "B", reference, { locale: th })` failed, though the Thai formatter writes it for midday.',
     example:
       "The match pattern consumed `ตอนกลางวัน` through its `กลางวัน` keyword, but the afternoon parse pattern only knew `บ่าย`, so no period claimed the text and it fell through to the night entry.",
     cause: "The fix lets the afternoon pattern accept `กลางวัน` as well.",
@@ -15972,7 +15972,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-gujarati-period-parse",
     title: "parse read the Gujarati evening as morning",
     summary:
-      '`parse("સાંજે", "B", reference, {{ locale: gu }})` returned the morning, though the formatter writes it for the evening.',
+      '`parse("સાંજે", "B", reference, { locale: gu })` returned the morning, though the formatter writes it for the evening.',
     example:
       "The evening word `સાંજે` also starts with `સ`, and the morning parse pattern was that bare letter, so the evening was classified as morning. The same table cut the noon word `બપોરે` short at `બ`.",
     cause: "The fix matches the full words for the morning, noon and evening periods.",
@@ -16051,7 +16051,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-haitian-period-parse",
     title: "parse read the Haitian afternoon as AM",
     summary:
-      '`parse("aprèmidi", "B", reference, {{ locale: ht }})` returned AM, though the formatter writes it for the afternoon.',
+      '`parse("aprèmidi", "B", reference, { locale: ht })` returned AM, though the formatter writes it for the afternoon.',
     example:
       "The afternoon word `aprèmidi` starts with `a`, and the AM parse pattern was the bare letter `a`, so the afternoon was classified as AM. The match pattern also required a `nan ` prefix the formatter does not write.",
     cause: "The fix makes the prefix optional and anchors the AM and PM patterns.",
@@ -16124,7 +16124,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-basque-period-parse",
     title: "parse read the Basque afternoon as AM",
     summary:
-      '`parse("arratsaldean", "B", reference, {{ locale: eu }})` returned AM, though the formatter writes it for the afternoon.',
+      '`parse("arratsaldean", "B", reference, { locale: eu })` returned AM, though the formatter writes it for the afternoon.',
     example:
       "The afternoon word `arratsaldean` starts with `a`, and the AM parse pattern was the bare letter `a`, so the afternoon became AM. The match pattern also listed `arratsaldea` before `arratsaldean` and stopped one letter early.",
     cause: "The fix matches the longer word first and anchors the AM and PM patterns.",
@@ -16208,7 +16208,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-sorani-period-parse",
     title: "parse could not read the Kurdish night phrase",
     summary:
-      '`parse("لە شەودا", "B", reference, {{ locale: ckb }})` failed, though the Central Kurdish formatter writes it for the night.',
+      '`parse("لە شەودا", "B", reference, { locale: ckb })` failed, though the Central Kurdish formatter writes it for the night.',
     example:
       "The formatter writes phrases such as `لە شەودا` and `لە دوای نیوەڕۆدا`, but the match table only listed the short forms (`شەو`, `دوای نیوەڕۆ`) and the afternoon pattern had no space. The phrases never matched.",
     cause:
@@ -16317,7 +16317,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-macedonian-period-parse",
     title: "parse could not read the Macedonian day periods its formatter writes",
     summary:
-      '`parse("наутро", "B", reference, {{ locale: mk }})` failed, though the Macedonian formatter writes it for the morning.',
+      '`parse("наутро", "B", reference, { locale: mk })` failed, though the Macedonian formatter writes it for the morning.',
     example:
       "The match pattern listed prefixes (`претп`, `попл`, `утро`, `вечер`, `ноќ`) that stopped inside the words the formatter writes (`претпладне`, `попладне`, `наутро`, `напладне`, `навечер`, `ноќе`). Every period failed to parse.",
     cause: "The fix lists the full words.",
@@ -16383,7 +16383,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-galician-period-parse",
     title: "parse could not read the Galician evening period",
     summary:
-      '`parse("da tardiña", "B", reference, {{ locale: gl }})` failed, though the Galician formatter writes it for the evening.',
+      '`parse("da tardiña", "B", reference, { locale: gl })` failed, though the Galician formatter writes it for the evening.',
     example:
       "The evening phrase `da tardiña` was missing from the match pattern, which knew only `da mañá`, `da tarde` and `da noite`. The evening never parsed.",
     cause: "The fix adds `tardiña` to the words after the article.",
@@ -16458,7 +16458,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-gaelic-periods-period-parse",
     title: "parse could not read the Gaelic night phrase",
     summary:
-      '`parse("air an oidhche", "B", reference, {{ locale: gd }})` failed, though the Scottish Gaelic formatter writes it for the night.',
+      '`parse("air an oidhche", "B", reference, { locale: gd })` failed, though the Scottish Gaelic formatter writes it for the night.',
     example:
       "The formatter writes `sa mhadainn`, `feasgar` and `air an oidhche`, but the match pattern required a `san ` or `aig ` prefix and never listed `sa` or `air an`. The night and morning phrases never parsed.",
     cause: "The fix makes the prefix optional and accepts the phrases the formatter writes.",
@@ -16561,7 +16561,7 @@ console.log(JSON.stringify({ valid }));`,
     slug: "date-fns-indonesian-period-parse",
     title: "parse could not read the Indonesian morning period",
     summary:
-      '`parse("pagi", "B", reference, {{ locale: id }})` failed, though the Indonesian formatter writes it for the morning.',
+      '`parse("pagi", "B", reference, { locale: id })` failed, though the Indonesian formatter writes it for the morning.',
     example:
       "The match pattern required a `di` or `di waktu` prefix, while the formatter writes the bare `pagi`, `siang`, `sore` and `malam`. None of the four periods parsed.",
     cause: "The fix makes the prefix optional.",
@@ -16607,6 +16607,686 @@ console.log(JSON.stringify({ valid }));`,
     patch: `diff --git a/pkgs/core/src/locale/id/_lib/match/index.ts b/pkgs/core/src/locale/id/_lib/match/index.ts
 --- a/pkgs/core/src/locale/id/_lib/match/index.ts
 +++ b/pkgs/core/src/locale/id/_lib/match/index.ts
+@@ -73,7 +73,7 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(a|p|tengah m|tengah h|(di(\\swaktu)?) (pagi|siang|sore|malam))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|tengah malam|tengah hari|(di(\\swaktu)?) (pagi|siang|sore|malam))/i,
++  any: /^([ap]\\.?\\s?m\\.?|tengah malam|tengah hari|(di(\\swaktu)? )?(pagi|siang|sore|malam))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz/_lib/match/index.ts",
+    line: 18,
+    project: "date-fns",
+    slug: "date-fns-uzbek-quarter-parse",
+    title: "parse could not read the Uzbek abbreviated quarter",
+    summary:
+      '`parse("CH.1", "QQQ", reference, { locale: uz })` failed, though the Uzbek formatter writes it.',
+    example:
+      "The abbreviated values are `CH.1` to `CH.4`, but the match pattern expected `q1` to `q4`, so no abbreviated quarter matched. The wide form was also written `1-chi chorak` while the pattern allowed only `1chi chorak`.",
+    cause: "The fix spells the abbreviated prefix `ch` and allows the hyphen before `chi`.",
+    action: "checkUzbekQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Uzbek locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkUzbekQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkUzbekQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { uz } = await import("./package/pkgs/core/src/locale/uz/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQ", { locale: uz });
+const back = parse(text, "QQQ", reference, { locale: uz });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/uz/_lib/match/index.ts b/pkgs/core/src/locale/uz/_lib/match/index.ts
+--- a/pkgs/core/src/locale/uz/_lib/match/index.ts
++++ b/pkgs/core/src/locale/uz/_lib/match/index.ts
+@@ -17,8 +17,8 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+-  abbreviated: /^q[1234]/i,
+-  wide: /^[1234](chi)? chorak/i,
++  abbreviated: /^ch\\.?[1234]/i,
++  wide: /^[1234]-?chi chorak/i,
+ };
+ const parseQuarterPatterns = {
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
+    line: 18,
+    project: "date-fns",
+    slug: "date-fns-sorani-quarter-parse",
+    title: "parse could not read the Central Kurdish quarter",
+    summary:
+      '`parse("چارەگی یەکەم", "QQQQ", reference, { locale: ckb })` failed, though the formatter writes it.',
+    example:
+      "The abbreviated values run `چ1م` to `چ4م`, but the pattern expected `م1چ`; the wide pattern expected an English `quarter` after the word and the words in reverse order; and one parse pattern spelled the third quarter with an Arabic yeh.",
+    cause:
+      "The fix spells the abbreviated and wide forms the way the locale writes them, and corrects the third quarter's word.",
+    action: "checkSoraniQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Central Kurdish locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkSoraniQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkSoraniQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQQ", { locale: ckb });
+const back = parse(text, "QQQQ", reference, { locale: ckb });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+@@ -17,14 +17,14 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+-  abbreviated: /^م[1234]چ/i,
+-  wide: /^(یەکەم|دووەم|سێیەم| چوارەم) (چارەگی)? quarter/i,
++  abbreviated: /^چ[1234]م/i,
++  wide: /^(چارەگی )?(یەکەم|دووەم|سێیەم|چوارەم)/i,
+ };
+ const parseQuarterPatterns = {
+   wide: [
+     /چارەگی یەکەم/,
+     /چارەگی دووەم/,
+-    /چارەگی سيیەم/,
++    /چارەگی سێیەم/,
+     /چارەگی چوارەم/,
+   ] as const,
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+@@ -52,7 +52,7 @@
+     /^ک-ی/i,
+   ] as const,
+   any: [
+-    /^کان-دوو/i,
++    /^(کان-دوو|کانوونی دووەم)/i,
+     /^شوب/i,
+     /^ئاد/i,
+     /^نیس/i,
+@@ -60,10 +60,10 @@
+     /^حوز/i,
+     /^تەم/i,
+     /^ئاب/i,
+-    /^ئەل/i,
+-    /^تش-یەک/i,
+-    /^تش-دوو/i,
+-    /^|کان-یەک/i,
++    /^(ئەل|ئەیل)/i,
++    /^(تش-یەک|تشرینی یەکەم)/i,
++    /^(تش-دوو|تشرینی دووەم)/i,
++    /^(کان-یەک|کانوونی یەکەم)/i,
+   ] as const,
+ };
+\x20
+@@ -74,13 +74,14 @@
+   wide: /^(یەک شەمە|دوو شەمە|سێ شەمە|چوار شەمە|پێنج شەمە|هەینی|شەمە)/i,
+ };
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
++  any: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(پ|د|ن-ش|ن| (بەیانی|دوای نیوەڕۆ|ئێوارە|شەو))/i,
+-  abbreviated: /^(پ-ن|د-ن|نیوە شەو|نیوەڕۆ|بەیانی|دوای نیوەڕۆ|ئێوارە|شەو)/,
++  abbreviated:
++    /^(پێش نیوەڕۆ|لە بەیانیدا|لە دوای نیوەڕۆدا|لە ئێوارەدا|لە شەودا|نیوە شەو|نیوەڕۆ|بەیانی|دوای نیوەڕۆ|ئێوارە|شەو|پ-ن|د-ن)/,
+   wide: /^(پێش نیوەڕۆ|دوای نیوەڕۆ|نیوەڕۆ|نیوە شەو|لەبەیانیدا|لەدواینیوەڕۆدا|لە ئێوارەدا|لە شەودا)/,
+   any: /^(پ|د|بەیانی|نیوەڕۆ|ئێوارە|شەو)/,
+ };
+@@ -91,7 +92,7 @@
+     midnight: /^ن-ش/i,
+     noon: /^ن/i,
+     morning: /بەیانی/i,
+-    afternoon: /دواینیوەڕۆ/i,
++    afternoon: /دوای نیوەڕۆ/i,
+     evening: /ئێوارە/i,
+     night: /شەو/i,
+   },
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lt/_lib/match/index.ts",
+    line: 19,
+    project: "date-fns",
+    slug: "date-fns-lithuanian-quarter-parse",
+    title: "parse could not read the Lithuanian abbreviated quarter",
+    summary:
+      '`parse("I k.", "QQQ", reference, { locale: lt })` failed, though the Lithuanian formatter writes it.',
+    example:
+      "The abbreviated quarters are written `I k.` to `IV k.`, but the match pattern required `ketv` after the numeral, so no abbreviated quarter matched. The parse patterns were also anchored to the end of the word (`/I$/`, `/II$/`), so even a matched result claimed no quarter.",
+    cause:
+      "The fix accepts the `k.` abbreviation and matches the leading roman numeral without letting a shorter numeral claim a longer one.",
+    action: "checkLithuanianQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Lithuanian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkLithuanianQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkLithuanianQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lt } = await import("./package/pkgs/core/src/locale/lt/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQ", { locale: lt });
+const back = parse(text, "QQQ", reference, { locale: lt });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/lt/_lib/match/index.ts b/pkgs/core/src/locale/lt/_lib/match/index.ts
+--- a/pkgs/core/src/locale/lt/_lib/match/index.ts
++++ b/pkgs/core/src/locale/lt/_lib/match/index.ts
+@@ -18,12 +18,12 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^([1234])/i,
+-  abbreviated: /^(I|II|III|IV)\\s?ketv?\\.?/i,
++  abbreviated: /^(I|II|III|IV)\\.?\\s?(ketv|k)\\.?/i,
+   wide: /^(I|II|III|IV)\\s?ketvirtis/i,
+ };
+ const parseQuarterPatterns = {
+   narrow: [/1/i, /2/i, /3/i, /4/i] as const,
+-  any: [/I$/i, /II$/i, /III/i, /IV/i] as const,
++  any: [/^I(?![IV])/i, /^II(?!I)/i, /^III(?!I)/i, /^IV/i] as const,
+ };
+\x20
+ const matchMonthPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sq/_lib/localize/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-albanian-quarter-parse",
+    title: "the Albanian wide quarters were all labelled the fourth",
+    summary: '`format(date, "QQQQ", { locale: sq })` wrote `4-mujori I` for the first quarter.',
+    example:
+      "All four wide values started with `4-` (`4-mujori I`, `4-mujori II`, `4-mujori III`, `4-mujori IV`), so parsing the text searched it for a digit and found the 4. Every quarter formatted and parsed back as the fourth.",
+    cause: "The fix numbers each wide value with its own quarter.",
+    action: "checkAlbanianQuarter()",
+    observation: "parsedQuarter",
+    actual: 3,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Albanian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = 3
+
+State 2: <checkAlbanianQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = 3`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = 3;
+
+export const checkAlbanianQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sq } = await import("./package/pkgs/core/src/locale/sq/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQQ", { locale: sq });
+const back = parse(text, "QQQQ", reference, { locale: sq });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/sq/_lib/localize/index.ts b/pkgs/core/src/locale/sq/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/sq/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/sq/_lib/localize/index.ts
+@@ -10,7 +10,7 @@
+ const quarterValues = {
+   narrow: ["1", "2", "3", "4"] as const,
+   abbreviated: ["Q1", "Q2", "Q3", "Q4"] as const,
+-  wide: ["4-mujori I", "4-mujori II", "4-mujori III", "4-mujori IV"] as const,
++  wide: ["1-mujori I", "2-mujori II", "3-mujori III", "4-mujori IV"] as const,
+ };
+\x20
+ // Note: in English, the names of days of the week and months are capitalized.
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ro/_lib/match/index.ts",
+    line: 23,
+    project: "date-fns",
+    slug: "date-fns-romanian-quarter-parse",
+    title: "parse could not read the Romanian quarter words",
+    summary:
+      '`parse("primul trimestru", "QQQQ", reference, { locale: ro })` failed, though the formatter writes it.',
+    example:
+      "The wide values are `primul trimestru`, `al doilea trimestru`, `al treilea trimestru` and `al patrulea trimestru`, but the match pattern expected `trimestrul 1` and the parse table only knew digits. No wide quarter matched.",
+    cause: "The fix matches the ordinal words and adds parse patterns for them.",
+    action: "checkRomanianQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Romanian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkRomanianQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkRomanianQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ro } = await import("./package/pkgs/core/src/locale/ro/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQQ", { locale: ro });
+const back = parse(text, "QQQQ", reference, { locale: ro });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ro/_lib/match/index.ts b/pkgs/core/src/locale/ro/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ro/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ro/_lib/match/index.ts
+@@ -23,9 +23,10 @@
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+   abbreviated: /^T[1234]/i,
+-  wide: /^trimestrul [1234]/i,
++  wide: /^(primul|al doilea|al treilea|al patrulea) trimestru/i,
+ };
+ const parseQuarterPatterns = {
++  wide: [/^primul/i, /^al doilea/i, /^al treilea/i, /^al patrulea/i] as const,
+   any: [/1/i, /2/i, /3/i, /4/i] as const,
+ };
+\x20
+@@ -69,7 +70,7 @@
+   narrow: /^[dlmjvs]/i,
+   short: /^(d|l|ma|mi|j|v|s)/i,
+   abbreviated: /^(dum|lun|mar|mie|jo|vi|sâ)/i,
+-  wide: /^(duminica|luni|marţi|miercuri|joi|vineri|sâmbătă)/i,
++  wide: /^(duminică|luni|marți|miercuri|joi|vineri|sâmbătă)/i,
+ };
+ const parseDayPatterns = {
+   narrow: [/^d/i, /^l/i, /^m/i, /^m/i, /^j/i, /^v/i, /^s/i] as const,
+@@ -78,18 +79,18 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(a|p|mn|a|(dimineaţa|după-amiaza|seara|noaptea))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|miezul nopții|amiaza|(dimineaţa|după-amiaza|seara|noaptea))/i,
++  any: /^(miezul nopții|amiază|dimineață|după-amiază|seară|noapte|[ap]\\.?\\s?m\\.?)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+     am: /^a/i,
+     pm: /^p/i,
+     midnight: /^mn/i,
+-    noon: /amiaza/i,
+-    morning: /dimineaţa/i,
+-    afternoon: /după-amiaza/i,
+-    evening: /seara/i,
+-    night: /noaptea/i,
++    noon: /amiaz/i,
++    morning: /diminea[țţ]/i,
++    afternoon: /după-amiaz/i,
++    evening: /sear/i,
++    night: /noapte/i,
+   },
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/th/_lib/match/index.ts",
+    line: 19,
+    project: "date-fns",
+    slug: "date-fns-thai-quarter-parse",
+    title: "parse could not read the Thai quarter words",
+    summary:
+      '`parse("ไตรมาสแรก", "QQQQ", reference, { locale: th })` failed, though the formatter writes it.',
+    example:
+      "The wide values are `ไตรมาสแรก`, `ไตรมาสที่สอง`, `ไตรมาสที่สาม` and `ไตรมาสที่สี่`, while the match pattern required a digit after `ไตรมาส`. No wide quarter matched.",
+    cause: "The fix matches the words the formatter writes.",
+    action: "checkThaiQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Thai locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkThaiQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkThaiQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { th } = await import("./package/pkgs/core/src/locale/th/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQQ", { locale: th });
+const back = parse(text, "QQQQ", reference, { locale: th });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/th/_lib/match/index.ts b/pkgs/core/src/locale/th/_lib/match/index.ts
+--- a/pkgs/core/src/locale/th/_lib/match/index.ts
++++ b/pkgs/core/src/locale/th/_lib/match/index.ts
+@@ -19,7 +19,7 @@
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+   abbreviated: /^q[1234]/i,
+-  wide: /^ไตรมาส(ที่)? ?[1234]/i,
++  wide: /^ไตรมาส(ที่)?(แรก|สอง|สาม|สี่)/i,
+ };
+ const parseQuarterPatterns = {
+   any: [/(1|แรก|หนึ่ง)/i, /(2|สอง)/i, /(3|สาม)/i, /(4|สี่)/i] as const,
+@@ -75,7 +75,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^(ก่อนเที่ยง|หลังเที่ยง|เที่ยงคืน|เที่ยง|(ตอน.*?)?.*(เที่ยง|เช้า|บ่าย|เย็น|กลางคืน))/i,
++  any: /^(ก่อนเที่ยง|หลังเที่ยง|เที่ยงคืน|เที่ยง|(ตอน.*?)?.*(เที่ยง|เช้า|บ่าย|เย็น|กลางวัน|กลางคืน))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+@@ -84,7 +84,7 @@
+     midnight: /^เที่ยงคืน/i,
+     noon: /^เที่ยง/i,
+     morning: /เช้า/i,
+-    afternoon: /บ่าย/i,
++    afternoon: /บ่าย|กลางวัน/i,
+     evening: /เย็น/i,
+     night: /กลางคืน/i,
+   },
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/match/index.ts",
+    line: 18,
+    project: "date-fns",
+    slug: "date-fns-icelandic-quarter-parse",
+    title: "parse could not read the Icelandic abbreviated quarter",
+    summary:
+      '`parse("1F", "QQQ", reference, { locale: is })` failed, though the Icelandic formatter writes it.',
+    example:
+      "The abbreviated values are `1F` to `4F`, but the match pattern expected `q1` to `q4`. No abbreviated quarter matched.",
+    cause: "The fix matches the digit followed by `F`.",
+    action: "checkIcelandicQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Icelandic locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkIcelandicQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkIcelandicQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQ", { locale: is });
+const back = parse(text, "QQQ", reference, { locale: is });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/match/index.ts b/pkgs/core/src/locale/is/_lib/match/index.ts
+--- a/pkgs/core/src/locale/is/_lib/match/index.ts
++++ b/pkgs/core/src/locale/is/_lib/match/index.ts
+@@ -17,7 +17,7 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^[1234]\\.?/i,
+-  abbreviated: /^q[1234]\\.?/i,
++  abbreviated: /^[1234]F/i,
+   wide: /^[1234]\\.? fjórðungur/i,
+ };
+ const parseQuarterPatterns = {
+@@ -27,8 +27,8 @@
+ const matchMonthPatterns = {
+   narrow: /^[jfmásónd]/i,
+   abbreviated:
+-    /^(jan\\.|feb\\.|mars\\.|apríl\\.|maí|júní|júlí|águst|sep\\.|oct\\.|nov\\.|dec\\.)/i,
+-  wide: /^(januar|febrúar|mars|apríl|maí|júní|júlí|águst|september|október|nóvember|desember)/i,
++    /^(jan\\.|feb\\.|mars|apríl|maí|júní|júlí|ágúst|sept\\.|okt\\.|nóv\\.|des\\.)/i,
++  wide: /^(janúar|febrúar|mars|apríl|maí|júní|júlí|ágúst|september|október|nóvember|desember)/i,
+ };
+\x20
+ const parseMonthPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/id/_lib/match/index.ts",
+    line: 18,
+    project: "date-fns",
+    slug: "date-fns-indonesian-quarter-parse",
+    title: "parse could not read the Indonesian abbreviated quarter",
+    summary:
+      '`parse("K1", "QQQ", reference, { locale: id })` failed, though the Indonesian formatter writes it.',
+    example:
+      "The abbreviated values are `K1` to `K4`, but the match pattern required a space or hyphen after the `K`. No abbreviated quarter matched.",
+    cause: "The fix makes the separator optional.",
+    action: "checkIndonesianQuarter()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the quarter with the Indonesian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkIndonesianQuarter>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkIndonesianQuarter = () => {
+  tested = true;
+  parsedQuarter = outputs.quarter;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { id } = await import("./package/pkgs/core/src/locale/id/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15, 12);
+const text = format(date, "QQQ", { locale: id });
+const back = parse(text, "QQQ", reference, { locale: id });
+console.log(
+  JSON.stringify({
+    quarter: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/id/_lib/match/index.ts b/pkgs/core/src/locale/id/_lib/match/index.ts
+--- a/pkgs/core/src/locale/id/_lib/match/index.ts
++++ b/pkgs/core/src/locale/id/_lib/match/index.ts
+@@ -17,7 +17,7 @@
+\x20
+ const matchQuarterPatterns = {
+   narrow: /^[1234]/i,
+-  abbreviated: /^K-?\\s[1234]/i,
++  abbreviated: /^K-?\\s?[1234]/i,
+   wide: /^Kuartal ke-?\\s?[1234]/i,
+ };
+ const parseQuarterPatterns = {
 @@ -73,7 +73,7 @@
 \x20
  const matchDayPeriodPatterns = {
