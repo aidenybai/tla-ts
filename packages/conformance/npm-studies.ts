@@ -10235,4 +10235,125 @@ index a1c7ea789..bcaa5745c 100644
              else {
 `,
   },
+  {
+    name: "axios",
+    version: "1.22.0",
+    file: "lib/core/buildFullPath.js",
+    line: 75,
+    project: "Axios",
+    title: "A protocol-relative URL reached Node without a scheme",
+    summary:
+      "`buildFullPath` returned `//cdn.example.com/x`, which Node's `URL` rejects because it has no scheme.",
+    example:
+      "A link from user input that begins `//` is valid in browsers, and `isAbsoluteURL` classifies it as absolute. Axios passed it through unchanged, and the Node adapter's `new URL` threw `Invalid URL` before any request was sent.",
+    cause: "The fix qualifies a protocol-relative target with the base URL's scheme.",
+    action: "buildPath()",
+    observation: "keepsScheme",
+    actual: false,
+    expected: true,
+    invariant: "requiresScheme",
+    property:
+      "Node builds a full path from an `https` base and a protocol-relative target. The model reads whether the result keeps a scheme, and `requiresScheme` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsScheme = TRUE
+
+State 2: <buildPath>
+/\ tested = TRUE
+/\ keepsScheme = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import buildFullPath from "./module.js";
+
+const url = buildFullPath("https://api.example.com/v1", "//cdn.example.com/x", true, undefined);
+console.log(JSON.stringify({ url, keepsScheme: url.startsWith("https://") }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsScheme = true;
+
+export const buildPath = () => {
+  tested = true;
+  keepsScheme = outputs.keepsScheme;
+};
+
+export const requiresScheme = () => !tested || keepsScheme;`,
+    patch: `diff --git a/lib/core/buildFullPath.js b/lib/core/buildFullPath.js
+index 6a962d4..d9b5e45 100644
+--- a/lib/core/buildFullPath.js
++++ b/lib/core/buildFullPath.js
+@@ -72,5 +72,11 @@ export default function buildFullPath(baseURL, requestedURL, allowAbsoluteUrls,
+     assertValidHttpProtocolURL(baseURL, config);
+     return combineURLs(baseURL, requestedURL);
+   }
++  if (baseURL && typeof requestedURL === 'string' && requestedURL.startsWith('//')) {
++    const scheme = baseURL.slice(0, baseURL.indexOf(':') + 1);
++    if (scheme.length > 1) {
++      return scheme + requestedURL;
++    }
++  }
+   return requestedURL;
+ }
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    file: "packages/typescript/src/api/path.ts",
+    line: 355,
+    project: "TypeScript",
+    title: "Three leading slashes survived normalization",
+    summary:
+      "`normalizePath('///etc/passwd')` returned `///etc/passwd`, so one file had two normalized spellings.",
+    example:
+      "POSIX leaves exactly two leading slashes implementation-defined and collapses three or more to one. TypeScript kept the run, so the same file normalized to both `///etc/passwd` and `/etc/passwd`. An allowlist or containment check that compares normalized paths treats them as different.",
+    cause:
+      "The fix collapses a run of three or more leading separators to one, and keeps `//host` and `//server/share`.",
+    action: "normalize(true)",
+    observation: "sameRoot",
+    actual: false,
+    expected: true,
+    invariant: "comparesRoots",
+    property:
+      "`normalize` normalizes `/etc/passwd` and a version with extra leading slashes. `comparesRoots` requires both to produce the same path.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ sameRoot = TRUE
+
+State 2: <normalize(TRUE)>
+/\ tested = TRUE
+/\ sameRoot = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let tested = false;
+let sameRoot = true;
+
+export const normalize = (tripleSlash: boolean) => {
+  tested = true;
+  const left = normalizePath(tripleSlash ? "///etc/passwd" : "/etc/passwd");
+  const right = normalizePath("/etc/passwd");
+  sameRoot = left === right;
+};
+
+export const comparesRoots = () => !tested || sameRoot;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..6408035a4 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -352,6 +352,11 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+  */
+ export function normalizePath(path: string): string {
+     path = normalizeSlashes(path);
++    if (path.charCodeAt(0) === CharacterCodesSlash && path.charCodeAt(1) === CharacterCodesSlash && path.charCodeAt(2) === CharacterCodesSlash) {
++        let k = 3;
++        while (k < path.length && path.charCodeAt(k) === CharacterCodesSlash) k++;
++        path = path.slice(k - 1);
++    }
+     let normalized = simpleNormalizePath(path);
+     if (normalized !== undefined) {
+         return normalized;
+`,
+  },
 ];
