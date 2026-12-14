@@ -12278,4 +12278,80 @@ export const keepsProtoKey = () => !tested || isOwn;`,
    return obj;
 `,
   },
+  {
+    name: "compare-versions",
+    version: "6.1.1",
+    bundle: "node",
+    entry: "src/index.ts",
+    slug: "compare-versions-not-equal",
+    file: "src/satisfies.ts",
+    line: 36,
+    project: "compare-versions",
+    title: "satisfies threw on its own != operator",
+    summary: '`satisfies("1.0.0", "!=1.1.0")` threw `Invalid argument not valid semver`.',
+    example:
+      "`!=` is a documented operator, but the range parser only recognised `<>=~^`. It read `!=1.1.0` as an equality against the literal string `!=1.1.0`, whose leading `!` the version parser rejected. Every `!=` check threw instead of answering, so a caller that gates a version with `!=` crashed.",
+    cause:
+      "The fix recognises `!` as part of the operator and strips it before parsing the version.",
+    action: "checkNotEqual()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsNotEqual",
+    property:
+      "Node asks `satisfies` whether 1.0.0 differs from 1.1.0 and records whether the call answers true. `acceptsNotEqual` requires an answer rather than a throw, and the right one.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <checkNotEqual>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    record: `import { satisfies } from "./module.js";
+
+let accepted = false;
+try {
+  accepted = satisfies("1.0.0", "!=1.1.0") === true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = false;
+
+export const checkNotEqual = () => {
+  tested = true;
+  accepted = outputs.accepted;
+};
+
+export const acceptsNotEqual = () => !tested || accepted;`,
+    patch: `diff --git a/src/satisfies.ts b/src/satisfies.ts
+--- a/src/satisfies.ts
++++ b/src/satisfies.ts
+@@ -33,7 +33,7 @@
+   }
+\x20
+   // if no range operator then "="
+-  const m = range.match(/^([<>=~^]+)/);
++  const m = range.match(/^([<>=~^!]+)/);
+   const op = m ? m[1] : '=';
+\x20
+   // if gt/lt/eq then operator compare
+diff --git a/src/utils.ts b/src/utils.ts
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -4,7 +4,7 @@
+ export type CompareOperator = '>' | '>=' | '=' | '<' | '<=' | '!=';
+\x20
+ export const semver =
+-  /^[v^~<>=]*?(\\d+)(?:\\.([x*]|\\d+)(?:\\.([x*]|\\d+)(?:\\.([x*]|\\d+))?(?:-([\\da-z\\-]+(?:\\.[\\da-z\\-]+)*))?(?:\\+[\\da-z\\-]+(?:\\.[\\da-z\\-]+)*)?)?)?$/i;
++  /^[v^~<>=!]*?(\\d+)(?:\\.([x*]|\\d+)(?:\\.([x*]|\\d+)(?:\\.([x*]|\\d+))?(?:-([\\da-z\\-]+(?:\\.[\\da-z\\-]+)*))?(?:\\+[\\da-z\\-]+(?:\\.[\\da-z\\-]+)*)?)?)?$/i;
+\x20
+ export const validateAndParse = (version: string) => {
+   if (typeof version !== 'string') {
+`,
+  },
 ];
