@@ -52,7 +52,14 @@ export const BugChart = (props: BugChartProps) => {
     };
   }, [props.trace]);
   return (
-    <Statechart.Root search={search} card={card} colors={NO_COLORS} onHover={() => {}} isInPage>
+    <Statechart.Root
+      search={search}
+      card={card}
+      colors={NO_COLORS}
+      onHover={() => {}}
+      shouldFitOnResize
+      isInPage
+    >
       <Statechart.Canvas />
       <Statechart.Controls orientation={isNarrow ? "horizontal" : "vertical"} />
     </Statechart.Root>
