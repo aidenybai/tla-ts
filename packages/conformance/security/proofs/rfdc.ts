@@ -1,8 +1,9 @@
-import create from "../modules/rfdc.js";
+// eslint-disable-next-line import/extensions
+import create from "../modules/rfdc.mjs";
 
 const clone = create();
-let kept = true;
-let tested = false;
+let isKept = true;
+let didTest = false;
 
 export const cloneObject = () => {
   const source = { a: 2 };
@@ -13,8 +14,8 @@ export const cloneObject = () => {
     writable: true,
   });
   const copy = clone(source);
-  kept = Object.prototype.hasOwnProperty.call(copy, "__proto__");
-  tested = true;
+  isKept = Object.prototype.hasOwnProperty.call(copy, "__proto__");
+  didTest = true;
 };
 
-export const keepsOwnProto = () => !tested || kept;
+export const keepsOwnProto = () => !didTest || isKept;

@@ -37,29 +37,33 @@ const klona = await load("klona", "src/index.js");
 const rfdc = await load("rfdc", "index.js");
 const objectHash = await load("object-hash", "index.js");
 
-type Equality = (a: unknown, b: unknown) => unknown;
+type Equality = (left: unknown, right: unknown) => unknown;
 const equalities = new Map<string, Equality>([
-  ["dequal", dequal.dequal as Equality],
-  ["fast-equals", fastEquals.deepEqual as Equality],
-  ["deep-eql", deepEql.default as Equality],
-  ["underscore", (a, b) => underscore.isEqual(a, b)],
-  ["lodash", (a, b) => lodash.isEqual(a, b)],
-  ["ramda", (a, b) => ramda.equals(a, b)],
+  ["dequal", (left, right) => dequal.dequal(left, right)],
+  ["fast-equals", (left, right) => fastEquals.deepEqual(left, right)],
+  ["deep-eql", (left, right) => deepEql.default(left, right)],
+  ["underscore", (left, right) => underscore.isEqual(left, right)],
+  ["lodash", (left, right) => lodash.isEqual(left, right)],
+  ["ramda", (left, right) => ramda.equals(left, right)],
 ]);
+const createRfdc = rfdc.default();
 const cloners = new Map<string, (value: unknown) => unknown>([
-  ["klona", klona.klona as (value: unknown) => unknown],
-  ["rfdc", (rfdc.default as () => (value: unknown) => unknown)()],
+  ["klona", (value) => klona.klona(value)],
+  ["rfdc", (value) => createRfdc(value)],
   ["lodash", (value) => lodash.cloneDeep(value)],
 ]);
-const hash = objectHash.default as (value: unknown) => string;
+const hash = (value: unknown) => objectHash.default(value);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const clonePlain = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(clonePlain);
   if (value !== null && typeof value === "object") {
     const copy: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>)) {
+    for (const [key, item] of Object.entries(value)) {
       Object.defineProperty(copy, key, {
-        value: clonePlain((value as Record<string, unknown>)[key]),
+        value: clonePlain(item),
         enumerable: true,
         configurable: true,
         writable: true,
@@ -103,7 +107,7 @@ const replay = (finding: Finding): { expected: string; actual: string } => {
       const copy = clonePlain(value);
       return { expected: guard(() => hash(value)), actual: guard(() => hash(copy)) };
     }
-    const base = (value as { left: unknown }).left;
+    const base = isRecord(value) ? value.left : undefined;
     const shared = { left: base, right: base };
     const copied = { left: clonePlain(base), right: clonePlain(base) };
     return { expected: guard(() => hash(copied)), actual: guard(() => hash(shared)) };
@@ -124,10 +128,10 @@ const byPackage: Record<string, number> = {};
 for (const finding of findings) byPackage[finding.pkg] = (byPackage[finding.pkg] ?? 0) + 1;
 console.log(`issues replayed: ${findings.length - failures.length}/${findings.length}`);
 console.log(byPackage);
-for (const { finding, replayed } of failures.slice(0, 8))
-  console.log(finding.pkg, finding.fn, finding.property, finding.input.slice(0, 60), {
-    expected: finding.expected.slice(0, 40),
-    actual: finding.actual.slice(0, 40),
-    replayed,
+for (const failure of failures.slice(0, 8))
+  console.log(failure.finding.pkg, failure.finding.fn, failure.finding.property, failure.finding.input.slice(0, 60), {
+    expected: failure.finding.expected.slice(0, 40),
+    actual: failure.finding.actual.slice(0, 40),
+    replayed: failure.replayed,
   });
 if (failures.length > 0) process.exitCode = 1;

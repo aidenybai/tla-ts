@@ -83,6 +83,9 @@ State 2: <check>
 /\ tested = TRUE
 /\ safe = FALSE`;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 const literal = (value: unknown): string => {
   if (value === null) return "null";
   if (value === undefined) return "undefined";
@@ -103,13 +106,14 @@ const literal = (value: unknown): string => {
     if (value.length > 0 && !(value.length - 1 in value)) text += ",";
     return `${text}]`;
   }
-  const entries = Object.keys(value as Record<string, unknown>).map(
-    (key) => `[${JSON.stringify(key)}]: ${literal((value as Record<string, unknown>)[key])}`,
+  const record = isRecord(value) ? value : {};
+  const entries = Object.keys(record).map(
+    (key) => `[${JSON.stringify(key)}]: ${literal(record[key])}`,
   );
   return `{${entries.join(",")}}`;
 };
 
-const rfdc = {
+const rfdc: FuzzRoot = {
   project: "rfdc",
   version: "1.4.1",
   file: "index.js",
@@ -233,7 +237,7 @@ const copy = clone(value);
 console.log(JSON.stringify({ safe: fingerprint(copy) === fingerprint(value) }));`,
 };
 
-const objectHash = {
+const objectHash: FuzzRoot = {
   project: "object-hash",
   version: "2.2.0",
   file: "index.js",
@@ -260,7 +264,8 @@ index 962bf62..a253186 100644
        var pattern = (/\\[object (.*)\\]/i);
 `,
   record: (input: string) => {
-    const base = literal((parseCanonical(input) as { left: unknown }).left);
+    const parsed = parseCanonical(input);
+    const base = literal(isRecord(parsed) ? parsed.left : undefined);
     return `import hash from "./package/index.js";
 
 const base = ${base};
@@ -277,7 +282,7 @@ const value = ${literal(parseCanonical(input))};
 const copy = ${literal(parseCanonical(input))};
 console.log(JSON.stringify({ safe: ${importName}(value, copy) === true }));`;
 
-const dequal = {
+const dequal: FuzzRoot = {
   project: "dequal",
   version: "2.0.3",
   file: "src/index.js",
@@ -302,8 +307,8 @@ const dequal = {
   record: (input: string) => compareRecord("dequal", "./package/src/index.js", input),
 };
 
-const underscore = {
-  bundle: "node" as const,
+const underscore: FuzzRoot = {
+  bundle: "node",
   entry: "underscore-esm.js",
   project: "underscore",
   version: "1.13.8",
@@ -330,8 +335,8 @@ const underscore = {
   record: (input: string) => compareRecord("isEqual", "./module.js", input),
 };
 
-const fastEquals = {
-  bundle: "node" as const,
+const fastEquals: FuzzRoot = {
+  bundle: "node",
   entry: "src/index.ts",
   project: "fast-equals",
   version: "6.4.2",
@@ -368,11 +373,11 @@ const fastEquals = {
 };
 
 const roots: Record<string, FuzzRoot> = {
-  rfdc: rfdc as FuzzRoot,
-  "object-hash": objectHash as FuzzRoot,
-  dequal: dequal as FuzzRoot,
-  underscore: underscore as FuzzRoot,
-  "fast-equals": fastEquals as FuzzRoot,
+  rfdc,
+  "object-hash": objectHash,
+  dequal,
+  underscore,
+  "fast-equals": fastEquals,
 };
 
 const short = (text: string) => (text.length > 72 ? `${text.slice(0, 69)}...` : text);

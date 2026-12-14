@@ -1,11 +1,12 @@
-import { deepEqual } from "../modules/fast-equals.js";
+// eslint-disable-next-line import/extensions
+import { deepEqual } from "../modules/fast-equals.mjs";
 
-let equal = true;
-let compared = false;
+let isEqualContent = true;
+let didCompare = false;
 
 export const compare = () => {
-  equal = deepEqual({ constructor: [], a: 1 }, { constructor: [], a: 1 });
-  compared = true;
+  isEqualContent = deepEqual({ constructor: [], a: 1 }, { constructor: [], a: 1 });
+  didCompare = true;
 };
 
-export const equalContentMatches = () => !compared || equal;
+export const equalContentMatches = () => !didCompare || isEqualContent;

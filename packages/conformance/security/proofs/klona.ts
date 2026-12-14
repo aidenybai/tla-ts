@@ -1,14 +1,16 @@
-import { klona } from "../modules/klona.js";
+// eslint-disable-next-line import/extensions
+import { klona } from "../modules/klona.mjs";
 
-let kept = true;
-let tested = false;
+let isKept = true;
+let didTest = false;
 
 export const cloneArray = () => {
-  const source = new Array(2);
+  const source: Array<string | undefined> = [];
+  source.length = 2;
   source[1] = "x";
   const copy = klona(source);
-  kept = !(0 in copy);
-  tested = true;
+  isKept = !(0 in copy);
+  didTest = true;
 };
 
-export const keepsHoles = () => !tested || kept;
+export const keepsHoles = () => !didTest || isKept;

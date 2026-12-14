@@ -2,14 +2,17 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getNpmRepositories } from "../scripts/npm-corpus";
 
-const ORACLES = join(import.meta.dirname, "../.oracles/npm");
 const directories = new Map(
   [
     ...getNpmRepositories(),
     ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
   ].map((repository) => [repository.packages[0], repository.directory]),
 );
-const pathOf = (name: string) => directories.get(name)!;
+const pathOf = (name: string) => {
+  const directory = directories.get(name);
+  if (directory === undefined) throw new Error(`Unknown security package: ${name}`);
+  return directory;
+};
 
 interface Finding {
   pkg: string;
@@ -26,7 +29,7 @@ interface Finding {
 const findings: Finding[] = [];
 const seen = new Set<string>();
 
-const proofOf = (pkg: string, fn: string): string => {
+const proofOf = (pkg: string): string => {
   if (pkg === "rfdc") return "rfdc-own-proto";
   if (pkg === "klona" || pkg === "lodash") return "sparse-holes";
   if (pkg === "object-hash") return "object-hash-aliasing";
@@ -45,9 +48,9 @@ const random = () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 0x100000000;
 };
-const int = (max: number) => Math.floor(random() * max);
-const pick = <T,>(values: T[]): T => values[int(values.length)];
-const chance = (n: number) => random() < n;
+const randomInt = (max: number) => Math.floor(random() * max);
+const pick = <Value,>(values: Value[]): Value => values[randomInt(values.length)];
+const chance = (probability: number) => random() < probability;
 
 const keys = ["a", "b", "c", "x", "constructor", "toString", "valueOf"];
 const strings = [
@@ -69,7 +72,7 @@ const strings = [
 const numbers = [0, -0, 1, -1, 2.5, NaN, Infinity, -Infinity, 255, 4294967295];
 
 const primitive = (): unknown => {
-  const roll = int(6);
+  const roll = randomInt(6);
   if (roll === 0) return pick(strings);
   if (roll === 1) return pick(numbers);
   if (roll === 2) return pick([true, false, null, undefined]);
@@ -79,10 +82,11 @@ const primitive = (): unknown => {
 
 const build = (depth: number): unknown => {
   if (depth <= 0 || chance(0.4)) return primitive();
-  const roll = int(4);
+  const roll = randomInt(4);
   if (roll === 0 || roll === 1) {
-    const length = int(4);
-    const array = new Array(length);
+    const length = randomInt(4);
+    const array: unknown[] = [];
+    array.length = length;
     for (let index = 0; index < length; index++) {
       if (chance(0.15)) continue;
       array[index] = build(depth - 1);
@@ -101,7 +105,7 @@ const build = (depth: number): unknown => {
     return object;
   }
   const object: Record<string, unknown> = {};
-  const count = int(4);
+  const count = randomInt(4);
   for (let index = 0; index < count; index++) object[pick(keys)] = build(depth - 1);
   return object;
 };
@@ -110,19 +114,18 @@ const canonical = (value: unknown): string => {
   const walk = (inner: unknown): string => {
     if (inner === null) return "null";
     if (inner === undefined) return "undefined";
-    const type = typeof inner;
-    if (type === "number") {
-      if (Number.isNaN(inner as number)) return "number:NaN";
+    if (typeof inner === "number") {
+      if (Number.isNaN(inner)) return "number:NaN";
       if (Object.is(inner, -0)) return "number:-0";
       if (inner === Infinity) return "number:Infinity";
       if (inner === -Infinity) return "number:-Infinity";
       return `number:${String(inner)}`;
     }
-    if (type === "bigint") return `bigint:${String(inner)}`;
-    if (type === "string") return `string:${JSON.stringify(inner)}`;
-    if (type === "boolean") return `boolean:${String(inner)}`;
-    if (type === "symbol") return `symbol:${String(inner)}`;
-    if (type === "function") return `function:${(inner as () => void).name}`;
+    if (typeof inner === "bigint") return `bigint:${String(inner)}`;
+    if (typeof inner === "string") return `string:${JSON.stringify(inner)}`;
+    if (typeof inner === "boolean") return `boolean:${String(inner)}`;
+    if (typeof inner === "symbol") return `symbol:${String(inner)}`;
+    if (typeof inner === "function") return `function:${inner.name}`;
     if (Array.isArray(inner)) {
       const parts: string[] = [];
       for (let index = 0; index < inner.length; index++) {
@@ -130,9 +133,9 @@ const canonical = (value: unknown): string => {
       }
       return `array:[${parts.join(",")}]`;
     }
-    const entries = Object.keys(inner as Record<string, unknown>)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${walk((inner as Record<string, unknown>)[key])}`);
+    const entries = Object.entries(inner)
+      .sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0))
+      .map((entry) => `${JSON.stringify(entry[0])}:${walk(entry[1])}`);
     return `object:{${entries.join(",")}}`;
   };
   return walk(value);
@@ -141,25 +144,25 @@ const canonical = (value: unknown): string => {
 const jsonStrings = ["", "a", "✓", "\u0000", " ", "a b", "__proto__", "0", "01", "null", "\n", "\\", "\""];
 const jsonNumbers = [0, 1, -1, 2.5, 255, 4294967295, -2.5];
 const jsonValues: unknown[] = [true, false, null];
-const buildJson = (depth: number, extended: boolean): unknown => {
+const buildJson = (depth: number, isExtended: boolean): unknown => {
   if (depth <= 0 || chance(0.4)) {
-    const roll = int(5);
+    const roll = randomInt(5);
     if (roll === 0) return pick(jsonStrings);
     if (roll === 1) return pick(jsonNumbers);
     if (roll === 2) return pick(jsonValues);
-    if (roll === 3) return extended ? pick([undefined, NaN, Infinity, -Infinity]) : 0;
+    if (roll === 3) return isExtended ? pick([undefined, NaN, Infinity, -Infinity]) : 0;
     return pick([true, false, null, 0, "a"]);
   }
   if (chance(0.5)) {
-    const length = int(4);
+    const length = randomInt(4);
     const array: unknown[] = [];
-    for (let index = 0; index < length; index++) array.push(buildJson(depth - 1, extended));
+    for (let index = 0; index < length; index++) array.push(buildJson(depth - 1, isExtended));
     return array;
   }
-  if (chance(0.3)) return JSON.parse(JSON.stringify({ ["__proto__"]: buildJson(depth - 1, extended) }));
+  if (chance(0.3)) return JSON.parse(JSON.stringify({ ["__proto__"]: buildJson(depth - 1, isExtended) }));
   const object: Record<string, unknown> = {};
-  const count = int(4);
-  for (let index = 0; index < count; index++) object[pick(keys)] = buildJson(depth - 1, extended);
+  const count = randomInt(4);
+  for (let index = 0; index < count; index++) object[pick(keys)] = buildJson(depth - 1, isExtended);
   return object;
 };
 
@@ -174,7 +177,7 @@ const twin = () => {
 const add = (
   pkg: string,
   version: string,
-  fn: string,
+  functionName: string,
   property: string,
   input: string,
   expected: unknown,
@@ -184,7 +187,7 @@ const add = (
   report({
     pkg,
     version,
-    fn,
+    fn: functionName,
     property,
     input,
     expected: String(expected),
@@ -212,27 +215,35 @@ const objectHash = await loadOptional(join(pathOf("object-hash"), "index.js"));
 const flatted = await loadOptional(join(pathOf("flatted"), "esm/index.js"));
 const stable = await loadOptional(join(pathOf("fast-json-stable-stringify"), "index.js"));
 
-const equalityLibraries: Array<[string, string, (a: unknown, b: unknown) => boolean]> = [];
-if (dequal) equalityLibraries.push(["dequal", "2.0.3", dequal.dequal as (a: unknown, b: unknown) => boolean]);
-if (fastEquals) equalityLibraries.push(["fast-equals", "6.4.2", fastEquals.deepEqual as (a: unknown, b: unknown) => boolean]);
-if (deepEql) equalityLibraries.push(["deep-eql", "5.0.2", deepEql.default as (a: unknown, b: unknown) => boolean]);
-if (underscore) equalityLibraries.push(["underscore", "1.13.7", (a, b) => underscore.isEqual(a, b)]);
-if (lodash) equalityLibraries.push(["lodash", "4.17.21", (a, b) => lodash.isEqual(a, b)]);
-if (ramda) equalityLibraries.push(["ramda", "0.32.0", (a, b) => ramda.equals(a, b)]);
+const equalityLibraries: Array<[string, string, (left: unknown, right: unknown) => boolean]> = [];
+if (dequal) equalityLibraries.push(["dequal", "2.0.3", dequal.dequal]);
+if (fastEquals) equalityLibraries.push(["fast-equals", "6.4.2", fastEquals.deepEqual]);
+if (deepEql) equalityLibraries.push(["deep-eql", "5.0.2", deepEql.default]);
+if (underscore) equalityLibraries.push(["underscore", "1.13.7", (left, right) => underscore.isEqual(left, right)]);
+if (lodash) equalityLibraries.push(["lodash", "4.17.21", (left, right) => lodash.isEqual(left, right)]);
+if (ramda) equalityLibraries.push(["ramda", "0.32.0", (left, right) => ramda.equals(left, right)]);
 
-const guard = (fn: () => boolean): boolean | string => {
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+const guard = (run: () => boolean): boolean | string => {
   try {
-    return fn();
-  } catch (error: any) {
-    return `THROW ${String(error?.message).slice(0, 60)}`;
+    return run();
+  } catch (error) {
+    return `THROW ${messageOf(error).slice(0, 60)}`;
   }
 };
 
 const ITERATIONS = 2000;
 
-for (const [pkg, version, equal] of equalityLibraries) {
+for (const library of equalityLibraries) {
+  const pkg = library[0];
+  const version = library[1];
+  const equal = library[2];
   for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const { value, copy } = twin();
+    const pair = twin();
+    const value = pair.value;
+    const copy = pair.copy;
     const label = canonical(value);
     const reflexive = guard(() => equal(value, value));
     if (reflexive !== true)
@@ -247,19 +258,22 @@ for (const [pkg, version, equal] of equalityLibraries) {
 }
 
 const cloners: Array<[string, string, (value: unknown) => unknown]> = [];
-if (klona) cloners.push(["klona", "2.0.2", klona.klona as (value: unknown) => unknown]);
+if (klona) cloners.push(["klona", "2.0.2", klona.klona]);
 if (rfdc) cloners.push(["rfdc", "1.3.1", rfdc.default()]);
 if (lodash) cloners.push(["lodash", "4.17.21", (value) => lodash.cloneDeep(value)]);
 
-for (const [pkg, version, clone] of cloners) {
+for (const cloner of cloners) {
+  const pkg = cloner[0];
+  const version = cloner[1];
+  const clone = cloner[2];
   for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const { value } = twin();
+    const value = twin().value;
     const label = canonical(value);
     let copy: unknown;
     try {
       copy = clone(value);
-    } catch (error: any) {
-      add(pkg, version, "clone", "clones", label, "value", `THROW ${String(error?.message).slice(0, 60)}`, "integrity");
+    } catch (error) {
+      add(pkg, version, "clone", "clones", label, "value", `THROW ${messageOf(error).slice(0, 60)}`, "integrity");
       continue;
     }
     const after = canonical(copy);
@@ -269,7 +283,9 @@ for (const [pkg, version, clone] of cloners) {
 
 if (objectHash) {
   for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const { value, copy } = twin();
+    const pair = twin();
+    const value = pair.value;
+    const copy = pair.copy;
     const label = canonical(value);
     let first: string, second: string;
     try {
@@ -287,10 +303,10 @@ const checkRoundTrip = (
   version: string,
   stringify: (value: unknown) => string,
   parse: (text: string) => unknown,
-  extended: boolean,
+  isExtended: boolean,
 ) => {
   for (let iteration = 0; iteration < ITERATIONS; iteration++) {
-    const value = buildJson(3, extended);
+    const value = buildJson(3, isExtended);
     const label = canonical(value);
     let text: string;
     try {
@@ -301,8 +317,8 @@ const checkRoundTrip = (
     let back: unknown;
     try {
       back = parse(text);
-    } catch (error: any) {
-      add(pkg, version, "parse", "round-trip", label, "value", `THROW ${String(error?.message).slice(0, 60)}`, "parsing");
+    } catch (error) {
+      add(pkg, version, "parse", "round-trip", label, "value", `THROW ${messageOf(error).slice(0, 60)}`, "parsing");
       continue;
     }
     if (canonical(back) !== label) add(pkg, version, "parse", "round-trip", label, label, canonical(back), "parsing");
@@ -313,14 +329,13 @@ if (stable) checkRoundTrip("fast-json-stable-stringify", "2.1.0", stable.default
 if (flatted) checkRoundTrip("flatted", "3.4.1", flatted.stringify, flatted.parse, false);
 
 
-// Aliasing: equal content must hash equal even when one value shares a subtree.
 const clonePlain = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(clonePlain);
   if (value !== null && typeof value === "object") {
     const copy: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>)) {
+    for (const [key, item] of Object.entries(value)) {
       Object.defineProperty(copy, key, {
-        value: clonePlain((value as Record<string, unknown>)[key]),
+        value: clonePlain(item),
         enumerable: true,
         configurable: true,
         writable: true,

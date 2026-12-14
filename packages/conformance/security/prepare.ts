@@ -31,7 +31,7 @@ for (const [name, file, extra] of entries) {
     ...extra,
     "--format=esm",
     "--outfile",
-    join(modules, `${name}.js`),
+    join(modules, `${name}.mjs`),
   ]);
 }
 console.log(`bundled ${entries.length} packages for the security proofs`);

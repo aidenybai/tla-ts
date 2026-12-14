@@ -1,11 +1,12 @@
-import { dequal } from "../modules/dequal.js";
+// eslint-disable-next-line import/extensions
+import { dequal } from "../modules/dequal.mjs";
 
-let equal = true;
-let compared = false;
+let isEqual = true;
+let didCompare = false;
 
 export const compare = () => {
-  equal = dequal({ constructor: [], a: 1 }, { constructor: [], a: 1 });
-  compared = true;
+  isEqual = dequal({ constructor: [], a: 1 }, { constructor: [], a: 1 });
+  didCompare = true;
 };
 
-export const equalContentMatches = () => !compared || equal;
+export const equalContentMatches = () => !didCompare || isEqual;

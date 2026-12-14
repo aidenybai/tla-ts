@@ -1,11 +1,12 @@
-import { isEqual } from "../modules/underscore.js";
+// eslint-disable-next-line import/extensions
+import { isEqual } from "../modules/underscore.mjs";
 
-let equal = true;
-let compared = false;
+let isEqualContent = true;
+let didCompare = false;
 
 export const compare = () => {
-  equal = isEqual({ constructor: [], a: 1 }, { constructor: [], a: 1 });
-  compared = true;
+  isEqualContent = isEqual({ constructor: [], a: 1 }, { constructor: [], a: 1 });
+  didCompare = true;
 };
 
-export const equalContentMatches = () => !compared || equal;
+export const equalContentMatches = () => !didCompare || isEqualContent;
