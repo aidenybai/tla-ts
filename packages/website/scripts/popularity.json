@@ -574,5 +574,9 @@
   "typescript": {
     "downloads": 485396043,
     "stars": 112048
+  },
+  "@tanstack/store": {
+    "downloads": 49910745,
+    "stars": 921
   }
 }
