@@ -39737,4 +39737,99 @@ console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
                  hour = 0;
 `,
   },
+  {
+    name: "moment",
+    version: "2.31.0",
+    file: "moment.js",
+    line: 1564,
+    project: "moment",
+    slug: "moment-multiword-weekday",
+    title: "parse stopped at the first word of a multi-word weekday",
+    summary: "`parse` rejected `Dé Domhnaigh` and `Il-Ħadd`, matching only `Dé` and `Il`.",
+    example:
+      "For a locale without `weekdaysParseExact`, the token matcher used the generic word pattern, which stops at a space or hyphen, while the strict comparison expected the whole name. Gaelic and Maltese weekday names therefore never parsed.",
+    cause: "The fix builds the weekday name pattern for every locale.",
+    action: "parseWeekdays()",
+    observation: "parsesWeekdays",
+    actual: false,
+    expected: true,
+    invariant: "keepsWeekdays",
+    property:
+      "Node parses the Gaelic Sunday and Thursday, the Maltese Sunday and Tuesday, and a French control, recording the weekday. The model checks it, and `keepsWeekdays` requires the five expected days.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesWeekdays = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ parsesWeekdays = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesWeekdays = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  parsesWeekdays =
+    outputs.sundayGa === 0 &&
+    outputs.thursdayGa === 4 &&
+    outputs.sundayMt === 0 &&
+    outputs.tuesdayMt === 2 &&
+    outputs.control === 0;
+};
+
+export const keepsWeekdays = () => !tested || parsesWeekdays;`,
+    record: `const moment = (await import("./package/moment.js")).default;
+await import("./package/locale/ga.js");
+await import("./package/locale/mt.js");
+await import("./package/locale/fr.js");
+
+const parse = (code, text, token) => {
+  const parsed = moment.utc(text, token, code, true);
+  return parsed.isValid() ? parsed.day() : -1;
+};
+console.log(
+  JSON.stringify({
+    sundayGa: parse("ga", "Dé Domhnaigh", "dddd"),
+    thursdayGa: parse("ga", "Déardaoin", "dddd"),
+    sundayMt: parse("mt", "Il-Ħadd", "dddd"),
+    tuesdayMt: parse("mt", "It-Tlieta", "dddd"),
+    control: parse("fr", "dimanche", "dddd"),
+  }),
+);`,
+    patch: `diff --git a/moment.js b/moment.js
+--- a/moment.js
++++ b/moment.js
+@@ -1562,22 +1562,13 @@
+     }
+\x20
+     function weekdaysRegex(isStrict) {
+-        if (this._weekdaysParseExact) {
+-            if (!hasOwnProp(this, '_weekdaysRegex')) {
+-                computeWeekdaysParse.call(this);
+-            }
+-            if (isStrict) {
+-                return this._weekdaysStrictRegex;
+-            } else {
+-                return this._weekdaysRegex;
+-            }
++        if (!hasOwnProp(this, '_weekdaysRegex')) {
++            computeWeekdaysParse.call(this);
++        }
++        if (isStrict) {
++            return this._weekdaysStrictRegex;
+         } else {
+-            if (!hasOwnProp(this, '_weekdaysRegex')) {
+-                this._weekdaysRegex = defaultWeekdaysRegex;
+-            }
+-            return this._weekdaysStrictRegex && isStrict
+-                ? this._weekdaysStrictRegex
+-                : this._weekdaysRegex;
++            return this._weekdaysRegex;
+         }
+     }
+\x20
+`,
+  },
 ];
