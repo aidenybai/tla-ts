@@ -58096,4 +58096,899 @@ diff --git a/src/Renderer.ts b/src/Renderer.ts
      return out as RendererOutput;
 `,
   },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-thematic-breaks",
+    title: "thematic breaks kept the indentation of a line",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the thematic breaks case, which the CommonMark spec strips.",
+    example:
+      "The spec example for thematic breaks with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses the spec example for thematic breaks and normalizes the output. `keepsIndent` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<p>Foo\\n***</p>\\n";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("Foo\\n    ***\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-setext-headings",
+    title: "setext headings kept the indentation of a line",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the setext headings case, which the CommonMark spec strips.",
+    example:
+      "The spec example for setext headings with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses the spec example for setext headings and normalizes the output. `keepsIndent` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<p>Foo\\n---</p>\\n";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("Foo\\n    ---\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-setext-headings-2",
+    title: "setext headings kept the indentation of a line (2)",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the setext headings case, which the CommonMark spec strips.",
+    example:
+      "The spec example for setext headings with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent2()",
+    observation: "readsIndent2",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent2",
+    property:
+      "`checkIndent2` parses the spec example for setext headings and normalizes the output. `keepsIndent2` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent2 = FALSE
+
+State 2: <checkIndent2>
+/\ tested = TRUE
+/\ readsIndent2 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent2 = false;
+
+export const checkIndent2 = () => {
+  tested = true;
+  readsIndent2 = outputs.html === "<blockquote>\\n<p>foo\\nbar\\n===</p>\\n</blockquote>\\n";
+};
+
+export const keepsIndent2 = () => !tested || readsIndent2;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("> foo\\nbar\\n===\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-indented-code-blocks",
+    title: "indented code blocks kept the indentation of a line",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the indented code blocks case, which the CommonMark spec strips.",
+    example:
+      "The spec example for indented code blocks with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses the spec example for indented code blocks and normalizes the output. `keepsIndent` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<p>Foo\\nbar</p>\\n";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("Foo\\n    bar\\n\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-paragraphs",
+    title: "paragraphs kept the indentation of a line",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the paragraphs case, which the CommonMark spec strips.",
+    example:
+      "The spec example for paragraphs with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses the spec example for paragraphs and normalizes the output. `keepsIndent` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<p>aaa\\nbbb</p>\\n";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("  aaa\\n bbb\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-paragraphs-2",
+    title: "paragraphs kept the indentation of a line (2)",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the paragraphs case, which the CommonMark spec strips.",
+    example:
+      "The spec example for paragraphs with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent2()",
+    observation: "readsIndent2",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent2",
+    property:
+      "`checkIndent2` parses the spec example for paragraphs and normalizes the output. `keepsIndent2` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent2 = FALSE
+
+State 2: <checkIndent2>
+/\ tested = TRUE
+/\ readsIndent2 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent2 = false;
+
+export const checkIndent2 = () => {
+  tested = true;
+  readsIndent2 = outputs.html === "<p>aaa\\nbbb\\nccc</p>\\n";
+};
+
+export const keepsIndent2 = () => !tested || readsIndent2;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("aaa\\n             bbb\\n                                       ccc\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-paragraphs-3",
+    title: "paragraphs kept the indentation of a line (3)",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the paragraphs case, which the CommonMark spec strips.",
+    example:
+      "The spec example for paragraphs with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent3()",
+    observation: "readsIndent3",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent3",
+    property:
+      "`checkIndent3` parses the spec example for paragraphs and normalizes the output. `keepsIndent3` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent3 = FALSE
+
+State 2: <checkIndent3>
+/\ tested = TRUE
+/\ readsIndent3 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent3 = false;
+
+export const checkIndent3 = () => {
+  tested = true;
+  readsIndent3 = outputs.html === "<p>aaa\\nbbb</p>\\n";
+};
+
+export const keepsIndent3 = () => !tested || readsIndent3;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("   aaa\\nbbb\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-block-quotes",
+    title: "block quotes kept the indentation of a line",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the block quotes case, which the CommonMark spec strips.",
+    example:
+      "The spec example for block quotes with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses the spec example for block quotes and normalizes the output. `keepsIndent` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<blockquote>\\n<p>foo\\n</p>\\n</blockquote>\\n";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse(">\\n> foo\\n>  \\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-block-quotes-2",
+    title: "block quotes kept the indentation of a line (2)",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the block quotes case, which the CommonMark spec strips.",
+    example:
+      "The spec example for block quotes with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent2()",
+    observation: "readsIndent2",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent2",
+    property:
+      "`checkIndent2` parses the spec example for block quotes and normalizes the output. `keepsIndent2` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent2 = FALSE
+
+State 2: <checkIndent2>
+/\ tested = TRUE
+/\ readsIndent2 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent2 = false;
+
+export const checkIndent2 = () => {
+  tested = true;
+  readsIndent2 = outputs.html === "<blockquote>\\n<pre><code>code\\n</code></pre>\\n</blockquote>\\n<blockquote>\\n<p>not code</p>\\n</blockquote>\\n";
+};
+
+export const keepsIndent2 = () => !tested || readsIndent2;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse(">     code\\n\\n>    not code\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-list-items",
+    title: "list items kept the indentation of a line",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
+    example:
+      "The spec example for list items with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses the spec example for list items and normalizes the output. `keepsIndent` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<ul>\\n<li>one</li>\\n</ul>\\n<p>two</p>\\n";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("- one\\n\\n two\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-list-items-2",
+    title: "list items kept the indentation of a line (2)",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
+    example:
+      "The spec example for list items with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent2()",
+    observation: "readsIndent2",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent2",
+    property:
+      "`checkIndent2` parses the spec example for list items and normalizes the output. `keepsIndent2` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent2 = FALSE
+
+State 2: <checkIndent2>
+/\ tested = TRUE
+/\ readsIndent2 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent2 = false;
+
+export const checkIndent2 = () => {
+  tested = true;
+  readsIndent2 = outputs.html === "<p>foo</p>\\n<p>bar</p>\\n";
+};
+
+export const keepsIndent2 = () => !tested || readsIndent2;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("   foo\\n\\nbar\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-list-items-3",
+    title: "list items kept the indentation of a line (3)",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
+    example:
+      "The spec example for list items with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent3()",
+    observation: "readsIndent3",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent3",
+    property:
+      "`checkIndent3` parses the spec example for list items and normalizes the output. `keepsIndent3` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent3 = FALSE
+
+State 2: <checkIndent3>
+/\ tested = TRUE
+/\ readsIndent3 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent3 = false;
+
+export const checkIndent3 = () => {
+  tested = true;
+  readsIndent3 = outputs.html === "<ul>\\n<li>foo</li>\\n</ul>\\n<p>bar</p>\\n";
+};
+
+export const keepsIndent3 = () => !tested || readsIndent3;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("-    foo\\n\\n  bar\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-list-items-4",
+    title: "list items kept the indentation of a line (4)",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
+    example:
+      "The spec example for list items with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent4()",
+    observation: "readsIndent4",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent4",
+    property:
+      "`checkIndent4` parses the spec example for list items and normalizes the output. `keepsIndent4` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent4 = FALSE
+
+State 2: <checkIndent4>
+/\ tested = TRUE
+/\ readsIndent4 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent4 = false;
+
+export const checkIndent4 = () => {
+  tested = true;
+  readsIndent4 = outputs.html === "<ul>\\n<li></li>\\n</ul>\\n<p>foo</p>\\n";
+};
+
+export const keepsIndent4 = () => !tested || readsIndent4;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("-\\n\\n  foo\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-indent-links",
+    title: "links kept the indentation of a line",
+    summary:
+      "`parse` kept the leading spaces of a paragraph line in the links case, which the CommonMark spec strips.",
+    example: "The spec example for links with an indented line, which `parse` left in the text.",
+    cause:
+      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
+    action: "checkIndent()",
+    observation: "readsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` parses the spec example for links and normalizes the output. `keepsIndent` requires the spec's text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ readsIndent = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  readsIndent = outputs.html === "<p>[\\n]</p>\\n<p>[\\n]: /uri</p>\\n";
+};
+
+export const keepsIndent = () => !tested || readsIndent;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("[\\n ]\\n\\n[\\n ]: /uri\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/^[ \\t]+/gm, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
 ];
