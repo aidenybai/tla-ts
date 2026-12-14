@@ -42313,4 +42313,289 @@ console.log(JSON.stringify({ merged, error }));`,
  deepmerge.all = function deepmergeAll(array, options) {
 `,
   },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 66,
+    project: "rfdc",
+    slug: "rfdc-deep-clone-overflow",
+    title: "rfdc threw on a deeply nested object",
+    summary: "`rfdc` threw `RangeError` on an object nested 10,000 levels deep.",
+    example:
+      "A 10,000-level object cloned with its leaf intact once the default clone kept its own queue.",
+    cause:
+      "The default cloner copied each nested value with a recursive call, so every level added a stack frame until the stack overflowed. The fix creates each container, queues it with its source and fills the queue in a loop.",
+    action: "checkDepth()",
+    observation: "clonesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsClone",
+    property:
+      "`checkDepth` builds a 10,000-level object, clones it with the default options and walks the copy to its leaf. `keepsClone` requires the walk to reach depth 10,000 with the leaf intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ clonesDeep = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ clonesDeep = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let clonesDeep = false;
+
+export const checkDepth = () => {
+  tested = true;
+  clonesDeep = outputs.cloned && outputs.error === "";
+};
+
+export const keepsClone = () => !tested || clonesDeep;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const rfdc = require("./package/index.js");
+
+const build = (depth: number) => {
+  let root = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let cloned = false;
+try {
+  let node = rfdc()(build(10000));
+  let depth = 0;
+  while (node.child) {
+    node = node.child;
+    depth += 1;
+  }
+  cloned = depth === 10000 && node.leaf === 1;
+} catch (caught) {
+  error = (caught as Error).constructor.name;
+}
+console.log(JSON.stringify({ cloned, error }));`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -15,8 +15,8 @@
+\x20
+   const constructorHandlers = new Map()
+   constructorHandlers.set(Date, (o) => new Date(o))
+-  constructorHandlers.set(Map, (o, fn) => new Map(cloneArray(Array.from(o), fn)))
+-  constructorHandlers.set(Set, (o, fn) => new Set(cloneArray(Array.from(o), fn)))
++  constructorHandlers.set(Map, (o, fn) => new Map(Array.from(o, (entry) => [cloneValue(entry[0], fn), cloneValue(entry[1], fn)])))
++  constructorHandlers.set(Set, (o, fn) => new Set(Array.from(o, (value) => cloneValue(value, fn))))
+   if (opts.constructorHandlers) {
+     for (const handler of opts.constructorHandlers) {
+       constructorHandlers.set(handler[0], handler[1])
+@@ -24,9 +24,34 @@
+   }
+\x20
+   let handler = null
++  const pending = []
+\x20
+   return opts.proto ? cloneProto : clone
+\x20
++  function drain () {
++    while (pending.length) fill(pending.pop())
++  }
++
++  function cloneValue (cur, fn) {
++    if (typeof cur !== 'object' || cur === null) return cur
++    if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
++      return handler(cur, fn)
++    }
++    if (ArrayBuffer.isView(cur)) return copyBuffer(cur)
++    return fn(cur)
++  }
++
++  function fill (job) {
++    const source = job.source
++    const target = job.target
++    const keys = job.keys
++    const schedule = job.proto ? scheduleProto : schedulePlain
++    for (let index = 0; index < keys.length; index++) {
++      const k = keys[index]
++      target[k] = cloneValue(source[k], schedule)
++    }
++  }
++
+   function cloneArray (a, fn) {
+     const keys = Object.keys(a)
+     const a2 = new Array(keys.length)
+@@ -46,50 +71,51 @@
+     return a2
+   }
+\x20
+-  function clone (o) {
+-    if (typeof o !== 'object' || o === null) return o
+-    if (Array.isArray(o)) return cloneArray(o, clone)
++  function schedulePlain (o) {
++    if (Array.isArray(o)) {
++      const keys = Object.keys(o)
++      const o2 = new Array(keys.length)
++      pending.push({ source: o, target: o2, keys: keys, proto: false })
++      return o2
++    }
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+-      return handler(o, clone)
++      return handler(o, schedulePlain)
+     }
+     const o2 = {}
+-    for (const k in o) {
+-      if (Object.hasOwnProperty.call(o, k) === false) continue
+-      const cur = o[k]
+-      if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
+-      } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, clone)
+-      } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
+-      } else {
+-        o2[k] = clone(cur)
+-      }
+-    }
++    pending.push({ source: o, target: o2, keys: Object.keys(o), proto: false })
+     return o2
+   }
+\x20
+-  function cloneProto (o) {
+-    if (typeof o !== 'object' || o === null) return o
+-    if (Array.isArray(o)) return cloneArray(o, cloneProto)
++  function scheduleProto (o) {
++    if (Array.isArray(o)) {
++      const keys = Object.keys(o)
++      const o2 = new Array(keys.length)
++      pending.push({ source: o, target: o2, keys: keys, proto: true })
++      return o2
++    }
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+-      return handler(o, cloneProto)
++      return handler(o, scheduleProto)
+     }
+     const o2 = {}
+-    for (const k in o) {
+-      const cur = o[k]
+-      if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
+-      } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, cloneProto)
+-      } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
+-      } else {
+-        o2[k] = cloneProto(cur)
+-      }
+-    }
++    const keys = []
++    for (const k in o) keys.push(k)
++    pending.push({ source: o, target: o2, keys: keys, proto: true })
+     return o2
+   }
++
++  function clone (o) {
++    if (typeof o !== 'object' || o === null) return o
++    const o2 = schedulePlain(o)
++    drain()
++    return o2
++  }
++
++  function cloneProto (o) {
++    if (typeof o !== 'object' || o === null) return o
++    const o2 = scheduleProto(o)
++    drain()
++    return o2
++  }
+ }
+\x20
+ function rfdcCircles (opts) {
+`,
+  },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 51,
+    project: "rfdc",
+    slug: "rfdc-typed-array-top-level",
+    title: "rfdc copied a typed array as a plain object",
+    summary: "`rfdc` returned a plain object for a typed array passed to `clone`.",
+    example:
+      "`rfdc()(new Uint8Array([1, 2]))` returned `{ 0: 1, 1: 2 }`, while the README lists `TypedArray (copied)` as supported.",
+    cause:
+      "The cloner checked arrays and constructor handlers, then copied every other object key by key, and only checked for an `ArrayBuffer` view for nested values. The fix copies a view at the top of `clone` and `cloneProto`.",
+    action: "checkView()",
+    observation: "clonesView",
+    actual: false,
+    expected: true,
+    invariant: "keepsView",
+    property:
+      "`checkView` clones a `Uint8Array` with the default options and records the constructor name and contents. `keepsView` requires a `Uint8Array` of the same contents.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ clonesView = FALSE
+
+State 2: <checkView>
+/\ tested = TRUE
+/\ clonesView = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let clonesView = false;
+
+export const checkView = () => {
+  tested = true;
+  clonesView = outputs.name === "Uint8Array" && outputs.first === 1 && outputs.length === 2;
+};
+
+export const keepsView = () => !tested || clonesView;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const rfdc = require("./package/index.js");
+
+const cloned = rfdc()(new Uint8Array([1, 2]));
+console.log(JSON.stringify({ name: cloned.constructor.name, length: cloned.length, first: cloned[0] }));`,
+    patch: `diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -49,6 +49,7 @@
+   function clone (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, clone)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, clone)
+     }
+@@ -72,6 +73,7 @@
+   function cloneProto (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, cloneProto)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, cloneProto)
+     }
+@@ -136,6 +138,7 @@
+   function clone (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, clone)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, clone)
+     }
+@@ -168,6 +171,7 @@
+   function cloneProto (o) {
+     if (typeof o !== 'object' || o === null) return o
+     if (Array.isArray(o)) return cloneArray(o, cloneProto)
++    if (ArrayBuffer.isView(o)) return copyBuffer(o)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, cloneProto)
+     }
+`,
+  },
 ];

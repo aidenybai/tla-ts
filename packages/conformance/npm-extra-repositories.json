@@ -243,5 +243,10 @@
     "name": "deepmerge",
     "repository": "https://github.com/TehShrike/deepmerge.git",
     "commit": "d774850765a872f0cd642b0c87fc7e841af71f4c"
+  },
+  {
+    "name": "rfdc",
+    "repository": "https://github.com/davidmarkclements/rfdc.git",
+    "commit": "4336f6a3ddeb8473c040a7bee516604a8fabf16f"
   }
 ]
