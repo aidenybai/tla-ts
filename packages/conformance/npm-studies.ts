@@ -10973,6 +10973,7 @@ index 715df7c..f8b6c38 100644
   {
     name: "typescript",
     version: "7.1.0",
+    slug: "typescript-root",
     file: "packages/typescript/src/api/path.ts",
     line: 190,
     project: "TypeScript",
