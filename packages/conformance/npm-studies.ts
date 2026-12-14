@@ -60480,4 +60480,693 @@ console.log(JSON.stringify({ value: text }));`,
          allowBlockCollections = allowBlockStyles;
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-de56-04",
+    title: "a quoted scalar fold kept trailing spaces (DE56/04)",
+    summary: "`load` did not match the YAML test suite's expected document for case DE56/04.",
+    example:
+      "The YAML test suite case DE56/04 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase1()",
+    observation: "parsesCase1",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase1",
+    property:
+      "`checkCase1` loads the YAML test suite case DE56/04 and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase1 = FALSE
+
+State 2: <checkCase1>
+/\ tested = TRUE
+/\ parsesCase1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase1 = false;
+
+export const checkCase1 = () => {
+  tested = true;
+  parsesCase1 = outputs.value === "\\"5 trailing tab\\"";
+};
+
+export const keepsCase1 = () => !tested || parsesCase1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\"5 trailing\\t\\n    tab\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-de56-05",
+    title: "a quoted scalar fold kept trailing spaces (DE56/05)",
+    summary: "`load` did not match the YAML test suite's expected document for case DE56/05.",
+    example:
+      "The YAML test suite case DE56/05 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase2()",
+    observation: "parsesCase2",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase2",
+    property:
+      "`checkCase2` loads the YAML test suite case DE56/05 and compares the JSON form of the value. `keepsCase2` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase2 = FALSE
+
+State 2: <checkCase2>
+/\ tested = TRUE
+/\ parsesCase2 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase2 = false;
+
+export const checkCase2 = () => {
+  tested = true;
+  parsesCase2 = outputs.value === "\\"6 trailing tab\\"";
+};
+
+export const keepsCase2 = () => !tested || parsesCase2;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\"6 trailing\\t  \\n    tab\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-nat4",
+    title: "a quoted scalar fold kept trailing spaces (NAT4)",
+    summary: "`load` did not match the YAML test suite's expected document for case NAT4.",
+    example:
+      "The YAML test suite case NAT4 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase3()",
+    observation: "parsesCase3",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase3",
+    property:
+      "`checkCase3` loads the YAML test suite case NAT4 and compares the JSON form of the value. `keepsCase3` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase3 = FALSE
+
+State 2: <checkCase3>
+/\ tested = TRUE
+/\ parsesCase3 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase3 = false;
+
+export const checkCase3 = () => {
+  tested = true;
+  parsesCase3 = outputs.value === "{\\"a\\":\\" \\",\\"b\\":\\" \\",\\"c\\":\\" \\",\\"d\\":\\" \\",\\"e\\":\\"\\\\n\\",\\"f\\":\\"\\\\n\\",\\"g\\":\\"\\\\n\\\\n\\",\\"h\\":\\"\\\\n\\\\n\\"}";
+};
+
+export const keepsCase3 = () => !tested || parsesCase3;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\na: '\\n  '\\nb: '  \\n  '\\nc: \\"\\n  \\"\\nd: \\"  \\n  \\"\\ne: '\\n\\n  '\\nf: \\"\\n\\n  \\"\\ng: '\\n\\n\\n  '\\nh: \\"\\n\\n\\n  \\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-np9h",
+    title: "a quoted scalar fold kept trailing spaces (NP9H)",
+    summary: "`load` did not match the YAML test suite's expected document for case NP9H.",
+    example:
+      "The YAML test suite case NP9H checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase4()",
+    observation: "parsesCase4",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase4",
+    property:
+      "`checkCase4` loads the YAML test suite case NP9H and compares the JSON form of the value. `keepsCase4` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase4 = FALSE
+
+State 2: <checkCase4>
+/\ tested = TRUE
+/\ parsesCase4 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase4 = false;
+
+export const checkCase4 = () => {
+  tested = true;
+  parsesCase4 = outputs.value === "\\"folded to a space,\\\\nto a line feed, or \\\\t \\\\tnon-content\\"";
+};
+
+export const keepsCase4 = () => !tested || parsesCase4;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\"folded \\nto a space,\\t\\n \\nto a line feed, or \\t\\\\\\n \\\\ \\tnon-content\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-prh3",
+    title: "a quoted scalar fold kept trailing spaces (PRH3)",
+    summary: "`load` did not match the YAML test suite's expected document for case PRH3.",
+    example:
+      "The YAML test suite case PRH3 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase5()",
+    observation: "parsesCase5",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase5",
+    property:
+      "`checkCase5` loads the YAML test suite case PRH3 and compares the JSON form of the value. `keepsCase5` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase5 = FALSE
+
+State 2: <checkCase5>
+/\ tested = TRUE
+/\ parsesCase5 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase5 = false;
+
+export const checkCase5 = () => {
+  tested = true;
+  parsesCase5 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
+};
+
+export const keepsCase5 = () => !tested || parsesCase5;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("' 1st non-empty\\n\\n 2nd non-empty \\n\\t3rd non-empty '\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-q8ad",
+    title: "a quoted scalar fold kept trailing spaces (Q8AD)",
+    summary: "`load` did not match the YAML test suite's expected document for case Q8AD.",
+    example:
+      "The YAML test suite case Q8AD checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase6()",
+    observation: "parsesCase6",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase6",
+    property:
+      "`checkCase6` loads the YAML test suite case Q8AD and compares the JSON form of the value. `keepsCase6` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase6 = FALSE
+
+State 2: <checkCase6>
+/\ tested = TRUE
+/\ parsesCase6 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase6 = false;
+
+export const checkCase6 = () => {
+  tested = true;
+  parsesCase6 = outputs.value === "\\"folded to a space,\\\\nto a line feed, or \\\\t \\\\tnon-content\\"";
+};
+
+export const keepsCase6 = () => !tested || parsesCase6;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n\\"folded \\nto a space,\\n \\nto a line feed, or \\t\\\\\\n \\\\ \\tnon-content\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-t4yy",
+    title: "a quoted scalar fold kept trailing spaces (T4YY)",
+    summary: "`load` did not match the YAML test suite's expected document for case T4YY.",
+    example:
+      "The YAML test suite case T4YY checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase7()",
+    observation: "parsesCase7",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase7",
+    property:
+      "`checkCase7` loads the YAML test suite case T4YY and compares the JSON form of the value. `keepsCase7` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase7 = FALSE
+
+State 2: <checkCase7>
+/\ tested = TRUE
+/\ parsesCase7 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase7 = false;
+
+export const checkCase7 = () => {
+  tested = true;
+  parsesCase7 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
+};
+
+export const keepsCase7 = () => !tested || parsesCase7;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n' 1st non-empty\\n\\n 2nd non-empty \\n 3rd non-empty '\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-space-tl85",
+    title: "a quoted scalar fold kept trailing spaces (TL85)",
+    summary: "`load` did not match the YAML test suite's expected document for case TL85.",
+    example:
+      "The YAML test suite case TL85 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase8()",
+    observation: "parsesCase8",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase8",
+    property:
+      "`checkCase8` loads the YAML test suite case TL85 and compares the JSON form of the value. `keepsCase8` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase8 = FALSE
+
+State 2: <checkCase8>
+/\ tested = TRUE
+/\ parsesCase8 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase8 = false;
+
+export const checkCase8 = () => {
+  tested = true;
+  parsesCase8 = outputs.value === "\\" foo\\\\nbar\\\\nbaz \\"";
+};
+
+export const keepsCase8 = () => !tested || parsesCase8;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\"\\n  foo \\n \\n  \\t bar\\n\\n  baz\\n\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-tagged-key-26dv",
+    title: "a tag on a mapping key was applied to the mapping (26DV)",
+    summary: "`load` did not match the YAML test suite's expected document for case 26DV.",
+    example:
+      "The YAML test suite case 26DV checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
+    cause:
+      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
+    action: "checkCase1()",
+    observation: "parsesCase1",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase1",
+    property:
+      "`checkCase1` loads the YAML test suite case 26DV and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase1 = FALSE
+
+State 2: <checkCase1>
+/\ tested = TRUE
+/\ parsesCase1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase1 = false;
+
+export const checkCase1 = () => {
+  tested = true;
+  parsesCase1 = outputs.value === "{\\"top1\\":{\\"key1\\":\\"scalar1\\"},\\"top2\\":{\\"key2\\":\\"scalar2\\"},\\"top3\\":{\\"scalar1\\":\\"scalar3\\"},\\"top4\\":{\\"scalar2\\":\\"scalar4\\"},\\"top5\\":\\"scalar5\\",\\"top6\\":{\\"key6\\":\\"scalar6\\"}}";
+};
+
+export const keepsCase1 = () => !tested || parsesCase1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("\\"top1\\" : \\n  \\"key1\\" : &alias1 scalar1\\n'top2' : \\n  'key2' : &alias2 scalar2\\ntop3: &node3 \\n  *alias1 : scalar3\\ntop4: \\n  *alias2 : scalar4\\ntop5   :    \\n  scalar5\\ntop6: \\n  &anchor6 'key6' : scalar6\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1404,7 +1404,7 @@
+   }
+\x20
+   if (indentStatus === 1) {
+-    while (readTagProperty(state) || readAnchorProperty(state)) {
++    while (!(atNewLine && allowBlockCollections) && (readTagProperty(state) || readAnchorProperty(state))) {
+       if (skipSeparationSpace(state, true, -1)) {
+         atNewLine = true;
+         allowBlockCollections = allowBlockStyles;
+`,
+  },
 ];
