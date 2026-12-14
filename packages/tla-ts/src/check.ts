@@ -2382,7 +2382,11 @@ const searchStates = (
     exploredTable === undefined &&
     storedFingerprints !== undefined &&
     findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) !== -1;
-  const expandState = (index: number, liveSuccessors: LiveSuccessor[]) => {
+  const expandState = (
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+    visitTaken: ReturnType<SuccessorWorkers["take"]>,
+  ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
     const sourceState = stateWriter && getGraphState(state, depths[index]);
@@ -2396,10 +2400,6 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const visitTaken = successorWorkers?.take(
-      index,
-      isLookupByFingerprint ? isSeenFingerprint : undefined,
-    );
     const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, sourceState, action);
@@ -2658,7 +2658,7 @@ const searchStates = (
           }),
         );
       }
-      const result = expandState(parentIndex, []);
+      const result = expandState(parentIndex, [], undefined);
       if (result) return result;
     }
   }
@@ -2730,8 +2730,12 @@ const searchStates = (
       current.isExpanding = true;
       const liveSuccessors: LiveSuccessor[] = [];
       const generated = runtime.generatedStates;
+      const visitTaken = successorWorkers?.take(
+        index,
+        isLookupByFingerprint ? isSeenFingerprint : undefined,
+      );
       try {
-        outcome = expandState(index, liveSuccessors);
+        outcome = expandState(index, liveSuccessors, visitTaken);
       } catch (error) {
         const failure = getSplitFailure(error, index);
         outcome =

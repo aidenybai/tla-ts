@@ -53,7 +53,9 @@ import {
   type WorkerStart,
   type WorkerStartup,
   type WorkerUpdate,
+  successorWorkerLauncher,
 } from "../../src/successor-workers";
+import { check } from "../../src/parallel";
 import {
   getClaimWord,
   getControlLength,
@@ -1069,6 +1071,8 @@ const expandOnWorkerValues = async (
 
 const DROPPED = "Units1";
 
+const INTERPRETED_SET_SIZE = 1_000_000;
+
 const getReachWithout = (name: string) => (environment: Environment, next: Expression) => {
   const reached = new Set(getWorkerReach(environment, next));
   reached.delete(getNamedDefinition(environment, name));
@@ -1299,6 +1303,36 @@ describe("a check on several workers", () => {
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
     expect((await expandGridState(true, getReachWithout(DROPPED))).withheld).toBe(DROPPED);
+  });
+
+  it("fail the check with the name of a value one of them read and wasn't sent, before TLC reports a failure", async () => {
+    const written: string[] = [];
+    let takenCount = 0;
+    const checked = check({
+      source:
+        '---- MODULE Withheld ----\nEXTENDS Json, TLC\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x\' = x\nReported == JsonSerialize("reported.json", <<TLCGet("level")>>)\n====',
+      config: "INIT Init\nNEXT Next\nPOSTCONDITION Reported",
+      getWorkerProgram: encodeWorkerModules([]),
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+      successorWorkers: {
+        launch: () => ({
+          start: () => ({
+            take: () => {
+              takenCount++;
+              throw new TlaWithheldValueError(DROPPED);
+            },
+            addSeen: () => {},
+            stop: () => {},
+          }),
+          stop: () => {},
+        }),
+        encodeValues: successorWorkerLauncher.encodeValues,
+      },
+      writeFile: (path) => written.push(path),
+    });
+    await expect(checked).rejects.toThrow(new TlaWithheldValueError(DROPPED));
+    expect([takenCount, written]).toEqual([1, []]);
   });
 
   it("stop rather than check the program's code again where the search posts no plain record", async () => {

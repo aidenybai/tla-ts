@@ -38,6 +38,7 @@ export const getWorkerReach = (environment: Environment, next: Expression) => {
   for (let definition = pending.pop(); definition !== undefined; definition = pending.pop()) {
     reach(getReferencedDefinitions(getDefinitionExpressions(definition), environment));
   }
+  for (const definition of environment.facts.getReplayedDefinitions()) reached.add(definition);
   return reached;
 };
 
