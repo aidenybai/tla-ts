@@ -24548,4 +24548,513 @@ console.log(JSON.stringify({ narrow: parses("B"), wide: parses("BBBB") }));`,
 \x20
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sr/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-serbian-narrow-quarter",
+    title: "parse could not read the Serbian narrow quarter",
+    summary: "`parse` failed on `1.`, the Serbian narrow quarter.",
+    example:
+      "The narrow pattern matched only the digit and left the trailing dot, so the parser reported the text as invalid.",
+    cause: "The fix includes the dot in the narrow pattern.",
+    action: "checkSerbianQuarter()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and July with the narrow quarter token in the Serbian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkSerbianQuarter>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkSerbianQuarter = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sr } = await import("./package/pkgs/core/src/locale/sr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, "QQQQQ", { locale: sr });
+    const back = parse(text, "QQQQQ", reference, { locale: sr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sr/_lib/match/index.ts b/pkgs/core/src/locale/sr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sr/_lib/match/index.ts
+@@ -16,7 +16,7 @@
+ };
+\x20
+ const matchQuarterPatterns = {
+-  narrow: /^[1234]/i,
++  narrow: /^[1234]\\./i,
+   abbreviated: /^[1234]\\.\\s?кв\\.?/i,
+   wide: /^[1234]\\. квартал/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bs/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-bosnian-narrow-quarter",
+    title: "parse could not read the Bosnian narrow quarter",
+    summary: "`parse` failed on `1.`, the Bosnian narrow quarter.",
+    example:
+      "The narrow pattern matched only the digit and left the trailing dot, so the parser reported the text as invalid.",
+    cause: "The fix includes the dot in the narrow pattern.",
+    action: "checkBosnianQuarter()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and July with the narrow quarter token in the Bosnian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkBosnianQuarter>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkBosnianQuarter = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bs } = await import("./package/pkgs/core/src/locale/bs/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, "QQQQQ", { locale: bs });
+    const back = parse(text, "QQQQQ", reference, { locale: bs });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/bs/_lib/match/index.ts b/pkgs/core/src/locale/bs/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bs/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bs/_lib/match/index.ts
+@@ -16,7 +16,7 @@
+ };
+\x20
+ const matchQuarterPatterns = {
+-  narrow: /^[1234]/i,
++  narrow: /^[1234]\\./i,
+   abbreviated: /^[1234]\\.\\s?kv\\.?/i,
+   wide: /^[1234]\\. kvartal/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-croatian-narrow-quarter",
+    title: "parse could not read the Croatian narrow quarter",
+    summary: "`parse` failed on `1.`, the Croatian narrow quarter.",
+    example:
+      "The narrow pattern matched only the digit and left the trailing dot, so the parser reported the text as invalid.",
+    cause: "The fix includes the dot in the narrow pattern.",
+    action: "checkCroatianQuarter()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and July with the narrow quarter token in the Croatian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkCroatianQuarter>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkCroatianQuarter = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, "QQQQQ", { locale: hr });
+    const back = parse(text, "QQQQQ", reference, { locale: hr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/match/index.ts b/pkgs/core/src/locale/hr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/match/index.ts
+@@ -16,7 +16,7 @@
+ };
+\x20
+ const matchQuarterPatterns = {
+-  narrow: /^[1234]/i,
++  narrow: /^[1234]\\./i,
+   abbreviated: /^[1234]\\.\\s?kv\\.?/i,
+   wide: /^[1234]\\. kvartal/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ht/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-haitian-narrow-quarter",
+    title: "parse could not read the Haitian narrow quarter",
+    summary: "`parse` failed on `T1`, the Haitian narrow quarter.",
+    example: "The narrow pattern expected a bare digit while the formatter writes the `T` prefix.",
+    cause: "The fix accepts the prefix.",
+    action: "checkHaitianQuarter()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and July with the narrow quarter token in the Haitian Creole locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkHaitianQuarter>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkHaitianQuarter = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ht } = await import("./package/pkgs/core/src/locale/ht/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, "QQQQQ", { locale: ht });
+    const back = parse(text, "QQQQQ", reference, { locale: ht });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ht/_lib/match/index.ts b/pkgs/core/src/locale/ht/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ht/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ht/_lib/match/index.ts
+@@ -16,7 +16,7 @@
+ };
+\x20
+ const matchQuarterPatterns = {
+-  narrow: /^[1234]/i,
++  narrow: /^T[1234]/i,
+   abbreviated: /^t[1234]/i,
+   wide: /^[1234](ye|yèm)? trimès/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hu/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-hungarian-narrow-quarter",
+    title: "parse could not read the Hungarian narrow quarter",
+    summary: "`parse` failed on `I.` and `III.`, the Hungarian narrow quarters.",
+    example:
+      "The narrow pattern expected digits while the formatter writes Roman numerals, and the parse table only accepted a numeral at the end of the text, not before the dot.",
+    cause: "The fix accepts the Roman numerals and matches them before the dot.",
+    action: "checkHungarianQuarter()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and July with the narrow quarter token in the Hungarian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkHungarianQuarter>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkHungarianQuarter = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hu } = await import("./package/pkgs/core/src/locale/hu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, "QQQQQ", { locale: hu });
+    const back = parse(text, "QQQQQ", reference, { locale: hu });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hu/_lib/match/index.ts b/pkgs/core/src/locale/hu/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hu/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hu/_lib/match/index.ts
+@@ -18,12 +18,12 @@
+ };
+\x20
+ const matchQuarterPatterns = {
+-  narrow: /^[1234]\\.?/i,
++  narrow: /^(I|II|III|IV)\\./i,
+   abbreviated: /^[1234]?\\.?\\s?n\\.év/i,
+   wide: /^([1234]|I|II|III|IV)?\\.?\\s?negyedév/i,
+ };
+ const parseQuarterPatterns = {
+-  any: [/1|I$/i, /2|II$/i, /3|III/i, /4|IV/i] as const,
++  any: [/^(1|I(?![IV]))/i, /^(2|II(?!I))/i, /^(3|III)/i, /^(4|IV)/i] as const,
+ };
+\x20
+ const matchMonthPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gl/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-galician-narrow-months",
+    title: "parse could not read the Galician narrow months",
+    summary: "`parse` failed on `e` and `j`, the Galician narrow names of January and June.",
+    example:
+      "The pattern allowed `x`, `f`, `m`, `a`, `s`, `o`, `n` and `d`, while the locale writes `e` for January and `j` for June and July, so those names never matched.",
+    cause: "The fix accepts the written letters and maps them back to their months.",
+    action: "checkGalicianMonths()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and June with the narrow month token in the Galician locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkGalicianMonths>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkGalicianMonths = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gl } = await import("./package/pkgs/core/src/locale/gl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, "MMMMM", { locale: gl });
+    const back = parse(text, "MMMMM", reference, { locale: gl });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0), second: parses(5) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/gl/_lib/match/index.ts b/pkgs/core/src/locale/gl/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gl/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gl/_lib/match/index.ts
+@@ -29,19 +29,19 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  narrow: /^[xfmasond]/i,
++  narrow: /^[efxajsmond]/i,
+   abbreviated: /^(xan|feb|mar|abr|mai|xun|xul|ago|set|out|nov|dec)/i,
+   wide: /^(xaneiro|febreiro|marzo|abril|maio|xuño|xullo|agosto|setembro|outubro|novembro|decembro)/i,
+ };
+ const parseMonthPatterns = {
+   narrow: [
+-    /^x/i,
++    /^(x|e)/i,
+     /^f/i,
+     /^m/i,
+     /^a/i,
+     /^m/i,
++    /^(x|j)/i,
+     /^x/i,
+-    /^x/i,
+     /^a/i,
+     /^s/i,
+     /^o/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ja/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-japanese-narrow-months",
+    title: "parse could not read the Japanese narrow months",
+    summary: "`parse` failed on `1` and `12`, the Japanese narrow month numbers.",
+    example:
+      "The pattern alternation matched a single digit before the two-digit form, so `12` was read as `1` and the leftover `2` made the text invalid. January matched no parse entry because the January pattern required a character after the digit.",
+    cause: "The fix matches the two-digit numbers first and lets January end the text.",
+    action: "checkJapaneseMonths()",
+    observation: "parsesNarrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsNarrow",
+    property:
+      "Node formats January and December with the narrow month token in the Japanese locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesNarrow = FALSE
+
+State 2: <checkJapaneseMonths>
+/\ tested = TRUE
+/\ parsesNarrow = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesNarrow = false;
+
+export const checkJapaneseMonths = () => {
+  tested = true;
+  parsesNarrow = outputs.first && outputs.second;
+};
+
+export const keepsNarrow = () => !tested || parsesNarrow;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ja } = await import("./package/pkgs/core/src/locale/ja/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, "MMMMM", { locale: ja });
+    const back = parse(text, "MMMMM", reference, { locale: ja });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses(0), second: parses(11) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ja/_lib/match/index.ts b/pkgs/core/src/locale/ja/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ja/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ja/_lib/match/index.ts
+@@ -26,13 +26,13 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  narrow: /^([123456789]|1[012])/,
++  narrow: /^(1[012]|[123456789])/,
+   abbreviated: /^([123456789]|1[012])月/i,
+   wide: /^([123456789]|1[012])月/i,
+ };
+ const parseMonthPatterns = {
+   any: [
+-    /^1\\D/,
++    /^1(?:\\D|$)/,
+     /^2/,
+     /^3/,
+     /^4/,
+`,
+  },
 ];
