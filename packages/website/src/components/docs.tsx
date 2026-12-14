@@ -1,5 +1,5 @@
 import { IconChevronSm } from "@pierre/icons";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { DOCS_GROUPS, DOCS_SLUGS, getDocsRoute } from "@/lib/docs";
 
@@ -22,6 +22,15 @@ interface PagesProps {
 const DocsPages = (props: PagesProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const navigationId = useId();
+  const navigationRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const navigation = navigationRef.current;
+    const current = navigation?.querySelector("[aria-current]");
+    if (!navigation || !current) return;
+    const frame = navigation.getBoundingClientRect();
+    const link = current.getBoundingClientRect();
+    navigation.scrollTop += link.top - frame.top - (frame.height - link.height) / 2;
+  }, []);
   return (
     <aside className="flex flex-col gap-6 max-lg:mb-8 lg:fixed lg:top-28 lg:left-[calc(50%-538px)] lg:w-48">
       <div className="flex items-center justify-between gap-4">
@@ -44,6 +53,7 @@ const DocsPages = (props: PagesProps) => {
         </button>
       </div>
       <nav
+        ref={navigationRef}
         id={navigationId}
         aria-label="Docs pages"
         className={cn(

@@ -350,11 +350,21 @@ const StatechartCanvas = (props: CanvasProps) => {
   );
 };
 
-const StatechartControls = () => {
+interface ControlsProps {
+  orientation?: "horizontal" | "vertical";
+}
+
+const StatechartControls = (props: ControlsProps) => {
   const state = statechartContext.useParts();
   return (
-    <div data-chrome className="absolute bottom-3 left-3 cursor-auto">
-      <ToolbarRoot label="Zoom" orientation="vertical">
+    <div
+      data-chrome
+      className={cn(
+        "absolute bottom-3 cursor-auto",
+        props.orientation === "horizontal" ? "left-1/2 -translate-x-1/2" : "left-3",
+      )}
+    >
+      <ToolbarRoot label="Zoom" orientation={props.orientation ?? "vertical"}>
         <ToolbarButton label="Zoom in" onClick={() => state.zoomFromCenter(ZOOM_STEP)}>
           <IconPlus />
         </ToolbarButton>

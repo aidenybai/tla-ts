@@ -211,6 +211,7 @@ export const mapChildren = (
         arms: expression.arms.map((arm) => ({
           condition: mapUnbound(arm.condition),
           body: mapUnbound(arm.body),
+          range: arm.range,
         })),
         other: expression.other ? mapUnbound(expression.other) : undefined,
       };
