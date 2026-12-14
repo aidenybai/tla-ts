@@ -1,12 +1,21 @@
-import findings from "./security/findings.json";
+import witnesses from "./security/witnesses.json";
 import { parseCanonical } from "./security/canonical";
+
+interface Witness {
+  pkg: string;
+  fn: string;
+  property: string;
+  witness: string;
+  expected: string;
+  actual: string;
+}
 
 interface FuzzStudy {
   name: string;
-  bundle?: "node" | "browser";
-  entry?: string;
   dependencies?: string[];
   compile?: { entry: string; outDir: string };
+  bundle?: "node" | "browser";
+  entry?: string;
   version: string;
   slug: string;
   file: string;
@@ -38,29 +47,23 @@ interface FuzzRoot {
   line: number;
   cause: string;
   patch: string;
-  mechanism: (input: string) => string;
-  record: (input: string) => string;
   verb: string;
+  record: (witness: string) => string;
 }
 
 const fingerprint = `const fingerprint = (value: unknown): string => {
   if (value === null) return "null";
   if (value === undefined) return "undefined";
-  if (typeof value === "number")
-    return Number.isNaN(value) ? "NaN" : Object.is(value, -0) ? "-0" : String(value);
+  if (typeof value === "number") return Number.isNaN(value) ? "NaN" : Object.is(value, -0) ? "-0" : String(value);
   if (typeof value === "bigint") return value + "n";
   if (typeof value === "string") return JSON.stringify(value);
   if (typeof value === "boolean") return String(value);
   if (Array.isArray(value)) {
     const parts: string[] = [];
-    for (let index = 0; index < value.length; index++)
-      parts.push(index in value ? fingerprint(value[index]) : "hole");
+    for (let index = 0; index < value.length; index++) parts.push(index in value ? fingerprint(value[index]) : "hole");
     return "[" + parts.join(",") + "]";
   }
-  return "{" + Object.keys(value)
-    .sort()
-    .map((key) => JSON.stringify(key) + ":" + fingerprint((value as Record<string, unknown>)[key]))
-    .join(",") + "}";
+  return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + fingerprint(value[key])).join(",") + "}";
 };`;
 
 const model = `import { outputs } from "./outputs.ts";
@@ -83,9 +86,6 @@ State 2: <check>
 /\ tested = TRUE
 /\ safe = FALSE`;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const literal = (value: unknown): string => {
   if (value === null) return "null";
   if (value === undefined) return "undefined";
@@ -106,39 +106,70 @@ const literal = (value: unknown): string => {
     if (value.length > 0 && !(value.length - 1 in value)) text += ",";
     return `${text}]`;
   }
-  const record = isRecord(value) ? value : {};
-  const entries = Object.keys(record).map(
-    (key) => `[${JSON.stringify(key)}]: ${literal(record[key])}`,
+  const entries = Object.entries(value).map(
+    (entry) => `[${JSON.stringify(entry[0])}]: ${literal(entry[1])}`,
   );
   return `{${entries.join(",")}}`;
 };
 
-const rfdc: FuzzRoot = {
-  project: "rfdc",
-  version: "1.4.1",
-  file: "index.js",
-  line: 66,
-  verb: "Cloning",
-  cause:
-    "The fix keeps the source array length and defines a `__proto__` key as an own property, so the copy keeps its holes and its prototype key.",
-  mechanism: (input: string) =>
-    input.includes('"__proto__"') ? "prototype key" : input.includes("hole") ? "sparse hole" : "copy",
-  patch: `diff --git a/index.js b/index.js
-index a964561..423948a 100644
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const copyRecord = (importLine: string, expression: string) => (witness: string) => `${importLine}
+
+${fingerprint}
+
+const value = ${literal(parseCanonical(witness))};
+const copy = ${expression};
+console.log(JSON.stringify({ safe: fingerprint(copy) === fingerprint(value) }));`;
+
+const compareRecord = (importName: string, specifier: string) => (witness: string) => `import { ${importName} } from "${specifier}";
+
+const value = ${literal(parseCanonical(witness))};
+const copy = ${literal(parseCanonical(witness))};
+console.log(JSON.stringify({ safe: ${importName}(value, copy) === true }));`;
+
+const rfdcRecord = (factory: string) => (witness: string) => `import createClone from "./package/index.js";
+
+${fingerprint}
+
+const clone = ${factory};
+const value = ${literal(parseCanonical(witness))};
+const copy = clone(value);
+console.log(JSON.stringify({ safe: fingerprint(copy) === fingerprint(value) }));`;
+
+const hashRecord = (witness: string) => {
+  const parsed = parseCanonical(witness);
+  const base = literal(isRecord(parsed) ? parsed.left : undefined);
+  return `import hash from "./package/index.js";
+
+const base = ${base};
+const shared = { left: base, right: base };
+const copied = { left: ${base}, right: ${base} };
+console.log(JSON.stringify({ safe: hash(shared) === hash(copied) }));`;
+};
+
+const rfdcPatch = `diff --git a/index.js b/index.js
+index a964561..b3fad64 100644
 --- a/index.js
 +++ b/index.js
-@@ -27,9 +27,17 @@ function rfdc (opts) {
+@@ -1,6 +1,14 @@
+ 'use strict'
+ module.exports = rfdc
 \x20
-   return opts.proto ? cloneProto : clone
-\x20
-+  function setKey (o, k, v) {
-+    if (k === '__proto__') {
-+      Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
-+    } else {
-+      o[k] = v
-+    }
++function setKey (o, k, v) {
++  if (k === '__proto__') {
++    Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
++  } else {
++    o[k] = v
 +  }
++}
 +
+ function copyBuffer (cur) {
+   if (cur instanceof Buffer) {
+     return Buffer.from(cur)
+@@ -29,7 +37,7 @@ function rfdc (opts) {
+\x20
    function cloneArray (a, fn) {
      const keys = Object.keys(a)
 -    const a2 = new Array(keys.length)
@@ -182,6 +213,15 @@ index a964561..423948a 100644
        }
      }
      return o2
+@@ -111,7 +119,7 @@ function rfdcCircles (opts) {
+\x20
+   function cloneArray (a, fn) {
+     const keys = Object.keys(a)
+-    const a2 = new Array(keys.length)
++    const a2 = new Array(a.length)
+     for (let i = 0; i < keys.length; i++) {
+       const k = keys[i]
+       const cur = a[k]
 @@ -146,17 +154,17 @@ function rfdcCircles (opts) {
        if (Object.hasOwnProperty.call(o, k) === false) continue
        const cur = o[k]
@@ -226,27 +266,47 @@ index a964561..423948a 100644
          }
        }
      }
-`,
-  record: (input: string) => `import createClone from "./package/index.js";
+`;
 
-${fingerprint}
+const klonaPatch = `diff --git a/src/index.js b/src/index.js
+--- a/src/index.js
++++ b/src/index.js
+@@ -32,7 +32,7 @@
+\x20\tif (str === '[object Array]') {
+\x20\t	k = x.length;
+\x20\t	for (tmp=Array(k); k--;) {
+-			tmp[k] = klona(x[k]);
++			if (k in x) tmp[k] = klona(x[k]);
+\x20\t	}
+\x20\t	return tmp;
+\x20\t}
+`;
 
-const clone = createClone();
-const value = ${literal(parseCanonical(input))};
-const copy = clone(value);
-console.log(JSON.stringify({ safe: fingerprint(copy) === fingerprint(value) }));`,
-};
+const lodashPatch = `diff --git a/lodash.js b/lodash.js
+--- a/lodash.js
++++ b/lodash.js
+@@ -2730,6 +2730,9 @@
+\x20
+       var props = isArr ? undefined : keysFunc(value);
+       arrayEach(props || value, function(subValue, key) {
++        if (!props && !(key in value)) {
++          return;
++        }
+         if (props) {
+           key = subValue;
+           subValue = value[key];
+@@ -4835,7 +4838,7 @@
+\x20
+       array || (array = Array(length));
+       while (++index < length) {
+-        array[index] = source[index];
++        if (index in source) array[index] = source[index];
+       }
+       return array;
+     }
+`;
 
-const objectHash: FuzzRoot = {
-  project: "object-hash",
-  version: "2.2.0",
-  file: "index.js",
-  line: 190,
-  verb: "Hashing",
-  cause:
-    "The fix restores the hash context after each dispatch, so a subtree that the value shares with another key hashes the same as a freshly copied one.",
-  mechanism: () => "shared subtree",
-  patch: `diff --git a/index.js b/index.js
+const objectHashPatch = `diff --git a/index.js b/index.js
 index 962bf62..a253186 100644
 --- a/index.js
 +++ b/index.js
@@ -262,63 +322,23 @@ index 962bf62..a253186 100644
      },
      _object: function(object) {
        var pattern = (/\\[object (.*)\\]/i);
-`,
-  record: (input: string) => {
-    const parsed = parseCanonical(input);
-    const base = literal(isRecord(parsed) ? parsed.left : undefined);
-    return `import hash from "./package/index.js";
+`;
 
-const base = ${base};
-const shared = { left: base, right: base };
-const copied = { left: ${base}, right: ${base} };
-console.log(JSON.stringify({ safe: hash(shared) === hash(copied) }));`;
-  },
-};
-
-
-const compareRecord = (importName: string, specifier: string, input: string) => `import { ${importName} } from "${specifier}";
-
-const value = ${literal(parseCanonical(input))};
-const copy = ${literal(parseCanonical(input))};
-console.log(JSON.stringify({ safe: ${importName}(value, copy) === true }));`;
-
-const dequal: FuzzRoot = {
-  project: "dequal",
-  version: "2.0.3",
-  file: "src/index.js",
-  line: 13,
-  verb: "Comparing",
-  cause:
-    "The fix reads an own `constructor` key as data, so two records that carry that field compare by value.",
-  mechanism: () => "constructor key",
-  patch: `diff --git a/src/index.js b/src/index.js
+const dequalPatch = `diff --git a/src/index.js b/src/index.js
 --- a/src/index.js
 +++ b/src/index.js
 @@ -10,7 +10,7 @@
- 	var ctor, len, tmp;
- 	if (foo === bar) return true;
+\x20\tvar ctor, len, tmp;
+\x20\tif (foo === bar) return true;
 \x20
 -	if (foo && bar && (ctor=foo.constructor) === bar.constructor) {
 +	if (foo && bar && (ctor=has.call(foo, 'constructor') ? Object : foo.constructor) === (has.call(bar, 'constructor') ? Object : bar.constructor)) {
- 		if (ctor === Date) return foo.getTime() === bar.getTime();
- 		if (ctor === RegExp) return foo.toString() === bar.toString();
+\x20\t	if (ctor === Date) return foo.getTime() === bar.getTime();
+\x20\t	if (ctor === RegExp) return foo.toString() === bar.toString();
 \x20
-`,
-  record: (input: string) => compareRecord("dequal", "./package/src/index.js", input),
-};
+`;
 
-const underscore: FuzzRoot = {
-  bundle: "node",
-  entry: "underscore-esm.js",
-  project: "underscore",
-  version: "1.13.8",
-  file: "underscore-esm.js",
-  line: 438,
-  verb: "Comparing",
-  cause:
-    "The fix reads an own `constructor` key as data, so two records that carry that field compare by value.",
-  mechanism: () => "constructor key",
-  patch: `diff --git a/underscore-esm.js b/underscore-esm.js
+const underscorePatch = `diff --git a/underscore-esm.js b/underscore-esm.js
 --- a/underscore-esm.js
 +++ b/underscore-esm.js
 @@ -435,7 +435,8 @@
@@ -331,22 +351,9 @@ const underscore: FuzzRoot = {
        if (aCtor !== bCtor && !(isFunction$1(aCtor) && aCtor instanceof aCtor &&
                                 isFunction$1(bCtor) && bCtor instanceof bCtor)
            && ('constructor' in a && 'constructor' in b)) {
-`,
-  record: (input: string) => compareRecord("isEqual", "./module.js", input),
-};
+`;
 
-const fastEquals: FuzzRoot = {
-  bundle: "node",
-  entry: "src/index.ts",
-  project: "fast-equals",
-  version: "6.4.2",
-  file: "src/comparator.ts",
-  line: 156,
-  verb: "Comparing",
-  cause:
-    "The fix reads an own `constructor` key as data, so two records that carry that field compare by value.",
-  mechanism: () => "constructor key",
-  patch: `diff --git a/src/comparator.ts b/src/comparator.ts
+const fastEqualsPatch = `diff --git a/src/comparator.ts b/src/comparator.ts
 --- a/src/comparator.ts
 +++ b/src/comparator.ts
 @@ -153,7 +153,8 @@
@@ -368,37 +375,130 @@ const fastEquals: FuzzRoot = {
        return strictNullPrototypeComparison ? false : isNullPrototypeComparable(a, b) && areObjectsEqual(a, b, state);
      }
 \x20
-`,
-  record: (input: string) => compareRecord("deepEqual", "./module.js", input),
-};
+`;
 
 const roots: Record<string, FuzzRoot> = {
-  rfdc,
-  "object-hash": objectHash,
-  dequal,
-  underscore,
-  "fast-equals": fastEquals,
+  "rfdc|clone": {
+    project: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 66,
+    verb: "Cloning",
+    cause:
+      "The fix keeps the source array length and defines a `__proto__` key as an own property, so the copy keeps its holes and its prototype key.",
+    patch: rfdcPatch,
+    record: rfdcRecord("createClone()"),
+  },
+  "rfdc|cloneProto": {
+    project: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 85,
+    verb: "Cloning",
+    cause:
+      "The fix keeps the source array length and defines a `__proto__` key as an own property on the prototype-preserving clone.",
+    patch: rfdcPatch,
+    record: rfdcRecord("createClone({ proto: true })"),
+  },
+  "rfdc|cloneCircles": {
+    project: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 160,
+    verb: "Cloning",
+    cause:
+      "The fix keeps the source array length and defines a `__proto__` key as an own property on the circular-reference clone.",
+    patch: rfdcPatch,
+    record: rfdcRecord("createClone({ circles: true })"),
+  },
+  "klona|clone": {
+    project: "klona",
+    version: "2.0.6",
+    file: "src/index.js",
+    line: 33,
+    verb: "Cloning",
+    cause: "The fix copies only the indices that the source actually has, so holes stay holes.",
+    patch: klonaPatch,
+    record: copyRecord('import { klona } from "./package/src/index.js";', "klona(value)"),
+  },
+  "lodash|clone": {
+    project: "Lodash",
+    version: "4.17.21",
+    file: "lodash.js",
+    line: 2732,
+    verb: "Cloning",
+    cause: "The fix skips indices the source does not own, so a sparse array stays sparse.",
+    patch: lodashPatch,
+    record: copyRecord('import lodash from "./package/lodash.js";', "lodash.cloneDeep(value)"),
+  },
+  "dequal|isEqual": {
+    project: "dequal",
+    version: "2.0.3",
+    file: "src/index.js",
+    line: 13,
+    verb: "Comparing",
+    cause:
+      "The fix reads an own `constructor` key as data, so two records that carry that field compare by value.",
+    patch: dequalPatch,
+    record: compareRecord("dequal", "./package/src/index.js"),
+  },
+  "underscore|isEqual": {
+    bundle: "node",
+    entry: "underscore-esm.js",
+    project: "underscore",
+    version: "1.13.8",
+    file: "underscore-esm.js",
+    line: 438,
+    verb: "Comparing",
+    cause:
+      "The fix reads an own `constructor` key as data, so two records that carry that field compare by value.",
+    patch: underscorePatch,
+    record: compareRecord("isEqual", "./module.js"),
+  },
+  "fast-equals|isEqual": {
+    bundle: "node",
+    entry: "src/index.ts",
+    project: "fast-equals",
+    version: "6.4.2",
+    file: "src/comparator.ts",
+    line: 156,
+    verb: "Comparing",
+    cause:
+      "The fix reads an own `constructor` key as data, so two records that carry that field compare by value.",
+    patch: fastEqualsPatch,
+    record: compareRecord("deepEqual", "./module.js"),
+  },
+  "object-hash|hash": {
+    project: "object-hash",
+    version: "2.2.0",
+    file: "index.js",
+    line: 190,
+    verb: "Hashing",
+    cause:
+      "The fix restores the hash context after each dispatch, so a subtree that the value shares with another key hashes the same as a freshly copied one.",
+    patch: objectHashPatch,
+    record: hashRecord,
+  },
 };
 
-const short = (text: string) => (text.length > 72 ? `${text.slice(0, 69)}...` : text);
+const short = (text: string) => (text.length > 64 ? `${text.slice(0, 61)}...` : text);
 
 export const NPM_FUZZ_STUDIES: FuzzStudy[] = [];
-for (const [index, finding] of findings.entries()) {
-  const root = roots[finding.pkg];
+for (const [index, witness] of (witnesses satisfies Witness[]).entries()) {
+  const root = roots[`${witness.pkg}|${witness.fn}`];
   if (!root) continue;
-  const mechanism = root.mechanism(finding.input);
   NPM_FUZZ_STUDIES.push({
-    name: finding.pkg,
+    name: witness.pkg,
     version: root.version,
     bundle: root.bundle,
     entry: root.entry,
-    slug: `${finding.pkg}-fuzz-${index}`,
+    slug: `${witness.pkg}-${witness.fn}-${index}`,
     file: root.file,
     line: root.line,
     project: root.project,
-    title: `${root.verb} a value with a ${mechanism} changed it (${index})`,
-    summary: `${short(finding.input)} became ${short(finding.actual)}.`,
-    example: `${root.verb} \`${short(finding.input)}\` gave \`${short(finding.actual)}\`. The package's own contract with the caller is that the result keeps the value's content, so a caller that trusts the copy sees different data.`,
+    title: `${root.verb} ${short(witness.witness)} changed it`,
+    summary: `\`${short(witness.witness)}\` should stay \`${short(witness.expected)}\`, but the package returned \`${short(witness.actual)}\`.`,
+    example: `${root.verb} \`${short(witness.witness)}\` gave \`${short(witness.actual)}\`. The package's own contract with the caller is that the result keeps the value's content, so a caller that trusts the copy sees different data.`,
     cause: root.cause,
     action: "check()",
     observation: "safe",
@@ -406,10 +506,10 @@ for (const [index, finding] of findings.entries()) {
     expected: true,
     invariant: "keepsContract",
     property:
-      "The model runs the package on the recorded witness and reads whether the result kept the value's content. The invariant `keepsContract` requires it to.",
+      "The model runs the package on the minimized witness and reads whether the result kept the value's content. The invariant `keepsContract` requires it to.",
     trace,
     states: 2,
-    record: root.record(finding.input),
+    record: root.record(witness.witness),
     model,
     patch: root.patch,
   });
