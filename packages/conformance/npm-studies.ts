@@ -39329,4 +39329,146 @@ console.log(
      if (min === max) {
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mk/_lib/match/index.ts",
+    line: 68,
+    project: "date-fns",
+    slug: "date-fns-macedonian-am-pm",
+    title: "parse could not read the Macedonian am and pm",
+    summary: "`parse` failed on `претпладне` and `попладне`, the Macedonian am and pm.",
+    example:
+      "The pattern listed only the stems `претп` and `попл`, so the rest of each word was left unread.",
+    cause: "The fix lists the full words first.",
+    action: "checkPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats 6:30 and 15:30 with the abbreviated AM/PM token in the Macedonian locale and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.am && outputs.pm;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mk } = await import("./package/pkgs/core/src/locale/mk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, "aaa", { locale: mk });
+    const back = parse(text, "aaa", reference, { locale: mk });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/mk/_lib/match/index.ts b/pkgs/core/src/locale/mk/_lib/match/index.ts
+--- a/pkgs/core/src/locale/mk/_lib/match/index.ts
++++ b/pkgs/core/src/locale/mk/_lib/match/index.ts
+@@ -66,7 +66,7 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^(претп|попл|полноќ|утро|пладне|вечер|ноќ)/i,
++  any: /^(претпладне|попладне|претп|попл|полноќ|утро|пладне|вечер|ноќ)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lb/_lib/match/index.ts",
+    line: 73,
+    project: "date-fns",
+    slug: "date-fns-luxembourgish-abbreviated-am-pm",
+    title: "parse could not read the Luxembourgish abbreviated am and pm",
+    summary: "`parse` failed on `moies` and `nomëttes`, the Luxembourgish am and pm.",
+    example:
+      "The abbreviated pattern tried the short `moi.` and `nomët.` forms before the full words, so it left the rest of each word unread.",
+    cause: "The fix tries the full words first.",
+    action: "checkPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats 6:30 and 15:30 with the abbreviated AM/PM token in the Luxembourgish locale and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.am && outputs.pm;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lb } = await import("./package/pkgs/core/src/locale/lb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (hour) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2023, 5, 15);
+  date.setUTCHours(hour, 30, 0, 0);
+  try {
+    const text = format(date, "aaa", { locale: lb });
+    const back = parse(text, "aaa", reference, { locale: lb });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ am: parses(6), pm: parses(15) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lb/_lib/match/index.ts b/pkgs/core/src/locale/lb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/lb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/lb/_lib/match/index.ts
+@@ -73,7 +73,7 @@
+ const matchDayPeriodPatterns = {
+   narrow: /^(mo\\.?|nomë\\.?|Mëtternuecht|mëttes|moies|nomëttes|owes|nuets)/i,
+   abbreviated:
+-    /^(moi\\.?|nomët\\.?|Mëtternuecht|mëttes|moies|nomëttes|owes|nuets)/i,
++    /^(Mëtternuecht|nomëttes|moies|mëttes|owes|nuets|moi\\.?|nomët\\.?)/i,
+   wide: /^(moies|nomëttes|Mëtternuecht|mëttes|moies|nomëttes|owes|nuets)/i,
+ };
+ const parseDayPeriodPatterns = {
+`,
+  },
 ];
