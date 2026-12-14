@@ -10469,4 +10469,75 @@ index a94d7551..dc026250 100644
    // If the path without the prefix doesn't start with a \`/\` we need to add it
 `,
   },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    file: "packages/typescript/src/api/path.ts",
+    line: 322,
+    project: "TypeScript",
+    title: "Normalizing a relative path dropped unresolved parent segments",
+    summary: "`normalizePath('a/../../b')` returned `'b'`, so a path that steps above its base resolved inside it.",
+    example:
+      "One `..` cancels `a`, and the second has nothing left to cancel, so it must stay in the path. TypeScript dropped it, so the result named `b` in the working directory instead of `b` one directory above. `a/../..` became `\"\"` instead of `\"..\"`, and `../a/../../b` became `b` instead of `../../b`. A containment or include check that normalizes then compares prefixes is wrong for these paths.",
+    cause: "The fix keeps an unresolved parent segment and prepends it to the normalized result.",
+    action: "normalize()",
+    observation: "result",
+    actual: "b",
+    expected: "../b",
+    invariant: "keepsParents",
+    property:
+      "Node normalizes `a/../../b` with the real path module. The model reads the result, and `keepsParents` requires the unresolved parent to stay.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ result = ""
+
+State 2: <normalize>
+/\ tested = TRUE
+/\ result = "b"`,
+    states: 2,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let tested = false;
+let result = "";
+
+export const normalize = () => {
+  tested = true;
+  result = normalizePath("a/../../b");
+};
+
+export const keepsParents = () => !tested || result === "../b";`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..dbf079ef0 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -307,6 +307,7 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                     normalized += normalized.length === rootLength ? ".." : "/..";
+                 }
+                 else {
++                    normalized = path.substring(0, index + 2);
+                     normalizedUpTo = index + 2;
+                 }
+             }
+@@ -315,7 +316,7 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                     normalized = path.substring(0, Math.max(rootLength, path.lastIndexOf(directorySeparator, normalizedUpTo - 2)));
+                 }
+                 else {
+-                    normalized = path.substring(0, normalizedUpTo);
++                    normalized = root;
+                 }
+             }
+             else {
+@@ -323,6 +324,9 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                 if (lastSlash !== -1) {
+                     normalized = normalized.substring(0, Math.max(rootLength, lastSlash));
+                 }
++                else if (rootLength === 0 && (normalized === "" || /(?:^|\\/)\\.\\.$/.test(normalized))) {
++                    normalized = normalized === "" ? ".." : normalized + "/..";
++                }
+                 else {
+                     normalized = root;
+                 }
+`,
+  },
 ];
