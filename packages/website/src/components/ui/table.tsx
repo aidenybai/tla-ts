@@ -33,19 +33,32 @@ const TableHeadCell = (props: CellProps) => (
 const TableBody = (props: PartProps) => <tbody>{props.children}</tbody>;
 
 const TableRow = (props: PartProps) => (
-  <tr className="border-b last:border-b-0 hover:bg-muted/50 max-sm:flex max-sm:flex-col max-sm:py-1.5">
+  <tr className="border-b last:border-b-0 hover:bg-muted/50 max-sm:flex max-sm:flex-col max-sm:py-2">
     {props.children}
   </tr>
 );
 
-const TableCell = (props: CellProps) => (
+interface BodyCellProps extends CellProps {
+  label?: string;
+}
+
+const TableCell = (props: BodyCellProps) => (
   <td
     className={cn(
-      "h-10 px-4 py-2.5 align-middle max-sm:h-auto max-sm:py-1 sm:not-last:border-e [&_code]:box-decoration-clone [&_code]:whitespace-normal",
+      "h-10 px-4 py-2.5 align-middle max-sm:h-auto max-sm:py-1 max-sm:first:font-medium sm:not-last:border-e [&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal",
+      props.label !== undefined &&
+        "max-sm:grid max-sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] max-sm:gap-x-3 max-sm:has-[div:empty]:hidden",
       props.className,
     )}
   >
-    {props.children}
+    {props.label === undefined ? (
+      props.children
+    ) : (
+      <>
+        <span className="text-faint sm:hidden">{props.label}</span>
+        <div className="sm:contents">{props.children}</div>
+      </>
+    )}
   </td>
 );
 

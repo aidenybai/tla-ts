@@ -209,13 +209,16 @@ export const FoundBugs = (props: FoundBugsProps) => {
                   <Link href={`${BUGS_ROUTE}/${bug.slug}`}>{bug.project}</Link>
                 </span>
               </Table.Cell>
-              <Table.Cell className="text-right whitespace-nowrap tabular-nums">
+              <Table.Cell
+                label="Downloads"
+                className="text-right whitespace-nowrap max-sm:order-1 max-sm:text-left"
+              >
                 {bug.downloads > 0 ? DOWNLOADS.format(bug.downloads) : "—"}
               </Table.Cell>
               <Table.Cell>
                 <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
               </Table.Cell>
-              <Table.Cell className="text-right max-sm:text-left">
+              <Table.Cell label="Fix" className="text-right max-sm:order-1 max-sm:text-left">
                 <FixLink bug={bug} />
               </Table.Cell>
             </Table.Row>
