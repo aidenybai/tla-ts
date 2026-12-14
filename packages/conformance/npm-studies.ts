@@ -12842,4 +12842,76 @@ export const keepsSameYear = () => !tested || keepsYear;`,
      result = \`\${year}\${dateDelimiter}\${month}\${dateDelimiter}\${day}\`;
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    bundle: "node",
+    entry: "pkgs/core/src/index.ts",
+    slug: "date-fns-extended-year-parse",
+    file: "pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts",
+    line: 8,
+    project: "date-fns",
+    title: "parse could not read a year of more than four digits",
+    summary: '`parse("10000", "uuuu", reference)` was invalid, though `format` emits that text.',
+    example:
+      "The extended-year token `u` stands for a year with no upper bound, and `format` writes the full number, such as `10000` or `100000`. The parser read exactly four digits, so any five-digit year failed and the text could not be read back. Only years up to 9999 survived a format and parse.",
+    cause:
+      "The fix reads at least as many digits as the token has letters and accepts any longer year.",
+    action: "parseExtendedYear()",
+    observation: "keepsYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsSameYear",
+    property:
+      "The model formats year 10000 with `uuuu` and parses it back. `keepsSameYear` requires the parsed date to keep that year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsYear = TRUE
+
+State 2: <parseExtendedYear>
+/\ tested = TRUE
+/\ keepsYear = FALSE`,
+    states: 2,
+    model: `import { format, parse } from "./module.js";
+
+let tested = false;
+let keepsYear = true;
+
+export const parseExtendedYear = () => {
+  tested = true;
+  const date = new Date(0);
+  date.setUTCFullYear(10000, 5, 15);
+  date.setUTCHours(12, 0, 0, 0);
+  const reference = new Date(0);
+  reference.setUTCFullYear(2000, 0, 1);
+  const back = parse(format(date, "uuuu"), "uuuu", reference);
+  keepsYear = Number.isFinite(back.getTime()) && back.getUTCFullYear() === 10000;
+};
+
+export const keepsSameYear = () => !tested || keepsYear;`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+@@ -1,16 +1,13 @@
+ import { Parser } from "../Parser.ts";
+ import type { ParseFlags, ParseResult } from "../types.ts";
+-import { parseNDigitsSigned } from "../utils.ts";
+\x20
+ export class ExtendedYearParser extends Parser<number> {
+   priority = 130;
+\x20
+   parse(dateString: string, token: string): ParseResult<number> {
+-    if (token === "u") {
+-      return parseNDigitsSigned(4, dateString);
+-    }
+-
+-    return parseNDigitsSigned(token.length, dateString);
++    const match = dateString.match(new RegExp(\`^[+-]?\\\\d{\${token.length},}\`));
++    if (!match) return null;
++    return { value: Number(match[0]), rest: dateString.slice(match[0].length) };
+   }
+\x20
+   set<DateType extends Date>(
+`,
+  },
 ];
