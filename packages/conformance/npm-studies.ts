@@ -257565,4 +257565,150 @@ diff --git a/encodings/index.js b/encodings/index.js
    require("./sbcs-data-generated"),
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1618,
+    project: "js-yaml",
+    slug: "js-yaml-document-end-mark",
+    title: "content after a document end mark was accepted (3HFZ)",
+    summary: "`loadAll` read the text after `...` as a second document instead of rejecting it.",
+    example:
+      "The test suite writes `---`, `key: value` and then `... invalid`. The document end mark may only be followed by a comment or a line break, so `invalid` makes the stream invalid, but it was parsed as a second scalar document.",
+    cause:
+      "`readDocument` consumed the three dots and then skipped all separation space, including the space before `invalid`. The fix scans the rest of the line after the mark and throws unless only a comment or the line break follows.",
+    action: "checkEndMark()",
+    observation: "rejectsEndMark",
+    actual: false,
+    expected: true,
+    invariant: "keepsEndMark",
+    property:
+      "`checkEndMark` loads the case and records whether it accepts it. `keepsEndMark` requires a single document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsEndMark = FALSE
+
+State 2: <checkEndMark>
+/\ tested = TRUE
+/\ rejectsEndMark = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+\x20
+let tested = false;
+let rejectsEndMark = false;
+\x20
+export const checkEndMark = () => {
+  tested = true;
+  rejectsEndMark = outputs.documents === null;
+};
+\x20
+export const keepsEndMark = () => !tested || rejectsEndMark;
+`,
+    record: `import { createRequire } from "node:module";
+\x20
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+\x20
+let documents = null;
+try {
+  documents = yaml.loadAll("---\\nkey: value\\n... invalid\\n").length;
+} catch {
+  documents = null;
+}
+console.log(JSON.stringify({ documents }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1636,6 +1636,17 @@
+ 
+     if (state.input.charCodeAt(state.position) === 0x2E/* . */) {
+       state.position += 3;
++
++      ch = state.input.charCodeAt(state.position);
++
++      while (is_WHITE_SPACE(ch)) {
++        ch = state.input.charCodeAt(++state.position);
++      }
++
++      if (ch !== 0 && !is_EOL(ch) && ch !== 0x23/* # */) {
++        throwError(state, 'expected a comment or a line break after the document end mark');
++      }
++
+       skipSeparationSpace(state, true, -1);
+     }
+     return;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 411,
+    project: "js-yaml",
+    slug: "js-yaml-comment-separation",
+    title: "a comment without separation was accepted (SU5Z)",
+    summary:
+      "`load` treated `#` as a comment even when a quoted scalar ended right before it, so a quoted value followed by `#` parsed instead of failing.",
+    example:
+      "The test suite writes a quoted value directly followed by `# invalid comment`. A comment needs separation from the preceding token, so the stream is invalid, but the loader consumed the `#` as a comment.",
+    cause:
+      "`skipSeparationSpace` recognized a comment whenever it met `#` with comments allowed, without checking that the character before it separates. The fix requires the `#` to start the line or follow whitespace or a line break.",
+    action: "checkComment()",
+    observation: "rejectsComment",
+    actual: false,
+    expected: true,
+    invariant: "keepsComment",
+    property:
+      "`checkComment` loads the case and records whether it accepts it. `keepsComment` requires a rejected stream.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsComment = FALSE
+
+State 2: <checkComment>
+/\ tested = TRUE
+/\ rejectsComment = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+\x20
+let tested = false;
+let rejectsComment = false;
+\x20
+export const checkComment = () => {
+  tested = true;
+  rejectsComment = outputs.accepted === false;
+};
+\x20
+export const keepsComment = () => !tested || rejectsComment;
+`,
+    record: `import { createRequire } from "node:module";
+\x20
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+\x20
+let accepted = false;
+try {
+  yaml.load('key: "value"# invalid comment');
+  accepted = true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -408,7 +408,8 @@
+       ch = state.input.charCodeAt(++state.position);
+     }
+ 
+-    if (allowComments && ch === 0x23/* # */) {
++    if (allowComments && ch === 0x23/* # */ &&
++        (state.position === state.lineStart || is_WS_OR_EOL(state.input.charCodeAt(state.position - 1)))) {
+       do {
+         ch = state.input.charCodeAt(++state.position);
+       } while (ch !== 0x0A/* LF */ && ch !== 0x0D/* CR */ && ch !== 0);
+`,
+  },
 ];
