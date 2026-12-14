@@ -223,5 +223,10 @@
     "name": "@tanstack/store",
     "repository": "https://github.com/TanStack/store.git",
     "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
+  },
+  {
+    "name": "ip",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
   }
 ]

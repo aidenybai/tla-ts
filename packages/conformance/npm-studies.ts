@@ -30539,4 +30539,132 @@ console.log(JSON.stringify({ first: parses("B", 15), second: parses("B", 12) }))
  const parseDayPeriodPatterns = {
 `,
   },
+  {
+    name: "ip",
+    version: "2.0.1",
+    bundle: "node",
+    entry: "lib/ip.js",
+    file: "lib/ip.js",
+    line: 85,
+    project: "ip",
+    slug: "ip-v4-octet-range",
+    title: "isV4Format accepted octets above 255",
+    summary: "`ip.isV4Format` returned true for `256.1.1.1`, and `toBuffer` wrapped the octet.",
+    example:
+      "The IPv4 check limited each part to three digits but never to 255, so `999.1.1.1` passed and `ip.toBuffer` stored 231 for that octet.",
+    cause: "The fix limits every octet to 0-255.",
+    action: "checkIpv4Range()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsFormat",
+    property:
+      "Node checks a valid address, an octet of 256 and an octet of 999 against `isV4Format`, recording whether the two out-of-range values are rejected. The model checks it, and `keepsFormat` requires both rejections and the valid address.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkIpv4Range>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkIpv4Range = () => {
+  tested = true;
+  keepsCheck = outputs.valid && !outputs.overflow && !outputs.highOverflow;
+};
+
+export const keepsFormat = () => !tested || keepsCheck;`,
+    record: `import ip from "./module.js";
+
+console.log(
+  JSON.stringify({
+    valid: ip.isV4Format("255.255.255.255"),
+    overflow: ip.isV4Format("256.1.1.1"),
+    highOverflow: ip.isV4Format("1.2.3.999"),
+  }),
+);`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -82,7 +82,7 @@
+   return result;
+ };
+\x20
+-const ipv4Regex = /^(\\d{1,3}\\.){3,3}\\d{1,3}$/;
++const ipv4Regex = /^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$/;
+ const ipv6Regex = /^(::)?(((\\d{1,3}\\.){3}(\\d{1,3}){1})?([0-9a-f]){0,4}:{0,2}){1,8}(::)?$/i;
+\x20
+ ip.isV4Format = function (ip) {
+`,
+  },
+  {
+    name: "ip",
+    version: "2.0.1",
+    bundle: "node",
+    entry: "lib/ip.js",
+    file: "lib/ip.js",
+    line: 86,
+    project: "ip",
+    slug: "ip-v6-grammar",
+    title: "isV6Format accepted malformed IPv6 addresses",
+    summary:
+      "`ip.isV6Format` returned true for `1::2::3` and `12345::`, and `toBuffer` changed the address.",
+    example:
+      "The check allowed repeated `::`, three colons in a row and groups of up to nine hex digits, so the round trip through `ip.toBuffer` turned `12345::` into `2345::`.",
+    cause: "The fix replaces the pattern with the RFC 4291 grammar.",
+    action: "checkIpv6Grammar()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsFormat",
+    property:
+      "Node checks a valid IPv6, a mapped IPv4, three malformed literals and a full-address round trip, recording the results. The model checks it, and `keepsFormat` requires the valid forms, rejects the malformed ones and keeps the round trip.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkIpv6Grammar>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkIpv6Grammar = () => {
+  tested = true;
+  keepsCheck = outputs.valid && outputs.mapped && !outputs.repeated && !outputs.longGroup && !outputs.tripleColon && outputs.roundTrip === "1:2:3:4:5:6:7:8";
+};
+
+export const keepsFormat = () => !tested || keepsCheck;`,
+    record: `import ip from "./module.js";
+
+console.log(
+  JSON.stringify({
+    valid: ip.isV6Format("::1"),
+    mapped: ip.isV6Format("::ffff:127.0.0.1"),
+    repeated: ip.isV6Format("1::2::3"),
+    longGroup: ip.isV6Format("12345::"),
+    tripleColon: ip.isV6Format(":::"),
+    roundTrip: ip.toString(ip.toBuffer("1:2:3:4:5:6:7:8")),
+  }),
+);`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -83,7 +83,7 @@
+ };
+\x20
+ const ipv4Regex = /^(\\d{1,3}\\.){3,3}\\d{1,3}$/;
+-const ipv6Regex = /^(::)?(((\\d{1,3}\\.){3}(\\d{1,3}){1})?([0-9a-f]){0,4}:{0,2}){1,8}(::)?$/i;
++const ipv6Regex = /^(([0-9A-Fa-f]{1,4}:){7}([0-9A-Fa-f]{1,4}|:)|([0-9A-Fa-f]{1,4}:){1,7}:|([0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|([0-9A-Fa-f]{1,4}:){1,5}(:[0-9A-Fa-f]{1,4}){1,2}|([0-9A-Fa-f]{1,4}:){1,4}(:[0-9A-Fa-f]{1,4}){1,3}|([0-9A-Fa-f]{1,4}:){1,3}(:[0-9A-Fa-f]{1,4}){1,4}|([0-9A-Fa-f]{1,4}:){1,2}(:[0-9A-Fa-f]{1,4}){1,5}|[0-9A-Fa-f]{1,4}:(:[0-9A-Fa-f]{1,4}){1,6}|:((:[0-9A-Fa-f]{1,4}){1,7}|:)|::(ffff(:0{1,4})?:)?((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)|([0-9A-Fa-f]{1,4}:){1,4}:((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d))$/i;
+\x20
+ ip.isV4Format = function (ip) {
+   return ipv4Regex.test(ip);
+`,
+  },
 ];
