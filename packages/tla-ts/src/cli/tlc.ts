@@ -790,7 +790,7 @@ const checkSpec = async (
   );
 };
 
-const optimizeEverywhere = () => setFlagsFromString("--turbo-filter=*");
+const optimizeEverywhere = () => setFlagsFromString("--sparkplug --turbo-filter=*");
 
 const readStandardInputLine = () => {
   const bytes: number[] = [];

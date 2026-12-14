@@ -79,7 +79,7 @@ import {
   isExpressionImpure,
   isImpureDefinition,
   isNonconstant,
-  isNonconstantOperator,
+  isPureStateOperator,
   isReevaluationShown,
   isTlcEvalReached,
   type DefinitionFacts,
@@ -3283,7 +3283,7 @@ const hasEnteredCall = (step: TailStep | undefined): boolean => {
 };
 
 const isGeneratedOperator = (closure: Closure, environment: Environment) =>
-  !isNonconstantOperator(closure, environment) &&
+  isPureStateOperator(closure, environment) &&
   !environment.bodyValues.has(closure.body) &&
   !environment.boundSubstitutions.lets.has(closure.body) &&
   !hasEnteredCall(compileTailCalls(closure.name, closure.body, environment));

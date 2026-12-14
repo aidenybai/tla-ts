@@ -1681,10 +1681,11 @@ const hasUnhashedLazyPart = (value: Value): boolean => {
 
 export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
   let slots = new Int32Array(1 << 11);
+  let shift = 22;
   const values: Value[] = [];
   const insert = (hash: number, position: number) => {
     const mask = slots.length - 1;
-    let slot = (Math.imul(hash, 0x9e3779b1) >>> 0) & mask & ~1;
+    let slot = (Math.imul(hash, 0x9e3779b1) >>> shift) << 1;
     while (slots[slot + 1] !== 0) slot = (slot + 2) & mask;
     slots[slot] = hash;
     slots[slot + 1] = position + 1;
@@ -1696,7 +1697,7 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     const hash = getValueHash(value);
     const mask = slots.length - 1;
     for (
-      let slot = (Math.imul(hash, 0x9e3779b1) >>> 0) & mask & ~1;
+      let slot = (Math.imul(hash, 0x9e3779b1) >>> shift) << 1;
       slots[slot + 1] !== 0;
       slot = (slot + 2) & mask
     ) {
@@ -1713,11 +1714,14 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     kept.count +=
       value.kind === "Set" ? value.elements.length : value.domain.length + value.range.length;
     if (values.length * 4 > slots.length) {
-      slots = new Int32Array(slots.length * 2);
-      for (let position = 0; position < values.length; position++) {
-        const stored = values[position];
-        insert(getValueHash(stored), position);
+      const oldSlots = slots;
+      slots = new Int32Array(oldSlots.length * 2);
+      shift--;
+      for (let offset = 0; offset < oldSlots.length; offset += 2) {
+        const entry = oldSlots[offset + 1];
+        if (entry !== 0) insert(oldSlots[offset], entry - 1);
       }
+      insert(hash, values.length - 1);
     } else {
       insert(hash, values.length - 1);
     }
@@ -6923,8 +6927,26 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
   return hash;
 };
 
+const INTERVAL_PREFIX_SIZE = 1025;
+
+const createIntervalPrefix = (getContribution: (element: number) => number) => {
+  const prefix = new Int32Array(INTERVAL_PREFIX_SIZE);
+  let sum = 0;
+  for (let index = 0; index < INTERVAL_PREFIX_SIZE - 1; index++) {
+    sum = (sum + getContribution(index)) | 0;
+    prefix[index + 1] = sum;
+  }
+  return prefix;
+};
+
+const INTERVAL_HASH_PREFIX = createIntervalPrefix((element) =>
+  getElementContribution(finalizeHash(element ^ 0x5bd1e995)),
+);
+
 const getIntervalHash = (value: IntervalValue) => {
   const end = value.low + getIntervalSize(value.low, value.high);
+  if (value.low >= 0 && end < INTERVAL_PREFIX_SIZE)
+    return (SET_HASH_SEED + INTERVAL_HASH_PREFIX[end] - INTERVAL_HASH_PREFIX[value.low]) | 0;
   let hash = SET_HASH_SEED;
   for (let element = value.low; element < end; element++) {
     hash = (hash + getElementContribution(getValueHash(element))) | 0;
@@ -7063,8 +7085,20 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   return fingerprint;
 };
 
+const INTERVAL_FINGERPRINT_PREFIX = createIntervalPrefix((element) =>
+  finalizeFingerprint((finalizeFingerprint(element ^ 0x68e31da4) + 0x7f4a7c15) | 0),
+);
+
 const getIntervalFingerprint = (value: IntervalValue) => {
   const end = value.low + getIntervalSize(value.low, value.high);
+  if (value.low >= 0 && end < INTERVAL_PREFIX_SIZE) {
+    return (
+      (SET_FINGERPRINT_SEED +
+        INTERVAL_FINGERPRINT_PREFIX[end] -
+        INTERVAL_FINGERPRINT_PREFIX[value.low]) |
+      0
+    );
+  }
   let fingerprint = SET_FINGERPRINT_SEED;
   for (let element = value.low; element < end; element++) {
     fingerprint = (fingerprint + getElementFingerprint(element)) | 0;

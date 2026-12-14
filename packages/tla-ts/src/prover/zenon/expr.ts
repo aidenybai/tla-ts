@@ -127,7 +127,12 @@ const removeName = (name: string, names: string[]) => {
 export const difference = (left: Expr[], right: Expr[]) =>
   left.filter((inner) => !right.includes(inner));
 
+const NO_STRINGS: string[] = [];
+const NO_EXPRS: Expr[] = [];
+const BINARY_KEYS = { and: -1, or: -2, imply: -3, equiv: -4 };
+
 export const union = (left: Expr[], right: Expr[]) => {
+  if (left.length === 0) return right;
   const added = difference(left, right);
   return added.length === 0 ? right : [...added.reverse(), ...right];
 };
@@ -275,153 +280,207 @@ const hasConflict = (variable: Expr, map: Substitution) =>
 export const createExpressions = () => {
   const hasher = createHasher();
   const binders = new Map<number, BinderExpr[]>();
+  const vars = new Map<string, VarExpr>();
+  const negations: (NotExpr | undefined)[] = [];
+  const metaExprs: (MetaExpr | undefined)[] = [];
   const interned = new Map<number, Expr[]>();
-  const symbolIds = new Map<string, number>();
+  const symbolInfo = new Map<string, { id: number; skeleton: Int63 }>();
   let nextId = FALSE.id + 1;
   let createdCount = 0;
   // Zenon's Ext_focal takes the first five fresh names at startup, so the first name Zenon gives out is zenon_Vf.
   let nameCounter = "e";
 
-  const create = <Shape extends Pick<Expr, "kind" | "symbol" | "args">>(
-    shape: Shape,
-    skeleton: Int63,
-    freeVars: string[],
-    size: number,
-    taus: number,
-    metas: Expr[],
-  ) => ({
-    ...shape,
-    id: nextId++,
-    hash: hasher.hashIntAndStrings(skeleton.high, skeleton.low, freeVars),
-    skeleton,
-    freeVars,
-    size,
-    taus,
-    metas,
-  });
-
   const mergeBinder = (candidate: BinderExpr) => {
     const bucket = binders.get(candidate.hash);
-    const existing = bucket?.find((inner) => isSameBinder(inner, candidate));
-    if (existing !== undefined) return existing;
-    if (bucket === undefined) binders.set(candidate.hash, [candidate]);
-    else bucket.push(candidate);
+    if (bucket !== undefined) {
+      for (let index = 0; index < bucket.length; index++) {
+        if (isSameBinder(bucket[index], candidate)) return bucket[index];
+      }
+      bucket.push(candidate);
+    } else binders.set(candidate.hash, [candidate]);
     createdCount++;
     return candidate;
   };
 
-  const getSymbolId = (symbol: string) => {
-    const cached = symbolIds.get(symbol);
-    if (cached !== undefined) return cached;
-    symbolIds.set(symbol, symbolIds.size);
-    return symbolIds.size - 1;
+  const getSymbolInfo = (symbol: string) => {
+    const known = symbolInfo.get(symbol);
+    if (known !== undefined) return known;
+    const created = { id: symbolInfo.size, skeleton: toInt63(hasher.hashString(symbol)) };
+    symbolInfo.set(symbol, created);
+    return created;
   };
 
-  const intern = <Result extends Expr>(
-    kind: ExprKind,
-    symbol: string,
-    args: Expr[],
-    build: () => Result,
-  ): Result => {
-    let key = getSymbolId(symbol);
-    for (const arg of args) key = Math.imul(key, 0x01000193) ^ arg.id;
+  const evar = (name: string): VarExpr => {
+    const known = vars.get(name);
+    if (known !== undefined) return known;
+    const result: VarExpr = {
+      kind: "var",
+      symbol: name,
+      args: [],
+      id: nextId++,
+      hash: hasher.hashIntAndStrings(ZERO.high, ZERO.low, [name]),
+      skeleton: ZERO,
+      freeVars: [name],
+      size: 1,
+      taus: 0,
+      metas: NO_EXPRS,
+    };
+    vars.set(name, result);
+    createdCount++;
+    return result;
+  };
+
+  const emeta = (quantified: Expr): MetaExpr => {
+    const known = metaExprs[quantified.id];
+    if (known !== undefined) return known;
+    const skeleton = combine(SKELETONS.meta, quantified.skeleton);
+    const result: MetaExpr = {
+      kind: "meta",
+      symbol: "",
+      args: [quantified],
+      id: nextId++,
+      hash: hasher.hashIntAndStrings(skeleton.high, skeleton.low, NO_STRINGS),
+      skeleton,
+      freeVars: NO_STRINGS,
+      size: 1,
+      taus: 0,
+      metas: [quantified],
+    };
+    metaExprs[quantified.id] = result;
+    createdCount++;
+    return result;
+  };
+
+  const eapp = (symbol: string, args: Expr[]): AppExpr => {
+    const info = getSymbolInfo(symbol);
+    let key = info.id;
+    for (let index = 0; index < args.length; index++) {
+      key = Math.imul(key, 0x01000193) ^ args[index].id;
+    }
     const bucket = interned.get(key);
-    const existing = bucket?.find(
-      (inner): inner is Result =>
-        inner.kind === kind &&
-        inner.symbol === symbol &&
-        inner.args.length === args.length &&
-        inner.args.every((child, index) => child === args[index]),
-    );
-    if (existing !== undefined) return existing;
-    const result = build();
+    if (bucket !== undefined) {
+      for (let index = 0; index < bucket.length; index++) {
+        const inner = bucket[index];
+        if (inner.kind !== "app" || inner.symbol !== symbol || inner.args.length !== args.length) {
+          continue;
+        }
+        let isSame = true;
+        for (let argIndex = 0; argIndex < args.length; argIndex++) {
+          if (inner.args[argIndex] !== args[argIndex]) {
+            isSame = false;
+            break;
+          }
+        }
+        if (isSame) return inner;
+      }
+    }
+    let skeleton = info.skeleton;
+    let freeVars = NO_STRINGS;
+    let size = 1;
+    let taus = 0;
+    let metas = NO_EXPRS;
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      skeleton = combine(arg.skeleton, skeleton);
+      if (arg.freeVars.length > 0) freeVars = unionNames(freeVars, arg.freeVars);
+      size += arg.size;
+      if (arg.taus > taus) taus = arg.taus;
+      if (arg.metas.length > 0) metas = union(arg.metas, metas);
+    }
+    const finalSkeleton = combine(SKELETONS.app, skeleton);
+    const result: AppExpr = {
+      kind: "app",
+      symbol,
+      args,
+      id: nextId++,
+      hash: hasher.hashIntAndStrings(finalSkeleton.high, finalSkeleton.low, freeVars),
+      skeleton: finalSkeleton,
+      freeVars,
+      size,
+      taus,
+      metas,
+    };
     if (bucket === undefined) interned.set(key, [result]);
     else bucket.push(result);
     createdCount++;
     return result;
   };
 
-  const evar = (name: string) =>
-    intern("var", name, [], (): VarExpr =>
-      create({ kind: "var", symbol: name, args: [] }, ZERO, [name], 1, 0, []),
-    );
+  const enot = (operand: Expr): NotExpr => {
+    const known = negations[operand.id];
+    if (known !== undefined) return known;
+    const skeleton = combine(SKELETONS.not, operand.skeleton);
+    const result: NotExpr = {
+      kind: "not",
+      symbol: "",
+      args: [operand],
+      id: nextId++,
+      hash: hasher.hashIntAndStrings(skeleton.high, skeleton.low, operand.freeVars),
+      skeleton,
+      freeVars: operand.freeVars,
+      size: operand.size + 1,
+      taus: operand.taus,
+      metas: operand.metas,
+    };
+    negations[operand.id] = result;
+    createdCount++;
+    return result;
+  };
 
-  const emeta = (quantified: Expr) =>
-    intern("meta", "", [quantified], (): MetaExpr =>
-      create(
-        { kind: "meta", symbol: "", args: [quantified] },
-        combine(SKELETONS.meta, quantified.skeleton),
-        [],
-        1,
-        0,
-        [quantified],
-      ),
-    );
-
-  const eapp = (symbol: string, args: Expr[]) =>
-    intern("app", symbol, args, (): AppExpr => {
-      let skeleton = toInt63(hasher.hashString(symbol));
-      let freeVars: string[] = [];
-      let size = 1;
-      let taus = 0;
-      let metas: Expr[] = [];
-      for (const arg of args) {
-        skeleton = combine(arg.skeleton, skeleton);
-        freeVars = unionNames(freeVars, arg.freeVars);
-        size += arg.size;
-        taus = Math.max(arg.taus, taus);
-        metas = union(arg.metas, metas);
+  const binary = (kind: "and" | "or" | "imply" | "equiv", left: Expr, right: Expr): BinaryExpr => {
+    const key =
+      Math.imul(Math.imul(BINARY_KEYS[kind], 0x01000193) ^ left.id, 0x01000193) ^ right.id;
+    const bucket = interned.get(key);
+    if (bucket !== undefined) {
+      for (let index = 0; index < bucket.length; index++) {
+        const inner = bucket[index];
+        if (inner.kind === kind && inner.args[0] === left && inner.args[1] === right) return inner;
       }
-      return create(
-        { kind: "app", symbol, args },
-        combine(SKELETONS.app, skeleton),
-        freeVars,
-        size,
-        taus,
-        metas,
-      );
-    });
-
-  const enot = (operand: Expr) =>
-    intern("not", "", [operand], (): NotExpr =>
-      create(
-        { kind: "not", symbol: "", args: [operand] },
-        combine(SKELETONS.not, operand.skeleton),
-        operand.freeVars,
-        operand.size + 1,
-        operand.taus,
-        operand.metas,
-      ),
-    );
-
-  const binary = (kind: "and" | "or" | "imply" | "equiv", left: Expr, right: Expr) =>
-    intern(kind, "", [left, right], (): BinaryExpr =>
-      create(
-        { kind, symbol: "", args: [left, right] },
-        combine(SKELETONS[kind], combine(left.skeleton, right.skeleton)),
-        unionNames(left.freeVars, right.freeVars),
-        left.size + right.size + 1,
-        Math.max(left.taus, right.taus),
-        union(left.metas, right.metas),
-      ),
-    );
+    }
+    const skeleton = combine(SKELETONS[kind], combine(left.skeleton, right.skeleton));
+    const freeVars = unionNames(left.freeVars, right.freeVars);
+    const result: BinaryExpr = {
+      kind,
+      symbol: "",
+      args: [left, right],
+      id: nextId++,
+      hash: hasher.hashIntAndStrings(skeleton.high, skeleton.low, freeVars),
+      skeleton,
+      freeVars,
+      size: left.size + right.size + 1,
+      taus: Math.max(left.taus, right.taus),
+      metas: union(left.metas, right.metas),
+    };
+    if (bucket === undefined) interned.set(key, [result]);
+    else bucket.push(result);
+    createdCount++;
+    return result;
+  };
 
   const binder = (
     kind: "all" | "ex" | "tau" | "lam",
     variable: VarExpr,
     type: string,
     body: Expr,
-  ) =>
-    mergeBinder(
-      create(
-        { kind, symbol: type, args: [variable, body] },
-        combine(SKELETONS[kind], combine(toInt63(hasher.hashString(type)), body.skeleton)),
-        removeName(variable.symbol, body.freeVars),
-        kind === "tau" || kind === "lam" ? 1 : body.size + 1,
-        kind === "tau" ? body.taus + 1 : body.taus,
-        body.metas,
-      ),
+  ) => {
+    const skeleton = combine(
+      SKELETONS[kind],
+      combine(toInt63(hasher.hashString(type)), body.skeleton),
     );
+    const freeVars = removeName(variable.symbol, body.freeVars);
+    return mergeBinder({
+      kind,
+      symbol: type,
+      args: [variable, body],
+      id: nextId++,
+      hash: hasher.hashIntAndStrings(skeleton.high, skeleton.low, freeVars),
+      skeleton,
+      freeVars,
+      size: kind === "tau" || kind === "lam" ? 1 : body.size + 1,
+      taus: kind === "tau" ? body.taus + 1 : body.taus,
+      metas: body.metas,
+    });
+  };
 
   const rebuild = (expression: AppExpr | NotExpr | BinaryExpr, args: Expr[]): Expr =>
     expression.kind === "app"

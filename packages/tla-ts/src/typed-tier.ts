@@ -8804,10 +8804,62 @@ const compileSpec = (
       return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
     })
     .join(" ");
+  const getInlineScalar = (type: Type, value: string): string | undefined => {
+    const resolved = resolveType(type);
+    if (resolved.kind === "Bool") return `(${value} ? 1 : 0)`;
+    if (resolved.kind === "Opt") return `((t = ${value}) === false ? 0 : t === true ? 1 : t + 2)`;
+    if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved))
+      return value;
+    return undefined;
+  };
+  let isHashUsingArena = false;
   const hashWriterCode = writers
     .map((writer, index) => {
+      const firstSeed = mixHash(0x811c9dc5 ^ index);
+      const secondSeed = mixHash(0x9747b28c ^ index);
+      const scalar = getInlineScalar(program.variableTypes[index], `v${index}`);
+      if (scalar !== undefined) {
+        const word = getName(program, "w");
+        return `{ const ${word} = ${scalar}; t = Math.imul(${word} ^ ${firstSeed}, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); a = (a + (t ^ (t >>> 16))) | 0; t = Math.imul(${word} ^ ${secondSeed}, 0x27d4eb2d); t = Math.imul(t ^ (t >>> 15), 0x165667b1); b = (b + (t ^ (t >>> 16))) | 0; }`;
+      }
+      const resolved = resolveType(program.variableTypes[index]);
+      if (
+        resolved.kind === "Rec" &&
+        resolved.shapes.length === 1 &&
+        !isRecursive(resolved) &&
+        resolved.shapes[0].length <= 16
+      ) {
+        const shape = resolved.shapes[0];
+        const fields: string[] = [];
+        let isAllScalar = true;
+        for (let fieldIndex = 0; fieldIndex < shape.length; fieldIndex++) {
+          const item = getInlineScalar(
+            getFieldType(resolved, shape[fieldIndex]),
+            `v${index}[${fieldIndex}]`,
+          );
+          if (item === undefined) {
+            isAllScalar = false;
+            break;
+          }
+          fields.push(item);
+        }
+        if (isAllScalar) {
+          const firstHash = getName(program, "h");
+          const secondHash = getName(program, "k");
+          const word = getName(program, "w");
+          const steps = fields
+            .map(
+              (item) =>
+                `${word} = ${item}; t = Math.imul(${word}, 0xcc9e2d51); ${firstHash} ^= Math.imul((t << 15) | (t >>> 17), 0x1b873593); ${firstHash} = (Math.imul((${firstHash} << 13) | (${firstHash} >>> 19), 5) + 0xe6546b64) | 0; t = Math.imul(${word}, 0x85ebca77); ${secondHash} ^= Math.imul((t << 13) | (t >>> 19), 0xc2b2ae3d); ${secondHash} = (Math.imul((${secondHash} << 17) | (${secondHash} >>> 15), 9) + 0x27d4eb2f) | 0;`,
+            )
+            .join(" ");
+          const mix = `let ${firstHash} = ${firstSeed}, ${secondHash} = ${secondSeed}, ${word} = 0; ${steps} ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 16), 0x85ebca6b); ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 13), 0xc2b2ae35); ${firstHash} ^= ${firstHash} >>> 16; ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 16), 0x85ebca6b); ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 13), 0xc2b2ae35); ${secondHash} ^= ${secondHash} >>> 16;`;
+          return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { ${mix} O[${2 * index}] = ${firstHash}; O[${2 * index + 1}] = ${secondHash}; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { ${mix} a = (a + ${firstHash}) | 0; b = (b + ${secondHash}) | 0; }`;
+        }
+      }
+      isHashUsingArena = true;
       const start = getName(program, "s");
-      const seeds = `${mixHash(0x811c9dc5 ^ index)}, ${mixHash(0x9747b28c ^ index)}`;
+      const seeds = `${firstSeed}, ${secondSeed}`;
       return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.hashBytes(Y, X[${index}], X[${index + 1}], ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { const ${start} = n - W.start; ${writer} H.hashBytes(d, W.start + ${start}, n, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
     })
     .join(" ");
@@ -9005,14 +9057,14 @@ const compileSpec = (
     },
     hash: (state, arena, hash) => {
       ${unpack(hashWriterCode)}
-      W = arena;
-      arena.start = arena.size;
-      if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
-      d = arena.data;
-      n = arena.size;
+      ${
+        isHashUsingArena
+          ? `W = arena; arena.start = arena.size; if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena); d = arena.data; n = arena.size;`
+          : ""
+      }
       let a = 0, b = 0;
       ${hashWriterCode}
-      arena.size = arena.start;
+      ${isHashUsingArena ? "arena.size = arena.start;" : ""}
       hash[0] = a;
       hash[1] = b;
     },
@@ -9220,6 +9272,12 @@ interface StateTable {
   mask: number;
 }
 
+interface HashSetTable {
+  slots: Int32Array;
+  mask: number;
+  hasZero: boolean;
+}
+
 const growTable = (table: StateTable) => {
   const old = table.slots;
   const slots = new Int32Array(old.length * 2);
@@ -9227,12 +9285,32 @@ const growTable = (table: StateTable) => {
   table.slots = slots;
   table.mask = mask;
   for (let position = 0; position < old.length; position += 3) {
-    if (old[position + 2] === 0) continue;
+    const entry = old[position + 2];
+    if (entry === 0) continue;
     let slot = old[position] & mask;
     while (slots[slot * 3 + 2] !== 0) slot = (slot + 1) & mask;
-    slots[slot * 3] = old[position];
-    slots[slot * 3 + 1] = old[position + 1];
-    slots[slot * 3 + 2] = old[position + 2];
+    const base = slot * 3;
+    slots[base] = old[position];
+    slots[base + 1] = old[position + 1];
+    slots[base + 2] = entry;
+  }
+};
+
+const growHashSetTable = (table: HashSetTable) => {
+  const old = table.slots;
+  const slots = new Int32Array(old.length * 2);
+  const mask = table.mask * 2 + 1;
+  table.slots = slots;
+  table.mask = mask;
+  for (let position = 0; position < old.length; position += 2) {
+    const low = old[position];
+    const high = old[position + 1];
+    if (low === 0 && high === 0) continue;
+    let slot = low & mask;
+    while (slots[slot << 1] !== 0 || slots[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
+    const base = slot << 1;
+    slots[base] = low;
+    slots[base + 1] = high;
   }
 };
 
@@ -9408,30 +9486,63 @@ export interface TypedChunk {
   first: number;
   count: number;
   depth: number;
-  bytes: Uint8Array<ArrayBuffer>;
+  bytes: Uint8Array<SharedArrayBuffer>;
+  byteLength: number;
+  recycledRecords?: Int32Array<SharedArrayBuffer>;
+  recycledBytes?: Uint8Array<SharedArrayBuffer>;
 }
 
 export interface TypedChunkResult {
   first: number;
+  worker: number;
   isFailed: boolean;
-  records: Int32Array<ArrayBuffer>;
-  bytes: Uint8Array<ArrayBuffer>;
+  records: Int32Array<SharedArrayBuffer>;
+  recordLength: number;
+  bytes: Uint8Array<SharedArrayBuffer>;
+  byteLength: number;
+  inputBytes: Uint8Array<SharedArrayBuffer>;
 }
 
 const CHUNK_STATES = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
-export const createChunkExpander = (worker: TypedWorkerProgram) => {
+const growSharedWords = (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => {
+  const grown = new Int32Array(new SharedArrayBuffer(words.data.byteLength * 2));
+  grown.set(words.data);
+  words.data = grown;
+};
+
+const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => {
+  const grown = new Uint8Array(new SharedArrayBuffer(bytes.data.byteLength * 2));
+  grown.set(bytes.data);
+  bytes.data = grown;
+};
+
+const pushSharedWord = (
+  words: { data: Int32Array<SharedArrayBuffer>; size: number },
+  word: number,
+) => {
+  if (words.size === words.data.length) growSharedWords(words);
+  words.data[words.size++] = word;
+};
+
+export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition = 0) => {
   const level = { value: 1 };
   const compiled: CompiledSpec = runSource(worker.code, level);
   const words = new Int32Array(2);
   const fingerprint = worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words);
   const scratch = createArena();
   const hash = new Int32Array(2);
-  const records: Words = { data: new Int32Array(1 << 12), size: 0 };
-  const bytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
-  const sent: StateTable = { slots: new Int32Array(3 << 14), mask: (1 << 14) - 1 };
+  const freeRecords: Int32Array<SharedArrayBuffer>[] = [];
+  const freeBytes: Uint8Array<SharedArrayBuffer>[] = [];
+  const records = { data: new Int32Array(new SharedArrayBuffer(1 << 14)), size: 0 };
+  const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 16)), size: 0 };
+  const sent: HashSetTable = {
+    slots: new Int32Array(2 << 14),
+    mask: (1 << 14) - 1,
+    hasZero: false,
+  };
   let sentCount = 0;
   let parent: Plain[] = [];
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
@@ -9439,16 +9550,23 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
   let sentStates = 0;
   let isFailed = false;
   const isSent = (low: number, high: number) => {
+    if (low === 0 && high === 0) {
+      if (sent.hasZero) return true;
+      sent.hasZero = true;
+      return false;
+    }
     const slots = sent.slots;
     for (let slot = low & sent.mask; ; slot = (slot + 1) & sent.mask) {
-      if (slots[slot * 3 + 2] === 0) {
-        slots[slot * 3] = low;
-        slots[slot * 3 + 1] = high;
-        slots[slot * 3 + 2] = 1;
-        if (++sentCount * 4 > (sent.mask + 1) * 3) growTable(sent);
+      const base = slot << 1;
+      const storedLow = slots[base];
+      const storedHigh = slots[base + 1];
+      if (storedLow === 0 && storedHigh === 0) {
+        slots[base] = low;
+        slots[base + 1] = high;
+        if (++sentCount * 4 > (sent.mask + 1) * 3) growHashSetTable(sent);
         return false;
       }
-      if (slots[slot * 3] === low && slots[slot * 3 + 1] === high) return true;
+      if (storedLow === low && storedHigh === high) return true;
     }
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
@@ -9471,7 +9589,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     }
     compiled.encode(successor, scratch);
     const length = scratch.size - scratch.start;
-    while (bytes.size + length > bytes.data.length) growBytes(bytes);
+    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
     const data = bytes.data;
     const encoded = scratch.data;
     for (let offset = 0; offset < length; offset++) {
@@ -9480,12 +9598,16 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     bytes.size += length;
     scratch.size = scratch.start;
     sentStates++;
-    pushWord(records, length);
-    pushWord(records, hash[0]);
-    pushWord(records, hash[1]);
+    pushSharedWord(records, length);
+    pushSharedWord(records, hash[0]);
+    pushSharedWord(records, hash[1]);
   };
   return (chunk: TypedChunk): TypedChunkResult => {
+    if (chunk.recycledRecords !== undefined) freeRecords.push(chunk.recycledRecords);
+    if (chunk.recycledBytes !== undefined) freeBytes.push(chunk.recycledBytes);
+    records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 14));
     records.size = 0;
+    bytes.data = freeBytes.pop() ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
     bytes.size = 0;
     isFailed = false;
     const cursor = { data: chunk.bytes, position: 0 };
@@ -9500,10 +9622,10 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
         successors = 0;
         sentStates = 0;
         const head = records.size;
-        pushWord(records, words[0]);
-        pushWord(records, words[1]);
-        pushWord(records, 0);
-        pushWord(records, 0);
+        pushSharedWord(records, words[0]);
+        pushSharedWord(records, words[1]);
+        pushSharedWord(records, 0);
+        pushSharedWord(records, 0);
         compiled.next(state, emit);
         if (successors === 0 && worker.isDeadlockChecked) isFailed = true;
         records.data[head + 2] = compiled.composed[0] + successors;
@@ -9514,9 +9636,13 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     }
     return {
       first: chunk.first,
+      worker: workerPosition,
       isFailed,
-      records: records.data.slice(0, records.size),
-      bytes: bytes.data.slice(0, bytes.size),
+      records: records.data,
+      recordLength: records.size,
+      bytes: bytes.data,
+      byteLength: bytes.size,
+      inputBytes: chunk.bytes,
     };
   };
 };
@@ -9635,7 +9761,10 @@ const search = (
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
-  const table: StateTable = { slots: new Int32Array(3 << 17), mask: (1 << 17) - 1 };
+  const table: StateTable = {
+    slots: new Int32Array(3 << 17),
+    mask: (1 << 17) - 1,
+  };
   const keyHash = new Int32Array(2);
   const statistics = { generated: 0, distinct: 0, depth: 0 };
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
@@ -9646,16 +9775,17 @@ const search = (
     const high = keyHash[1];
     const slots = table.slots;
     for (let slot = low & table.mask; ; slot = (slot + 1) & table.mask) {
-      const entry = slots[slot * 3 + 2];
+      const base = slot * 3;
+      const entry = slots[base + 2];
       if (entry === 0) {
         if (!isAdded) return -1;
-        slots[slot * 3] = low;
-        slots[slot * 3 + 1] = high;
-        slots[slot * 3 + 2] = statistics.distinct + 1;
+        slots[base] = low;
+        slots[base + 1] = high;
+        slots[base + 2] = statistics.distinct + 1;
         if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
         return -1;
       }
-      if (slots[slot * 3] === low && slots[slot * 3 + 1] === high) return entry - 1;
+      if (slots[base] === low && slots[base + 1] === high) return entry - 1;
     }
   };
   // TLC fingerprints the view of a state in place of the state.
@@ -9950,10 +10080,24 @@ const search = (
     const levelStarts =
       first < level.end && level.end < statistics.distinct ? [first, level.end] : [first];
     const chunks = new Map<number, number>();
+    const freeInputs: Uint8Array<SharedArrayBuffer>[] = [];
+    const recycledOutputs = Array.from(
+      { length: active.count },
+      (): { records: Int32Array<SharedArrayBuffer>; bytes: Uint8Array<SharedArrayBuffer> }[] => [],
+    );
     let base = first;
     let dispatched = first;
     let dispatchLevel = 0;
     let recycled = reader.page;
+    const takeInput = (byteLength: number) => {
+      let buffer = freeInputs.pop();
+      if (buffer === undefined || buffer.length < byteLength) {
+        let capacity = 1 << 14;
+        while (capacity < byteLength) capacity *= 2;
+        buffer = new Uint8Array(new SharedArrayBuffer(capacity));
+      }
+      return buffer;
+    };
     const dispatch = (isForced: boolean) => {
       while (dispatched < statistics.distinct && chunks.size < MAXIMUM_UNMERGED_CHUNKS) {
         let worker = 0;
@@ -9984,18 +10128,28 @@ const search = (
           end++;
         }
         if (!isForced && end - dispatched < size && end === statistics.distinct) return;
+        const byteStart = starts.data[dispatched - base];
         const byteEnd =
           end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
             ? starts.data[end - base]
             : chunkPage === keys.pages.length - 1
               ? keys.size
               : keys.ends[chunkPage];
+        const byteLength = byteEnd - byteStart;
+        const inputBytes = takeInput(byteLength);
+        inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
+        const recycledOutput = recycledOutputs[worker].pop();
         active.send(worker, {
           kind: "chunk",
           first: dispatched,
           count: end - dispatched,
           depth: startDepth + dispatchLevel,
-          bytes: keys.pages[chunkPage].slice(starts.data[dispatched - base], byteEnd),
+          bytes: inputBytes,
+          byteLength,
+          ...(recycledOutput !== undefined && {
+            recycledRecords: recycledOutput.records,
+            recycledBytes: recycledOutput.bytes,
+          }),
         });
         chunks.set(dispatched, end);
         dispatched = end;
@@ -10008,7 +10162,11 @@ const search = (
       if (chunkEnd === undefined) break;
       const result = active.receive(merged, () => dispatch(false));
       chunks.delete(merged);
-      if (result.isFailed) break;
+      freeInputs.push(result.inputBytes);
+      if (result.isFailed) {
+        recycledOutputs[result.worker].push({ records: result.records, bytes: result.bytes });
+        break;
+      }
       const records = result.records;
       const bytes = result.bytes;
       let record = 0;
@@ -10057,6 +10215,7 @@ const search = (
           );
         }
       }
+      recycledOutputs[result.worker].push({ records: result.records, bytes: result.bytes });
       merged = chunkEnd;
       if (merged - base > starts.size >> 1) {
         starts.data.copyWithin(0, merged - base, starts.size);

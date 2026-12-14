@@ -85,12 +85,11 @@ export const flagsOf = (term: Term) =>
 
 export const mayOccur = (pattern: Term, term: Term) => (flagsOf(pattern) & ~flagsOf(term)) === 0;
 
-export const mkType = (name: string, args: readonly Typ[] = []): Typ => ({
-  kind: "Type",
-  name,
-  args,
-  maxidx: args.reduce((result, arg) => maxidxOfTyp(arg, result), -1),
-});
+export const mkType = (name: string, args: readonly Typ[] = []): Typ => {
+  let maxidx = -1;
+  for (let index = 0; index < args.length; index++) maxidx = maxidxOfTyp(args[index], maxidx);
+  return { kind: "Type", name, args, maxidx };
+};
 export const mkTFree = (name: string, sort: Sort = []): Typ => ({ kind: "TFree", name, sort });
 export const mkTVar = (name: string, index: number, sort: Sort = []): Typ => ({
   kind: "TVar",
@@ -179,8 +178,11 @@ export const propT = mkType("prop");
 
 export const funT = (domain: Typ, range: Typ) => mkType("fun", [domain, range]);
 
-export const funTs = (domains: readonly Typ[], range: Typ) =>
-  domains.reduceRight((result, domain) => funT(domain, result), range);
+export const funTs = (domains: readonly Typ[], range: Typ) => {
+  let result = range;
+  for (let index = domains.length - 1; index >= 0; index--) result = funT(domains[index], result);
+  return result;
+};
 
 export const binderTypes = (type: Typ): Typ[] => {
   const types: Typ[] = [];
@@ -195,19 +197,27 @@ export const binderTypes = (type: Typ): Typ[] => {
 export const bodyType = (type: Typ): Typ =>
   type.kind === "Type" && type.name === "fun" ? bodyType(type.args[1]) : type;
 
-const eqSort = (left: Sort, right: Sort) =>
-  left === right ||
-  (left.length === right.length && left.every((name, index) => name === right[index]));
+const eqSort = (left: Sort, right: Sort) => {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+};
 
 export const eqTyp = (left: Typ, right: Typ): boolean => {
   if (left === right) return true;
-  if (left.kind === "Type")
-    return (
-      right.kind === "Type" &&
-      left.name === right.name &&
-      left.args.length === right.args.length &&
-      left.args.every((arg, index) => eqTyp(arg, right.args[index]))
-    );
+  if (left.kind === "Type") {
+    if (right.kind !== "Type" || left.name !== right.name) return false;
+    const leftArgs = left.args;
+    const rightArgs = right.args;
+    if (leftArgs.length !== rightArgs.length) return false;
+    for (let index = 0; index < leftArgs.length; index++) {
+      if (!eqTyp(leftArgs[index], rightArgs[index])) return false;
+    }
+    return true;
+  }
   if (left.kind === "TFree")
     return right.kind === "TFree" && left.name === right.name && eqSort(left.sort, right.sort);
   return (
@@ -242,8 +252,11 @@ export const fastypeOf1 = (types: readonly Typ[], term: Term): Typ => {
 
 export const fastypeOf = (term: Term) => fastypeOf1([], term);
 
-export const listComb = (head: Term, args: readonly Term[]) =>
-  args.reduce((result, arg) => mkApp(result, arg), head);
+export const listComb = (head: Term, args: readonly Term[]) => {
+  let result = head;
+  for (let index = 0; index < args.length; index++) result = mkApp(result, args[index]);
+  return result;
+};
 
 export const stripComb = (term: Term): [Term, Term[]] => {
   const args: Term[] = [];
@@ -386,8 +399,11 @@ export const substBound = (arg: Term, body: Term) => substBounds([arg], body);
 export const betapply = (fun: Term, arg: Term) =>
   fun.kind === "Abs" ? substBound(arg, fun.body) : mkApp(fun, arg);
 
-export const betapplys = (fun: Term, args: readonly Term[]) =>
-  args.reduce((result, arg) => betapply(result, arg), fun);
+export const betapplys = (fun: Term, args: readonly Term[]) => {
+  let result = fun;
+  for (let index = 0; index < args.length; index++) result = betapply(result, args[index]);
+  return result;
+};
 
 export const aconv = (left: Term, right: Term): boolean => {
   if (left === right) return true;
@@ -497,8 +513,18 @@ export const mapTypes = (mapType: (type: Typ) => Typ, term: Term): Term => {
 
 export const mapAtyps = (mapAtyp: (type: Typ) => Typ, type: Typ): Typ => {
   if (type.kind !== "Type") return mapAtyp(type);
-  const args = type.args.map((arg) => mapAtyps(mapAtyp, arg));
-  return args.every((arg, index) => arg === type.args[index]) ? type : mkType(type.name, args);
+  const args = type.args;
+  let mapped: Typ[] | undefined;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    const next = mapAtyps(mapAtyp, arg);
+    if (mapped !== undefined) mapped[index] = next;
+    else if (next !== arg) {
+      mapped = args.slice();
+      mapped[index] = next;
+    }
+  }
+  return mapped === undefined ? type : mkType(type.name, mapped);
 };
 
 const foldAterms = <State>(
@@ -538,10 +564,13 @@ export const foldAtyps = <State>(
   visit: (type: Typ, state: State) => State,
   type: Typ,
   state: State,
-): State =>
-  type.kind === "Type"
-    ? type.args.reduce((result, arg) => foldAtyps(visit, arg, result), state)
-    : visit(type, state);
+): State => {
+  if (type.kind !== "Type") return visit(type, state);
+  let result = state;
+  const args = type.args;
+  for (let index = 0; index < args.length; index++) result = foldAtyps(visit, args[index], result);
+  return result;
+};
 
 export const foldTypes = <State>(
   visit: (type: Typ, state: State) => State,

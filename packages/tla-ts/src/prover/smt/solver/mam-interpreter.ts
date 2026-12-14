@@ -42,6 +42,7 @@ const MAX_FILTERED_GET_CGR_ARGS = 6;
 export class Interpreter {
   private registers: (Enode | null)[] = [];
   private bindings: Enode[] = [];
+  private cgrArgs: Enode[] = [];
   private backtrackStack: BacktrackPoint[] = [];
   private top = 0;
   private maxGeneration = 0;
@@ -82,23 +83,31 @@ export class Interpreter {
 
   private isCgr(instr: Instruction) {
     const registers = this.registers;
-    const args: Enode[] = [];
-    for (const reg of instr.regs) {
-      const node = registers[reg];
+    const args = this.cgrArgs;
+    const regs = instr.regs;
+    const argCount = regs.length;
+    args.length = argCount;
+    for (let index = 0; index < argCount; index++) {
+      const node = registers[regs[index]];
       if (node === null || node === undefined) return false;
-      args.push(node.root);
+      args[index] = node.root;
     }
     const first = registers[instr.reg];
     if (first === null || first === undefined) return false;
     let node = first;
     do {
-      if (
-        node.decl === instr.label &&
-        node.numArgs === instr.numArgs &&
-        args.every((arg, index) => node.getArg(index).root === arg)
-      ) {
-        this.updateMaxGeneration(node);
-        return true;
+      if (node.decl === instr.label && node.numArgs === instr.numArgs) {
+        let isMatch = true;
+        for (let index = 0; index < argCount; index++) {
+          if (node.getArg(index).root !== args[index]) {
+            isMatch = false;
+            break;
+          }
+        }
+        if (isMatch) {
+          this.updateMaxGeneration(node);
+          return true;
+        }
       }
       node = node.next;
     } while (node !== first);
@@ -344,10 +353,12 @@ export class Interpreter {
           break;
         case OP_GET_CGR: {
           if (instr.numArgs <= MAX_FILTERED_GET_CGR_ARGS && !this.hasParentLabels(instr)) break;
-          const found = context.findCongruent(
-            instr.label,
-            instr.regs.map((reg) => getPresent(registers[reg])),
-          );
+          const regs = instr.regs;
+          const args = this.cgrArgs;
+          args.length = regs.length;
+          for (let index = 0; index < regs.length; index++)
+            args[index] = getPresent(registers[regs[index]]);
+          const found = context.findCongruent(instr.label, args);
           if (found === undefined || !context.isRelevant(found.owner)) break;
           this.updateMaxGeneration(found);
           registers[instr.oreg] = found;
