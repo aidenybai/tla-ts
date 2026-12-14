@@ -875,7 +875,7 @@ index 7c2e550..50a9b60 100644
     observation: "after",
     actual: 1901,
     expected: 1,
-    invariant: "keepsYear",
+    invariant: "keepsSameYear",
     property:
       "`start` moves June 15 to the start of the month or year. It tries years 1, 99 and 100. `keepsYear` compares the year before and after each call.",
     trace: String.raw`State 1: <Initial predicate>
@@ -8487,7 +8487,7 @@ index 8835801..d999fc0 100644
     observation: "year",
     actual: 1901,
     expected: 1,
-    invariant: "keepsYear",
+    invariant: "keepsSameYear",
     property:
       "The model round-trips timestamps for years 1, 99, 2001 and 10000 through the date-fns JSON parser. Each UTC timestamp must survive unchanged.",
     trace: String.raw`State 1: <Initial predicate>
@@ -12714,6 +12714,132 @@ export const acceptsExpandedYear = () => !tested || accepted;`,
  /* eslint-enable max-len */
  const isValidDate = (str) => {
    // str must have passed the ISO8601 check
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    bundle: "node",
+    entry: "pkgs/core/src/index.ts",
+    slug: "date-fns-rfc3339-year",
+    file: "pkgs/core/src/formatRFC3339/index.ts",
+    line: 55,
+    project: "date-fns",
+    title: "formatRFC3339 wrote a year that parseISO rejected",
+    summary: "`parseISO(formatRFC3339(d))` was invalid for a date in year -1 or year 10000.",
+    example:
+      "RFC 3339 requires a four-digit year, and a date outside 0-9999 cannot use that form. `formatRFC3339` wrote the raw year anyway, so year -1 became `-1` and year 10000 became `10000`; `parseISO` accepts neither. A timestamp for a historical or far-future instant did not survive a save and load.",
+    cause:
+      "The fix writes a signed six-digit year outside 0 to 9999 and pads the rest, the form `parseISO` reads.",
+    action: "roundTripYear()",
+    observation: "keepsYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsSameYear",
+    property:
+      "The model serializes year -1 with `formatRFC3339` and parses the text back. `keepsSameYear` requires a valid date in the same year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsYear = TRUE
+
+State 2: <roundTripYear>
+/\ tested = TRUE
+/\ keepsYear = FALSE`,
+    states: 2,
+    model: `import { formatRFC3339, parseISO } from "./module.js";
+
+let tested = false;
+let keepsYear = true;
+
+export const roundTripYear = () => {
+  tested = true;
+  const date = new Date(0);
+  date.setUTCFullYear(-1, 0, 1);
+  date.setUTCHours(0, 0, 0, 0);
+  const back = parseISO(formatRFC3339(date));
+  keepsYear = !Number.isNaN(back.getTime()) && back.getUTCFullYear() === -1;
+};
+
+export const keepsSameYear = () => !tested || keepsYear;`,
+    patch: `diff --git a/pkgs/core/src/formatRFC3339/index.ts b/pkgs/core/src/formatRFC3339/index.ts
+--- a/pkgs/core/src/formatRFC3339/index.ts
++++ b/pkgs/core/src/formatRFC3339/index.ts
+@@ -52,7 +52,11 @@
+\x20
+   const day = addLeadingZeros(date_.getDate(), 2);
+   const month = addLeadingZeros(date_.getMonth() + 1, 2);
+-  const year = date_.getFullYear();
++  const fullYear = date_.getFullYear();
++  const year =
++    fullYear >= 0 && fullYear <= 9999
++      ? addLeadingZeros(fullYear, 4)
++      : \`\${fullYear < 0 ? "-" : "+"}\${addLeadingZeros(Math.abs(fullYear), 6)}\`;
+\x20
+   const hour = addLeadingZeros(date_.getHours(), 2);
+   const minute = addLeadingZeros(date_.getMinutes(), 2);
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    bundle: "node",
+    entry: "pkgs/core/src/index.ts",
+    slug: "date-fns-iso9075-year",
+    file: "pkgs/core/src/formatISO9075/index.ts",
+    line: 69,
+    project: "date-fns",
+    title: "formatISO9075 wrote a year that parseISO rejected",
+    summary: "`parseISO(formatISO9075(d))` was invalid for a date in year -1 or year 10000.",
+    example:
+      "ISO 9075 uses a four-digit year. The formatter padded the raw year to four characters, so year -1 became `-0001` and year 10000 became `10000`; `parseISO` accepts only an unsigned four-digit year or a signed six-digit one, so both failed. The formatter produced text its own parser rejected.",
+    cause:
+      "The fix writes a signed six-digit year outside 0 to 9999 and pads the rest, the form `parseISO` reads.",
+    action: "roundTripYear()",
+    observation: "keepsYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsSameYear",
+    property:
+      "The model serializes year -1 with `formatISO9075` and parses the text back. `keepsSameYear` requires a valid date in the same year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsYear = TRUE
+
+State 2: <roundTripYear>
+/\ tested = TRUE
+/\ keepsYear = FALSE`,
+    states: 2,
+    model: `import { formatISO9075, parseISO } from "./module.js";
+
+let tested = false;
+let keepsYear = true;
+
+export const roundTripYear = () => {
+  tested = true;
+  const date = new Date(0);
+  date.setUTCFullYear(-1, 0, 1);
+  date.setUTCHours(0, 0, 0, 0);
+  const back = parseISO(formatISO9075(date));
+  keepsYear = !Number.isNaN(back.getTime()) && back.getUTCFullYear() === -1;
+};
+
+export const keepsSameYear = () => !tested || keepsYear;`,
+    patch: `diff --git a/pkgs/core/src/formatISO9075/index.ts b/pkgs/core/src/formatISO9075/index.ts
+--- a/pkgs/core/src/formatISO9075/index.ts
++++ b/pkgs/core/src/formatISO9075/index.ts
+@@ -66,7 +66,11 @@
+   if (representation !== "time") {
+     const day = addLeadingZeros(date_.getDate(), 2);
+     const month = addLeadingZeros(date_.getMonth() + 1, 2);
+-    const year = addLeadingZeros(date_.getFullYear(), 4);
++    const fullYear = date_.getFullYear();
++  const year =
++    fullYear >= 0 && fullYear <= 9999
++      ? addLeadingZeros(fullYear, 4)
++      : \`\${fullYear < 0 ? "-" : "+"}\${addLeadingZeros(Math.abs(fullYear), 6)}\`;
+\x20
+     // yyyyMMdd or yyyy-MM-dd.
+     result = \`\${year}\${dateDelimiter}\${month}\${dateDelimiter}\${day}\`;
 `,
   },
 ];
