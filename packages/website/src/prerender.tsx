@@ -20,11 +20,11 @@ export const getHtml = (route: string, bugSections?: ContentSection[]) => {
       value={(children, isItalic) => justifyHtml(renderToStaticMarkup(children), isItalic)}
     >
       <jsTlaWorkerContext.PartsContext value={createJsTlaWorker()}>
-        <bugSectionsContext value={bugSections}>
+        <bugSectionsContext.Provider value={bugSections}>
           <Layout>
             <Page route={route} />
           </Layout>
-        </bugSectionsContext>
+        </bugSectionsContext.Provider>
       </jsTlaWorkerContext.PartsContext>
     </justifyContext.Provider>,
   );
