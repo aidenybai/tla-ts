@@ -2691,6 +2691,27 @@ const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): Func
   return combined;
 };
 
+export const createKeyedFunction = (keys: Value[], values: Value[]) => {
+  if (keys.length === 0 || keys.length > values.length || keys.length > getMaximumSetSize()) {
+    return undefined;
+  }
+  // eslint-disable-next-line unicorn/no-new-array
+  const pairs = new Array<[Value, Value]>(keys.length);
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    if (!isFunctionValue(key) || !isOrderless(key)) return undefined;
+    pairs[index] = [key, values[index]];
+  }
+  const keyed = createFunction(pairs);
+  keyed.flags |= VALUE_KEYS_ORDERLESS;
+  const kept = keyed.domain.length === keys.length ? undefined : new Set(keyed.domain);
+  const written = kept === undefined ? keys : keys.filter((key) => kept.delete(key));
+  for (let index = 0; index < written.length; index++) {
+    if (written[index] !== keyed.domain[index]) return setWrittenOrder(keyed, written);
+  }
+  return keyed;
+};
+
 export const insertSortedEntry = (
   functionValue: FunctionValue,
   position: number,

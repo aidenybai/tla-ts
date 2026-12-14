@@ -25,6 +25,7 @@ import {
   applyFunction,
   combineFunctions,
   createFunction,
+  createKeyedFunction,
   createRecord,
   createSortedSet,
   createTuple,
@@ -329,6 +330,13 @@ const createJsTlaProgramOperators = (
         throwEvalGroup(`tla-ts can't run ${name}, which this program's spec leaves out of JS.tla`),
       ),
     ),
+    define("KeyedValues", 2, (args) => {
+      const keys = getTuple(args[0]);
+      const values = getTuple(args[1]);
+      return keys === undefined || values === undefined
+        ? undefined
+        : createKeyedFunction(keys, values);
+    }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
       return typeof set === "object" && set.kind === "Set" && isNormalizedSet(set)
