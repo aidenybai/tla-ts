@@ -359,7 +359,9 @@ const docs = (): Plugin => ({
   },
 });
 
-const bugs = (): Plugin => ({
+const bugs = (): Plugin => {
+  let highlighter: Promise<Awaited<ReturnType<typeof createHighlighter>>> | undefined;
+  return {
   name: "bugs",
   resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
   async load(id) {
@@ -376,10 +378,12 @@ const bugs = (): Plugin => ({
     if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
     const slug = id.slice(BUG_CHAPTER.length + 1);
     if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
-    const chapter = getChapter(slug, BUGS_URL, await createHighlighter());
+    highlighter ??= createHighlighter();
+    const chapter = getChapter(slug, BUGS_URL, await highlighter);
     return `export default ${JSON.stringify({ title: chapter.title, sections: chapter.sections })};`;
   },
-});
+  };
+};
 
 const siteData = (): Plugin => ({
   name: "site-data",
