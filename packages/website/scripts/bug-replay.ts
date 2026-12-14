@@ -46,7 +46,7 @@ export const getBugReplay = (slug: string, log: string): BugReplay => {
     "EXTENDS Integers",
     `VARIABLES step, ${[...names].join(", ")}`,
     "",
-    `\\* Trace replay for ${invariant}.`,
+    `\\* Recorded failure of ${invariant}.`,
     "Init ==",
     "  /\\ step = 1",
     ...assignments[0].map((assignment) => `  /\\ ${assignment}`),

@@ -45,11 +45,8 @@ const BugModel = (props: BugModelBlock) => {
   return (
     <Code.Root source={view === "tla" ? props.tla : props.typescript}>
       <Code.Header>
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents">
+        <div className="flex-1 max-sm:contents">
           <Code.Views view={view} setView={setView} />
-          {view !== "typescript" && (
-            <span className="text-xs text-muted-foreground max-sm:sr-only">Trace replay</span>
-          )}
         </div>
         {view !== "statechart" && <Code.Copy key={view} />}
       </Code.Header>
