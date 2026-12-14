@@ -3,6 +3,7 @@ import { combine, createHasher, toInt63, type Int63 } from "./ocaml";
 
 interface ExprData {
   id: number;
+  symbolId: number;
   ocamlHash: number;
   structHash: number;
   freeVarsMask: number;
@@ -172,6 +173,7 @@ const makeConstant = (
   structHash: number,
 ): ConstantExpr => ({
   id,
+  symbolId: 0,
   kind,
   symbol: "",
   args: [],
@@ -417,7 +419,42 @@ const formatVarName = (index: number) => {
 
 export type FrameStep =
   | { kind: "not" }
-  | { kind: "app"; symbol: string; args: readonly Expr[]; position: number };
+  | { kind: "app"; symbol: string; symbolId: number; args: readonly Expr[]; position: number };
+
+interface PendingPathLambda {
+  kind: "pending";
+  steps: readonly FrameStep[];
+  holeIndex: number;
+  structHash: number;
+  freeVarsMask: number;
+  materialized: BinderExpr | undefined;
+}
+
+export type PathLambdaHandle = BinderExpr | PendingPathLambda;
+
+const isSameSteps = (left: readonly FrameStep[], right: readonly FrameStep[]): boolean => {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    const leftStep = left[index];
+    const rightStep = right[index];
+    if (leftStep.kind !== rightStep.kind) return false;
+    if (leftStep.kind === "app" && rightStep.kind === "app") {
+      if (
+        leftStep.symbolId !== rightStep.symbolId ||
+        leftStep.position !== rightStep.position ||
+        leftStep.args.length !== rightStep.args.length
+      ) {
+        return false;
+      }
+      for (let argIndex = 0; argIndex < leftStep.args.length; argIndex++) {
+        if (argIndex !== leftStep.position && leftStep.args[argIndex] !== rightStep.args[argIndex]) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+};
 
 const isPathMatchingExpr = (
   boundVar: VarExpr,
@@ -434,7 +471,7 @@ const isPathMatchingExpr = (
     } else {
       if (
         current.kind !== "app" ||
-        current.symbol !== step.symbol ||
+        current.symbolId !== step.symbolId ||
         current.args.length !== step.args.length
       ) {
         return false;
@@ -451,7 +488,7 @@ const isPathMatchingExpr = (
 };
 
 export const createExpressions = () => {
-  const binders = new Map<number, BinderExpr[]>();
+  const binders = new Map<number, PathLambdaHandle[]>();
   const vars = new Map<string, VarExpr>();
   const negations: (NotExpr | undefined)[] = [];
   const metaExprs: (MetaExpr | undefined)[] = [];
@@ -498,12 +535,103 @@ export const createExpressions = () => {
   const getBinderBucketKey = (structHash: number, freeVarsMask: number) =>
     Math.imul(structHash, FNV_PRIME) ^ freeVarsMask;
 
+  const materializePending = (pending: PendingPathLambda): BinderExpr => {
+    if (pending.materialized !== undefined) return pending.materialized;
+    const hole = materializeVar(pending.holeIndex);
+    let frame: Expr = hole;
+    const steps = pending.steps;
+    for (let index = steps.length - 1; index >= 0; index--) {
+      const step = steps[index];
+      if (step.kind === "not") {
+        frame = {
+          kind: "not",
+          symbol: "",
+          symbolId: 0,
+          args: [frame],
+          id: nextId++,
+          ocamlHash: -1,
+          structHash: Math.imul(STRUCT_TAGS.not, FNV_PRIME) ^ frame.structHash,
+          freeVarsMask: frame.freeVarsMask,
+          freeVars: frame.freeVars,
+          size: frame.size + 1,
+          taus: frame.taus,
+          metas: frame.metas,
+        };
+      } else {
+        const args = step.args.slice();
+        args[step.position] = frame;
+        let structHash = step.symbolId;
+        let freeVarsMask = 0;
+        let freeVars = NO_STRINGS;
+        let size = 1;
+        let taus = 0;
+        let metas = NO_EXPRS;
+        for (let argIndex = 0; argIndex < args.length; argIndex++) {
+          const arg = args[argIndex];
+          structHash = Math.imul(structHash, FNV_PRIME) ^ arg.structHash;
+          freeVarsMask |= arg.freeVarsMask;
+          if (arg.freeVars.length > 0) freeVars = unionNames(freeVars, arg.freeVars);
+          size += arg.size;
+          if (arg.taus > taus) taus = arg.taus;
+          if (arg.metas.length > 0) metas = union(arg.metas, metas);
+        }
+        frame = {
+          kind: "app",
+          symbol: step.symbol,
+          symbolId: step.symbolId,
+          args,
+          id: nextId++,
+          ocamlHash: -1,
+          structHash,
+          freeVarsMask,
+          freeVars,
+          size,
+          taus,
+          metas,
+        };
+      }
+    }
+    const freeVars = removeName(hole.symbol, frame.freeVars);
+    const materialized: BinderExpr = {
+      kind: "lam",
+      symbol: "",
+      symbolId: emptyTypeId,
+      args: [hole, frame],
+      id: nextId++,
+      ocamlHash: -1,
+      structHash: pending.structHash,
+      freeVarsMask: pending.freeVarsMask,
+      freeVars,
+      size: 1,
+      taus: frame.taus,
+      metas: frame.metas,
+    };
+    pending.materialized = materialized;
+    return materialized;
+  };
+
+  const materializeLambda = (handle: PathLambdaHandle): BinderExpr =>
+    handle.kind === "pending" ? materializePending(handle) : handle;
+
   const mergeBinder = (candidate: BinderExpr) => {
     const bucketKey = getBinderBucketKey(candidate.structHash, candidate.freeVarsMask);
     const bucket = binders.get(bucketKey);
     if (bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
-        if (isSameBinder(bucket[index], candidate)) return bucket[index];
+        const entry = bucket[index];
+        if (entry.kind === "pending") {
+          if (
+            candidate.kind === "lam" &&
+            candidate.symbol === "" &&
+            isPathMatchingExpr(candidate.args[0], candidate.args[1], entry.steps, 0)
+          ) {
+            const materialized = materializePending(entry);
+            bucket[index] = materialized;
+            return materialized;
+          }
+        } else if (isSameBinder(entry, candidate)) {
+          return entry;
+        }
       }
       bucket.push(candidate);
     } else binders.set(bucketKey, [candidate]);
@@ -517,6 +645,7 @@ export const createExpressions = () => {
     const result: VarExpr = {
       kind: "var",
       symbol: name,
+      symbolId: getSymbolId(name),
       args: [],
       id: nextId++,
       ocamlHash: -1,
@@ -538,6 +667,7 @@ export const createExpressions = () => {
     const result: MetaExpr = {
       kind: "meta",
       symbol: "",
+      symbolId: 0,
       args: [quantified],
       id: nextId++,
       ocamlHash: -1,
@@ -549,6 +679,98 @@ export const createExpressions = () => {
       metas: [quantified],
     };
     metaExprs[quantified.id] = result;
+    createdCount++;
+    return result;
+  };
+
+  const eapp1 = (symbol: string, first: Expr): AppExpr => {
+    const symbolId = getSymbolId(symbol);
+    const key = Math.imul(symbolId, FNV_PRIME) ^ first.id;
+    const mask = appMask;
+    let slot = key & mask;
+    for (;;) {
+      const inner = appValues[slot];
+      if (inner === undefined) break;
+      if (
+        appKeys[slot] === key &&
+        inner.symbolId === symbolId &&
+        inner.args.length === 1 &&
+        inner.args[0] === first
+      ) {
+        return inner;
+      }
+      slot = (slot + 1) & mask;
+    }
+    const result: AppExpr = {
+      kind: "app",
+      symbol,
+      symbolId,
+      args: [first],
+      id: nextId++,
+      ocamlHash: -1,
+      structHash: Math.imul(symbolId, FNV_PRIME) ^ first.structHash,
+      freeVarsMask: first.freeVarsMask,
+      freeVars: first.freeVars,
+      size: 1 + first.size,
+      taus: first.taus,
+      metas: first.metas,
+    };
+    appKeys[slot] = key;
+    appValues[slot] = result;
+    if (++appCount * 2 > mask) growApps();
+    createdCount++;
+    return result;
+  };
+
+  const eapp2 = (symbol: string, first: Expr, second: Expr): AppExpr => {
+    const symbolId = getSymbolId(symbol);
+    const key = Math.imul(Math.imul(symbolId, FNV_PRIME) ^ first.id, FNV_PRIME) ^ second.id;
+    const mask = appMask;
+    let slot = key & mask;
+    for (;;) {
+      const inner = appValues[slot];
+      if (inner === undefined) break;
+      if (
+        appKeys[slot] === key &&
+        inner.symbolId === symbolId &&
+        inner.args.length === 2 &&
+        inner.args[0] === first &&
+        inner.args[1] === second
+      ) {
+        return inner;
+      }
+      slot = (slot + 1) & mask;
+    }
+    const freeVars =
+      first.freeVars.length === 0
+        ? second.freeVars
+        : second.freeVars.length === 0
+          ? first.freeVars
+          : unionNames(first.freeVars, second.freeVars);
+    const metas =
+      first.metas.length === 0
+        ? second.metas
+        : second.metas.length === 0
+          ? first.metas
+          : union(second.metas, first.metas);
+    const result: AppExpr = {
+      kind: "app",
+      symbol,
+      symbolId,
+      args: [first, second],
+      id: nextId++,
+      ocamlHash: -1,
+      structHash:
+        Math.imul(Math.imul(symbolId, FNV_PRIME) ^ first.structHash, FNV_PRIME) ^ second.structHash,
+      freeVarsMask: first.freeVarsMask | second.freeVarsMask,
+      freeVars,
+      size: 1 + first.size + second.size,
+      taus: first.taus > second.taus ? first.taus : second.taus,
+      metas,
+    };
+    appKeys[slot] = key;
+    appValues[slot] = result;
+    if (++appCount * 2 > mask) growApps();
     createdCount++;
     return result;
   };
@@ -571,7 +793,7 @@ export const createExpressions = () => {
     for (;;) {
       const inner = appValues[slot];
       if (inner === undefined) break;
-      if (appKeys[slot] === key && inner.symbol === symbol && inner.args.length === length) {
+      if (appKeys[slot] === key && inner.symbolId === symbolId && inner.args.length === length) {
         if (length === 2) {
           if (inner.args[0] === args[0] && inner.args[1] === args[1]) return inner;
         } else if (length === 1) {
@@ -609,6 +831,7 @@ export const createExpressions = () => {
     const result: AppExpr = {
       kind: "app",
       symbol,
+      symbolId,
       args,
       id: nextId++,
       ocamlHash: -1,
@@ -632,6 +855,7 @@ export const createExpressions = () => {
     const result: NotExpr = {
       kind: "not",
       symbol: "",
+      symbolId: 0,
       args: [operand],
       id: nextId++,
       ocamlHash: -1,
@@ -660,6 +884,7 @@ export const createExpressions = () => {
     const result: BinaryExpr = {
       kind,
       symbol: "",
+      symbolId: 0,
       args: [left, right],
       id: nextId++,
       ocamlHash: -1,
@@ -686,12 +911,13 @@ export const createExpressions = () => {
   ) => {
     const freeVars = removeName(variable.symbol, body.freeVars);
     const freeVarsMask = freeVars === body.freeVars ? body.freeVarsMask : getFreeVarsMask(freeVars);
+    const typeId = getSymbolId(type);
     const structHash =
-      Math.imul(Math.imul(STRUCT_TAGS[kind], FNV_PRIME) ^ getSymbolId(type), FNV_PRIME) ^
-      body.structHash;
+      Math.imul(Math.imul(STRUCT_TAGS[kind], FNV_PRIME) ^ typeId, FNV_PRIME) ^ body.structHash;
     return mergeBinder({
       kind,
       symbol: type,
+      symbolId: typeId,
       args: [variable, body],
       id: nextId++,
       ocamlHash: -1,
@@ -725,33 +951,151 @@ export const createExpressions = () => {
     return [fresh, [[variable, fresh], ...rest]];
   };
 
-  const substitute = (map: Substitution, expression: Expr): Expr => {
-    if (isIrrelevant(expression.freeVars, map)) return expression;
-    switch (expression.kind) {
-      case "var":
-        return lookup(map, expression) ?? expression;
-      case "meta":
-      case "true":
-      case "false":
-        return expression;
-      case "all":
-      case "ex":
-      case "tau":
-      case "lam": {
-        const entered = enterBinder(expression, map);
-        return binder(
-          expression.kind,
-          entered[0],
-          expression.symbol,
-          substitute(entered[1], expression.args[1]),
-        );
+  const substituteOne = (variable: Expr, replacement: Expr, expression: Expr): Expr => {
+    const targetMask = variable.freeVarsMask;
+    const visit = (current: Expr): Expr => {
+      if ((current.freeVarsMask & targetMask) === 0) return current;
+      switch (current.kind) {
+        case "var":
+          return current === variable ? replacement : current;
+        case "meta":
+        case "true":
+        case "false":
+          return current;
+        case "not": {
+          const inner = visit(current.args[0]);
+          return inner === current.args[0] ? current : enot(inner);
+        }
+        case "app": {
+          const args = current.args;
+          if (args.length === 2) {
+            const first = visit(args[0]);
+            const second = visit(args[1]);
+            return first === args[0] && second === args[1]
+              ? current
+              : eapp2(current.symbol, first, second);
+          }
+          if (args.length === 1) {
+            const first = visit(args[0]);
+            return first === args[0] ? current : eapp1(current.symbol, first);
+          }
+          let nextArgs: Expr[] | undefined;
+          for (let index = 0; index < args.length; index++) {
+            const next = visit(args[index]);
+            if (next !== args[index]) {
+              if (nextArgs === undefined) nextArgs = args.slice();
+              nextArgs[index] = next;
+            }
+          }
+          return nextArgs === undefined ? current : eapp(current.symbol, nextArgs);
+        }
+        case "and":
+        case "or":
+        case "imply":
+        case "equiv": {
+          const left = visit(current.args[0]);
+          const right = visit(current.args[1]);
+          return left === current.args[0] && right === current.args[1]
+            ? current
+            : binary(current.kind, left, right);
+        }
+        default: {
+          if (current.args[0] === variable) return current;
+          if (!current.freeVars.includes(variable.symbol)) return current;
+          if (!replacement.freeVars.includes(current.args[0].symbol)) {
+            const body = visit(current.args[1]);
+            return body === current.args[1]
+              ? current
+              : binder(current.kind, current.args[0], current.symbol, body);
+          }
+          const fresh = newVar();
+          return binder(
+            current.kind,
+            fresh,
+            current.symbol,
+            substitute(
+              [
+                [current.args[0], fresh],
+                [variable, replacement],
+              ],
+              current.args[1],
+            ),
+          );
+        }
       }
-      default:
-        return rebuild(
-          expression,
-          expression.args.map((inner) => substitute(map, inner)),
-        );
-    }
+    };
+    return visit(expression);
+  };
+
+  const substitute = (map: Substitution, expression: Expr): Expr => {
+    if (map.length === 0) return expression;
+    if (map.length === 1) return substituteOne(map[0][0], map[0][1], expression);
+    let mapMask = 0;
+    for (let index = 0; index < map.length; index++) mapMask |= map[index][0].freeVarsMask;
+    const visit = (currentMap: Substitution, currentMask: number, current: Expr): Expr => {
+      if ((current.freeVarsMask & currentMask) === 0 || isIrrelevant(current.freeVars, currentMap)) {
+        return current;
+      }
+      switch (current.kind) {
+        case "var":
+          return lookup(currentMap, current) ?? current;
+        case "meta":
+        case "true":
+        case "false":
+          return current;
+        case "not": {
+          const inner = visit(currentMap, currentMask, current.args[0]);
+          return inner === current.args[0] ? current : enot(inner);
+        }
+        case "app": {
+          const args = current.args;
+          if (args.length === 2) {
+            const first = visit(currentMap, currentMask, args[0]);
+            const second = visit(currentMap, currentMask, args[1]);
+            return first === args[0] && second === args[1]
+              ? current
+              : eapp2(current.symbol, first, second);
+          }
+          if (args.length === 1) {
+            const first = visit(currentMap, currentMask, args[0]);
+            return first === args[0] ? current : eapp1(current.symbol, first);
+          }
+          let nextArgs: Expr[] | undefined;
+          for (let index = 0; index < args.length; index++) {
+            const next = visit(currentMap, currentMask, args[index]);
+            if (next !== args[index]) {
+              if (nextArgs === undefined) nextArgs = args.slice();
+              nextArgs[index] = next;
+            }
+          }
+          return nextArgs === undefined ? current : eapp(current.symbol, nextArgs);
+        }
+        case "and":
+        case "or":
+        case "imply":
+        case "equiv": {
+          const left = visit(currentMap, currentMask, current.args[0]);
+          const right = visit(currentMap, currentMask, current.args[1]);
+          return left === current.args[0] && right === current.args[1]
+            ? current
+            : binary(current.kind, left, right);
+        }
+        default: {
+          const entered = enterBinder(current, currentMap);
+          let nextMask = 0;
+          for (let index = 0; index < entered[1].length; index++) {
+            nextMask |= entered[1][index][0].freeVarsMask;
+          }
+          return binder(
+            current.kind,
+            entered[0],
+            current.symbol,
+            visit(entered[1], nextMask, current.args[1]),
+          );
+        }
+      }
+    };
+    return visit(map, mapMask, expression);
   };
 
   const substituteAll = (map: Substitution, expressions: Expr[]) => {
@@ -802,9 +1146,12 @@ export const createExpressions = () => {
 
   const emptyTypeId = getSymbolId("");
   const lamTypeHash = Math.imul(STRUCT_TAGS.lam, FNV_PRIME) ^ emptyTypeId;
-  let identityLambda: BinderExpr | undefined;
+  let identityLambda: PathLambdaHandle | undefined;
 
-  const getPathLambda = (steps: readonly FrameStep[], getHole: () => VarExpr): BinderExpr => {
+  const registerPathLambda = (
+    steps: readonly FrameStep[],
+    holeIndex: number,
+  ): PathLambdaHandle => {
     if (steps.length === 0 && identityLambda !== undefined) return identityLambda;
     let bodyStructHash = STRUCT_TAGS.var;
     let freeVarsMask = 0;
@@ -813,7 +1160,7 @@ export const createExpressions = () => {
       if (step.kind === "not") {
         bodyStructHash = Math.imul(STRUCT_TAGS.not, FNV_PRIME) ^ bodyStructHash;
       } else {
-        let appStructHash = getSymbolId(step.symbol);
+        let appStructHash = step.symbolId;
         for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
           if (argIndex === step.position) {
             appStructHash = Math.imul(appStructHash, FNV_PRIME) ^ bodyStructHash;
@@ -832,7 +1179,9 @@ export const createExpressions = () => {
     if (bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
         const existing = bucket[index];
-        if (
+        if (existing.kind === "pending") {
+          if (isSameSteps(existing.steps, steps)) return existing;
+        } else if (
           existing.kind === "lam" &&
           existing.symbol === "" &&
           isPathMatchingExpr(existing.args[0], existing.args[1], steps, 0)
@@ -841,47 +1190,33 @@ export const createExpressions = () => {
         }
       }
     }
-    const hole = getHole();
-    let frame: Expr = hole;
-    for (let index = steps.length - 1; index >= 0; index--) {
-      const step = steps[index];
-      if (step.kind === "not") {
-        frame = enot(frame);
-      } else {
-        const args = step.args.slice();
-        args[step.position] = frame;
-        frame = eapp(step.symbol, args);
-      }
-    }
-    const freeVars = removeName(hole.symbol, frame.freeVars);
-    const candidate: BinderExpr = {
-      kind: "lam",
-      symbol: "",
-      args: [hole, frame],
-      id: nextId++,
-      ocamlHash: -1,
+    const pending: PendingPathLambda = {
+      kind: "pending",
+      steps: steps.slice(),
+      holeIndex,
       structHash,
       freeVarsMask,
-      freeVars,
-      size: 1,
-      taus: frame.taus,
-      metas: frame.metas,
+      materialized: undefined,
     };
-    if (bucket === undefined) binders.set(bucketKey, [candidate]);
-    else bucket.push(candidate);
-    if (steps.length === 0) identityLambda = candidate;
-    createdCount++;
-    return candidate;
+    if (bucket === undefined) binders.set(bucketKey, [pending]);
+    else bucket.push(pending);
+    if (steps.length === 0) identityLambda = pending;
+    createdCount += steps.length + 2;
+    return pending;
   };
 
   return {
+    getSymbolId,
     evar,
     emeta,
     eapp,
+    eapp1,
+    eapp2,
     enot,
     binary,
     binder,
-    getPathLambda,
+    registerPathLambda,
+    materializeLambda,
     eand: (left: Expr, right: Expr) => binary("and", left, right),
     eor: (left: Expr, right: Expr) => binary("or", left, right),
     eimply: (left: Expr, right: Expr) => binary("imply", left, right),
@@ -897,7 +1232,7 @@ export const createExpressions = () => {
     substituteSecondOrder,
     apply: (lambda: Expr, argument: Expr) => {
       if (lambda.kind !== "lam") throw new TlaZenonError("Zenon: higher-order application");
-      return substitute([[lambda.args[0], argument]], lambda.args[1]);
+      return substituteOne(lambda.args[0], argument, lambda.args[1]);
     },
     getCreatedCount: () => createdCount,
   };

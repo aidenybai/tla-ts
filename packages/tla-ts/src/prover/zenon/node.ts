@@ -346,4 +346,67 @@ export const makeNode = (
   branches: Expr[][],
 ): Node => ({ conclusions, rule, priority, goalness, branches });
 
-export const insertAll = (queue: Queue, nodes: Node[]) => nodes.reduce(insertNode, queue);
+export const insertAll = (queue: Queue, nodes: Node[]): Queue => {
+  if (nodes.length === 0) return queue;
+  if (nodes.length === 1) return insertNode(queue, nodes[0]);
+  let nodeWords = queue.nodeWords;
+  let prop1 = queue.prop1;
+  let prop2 = queue.prop2;
+  let unary = queue.unary;
+  let binary = queue.binary;
+  let nary = queue.nary;
+  let eqBack = queue.eqBack;
+  let eqBackLast = queue.eqBackLast;
+  let instSize = queue.instSize;
+  let instBack = queue.instBack;
+  let instBackLast = queue.instBackLast;
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index];
+    nodeWords += getNodeWords(node);
+    const priority = node.priority;
+    if (priority === "prop") {
+      if (node.branches.length < 2) prop1 = cons(node, prop1);
+      else prop2 = cons(node, prop2);
+    } else if (priority === "arity") {
+      const count = node.branches.length;
+      if (count === 0) prop1 = cons(node, prop1);
+      else if (count === 1) unary = cons(node, unary);
+      else if (count === 2) binary = cons(node, binary);
+      else nary = cons(node, nary);
+    } else if (priority === "arity_eq") {
+      eqBack = cons(node, eqBack);
+      if (eqBackLast === undefined) eqBackLast = node;
+    } else {
+      const rule = node.rule;
+      const quantified =
+        rule.name === "all"
+          ? rule.args[0]
+          : rule.name === "not_ex" && rule.args[0].kind === "not"
+            ? rule.args[0].args[0]
+            : undefined;
+      if (
+        (rule.name === "all" || rule.name === "not_ex") &&
+        quantified !== undefined &&
+        canInstantiate(quantified, rule.args[1])
+      ) {
+        instSize = insertByGoalness(instSize, { node, size: getInstanceSize(rule.args[1]) });
+      }
+      instBack = cons(node, instBack);
+      if (instBackLast === undefined) instBackLast = node;
+    }
+  }
+  return {
+    ...queue,
+    nodeWords,
+    prop1,
+    prop2,
+    unary,
+    binary,
+    nary,
+    eqBack,
+    eqBackLast,
+    instSize,
+    instBack,
+    instBackLast,
+  };
+};

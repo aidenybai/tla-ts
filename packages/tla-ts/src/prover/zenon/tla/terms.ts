@@ -46,15 +46,15 @@ export const isNotEquiv = (expression: Expr) => isApp(expression, "$notequiv");
 const isString = (expression: Expr) => isApp(expression, "$string");
 
 export const equal = (exprs: Expressions, left: Expr, right: Expr) =>
-  exprs.eapp("=", [left, right]);
+  exprs.eapp2("=", left, right);
 
 export const member = (exprs: Expressions, element: Expr, set: Expr) =>
-  exprs.eapp("TLA.in", [element, set]);
+  exprs.eapp2("TLA.in", element, set);
 
 export const fapply = (exprs: Expressions, fcn: Expr, argument: Expr) =>
-  exprs.eapp("TLA.fapply", [fcn, argument]);
+  exprs.eapp2("TLA.fapply", fcn, argument);
 
-export const domain = (exprs: Expressions, fcn: Expr) => exprs.eapp("TLA.DOMAIN", [fcn]);
+export const domain = (exprs: Expressions, fcn: Expr) => exprs.eapp1("TLA.DOMAIN", fcn);
 
 export const getBranches = (formulas: Expr[]) => formulas.map((formula) => [formula]);
 

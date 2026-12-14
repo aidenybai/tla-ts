@@ -18,7 +18,7 @@ import { makeRelationRule, makeRule } from "./proof";
 import type { SearchContext, SearchRule } from "./rules";
 
 const unequal = (exprs: Expressions, left: Expr, right: Expr) =>
-  exprs.enot(exprs.eapp("=", [left, right]));
+  exprs.enot(exprs.eapp2("=", left, right));
 
 const makeInstance = (
   exprs: Expressions,
@@ -142,10 +142,11 @@ export const addStringEqualities: SearchRule = (context, queue, formula, goalnes
   let current = queue;
   const visit = (name: (typeof names)[number], isReversed: boolean, pairs: [Expr, string][]) => {
     for (const pair of pairs) {
-      const otherString = exprs.eapp("$string", [exprs.evar(pair[1])]);
-      const equality = exprs.eapp(
+      const otherString = exprs.eapp1("$string", exprs.evar(pair[1]));
+      const equality = exprs.eapp2(
         "=",
-        isReversed ? [otherString, pair[0]] : [pair[0], otherString],
+        isReversed ? otherString : pair[0],
+        isReversed ? pair[0] : otherString,
       );
       if (string === otherString) continue;
       current = insertNode(
@@ -278,8 +279,8 @@ const makeTransNode = (
     relation === "=" ? "arity_eq" : "arity",
     Math.min(positive[1], negative[1]),
     [
-      [unequal(exprs, terms[0], terms[1]), exprs.enot(exprs.eapp(relation, [terms[0], terms[1]]))],
-      [unequal(exprs, terms[2], terms[3]), exprs.enot(exprs.eapp(relation, [terms[2], terms[3]]))],
+      [unequal(exprs, terms[0], terms[1]), exprs.enot(exprs.eapp2(relation, terms[0], terms[1]))],
+      [unequal(exprs, terms[2], terms[3]), exprs.enot(exprs.eapp2(relation, terms[2], terms[3]))],
     ],
   );
 };
@@ -303,8 +304,8 @@ const makeTransEqualityNode = (
       ? [negatedRight, left, right, negatedLeft]
       : [negatedLeft, right, left, negatedRight]
     : [negatedLeft, left, right, negatedRight];
-  const first = exprs.enot(exprs.eapp(relation, [terms[0], terms[1]]));
-  const second = exprs.enot(exprs.eapp(relation, [terms[2], terms[3]]));
+  const first = exprs.enot(exprs.eapp2(relation, terms[0], terms[1]));
+  const second = exprs.enot(exprs.eapp2(relation, terms[2], terms[3]));
   const name = isSymmetric ? (isRelationSymmetric ? "trans_eq_sym" : "trans_eq2") : "trans_eq";
   return makeNode(
     [equality[0], negative[0]],

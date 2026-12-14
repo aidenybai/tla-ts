@@ -1,6 +1,5 @@
 import {
   getStringName,
-  isApp,
   isNegatedRelation,
   isRelation,
   type Expr,
@@ -46,6 +45,14 @@ const getLatestFirstIndexed = <Value>(table: (Value[] | undefined)[], key: numbe
   return reversed;
 };
 
+const removeIndexed = <Value>(table: (Value[] | undefined)[], key: number, value: Value) => {
+  const values = table[key];
+  if (values === undefined) return false;
+  if (values.length === 1) table[key] = undefined;
+  else if (values[values.length - 1] === value) values.pop();
+  return true;
+};
+
 const pushValue = <Key, Value>(table: Map<Key, Value[]>, key: Key, value: Value) => {
   const values = table.get(key);
   if (values === undefined) table.set(key, [value]);
@@ -75,9 +82,6 @@ export const getHead = (expression: Expr): Head | undefined => {
   }
 };
 
-const getHeadKey = (head: Head) =>
-  typeof head === "string" ? head : head.kind === "tau" ? "t." : "";
-
 // Removing from a one-element list drops the key whatever the element, as Zenon does.
 const removeElement = <Key, Value>(table: Map<Key, Value[]>, key: Key, value: Value) => {
   const values = table.get(key);
@@ -87,30 +91,85 @@ const removeElement = <Key, Value>(table: Map<Key, Value[]>, key: Key, value: Va
   return true;
 };
 
-const getHeadId = (head: Head) => (typeof head === "string" ? `s${head}` : `e${head.id}`);
-
-const getRelationKey = (relation: string, head: Head) => `${relation}\u0000${getHeadId(head)}`;
+const RELATION_KEY_STRIDE = 134217728;
 
 export const createIndex = (exprs: Expressions) => {
+  const trueHeadId = exprs.getSymbolId("$true");
+  const falseHeadId = exprs.getSymbolId("$false");
+  const allHeadId = exprs.getSymbolId("A.");
+  const exHeadId = exprs.getSymbolId("E.");
+  const tauHeadId = exprs.getSymbolId("t.");
+  const metaHeadId = exprs.getSymbolId("");
+  const eqSymbolId = exprs.getSymbolId("=");
+
+  const getExprHeadSymbolId = (expression: Expr): number => {
+    switch (expression.kind) {
+      case "app":
+      case "var":
+        return expression.symbolId;
+      case "tau":
+        return tauHeadId;
+      case "meta":
+        return metaHeadId;
+      case "true":
+        return trueHeadId;
+      case "false":
+        return falseHeadId;
+      case "all":
+        return allHeadId;
+      case "ex":
+        return exHeadId;
+      default:
+        return -1;
+    }
+  };
+
+  const getHeadId = (head: Head) =>
+    typeof head === "string" ? exprs.getSymbolId(head) * 2 : head.id * 2 + 1;
+
+  const getExprHeadId = (expression: Expr): number => {
+    switch (expression.kind) {
+      case "app":
+      case "var":
+        return expression.symbolId * 2;
+      case "meta":
+      case "tau":
+        return expression.id * 2 + 1;
+      case "true":
+        return trueHeadId * 2;
+      case "false":
+        return falseHeadId * 2;
+      case "all":
+        return allHeadId * 2;
+      case "ex":
+        return exHeadId * 2;
+      default:
+        return -1;
+    }
+  };
+
+  const getRelationKey = (relationId: number, headId: number) =>
+    relationId * RELATION_KEY_STRIDE + headId;
+
   const formulaCounts: number[] = [];
   const formulaTopGoalness: number[] = [];
   const formulaGoalnessStacks: (number[] | undefined)[] = [];
-  const positive = new Map<string, Expr[]>();
-  const negative = new Map<string, NotExpr[]>();
-  const transLeft = new Map<string, RelationExpr[]>();
-  const transRight = new Map<string, RelationExpr[]>();
-  const negTransLeft = new Map<string, NegatedRelationExpr[]>();
-  const negTransRight = new Map<string, NegatedRelationExpr[]>();
-  const allNegTransLeft = new Map<string, NegatedRelationExpr[]>();
-  const allNegTransRight = new Map<string, NegatedRelationExpr[]>();
+  const positive: (Expr[] | undefined)[] = [];
+  const negative: (NotExpr[] | undefined)[] = [];
+  const transLeft = new Map<number, RelationExpr[]>();
+  const transRight = new Map<number, RelationExpr[]>();
+  const negTransLeft = new Map<number, NegatedRelationExpr[]>();
+  const negTransRight = new Map<number, NegatedRelationExpr[]>();
+  const allNegTransLeft = new Map<number, NegatedRelationExpr[]>();
+  const allNegTransRight = new Map<number, NegatedRelationExpr[]>();
   const equalLeftRight: (Expr[] | undefined)[] = [];
   const equalRightLeft: (Expr[] | undefined)[] = [];
   const unequalLeftRight: (Expr[] | undefined)[] = [];
   const unequalRightLeft: (Expr[] | undefined)[] = [];
   const stringEqualities: [Expr, string][] = [];
   const reversedStringEqualities: [Expr, string][] = [];
-  const definitions = new Map<string, Definition>();
-  const lemmas = new Map<Expr, LemmaRecord>();
+  const definitions: (Definition | undefined)[] = [];
+  const lemmas: (LemmaRecord | undefined)[] = [];
   let newFormulas: Expr[] = [];
   let suspects: Suspect[][] = [];
   let formulaCount = 0;
@@ -121,11 +180,9 @@ export const createIndex = (exprs: Expressions) => {
   const getGoalness = (formula: Expr) =>
     (formulaCounts[formula.id] ?? 0) > 0 ? formulaTopGoalness[formula.id] : 0;
 
-  const getLatestWithGoalness = <Formula extends Expr>(
-    table: Map<string, Formula[]>,
-    key: string,
+  const getLatestWithGoalnessFromList = <Formula extends Expr>(
+    values: Formula[] | undefined,
   ): [Formula, number][] => {
-    const values = table.get(key);
     if (values === undefined) return [];
     const count = values.length;
     // eslint-disable-next-line unicorn/no-new-array
@@ -143,22 +200,24 @@ export const createIndex = (exprs: Expressions) => {
   const actOnHead = (
     formula: Expr,
     action: <Formula extends Expr>(
-      table: Map<string, Formula[]>,
-      key: string,
+      table: (Formula[] | undefined)[],
+      key: number,
       value: Formula,
     ) => void,
   ) => {
     if (formula.kind === "not") {
-      const head = getHead(formula.args[0]);
-      if (head !== undefined) action(negative, getHeadKey(head), formula);
+      const headId = getExprHeadSymbolId(formula.args[0]);
+      if (headId !== -1) action(negative, headId, formula);
       return;
     }
-    const head = getHead(formula);
-    if (head !== undefined) action(positive, getHeadKey(head), formula);
+    const headId = getExprHeadSymbolId(formula);
+    if (headId !== -1) action(positive, headId, formula);
   };
 
   const getStringEquality = (formula: Expr) => {
-    if (!isApp(formula, "=", 2)) return undefined;
+    if (formula.kind !== "app" || formula.symbolId !== eqSymbolId || formula.args.length !== 2) {
+      return undefined;
+    }
     const rightString = getStringName(formula.args[1]);
     if (rightString !== undefined)
       return { isReversed: false, term: formula.args[0], value: rightString };
@@ -181,10 +240,15 @@ export const createIndex = (exprs: Expressions) => {
       formulaCounts[id] = count + 1;
       formulaTopGoalness[id] = goalness;
     }
-    if (isApp(formula, "=", 2)) {
+    if (formula.kind === "app" && formula.symbolId === eqSymbolId && formula.args.length === 2) {
       pushIndexed(equalLeftRight, formula.args[0].id, formula.args[1]);
       pushIndexed(equalRightLeft, formula.args[1].id, formula.args[0]);
-    } else if (formula.kind === "not" && isApp(formula.args[0], "=", 2)) {
+    } else if (
+      formula.kind === "not" &&
+      formula.args[0].kind === "app" &&
+      formula.args[0].symbolId === eqSymbolId &&
+      formula.args[0].args.length === 2
+    ) {
       pushIndexed(unequalLeftRight, formula.args[0].args[0].id, formula.args[0].args[1]);
       pushIndexed(unequalRightLeft, formula.args[0].args[1].id, formula.args[0].args[0]);
     }
@@ -196,51 +260,56 @@ export const createIndex = (exprs: Expressions) => {
       ]);
     formulaCount++;
     topFormulaCount = Math.max(topFormulaCount, formulaCount);
-    actOnHead(formula, pushValue);
-    const lemma = lemmas.get(formula);
+    actOnHead(formula, pushIndexed);
+    const lemma = lemmas[id];
     if (lemma !== undefined) lemma.isPresent = true;
     newFormulas.push(formula);
   };
 
   const removeTrans = (formula: Expr) => {
     if (!isRelation(formula)) return;
-    const leftHead = getHead(formula.args[0]);
-    if (leftHead !== undefined)
-      removeElement(transLeft, getRelationKey(formula.symbol, leftHead), formula);
-    const rightHead = getHead(formula.args[1]);
-    if (rightHead !== undefined)
-      removeElement(transRight, getRelationKey(formula.symbol, rightHead), formula);
+    const leftHead = getExprHeadId(formula.args[0]);
+    if (leftHead !== -1)
+      removeElement(transLeft, getRelationKey(formula.symbolId, leftHead), formula);
+    const rightHead = getExprHeadId(formula.args[1]);
+    if (rightHead !== -1)
+      removeElement(transRight, getRelationKey(formula.symbolId, rightHead), formula);
   };
 
   const removeNegTrans = (formula: Expr) => {
     if (!isNegatedRelation(formula)) return;
     const relation = formula.args[0];
-    const leftHead = getHead(relation.args[0]);
+    const leftHead = getExprHeadId(relation.args[0]);
     if (
-      leftHead !== undefined &&
-      removeElement(negTransLeft, getRelationKey(relation.symbol, leftHead), formula)
+      leftHead !== -1 &&
+      removeElement(negTransLeft, getRelationKey(relation.symbolId, leftHead), formula)
     )
-      removeElement(allNegTransLeft, getHeadId(leftHead), formula);
-    const rightHead = getHead(relation.args[1]);
+      removeElement(allNegTransLeft, leftHead, formula);
+    const rightHead = getExprHeadId(relation.args[1]);
     if (
-      rightHead !== undefined &&
-      removeElement(negTransRight, getRelationKey(relation.symbol, rightHead), formula)
+      rightHead !== -1 &&
+      removeElement(negTransRight, getRelationKey(relation.symbolId, rightHead), formula)
     )
-      removeElement(allNegTransRight, getHeadId(rightHead), formula);
+      removeElement(allNegTransRight, rightHead, formula);
   };
 
   const remove = (formula: Expr) => {
     formulaCount--;
     removeTrans(formula);
     removeNegTrans(formula);
-    actOnHead(formula, removeElement);
+    actOnHead(formula, removeIndexed);
     const stringEquality = getStringEquality(formula);
     if (stringEquality !== undefined)
       (stringEquality.isReversed ? reversedStringEqualities : stringEqualities).shift();
-    if (isApp(formula, "=", 2)) {
+    if (formula.kind === "app" && formula.symbolId === eqSymbolId && formula.args.length === 2) {
       popIndexed(equalLeftRight, formula.args[0].id);
       popIndexed(equalRightLeft, formula.args[1].id);
-    } else if (formula.kind === "not" && isApp(formula.args[0], "=", 2)) {
+    } else if (
+      formula.kind === "not" &&
+      formula.args[0].kind === "app" &&
+      formula.args[0].symbolId === eqSymbolId &&
+      formula.args[0].args.length === 2
+    ) {
       popIndexed(unequalLeftRight, formula.args[0].args[0].id);
       popIndexed(unequalRightLeft, formula.args[0].args[1].id);
     }
@@ -257,40 +326,40 @@ export const createIndex = (exprs: Expressions) => {
         }
       }
     }
-    const lemma = lemmas.get(formula);
+    const lemma = lemmas[id];
     if (lemma !== undefined) lemma.isPresent = false;
   };
 
   const addTrans = (formula: RelationExpr) => {
-    const leftHead = getHead(formula.args[0]);
-    if (leftHead === undefined) return false;
-    pushValue(transLeft, getRelationKey(formula.symbol, leftHead), formula);
-    const rightHead = getHead(formula.args[1]);
-    if (rightHead === undefined) return false;
-    pushValue(transRight, getRelationKey(formula.symbol, rightHead), formula);
+    const leftHead = getExprHeadId(formula.args[0]);
+    if (leftHead === -1) return false;
+    pushValue(transLeft, getRelationKey(formula.symbolId, leftHead), formula);
+    const rightHead = getExprHeadId(formula.args[1]);
+    if (rightHead === -1) return false;
+    pushValue(transRight, getRelationKey(formula.symbolId, rightHead), formula);
     return true;
   };
 
   const addNegTrans = (formula: NegatedRelationExpr) => {
     const relation = formula.args[0];
-    const leftHead = getHead(relation.args[0]);
-    if (leftHead !== undefined) {
-      pushValue(negTransLeft, getRelationKey(relation.symbol, leftHead), formula);
-      pushValue(allNegTransLeft, getHeadId(leftHead), formula);
+    const leftHead = getExprHeadId(relation.args[0]);
+    if (leftHead !== -1) {
+      pushValue(negTransLeft, getRelationKey(relation.symbolId, leftHead), formula);
+      pushValue(allNegTransLeft, leftHead, formula);
     }
-    const rightHead = getHead(relation.args[1]);
-    if (rightHead !== undefined) {
-      pushValue(negTransRight, getRelationKey(relation.symbol, rightHead), formula);
-      pushValue(allNegTransRight, getHeadId(rightHead), formula);
+    const rightHead = getExprHeadId(relation.args[1]);
+    if (rightHead !== -1) {
+      pushValue(negTransRight, getRelationKey(relation.symbolId, rightHead), formula);
+      pushValue(allNegTransRight, rightHead, formula);
     }
   };
 
   const addLemma = (proof: Proof) => {
     const records = proof.conclusions.map((formula) => {
-      const existing = lemmas.get(formula);
+      const existing = lemmas[formula.id];
       if (existing !== undefined) return existing;
       const record = { isPresent: (formulaCounts[formula.id] ?? 0) > 0, proofs: [] };
-      lemmas.set(formula, record);
+      lemmas[formula.id] = record;
       return record;
     });
     suspects.push([{ proof, cursor: 0, records }]);
@@ -298,7 +367,7 @@ export const createIndex = (exprs: Expressions) => {
 
   const searchLemma = (): Proof | undefined => {
     for (let position = newFormulas.length - 1; position >= 0; position--) {
-      const record = lemmas.get(newFormulas[position]);
+      const record = lemmas[newFormulas[position].id];
       if (record !== undefined && record.isPresent) {
         if (record.proofs.length > 0) {
           suspects.push(record.proofs);
@@ -344,20 +413,22 @@ export const createIndex = (exprs: Expressions) => {
     remove,
     isMember,
     getGoalness,
-    findPositive: (symbol: string) => getLatestWithGoalness(positive, symbol),
-    findNegative: (symbol: string) => getLatestWithGoalness(negative, symbol),
-    getPositive: (symbol: string) => positive.get(symbol),
-    getNegative: (symbol: string) => negative.get(symbol),
+    findPositive: (symbol: string) =>
+      getLatestWithGoalnessFromList(positive[exprs.getSymbolId(symbol)]),
+    findNegative: (symbol: string) =>
+      getLatestWithGoalnessFromList(negative[exprs.getSymbolId(symbol)]),
+    getPositive: (symbol: string) => positive[exprs.getSymbolId(symbol)],
+    getNegative: (symbol: string) => negative[exprs.getSymbolId(symbol)],
     findEqualRight: (term: Expr) => getLatestFirstIndexed(equalLeftRight, term.id),
     findEqualLeft: (term: Expr) => getLatestFirstIndexed(equalRightLeft, term.id),
     getEqualRightRaw: (term: Expr) => equalLeftRight[term.id],
     getEqualLeftRaw: (term: Expr) => equalRightLeft[term.id],
     findDisequalities: (term: Expr) => [
       ...getLatestFirstIndexed(unequalLeftRight, term.id).map((other) =>
-        exprs.enot(exprs.eapp("=", [term, other])),
+        exprs.enot(exprs.eapp2("=", term, other)),
       ),
       ...getLatestFirstIndexed(unequalRightLeft, term.id).map((other) =>
-        exprs.enot(exprs.eapp("=", [other, term])),
+        exprs.enot(exprs.eapp2("=", other, term)),
       ),
     ],
     getStringEqualities: () => stringEqualities,
@@ -365,19 +436,31 @@ export const createIndex = (exprs: Expressions) => {
     addTrans,
     addNegTrans,
     findTransLeft: (relation: string, head: Head) =>
-      getLatestWithGoalness(transLeft, getRelationKey(relation, head)),
+      getLatestWithGoalnessFromList(
+        transLeft.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+      ),
     findTransRight: (relation: string, head: Head) =>
-      getLatestWithGoalness(transRight, getRelationKey(relation, head)),
+      getLatestWithGoalnessFromList(
+        transRight.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+      ),
     findNegTransLeft: (relation: string, head: Head) =>
-      getLatestWithGoalness(negTransLeft, getRelationKey(relation, head)),
+      getLatestWithGoalnessFromList(
+        negTransLeft.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+      ),
     findNegTransRight: (relation: string, head: Head) =>
-      getLatestWithGoalness(negTransRight, getRelationKey(relation, head)),
-    findAllNegTransLeft: (head: Head) => getLatestWithGoalness(allNegTransLeft, getHeadId(head)),
-    findAllNegTransRight: (head: Head) => getLatestWithGoalness(allNegTransRight, getHeadId(head)),
+      getLatestWithGoalnessFromList(
+        negTransRight.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+      ),
+    findAllNegTransLeft: (head: Head) =>
+      getLatestWithGoalnessFromList(allNegTransLeft.get(getHeadId(head))),
+    findAllNegTransRight: (head: Head) =>
+      getLatestWithGoalnessFromList(allNegTransRight.get(getHeadId(head))),
     addLemma,
     searchLemma,
-    addDefinition: (definition: Definition) => definitions.set(definition.symbol, definition),
-    getDefinition: (symbol: string) => definitions.get(symbol),
+    addDefinition: (definition: Definition) => {
+      definitions[exprs.getSymbolId(definition.symbol)] = definition;
+    },
+    getDefinition: (symbol: string) => definitions[exprs.getSymbolId(symbol)],
     getTopFormulaCount: () => topFormulaCount,
   };
 };
