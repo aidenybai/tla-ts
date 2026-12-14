@@ -66,6 +66,7 @@ import {
   FINGERPRINT_CODE,
   getFingerprintTables,
   getExtension,
+  getRecordHeaderExtension,
   getZeroRunTables,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
@@ -351,7 +352,7 @@ const MAXIMUM_INTEGER = 2147483647;
 const MINIMUM_INTEGER = -2147483648;
 const MAXIMUM_CONSTANT_SET = 100000;
 const MAXIMUM_TABLE = 1024;
-const MINIMUM_ZERO_RUN = 12;
+const MINIMUM_ZERO_RUN = 8;
 const MAXIMUM_ZERO_RUN = 64;
 
 const createVar = (): VarType => ({ kind: "Var", target: undefined });
@@ -1186,17 +1187,20 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const domain = domains.push(extensions) - 1;
       const index = `3 * i${name}`;
       const runLengths = getRunLengths(extensions);
-      const isUniformRun =
-        runLengths.size === 1 &&
+      const isUniformLength =
+        extensions.length > 0 &&
         extensions.every((item, position) => position % 3 !== 0 || item === extensions[0]);
+      const isUniformRun = isUniformLength && runLengths.size === 1;
       const extension = [`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`];
       const key = isUniformRun
         ? code.scalarRun(`z${name}`, extension[1], extension[2])
-        : (runLengths.size === 0 ? code.scalar : code.scalarLookup)(
-            extension[0],
-            extension[1],
-            extension[2],
-          );
+        : isUniformLength
+          ? code.scalarFixed(extensions[0], extension[1], extension[2])
+          : (runLengths.size === 0 ? code.scalar : code.scalarLookup)(
+              extension[0],
+              extension[1],
+              extension[2],
+            );
       const run = isUniformRun ? `const z${name} = Z[${extensions[0]}];` : "";
       return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
@@ -1205,15 +1209,20 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const cases = getRecordShapes(resolved).map((shape) => {
         if (shape.isNull)
           return `{ let n${name} = ${name}[${offset}]; ${getAtomCode(`n${name}`)} }`;
+        if (shape.order.length === 0) return code.function("0");
         const fields = shape.order.map((field, index) => {
-          const extension = getExtension(shape.names[index]);
+          const extension =
+            index === 0
+              ? getRecordHeaderExtension(shape.order.length, shape.names[0])
+              : getExtension(shape.names[index]);
+          longest = Math.max(longest, extension[0]);
           if (isRun(extension[0])) runs.add(extension[0]);
           const scalar = isRun(extension[0])
             ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
-            : code.scalar(String(extension[0]), String(extension[1]), String(extension[2]));
+            : code.scalarFixed(extension[0], String(extension[1]), String(extension[2]));
           return `${scalar} ${getCode(shape.types[index], `${name}[${field + offset}]`)}`;
         });
-        return `${code.function(String(fields.length))} ${fields.join(" ")}`;
+        return fields.join(" ");
       });
       return offset === 0
         ? cases[0]
@@ -1604,7 +1613,7 @@ const getSearchCode = (compare: CompareCode) =>
   `for (let high = set.length; low < high;) { const middle = (low + high) >>> 1; if (${compare("set[middle]", "element")} < 0) low = middle + 1; else high = middle; }`;
 
 const getAddCode = (compare: CompareCode) =>
-  `let low = 0; ${getSearchCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; const result = set.slice(0, low); result.push(element); for (let index = low; index < set.length; index++) result.push(set[index]); return result;`;
+  `let low = 0; ${getSearchCode(compare)} if (low < set.length && ${compare("set[low]", "element")} === 0) return set; if (set.length === H.maximumSetSize()) H.deopt(); const result = new Array(set.length + 1); for (let index = 0; index < low; index++) result[index] = set[index]; result[low] = element; for (let index = low; index < set.length; index++) result[index + 1] = set[index]; return result;`;
 
 const getRemoveCode = (compare: CompareCode) =>
   `let low = 0; if (set.length === 0 || set[0] !== element) { ${getSearchCode(compare)} if (low === set.length || ${compare("set[low]", "element")} !== 0) return set; } const result = new Array(set.length - 1); for (let index = 0; index < low; index++) result[index] = set[index]; for (let index = low + 1; index < set.length; index++) result[index - 1] = set[index]; return result;`;
@@ -4630,6 +4639,19 @@ const compileExcept = (
   return {
     type: base.type,
     emit: () => {
+      if (updates.length === 1 && updates[0].steps.length === 1) {
+        const update = updates[0];
+        const source = getName(program, "s");
+        const located = update.steps[0](source);
+        const index = getName(program, "i");
+        const nextValue = getName(program, "e");
+        const result = getName(program, "x");
+        if (!located.isSparse) {
+          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}.length) H.deopt(); const ${update.old} = ${source}[${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); ${result}[${index}] = ${nextValue}; return ${result}; })()`;
+        }
+        const values = getName(program, "y");
+        return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}[1].length) H.deopt(); const ${update.old} = ${source}[1][${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); const ${values} = ${result}[1].slice(); ${result}[1] = ${values}; ${values}[${index}] = ${nextValue}; return ${result}; })()`;
+      }
       const result = getName(program, "x");
       const statements = updates.map((update) => {
         const path = update.steps.reduce<{ code: string; target: string | undefined }>(
@@ -4977,6 +4999,28 @@ const compileBuiltin = (
         ? `((${leftCode}) & ~H.bit(${rightCode}))`
         : `${getComparerHelperCode(program, element, "exclude")}(${leftCode}, ${rightCode})`,
     );
+  }
+  if (operator === "\\cup" || operator === "\\union") {
+    if (singleton?.kind === "SetEnumeration" && singleton.elements.length === 1) {
+      const left = compileValue(program, set, frame);
+      const element = getSetElement(left);
+      const item = expectType(compileValue(program, singleton.elements[0], frame), element);
+      return binary(left, item, left.type, (leftCode, itemCode) =>
+        isMask(left.type, program.plains)
+          ? `((${leftCode}) | H.bit(${itemCode}))`
+          : `${getComparerHelperCode(program, element, "union")}Add(${leftCode}, ${itemCode})`,
+      );
+    }
+    if (set?.kind === "SetEnumeration" && set.elements.length === 1 && singleton) {
+      const right = compileValue(program, singleton, frame);
+      const element = getSetElement(right);
+      const item = expectType(compileValue(program, set.elements[0], frame), element);
+      return binary(item, right, right.type, (itemCode, rightCode) =>
+        isMask(right.type, program.plains)
+          ? `(H.bit(${itemCode}) | (${rightCode}))`
+          : `${getComparerHelperCode(program, element, "union")}Add(${rightCode}, ${itemCode})`,
+      );
+    }
   }
   const interval = args[1];
   if (
@@ -5572,8 +5616,22 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () => {
           const items = values.map((value) => value.emit());
           const record = resolveType(type);
-          if (record.kind !== "Rec" || record.shapes.length === 1) return `[${items.join(", ")}]`;
-          return `[${[getShapeIndex(record, names), ...items].join(", ")}]`;
+          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          const prefix = isTagged ? [getShapeIndex(record, names)] : [];
+          let constant: Plain[] | undefined = prefix.slice();
+          for (let index = 0; index < items.length; index++) {
+            const item = items[index];
+            if (item === "true") constant.push(true);
+            else if (item === "false") constant.push(false);
+            else if (/^-?\d+$/.test(item)) constant.push(Number(item));
+            else {
+              constant = undefined;
+              break;
+            }
+          }
+          if (constant !== undefined) return addConstant(program, constant);
+          if (!isTagged) return `[${items.join(", ")}]`;
+          return `[${[...prefix, ...items].join(", ")}]`;
         },
       };
     }
@@ -6588,7 +6646,46 @@ const compileStep = (
     default:
       break;
   }
-  const guard = expectBool(compileValue(program, expression, frame));
+  let guardTarget: Loop | undefined;
+  if (
+    frame.loop &&
+    !frame.isEnumerated &&
+    !frame.isInit &&
+    !frame.isNext &&
+    !frame.isCompiledTwice &&
+    (frame.substitutions?.size ?? 0) === 0 &&
+    !hasPrime(expression)
+  ) {
+    const builtin =
+      expression.kind === "Apply"
+        ? getBuiltinName(expression.operator, program.environment)
+        : undefined;
+    const isHoistable =
+      builtin === "\\in" ||
+      builtin === "\\notin" ||
+      builtin === "\\subseteq" ||
+      isEnumerating(program, expression, frame.scope);
+    if (isHoistable) {
+      for (let loop: Loop | undefined = frame.loop; loop; loop = loop.parent) {
+        if (!isLoopInvariant(program, expression, frame.scope, loop, new Set())) break;
+        guardTarget = loop;
+      }
+    }
+  }
+  const guard = guardTarget
+    ? (() => {
+        const value = expectBool(
+          compileValue(program, expression, {
+            ...frame,
+            scope: getByNameScope(frame.scope, guardTarget.outer, new Map()),
+            loop: guardTarget.parent,
+          }),
+        );
+        const name = getName(program, "l");
+        guardTarget.names.push({ name, value });
+        return { type: value.type, emit: () => getLazyCode(name) };
+      })()
+    : expectBool(compileValue(program, expression, frame));
   const tail = compileStep(program, rest, primed, mode);
   return () => `if (${guard.emit()}) { ${tail()} }`;
 };
