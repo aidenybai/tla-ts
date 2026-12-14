@@ -22094,4 +22094,158 @@ console.log(
  const matchDayPeriodPatterns = {
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/vi/_lib/match/index.ts",
+    line: 6,
+    project: "date-fns",
+    slug: "date-fns-vietnamese-ordinal-parse",
+    title: "parse could not read the Vietnamese quarter or week ordinals",
+    summary:
+      "`parse` failed on `II`, the Vietnamese ordinal for the second quarter, and on `thứ 25` for the twenty-fifth week.",
+    example:
+      "The ordinal matcher accepted only ASCII digits, while the locale writes roman numerals for quarters (`I`–`IV`) and the word `thứ` before week and day-of-year numbers (`thứ 25`, `thứ nhất`). Every non-day ordinal failed to parse.",
+    cause:
+      "The fix matches the roman numerals and the `thứ` forms and converts each to its number.",
+    action: "checkVietnameseOrdinal()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 1,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the second quarter with its ordinal in the Vietnamese locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the second quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkVietnameseOrdinal>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkVietnameseOrdinal = () => {
+  tested = true;
+  parsedQuarter = outputs.value;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { vi } = await import("./package/pkgs/core/src/locale/vi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "Qo", { locale: vi });
+const back = parse(text, "Qo", reference, { locale: vi });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/vi/_lib/match/index.ts b/pkgs/core/src/locale/vi/_lib/match/index.ts
+--- a/pkgs/core/src/locale/vi/_lib/match/index.ts
++++ b/pkgs/core/src/locale/vi/_lib/match/index.ts
+@@ -3,8 +3,17 @@
+ import { buildMatchFn } from "../../../_lib/buildMatchFn/index.ts";
+ import { buildMatchPatternFn } from "../../../_lib/buildMatchPatternFn/index.ts";
+\x20
+-const matchOrdinalNumberPattern = /^(\\d+)/i;
+-const parseOrdinalNumberPattern = /\\d+/i;
++const matchOrdinalNumberPattern =
++  /^(IV|III|II|I|thứ nhất|thứ \\d+|đầu tiên|\\d+)/i;
++const parseOrdinalNumberPattern =
++  /^(IV|III|II|I|thứ nhất|thứ \\d+|đầu tiên|\\d+)/i;
++const parseOrdinalValue = (value: string) => {
++  const roman: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4 };
++  if (value in roman) return roman[value];
++  if (value === "thứ nhất" || value === "đầu tiên") return 1;
++  const digits = value.match(/\\d+/);
++  return digits ? parseInt(digits[0], 10) : NaN;
++};
+\x20
+ const matchEraPatterns = {
+   narrow: /^(tcn|scn)/i,
+@@ -121,7 +130,7 @@
+   ordinalNumber: buildMatchPatternFn({
+     matchPattern: matchOrdinalNumberPattern,
+     parsePattern: parseOrdinalNumberPattern,
+-    valueCallback: (value) => parseInt(value, 10),
++    valueCallback: parseOrdinalValue,
+   }),
+\x20
+   era: buildMatchFn({
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bg/_lib/match/index.ts",
+    line: 6,
+    project: "date-fns",
+    slug: "date-fns-bulgarian-ordinal-parse",
+    title: "parse could not read the Bulgarian ordinal suffix",
+    summary: "`parse` failed on `2-ро`, the Bulgarian ordinal for the second quarter.",
+    example:
+      "The ordinal matcher allowed the suffix letters `а` and `и` but not the `о` that ends `-ро` and the other neuter forms (`-во`, `-то`). The suffix was left unread, so the whole parse failed.",
+    cause: "The fix allows the neuter ending as well.",
+    action: "checkBulgarianOrdinal()",
+    observation: "parsedQuarter",
+    actual: -1,
+    expected: 1,
+    invariant: "keepsQuarter",
+    property:
+      "Node formats the second quarter with its ordinal in the Bulgarian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the second quarter.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedQuarter = -1
+
+State 2: <checkBulgarianOrdinal>
+/\ tested = TRUE
+/\ parsedQuarter = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedQuarter = -1;
+
+export const checkBulgarianOrdinal = () => {
+  tested = true;
+  parsedQuarter = outputs.value;
+};
+
+export const keepsQuarter = () => !tested || parsedQuarter === 1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bg } = await import("./package/pkgs/core/src/locale/bg/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "Qo", { locale: bg });
+const back = parse(text, "Qo", reference, { locale: bg });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : Math.floor(back.getUTCMonth() / 3),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/bg/_lib/match/index.ts b/pkgs/core/src/locale/bg/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bg/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bg/_lib/match/index.ts
+@@ -4,7 +4,7 @@
+ import { buildMatchPatternFn } from "../../../_lib/buildMatchPatternFn/index.ts";
+\x20
+ const matchOrdinalNumberPattern =
+-  /^(\\d+)(-?[врмт][аи]|-?т?(ен|на)|-?(ев|ева))?/i;
++  /^(\\d+)(-?[врмт][аио]|-?т?(ен|на)|-?(ев|ева))?/i;
+ const parseOrdinalNumberPattern = /\\d+/i;
+\x20
+ const matchEraPatterns = {
+`,
+  },
 ];
