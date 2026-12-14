@@ -61169,4 +61169,655 @@ console.log(JSON.stringify({ value: text }));`,
          allowBlockCollections = allowBlockStyles;
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-unknown-tag-6ck3",
+    title: "an application tag was rejected (6CK3)",
+    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case 6CK3.",
+    example:
+      "The YAML test suite case 6CK3 uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
+    cause:
+      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
+    action: "checkCase1()",
+    observation: "parsesCase1",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase1",
+    property:
+      "`checkCase1` loads the YAML test suite case 6CK3 and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase1 = FALSE
+
+State 2: <checkCase1>
+/\ tested = TRUE
+/\ parsesCase1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase1 = false;
+
+export const checkCase1 = () => {
+  tested = true;
+  parsesCase1 = outputs.value === "[\\"foo\\",\\"bar\\",\\"baz\\"]";
+};
+
+export const keepsCase1 = () => !tested || parsesCase1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("%TAG !e! tag:example.com,2000:app/\\n---\\n- !local foo\\n- !!str bar\\n- !e!tag%21 baz\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1518,20 +1518,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-unknown-tag-c4hz",
+    title: "an application tag was rejected (C4HZ)",
+    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case C4HZ.",
+    example:
+      "The YAML test suite case C4HZ uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
+    cause:
+      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
+    action: "checkCase2()",
+    observation: "parsesCase2",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase2",
+    property:
+      "`checkCase2` loads the YAML test suite case C4HZ and compares the JSON form of the value. `keepsCase2` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase2 = FALSE
+
+State 2: <checkCase2>
+/\ tested = TRUE
+/\ parsesCase2 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase2 = false;
+
+export const checkCase2 = () => {
+  tested = true;
+  parsesCase2 = outputs.value === "[{\\"center\\":{\\"x\\":73,\\"y\\":129},\\"radius\\":7},{\\"start\\":{\\"x\\":73,\\"y\\":129},\\"finish\\":{\\"x\\":89,\\"y\\":102}},{\\"start\\":{\\"x\\":73,\\"y\\":129},\\"color\\":16772795,\\"text\\":\\"Pretty vector drawing.\\"}]";
+};
+
+export const keepsCase2 = () => !tested || parsesCase2;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("%TAG ! tag:clarkevans.com,2002:\\n--- !shape\\n  # Use the ! handle for presenting\\n  # tag:clarkevans.com,2002:circle\\n- !circle\\n  center: &ORIGIN {x: 73, y: 129}\\n  radius: 7\\n- !line\\n  start: *ORIGIN\\n  finish: { x: 89, y: 102 }\\n- !label\\n  start: *ORIGIN\\n  color: 0xFFEEBB\\n  text: Pretty vector drawing.\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1518,20 +1518,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-unknown-tag-cc74",
+    title: "an application tag was rejected (CC74)",
+    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case CC74.",
+    example:
+      "The YAML test suite case CC74 uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
+    cause:
+      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
+    action: "checkCase3()",
+    observation: "parsesCase3",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase3",
+    property:
+      "`checkCase3` loads the YAML test suite case CC74 and compares the JSON form of the value. `keepsCase3` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase3 = FALSE
+
+State 2: <checkCase3>
+/\ tested = TRUE
+/\ parsesCase3 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase3 = false;
+
+export const checkCase3 = () => {
+  tested = true;
+  parsesCase3 = outputs.value === "\\"bar\\"";
+};
+
+export const keepsCase3 = () => !tested || parsesCase3;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("%TAG !e! tag:example.com,2000:app/\\n---\\n!e!foo \\"bar\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1518,20 +1518,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-unknown-tag-cup7",
+    title: "an application tag was rejected (CUP7)",
+    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case CUP7.",
+    example:
+      "The YAML test suite case CUP7 uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
+    cause:
+      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
+    action: "checkCase4()",
+    observation: "parsesCase4",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase4",
+    property:
+      "`checkCase4` loads the YAML test suite case CUP7 and compares the JSON form of the value. `keepsCase4` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase4 = FALSE
+
+State 2: <checkCase4>
+/\ tested = TRUE
+/\ parsesCase4 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase4 = false;
+
+export const checkCase4 = () => {
+  tested = true;
+  parsesCase4 = outputs.value === "{\\"anchored\\":\\"value\\",\\"alias\\":\\"value\\"}";
+};
+
+export const keepsCase4 = () => !tested || parsesCase4;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("anchored: !local &anchor value\\nalias: *anchor\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1518,20 +1518,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-unknown-tag-p76l",
+    title: "an application tag was rejected (P76L)",
+    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case P76L.",
+    example:
+      "The YAML test suite case P76L uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
+    cause:
+      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
+    action: "checkCase5()",
+    observation: "parsesCase5",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase5",
+    property:
+      "`checkCase5` loads the YAML test suite case P76L and compares the JSON form of the value. `keepsCase5` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase5 = FALSE
+
+State 2: <checkCase5>
+/\ tested = TRUE
+/\ parsesCase5 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase5 = false;
+
+export const checkCase5 = () => {
+  tested = true;
+  parsesCase5 = outputs.value === "\\"1 - 3\\"";
+};
+
+export const keepsCase5 = () => !tested || parsesCase5;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("%TAG !! tag:example.com,2000:app/\\n---\\n!!int 1 - 3 # Interval, not integer\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1518,20 +1518,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-unknown-tag-z67p",
+    title: "an application tag was rejected (Z67P)",
+    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case Z67P.",
+    example:
+      "The YAML test suite case Z67P uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
+    cause:
+      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
+    action: "checkCase6()",
+    observation: "parsesCase6",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase6",
+    property:
+      "`checkCase6` loads the YAML test suite case Z67P and compares the JSON form of the value. `keepsCase6` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase6 = FALSE
+
+State 2: <checkCase6>
+/\ tested = TRUE
+/\ parsesCase6 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase6 = false;
+
+export const checkCase6 = () => {
+  tested = true;
+  parsesCase6 = outputs.value === "{\\"literal\\":\\"value\\\\n\\",\\"folded\\":\\"value\\\\n\\"}";
+};
+
+export const keepsCase6 = () => !tested || parsesCase6;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("literal: |2\\n  value\\nfolded: !foo >1\\n value\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1518,20 +1518,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-unknown-tag-z9m4",
+    title: "an application tag was rejected (Z9M4)",
+    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case Z9M4.",
+    example:
+      "The YAML test suite case Z9M4 uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
+    cause:
+      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
+    action: "checkCase7()",
+    observation: "parsesCase7",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase7",
+    property:
+      "`checkCase7` loads the YAML test suite case Z9M4 and compares the JSON form of the value. `keepsCase7` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase7 = FALSE
+
+State 2: <checkCase7>
+/\ tested = TRUE
+/\ parsesCase7 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase7 = false;
+
+export const checkCase7 = () => {
+  tested = true;
+  parsesCase7 = outputs.value === "[\\"bar\\"]";
+};
+
+export const keepsCase7 = () => !tested || parsesCase7;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("%TAG !e! tag:example.com,2000:app/\\n---\\n- !e!foo \\"bar\\"\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1518,20 +1518,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+`,
+  },
 ];
