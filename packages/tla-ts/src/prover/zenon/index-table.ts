@@ -455,6 +455,16 @@ export const createIndex = (exprs: Expressions) => {
       getLatestWithGoalnessFromList(allNegTransLeft.get(getHeadId(head))),
     findAllNegTransRight: (head: Head) =>
       getLatestWithGoalnessFromList(allNegTransRight.get(getHeadId(head))),
+    getTransLeftRaw: (relation: string, head: Head) =>
+      transLeft.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+    getTransRightRaw: (relation: string, head: Head) =>
+      transRight.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+    getNegTransLeftRaw: (relation: string, head: Head) =>
+      negTransLeft.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+    getNegTransRightRaw: (relation: string, head: Head) =>
+      negTransRight.get(getRelationKey(exprs.getSymbolId(relation), getHeadId(head))),
+    getAllNegTransLeftRaw: (head: Head) => allNegTransLeft.get(getHeadId(head)),
+    getAllNegTransRightRaw: (head: Head) => allNegTransRight.get(getHeadId(head)),
     addLemma,
     searchLemma,
     addDefinition: (definition: Definition) => {

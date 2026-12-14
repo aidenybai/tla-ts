@@ -84,15 +84,14 @@ const isGoodMatch = (left: Expr, right: Expr): boolean => {
   }
 };
 
-const makeNotEquiv = (
+const createNotEquivNode = (
   exprs: Expressions,
-  queue: Queue,
   isSymmetric: boolean,
-  positive: [Expr, number],
-  negative: [NotExpr, number],
-): Queue => {
-  const atom = positive[0];
-  const negation = negative[0];
+  atom: Expr,
+  posGoalness: number,
+  negation: NotExpr,
+  negGoalness: number,
+) => {
   const negated = negation.args[0];
   const args: Expr[] = atom.args;
   const negatedArgs: Expr[] = negated.args;
@@ -107,25 +106,29 @@ const makeNotEquiv = (
     !isMeta(negatedArgs[1]) &&
     args[0] !== negatedArgs[0]
   )
-    return queue;
-  if ((isSymmetric && negatedArgs.length !== 2) || args.length !== negatedArgs.length) return queue;
-  const isGood = args.every((inner, index) => isGoodMatch(inner, negatedArgs[index]));
+    return undefined;
+  if ((isSymmetric && negatedArgs.length !== 2) || args.length !== negatedArgs.length)
+    return undefined;
+  let isGood = true;
+  for (let index = 0; index < args.length; index++) {
+    if (!isGoodMatch(args[index], negatedArgs[index])) {
+      isGood = false;
+      break;
+    }
+  }
   const priority: Priority = isGood
     ? atom.symbol === "="
       ? "arity_eq"
       : "arity"
     : { instance: atom };
-  return insertNode(
-    queue,
-    makeNode(
-      [atom, negation],
-      isSymmetric
-        ? makeRelationRule("p_not_p_sym", atom.symbol, [atom, negation])
-        : makeRule("p_not_p", [atom, negation]),
-      priority,
-      Math.min(positive[1], negative[1]),
-      makeInequalities(exprs, isSymmetric ? [...args].reverse() : args, negatedArgs),
-    ),
+  return makeNode(
+    [atom, negation],
+    isSymmetric
+      ? makeRelationRule("p_not_p_sym", atom.symbol, [atom, negation])
+      : makeRule("p_not_p", [atom, negation]),
+    priority,
+    posGoalness < negGoalness ? posGoalness : negGoalness,
+    makeInequalities(exprs, isSymmetric ? [args[1], args[0]] : args, negatedArgs),
   );
 };
 
@@ -260,27 +263,27 @@ export const addCongruence: SearchRule = (context, queue, formula, goalness) => 
 const makeTransNode = (
   exprs: Expressions,
   isSymmetric: boolean,
-  positive: [RelationExpr, number],
-  negative: [NegatedRelationExpr, number],
+  atom: RelationExpr,
+  posGoalness: number,
+  negation: NegatedRelationExpr,
+  negGoalness: number,
 ) => {
-  const atom = positive[0];
-  const negated = negative[0].args[0];
+  const negated = negation.args[0];
   const relation = atom.symbol;
   const left = atom.args[0];
   const right = atom.args[1];
   const negatedLeft = negated.args[0];
   const negatedRight = negated.args[1];
-  const terms = isSymmetric
-    ? [negatedRight, left, right, negatedLeft]
-    : [negatedLeft, left, right, negatedRight];
+  const term0 = isSymmetric ? negatedRight : negatedLeft;
+  const term3 = isSymmetric ? negatedLeft : negatedRight;
   return makeNode(
-    [atom, negative[0]],
-    makeRule(isSymmetric ? "trans_sym" : "trans", [atom, negative[0]]),
+    [atom, negation],
+    makeRule(isSymmetric ? "trans_sym" : "trans", [atom, negation]),
     relation === "=" ? "arity_eq" : "arity",
-    Math.min(positive[1], negative[1]),
+    posGoalness < negGoalness ? posGoalness : negGoalness,
     [
-      [unequal(exprs, terms[0], terms[1]), exprs.enot(exprs.eapp2(relation, terms[0], terms[1]))],
-      [unequal(exprs, terms[2], terms[3]), exprs.enot(exprs.eapp2(relation, terms[2], terms[3]))],
+      [unequal(exprs, term0, left), exprs.enot(exprs.eapp2(relation, term0, left))],
+      [unequal(exprs, right, term3), exprs.enot(exprs.eapp2(relation, right, term3))],
     ],
   );
 };
@@ -288,34 +291,35 @@ const makeTransNode = (
 const makeTransEqualityNode = (
   context: SearchContext,
   isSymmetric: boolean,
-  equality: [RelationExpr, number],
-  negative: [NegatedRelationExpr, number],
+  equality: RelationExpr,
+  eqGoalness: number,
+  negation: NegatedRelationExpr,
+  negGoalness: number,
 ) => {
   const exprs = context.exprs;
-  const left = equality[0].args[0];
-  const right = equality[0].args[1];
-  const negated = negative[0].args[0];
+  const left = equality.args[0];
+  const right = equality.args[1];
+  const negated = negation.args[0];
   const relation = negated.symbol;
   const negatedLeft = negated.args[0];
   const negatedRight = negated.args[1];
   const isRelationSymmetric = context.relations.isSymmetric(relation);
-  const terms = isSymmetric
-    ? isRelationSymmetric
-      ? [negatedRight, left, right, negatedLeft]
-      : [negatedLeft, right, left, negatedRight]
-    : [negatedLeft, left, right, negatedRight];
-  const first = exprs.enot(exprs.eapp2(relation, terms[0], terms[1]));
-  const second = exprs.enot(exprs.eapp2(relation, terms[2], terms[3]));
+  const term0 = isSymmetric && isRelationSymmetric ? negatedRight : negatedLeft;
+  const term1 = isSymmetric && !isRelationSymmetric ? right : left;
+  const term2 = isSymmetric && !isRelationSymmetric ? left : right;
+  const term3 = isSymmetric && isRelationSymmetric ? negatedLeft : negatedRight;
+  const first = exprs.enot(exprs.eapp2(relation, term0, term1));
+  const second = exprs.enot(exprs.eapp2(relation, term2, term3));
   const name = isSymmetric ? (isRelationSymmetric ? "trans_eq_sym" : "trans_eq2") : "trans_eq";
   return makeNode(
-    [equality[0], negative[0]],
-    makeRule(name, [left, right, negative[0]]),
+    [equality, negation],
+    makeRule(name, [left, right, negation]),
     relation === "=" ? "arity_eq" : "arity",
-    Math.min(equality[1], negative[1]),
+    eqGoalness < negGoalness ? eqGoalness : negGoalness,
     [
-      [unequal(exprs, terms[0], terms[1]), first],
+      [unequal(exprs, term0, term1), first],
       [first, second],
-      [unequal(exprs, terms[2], terms[3]), second],
+      [unequal(exprs, term2, term3), second],
     ],
   );
 };
@@ -325,131 +329,290 @@ export const addTransitivity: SearchRule = (context, queue, formula, goalness) =
   const index = context.index;
   const relations = context.relations;
   if (isRelation(formula) && formula.symbol === "=") {
-    const entry: [RelationExpr, number] = [formula, goalness];
-    const transEq = (isSymmetric: boolean) => (match: [NegatedRelationExpr, number]) =>
-      makeTransEqualityNode(context, isSymmetric, entry, match);
     const left = formula.args[0];
     const right = formula.args[1];
-    if (left.kind === "meta" && right.kind === "meta")
-      return [
-        insertAll(
-          queue,
-          index
-            .findNegative("=")
-            .filter((match): match is [NegatedRelationExpr, number] => isNegatedRelation(match[0]))
-            .map(transEq(false)),
-        ),
-        false,
-      ];
+    if (left.kind === "meta" && right.kind === "meta") {
+      const negatives = index.getNegative("=");
+      if (negatives === undefined || negatives.length === 0) return [queue, false];
+      const nodes: ReturnType<typeof makeNode>[] = [];
+      for (let position = negatives.length - 1; position >= 0; position--) {
+        const match = negatives[position];
+        if (isNegatedRelation(match)) {
+          nodes.push(
+            makeTransEqualityNode(
+              context,
+              false,
+              formula,
+              goalness,
+              match,
+              index.getGoalness(match),
+            ),
+          );
+        }
+      }
+      return [insertAll(queue, nodes), false];
+    }
     if (!index.addTrans(formula)) return [queue, false];
     const leftHead = getHead(left);
     const rightHead = getHead(right);
     if (leftHead === undefined || rightHead === undefined) return [queue, false];
-    return [
-      insertAll(queue, [
-        ...index.findAllNegTransLeft(leftHead).map(transEq(false)),
-        ...index.findAllNegTransLeft(rightHead).map(transEq(true)),
-        ...index.findAllNegTransRight(leftHead).map(transEq(true)),
-        ...index.findAllNegTransRight(rightHead).map(transEq(false)),
-      ]),
-      false,
-    ];
+    const leftLeft = index.getAllNegTransLeftRaw(leftHead);
+    const leftRight = index.getAllNegTransLeftRaw(rightHead);
+    const rightLeft = index.getAllNegTransRightRaw(leftHead);
+    const rightRight = index.getAllNegTransRightRaw(rightHead);
+    if (
+      (leftLeft === undefined || leftLeft.length === 0) &&
+      (leftRight === undefined || leftRight.length === 0) &&
+      (rightLeft === undefined || rightLeft.length === 0) &&
+      (rightRight === undefined || rightRight.length === 0)
+    ) {
+      return [queue, false];
+    }
+    const nodes: ReturnType<typeof makeNode>[] = [];
+    if (leftLeft !== undefined) {
+      for (let position = leftLeft.length - 1; position >= 0; position--) {
+        const match = leftLeft[position];
+        nodes.push(
+          makeTransEqualityNode(context, false, formula, goalness, match, index.getGoalness(match)),
+        );
+      }
+    }
+    if (leftRight !== undefined) {
+      for (let position = leftRight.length - 1; position >= 0; position--) {
+        const match = leftRight[position];
+        nodes.push(
+          makeTransEqualityNode(context, true, formula, goalness, match, index.getGoalness(match)),
+        );
+      }
+    }
+    if (rightLeft !== undefined) {
+      for (let position = rightLeft.length - 1; position >= 0; position--) {
+        const match = rightLeft[position];
+        nodes.push(
+          makeTransEqualityNode(context, true, formula, goalness, match, index.getGoalness(match)),
+        );
+      }
+    }
+    if (rightRight !== undefined) {
+      for (let position = rightRight.length - 1; position >= 0; position--) {
+        const match = rightRight[position];
+        nodes.push(
+          makeTransEqualityNode(context, false, formula, goalness, match, index.getGoalness(match)),
+        );
+      }
+    }
+    return [insertAll(queue, nodes), false];
   }
   if (isRelation(formula) && relations.isTransitive(formula.symbol)) {
-    const entry: [RelationExpr, number] = [formula, goalness];
-    const trans = (isSymmetric: boolean) => (match: [NegatedRelationExpr, number]) =>
-      makeTransNode(exprs, isSymmetric, entry, match);
     if (!index.addTrans(formula)) return [queue, false];
     const relation = formula.symbol;
     const leftHead = getHead(formula.args[0]);
     const rightHead = getHead(formula.args[1]);
     if (leftHead === undefined || rightHead === undefined) return [queue, false];
     const isSymmetric = relations.isSymmetric(relation);
-    return [
-      insertAll(queue, [
-        ...index.findNegTransLeft(relation, leftHead).map(trans(false)),
-        ...(isSymmetric ? index.findNegTransLeft(relation, rightHead) : []).map(trans(true)),
-        ...(isSymmetric ? index.findNegTransRight(relation, leftHead) : []).map(trans(true)),
-        ...index.findNegTransRight(relation, rightHead).map(trans(false)),
-      ]),
-      false,
-    ];
+    const leftLeft = index.getNegTransLeftRaw(relation, leftHead);
+    const leftRight = isSymmetric ? index.getNegTransLeftRaw(relation, rightHead) : undefined;
+    const rightLeft = isSymmetric ? index.getNegTransRightRaw(relation, leftHead) : undefined;
+    const rightRight = index.getNegTransRightRaw(relation, rightHead);
+    if (
+      (leftLeft === undefined || leftLeft.length === 0) &&
+      (leftRight === undefined || leftRight.length === 0) &&
+      (rightLeft === undefined || rightLeft.length === 0) &&
+      (rightRight === undefined || rightRight.length === 0)
+    ) {
+      return [queue, false];
+    }
+    const nodes: ReturnType<typeof makeNode>[] = [];
+    if (leftLeft !== undefined) {
+      for (let position = leftLeft.length - 1; position >= 0; position--) {
+        const match = leftLeft[position];
+        nodes.push(
+          makeTransNode(exprs, false, formula, goalness, match, index.getGoalness(match)),
+        );
+      }
+    }
+    if (leftRight !== undefined) {
+      for (let position = leftRight.length - 1; position >= 0; position--) {
+        const match = leftRight[position];
+        nodes.push(makeTransNode(exprs, true, formula, goalness, match, index.getGoalness(match)));
+      }
+    }
+    if (rightLeft !== undefined) {
+      for (let position = rightLeft.length - 1; position >= 0; position--) {
+        const match = rightLeft[position];
+        nodes.push(makeTransNode(exprs, true, formula, goalness, match, index.getGoalness(match)));
+      }
+    }
+    if (rightRight !== undefined) {
+      for (let position = rightRight.length - 1; position >= 0; position--) {
+        const match = rightRight[position];
+        nodes.push(
+          makeTransNode(exprs, false, formula, goalness, match, index.getGoalness(match)),
+        );
+      }
+    }
+    return [insertAll(queue, nodes), false];
   }
   if (!isNegatedRelation(formula)) return [queue, false];
   const atom = formula.args[0];
   if (!relations.isTransitive(atom.symbol)) return [queue, false];
-  const entry: [NegatedRelationExpr, number] = [formula, goalness];
-  const negTrans = (isSymmetric: boolean) => (match: [RelationExpr, number]) =>
-    makeTransNode(exprs, isSymmetric, match, entry);
-  const negTransEq = (isSymmetric: boolean) => (match: [RelationExpr, number]) =>
-    makeTransEqualityNode(context, isSymmetric, match, entry);
   const relation = atom.symbol;
   index.addNegTrans(formula);
   const leftHead = getHead(atom.args[0]);
   const rightHead = getHead(atom.args[1]);
   if (leftHead === undefined || rightHead === undefined) return [queue, false];
   const isSymmetric = relations.isSymmetric(relation);
-  const nodes = [
-    ...index.findTransLeft(relation, leftHead).map(negTrans(false)),
-    ...(isSymmetric ? index.findTransRight(relation, leftHead) : []).map(negTrans(true)),
-    ...(isSymmetric ? index.findTransLeft(relation, rightHead) : []).map(negTrans(true)),
-    ...index.findTransRight(relation, rightHead).map(negTrans(false)),
-  ];
-  const equalityNodes =
-    relation === "="
-      ? []
-      : [
-          ...index.findTransLeft("=", leftHead).map(negTransEq(false)),
-          ...index.findTransRight("=", leftHead).map(negTransEq(true)),
-          ...index.findTransLeft("=", rightHead).map(negTransEq(true)),
-          ...index.findTransRight("=", rightHead).map(negTransEq(false)),
-        ];
-  return [insertAll(queue, [...equalityNodes.reverse(), ...nodes]), false];
+  const nodes: ReturnType<typeof makeNode>[] = [];
+  if (relation !== "=") {
+    const eqRightRight = index.getTransRightRaw("=", rightHead);
+    if (eqRightRight !== undefined) {
+      for (let position = 0; position < eqRightRight.length; position++) {
+        const match = eqRightRight[position];
+        nodes.push(
+          makeTransEqualityNode(context, false, match, index.getGoalness(match), formula, goalness),
+        );
+      }
+    }
+    const eqLeftRight = index.getTransLeftRaw("=", rightHead);
+    if (eqLeftRight !== undefined) {
+      for (let position = 0; position < eqLeftRight.length; position++) {
+        const match = eqLeftRight[position];
+        nodes.push(
+          makeTransEqualityNode(context, true, match, index.getGoalness(match), formula, goalness),
+        );
+      }
+    }
+    const eqRightLeft = index.getTransRightRaw("=", leftHead);
+    if (eqRightLeft !== undefined) {
+      for (let position = 0; position < eqRightLeft.length; position++) {
+        const match = eqRightLeft[position];
+        nodes.push(
+          makeTransEqualityNode(context, true, match, index.getGoalness(match), formula, goalness),
+        );
+      }
+    }
+    const eqLeftLeft = index.getTransLeftRaw("=", leftHead);
+    if (eqLeftLeft !== undefined) {
+      for (let position = 0; position < eqLeftLeft.length; position++) {
+        const match = eqLeftLeft[position];
+        nodes.push(
+          makeTransEqualityNode(context, false, match, index.getGoalness(match), formula, goalness),
+        );
+      }
+    }
+  }
+  const relLeftLeft = index.getTransLeftRaw(relation, leftHead);
+  if (relLeftLeft !== undefined) {
+    for (let position = relLeftLeft.length - 1; position >= 0; position--) {
+      const match = relLeftLeft[position];
+      nodes.push(makeTransNode(exprs, false, match, index.getGoalness(match), formula, goalness));
+    }
+  }
+  if (isSymmetric) {
+    const relRightLeft = index.getTransRightRaw(relation, leftHead);
+    if (relRightLeft !== undefined) {
+      for (let position = relRightLeft.length - 1; position >= 0; position--) {
+        const match = relRightLeft[position];
+        nodes.push(makeTransNode(exprs, true, match, index.getGoalness(match), formula, goalness));
+      }
+    }
+    const relLeftRight = index.getTransLeftRaw(relation, rightHead);
+    if (relLeftRight !== undefined) {
+      for (let position = relLeftRight.length - 1; position >= 0; position--) {
+        const match = relLeftRight[position];
+        nodes.push(makeTransNode(exprs, true, match, index.getGoalness(match), formula, goalness));
+      }
+    }
+  }
+  const relRightRight = index.getTransRightRaw(relation, rightHead);
+  if (relRightRight !== undefined) {
+    for (let position = relRightRight.length - 1; position >= 0; position--) {
+      const match = relRightRight[position];
+      nodes.push(makeTransNode(exprs, false, match, index.getGoalness(match), formula, goalness));
+    }
+  }
+  return [nodes.length === 0 ? queue : insertAll(queue, nodes), false];
 };
 
 export const addSymmetricMatches: SearchRule = (context, queue, formula, goalness) => {
-  const entry: [Expr, number] = [formula, goalness];
   const atom = formula.kind === "not" ? formula.args[0] : formula;
   if (atom.kind !== "app" || atom.args.length !== 2 || atom.symbol === "=") return [queue, false];
   if (!context.relations.isSymmetric(atom.symbol)) return [queue, false];
-  if (formula.kind === "not")
-    return [
-      context.index
-        .findPositive(atom.symbol)
-        .reduce(
-          (current, match) =>
-            makeNotEquiv(context.exprs, current, true, match, [formula, goalness]),
-          queue,
-        ),
-      false,
-    ];
-  return [
-    context.index
-      .findNegative(atom.symbol)
-      .reduce((current, match) => makeNotEquiv(context.exprs, current, true, entry, match), queue),
-    false,
-  ];
+  const index = context.index;
+  const exprs = context.exprs;
+  if (formula.kind === "not") {
+    const matches = index.getPositive(atom.symbol);
+    if (matches === undefined || matches.length === 0) return [queue, false];
+    const nodes: ReturnType<typeof makeNode>[] = [];
+    for (let position = matches.length - 1; position >= 0; position--) {
+      const match = matches[position];
+      const node = createNotEquivNode(
+        exprs,
+        true,
+        match,
+        index.getGoalness(match),
+        formula,
+        goalness,
+      );
+      if (node !== undefined) nodes.push(node);
+    }
+    return [nodes.length === 0 ? queue : insertAll(queue, nodes), false];
+  }
+  const matches = index.getNegative(atom.symbol);
+  if (matches === undefined || matches.length === 0) return [queue, false];
+  const nodes: ReturnType<typeof makeNode>[] = [];
+  for (let position = matches.length - 1; position >= 0; position--) {
+    const match = matches[position];
+    const node = createNotEquivNode(
+      exprs,
+      true,
+      formula,
+      goalness,
+      match,
+      index.getGoalness(match),
+    );
+    if (node !== undefined) nodes.push(node);
+  }
+  return [nodes.length === 0 ? queue : insertAll(queue, nodes), false];
 };
 
 export const addMatches: SearchRule = (context, queue, formula, goalness) => {
-  const entry: [Expr, number] = [formula, goalness];
   const atom = formula.kind === "not" ? formula.args[0] : formula;
   if (atom.kind !== "app" || atom.symbol === "=") return [queue, false];
-  if (formula.kind === "not")
-    return [
-      context.index
-        .findPositive(atom.symbol)
-        .reduce(
-          (current, match) =>
-            makeNotEquiv(context.exprs, current, false, match, [formula, goalness]),
-          queue,
-        ),
-      true,
-    ];
-  return [
-    context.index
-      .findNegative(atom.symbol)
-      .reduce((current, match) => makeNotEquiv(context.exprs, current, false, entry, match), queue),
-    true,
-  ];
+  const index = context.index;
+  const exprs = context.exprs;
+  if (formula.kind === "not") {
+    const matches = index.getPositive(atom.symbol);
+    if (matches === undefined || matches.length === 0) return [queue, true];
+    const nodes: ReturnType<typeof makeNode>[] = [];
+    for (let position = matches.length - 1; position >= 0; position--) {
+      const match = matches[position];
+      const node = createNotEquivNode(
+        exprs,
+        false,
+        match,
+        index.getGoalness(match),
+        formula,
+        goalness,
+      );
+      if (node !== undefined) nodes.push(node);
+    }
+    return [nodes.length === 0 ? queue : insertAll(queue, nodes), true];
+  }
+  const matches = index.getNegative(atom.symbol);
+  if (matches === undefined || matches.length === 0) return [queue, true];
+  const nodes: ReturnType<typeof makeNode>[] = [];
+  for (let position = matches.length - 1; position >= 0; position--) {
+    const match = matches[position];
+    const node = createNotEquivNode(
+      exprs,
+      false,
+      formula,
+      goalness,
+      match,
+      index.getGoalness(match),
+    );
+    if (node !== undefined) nodes.push(node);
+  }
+  return [nodes.length === 0 ? queue : insertAll(queue, nodes), true];
 };
