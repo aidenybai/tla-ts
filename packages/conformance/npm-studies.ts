@@ -31682,4 +31682,162 @@ console.log(
      const sections = ip.split(':', 8);
 `,
   },
+  {
+    name: "netmask",
+    version: "2.1.2",
+    bundle: "node",
+    entry: "lib/netmask.ts",
+    file: "lib/netmask4.ts",
+    line: 127,
+    project: "netmask",
+    slug: "netmask-numeric-mask",
+    title: "a documented numeric mask threw",
+    summary:
+      "The documented `0xffffff00` mask form threw `Invalid mask for ip4` instead of applying the mask.",
+    example:
+      "A numeric mask was parsed as a bit count, so 4294967040 failed the `0-32` check. The README lists the numeric mask as a supported form alongside the dotted and slash forms.",
+    cause: "The fix converts a numeric mask larger than 32 into its dotted form before parsing.",
+    action: "checkNumericMask()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsMask",
+    property:
+      "Node builds two networks from a numeric mask and reads the mask and base, recording the results. The model checks it, and `keepsMask` requires the dotted mask and the masked base.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkNumericMask>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkNumericMask = () => {
+  tested = true;
+  keepsCheck = outputs.mask === "255.255.255.0" && outputs.base === "192.168.1.128";
+};
+
+export const keepsMask = () => !tested || keepsCheck;`,
+    record: `import { Netmask } from "./module.js";
+
+const attempt = (fn) => {
+  try {
+    return fn();
+  } catch {
+    return "THROW";
+  }
+};
+console.log(
+  JSON.stringify({
+    mask: attempt(() => new Netmask("216.240.32.0", 0xffffff00).mask),
+    base: attempt(() => new Netmask("192.168.1.134", 0xffffffc0).base),
+  }),
+);`,
+    patch: `diff --git a/lib/netmask4.ts b/lib/netmask4.ts
+--- a/lib/netmask4.ts
++++ b/lib/netmask4.ts
+@@ -124,6 +124,9 @@
+         if (!maskStr) {
+             maskStr = 32;
+         }
++        if (typeof maskStr === 'number' && maskStr > 32) {
++            maskStr = long2ip(maskStr >>> 0);
++        }
+         if (typeof maskStr === 'string' && maskStr.indexOf('.') > -1) {
+             try {
+                 this.maskLong = ip2long(maskStr);
+`,
+  },
+  {
+    name: "netmask",
+    version: "2.1.2",
+    bundle: "node",
+    entry: "lib/netmask.ts",
+    file: "lib/netmask4.ts",
+    line: 180,
+    project: "netmask",
+    slug: "netmask-next-overflow",
+    title: "next wrapped around at the edge of the address space",
+    summary:
+      "`next` on the last `/27` block returned `0.0.0.0/27`, and `next(-1)` on the first block returned the last block, where the README promises `undefined`.",
+    example:
+      "The next base was computed with plain addition and converted back with `long2ip`, which wraps the value modulo 2^32, so both edges produced a valid-looking block instead of leaving the address space.",
+    cause: "The fix returns `undefined` when the next base falls outside 0 to 2^32-1.",
+    action: "checkNextOverflow()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsMask",
+    property:
+      "Node advances past the last IPv4 block, moves back from the first block, and advances one normal block, recording the results. The model checks it, and `keepsMask` requires the two out-of-range results to be undefined and the normal one to be 192.168.1.192.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkNextOverflow>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkNextOverflow = () => {
+  tested = true;
+  keepsCheck = outputs.overflow === true && outputs.underflow === true && outputs.normal === "192.168.1.192";
+};
+
+export const keepsMask = () => !tested || keepsCheck;`,
+    record: `import { Netmask } from "./module.js";
+
+const overflow = new Netmask("255.255.255.224/27").next();
+const underflow = new Netmask("0.0.0.0/27").next(-1);
+const normal = new Netmask("192.168.1.134/26").next();
+console.log(
+  JSON.stringify({
+    overflow: overflow === undefined,
+    underflow: underflow === undefined,
+    normal: normal === undefined ? "UNDEFINED" : normal.base,
+  }),
+);`,
+    patch: `diff --git a/lib/netmask4.ts b/lib/netmask4.ts
+--- a/lib/netmask4.ts
++++ b/lib/netmask4.ts
+@@ -177,8 +177,12 @@
+         }
+     }
+\x20
+-    next(count: number = 1): Netmask4Impl {
+-        return new Netmask4Impl(long2ip(this.netLong + (this.size * count)), this.mask);
++    next(count: number = 1): Netmask4Impl | undefined {
++        const offset = this.size * count;
++        if (this.netLong + offset < 0 || this.netLong + offset > 0xffffffff) {
++            return undefined;
++        }
++        return new Netmask4Impl(long2ip(this.netLong + offset), this.mask);
+     }
+\x20
+     forEach(fn: (ip: string, long: number, index: number) => void): void {
+diff --git a/lib/netmask.ts b/lib/netmask.ts
+--- a/lib/netmask.ts
++++ b/lib/netmask.ts
+@@ -76,8 +76,11 @@
+         return this._impl.contains(ip as string);
+     }
+\x20
+-    next(count: number = 1): Netmask {
++    next(count: number = 1): Netmask | undefined {
+         const nextImpl = this._impl.next(count);
++        if (nextImpl === undefined) {
++            return undefined;
++        }
+         const result = new Netmask(nextImpl.base, nextImpl.bitmask);
+         return result;
+     }
+`,
+  },
 ];

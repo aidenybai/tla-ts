@@ -228,5 +228,10 @@
     "name": "ip",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "netmask",
+    "repository": "https://github.com/rs/node-netmask.git",
+    "commit": "3bd8b11b8dd8ca44e33319a502f63bc529869c95"
   }
 ]
