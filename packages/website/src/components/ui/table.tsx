@@ -45,7 +45,7 @@ interface BodyCellProps extends CellProps {
 const TableCell = (props: BodyCellProps) => (
   <td
     className={cn(
-      "h-10 px-4 py-2.5 align-middle max-sm:h-auto max-sm:py-1 max-sm:first:font-medium sm:not-last:border-e [&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal",
+      "h-10 px-4 py-2.5 align-middle max-sm:h-auto max-sm:py-1 max-sm:first:font-medium max-sm:wrap-anywhere pointer-coarse:first:[&_a]:-my-3.5 pointer-coarse:first:[&_a]:py-3.5 sm:pointer-coarse:h-11 sm:not-last:border-e [&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal",
       props.label !== undefined &&
         "max-sm:grid max-sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] max-sm:gap-x-3 max-sm:has-[div:empty]:hidden",
       props.className,

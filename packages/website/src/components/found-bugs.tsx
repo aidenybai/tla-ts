@@ -165,7 +165,7 @@ const FixLink = (props: BugProps) => (
   <a
     href={getBugPatchRoute(props.bug.slug)}
     aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title}`}
-    className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+    className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
   >
     <span className="text-success">+{props.bug.additions}</span>{" "}
     <span className="text-destructive">−{props.bug.deletions}</span>
@@ -200,7 +200,7 @@ export const FoundBugs = (props: FoundBugsProps) => {
         <Table.Body>
           {bugs.map((bug) => (
             <Table.Row key={bug.slug}>
-              <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
+              <Table.Cell className="sm:whitespace-nowrap">
                 <span className="flex items-center gap-2">
                   <ProjectLogo bug={bug} className="h-3.5 w-5 text-foreground" />
                   <Link
