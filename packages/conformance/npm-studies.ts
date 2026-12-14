@@ -30667,4 +30667,171 @@ console.log(
    return ipv4Regex.test(ip);
 `,
   },
+  {
+    name: "ip",
+    version: "2.0.1",
+    bundle: "node",
+    entry: "lib/ip.js",
+    file: "lib/ip.js",
+    line: 179,
+    project: "ip",
+    slug: "ip-cidr-prefix-range",
+    title: "cidr accepted prefixes outside the address family's range",
+    summary:
+      "`ip.cidr` accepted an IPv4 prefix of 33 and returned `::ffff:0:0`; `ip.cidrSubnet` returned a `0.0.0.0` network.",
+    example:
+      "The prefix went straight to `fromPrefixLen` without a range check, so 33 chose an IPv6 mask for an IPv4 address and a negative or non-numeric prefix produced an unrelated network.",
+    cause: "The fix rejects a non-numeric or out-of-range prefix for the address family.",
+    action: "checkCidrPrefix()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsCheckResult",
+    property:
+      "Node asks `cidr` and `cidrSubnet` for a /33 IPv4 network, then checks a valid /26 IPv4 network and a /64 IPv6 network. The model checks it, and `keepsCheckResult` requires the two rejections and both valid networks.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkCidrPrefix>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkCidrPrefix = () => {
+  tested = true;
+  keepsCheck = outputs.v4Overflow === "THROW" && outputs.subnetOverflow === "THROW" && outputs.v4Ok === "192.168.1.128" && outputs.v6Ok === "2001:db8::";
+};
+
+export const keepsCheckResult = () => !tested || keepsCheck;`,
+    record: `import ip from "./module.js";
+
+const attempt = (fn, value) => {
+  try {
+    return fn(value);
+  } catch {
+    return "THROW";
+  }
+};
+console.log(
+  JSON.stringify({
+    v4Overflow: attempt(ip.cidr, "192.168.1.134/33"),
+    subnetOverflow: attempt(ip.cidrSubnet, "192.168.1.134/33"),
+    v4Ok: ip.cidr("192.168.1.134/26"),
+    v6Ok: ip.cidr("2001:db8::1/64"),
+  }),
+);`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -176,7 +176,13 @@
+     throw new Error(\`invalid CIDR subnet: \${addr}\`);
+   }
+\x20
+-  const mask = ip.fromPrefixLen(parseInt(cidrParts[1], 10));
++  const prefix = parseInt(cidrParts[1], 10);
++  const maxPrefix = addr.includes(':') ? 128 : 32;
++  if (!/^\\d+$/.test(cidrParts[1]) || prefix < 0 || prefix > maxPrefix) {
++    throw new RangeError(\`invalid CIDR prefix: \${cidrParts[1]}\`);
++  }
++
++  const mask = ip.fromPrefixLen(prefix);
+\x20
+   return ip.mask(addr, mask);
+ };
+@@ -230,8 +236,14 @@
+     throw new Error(\`invalid CIDR subnet: \${addr}\`);
+   }
+\x20
+-  const mask = ip.fromPrefixLen(parseInt(cidrParts[1], 10));
++  const prefix = parseInt(cidrParts[1], 10);
++  const maxPrefix = addr.includes(':') ? 128 : 32;
++  if (!/^\\d+$/.test(cidrParts[1]) || prefix < 0 || prefix > maxPrefix) {
++    throw new RangeError(\`invalid CIDR prefix: \${cidrParts[1]}\`);
++  }
+\x20
++  const mask = ip.fromPrefixLen(prefix);
++
+   return ip.subnet(addr, mask);
+ };
+\x20
+`,
+  },
+  {
+    name: "ip",
+    version: "2.0.1",
+    bundle: "node",
+    entry: "lib/ip.js",
+    file: "lib/ip.js",
+    line: 429,
+    project: "ip",
+    slug: "ip-tolong-octet-range",
+    title: "toLong wrapped octets above 255",
+    summary: "`ip.toLong` returned 65793 for `256.1.1.1`, the value of `0.1.1.1`.",
+    example:
+      "The conversion shifted and added each octet without checking it, so 256 overflowed into the next octet and vanished; 999 in the last position wrapped to 231.",
+    cause: "The fix rejects any octet above 255.",
+    action: "checkToLongRange()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsCheckResult",
+    property:
+      "Node converts a valid address, an address with a 256 octet and an address with a 999 octet with `toLong`, recording the results. The model checks it, and `keepsCheckResult` requires both invalid values to be rejected and the valid one to stay 2130706433.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkToLongRange>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkToLongRange = () => {
+  tested = true;
+  keepsCheck = outputs.overflow === "THROW" && outputs.highOverflow === "THROW" && outputs.valid === 2130706433;
+};
+
+export const keepsCheckResult = () => !tested || keepsCheck;`,
+    record: `import ip from "./module.js";
+
+const attempt = (value) => {
+  try {
+    return ip.toLong(value);
+  } catch {
+    return "THROW";
+  }
+};
+console.log(
+  JSON.stringify({
+    overflow: attempt("256.1.1.1"),
+    highOverflow: attempt("1.2.3.999"),
+    valid: ip.toLong("127.0.0.1"),
+  }),
+);`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -429,8 +429,12 @@
+ ip.toLong = function (ip) {
+   let ipl = 0;
+   ip.split('.').forEach((octet) => {
++    const value = parseInt(octet, 10);
++    if (!/^\\d+$/.test(octet) || value > 255) {
++      throw new RangeError(\`invalid ipv4 address: \${ip}\`);
++    }
+     ipl <<= 8;
+-    ipl += parseInt(octet);
++    ipl += value;
+   });
+   return (ipl >>> 0);
+ };
+`,
+  },
 ];
