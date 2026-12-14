@@ -43816,4 +43816,97 @@ console.log(
  export function expandMacroTokens(tokens, locale) {
 `,
   },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    file: "src/plugin/customParseFormat/index.js",
+    line: 40,
+    project: "Day.js",
+    slug: "dayjs-localized-month-with-space",
+    title: "customParseFormat could not parse month names with spaces",
+    summary:
+      "The parser rejected localized month names that contain spaces, such as Vietnamese `tháng 6`.",
+    example:
+      "Formatting June with `MMMM` in Vietnamese wrote `tháng 6`. Parsing that text back strictly returned an invalid date, and every month failed the same way in Vietnamese, Klingon, Mongolian, Scottish Gaelic, Irish, Maori, Kurdish and Arabic (Iraq).",
+    cause:
+      "The month token matched a single word, so a name with a space or a hyphen stopped at its first word. The fix builds the token pattern from the locale's own month names.",
+    action: "checkMonth()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "`checkMonth` formats June in the Vietnamese locale with `MMMM` and parses the text back strictly. `keepsMonth` requires the parsed month to be June.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkMonth>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkMonth = () => {
+  tested = true;
+  parsesMonth = outputs.month === 5;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `import dayjs from "dayjs";
+import "dayjs/locale/vi.js";
+import plugin from "./module.js";
+
+dayjs.extend(plugin);
+dayjs.locale("vi");
+const text = dayjs(new Date(Date.UTC(2023, 5, 15))).format("MMMM");
+const parsed = dayjs(text, "MMMM", true);
+console.log(
+  JSON.stringify({ text, month: parsed.isValid() ? parsed.month() : null }),
+);`,
+    patch: `diff --git a/src/plugin/customParseFormat/index.js b/src/plugin/customParseFormat/index.js
+--- a/src/plugin/customParseFormat/index.js
++++ b/src/plugin/customParseFormat/index.js
+@@ -37,6 +37,17 @@
+   zone.offset = offsetFromString(input)
+ }]
+\x20
++const escapeRegExp = (value) => value.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')
++
++const localePattern = (values) => new RegExp(
++  '^(' + values
++    .filter((value) => value)
++    .map(escapeRegExp)
++    .sort((a, b) => b.length - a.length)
++    .join('|') + ')',
++  'i'
++)
++
+ const getLocalePart = (name) => {
+   const part = locale[name]
+   return part && (
+@@ -150,7 +161,15 @@
+   for (let i = 0; i < length; i += 1) {
+     const token = array[i]
+     const parseTo = expressions[token]
+-    const regex = parseTo && parseTo[0]
++    let regex = parseTo && parseTo[0]
++    if (regex && locale) {
++      if (token === 'MMMM') {
++        regex = localePattern(getLocalePart('months'))
++      } else if (token === 'MMM') {
++        const months = getLocalePart('months')
++        regex = localePattern(getLocalePart('monthsShort') || months.map((month) => month.slice(0, 3)))
++      }
++    }
+     const parser = parseTo && parseTo[1]
+     if (parser) {
+       array[i] = { regex, parser }
+`,
+  },
 ];
