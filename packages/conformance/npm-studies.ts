@@ -258772,4 +258772,70 @@ diff --git a/src/unorm.js b/src/unorm.js
           if(LBase <= cp && cp < LBase + LCount){
 `,
   },
+  {
+    name: "grapheme-splitter",
+    version: "1.0.4",
+    file: "index.js",
+    line: 1692,
+    project: "grapheme-splitter",
+    slug: "grapheme-splitter-emoji-modifier-class",
+    title: "a skin tone modifier did not join the character before it",
+    summary:
+      "`splitGraphemes` broke between any character and a skin tone modifier, so `a` followed by U+1F3FB became two clusters.",
+    example:
+      "UAX #29 classes the five emoji modifiers as extending characters, and a break is never allowed before one, whatever precedes it. The library gave them their own class, which only joined them to an emoji base, so the platform's segmentation split after `a` and the library did not.",
+    cause:
+      "The class table kept the `E_Modifier` class that the draft rules used, and the rule matrix joins that class only to an emoji base. The fix lists the modifiers among the extending characters, which is what the version 10.0 data it targets already says.",
+    action: "checkModifierCluster()",
+    observation: "joinsModifier",
+    actual: false,
+    expected: true,
+    invariant: "keepsModifierCluster",
+    property:
+      "`checkModifierCluster` splits three code points and records the cluster count and the first cluster. `keepsModifierCluster` requires the modifier to join the letter.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ joinsModifier = FALSE
+
+State 2: <checkModifierCluster>
+/\ tested = TRUE
+/\ joinsModifier = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let joinsModifier = false;
+
+export const checkModifierCluster = () => {
+  tested = true;
+  joinsModifier = outputs.count === 2 && outputs.first === "a\\u{1F3FB}";
+};
+
+export const keepsModifierCluster = () => !tested || joinsModifier;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const GraphemeSplitter = require("./package/index.js");
+
+const splitter = new GraphemeSplitter();
+const clusters = splitter.splitGraphemes("a" + String.fromCodePoint(0x1f3fb) + "b");
+
+console.log(JSON.stringify({ count: clusters.length, first: clusters[0] }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 74761d9..0609095 100644
+--- a/index.js
++++ b/index.js
+@@ -659,7 +659,8 @@ function GraphemeSplitter(){
+ 		(0x1E8D0 <= code && code <= 0x1E8D6) || // Mn   [7] MENDE KIKAKUI COMBINING NUMBER TEENS..MENDE KIKAKUI COMBINING NUMBER MILLIONS
+ 		(0x1E944 <= code && code <= 0x1E94A) || // Mn   [7] ADLAM ALIF LENGTHENER..ADLAM NUKTA
+ 		(0xE0020 <= code && code <= 0xE007F) || // Cf  [96] TAG SPACE..CANCEL TAG
+-		(0xE0100 <= code && code <= 0xE01EF) // Mn [240] VARIATION SELECTOR-17..VARIATION SELECTOR-256
++		(0xE0100 <= code && code <= 0xE01EF) || // Mn [240] VARIATION SELECTOR-17..VARIATION SELECTOR-256
++		(0x1F3FB <= code && code <= 0x1F3FF) // Sk   [5] EMOJI MODIFIER FITZPATRICK TYPE-1-2..EMOJI MODIFIER FITZPATRICK TYPE-6
+ 		){
+ 			return Extend;
+ 		}
+`,
+  },
 ];

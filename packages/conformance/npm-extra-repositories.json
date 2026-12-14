@@ -293,5 +293,10 @@
     "name": "unorm",
     "repository": "https://github.com/walling/unorm.git",
     "commit": "26c36c3ce6cd66d3c5bf7867736cb1f2b49fe6b1"
+  },
+  {
+    "name": "grapheme-splitter",
+    "repository": "https://github.com/orling/grapheme-splitter.git",
+    "commit": "0609d90dcbc93b42d8ceebb7aec0eda38b5d916d"
   }
 ]
