@@ -1285,7 +1285,7 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
     return undefined;
   }
   if (set.cost?.charges === undefined) return undefined;
-  if (set.kind === "FunctionSet" && size === 0) {
+  if (size === 0) {
     chargeIsEmpty(coverage, set);
     return EMPTY_ENUMERATOR;
   }
@@ -1354,6 +1354,19 @@ const getKnownSize = (set: Value): number | undefined => {
     case "RecordSet":
     case "ProductSet": {
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
+      // TLC's SetOfTuplesValue#elements and SetOfRcdsValue#elements stop at isEmpty, which stops at the first empty component.
+      for (let index = 0; index < components.length; index++) {
+        const component = components[index];
+        if (
+          typeof component !== "object" ||
+          (component.kind !== "Set" &&
+            component.kind !== "MixedSet" &&
+            component.kind !== "Interval")
+        ) {
+          break;
+        }
+        if (isEmptySet(component)) return 0;
+      }
       for (let index = 0; index < components.length; index++) {
         if (getKnownSize(components[index]) === undefined) return undefined;
       }
