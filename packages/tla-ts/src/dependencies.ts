@@ -484,69 +484,150 @@ interface EdgeLists {
   targets: Int32Array;
 }
 
-const closeRows = (local: Uint32Array, words: number, edges: EdgeLists, mask: number) => {
+interface SccOrder {
+  component: Int32Array;
+  nodes: Int32Array;
+  componentStarts: Int32Array;
+  componentCount: number;
+}
+
+const computeSccOrder = (edges: EdgeLists): SccOrder => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;
-  const closed = local.slice();
   const index = new Int32Array(count).fill(-1);
   const lowLink = new Int32Array(count);
   const component = new Int32Array(count).fill(-1);
-  const stack: number[] = [];
-  const frames: number[] = [];
+  const stack = new Int32Array(count);
+  const frameNodes = new Int32Array(count);
+  const framePositions = new Int32Array(count);
+  const nodes = new Int32Array(count);
+  const componentStarts = new Int32Array(count + 1);
+  let stackTop = 0;
+  let frameTop = 0;
   let nextIndex = 0;
   let componentCount = 0;
-  const orRow = (into: number, from: number) => {
-    for (let word = 0; word < words; word++) {
-      const bits = closed[from * words + word];
-      closed[into * words + word] |= word === 0 ? bits & mask : bits;
-    }
-  };
-  const enter = (node: number) => {
-    frames.push(node, 0);
-    index[node] = lowLink[node] = nextIndex++;
-    stack.push(node);
-  };
+  let nodeOffset = 0;
   for (let root = 0; root < count; root++) {
     if (index[root] !== -1) continue;
-    enter(root);
-    while (frames.length > 0) {
-      const node = frames[frames.length - 2];
-      const position = frames[frames.length - 1];
-      if (starts[node] + position < starts[node + 1]) {
-        frames[frames.length - 1] = position + 1;
-        const callee = targets[starts[node] + position];
+    frameNodes[frameTop] = root;
+    framePositions[frameTop] = starts[root];
+    frameTop++;
+    index[root] = lowLink[root] = nextIndex++;
+    stack[stackTop++] = root;
+    while (frameTop > 0) {
+      const node = frameNodes[frameTop - 1];
+      const edge = framePositions[frameTop - 1];
+      if (edge < starts[node + 1]) {
+        framePositions[frameTop - 1] = edge + 1;
+        const callee = targets[edge];
+        if (callee < 0) continue;
         if (index[callee] === -1) {
-          enter(callee);
+          frameNodes[frameTop] = callee;
+          framePositions[frameTop] = starts[callee];
+          frameTop++;
+          index[callee] = lowLink[callee] = nextIndex++;
+          stack[stackTop++] = callee;
         } else if (component[callee] === -1) {
-          lowLink[node] = Math.min(lowLink[node], index[callee]);
+          const calleeIndex = index[callee];
+          if (calleeIndex < lowLink[node]) lowLink[node] = calleeIndex;
         }
         continue;
       }
-      frames.length -= 2;
-      if (frames.length > 0) {
-        const caller = frames[frames.length - 2];
-        lowLink[caller] = Math.min(lowLink[caller], lowLink[node]);
+      frameTop--;
+      if (frameTop > 0) {
+        const caller = frameNodes[frameTop - 1];
+        if (lowLink[node] < lowLink[caller]) lowLink[caller] = lowLink[node];
       }
       if (lowLink[node] !== index[node]) continue;
-      let bottom = stack.length - 1;
-      while (stack[bottom] !== node) bottom--;
-      const top = stack.length - 1;
-      const first = stack[top];
-      for (let innerPosition = top; innerPosition >= bottom; innerPosition--) {
-        component[stack[innerPosition]] = componentCount;
+      componentStarts[componentCount] = nodeOffset;
+      for (;;) {
+        const member = stack[--stackTop];
+        component[member] = componentCount;
+        nodes[nodeOffset++] = member;
+        if (member === node) break;
       }
       componentCount++;
-      for (let innerPosition = top; innerPosition >= bottom; innerPosition--) {
-        const member = stack[innerPosition];
-        if (member !== first) orRow(first, member);
-        for (let edge = starts[member]; edge < starts[member + 1]; edge++) {
-          if (component[targets[edge]] !== component[first]) orRow(first, targets[edge]);
-        }
+    }
+  }
+  componentStarts[componentCount] = nodeOffset;
+  return { component, nodes, componentStarts, componentCount };
+};
+
+const closeMultiWord = (
+  local: Uint32Array,
+  words: number,
+  edges: EdgeLists,
+  scc: SccOrder,
+  mask: number,
+) => {
+  const closed = local.slice();
+  const starts = edges.starts;
+  const targets = edges.targets;
+  const component = scc.component;
+  const nodes = scc.nodes;
+  const componentStarts = scc.componentStarts;
+  for (let comp = 0; comp < scc.componentCount; comp++) {
+    const start = componentStarts[comp];
+    const end = componentStarts[comp + 1];
+    const first = nodes[start];
+    const firstBase = first * words;
+    for (let position = start; position < end; position++) {
+      const member = nodes[position];
+      if (member !== first) {
+        const memberBase = member * words;
+        closed[firstBase] |= closed[memberBase] & mask;
+        for (let word = 1; word < words; word++) closed[firstBase + word] |= closed[memberBase + word];
       }
-      for (let innerPosition = top - 1; innerPosition >= bottom; innerPosition--)
-        orRow(stack[innerPosition], first);
-      stack.length = bottom;
+      for (let edge = starts[member]; edge < starts[member + 1]; edge++) {
+        const callee = targets[edge];
+        if (callee < 0 || component[callee] === comp) continue;
+        const calleeBase = callee * words;
+        closed[firstBase] |= closed[calleeBase] & mask;
+        for (let word = 1; word < words; word++) closed[firstBase + word] |= closed[calleeBase + word];
+      }
+    }
+    for (let position = start + 1; position < end; position++) {
+      const memberBase = nodes[position] * words;
+      closed[memberBase] |= closed[firstBase] & mask;
+      for (let word = 1; word < words; word++) closed[memberBase + word] |= closed[firstBase + word];
+    }
+  }
+  return closed;
+};
+
+const closeSingleWord = (
+  local: Uint32Array,
+  words: number,
+  edges: EdgeLists,
+  scc: SccOrder,
+  mask: number,
+) => {
+  const count = edges.starts.length - 1;
+  const closed = new Uint32Array(count);
+  for (let id = 0; id < count; id++) closed[id] = local[id * words];
+  const starts = edges.starts;
+  const targets = edges.targets;
+  const component = scc.component;
+  const nodes = scc.nodes;
+  const componentStarts = scc.componentStarts;
+  for (let comp = 0; comp < scc.componentCount; comp++) {
+    const start = componentStarts[comp];
+    const end = componentStarts[comp + 1];
+    const first = nodes[start];
+    let bits = closed[first];
+    for (let position = start; position < end; position++) {
+      const member = nodes[position];
+      if (member !== first) bits |= closed[member] & mask;
+      for (let edge = starts[member]; edge < starts[member + 1]; edge++) {
+        const callee = targets[edge];
+        if (callee >= 0 && component[callee] !== comp) bits |= closed[callee] & mask;
+      }
+    }
+    closed[first] = bits;
+    const masked = bits & mask;
+    for (let position = start + 1; position < end; position++) {
+      closed[nodes[position]] |= masked;
     }
   }
   return closed;
@@ -723,45 +804,61 @@ export const createDefinitionFacts = (
     return { starts, targets: Int32Array.from(targets) };
   };
   const readEdges = getEdgeLists((edge) => (edgeFlags[edge] & OVERRIDDEN_EDGE) === 0);
-  const reads = closeRows(local, words, readEdges, READ_MASK);
-  const levels = closeRows(
-    local.slice(),
+  const readScc = computeSccOrder(readEdges);
+  const reads = closeMultiWord(local, words, readEdges, readScc, READ_MASK);
+  const levelEdges = getEdgeLists(
+    (edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | LEVEL_EDGE)) === LEVEL_EDGE,
+  );
+  const levels = closeSingleWord(
+    local,
     words,
-    getEdgeLists((edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | LEVEL_EDGE)) === LEVEL_EDGE),
+    levelEdges,
+    computeSccOrder(levelEdges),
     TEMPORAL_LEVEL_FLAGS,
   );
-  const startup = closeRows(
-    local.slice(),
+  const startupEdges = getEdgeLists(
+    (edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | BOUND_EDGE)) === BOUND_EDGE,
+  );
+  const startup = closeSingleWord(
+    local,
     words,
-    getEdgeLists((edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | BOUND_EDGE)) === BOUND_EDGE),
+    startupEdges,
+    computeSccOrder(startupEdges),
     ABOVE_CONSTANT_BOUND,
   );
-  const shown = localImpurity.slice();
-  const closedShown =
-    environment.substitutions.size > 0 ? closeRows(shown, words, readEdges, SHOWN_MASK) : shown;
-  const purity = closeRows(
+  let closedShown: Uint32Array;
+  if (environment.substitutions.size > 0) {
+    closedShown = closeSingleWord(localImpurity, words, readEdges, readScc, SHOWN_MASK);
+  } else {
+    closedShown = new Uint32Array(definitions.length);
+    for (let id = 0; id < definitions.length; id++) closedShown[id] = localImpurity[id * words];
+  }
+  const purityEdges = getEdgeLists(
+    (edge) =>
+      !isEvaluatedOnce(
+        definitions[callees[edge]],
+        reads[callees[edge] * words] | startup[callees[edge]],
+      ) ||
+      ((edgeFlags[edge] & SUBSTITUTE_EDGE) !== 0 &&
+        (closedShown[callees[edge]] & SHOWN_MASK) !== 0),
+  );
+  const purity = closeSingleWord(
     localImpurity,
     words,
-    getEdgeLists(
-      (edge) =>
-        !isEvaluatedOnce(
-          definitions[callees[edge]],
-          reads[callees[edge] * words] | startup[callees[edge] * words],
-        ) ||
-        ((edgeFlags[edge] & SUBSTITUTE_EDGE) !== 0 &&
-          (closedShown[callees[edge] * words] & SHOWN_MASK) !== 0),
-    ),
+    purityEdges,
+    computeSccOrder(purityEdges),
     PURITY_MASK,
   );
-  const rows = reads.map((word, position) =>
-    position % words === 0
-      ? (word & READ_MASK) |
-        (startup[position] & ABOVE_CONSTANT_BOUND) |
-        (levels[position] & TEMPORAL_LEVEL_FLAGS) |
-        (purity[position] & PURITY_MASK) |
-        ((closedShown[position] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN)
-      : word,
-  );
+  const rows = reads.slice();
+  for (let id = 0; id < definitions.length; id++) {
+    const position = id * words;
+    rows[position] =
+      (reads[position] & READ_MASK) |
+      (startup[id] & ABOVE_CONSTANT_BOUND) |
+      (levels[id] & TEMPORAL_LEVEL_FLAGS) |
+      (purity[id] & PURITY_MASK) |
+      ((closedShown[id] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN);
+  }
   for (let edge = 0; edge < callees.length; edge++) {
     if (owners[edge] === -1) continue;
     const callee = rows[callees[edge] * words];
@@ -792,7 +889,7 @@ export const createDefinitionFacts = (
     const number = lets.numbers.get(definition) ?? getPreparedLetNumber(definition);
     return number === undefined ? undefined : lets.effects[number];
   };
-  const effects = closeRows(localImpurity.slice(), words, readEdges, EFFECT_MASK);
+  const effects = closeSingleWord(localImpurity, words, readEdges, readScc, EFFECT_MASK);
   const varying = collectReachedBodies(definitions, assumptions, environment, {
     ids,
     effects,
@@ -900,7 +997,7 @@ const collectReachedBodies = (
   let hasEffectfulValue = false;
   const words = effectRows.words;
   const isEffectfulDefinition = (id: number) =>
-    (effectRows.effects[id * words] & EFFECT_MASK) !== 0;
+    (effectRows.effects[id] & EFFECT_MASK) !== 0;
   const hasEffect = (expressions: Expression[]) => {
     const facts = collectLocalFacts(expressions, environment, words);
     return (
