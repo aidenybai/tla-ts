@@ -12206,4 +12206,76 @@ export const keepsSignedYear = () => !tested || keepsYear;`,
      result = \`\${year}\${dateDelimiter}\${month}\${dateDelimiter}\${day}\`;
 `,
   },
+  {
+    name: "es-toolkit",
+    version: "1.54.0",
+    slug: "es-toolkit-clone-proto",
+    file: "src/object/clone.ts",
+    line: 89,
+    project: "es-toolkit",
+    title: "clone turned a __proto__ key into the copy's prototype",
+    summary:
+      '`clone(JSON.parse(\'{"__proto__":{"x":1}}\'))` dropped the key and set the copy\'s prototype.',
+    example:
+      "The copy is filled with `Object.assign`, which writes each own key through the setter. An own `__proto__` key therefore changes the copy's prototype instead of creating a key: the cloned object loses the data key and inherits `x`. A caller that checks `Object.hasOwn(copy, `__proto__`)` or passes the copy to a validation library sees a different object.",
+    cause:
+      "The fix restores the original prototype and defines the `__proto__` key as an own property.",
+    action: "clonePayload()",
+    observation: "isOwn",
+    actual: false,
+    expected: true,
+    invariant: "keepsProtoKey",
+    property:
+      'Node clones `{"__proto__":{"x":1}}` and records whether the copy keeps an own `__proto__` key and an ordinary prototype. `keepsProtoKey` requires the key to survive as data.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isOwn = TRUE
+
+State 2: <clonePayload>
+/\ tested = TRUE
+/\ isOwn = FALSE`,
+    states: 2,
+    record: `import { clone } from "./package/src/object/clone.ts";
+
+const copy = clone(JSON.parse('{"__proto__":{"x":1}}'));
+console.log(
+  JSON.stringify({
+    isOwn: Object.hasOwn(copy, "__proto__") && Object.getPrototypeOf(copy) === Object.prototype,
+  }),
+);`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isOwn = true;
+
+export const clonePayload = () => {
+  tested = true;
+  isOwn = outputs.isOwn;
+};
+
+export const keepsProtoKey = () => !tested || isOwn;`,
+    patch: `diff --git a/src/object/clone.ts b/src/object/clone.ts
+--- a/src/object/clone.ts
++++ b/src/object/clone.ts
+@@ -87,7 +87,17 @@
+\x20
+   if (typeof obj === 'object') {
+     const newObject = Object.create(prototype);
+-    return Object.assign(newObject, obj);
++    Object.assign(newObject, obj);
++    if (Object.hasOwn(obj, '__proto__')) {
++      Object.setPrototypeOf(newObject, prototype);
++      Object.defineProperty(newObject, '__proto__', {
++        value: (obj as Record<string, unknown>)['__proto__'],
++        enumerable: true,
++        configurable: true,
++        writable: true,
++      });
++    }
++    return newObject;
+   }
+\x20
+   return obj;
+`,
+  },
 ];
