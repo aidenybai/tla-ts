@@ -36,9 +36,9 @@ import {
   getBodyLiteral,
   getContextElements,
   getDefinition,
-  getLookupValue,
+  hasLookupValue,
   mapBoundSets,
-  getStartupValue,
+  hasStartupValue,
   lookupScope,
   resolveGlobalOperator,
   type Closure,
@@ -221,7 +221,7 @@ const isConstantValue = (definition: Definition | undefined, environment: Enviro
   definition.body.kind !== "Number" &&
   definition.body.kind !== "String" &&
   definition.params.length === 0 &&
-  getStartupValue(definition, environment) !== undefined;
+  hasStartupValue(definition, environment);
 
 const getCalledDefinition = (
   expression: Expression,
@@ -239,7 +239,7 @@ const isConstantDefinition = (
   environment: Environment,
 ) => {
   const definition = getCalledDefinition(expression, scope, environment);
-  return definition?.body === closure.body && getLookupValue(definition, environment) !== undefined;
+  return definition?.body === closure.body && hasLookupValue(definition, environment);
 };
 
 const getThunk = (expression: Expression, scope: Scope | undefined) => {
@@ -1093,7 +1093,7 @@ export const getSubscriptVariables = (
     const called = resolveClosure(expression, innerScope, environment);
     if (!called || called.params.length !== getArguments(expression).length) return true;
     const definition = getCalledDefinition(expression, innerScope, environment);
-    if (definition?.body === called.body && getLookupValue(definition, environment) !== undefined) {
+    if (definition?.body === called.body && hasLookupValue(definition, environment)) {
       return true;
     }
     return collect(called.body, getCallScope(called, expression, innerScope, environment));

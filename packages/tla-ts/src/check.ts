@@ -2096,7 +2096,7 @@ const searchStates = (
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
-    const values = launcher?.encodeValues(options.preparedModules ?? [], environment);
+    const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
     return (
       values &&
       launched.workers?.start(

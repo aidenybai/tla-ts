@@ -377,6 +377,19 @@ const collectLocalFacts = (
   return { row, edges, replacedReferences };
 };
 
+export const getReferencedDefinitions = (expressions: Expression[], environment: Environment) => {
+  const local = collectLocalFacts(expressions, environment, environment.facts.words);
+  return [
+    ...local.edges.map((edge) => edge.callee),
+    ...local.replacedReferences.flatMap((reference) => {
+      const replaced = environment.replacedDefinitions.get(
+        environment.substitutions.get(reference.name) ?? reference.name,
+      );
+      return replaced === undefined ? [] : [replaced];
+    }),
+  ];
+};
+
 const WIDE_CHARACTER = /[\u0100-\uffff]/;
 
 const DESERIALIZERS = new Set(["JsonDeserialize", "ndJsonDeserialize"]);

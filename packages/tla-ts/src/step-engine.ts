@@ -1,5 +1,10 @@
 import type { Builtin, Context, Environment } from "./evaluate";
-import { TlaError, TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
+import {
+  TlaError,
+  TlaStepEngineDifferenceError,
+  TlaStepEngineFallback,
+  TlaWithheldValueError,
+} from "./errors";
 import { isCheckKept } from "./js-tla-canonical";
 import {
   createRecord,
@@ -89,6 +94,9 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
     if (definition?.kind !== "Operator") throw new TlaStepEngineFallback(`no ${key}`);
     const id = context.environment.facts.ids.get(definition);
     const value = id === undefined ? undefined : context.environment.startupValues[id];
+    if (value === undefined && context.environment.deferredStartup.get(definition) === "withheld") {
+      throw new TlaWithheldValueError(definition.name);
+    }
     if (value === undefined) throw new TlaStepEngineFallback(`no startup value of ${key}`);
     return value;
   };
