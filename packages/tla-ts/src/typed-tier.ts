@@ -7405,9 +7405,72 @@ const hashBytes = (
   hash[1] = mixHash(second ^ (end - start));
 };
 
+const hashIntArray = (
+  items: number[],
+  firstSeed: number,
+  secondSeed: number,
+  hash: Int32Array,
+) => {
+  let first = firstSeed;
+  let second = secondSeed;
+  const length = items.length;
+  for (let index = 0; index < length; index++) {
+    const word = items[index];
+    first = Math.imul((first ^ (first >>> 15)) ^ word, 0x9e3779b1);
+    second = Math.imul((second ^ (second >>> 13)) ^ word, 0x85ebca77);
+  }
+  hash[0] = mixHash(first ^ length);
+  hash[1] = mixHash(second ^ length ^ (first >>> 16));
+};
+
+const hashBoolArray = (
+  items: boolean[],
+  firstSeed: number,
+  secondSeed: number,
+  hash: Int32Array,
+) => {
+  let first = firstSeed;
+  let second = secondSeed;
+  const length = items.length;
+  for (let index = 0; index < length; index++) {
+    const word = items[index] ? 1 : 0;
+    first = Math.imul((first ^ (first >>> 15)) ^ word, 0x9e3779b1);
+    second = Math.imul((second ^ (second >>> 13)) ^ word, 0x85ebca77);
+  }
+  hash[0] = mixHash(first ^ length);
+  hash[1] = mixHash(second ^ length ^ (first >>> 16));
+};
+
+const hashIntMatrix = (
+  rows: number[][],
+  firstSeed: number,
+  secondSeed: number,
+  hash: Int32Array,
+) => {
+  let first = firstSeed;
+  let second = secondSeed;
+  const count = rows.length;
+  for (let rowIndex = 0; rowIndex < count; rowIndex++) {
+    const row = rows[rowIndex];
+    const rowLength = row.length;
+    first = Math.imul((first ^ (first >>> 15)) ^ rowLength, 0x9e3779b1);
+    second = Math.imul((second ^ (second >>> 13)) ^ rowLength, 0x85ebca77);
+    for (let index = 0; index < rowLength; index++) {
+      const word = row[index];
+      first = Math.imul((first ^ (first >>> 15)) ^ word, 0x9e3779b1);
+      second = Math.imul((second ^ (second >>> 13)) ^ word, 0x85ebca77);
+    }
+  }
+  hash[0] = mixHash(first ^ count);
+  hash[1] = mixHash(second ^ count ^ (first >>> 16));
+};
+
 const HELPERS = {
   hashWords,
   hashBytes,
+  hashIntArray,
+  hashBoolArray,
+  hashIntMatrix,
   EMPTY: Object.freeze([]),
   subsets: (base: Plain[]) =>
     getSelections(base.length).map((selection) => getSubsetOf(base, selection)),
@@ -9034,6 +9097,48 @@ const compileSpec = (
       return value;
     return undefined;
   };
+  const isIntLikeType = (type: Type) => {
+    const resolved = resolveType(type);
+    return resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved);
+  };
+  const isIntArrayType = (resolved: Type): boolean => {
+    if (resolved.kind === "Fn") return isIntLikeType(resolved.range);
+    if (resolved.kind === "Seq") return isIntLikeType(resolved.element);
+    if (resolved.kind === "Set" && !isMaskType(codec, resolved)) {
+      return isIntLikeType(resolved.element);
+    }
+    if (resolved.kind === "Tup" && isFixedTuple(resolved) && !resolved.isNullable) {
+      return resolved.elements.every(isIntLikeType);
+    }
+    if (resolved.kind === "Rec" && !isRecursive(resolved)) {
+      return resolved.shapes.every((shape) =>
+        shape.every((field) => isIntLikeType(getFieldType(resolved, field))),
+      );
+    }
+    return false;
+  };
+  const getDirectHashHelper = (resolved: Type): string | undefined => {
+    if (resolved.kind === "Fn" && resolveType(resolved.range).kind === "Bool") {
+      return "hashBoolArray";
+    }
+    if (
+      (resolved.kind === "Seq" || (resolved.kind === "Set" && !isMaskType(codec, resolved))) &&
+      resolveType(resolved.element).kind === "Bool"
+    ) {
+      return "hashBoolArray";
+    }
+    if (isIntArrayType(resolved)) return "hashIntArray";
+    if (
+      (resolved.kind === "Seq" || (resolved.kind === "Set" && !isMaskType(codec, resolved))) &&
+      isIntArrayType(resolveType(resolved.element))
+    ) {
+      return "hashIntMatrix";
+    }
+    if (resolved.kind === "Fn" && isIntArrayType(resolveType(resolved.range))) {
+      return "hashIntMatrix";
+    }
+    return undefined;
+  };
   let isHashUsingArena = false;
   const hashWriterCode = writers
     .map((writer, index) => {
@@ -9078,6 +9183,11 @@ const compileSpec = (
           const mix = `let ${firstHash} = ${firstSeed}, ${secondHash} = ${secondSeed}, ${word} = 0; ${steps} ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 16), 0x85ebca6b); ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 13), 0xc2b2ae35); ${firstHash} ^= ${firstHash} >>> 16; ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 16), 0x85ebca6b); ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 13), 0xc2b2ae35); ${secondHash} ^= ${secondHash} >>> 16;`;
           return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { ${mix} O[${2 * index}] = ${firstHash}; O[${2 * index + 1}] = ${secondHash}; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { ${mix} a = (a + ${firstHash}) | 0; b = (b + ${secondHash}) | 0; }`;
         }
+      }
+      const directHashHelper = getDirectHashHelper(resolved);
+      if (directHashHelper !== undefined) {
+        const seeds = `${firstSeed}, ${secondSeed}`;
+        return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.${directHashHelper}(v${index}, ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { H.${directHashHelper}(v${index}, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
       }
       isHashUsingArena = true;
       const start = getName(program, "s");
