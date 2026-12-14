@@ -63800,4 +63800,5638 @@ console.log(
  ["a6f6","",8],
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/gbk-added.json",
+    line: 21,
+    project: "iconv-lite",
+    slug: "iconv-lite-gbk-a6df",
+    title: "GBK 0xA6DF decoded to a private-use character inside a run",
+    summary: "The GBK run from 0xA6D9 gave this byte U+E793 where the WHATWG index has U+FE16.",
+    example:
+      "The GBK table stores 0xA6D9 through 0xA6DF as a run of consecutive private-use characters, so the last byte of the run had no standard mapping.",
+    cause:
+      "The run entry kept the older private-use characters. The fix splits the run and points this byte at the standard character.",
+    action: "checkPair()",
+    observation: "decodesPair",
+    actual: false,
+    expected: true,
+    invariant: "keepsPair",
+    property:
+      "`checkPair` decodes 0xA6DF with the gbk encoding and records the code point. `keepsPair` requires U+FE16.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesPair = FALSE
+
+State 2: <checkPair>
+/\ tested = TRUE
+/\ decodesPair = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesPair = false;
+
+export const checkPair = () => {
+  tested = true;
+  decodesPair = outputs.codepoint === "U+FE16";
+};
+
+export const keepsPair = () => !tested || decodesPair;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA6, 0xDF]), "gbk");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/gbk-added.json b/encodings/tables/gbk-added.json
+--- a/encodings/tables/gbk-added.json
++++ b/encodings/tables/gbk-added.json
+@@ -18,7 +18,8 @@
+ ["a640","",62],
+ ["a680","",32],
+ ["a6b9","",7],
+-["a6d9","",6],
++["a6d9","",5],
++["a6df","︖"],
+ ["a6ec",""],
+ ["a6f3",""],
+ ["a6f6","",8],
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-87",
+    title: "Big5 lead 0x87 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 85 pairs under lead byte 0x87 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead1()",
+    observation: "decodesLead1",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead1",
+    property:
+      "`checkLead1` decodes 0x8740 with the big5 encoding and records the code point. `keepsLead1` requires U+F266.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead1 = FALSE
+
+State 2: <checkLead1>
+/\ tested = TRUE
+/\ decodesLead1 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead1 = false;
+
+export const checkLead1 = () => {
+  tested = true;
+  decodesLead1 = outputs.codepoint === "U+F266";
+};
+
+export const keepsLead1 = () => !tested || decodesLead1;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x87, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,90 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8740",""],
++["8741",""],
++["8742",""],
++["8743",""],
++["8744",""],
++["8746",""],
++["8747",""],
++["8749",""],
++["874b",""],
++["874c",""],
++["874d",""],
++["874e",""],
++["874f",""],
++["8755",""],
++["8757",""],
++["8758",""],
++["8759",""],
++["875b",""],
++["875c",""],
++["875d",""],
++["875f",""],
++["8764",""],
++["8765",""],
++["8767",""],
++["8768",""],
++["876a",""],
++["876b",""],
++["876d",""],
++["876f",""],
++["8770",""],
++["8772",""],
++["8773",""],
++["8774",""],
++["8775",""],
++["8776",""],
++["8778",""],
++["8779",""],
++["877a",""],
++["877e",""],
++["87a2",""],
++["87a3",""],
++["87a4",""],
++["87aa",""],
++["87ab",""],
++["87ac",""],
++["87ad",""],
++["87ae",""],
++["87af",""],
++["87b0",""],
++["87b1",""],
++["87b2",""],
++["87b3",""],
++["87b4",""],
++["87b5",""],
++["87b6",""],
++["87b7",""],
++["87b8",""],
++["87b9",""],
++["87ba",""],
++["87bb",""],
++["87bc",""],
++["87bd",""],
++["87be",""],
++["87bf",""],
++["87c1",""],
++["87c2",""],
++["87c3",""],
++["87c4",""],
++["87c5",""],
++["87c6",""],
++["87c8",""],
++["87c9",""],
++["87cb",""],
++["87cc",""],
++["87ce",""],
++["87d0",""],
++["87d2",""],
++["87d6",""],
++["87d7",""],
++["87d9",""],
++["87da",""],
++["87db",""],
++["87dd",""],
++["87de",""],
++["87df",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-88",
+    title: "Big5 lead 0x88 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 62 pairs under lead byte 0x88 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead2()",
+    observation: "decodesLead2",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead2",
+    property:
+      "`checkLead2` decodes 0x8840 with the big5 encoding and records the code point. `keepsLead2` requires U+F303.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead2 = FALSE
+
+State 2: <checkLead2>
+/\ tested = TRUE
+/\ decodesLead2 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead2 = false;
+
+export const checkLead2 = () => {
+  tested = true;
+  decodesLead2 = outputs.codepoint === "U+F303";
+};
+
+export const keepsLead2 = () => !tested || decodesLead2;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x88, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,67 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8840",""],
++["8841",""],
++["8842",""],
++["8843",""],
++["8844",""],
++["8846",""],
++["8849",""],
++["884a",""],
++["884d",""],
++["884f",""],
++["8850",""],
++["8851",""],
++["8852",""],
++["8854",""],
++["8855",""],
++["8856",""],
++["8857",""],
++["8858",""],
++["8859",""],
++["885a",""],
++["885b",""],
++["885c",""],
++["885d",""],
++["885e",""],
++["885f",""],
++["8860",""],
++["8861",""],
++["8863",""],
++["8865",""],
++["8866",""],
++["8867",""],
++["8868",""],
++["8869",""],
++["886a",""],
++["886b",""],
++["886c",""],
++["886d",""],
++["886e",""],
++["886f",""],
++["8870",""],
++["8871",""],
++["8872",""],
++["8873",""],
++["8874",""],
++["8875",""],
++["8876",""],
++["8877",""],
++["8878",""],
++["8879",""],
++["887a",""],
++["887b",""],
++["887c",""],
++["887d",""],
++["887e",""],
++["88a1",""],
++["88a2",""],
++["88a4",""],
++["88a6",""],
++["88a7",""],
++["88a8",""],
++["88a9",""],
++["88aa",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-89",
+    title: "Big5 lead 0x89 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 132 pairs under lead byte 0x89 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead3()",
+    observation: "decodesLead3",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead3",
+    property:
+      "`checkLead3` decodes 0x8943 with the big5 encoding and records the code point. `keepsLead3` requires U+F3A3.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead3 = FALSE
+
+State 2: <checkLead3>
+/\ tested = TRUE
+/\ decodesLead3 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead3 = false;
+
+export const checkLead3 = () => {
+  tested = true;
+  decodesLead3 = outputs.codepoint === "U+F3A3";
+};
+
+export const keepsLead3 = () => !tested || decodesLead3;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x89, 0x43]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,137 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8943",""],
++["8946",""],
++["8947",""],
++["8948",""],
++["8949",""],
++["894d",""],
++["894e",""],
++["894f",""],
++["8950",""],
++["8951",""],
++["8952",""],
++["8953",""],
++["8954",""],
++["8955",""],
++["8956",""],
++["8957",""],
++["8958",""],
++["8959",""],
++["895a",""],
++["895b",""],
++["895c",""],
++["895d",""],
++["895e",""],
++["895f",""],
++["8960",""],
++["8961",""],
++["8962",""],
++["8963",""],
++["8964",""],
++["8965",""],
++["8966",""],
++["8967",""],
++["8968",""],
++["8969",""],
++["896a",""],
++["896b",""],
++["896c",""],
++["896d",""],
++["896e",""],
++["896f",""],
++["8970",""],
++["8971",""],
++["8972",""],
++["8973",""],
++["8974",""],
++["8975",""],
++["8976",""],
++["8977",""],
++["8978",""],
++["8979",""],
++["897a",""],
++["897b",""],
++["897c",""],
++["897d",""],
++["897e",""],
++["89a1",""],
++["89a2",""],
++["89a3",""],
++["89a4",""],
++["89a5",""],
++["89a6",""],
++["89ab",""],
++["89ac",""],
++["89ad",""],
++["89ae",""],
++["89b0",""],
++["89b1",""],
++["89b5",""],
++["89b6",""],
++["89b7",""],
++["89b8",""],
++["89b9",""],
++["89ba",""],
++["89bd",""],
++["89bf",""],
++["89c1",""],
++["89c2",""],
++["89c3",""],
++["89c5",""],
++["89c6",""],
++["89c7",""],
++["89c8",""],
++["89c9",""],
++["89ce",""],
++["89cf",""],
++["89d0",""],
++["89d1",""],
++["89d2",""],
++["89d3",""],
++["89d4",""],
++["89d5",""],
++["89d6",""],
++["89d7",""],
++["89d8",""],
++["89d9",""],
++["89da",""],
++["89db",""],
++["89dc",""],
++["89dd",""],
++["89de",""],
++["89df",""],
++["89e0",""],
++["89e1",""],
++["89e2",""],
++["89e3",""],
++["89e4",""],
++["89e5",""],
++["89e6",""],
++["89e7",""],
++["89e8",""],
++["89e9",""],
++["89ea",""],
++["89eb",""],
++["89ec",""],
++["89ed",""],
++["89ee",""],
++["89ef",""],
++["89f0",""],
++["89f1",""],
++["89f2",""],
++["89f3",""],
++["89f4",""],
++["89f5",""],
++["89f6",""],
++["89f7",""],
++["89f8",""],
++["89f9",""],
++["89fa",""],
++["89fb",""],
++["89fc",""],
++["89fd",""],
++["89fe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-8a",
+    title: "Big5 lead 0x8A mapped its row to older code points",
+    summary:
+      "The Big5 table maps 50 pairs under lead byte 0x8A to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead4()",
+    observation: "decodesLead4",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead4",
+    property:
+      "`checkLead4` decodes 0x8A41 with the big5 encoding and records the code point. `keepsLead4` requires U+F43E.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead4 = FALSE
+
+State 2: <checkLead4>
+/\ tested = TRUE
+/\ decodesLead4 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead4 = false;
+
+export const checkLead4 = () => {
+  tested = true;
+  decodesLead4 = outputs.codepoint === "U+F43E";
+};
+
+export const keepsLead4 = () => !tested || decodesLead4;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x8A, 0x41]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,55 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8a41",""],
++["8a46",""],
++["8a48",""],
++["8a4a",""],
++["8a4d",""],
++["8a4f",""],
++["8a51",""],
++["8a52",""],
++["8a56",""],
++["8a5b",""],
++["8a5c",""],
++["8a67",""],
++["8a6a",""],
++["8a6b",""],
++["8a6d",""],
++["8a6e",""],
++["8a73",""],
++["8a74",""],
++["8a76",""],
++["8a78",""],
++["8a79",""],
++["8a7d",""],
++["8aa4",""],
++["8aa7",""],
++["8aac",""],
++["8aae",""],
++["8aaf",""],
++["8ab7",""],
++["8ab8",""],
++["8ab9",""],
++["8abb",""],
++["8abe",""],
++["8abf",""],
++["8ac1",""],
++["8ac2",""],
++["8ac4",""],
++["8ac5",""],
++["8ac6",""],
++["8ac7",""],
++["8ad0",""],
++["8ad1",""],
++["8ad3",""],
++["8ad6",""],
++["8ada",""],
++["8adb",""],
++["8ae7",""],
++["8aeb",""],
++["8af0",""],
++["8afb",""],
++["8afd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-8b",
+    title: "Big5 lead 0x8B mapped its row to older code points",
+    summary:
+      "The Big5 table maps 84 pairs under lead byte 0x8B to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead5()",
+    observation: "decodesLead5",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead5",
+    property:
+      "`checkLead5` decodes 0x8B47 with the big5 encoding and records the code point. `keepsLead5` requires U+F4E1.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead5 = FALSE
+
+State 2: <checkLead5>
+/\ tested = TRUE
+/\ decodesLead5 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead5 = false;
+
+export const checkLead5 = () => {
+  tested = true;
+  decodesLead5 = outputs.codepoint === "U+F4E1";
+};
+
+export const keepsLead5 = () => !tested || decodesLead5;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x8B, 0x47]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,89 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8b47",""],
++["8b50",""],
++["8b51",""],
++["8b52",""],
++["8b53",""],
++["8b56",""],
++["8b57",""],
++["8b5a",""],
++["8b5b",""],
++["8b5c",""],
++["8b5d",""],
++["8b5f",""],
++["8b60",""],
++["8b61",""],
++["8b63",""],
++["8b68",""],
++["8b6a",""],
++["8b6c",""],
++["8b78",""],
++["8b7d",""],
++["8ba6",""],
++["8baf",""],
++["8bb0",""],
++["8bb1",""],
++["8bb3",""],
++["8bb4",""],
++["8bb5",""],
++["8bb6",""],
++["8bb7",""],
++["8bb8",""],
++["8bb9",""],
++["8bba",""],
++["8bbd",""],
++["8bbe",""],
++["8bbf",""],
++["8bc0",""],
++["8bc1",""],
++["8bc4",""],
++["8bc6",""],
++["8bc7",""],
++["8bc8",""],
++["8bc9",""],
++["8bca",""],
++["8bcb",""],
++["8bcc",""],
++["8bcd",""],
++["8bce",""],
++["8bcf",""],
++["8bd0",""],
++["8bd1",""],
++["8bd2",""],
++["8bd3",""],
++["8bd4",""],
++["8bd5",""],
++["8bd7",""],
++["8bd8",""],
++["8bd9",""],
++["8bda",""],
++["8bdc",""],
++["8bdf",""],
++["8be0",""],
++["8be3",""],
++["8be4",""],
++["8be5",""],
++["8be7",""],
++["8be8",""],
++["8be9",""],
++["8bea",""],
++["8beb",""],
++["8bec",""],
++["8bee",""],
++["8bef",""],
++["8bf0",""],
++["8bf1",""],
++["8bf2",""],
++["8bf4",""],
++["8bf5",""],
++["8bf6",""],
++["8bf7",""],
++["8bf8",""],
++["8bf9",""],
++["8bfb",""],
++["8bfc",""],
++["8bfd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-8c",
+    title: "Big5 lead 0x8C mapped its row to older code points",
+    summary:
+      "The Big5 table maps 111 pairs under lead byte 0x8C to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead6()",
+    observation: "decodesLead6",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead6",
+    property:
+      "`checkLead6` decodes 0x8C40 with the big5 encoding and records the code point. `keepsLead6` requires U+F577.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead6 = FALSE
+
+State 2: <checkLead6>
+/\ tested = TRUE
+/\ decodesLead6 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead6 = false;
+
+export const checkLead6 = () => {
+  tested = true;
+  decodesLead6 = outputs.codepoint === "U+F577";
+};
+
+export const keepsLead6 = () => !tested || decodesLead6;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x8C, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,116 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8c40",""],
++["8c41",""],
++["8c43",""],
++["8c44",""],
++["8c45",""],
++["8c47",""],
++["8c48",""],
++["8c49",""],
++["8c4b",""],
++["8c4d",""],
++["8c4f",""],
++["8c50",""],
++["8c51",""],
++["8c52",""],
++["8c53",""],
++["8c56",""],
++["8c58",""],
++["8c59",""],
++["8c5a",""],
++["8c5b",""],
++["8c5d",""],
++["8c5e",""],
++["8c60",""],
++["8c61",""],
++["8c63",""],
++["8c66",""],
++["8c67",""],
++["8c68",""],
++["8c6a",""],
++["8c6b",""],
++["8c6d",""],
++["8c6e",""],
++["8c6f",""],
++["8c70",""],
++["8c71",""],
++["8c72",""],
++["8c73",""],
++["8c74",""],
++["8c75",""],
++["8c76",""],
++["8c77",""],
++["8c78",""],
++["8c7a",""],
++["8c7b",""],
++["8c7c",""],
++["8c7e",""],
++["8ca2",""],
++["8ca3",""],
++["8ca5",""],
++["8ca7",""],
++["8ca9",""],
++["8caa",""],
++["8cac",""],
++["8cad",""],
++["8cae",""],
++["8cb1",""],
++["8cb2",""],
++["8cb3",""],
++["8cb4",""],
++["8cb5",""],
++["8cb6",""],
++["8cb7",""],
++["8cb8",""],
++["8cb9",""],
++["8cba",""],
++["8cbb",""],
++["8cbc",""],
++["8cbd",""],
++["8cbe",""],
++["8cbf",""],
++["8cc0",""],
++["8cc3",""],
++["8cc4",""],
++["8cc5",""],
++["8cc9",""],
++["8cca",""],
++["8ccb",""],
++["8ccc",""],
++["8cce",""],
++["8cd0",""],
++["8cd2",""],
++["8cd4",""],
++["8cd7",""],
++["8cd8",""],
++["8cd9",""],
++["8cda",""],
++["8cdb",""],
++["8cdc",""],
++["8cdd",""],
++["8cde",""],
++["8cdf",""],
++["8ce0",""],
++["8ce3",""],
++["8ce4",""],
++["8ce6",""],
++["8ce8",""],
++["8ce9",""],
++["8cea",""],
++["8cec",""],
++["8ced",""],
++["8cee",""],
++["8cef",""],
++["8cf2",""],
++["8cf3",""],
++["8cf4",""],
++["8cf7",""],
++["8cf8",""],
++["8cfa",""],
++["8cfb",""],
++["8cfc",""],
++["8cfe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-8d",
+    title: "Big5 lead 0x8D mapped its row to older code points",
+    summary:
+      "The Big5 table maps 142 pairs under lead byte 0x8D to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead7()",
+    observation: "decodesLead7",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead7",
+    property:
+      "`checkLead7` decodes 0x8D44 with the big5 encoding and records the code point. `keepsLead7` requires U+F618.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead7 = FALSE
+
+State 2: <checkLead7>
+/\ tested = TRUE
+/\ decodesLead7 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead7 = false;
+
+export const checkLead7 = () => {
+  tested = true;
+  decodesLead7 = outputs.codepoint === "U+F618";
+};
+
+export const keepsLead7 = () => !tested || decodesLead7;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x8D, 0x44]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,147 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8d44",""],
++["8d45",""],
++["8d47",""],
++["8d48",""],
++["8d4a",""],
++["8d4b",""],
++["8d4c",""],
++["8d4e",""],
++["8d51",""],
++["8d52",""],
++["8d54",""],
++["8d55",""],
++["8d56",""],
++["8d57",""],
++["8d58",""],
++["8d59",""],
++["8d5a",""],
++["8d5c",""],
++["8d5d",""],
++["8d5e",""],
++["8d5f",""],
++["8d60",""],
++["8d61",""],
++["8d62",""],
++["8d63",""],
++["8d64",""],
++["8d65",""],
++["8d66",""],
++["8d67",""],
++["8d68",""],
++["8d69",""],
++["8d6a",""],
++["8d6b",""],
++["8d6c",""],
++["8d6d",""],
++["8d6e",""],
++["8d6f",""],
++["8d70",""],
++["8d71",""],
++["8d72",""],
++["8d73",""],
++["8d74",""],
++["8d75",""],
++["8d76",""],
++["8d77",""],
++["8d78",""],
++["8d79",""],
++["8d7a",""],
++["8d7b",""],
++["8d7c",""],
++["8d7d",""],
++["8d7e",""],
++["8da1",""],
++["8da2",""],
++["8da3",""],
++["8da4",""],
++["8da5",""],
++["8da6",""],
++["8da7",""],
++["8da8",""],
++["8da9",""],
++["8daa",""],
++["8dab",""],
++["8dac",""],
++["8dad",""],
++["8dae",""],
++["8daf",""],
++["8db0",""],
++["8db1",""],
++["8db2",""],
++["8db3",""],
++["8db4",""],
++["8db5",""],
++["8db6",""],
++["8db7",""],
++["8db8",""],
++["8db9",""],
++["8dba",""],
++["8dbb",""],
++["8dbc",""],
++["8dbd",""],
++["8dbe",""],
++["8dbf",""],
++["8dc0",""],
++["8dc1",""],
++["8dc2",""],
++["8dc3",""],
++["8dc4",""],
++["8dc5",""],
++["8dc6",""],
++["8dc7",""],
++["8dc8",""],
++["8dc9",""],
++["8dca",""],
++["8dcb",""],
++["8dcc",""],
++["8dcd",""],
++["8dce",""],
++["8dcf",""],
++["8dd0",""],
++["8dd1",""],
++["8dd2",""],
++["8dd3",""],
++["8dd4",""],
++["8dd5",""],
++["8dd6",""],
++["8dd7",""],
++["8dd8",""],
++["8dd9",""],
++["8dda",""],
++["8ddb",""],
++["8ddc",""],
++["8ddd",""],
++["8dde",""],
++["8ddf",""],
++["8de0",""],
++["8de1",""],
++["8de3",""],
++["8de4",""],
++["8de5",""],
++["8de6",""],
++["8de7",""],
++["8de8",""],
++["8de9",""],
++["8dea",""],
++["8deb",""],
++["8ded",""],
++["8dee",""],
++["8def",""],
++["8df0",""],
++["8df1",""],
++["8df2",""],
++["8df3",""],
++["8df4",""],
++["8df5",""],
++["8df6",""],
++["8df7",""],
++["8df8",""],
++["8df9",""],
++["8dfa",""],
++["8dfc",""],
++["8dfd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-8e",
+    title: "Big5 lead 0x8E mapped its row to older code points",
+    summary:
+      "The Big5 table maps 100 pairs under lead byte 0x8E to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead8()",
+    observation: "decodesLead8",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead8",
+    property:
+      "`checkLead8` decodes 0x8E41 with the big5 encoding and records the code point. `keepsLead8` requires U+E312.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead8 = FALSE
+
+State 2: <checkLead8>
+/\ tested = TRUE
+/\ decodesLead8 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead8 = false;
+
+export const checkLead8 = () => {
+  tested = true;
+  decodesLead8 = outputs.codepoint === "U+E312";
+};
+
+export const keepsLead8 = () => !tested || decodesLead8;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x8E, 0x41]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,105 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8e41",""],
++["8e43",""],
++["8e45",""],
++["8e46",""],
++["8e48",""],
++["8e49",""],
++["8e4c",""],
++["8e4d",""],
++["8e4f",""],
++["8e50",""],
++["8e51",""],
++["8e52",""],
++["8e53",""],
++["8e55",""],
++["8e56",""],
++["8e57",""],
++["8e58",""],
++["8e59",""],
++["8e5a",""],
++["8e5c",""],
++["8e5d",""],
++["8e5e",""],
++["8e61",""],
++["8e62",""],
++["8e63",""],
++["8e66",""],
++["8e67",""],
++["8e68",""],
++["8e69",""],
++["8e6b",""],
++["8e6d",""],
++["8e6e",""],
++["8e6f",""],
++["8e70",""],
++["8e72",""],
++["8e73",""],
++["8e75",""],
++["8e76",""],
++["8e78",""],
++["8e79",""],
++["8e7a",""],
++["8e7b",""],
++["8e7c",""],
++["8e7d",""],
++["8e7e",""],
++["8ea1",""],
++["8ea2",""],
++["8ea4",""],
++["8ea6",""],
++["8ea7",""],
++["8ea8",""],
++["8ea9",""],
++["8eaa",""],
++["8eab",""],
++["8eae",""],
++["8eaf",""],
++["8eb0",""],
++["8eb2",""],
++["8eb4",""],
++["8eb7",""],
++["8eb8",""],
++["8eb9",""],
++["8eba",""],
++["8ebb",""],
++["8ebc",""],
++["8ebd",""],
++["8ebe",""],
++["8ebf",""],
++["8ec1",""],
++["8ec2",""],
++["8ec4",""],
++["8ec7",""],
++["8ec9",""],
++["8ecb",""],
++["8ecd",""],
++["8ece",""],
++["8ecf",""],
++["8ed0",""],
++["8ed1",""],
++["8ed4",""],
++["8ed5",""],
++["8ed6",""],
++["8ed8",""],
++["8edc",""],
++["8edd",""],
++["8edf",""],
++["8ee0",""],
++["8ee1",""],
++["8ee3",""],
++["8ee6",""],
++["8ee8",""],
++["8eea",""],
++["8eed",""],
++["8eee",""],
++["8ef2",""],
++["8ef4",""],
++["8ef5",""],
++["8efb",""],
++["8efc",""],
++["8efe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-8f",
+    title: "Big5 lead 0x8F mapped its row to older code points",
+    summary:
+      "The Big5 table maps 103 pairs under lead byte 0x8F to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead9()",
+    observation: "decodesLead9",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead9",
+    property:
+      "`checkLead9` decodes 0x8F40 with the big5 encoding and records the code point. `keepsLead9` requires U+E3AE.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead9 = FALSE
+
+State 2: <checkLead9>
+/\ tested = TRUE
+/\ decodesLead9 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead9 = false;
+
+export const checkLead9 = () => {
+  tested = true;
+  decodesLead9 = outputs.codepoint === "U+E3AE";
+};
+
+export const keepsLead9 = () => !tested || decodesLead9;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x8F, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,108 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["8f40",""],
++["8f41",""],
++["8f42",""],
++["8f45",""],
++["8f48",""],
++["8f49",""],
++["8f4a",""],
++["8f50",""],
++["8f51",""],
++["8f52",""],
++["8f53",""],
++["8f54",""],
++["8f56",""],
++["8f57",""],
++["8f58",""],
++["8f59",""],
++["8f5b",""],
++["8f5c",""],
++["8f5d",""],
++["8f60",""],
++["8f62",""],
++["8f63",""],
++["8f64",""],
++["8f65",""],
++["8f66",""],
++["8f68",""],
++["8f69",""],
++["8f6d",""],
++["8f6e",""],
++["8f6f",""],
++["8f70",""],
++["8f71",""],
++["8f72",""],
++["8f74",""],
++["8f76",""],
++["8f77",""],
++["8f78",""],
++["8f7a",""],
++["8f7b",""],
++["8f7c",""],
++["8f7d",""],
++["8f7e",""],
++["8fa3",""],
++["8fa5",""],
++["8fa9",""],
++["8faa",""],
++["8fab",""],
++["8fad",""],
++["8faf",""],
++["8fb0",""],
++["8fb2",""],
++["8fb4",""],
++["8fb5",""],
++["8fb6",""],
++["8fb7",""],
++["8fb8",""],
++["8fb9",""],
++["8fba",""],
++["8fbb",""],
++["8fbc",""],
++["8fc0",""],
++["8fc1",""],
++["8fc2",""],
++["8fc3",""],
++["8fc4",""],
++["8fc5",""],
++["8fc6",""],
++["8fc7",""],
++["8fc9",""],
++["8fca",""],
++["8fcb",""],
++["8fcc",""],
++["8fcd",""],
++["8fce",""],
++["8fd0",""],
++["8fd3",""],
++["8fd4",""],
++["8fd5",""],
++["8fd6",""],
++["8fd8",""],
++["8fdb",""],
++["8fdd",""],
++["8fde",""],
++["8fdf",""],
++["8fe2",""],
++["8fe3",""],
++["8fe4",""],
++["8fe5",""],
++["8fe7",""],
++["8fe8",""],
++["8fe9",""],
++["8feb",""],
++["8fec",""],
++["8fed",""],
++["8ff1",""],
++["8ff3",""],
++["8ff6",""],
++["8ff7",""],
++["8ff9",""],
++["8ffa",""],
++["8ffb",""],
++["8ffd",""],
++["8ffe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-90",
+    title: "Big5 lead 0x90 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 92 pairs under lead byte 0x90 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead10()",
+    observation: "decodesLead10",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead10",
+    property:
+      "`checkLead10` decodes 0x9040 with the big5 encoding and records the code point. `keepsLead10` requires U+E44B.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead10 = FALSE
+
+State 2: <checkLead10>
+/\ tested = TRUE
+/\ decodesLead10 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead10 = false;
+
+export const checkLead10 = () => {
+  tested = true;
+  decodesLead10 = outputs.codepoint === "U+E44B";
+};
+
+export const keepsLead10 = () => !tested || decodesLead10;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x90, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,97 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9040",""],
++["9044",""],
++["9047",""],
++["9048",""],
++["9049",""],
++["904a",""],
++["904b",""],
++["904c",""],
++["904d",""],
++["9050",""],
++["9051",""],
++["9054",""],
++["9055",""],
++["9059",""],
++["905b",""],
++["9060",""],
++["9062",""],
++["9065",""],
++["9068",""],
++["906a",""],
++["906c",""],
++["906d",""],
++["906e",""],
++["906f",""],
++["9070",""],
++["9071",""],
++["9072",""],
++["9075",""],
++["9076",""],
++["9077",""],
++["9078",""],
++["907a",""],
++["90a2",""],
++["90a3",""],
++["90a6",""],
++["90a7",""],
++["90aa",""],
++["90ab",""],
++["90af",""],
++["90b0",""],
++["90b1",""],
++["90b2",""],
++["90b3",""],
++["90b4",""],
++["90b5",""],
++["90b6",""],
++["90b7",""],
++["90bc",""],
++["90bd",""],
++["90be",""],
++["90bf",""],
++["90c0",""],
++["90c1",""],
++["90c3",""],
++["90c4",""],
++["90c5",""],
++["90c7",""],
++["90c8",""],
++["90c9",""],
++["90d2",""],
++["90d3",""],
++["90d4",""],
++["90d5",""],
++["90d6",""],
++["90d7",""],
++["90d9",""],
++["90da",""],
++["90db",""],
++["90dc",""],
++["90de",""],
++["90df",""],
++["90e1",""],
++["90e2",""],
++["90e3",""],
++["90e6",""],
++["90e7",""],
++["90e8",""],
++["90e9",""],
++["90ea",""],
++["90eb",""],
++["90ec",""],
++["90ee",""],
++["90ef",""],
++["90f1",""],
++["90f2",""],
++["90f5",""],
++["90f6",""],
++["90f7",""],
++["90f8",""],
++["90f9",""],
++["90fa",""],
++["90fc",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-91",
+    title: "Big5 lead 0x91 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 93 pairs under lead byte 0x91 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead11()",
+    observation: "decodesLead11",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead11",
+    property:
+      "`checkLead11` decodes 0x9141 with the big5 encoding and records the code point. `keepsLead11` requires U+E4E9.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead11 = FALSE
+
+State 2: <checkLead11>
+/\ tested = TRUE
+/\ decodesLead11 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead11 = false;
+
+export const checkLead11 = () => {
+  tested = true;
+  decodesLead11 = outputs.codepoint === "U+E4E9";
+};
+
+export const keepsLead11 = () => !tested || decodesLead11;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x91, 0x41]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,98 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9141",""],
++["9142",""],
++["9143",""],
++["9144",""],
++["9145",""],
++["9148",""],
++["9149",""],
++["914a",""],
++["914b",""],
++["914c",""],
++["914d",""],
++["914f",""],
++["9152",""],
++["9153",""],
++["9154",""],
++["9155",""],
++["9156",""],
++["9158",""],
++["915b",""],
++["915c",""],
++["915e",""],
++["915f",""],
++["9160",""],
++["9161",""],
++["9163",""],
++["9164",""],
++["9166",""],
++["9168",""],
++["9169",""],
++["916b",""],
++["916d",""],
++["916f",""],
++["9170",""],
++["9171",""],
++["9173",""],
++["917a",""],
++["917b",""],
++["917d",""],
++["917e",""],
++["91a1",""],
++["91a7",""],
++["91aa",""],
++["91ab",""],
++["91ac",""],
++["91ad",""],
++["91ae",""],
++["91af",""],
++["91b0",""],
++["91b2",""],
++["91b3",""],
++["91b4",""],
++["91b5",""],
++["91b6",""],
++["91b7",""],
++["91b9",""],
++["91ba",""],
++["91bb",""],
++["91bc",""],
++["91be",""],
++["91bf",""],
++["91c0",""],
++["91c1",""],
++["91c2",""],
++["91c3",""],
++["91c4",""],
++["91c6",""],
++["91c7",""],
++["91c8",""],
++["91c9",""],
++["91ca",""],
++["91cb",""],
++["91cc",""],
++["91cd",""],
++["91d0",""],
++["91d4",""],
++["91d7",""],
++["91da",""],
++["91db",""],
++["91dd",""],
++["91de",""],
++["91df",""],
++["91e2",""],
++["91e3",""],
++["91e4",""],
++["91e5",""],
++["91e6",""],
++["91e9",""],
++["91eb",""],
++["91ee",""],
++["91f2",""],
++["91f5",""],
++["91f9",""],
++["91fb",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-92",
+    title: "Big5 lead 0x92 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 89 pairs under lead byte 0x92 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead12()",
+    observation: "decodesLead12",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead12",
+    property:
+      "`checkLead12` decodes 0x9242 with the big5 encoding and records the code point. `keepsLead12` requires U+E587.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead12 = FALSE
+
+State 2: <checkLead12>
+/\ tested = TRUE
+/\ decodesLead12 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead12 = false;
+
+export const checkLead12 = () => {
+  tested = true;
+  decodesLead12 = outputs.codepoint === "U+E587";
+};
+
+export const keepsLead12 = () => !tested || decodesLead12;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x92, 0x42]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,94 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9242",""],
++["9244",""],
++["9245",""],
++["924c",""],
++["9250",""],
++["9251",""],
++["9252",""],
++["9253",""],
++["9254",""],
++["9256",""],
++["9257",""],
++["925d",""],
++["925e",""],
++["9260",""],
++["9264",""],
++["9266",""],
++["9267",""],
++["9268",""],
++["9269",""],
++["926b",""],
++["926e",""],
++["926f",""],
++["9271",""],
++["9274",""],
++["9277",""],
++["9278",""],
++["927c",""],
++["927e",""],
++["92a1",""],
++["92a2",""],
++["92a3",""],
++["92a4",""],
++["92a7",""],
++["92a8",""],
++["92a9",""],
++["92aa",""],
++["92ab",""],
++["92ac",""],
++["92ad",""],
++["92ae",""],
++["92af",""],
++["92b0",""],
++["92b1",""],
++["92b2",""],
++["92b3",""],
++["92b7",""],
++["92ba",""],
++["92bb",""],
++["92bd",""],
++["92c1",""],
++["92c4",""],
++["92c5",""],
++["92c7",""],
++["92c8",""],
++["92c9",""],
++["92ca",""],
++["92cf",""],
++["92d1",""],
++["92d2",""],
++["92d3",""],
++["92d4",""],
++["92d5",""],
++["92d6",""],
++["92d7",""],
++["92da",""],
++["92db",""],
++["92dc",""],
++["92de",""],
++["92e0",""],
++["92e2",""],
++["92e3",""],
++["92e4",""],
++["92e5",""],
++["92e6",""],
++["92e7",""],
++["92e8",""],
++["92e9",""],
++["92ea",""],
++["92eb",""],
++["92f0",""],
++["92f1",""],
++["92f2",""],
++["92f3",""],
++["92f4",""],
++["92f5",""],
++["92fa",""],
++["92fb",""],
++["92fc",""],
++["92fd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-93",
+    title: "Big5 lead 0x93 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 76 pairs under lead byte 0x93 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead13()",
+    observation: "decodesLead13",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead13",
+    property:
+      "`checkLead13` decodes 0x9340 with the big5 encoding and records the code point. `keepsLead13` requires U+E622.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead13 = FALSE
+
+State 2: <checkLead13>
+/\ tested = TRUE
+/\ decodesLead13 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead13 = false;
+
+export const checkLead13 = () => {
+  tested = true;
+  decodesLead13 = outputs.codepoint === "U+E622";
+};
+
+export const keepsLead13 = () => !tested || decodesLead13;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x93, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,81 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9340",""],
++["9343",""],
++["9344",""],
++["9346",""],
++["9347",""],
++["9348",""],
++["934a",""],
++["934b",""],
++["934c",""],
++["934d",""],
++["934e",""],
++["934f",""],
++["9353",""],
++["9354",""],
++["9357",""],
++["9359",""],
++["935b",""],
++["935c",""],
++["9361",""],
++["9362",""],
++["9365",""],
++["9367",""],
++["9368",""],
++["936a",""],
++["936b",""],
++["936e",""],
++["936f",""],
++["9374",""],
++["9378",""],
++["9379",""],
++["937a",""],
++["93a1",""],
++["93a4",""],
++["93a9",""],
++["93ab",""],
++["93ac",""],
++["93ad",""],
++["93b0",""],
++["93b2",""],
++["93b3",""],
++["93b4",""],
++["93b5",""],
++["93ba",""],
++["93be",""],
++["93c1",""],
++["93c2",""],
++["93c9",""],
++["93cd",""],
++["93d1",""],
++["93d3",""],
++["93d4",""],
++["93d5",""],
++["93d8",""],
++["93db",""],
++["93dd",""],
++["93e0",""],
++["93e3",""],
++["93e4",""],
++["93e5",""],
++["93e7",""],
++["93e8",""],
++["93e9",""],
++["93ea",""],
++["93eb",""],
++["93ee",""],
++["93ef",""],
++["93f0",""],
++["93f1",""],
++["93f3",""],
++["93f4",""],
++["93f5",""],
++["93f6",""],
++["93f7",""],
++["93f8",""],
++["93fb",""],
++["93fc",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-94",
+    title: "Big5 lead 0x94 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 93 pairs under lead byte 0x94 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead14()",
+    observation: "decodesLead14",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead14",
+    property:
+      "`checkLead14` decodes 0x9440 with the big5 encoding and records the code point. `keepsLead14` requires U+E6BF.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead14 = FALSE
+
+State 2: <checkLead14>
+/\ tested = TRUE
+/\ decodesLead14 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead14 = false;
+
+export const checkLead14 = () => {
+  tested = true;
+  decodesLead14 = outputs.codepoint === "U+E6BF";
+};
+
+export const keepsLead14 = () => !tested || decodesLead14;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x94, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,98 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9440",""],
++["9443",""],
++["9444",""],
++["9445",""],
++["9447",""],
++["9449",""],
++["944a",""],
++["944c",""],
++["944d",""],
++["944e",""],
++["944f",""],
++["9450",""],
++["9451",""],
++["9454",""],
++["9455",""],
++["9456",""],
++["9457",""],
++["945a",""],
++["945d",""],
++["9463",""],
++["9464",""],
++["9468",""],
++["9469",""],
++["946a",""],
++["946b",""],
++["946c",""],
++["946d",""],
++["946e",""],
++["9470",""],
++["9471",""],
++["9472",""],
++["9475",""],
++["9476",""],
++["9477",""],
++["9479",""],
++["947a",""],
++["947e",""],
++["94a1",""],
++["94a3",""],
++["94a6",""],
++["94a7",""],
++["94a8",""],
++["94ab",""],
++["94ae",""],
++["94b0",""],
++["94b1",""],
++["94b2",""],
++["94b5",""],
++["94b7",""],
++["94b8",""],
++["94b9",""],
++["94bc",""],
++["94bf",""],
++["94c1",""],
++["94c2",""],
++["94c3",""],
++["94c4",""],
++["94c5",""],
++["94c6",""],
++["94c9",""],
++["94ca",""],
++["94cb",""],
++["94cc",""],
++["94cd",""],
++["94cf",""],
++["94d0",""],
++["94d1",""],
++["94d3",""],
++["94d4",""],
++["94d5",""],
++["94db",""],
++["94dc",""],
++["94dd",""],
++["94de",""],
++["94e1",""],
++["94e2",""],
++["94e6",""],
++["94e8",""],
++["94e9",""],
++["94eb",""],
++["94ec",""],
++["94ed",""],
++["94ee",""],
++["94ef",""],
++["94f3",""],
++["94f6",""],
++["94f7",""],
++["94f8",""],
++["94f9",""],
++["94fa",""],
++["94fb",""],
++["94fc",""],
++["94fd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-95",
+    title: "Big5 lead 0x95 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 95 pairs under lead byte 0x95 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead15()",
+    observation: "decodesLead15",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead15",
+    property:
+      "`checkLead15` decodes 0x9542 with the big5 encoding and records the code point. `keepsLead15` requires U+E75E.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead15 = FALSE
+
+State 2: <checkLead15>
+/\ tested = TRUE
+/\ decodesLead15 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead15 = false;
+
+export const checkLead15 = () => {
+  tested = true;
+  decodesLead15 = outputs.codepoint === "U+E75E";
+};
+
+export const keepsLead15 = () => !tested || decodesLead15;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x95, 0x42]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,100 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9542",""],
++["9544",""],
++["9547",""],
++["954a",""],
++["954e",""],
++["954f",""],
++["9553",""],
++["9555",""],
++["9556",""],
++["9557",""],
++["9558",""],
++["955a",""],
++["955d",""],
++["955f",""],
++["9562",""],
++["9563",""],
++["9564",""],
++["9565",""],
++["9566",""],
++["9567",""],
++["9569",""],
++["956b",""],
++["956c",""],
++["956e",""],
++["9570",""],
++["9572",""],
++["9573",""],
++["9575",""],
++["9577",""],
++["9579",""],
++["957c",""],
++["957e",""],
++["95a1",""],
++["95a2",""],
++["95a3",""],
++["95a4",""],
++["95a5",""],
++["95a6",""],
++["95a7",""],
++["95a9",""],
++["95b0",""],
++["95b1",""],
++["95b2",""],
++["95b3",""],
++["95b4",""],
++["95b5",""],
++["95b6",""],
++["95b8",""],
++["95b9",""],
++["95bb",""],
++["95bc",""],
++["95bd",""],
++["95bf",""],
++["95c0",""],
++["95c1",""],
++["95c3",""],
++["95c4",""],
++["95c5",""],
++["95c6",""],
++["95c7",""],
++["95c8",""],
++["95c9",""],
++["95cb",""],
++["95cc",""],
++["95cd",""],
++["95ce",""],
++["95cf",""],
++["95d1",""],
++["95d2",""],
++["95d3",""],
++["95d5",""],
++["95d6",""],
++["95d8",""],
++["95d9",""],
++["95da",""],
++["95db",""],
++["95dc",""],
++["95dd",""],
++["95df",""],
++["95e1",""],
++["95e4",""],
++["95e5",""],
++["95e6",""],
++["95e7",""],
++["95e8",""],
++["95e9",""],
++["95eb",""],
++["95ec",""],
++["95f0",""],
++["95f2",""],
++["95f6",""],
++["95fa",""],
++["95fb",""],
++["95fc",""],
++["95fd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-96",
+    title: "Big5 lead 0x96 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 98 pairs under lead byte 0x96 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead16()",
+    observation: "decodesLead16",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead16",
+    property:
+      "`checkLead16` decodes 0x9640 with the big5 encoding and records the code point. `keepsLead16` requires U+E7F9.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead16 = FALSE
+
+State 2: <checkLead16>
+/\ tested = TRUE
+/\ decodesLead16 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead16 = false;
+
+export const checkLead16 = () => {
+  tested = true;
+  decodesLead16 = outputs.codepoint === "U+E7F9";
+};
+
+export const keepsLead16 = () => !tested || decodesLead16;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x96, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,103 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9640",""],
++["9641",""],
++["9644",""],
++["9645",""],
++["964a",""],
++["964b",""],
++["964c",""],
++["964d",""],
++["964e",""],
++["9650",""],
++["9651",""],
++["9652",""],
++["9654",""],
++["9657",""],
++["9659",""],
++["965b",""],
++["965c",""],
++["9660",""],
++["9662",""],
++["9663",""],
++["9664",""],
++["9665",""],
++["9666",""],
++["9667",""],
++["9669",""],
++["966a",""],
++["966b",""],
++["966c",""],
++["966d",""],
++["9670",""],
++["9671",""],
++["9672",""],
++["9673",""],
++["9675",""],
++["9677",""],
++["9678",""],
++["9679",""],
++["967a",""],
++["967b",""],
++["967d",""],
++["96a2",""],
++["96a5",""],
++["96a6",""],
++["96a7",""],
++["96a8",""],
++["96a9",""],
++["96ac",""],
++["96ad",""],
++["96ae",""],
++["96af",""],
++["96b0",""],
++["96b1",""],
++["96b2",""],
++["96b3",""],
++["96b5",""],
++["96b8",""],
++["96b9",""],
++["96bb",""],
++["96bc",""],
++["96bd",""],
++["96c2",""],
++["96c3",""],
++["96c7",""],
++["96c8",""],
++["96cc",""],
++["96cd",""],
++["96d1",""],
++["96d4",""],
++["96d6",""],
++["96d7",""],
++["96d8",""],
++["96d9",""],
++["96db",""],
++["96dc",""],
++["96dd",""],
++["96de",""],
++["96df",""],
++["96e0",""],
++["96e2",""],
++["96e3",""],
++["96e4",""],
++["96e5",""],
++["96e9",""],
++["96ea",""],
++["96eb",""],
++["96ec",""],
++["96ed",""],
++["96ee",""],
++["96ef",""],
++["96f1",""],
++["96f2",""],
++["96f3",""],
++["96f4",""],
++["96f5",""],
++["96f6",""],
++["96f7",""],
++["96f9",""],
++["96fc",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-97",
+    title: "Big5 lead 0x97 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 80 pairs under lead byte 0x97 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead17()",
+    observation: "decodesLead17",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead17",
+    property:
+      "`checkLead17` decodes 0x9740 with the big5 encoding and records the code point. `keepsLead17` requires U+E896.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead17 = FALSE
+
+State 2: <checkLead17>
+/\ tested = TRUE
+/\ decodesLead17 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead17 = false;
+
+export const checkLead17 = () => {
+  tested = true;
+  decodesLead17 = outputs.codepoint === "U+E896";
+};
+
+export const keepsLead17 = () => !tested || decodesLead17;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x97, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,85 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9740",""],
++["9741",""],
++["9742",""],
++["9743",""],
++["9745",""],
++["9746",""],
++["9748",""],
++["9749",""],
++["974c",""],
++["9752",""],
++["9755",""],
++["975b",""],
++["975c",""],
++["975d",""],
++["975e",""],
++["9761",""],
++["9763",""],
++["9764",""],
++["9765",""],
++["9766",""],
++["976e",""],
++["9770",""],
++["9772",""],
++["9773",""],
++["9774",""],
++["9776",""],
++["9779",""],
++["977c",""],
++["977e",""],
++["97a3",""],
++["97a7",""],
++["97a8",""],
++["97aa",""],
++["97ae",""],
++["97af",""],
++["97b0",""],
++["97b3",""],
++["97b7",""],
++["97b8",""],
++["97ba",""],
++["97bb",""],
++["97bc",""],
++["97bf",""],
++["97c0",""],
++["97c2",""],
++["97c3",""],
++["97c4",""],
++["97c5",""],
++["97c6",""],
++["97c8",""],
++["97c9",""],
++["97cb",""],
++["97cd",""],
++["97ce",""],
++["97d0",""],
++["97d1",""],
++["97d2",""],
++["97d5",""],
++["97d6",""],
++["97d7",""],
++["97d9",""],
++["97da",""],
++["97db",""],
++["97dc",""],
++["97dd",""],
++["97de",""],
++["97df",""],
++["97e0",""],
++["97e1",""],
++["97e2",""],
++["97e5",""],
++["97e6",""],
++["97e7",""],
++["97e9",""],
++["97ef",""],
++["97f0",""],
++["97f9",""],
++["97fc",""],
++["97fd",""],
++["97fe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-98",
+    title: "Big5 lead 0x98 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 109 pairs under lead byte 0x98 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead18()",
+    observation: "decodesLead18",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead18",
+    property:
+      "`checkLead18` decodes 0x9844 with the big5 encoding and records the code point. `keepsLead18` requires U+E937.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead18 = FALSE
+
+State 2: <checkLead18>
+/\ tested = TRUE
+/\ decodesLead18 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead18 = false;
+
+export const checkLead18 = () => {
+  tested = true;
+  decodesLead18 = outputs.codepoint === "U+E937";
+};
+
+export const keepsLead18 = () => !tested || decodesLead18;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x98, 0x44]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,114 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9844",""],
++["9846",""],
++["9848",""],
++["984c",""],
++["984d",""],
++["984f",""],
++["9850",""],
++["9853",""],
++["9854",""],
++["9856",""],
++["9857",""],
++["9858",""],
++["9859",""],
++["985b",""],
++["985c",""],
++["985e",""],
++["9863",""],
++["9866",""],
++["9868",""],
++["986c",""],
++["986f",""],
++["9870",""],
++["9872",""],
++["9873",""],
++["9876",""],
++["9877",""],
++["9878",""],
++["9879",""],
++["987a",""],
++["987d",""],
++["987e",""],
++["98a1",""],
++["98a5",""],
++["98a8",""],
++["98ab",""],
++["98ad",""],
++["98ae",""],
++["98af",""],
++["98b2",""],
++["98b3",""],
++["98b4",""],
++["98b5",""],
++["98b7",""],
++["98b8",""],
++["98ba",""],
++["98bb",""],
++["98bc",""],
++["98be",""],
++["98bf",""],
++["98c1",""],
++["98c2",""],
++["98c3",""],
++["98c4",""],
++["98c5",""],
++["98c6",""],
++["98c7",""],
++["98c8",""],
++["98c9",""],
++["98ca",""],
++["98cb",""],
++["98cc",""],
++["98cd",""],
++["98ce",""],
++["98cf",""],
++["98d0",""],
++["98d1",""],
++["98d2",""],
++["98d3",""],
++["98d4",""],
++["98d5",""],
++["98d6",""],
++["98d7",""],
++["98d8",""],
++["98d9",""],
++["98da",""],
++["98db",""],
++["98dc",""],
++["98dd",""],
++["98de",""],
++["98e0",""],
++["98e1",""],
++["98e2",""],
++["98e3",""],
++["98e4",""],
++["98e5",""],
++["98e6",""],
++["98e7",""],
++["98e8",""],
++["98e9",""],
++["98ea",""],
++["98eb",""],
++["98ec",""],
++["98ed",""],
++["98ee",""],
++["98ef",""],
++["98f0",""],
++["98f1",""],
++["98f2",""],
++["98f3",""],
++["98f4",""],
++["98f5",""],
++["98f6",""],
++["98f7",""],
++["98f8",""],
++["98f9",""],
++["98fb",""],
++["98fc",""],
++["98fd",""],
++["98fe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-99",
+    title: "Big5 lead 0x99 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 155 pairs under lead byte 0x99 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead19()",
+    observation: "decodesLead19",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead19",
+    property:
+      "`checkLead19` decodes 0x9940 with the big5 encoding and records the code point. `keepsLead19` requires U+E9D0.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead19 = FALSE
+
+State 2: <checkLead19>
+/\ tested = TRUE
+/\ decodesLead19 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead19 = false;
+
+export const checkLead19 = () => {
+  tested = true;
+  decodesLead19 = outputs.codepoint === "U+E9D0";
+};
+
+export const keepsLead19 = () => !tested || decodesLead19;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x99, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,160 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9940",""],
++["9941",""],
++["9942",""],
++["9943",""],
++["9944",""],
++["9945",""],
++["9946",""],
++["9947",""],
++["9948",""],
++["9949",""],
++["994a",""],
++["994b",""],
++["994c",""],
++["994d",""],
++["994e",""],
++["994f",""],
++["9950",""],
++["9951",""],
++["9952",""],
++["9953",""],
++["9954",""],
++["9955",""],
++["9956",""],
++["9957",""],
++["9958",""],
++["9959",""],
++["995a",""],
++["995b",""],
++["995c",""],
++["995d",""],
++["995e",""],
++["9960",""],
++["9961",""],
++["9962",""],
++["9963",""],
++["9964",""],
++["9965",""],
++["9966",""],
++["9967",""],
++["9968",""],
++["9969",""],
++["996a",""],
++["996b",""],
++["996c",""],
++["996d",""],
++["996e",""],
++["996f",""],
++["9970",""],
++["9971",""],
++["9972",""],
++["9973",""],
++["9974",""],
++["9975",""],
++["9976",""],
++["9977",""],
++["9978",""],
++["9979",""],
++["997a",""],
++["997b",""],
++["997c",""],
++["997d",""],
++["997e",""],
++["99a1",""],
++["99a2",""],
++["99a3",""],
++["99a4",""],
++["99a5",""],
++["99a6",""],
++["99a7",""],
++["99a8",""],
++["99a9",""],
++["99aa",""],
++["99ab",""],
++["99ac",""],
++["99ad",""],
++["99ae",""],
++["99af",""],
++["99b0",""],
++["99b1",""],
++["99b2",""],
++["99b3",""],
++["99b4",""],
++["99b5",""],
++["99b6",""],
++["99b7",""],
++["99b8",""],
++["99b9",""],
++["99ba",""],
++["99bb",""],
++["99bc",""],
++["99bd",""],
++["99be",""],
++["99bf",""],
++["99c0",""],
++["99c1",""],
++["99c2",""],
++["99c3",""],
++["99c4",""],
++["99c5",""],
++["99c6",""],
++["99c7",""],
++["99c8",""],
++["99c9",""],
++["99ca",""],
++["99cb",""],
++["99cc",""],
++["99cd",""],
++["99ce",""],
++["99cf",""],
++["99d0",""],
++["99d1",""],
++["99d2",""],
++["99d3",""],
++["99d4",""],
++["99d6",""],
++["99d7",""],
++["99d8",""],
++["99d9",""],
++["99da",""],
++["99db",""],
++["99dc",""],
++["99dd",""],
++["99de",""],
++["99df",""],
++["99e0",""],
++["99e1",""],
++["99e2",""],
++["99e3",""],
++["99e4",""],
++["99e5",""],
++["99e6",""],
++["99e7",""],
++["99e8",""],
++["99e9",""],
++["99ea",""],
++["99eb",""],
++["99ec",""],
++["99ed",""],
++["99ee",""],
++["99ef",""],
++["99f0",""],
++["99f1",""],
++["99f2",""],
++["99f3",""],
++["99f4",""],
++["99f5",""],
++["99f6",""],
++["99f7",""],
++["99f8",""],
++["99f9",""],
++["99fa",""],
++["99fb",""],
++["99fc",""],
++["99fd",""],
++["99fe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-9a",
+    title: "Big5 lead 0x9A mapped its row to older code points",
+    summary:
+      "The Big5 table maps 105 pairs under lead byte 0x9A to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead20()",
+    observation: "decodesLead20",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead20",
+    property:
+      "`checkLead20` decodes 0x9A40 with the big5 encoding and records the code point. `keepsLead20` requires U+EA6D.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead20 = FALSE
+
+State 2: <checkLead20>
+/\ tested = TRUE
+/\ decodesLead20 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead20 = false;
+
+export const checkLead20 = () => {
+  tested = true;
+  decodesLead20 = outputs.codepoint === "U+EA6D";
+};
+
+export const keepsLead20 = () => !tested || decodesLead20;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x9A, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,110 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9a40",""],
++["9a41",""],
++["9a42",""],
++["9a43",""],
++["9a44",""],
++["9a45",""],
++["9a46",""],
++["9a47",""],
++["9a48",""],
++["9a49",""],
++["9a4a",""],
++["9a4b",""],
++["9a4c",""],
++["9a4d",""],
++["9a4e",""],
++["9a4f",""],
++["9a50",""],
++["9a51",""],
++["9a52",""],
++["9a53",""],
++["9a54",""],
++["9a55",""],
++["9a56",""],
++["9a57",""],
++["9a58",""],
++["9a59",""],
++["9a5a",""],
++["9a5b",""],
++["9a5c",""],
++["9a5d",""],
++["9a5e",""],
++["9a5f",""],
++["9a60",""],
++["9a61",""],
++["9a62",""],
++["9a63",""],
++["9a64",""],
++["9a65",""],
++["9a66",""],
++["9a67",""],
++["9a68",""],
++["9a69",""],
++["9a6a",""],
++["9a6b",""],
++["9a6c",""],
++["9a6d",""],
++["9a6e",""],
++["9a6f",""],
++["9a70",""],
++["9a71",""],
++["9a72",""],
++["9a73",""],
++["9a74",""],
++["9a75",""],
++["9a76",""],
++["9a77",""],
++["9a78",""],
++["9a79",""],
++["9a7a",""],
++["9a7b",""],
++["9a7d",""],
++["9a7e",""],
++["9aa1",""],
++["9aa2",""],
++["9aa3",""],
++["9aa4",""],
++["9aa5",""],
++["9aa6",""],
++["9aa7",""],
++["9aa8",""],
++["9aa9",""],
++["9aaa",""],
++["9aab",""],
++["9aac",""],
++["9aad",""],
++["9aae",""],
++["9aaf",""],
++["9ab0",""],
++["9ab1",""],
++["9ab2",""],
++["9ab3",""],
++["9ab7",""],
++["9ab8",""],
++["9ab9",""],
++["9abb",""],
++["9abc",""],
++["9abd",""],
++["9ac2",""],
++["9ac3",""],
++["9ac7",""],
++["9aca",""],
++["9ad0",""],
++["9ad2",""],
++["9ad9",""],
++["9ada",""],
++["9adb",""],
++["9ae2",""],
++["9ae4",""],
++["9ae8",""],
++["9aec",""],
++["9af1",""],
++["9af2",""],
++["9af6",""],
++["9afb",""],
++["9afc",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-9b",
+    title: "Big5 lead 0x9B mapped its row to older code points",
+    summary:
+      "The Big5 table maps 49 pairs under lead byte 0x9B to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead21()",
+    observation: "decodesLead21",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead21",
+    property:
+      "`checkLead21` decodes 0x9B46 with the big5 encoding and records the code point. `keepsLead21` requires U+EB10.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead21 = FALSE
+
+State 2: <checkLead21>
+/\ tested = TRUE
+/\ decodesLead21 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead21 = false;
+
+export const checkLead21 = () => {
+  tested = true;
+  decodesLead21 = outputs.codepoint === "U+EB10";
+};
+
+export const keepsLead21 = () => !tested || decodesLead21;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x9B, 0x46]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,54 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9b46",""],
++["9b49",""],
++["9b4a",""],
++["9b4c",""],
++["9b4d",""],
++["9b54",""],
++["9b58",""],
++["9b5a",""],
++["9b5c",""],
++["9b5e",""],
++["9b5f",""],
++["9b70",""],
++["9b71",""],
++["9b72",""],
++["9b76",""],
++["9b78",""],
++["9b7b",""],
++["9b7d",""],
++["9b7e",""],
++["9ba1",""],
++["9ba9",""],
++["9baa",""],
++["9bb4",""],
++["9bb6",""],
++["9bb8",""],
++["9bbc",""],
++["9bbe",""],
++["9bc2",""],
++["9bc4",""],
++["9bc6",""],
++["9bca",""],
++["9bcd",""],
++["9bd1",""],
++["9bd3",""],
++["9bd4",""],
++["9bd5",""],
++["9bda",""],
++["9bde",""],
++["9bdf",""],
++["9be3",""],
++["9be9",""],
++["9bea",""],
++["9bec",""],
++["9bee",""],
++["9bf4",""],
++["9bf5",""],
++["9bf6",""],
++["9bf9",""],
++["9bfc",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-9c",
+    title: "Big5 lead 0x9C mapped its row to older code points",
+    summary:
+      "The Big5 table maps 68 pairs under lead byte 0x9C to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead22()",
+    observation: "decodesLead22",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead22",
+    property:
+      "`checkLead22` decodes 0x9C40 with the big5 encoding and records the code point. `keepsLead22` requires U+EBA7.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead22 = FALSE
+
+State 2: <checkLead22>
+/\ tested = TRUE
+/\ decodesLead22 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead22 = false;
+
+export const checkLead22 = () => {
+  tested = true;
+  decodesLead22 = outputs.codepoint === "U+EBA7";
+};
+
+export const keepsLead22 = () => !tested || decodesLead22;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x9C, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,73 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9c40",""],
++["9c42",""],
++["9c45",""],
++["9c4a",""],
++["9c4e",""],
++["9c50",""],
++["9c51",""],
++["9c53",""],
++["9c54",""],
++["9c57",""],
++["9c59",""],
++["9c5a",""],
++["9c5c",""],
++["9c5d",""],
++["9c62",""],
++["9c64",""],
++["9c68",""],
++["9c6a",""],
++["9c6b",""],
++["9c6d",""],
++["9c6f",""],
++["9c72",""],
++["9c75",""],
++["9c77",""],
++["9c79",""],
++["9c7b",""],
++["9c7c",""],
++["9c7e",""],
++["9ca1",""],
++["9ca5",""],
++["9ca8",""],
++["9cab",""],
++["9cae",""],
++["9caf",""],
++["9cb2",""],
++["9cb3",""],
++["9cb7",""],
++["9cba",""],
++["9cbb",""],
++["9cbc",""],
++["9cbd",""],
++["9cbe",""],
++["9cbf",""],
++["9cc2",""],
++["9cc5",""],
++["9cc6",""],
++["9cc8",""],
++["9ccc",""],
++["9ccd",""],
++["9cd0",""],
++["9cd1",""],
++["9cd9",""],
++["9cda",""],
++["9cdc",""],
++["9cde",""],
++["9ce0",""],
++["9ce2",""],
++["9ce3",""],
++["9ce4",""],
++["9ceb",""],
++["9cee",""],
++["9cef",""],
++["9cf1",""],
++["9cf3",""],
++["9cf4",""],
++["9cf5",""],
++["9cf8",""],
++["9cf9",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-9d",
+    title: "Big5 lead 0x9D mapped its row to older code points",
+    summary:
+      "The Big5 table maps 81 pairs under lead byte 0x9D to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead23()",
+    observation: "decodesLead23",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead23",
+    property:
+      "`checkLead23` decodes 0x9D46 with the big5 encoding and records the code point. `keepsLead23` requires U+EC4A.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead23 = FALSE
+
+State 2: <checkLead23>
+/\ tested = TRUE
+/\ decodesLead23 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead23 = false;
+
+export const checkLead23 = () => {
+  tested = true;
+  decodesLead23 = outputs.codepoint === "U+EC4A";
+};
+
+export const keepsLead23 = () => !tested || decodesLead23;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x9D, 0x46]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,86 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9d46",""],
++["9d49",""],
++["9d4a",""],
++["9d4c",""],
++["9d4d",""],
++["9d4f",""],
++["9d51",""],
++["9d55",""],
++["9d57",""],
++["9d5a",""],
++["9d5d",""],
++["9d60",""],
++["9d61",""],
++["9d62",""],
++["9d70",""],
++["9d73",""],
++["9d74",""],
++["9d76",""],
++["9d78",""],
++["9d79",""],
++["9d7b",""],
++["9d7d",""],
++["9d7e",""],
++["9da1",""],
++["9da3",""],
++["9da5",""],
++["9da6",""],
++["9da7",""],
++["9da8",""],
++["9da9",""],
++["9daa",""],
++["9dad",""],
++["9dae",""],
++["9db5",""],
++["9dba",""],
++["9dbd",""],
++["9dbf",""],
++["9dc0",""],
++["9dc3",""],
++["9dc4",""],
++["9dc7",""],
++["9dc8",""],
++["9dca",""],
++["9dcc",""],
++["9dce",""],
++["9dcf",""],
++["9dd0",""],
++["9dd1",""],
++["9dd3",""],
++["9dd5",""],
++["9dd6",""],
++["9dda",""],
++["9ddb",""],
++["9ddc",""],
++["9ddd",""],
++["9dde",""],
++["9ddf",""],
++["9de0",""],
++["9de1",""],
++["9de2",""],
++["9de3",""],
++["9de4",""],
++["9de5",""],
++["9de6",""],
++["9de7",""],
++["9de8",""],
++["9de9",""],
++["9dea",""],
++["9deb",""],
++["9dec",""],
++["9dee",""],
++["9def",""],
++["9df0",""],
++["9df1",""],
++["9df3",""],
++["9df4",""],
++["9df5",""],
++["9df6",""],
++["9df7",""],
++["9df8",""],
++["9dfb",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-9e",
+    title: "Big5 lead 0x9E mapped its row to older code points",
+    summary:
+      "The Big5 table maps 94 pairs under lead byte 0x9E to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead24()",
+    observation: "decodesLead24",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead24",
+    property:
+      "`checkLead24` decodes 0x9E41 with the big5 encoding and records the code point. `keepsLead24` requires U+ECE2.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead24 = FALSE
+
+State 2: <checkLead24>
+/\ tested = TRUE
+/\ decodesLead24 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead24 = false;
+
+export const checkLead24 = () => {
+  tested = true;
+  decodesLead24 = outputs.codepoint === "U+ECE2";
+};
+
+export const keepsLead24 = () => !tested || decodesLead24;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x9E, 0x41]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,99 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9e41",""],
++["9e42",""],
++["9e43",""],
++["9e45",""],
++["9e46",""],
++["9e47",""],
++["9e48",""],
++["9e49",""],
++["9e4a",""],
++["9e4b",""],
++["9e4c",""],
++["9e4d",""],
++["9e4e",""],
++["9e50",""],
++["9e52",""],
++["9e53",""],
++["9e55",""],
++["9e56",""],
++["9e57",""],
++["9e58",""],
++["9e59",""],
++["9e5a",""],
++["9e5c",""],
++["9e5d",""],
++["9e5e",""],
++["9e5f",""],
++["9e60",""],
++["9e61",""],
++["9e62",""],
++["9e64",""],
++["9e65",""],
++["9e67",""],
++["9e68",""],
++["9e6a",""],
++["9e71",""],
++["9e73",""],
++["9e78",""],
++["9e7a",""],
++["9e7e",""],
++["9ea1",""],
++["9ea2",""],
++["9ea4",""],
++["9ea9",""],
++["9eaf",""],
++["9eb0",""],
++["9eb1",""],
++["9eb2",""],
++["9eb3",""],
++["9eb4",""],
++["9eb5",""],
++["9eb6",""],
++["9eb7",""],
++["9eb8",""],
++["9eb9",""],
++["9eba",""],
++["9ebb",""],
++["9ebd",""],
++["9ebf",""],
++["9ec0",""],
++["9ec1",""],
++["9ec5",""],
++["9ec7",""],
++["9ec9",""],
++["9eca",""],
++["9ecd",""],
++["9ed1",""],
++["9ed6",""],
++["9ed7",""],
++["9eda",""],
++["9edb",""],
++["9edc",""],
++["9edd",""],
++["9ede",""],
++["9edf",""],
++["9ee1",""],
++["9ee2",""],
++["9ee4",""],
++["9ee6",""],
++["9ee7",""],
++["9ee8",""],
++["9ee9",""],
++["9eea",""],
++["9eeb",""],
++["9eed",""],
++["9eee",""],
++["9eef",""],
++["9ef0",""],
++["9ef1",""],
++["9ef5",""],
++["9ef7",""],
++["9efa",""],
++["9efc",""],
++["9efd",""],
++["9efe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-9f",
+    title: "Big5 lead 0x9F mapped its row to older code points",
+    summary:
+      "The Big5 table maps 125 pairs under lead byte 0x9F to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead25()",
+    observation: "decodesLead25",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead25",
+    property:
+      "`checkLead25` decodes 0x9F40 with the big5 encoding and records the code point. `keepsLead25` requires U+ED7E.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead25 = FALSE
+
+State 2: <checkLead25>
+/\ tested = TRUE
+/\ decodesLead25 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead25 = false;
+
+export const checkLead25 = () => {
+  tested = true;
+  decodesLead25 = outputs.codepoint === "U+ED7E";
+};
+
+export const keepsLead25 = () => !tested || decodesLead25;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0x9F, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,130 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["9f40",""],
++["9f41",""],
++["9f42",""],
++["9f44",""],
++["9f45",""],
++["9f49",""],
++["9f4f",""],
++["9f51",""],
++["9f52",""],
++["9f54",""],
++["9f55",""],
++["9f56",""],
++["9f57",""],
++["9f58",""],
++["9f59",""],
++["9f5a",""],
++["9f5b",""],
++["9f5c",""],
++["9f5d",""],
++["9f5e",""],
++["9f5f",""],
++["9f60",""],
++["9f61",""],
++["9f62",""],
++["9f63",""],
++["9f64",""],
++["9f65",""],
++["9f66",""],
++["9f67",""],
++["9f69",""],
++["9f6a",""],
++["9f6b",""],
++["9f6c",""],
++["9f6d",""],
++["9f6e",""],
++["9f6f",""],
++["9f70",""],
++["9f71",""],
++["9f72",""],
++["9f73",""],
++["9f74",""],
++["9f75",""],
++["9f76",""],
++["9f77",""],
++["9f78",""],
++["9f79",""],
++["9f7a",""],
++["9f7b",""],
++["9f7c",""],
++["9f7d",""],
++["9f7e",""],
++["9fa1",""],
++["9fa2",""],
++["9fa3",""],
++["9fa4",""],
++["9fa5",""],
++["9fa6",""],
++["9fa7",""],
++["9fa8",""],
++["9fa9",""],
++["9fab",""],
++["9fac",""],
++["9fae",""],
++["9faf",""],
++["9fb0",""],
++["9fb2",""],
++["9fb4",""],
++["9fb6",""],
++["9fb7",""],
++["9fb8",""],
++["9fb9",""],
++["9fba",""],
++["9fbc",""],
++["9fbd",""],
++["9fc2",""],
++["9fc3",""],
++["9fc4",""],
++["9fc6",""],
++["9fc7",""],
++["9fc9",""],
++["9fca",""],
++["9fcb",""],
++["9fcc",""],
++["9fcd",""],
++["9fce",""],
++["9fcf",""],
++["9fd0",""],
++["9fd2",""],
++["9fd3",""],
++["9fd4",""],
++["9fd5",""],
++["9fd6",""],
++["9fd7",""],
++["9fd8",""],
++["9fd9",""],
++["9fdb",""],
++["9fdc",""],
++["9fdd",""],
++["9fde",""],
++["9fdf",""],
++["9fe0",""],
++["9fe1",""],
++["9fe2",""],
++["9fe3",""],
++["9fe4",""],
++["9fe5",""],
++["9fe7",""],
++["9fe8",""],
++["9fe9",""],
++["9feb",""],
++["9fed",""],
++["9fee",""],
++["9ff0",""],
++["9ff1",""],
++["9ff2",""],
++["9ff3",""],
++["9ff4",""],
++["9ff6",""],
++["9ff7",""],
++["9ff8",""],
++["9ffa",""],
++["9ffb",""],
++["9ffc",""],
++["9ffd",""],
++["9ffe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-a0",
+    title: "Big5 lead 0xA0 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 111 pairs under lead byte 0xA0 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead26()",
+    observation: "decodesLead26",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead26",
+    property:
+      "`checkLead26` decodes 0xA041 with the big5 encoding and records the code point. `keepsLead26` requires U+EE1C.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead26 = FALSE
+
+State 2: <checkLead26>
+/\ tested = TRUE
+/\ decodesLead26 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead26 = false;
+
+export const checkLead26 = () => {
+  tested = true;
+  decodesLead26 = outputs.codepoint === "U+EE1C";
+};
+
+export const keepsLead26 = () => !tested || decodesLead26;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA0, 0x41]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,116 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["a041",""],
++["a042",""],
++["a043",""],
++["a044",""],
++["a046",""],
++["a048",""],
++["a049",""],
++["a04a",""],
++["a04b",""],
++["a04c",""],
++["a04d",""],
++["a04e",""],
++["a050",""],
++["a051",""],
++["a052",""],
++["a053",""],
++["a058",""],
++["a05b",""],
++["a05c",""],
++["a05d",""],
++["a05e",""],
++["a05f",""],
++["a060",""],
++["a061",""],
++["a063",""],
++["a064",""],
++["a065",""],
++["a066",""],
++["a067",""],
++["a068",""],
++["a069",""],
++["a06a",""],
++["a06b",""],
++["a06c",""],
++["a06e",""],
++["a06f",""],
++["a070",""],
++["a071",""],
++["a073",""],
++["a074",""],
++["a075",""],
++["a076",""],
++["a077",""],
++["a078",""],
++["a079",""],
++["a07a",""],
++["a07c",""],
++["a07d",""],
++["a07e",""],
++["a0a1",""],
++["a0a3",""],
++["a0a6",""],
++["a0a8",""],
++["a0a9",""],
++["a0aa",""],
++["a0ac",""],
++["a0ae",""],
++["a0b0",""],
++["a0b2",""],
++["a0b3",""],
++["a0b4",""],
++["a0b5",""],
++["a0b6",""],
++["a0b7",""],
++["a0b8",""],
++["a0b9",""],
++["a0ba",""],
++["a0bb",""],
++["a0bc",""],
++["a0be",""],
++["a0bf",""],
++["a0c0",""],
++["a0c1",""],
++["a0c2",""],
++["a0c4",""],
++["a0c6",""],
++["a0c7",""],
++["a0c8",""],
++["a0c9",""],
++["a0ca",""],
++["a0cb",""],
++["a0cc",""],
++["a0cd",""],
++["a0ce",""],
++["a0cf",""],
++["a0d0",""],
++["a0d1",""],
++["a0d2",""],
++["a0d4",""],
++["a0d5",""],
++["a0d6",""],
++["a0d7",""],
++["a0d9",""],
++["a0da",""],
++["a0db",""],
++["a0dc",""],
++["a0dd",""],
++["a0de",""],
++["a0df",""],
++["a0e0",""],
++["a0e2",""],
++["a0e4",""],
++["a0e5",""],
++["a0e6",""],
++["a0e7",""],
++["a0e8",""],
++["a0f2",""],
++["a0f9",""],
++["a0fa",""],
++["a0fc",""],
++["a0fd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-a3",
+    title: "Big5 lead 0xA3 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 33 pairs under lead byte 0xA3 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead27()",
+    observation: "decodesLead27",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead27",
+    property:
+      "`checkLead27` decodes 0xA3C0 with the big5 encoding and records the code point. `keepsLead27` requires U+FFFD.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead27 = FALSE
+
+State 2: <checkLead27>
+/\ tested = TRUE
+/\ decodesLead27 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead27 = false;
+
+export const checkLead27 = () => {
+  tested = true;
+  decodesLead27 = outputs.codepoint === "U+FFFD";
+};
+
+export const keepsLead27 = () => !tested || decodesLead27;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA3, 0xC0]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,38 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["a3c0","�"],
++["a3c1","�"],
++["a3c2","�"],
++["a3c3","�"],
++["a3c4","�"],
++["a3c5","�"],
++["a3c6","�"],
++["a3c7","�"],
++["a3c8","�"],
++["a3c9","�"],
++["a3ca","�"],
++["a3cb","�"],
++["a3cc","�"],
++["a3cd","�"],
++["a3ce","�"],
++["a3cf","�"],
++["a3d0","�"],
++["a3d1","�"],
++["a3d2","�"],
++["a3d3","�"],
++["a3d4","�"],
++["a3d5","�"],
++["a3d6","�"],
++["a3d7","�"],
++["a3d8","�"],
++["a3d9","�"],
++["a3da","�"],
++["a3db","�"],
++["a3dc","�"],
++["a3dd","�"],
++["a3de","�"],
++["a3df","�"],
++["a3e0","�"]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-c6",
+    title: "Big5 lead 0xC6 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 94 pairs under lead byte 0xC6 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead28()",
+    observation: "decodesLead28",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead28",
+    property:
+      "`checkLead28` decodes 0xC6A1 with the big5 encoding and records the code point. `keepsLead28` requires U+F6B1.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead28 = FALSE
+
+State 2: <checkLead28>
+/\ tested = TRUE
+/\ decodesLead28 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead28 = false;
+
+export const checkLead28 = () => {
+  tested = true;
+  decodesLead28 = outputs.codepoint === "U+F6B1";
+};
+
+export const keepsLead28 = () => !tested || decodesLead28;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xC6, 0xA1]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,99 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["c6a1",""],
++["c6a2",""],
++["c6a3",""],
++["c6a4",""],
++["c6a5",""],
++["c6a6",""],
++["c6a7",""],
++["c6a8",""],
++["c6a9",""],
++["c6aa",""],
++["c6ab",""],
++["c6ac",""],
++["c6ad",""],
++["c6ae",""],
++["c6af",""],
++["c6b0",""],
++["c6b1",""],
++["c6b2",""],
++["c6b3",""],
++["c6b4",""],
++["c6b5",""],
++["c6b6",""],
++["c6b7",""],
++["c6b8",""],
++["c6b9",""],
++["c6ba",""],
++["c6bb",""],
++["c6bc",""],
++["c6bd",""],
++["c6be",""],
++["c6bf",""],
++["c6c0",""],
++["c6c1",""],
++["c6c2",""],
++["c6c3",""],
++["c6c4",""],
++["c6c5",""],
++["c6c6",""],
++["c6c7",""],
++["c6c8",""],
++["c6c9",""],
++["c6ca",""],
++["c6cb",""],
++["c6cc",""],
++["c6cd",""],
++["c6ce",""],
++["c6cf",""],
++["c6d0",""],
++["c6d1",""],
++["c6d2",""],
++["c6d3",""],
++["c6d4",""],
++["c6d5",""],
++["c6d6",""],
++["c6d7",""],
++["c6d8",""],
++["c6d9",""],
++["c6da",""],
++["c6db",""],
++["c6dc",""],
++["c6dd",""],
++["c6de",""],
++["c6df",""],
++["c6e0",""],
++["c6e1",""],
++["c6e2",""],
++["c6e3",""],
++["c6e4",""],
++["c6e5",""],
++["c6e6",""],
++["c6e7",""],
++["c6e8",""],
++["c6e9",""],
++["c6ea",""],
++["c6eb",""],
++["c6ec",""],
++["c6ed",""],
++["c6ee",""],
++["c6ef",""],
++["c6f0",""],
++["c6f1",""],
++["c6f2",""],
++["c6f3",""],
++["c6f4",""],
++["c6f5",""],
++["c6f6",""],
++["c6f7",""],
++["c6f8",""],
++["c6f9",""],
++["c6fa",""],
++["c6fb",""],
++["c6fc",""],
++["c6fd",""],
++["c6fe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-c7",
+    title: "Big5 lead 0xC7 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 157 pairs under lead byte 0xC7 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead29()",
+    observation: "decodesLead29",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead29",
+    property:
+      "`checkLead29` decodes 0xC740 with the big5 encoding and records the code point. `keepsLead29` requires U+F70F.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead29 = FALSE
+
+State 2: <checkLead29>
+/\ tested = TRUE
+/\ decodesLead29 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead29 = false;
+
+export const checkLead29 = () => {
+  tested = true;
+  decodesLead29 = outputs.codepoint === "U+F70F";
+};
+
+export const keepsLead29 = () => !tested || decodesLead29;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xC7, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,162 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["c740",""],
++["c741",""],
++["c742",""],
++["c743",""],
++["c744",""],
++["c745",""],
++["c746",""],
++["c747",""],
++["c748",""],
++["c749",""],
++["c74a",""],
++["c74b",""],
++["c74c",""],
++["c74d",""],
++["c74e",""],
++["c74f",""],
++["c750",""],
++["c751",""],
++["c752",""],
++["c753",""],
++["c754",""],
++["c755",""],
++["c756",""],
++["c757",""],
++["c758",""],
++["c759",""],
++["c75a",""],
++["c75b",""],
++["c75c",""],
++["c75d",""],
++["c75e",""],
++["c75f",""],
++["c760",""],
++["c761",""],
++["c762",""],
++["c763",""],
++["c764",""],
++["c765",""],
++["c766",""],
++["c767",""],
++["c768",""],
++["c769",""],
++["c76a",""],
++["c76b",""],
++["c76c",""],
++["c76d",""],
++["c76e",""],
++["c76f",""],
++["c770",""],
++["c771",""],
++["c772",""],
++["c773",""],
++["c774",""],
++["c775",""],
++["c776",""],
++["c777",""],
++["c778",""],
++["c779",""],
++["c77a",""],
++["c77b",""],
++["c77c",""],
++["c77d",""],
++["c77e",""],
++["c7a1",""],
++["c7a2",""],
++["c7a3",""],
++["c7a4",""],
++["c7a5",""],
++["c7a6",""],
++["c7a7",""],
++["c7a8",""],
++["c7a9",""],
++["c7aa",""],
++["c7ab",""],
++["c7ac",""],
++["c7ad",""],
++["c7ae",""],
++["c7af",""],
++["c7b0",""],
++["c7b1",""],
++["c7b2",""],
++["c7b3",""],
++["c7b4",""],
++["c7b5",""],
++["c7b6",""],
++["c7b7",""],
++["c7b8",""],
++["c7b9",""],
++["c7ba",""],
++["c7bb",""],
++["c7bc",""],
++["c7bd",""],
++["c7be",""],
++["c7bf",""],
++["c7c0",""],
++["c7c1",""],
++["c7c2",""],
++["c7c3",""],
++["c7c4",""],
++["c7c5",""],
++["c7c6",""],
++["c7c7",""],
++["c7c8",""],
++["c7c9",""],
++["c7ca",""],
++["c7cb",""],
++["c7cc",""],
++["c7cd",""],
++["c7ce",""],
++["c7cf",""],
++["c7d0",""],
++["c7d1",""],
++["c7d2",""],
++["c7d3",""],
++["c7d4",""],
++["c7d5",""],
++["c7d6",""],
++["c7d7",""],
++["c7d8",""],
++["c7d9",""],
++["c7da",""],
++["c7db",""],
++["c7dc",""],
++["c7dd",""],
++["c7de",""],
++["c7df",""],
++["c7e0",""],
++["c7e1",""],
++["c7e2",""],
++["c7e3",""],
++["c7e4",""],
++["c7e5",""],
++["c7e6",""],
++["c7e7",""],
++["c7e8",""],
++["c7e9",""],
++["c7ea",""],
++["c7eb",""],
++["c7ec",""],
++["c7ed",""],
++["c7ee",""],
++["c7ef",""],
++["c7f0",""],
++["c7f1",""],
++["c7f2",""],
++["c7f3",""],
++["c7f4",""],
++["c7f5",""],
++["c7f6",""],
++["c7f7",""],
++["c7f8",""],
++["c7f9",""],
++["c7fa",""],
++["c7fb",""],
++["c7fc",""],
++["c7fd",""],
++["c7fe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-c8",
+    title: "Big5 lead 0xC8 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 111 pairs under lead byte 0xC8 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead30()",
+    observation: "decodesLead30",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead30",
+    property:
+      "`checkLead30` decodes 0xC840 with the big5 encoding and records the code point. `keepsLead30` requires U+F7AC.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead30 = FALSE
+
+State 2: <checkLead30>
+/\ tested = TRUE
+/\ decodesLead30 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead30 = false;
+
+export const checkLead30 = () => {
+  tested = true;
+  decodesLead30 = outputs.codepoint === "U+F7AC";
+};
+
+export const keepsLead30 = () => !tested || decodesLead30;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xC8, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,116 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["c840",""],
++["c841",""],
++["c842",""],
++["c843",""],
++["c844",""],
++["c845",""],
++["c846",""],
++["c847",""],
++["c848",""],
++["c849",""],
++["c84a",""],
++["c84b",""],
++["c84c",""],
++["c84d",""],
++["c84e",""],
++["c84f",""],
++["c850",""],
++["c851",""],
++["c852",""],
++["c853",""],
++["c854",""],
++["c855",""],
++["c856",""],
++["c857",""],
++["c858",""],
++["c859",""],
++["c85a",""],
++["c85b",""],
++["c85c",""],
++["c85d",""],
++["c85e",""],
++["c85f",""],
++["c860",""],
++["c861",""],
++["c862",""],
++["c863",""],
++["c864",""],
++["c865",""],
++["c866",""],
++["c867",""],
++["c868",""],
++["c869",""],
++["c86a",""],
++["c86b",""],
++["c86c",""],
++["c86d",""],
++["c86e",""],
++["c86f",""],
++["c870",""],
++["c871",""],
++["c872",""],
++["c873",""],
++["c874",""],
++["c875",""],
++["c876",""],
++["c877",""],
++["c878",""],
++["c879",""],
++["c87b",""],
++["c87d",""],
++["c87e",""],
++["c8a1",""],
++["c8a2",""],
++["c8a3",""],
++["c8cd",""],
++["c8ce",""],
++["c8cf",""],
++["c8d0",""],
++["c8d1",""],
++["c8d2",""],
++["c8d3",""],
++["c8d4",""],
++["c8d5",""],
++["c8d6",""],
++["c8d7",""],
++["c8d8",""],
++["c8d9",""],
++["c8da",""],
++["c8db",""],
++["c8dc",""],
++["c8dd",""],
++["c8de",""],
++["c8df",""],
++["c8e0",""],
++["c8e1",""],
++["c8e2",""],
++["c8e3",""],
++["c8e4",""],
++["c8e5",""],
++["c8e6",""],
++["c8e7",""],
++["c8e8",""],
++["c8e9",""],
++["c8ea",""],
++["c8eb",""],
++["c8ec",""],
++["c8ed",""],
++["c8ee",""],
++["c8ef",""],
++["c8f0",""],
++["c8f1",""],
++["c8f5",""],
++["c8f6",""],
++["c8f7",""],
++["c8f8",""],
++["c8f9",""],
++["c8fa",""],
++["c8fb",""],
++["c8fc",""],
++["c8fd",""],
++["c8fe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-f9",
+    title: "Big5 lead 0xF9 mapped its row to older code points",
+    summary:
+      "The Big5 table maps 1 pairs under lead byte 0xF9 to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead31()",
+    observation: "decodesLead31",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead31",
+    property:
+      "`checkLead31` decodes 0xF9FE with the big5 encoding and records the code point. `keepsLead31` requires U+2593.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead31 = FALSE
+
+State 2: <checkLead31>
+/\ tested = TRUE
+/\ decodesLead31 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead31 = false;
+
+export const checkLead31 = () => {
+  tested = true;
+  decodesLead31 = outputs.codepoint === "U+2593";
+};
+
+export const keepsLead31 = () => !tested || decodesLead31;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xF9, 0xFE]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,6 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["f9fe","▓"]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-fa",
+    title: "Big5 lead 0xFA mapped its row to older code points",
+    summary:
+      "The Big5 table maps 99 pairs under lead byte 0xFA to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead32()",
+    observation: "decodesLead32",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead32",
+    property:
+      "`checkLead32` decodes 0xFA41 with the big5 encoding and records the code point. `keepsLead32` requires U+E001.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead32 = FALSE
+
+State 2: <checkLead32>
+/\ tested = TRUE
+/\ decodesLead32 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead32 = false;
+
+export const checkLead32 = () => {
+  tested = true;
+  decodesLead32 = outputs.codepoint === "U+E001";
+};
+
+export const keepsLead32 = () => !tested || decodesLead32;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xFA, 0x41]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,104 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["fa41",""],
++["fa44",""],
++["fa45",""],
++["fa46",""],
++["fa47",""],
++["fa48",""],
++["fa4b",""],
++["fa4d",""],
++["fa4f",""],
++["fa50",""],
++["fa51",""],
++["fa57",""],
++["fa59",""],
++["fa5f",""],
++["fa61",""],
++["fa64",""],
++["fa66",""],
++["fa67",""],
++["fa68",""],
++["fa69",""],
++["fa6a",""],
++["fa6b",""],
++["fa6c",""],
++["fa6f",""],
++["fa71",""],
++["fa79",""],
++["fa7a",""],
++["fa7d",""],
++["fa7e",""],
++["faa1",""],
++["faa2",""],
++["faa3",""],
++["faa4",""],
++["faa5",""],
++["faa6",""],
++["faa8",""],
++["faa9",""],
++["faaa",""],
++["faab",""],
++["faac",""],
++["faad",""],
++["faaf",""],
++["fab0",""],
++["fab1",""],
++["fab2",""],
++["fab3",""],
++["fab4",""],
++["fab5",""],
++["fab6",""],
++["fab7",""],
++["fab8",""],
++["fab9",""],
++["faba",""],
++["fabb",""],
++["fabd",""],
++["fabf",""],
++["fac0",""],
++["fac4",""],
++["fac5",""],
++["fac7",""],
++["fac9",""],
++["faca",""],
++["facb",""],
++["facc",""],
++["facd",""],
++["facf",""],
++["fad0",""],
++["fad1",""],
++["fad2",""],
++["fad4",""],
++["fad5",""],
++["fad8",""],
++["fad9",""],
++["fadb",""],
++["fadc",""],
++["fadd",""],
++["fade",""],
++["fae0",""],
++["fae1",""],
++["fae2",""],
++["fae3",""],
++["fae4",""],
++["fae5",""],
++["fae6",""],
++["fae7",""],
++["fae8",""],
++["faea",""],
++["faed",""],
++["faef",""],
++["faf0",""],
++["faf1",""],
++["faf2",""],
++["faf3",""],
++["faf4",""],
++["faf7",""],
++["faf8",""],
++["faf9",""],
++["fafa",""],
++["fafd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-fb",
+    title: "Big5 lead 0xFB mapped its row to older code points",
+    summary:
+      "The Big5 table maps 104 pairs under lead byte 0xFB to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead33()",
+    observation: "decodesLead33",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead33",
+    property:
+      "`checkLead33` decodes 0xFB42 with the big5 encoding and records the code point. `keepsLead33` requires U+E09F.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead33 = FALSE
+
+State 2: <checkLead33>
+/\ tested = TRUE
+/\ decodesLead33 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead33 = false;
+
+export const checkLead33 = () => {
+  tested = true;
+  decodesLead33 = outputs.codepoint === "U+E09F";
+};
+
+export const keepsLead33 = () => !tested || decodesLead33;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xFB, 0x42]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,109 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["fb42",""],
++["fb43",""],
++["fb44",""],
++["fb45",""],
++["fb46",""],
++["fb47",""],
++["fb48",""],
++["fb4b",""],
++["fb4d",""],
++["fb4f",""],
++["fb50",""],
++["fb52",""],
++["fb53",""],
++["fb54",""],
++["fb55",""],
++["fb56",""],
++["fb57",""],
++["fb58",""],
++["fb59",""],
++["fb5a",""],
++["fb5b",""],
++["fb5c",""],
++["fb5e",""],
++["fb60",""],
++["fb62",""],
++["fb63",""],
++["fb64",""],
++["fb65",""],
++["fb67",""],
++["fb69",""],
++["fb6c",""],
++["fb6e",""],
++["fb6f",""],
++["fb70",""],
++["fb71",""],
++["fb72",""],
++["fb74",""],
++["fb75",""],
++["fb76",""],
++["fb79",""],
++["fb7a",""],
++["fb7b",""],
++["fb7c",""],
++["fb7d",""],
++["fb7e",""],
++["fba2",""],
++["fba3",""],
++["fba5",""],
++["fba6",""],
++["fbab",""],
++["fbaf",""],
++["fbb2",""],
++["fbb4",""],
++["fbb5",""],
++["fbb6",""],
++["fbb8",""],
++["fbb9",""],
++["fbba",""],
++["fbbb",""],
++["fbbc",""],
++["fbbf",""],
++["fbc1",""],
++["fbc3",""],
++["fbc4",""],
++["fbc5",""],
++["fbc6",""],
++["fbc7",""],
++["fbc9",""],
++["fbca",""],
++["fbcc",""],
++["fbcd",""],
++["fbd1",""],
++["fbd2",""],
++["fbd3",""],
++["fbd4",""],
++["fbd6",""],
++["fbd7",""],
++["fbd8",""],
++["fbdb",""],
++["fbdc",""],
++["fbdd",""],
++["fbde",""],
++["fbdf",""],
++["fbe0",""],
++["fbe3",""],
++["fbe4",""],
++["fbe5",""],
++["fbe7",""],
++["fbe8",""],
++["fbe9",""],
++["fbea",""],
++["fbee",""],
++["fbef",""],
++["fbf0",""],
++["fbf1",""],
++["fbf2",""],
++["fbf3",""],
++["fbf4",""],
++["fbf7",""],
++["fbf8",""],
++["fbf9",""],
++["fbfa",""],
++["fbfc",""],
++["fbfd",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-fc",
+    title: "Big5 lead 0xFC mapped its row to older code points",
+    summary:
+      "The Big5 table maps 95 pairs under lead byte 0xFC to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead34()",
+    observation: "decodesLead34",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead34",
+    property:
+      "`checkLead34` decodes 0xFC40 with the big5 encoding and records the code point. `keepsLead34` requires U+E13A.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead34 = FALSE
+
+State 2: <checkLead34>
+/\ tested = TRUE
+/\ decodesLead34 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead34 = false;
+
+export const checkLead34 = () => {
+  tested = true;
+  decodesLead34 = outputs.codepoint === "U+E13A";
+};
+
+export const keepsLead34 = () => !tested || decodesLead34;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xFC, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,100 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["fc40",""],
++["fc41",""],
++["fc42",""],
++["fc43",""],
++["fc44",""],
++["fc45",""],
++["fc46",""],
++["fc49",""],
++["fc4a",""],
++["fc4c",""],
++["fc4f",""],
++["fc51",""],
++["fc52",""],
++["fc54",""],
++["fc55",""],
++["fc57",""],
++["fc58",""],
++["fc59",""],
++["fc5e",""],
++["fc61",""],
++["fc62",""],
++["fc64",""],
++["fc65",""],
++["fc66",""],
++["fc67",""],
++["fc69",""],
++["fc6a",""],
++["fc6b",""],
++["fc6c",""],
++["fc6d",""],
++["fc71",""],
++["fc72",""],
++["fc73",""],
++["fc74",""],
++["fc75",""],
++["fc76",""],
++["fc79",""],
++["fc7a",""],
++["fc7c",""],
++["fc7d",""],
++["fca2",""],
++["fca5",""],
++["fca6",""],
++["fca9",""],
++["fcaa",""],
++["fcab",""],
++["fcac",""],
++["fcae",""],
++["fcb0",""],
++["fcb2",""],
++["fcb4",""],
++["fcb5",""],
++["fcb6",""],
++["fcb9",""],
++["fcba",""],
++["fcbc",""],
++["fcbf",""],
++["fcc0",""],
++["fcc1",""],
++["fcc2",""],
++["fcc3",""],
++["fcc4",""],
++["fcc5",""],
++["fcc6",""],
++["fcc9",""],
++["fcca",""],
++["fccb",""],
++["fccd",""],
++["fccf",""],
++["fcd0",""],
++["fcd1",""],
++["fcd3",""],
++["fcd4",""],
++["fcd5",""],
++["fcd7",""],
++["fcda",""],
++["fcdd",""],
++["fcdf",""],
++["fce1",""],
++["fce2",""],
++["fce8",""],
++["fcea",""],
++["fceb",""],
++["fcee",""],
++["fcef",""],
++["fcf1",""],
++["fcf2",""],
++["fcf3",""],
++["fcf6",""],
++["fcf7",""],
++["fcf8",""],
++["fcf9",""],
++["fcfa",""],
++["fcfb",""],
++["fcfe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-fd",
+    title: "Big5 lead 0xFD mapped its row to older code points",
+    summary:
+      "The Big5 table maps 95 pairs under lead byte 0xFD to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead35()",
+    observation: "decodesLead35",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead35",
+    property:
+      "`checkLead35` decodes 0xFD41 with the big5 encoding and records the code point. `keepsLead35` requires U+E1D8.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead35 = FALSE
+
+State 2: <checkLead35>
+/\ tested = TRUE
+/\ decodesLead35 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead35 = false;
+
+export const checkLead35 = () => {
+  tested = true;
+  decodesLead35 = outputs.codepoint === "U+E1D8";
+};
+
+export const keepsLead35 = () => !tested || decodesLead35;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xFD, 0x41]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,100 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["fd41",""],
++["fd42",""],
++["fd44",""],
++["fd45",""],
++["fd47",""],
++["fd48",""],
++["fd49",""],
++["fd4a",""],
++["fd4c",""],
++["fd4d",""],
++["fd4e",""],
++["fd50",""],
++["fd51",""],
++["fd52",""],
++["fd53",""],
++["fd55",""],
++["fd56",""],
++["fd57",""],
++["fd5a",""],
++["fd5c",""],
++["fd5d",""],
++["fd5e",""],
++["fd5f",""],
++["fd61",""],
++["fd62",""],
++["fd64",""],
++["fd65",""],
++["fd66",""],
++["fd68",""],
++["fd6c",""],
++["fd6d",""],
++["fd6f",""],
++["fd71",""],
++["fd72",""],
++["fd76",""],
++["fd77",""],
++["fd78",""],
++["fd7a",""],
++["fda2",""],
++["fda3",""],
++["fda5",""],
++["fda8",""],
++["fda9",""],
++["fdad",""],
++["fdae",""],
++["fdaf",""],
++["fdb0",""],
++["fdb4",""],
++["fdb6",""],
++["fdb7",""],
++["fdb8",""],
++["fdb9",""],
++["fdbb",""],
++["fdbd",""],
++["fdbf",""],
++["fdc0",""],
++["fdc1",""],
++["fdc3",""],
++["fdc4",""],
++["fdc5",""],
++["fdc7",""],
++["fdca",""],
++["fdcb",""],
++["fdcc",""],
++["fdcd",""],
++["fdce",""],
++["fdcf",""],
++["fdd1",""],
++["fdd2",""],
++["fdd4",""],
++["fddb",""],
++["fde0",""],
++["fde1",""],
++["fde2",""],
++["fde3",""],
++["fde4",""],
++["fde5",""],
++["fde6",""],
++["fde7",""],
++["fde8",""],
++["fde9",""],
++["fdea",""],
++["fdeb",""],
++["fded",""],
++["fdee",""],
++["fdef",""],
++["fdf0",""],
++["fdf1",""],
++["fdf2",""],
++["fdf4",""],
++["fdf5",""],
++["fdf7",""],
++["fdfb",""],
++["fdfd",""],
++["fdfe",""]
+ ]
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/big5-added.json",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-big5-lead-fe",
+    title: "Big5 lead 0xFE mapped its row to older code points",
+    summary:
+      "The Big5 table maps 104 pairs under lead byte 0xFE to different code points than the WHATWG index.",
+    example:
+      "The table kept the older Big5 mappings for this lead byte, so decoding its pairs gives different characters than the WHATWG index the library cites.",
+    cause:
+      "iconv-lite's Big5 table stores the earlier mapping for this row. The fix overrides the row with the WHATWG code points after the base table.",
+    action: "checkLead36()",
+    observation: "decodesLead36",
+    actual: false,
+    expected: true,
+    invariant: "keepsLead36",
+    property:
+      "`checkLead36` decodes 0xFE40 with the big5 encoding and records the code point. `keepsLead36` requires U+E274.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesLead36 = FALSE
+
+State 2: <checkLead36>
+/\ tested = TRUE
+/\ decodesLead36 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesLead36 = false;
+
+export const checkLead36 = () => {
+  tested = true;
+  decodesLead36 = outputs.codepoint === "U+E274";
+};
+
+export const keepsLead36 = () => !tested || decodesLead36;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xFE, 0x40]), "big5");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/big5-added.json b/encodings/tables/big5-added.json
+--- a/encodings/tables/big5-added.json
++++ b/encodings/tables/big5-added.json
+@@ -118,5 +118,109 @@
+ ["fd40","𣑯槡樋𨫟楳棃𣗍椁椀㴲㨁𣘼㮀枬楡𨩊䋼椶榘㮡𠏉荣傐槹𣙙𢄪橅𣜃檝㯳枱櫈𩆜㰍欝𠤣惞欵歴𢟍溵𣫛𠎵𡥘㝀吡𣭚毡𣻼毜氷𢒋𤣱𦭑汚舦汹𣶼䓅𣶽𤆤𤤌𤤀"],
+ ["fda1","𣳉㛥㳫𠴲鮃𣇹𢒑羏样𦴥𦶡𦷫涖浜湼漄𤥿𤂅𦹲蔳𦽴凇沜渝萮𨬡港𣸯瑓𣾂秌湏媑𣁋濸㜍澝𣸰滺𡒗𤀽䕕鏰潄潜㵎潴𩅰㴻澟𤅄濓𤂑𤅕𤀹𣿰𣾴𤄿凟𤅖𤅗𤅀𦇝灋灾炧炁烌烕烖烟䄄㷨熴熖𤉷焫煅媈煊煮岜𤍥煏鍢𤋁焬𤑚𤨧𤨢熺𨯨炽爎"],
+ ["fe40","鑂爕夑鑃爤鍁𥘅爮牀𤥴梽牕牗㹕𣁄栍漽犂猪猫𤠣𨠫䣭𨠄猨献珏玪𠰺𦨮珉瑉𤇢𡛧𤨤昣㛅𤦷𤦍𤧻珷琕椃𤨦琹𠗃㻗瑜𢢭瑠𨺲瑇珤瑶莹瑬㜰瑴鏱樬璂䥓𤪌"],
+-["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"]
++["fea1","𤅟𤩹𨮏孆𨰃𡢞瓈𡦈甎瓩甞𨻙𡩋寗𨺬鎅畍畊畧畮𤾂㼄𤴓疎瑝疞疴瘂瘬癑癏癯癶𦏵皐臯㟸𦤑𦤎皡皥皷盌𦾟葢𥂝𥅽𡸜眞眦着撯𥈠睘𣊬瞯𨥤𨥨𡛁矴砉𡍶𤨒棊碯磇磓隥礮𥗠磗礴碱𧘌辸袄𨬫𦂃𢘜禆褀椂禀𥡗禝𧬹礼禩渪𧄦㺨秆𩄍秔"],
++["fe40",""],
++["fe41",""],
++["fe42",""],
++["fe43",""],
++["fe44",""],
++["fe45",""],
++["fe47",""],
++["fe48",""],
++["fe4a",""],
++["fe4b",""],
++["fe4c",""],
++["fe4d",""],
++["fe4f",""],
++["fe50",""],
++["fe51",""],
++["fe52",""],
++["fe53",""],
++["fe56",""],
++["fe58",""],
++["fe59",""],
++["fe5a",""],
++["fe5b",""],
++["fe5e",""],
++["fe5f",""],
++["fe63",""],
++["fe64",""],
++["fe68",""],
++["fe69",""],
++["fe6a",""],
++["fe6c",""],
++["fe6e",""],
++["fe6f",""],
++["fe71",""],
++["fe73",""],
++["fe74",""],
++["fe75",""],
++["fe76",""],
++["fe77",""],
++["fe78",""],
++["fe79",""],
++["fe7a",""],
++["fe7b",""],
++["fe7c",""],
++["fe7d",""],
++["fea4",""],
++["fea7",""],
++["fea9",""],
++["feaa",""],
++["feab",""],
++["feae",""],
++["feb0",""],
++["feb1",""],
++["feb2",""],
++["feb3",""],
++["feb4",""],
++["feb6",""],
++["feb8",""],
++["feb9",""],
++["feba",""],
++["febb",""],
++["febc",""],
++["febd",""],
++["febe",""],
++["febf",""],
++["fec0",""],
++["fec1",""],
++["fec3",""],
++["fec4",""],
++["fec5",""],
++["fec8",""],
++["fec9",""],
++["feca",""],
++["fecb",""],
++["fecd",""],
++["fed1",""],
++["fed2",""],
++["fed3",""],
++["fed4",""],
++["fed6",""],
++["fed8",""],
++["fedc",""],
++["fedd",""],
++["fee0",""],
++["fee1",""],
++["fee2",""],
++["fee3",""],
++["fee4",""],
++["fee5",""],
++["fee7",""],
++["fee8",""],
++["fee9",""],
++["feeb",""],
++["feec",""],
++["fef0",""],
++["fef1",""],
++["fef2",""],
++["fef3",""],
++["fef5",""],
++["fef7",""],
++["fef8",""],
++["fef9",""],
++["fefb",""],
++["fefc",""],
++["fefe",""]
+ ]
+`,
+  },
 ];
