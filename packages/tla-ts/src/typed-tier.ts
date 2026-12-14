@@ -9277,25 +9277,6 @@ interface HashSetTable {
   hasZero: boolean;
 }
 
-const growSharedTable = (table: StateTable): Int32Array<SharedArrayBuffer> => {
-  const old = table.slots;
-  const slots = new Int32Array(new SharedArrayBuffer(old.length * 8));
-  const mask = table.mask * 2 + 1;
-  table.slots = slots;
-  table.mask = mask;
-  for (let position = 0; position < old.length; position += 3) {
-    const entry = old[position + 2];
-    if (entry === 0) continue;
-    let slot = old[position] & mask;
-    while (slots[slot * 3 + 2] !== 0) slot = (slot + 1) & mask;
-    const base = slot * 3;
-    slots[base] = old[position];
-    slots[base + 1] = old[position + 1];
-    slots[base + 2] = entry;
-  }
-  return slots;
-};
-
 const growTable = (table: StateTable) => {
   const old = table.slots;
   const slots = new Int32Array(old.length * 2);
@@ -9329,20 +9310,6 @@ const growHashSetTable = (table: HashSetTable) => {
     const base = slot << 1;
     slots[base] = low;
     slots[base + 1] = high;
-  }
-};
-
-const hasSharedState = (
-  slots: Int32Array<SharedArrayBuffer> | undefined,
-  mask: number,
-  low: number,
-  high: number,
-) => {
-  if (slots === undefined) return false;
-  for (let slot = low & mask; ; slot = (slot + 1) & mask) {
-    const base = slot * 3;
-    if (Atomics.load(slots, base + 2) === 0) return false;
-    if (slots[base] === low && slots[base + 1] === high) return true;
   }
 };
 
@@ -9520,8 +9487,6 @@ export interface TypedChunk {
   depth: number;
   bytes: Uint8Array<SharedArrayBuffer>;
   byteLength: number;
-  seenSlots?: Int32Array<SharedArrayBuffer>;
-  seenMask?: number;
   recycledRecords?: Int32Array<SharedArrayBuffer>;
   recycledBytes?: Uint8Array<SharedArrayBuffer>;
 }
@@ -9577,8 +9542,6 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     mask: (1 << 14) - 1,
     hasZero: false,
   };
-  let seenSlots: Int32Array<SharedArrayBuffer> | undefined;
-  let seenMask = 0;
   let sentCount = 0;
   let parent: Plain[] = [];
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
@@ -9618,7 +9581,6 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
       return;
     }
     hashState(compiled, worker.isEncoded, successor, scratch, hash);
-    if (hasSharedState(seenSlots, seenMask, hash[0], hash[1])) return;
     if (isSent(hash[0], hash[1])) return;
     if (!holdsInvariants(compiled, successor, parent)) {
       isFailed = true;
@@ -9642,10 +9604,6 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
   return (chunk: TypedChunk): TypedChunkResult => {
     if (chunk.recycledRecords !== undefined) freeRecords.push(chunk.recycledRecords);
     if (chunk.recycledBytes !== undefined) freeBytes.push(chunk.recycledBytes);
-    if (chunk.seenSlots !== undefined) {
-      seenSlots = chunk.seenSlots;
-      seenMask = chunk.seenMask ?? 0;
-    }
     records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 14));
     records.size = 0;
     bytes.data = freeBytes.pop() ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
@@ -9802,13 +9760,10 @@ const search = (
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
-  let sharedTableSlots =
-    workers !== undefined ? new Int32Array(new SharedArrayBuffer((3 << 17) * 4)) : undefined;
   const table: StateTable = {
-    slots: sharedTableSlots ?? new Int32Array(3 << 17),
+    slots: new Int32Array(3 << 17),
     mask: (1 << 17) - 1,
   };
-  let tableVersion = 1;
   const keyHash = new Int32Array(2);
   const statistics = { generated: 0, distinct: 0, depth: 0 };
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
@@ -9825,13 +9780,8 @@ const search = (
         if (!isAdded) return -1;
         slots[base] = low;
         slots[base + 1] = high;
-        if (sharedTableSlots !== undefined) Atomics.store(slots, base + 2, statistics.distinct + 1);
-        else slots[base + 2] = statistics.distinct + 1;
-        if (++statistics.distinct * 4 > (table.mask + 1) * 3) {
-          if (sharedTableSlots !== undefined) sharedTableSlots = growSharedTable(table);
-          else growTable(table);
-          tableVersion++;
-        }
+        slots[base + 2] = statistics.distinct + 1;
+        if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
         return -1;
       }
       if (slots[base] === low && slots[base + 1] === high) return entry - 1;
@@ -10134,7 +10084,6 @@ const search = (
       { length: active.count },
       (): { records: Int32Array<SharedArrayBuffer>; bytes: Uint8Array<SharedArrayBuffer> }[] => [],
     );
-    const workerVersions = new Int32Array(active.count);
     let base = first;
     let dispatched = first;
     let dispatchLevel = 0;
@@ -10189,8 +10138,6 @@ const search = (
         const inputBytes = takeInput(byteLength);
         inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
         const recycledOutput = recycledOutputs[worker].pop();
-        const isTableUpdated = workerVersions[worker] !== tableVersion;
-        if (isTableUpdated) workerVersions[worker] = tableVersion;
         active.send(worker, {
           kind: "chunk",
           first: dispatched,
@@ -10198,11 +10145,6 @@ const search = (
           depth: startDepth + dispatchLevel,
           bytes: inputBytes,
           byteLength,
-          ...(isTableUpdated &&
-            sharedTableSlots !== undefined && {
-              seenSlots: sharedTableSlots,
-              seenMask: table.mask,
-            }),
           ...(recycledOutput !== undefined && {
             recycledRecords: recycledOutput.records,
             recycledBytes: recycledOutput.bytes,
