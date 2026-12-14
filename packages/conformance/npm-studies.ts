@@ -256310,4 +256310,94 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_9,
   ...STUDIES_10,
   ...STUDIES_11,
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/utf16.js",
+    line: 38,
+    project: "iconv-lite",
+    slug: "iconv-lite-utf16-unpaired-surrogate",
+    title: "utf16be decode kept an unpaired surrogate",
+    summary:
+      "`decode` returned the code unit U+D800 alone for a UTF-16BE buffer with no matching low surrogate.",
+    example:
+      "Decoding the two bytes 0xD8 0x00 with utf16be returned the lone surrogate U+D800, which is not a Unicode scalar value; the WHATWG decoder replaces it with U+FFFD.",
+    cause:
+      "The decoder copied the code units from Node's UCS-2 decoding and never checked surrogate pairs. The fix holds back a trailing high surrogate for the next chunk, pairs it when the low surrogate arrives, and replaces any unpaired surrogate with the replacement character.",
+    action: "checkSurrogate()",
+    observation: "decodesSurrogate",
+    actual: false,
+    expected: true,
+    invariant: "keepsSurrogate",
+    property:
+      "`checkSurrogate` decodes the two bytes with utf16be and records the code point. `keepsSurrogate` requires U+FFFD.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesSurrogate = FALSE
+
+State 2: <checkSurrogate>
+/\ tested = TRUE
+/\ decodesSurrogate = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesSurrogate = false;
+
+export const checkSurrogate = () => {
+  tested = true;
+  decodesSurrogate = outputs.codepoint === "U+FFFD";
+};
+
+export const keepsSurrogate = () => !tested || decodesSurrogate;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xD8, 0x00]), "utf16be");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/utf16.js b/encodings/utf16.js
+--- a/encodings/utf16.js
++++ b/encodings/utf16.js
+@@ -33,6 +33,7 @@
+\x20
+ function Utf16BEDecoder () {
+   this.overflowByte = -1
++  this.pendingHigh = ""
+ }
+\x20
+ Utf16BEDecoder.prototype.write = function (buf) {
+@@ -54,11 +55,26 @@
+\x20
+   this.overflowByte = (i == buf.length - 1) ? buf[buf.length - 1] : -1
+\x20
+-  return buf2.slice(0, j).toString("ucs2")
++  var str = this.pendingHigh + buf2.slice(0, j).toString("ucs2")
++  this.pendingHigh = ""
++
++  // A high surrogate at the end may pair with the next chunk, so hold it back.
++  var last = str.charCodeAt(str.length - 1)
++  if (last >= 0xD800 && last <= 0xDBFF) {
++    this.pendingHigh = str.slice(-1)
++    str = str.slice(0, -1)
++  }
++
++  // An unpaired surrogate is not a Unicode scalar value; the WHATWG decoder
++  // replaces it with the replacement character.
++  return str.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, "\\uFFFD")
+ }
+\x20
+ Utf16BEDecoder.prototype.end = function () {
+   this.overflowByte = -1
++  var pending = this.pendingHigh
++  this.pendingHigh = ""
++  return pending ? "\\uFFFD" : ""
+ }
+\x20
+ // == UTF-16 codec =============================================================
+`,
+  },
 ];
