@@ -10859,4 +10859,147 @@ index 46c50d4..bc7123c 100644
 \x20
 `,
   },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    file: "index.js",
+    line: 66,
+    project: "rfdc",
+    title: "Cloning attacker JSON replaced the prototype instead of copying a key",
+    summary:
+      "`clone(JSON.parse('{\"__proto__\":{\"isAdmin\":true}}'))` dropped the own key and set the clone's prototype.",
+    example:
+      "`JSON.parse` creates an own enumerable `__proto__` key. The clone wrote every key with `o2[k] = value`, and assigning `__proto__` sets the prototype. The cloned object lost the data key, gained inherited properties such as `isAdmin`, and reported `Object.getPrototypeOf(cloned)` as the payload. A check like `if (user.isAdmin)` saw attacker data that was not in the input's own keys.",
+    cause:
+      "The fix defines an own property when the key is `__proto__`, so the assignment cannot reach the prototype.",
+    action: "clonePayload()",
+    observation: "isOwn",
+    actual: false,
+    expected: true,
+    invariant: "keepsProtoKey",
+    property:
+      "`clonePayload` clones `{\"__proto__\":{\"isAdmin\":true}}` and records whether the clone has an own `__proto__` key and no inherited `isAdmin`. `keepsProtoKey` requires the key to survive as data.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isOwn = TRUE
+
+State 2: <clonePayload>
+/\ tested = TRUE
+/\ isOwn = FALSE`,
+    states: 2,
+    model: `import createClone from "./package/index.js";
+
+const clone = createClone();
+
+let tested = false;
+let isOwn = true;
+
+export const clonePayload = () => {
+  tested = true;
+  const cloned = clone(JSON.parse('{"__proto__":{"isAdmin":true}}'));
+  isOwn = Object.hasOwn(cloned, "__proto__") && cloned.isAdmin === undefined;
+};
+
+export const keepsProtoKey = () => !tested || isOwn;`,
+    patch: `diff --git a/index.js b/index.js
+index a964561..660e58b 100644
+--- a/index.js
++++ b/index.js
+@@ -27,6 +27,14 @@ function rfdc (opts) {
+\x20
+   return opts.proto ? cloneProto : clone
+\x20
++  function setKey (o, k, v) {
++    if (k === '__proto__') {
++      Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
++    } else {
++      o[k] = v
++    }
++  }
++
+   function cloneArray (a, fn) {
+     const keys = Object.keys(a)
+     const a2 = new Array(keys.length)
+@@ -57,13 +65,13 @@ function rfdc (opts) {
+       if (Object.hasOwnProperty.call(o, k) === false) continue
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, clone)
++        setKey(o2, k, handler(cur, clone))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+-        o2[k] = clone(cur)
++        setKey(o2, k, clone(cur))
+       }
+     }
+     return o2
+@@ -79,13 +87,13 @@ function rfdc (opts) {
+     for (const k in o) {
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, cloneProto)
++        setKey(o2, k, handler(cur, cloneProto))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+-        o2[k] = cloneProto(cur)
++        setKey(o2, k, cloneProto(cur))
+       }
+     }
+     return o2
+@@ -146,17 +154,17 @@ function rfdcCircles (opts) {
+       if (Object.hasOwnProperty.call(o, k) === false) continue
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, clone)
++        setKey(o2, k, handler(cur, clone))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+         const i = refs.indexOf(cur)
+         if (i !== -1) {
+           o2[k] = refsNew[i]
+         } else {
+-          o2[k] = clone(cur)
++          setKey(o2, k, clone(cur))
+         }
+       }
+     }
+@@ -177,17 +185,17 @@ function rfdcCircles (opts) {
+     for (const k in o) {
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, cloneProto)
++        setKey(o2, k, handler(cur, cloneProto))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+         const i = refs.indexOf(cur)
+         if (i !== -1) {
+           o2[k] = refsNew[i]
+         } else {
+-          o2[k] = cloneProto(cur)
++          setKey(o2, k, cloneProto(cur))
+         }
+       }
+     }
+`,
+  },
 ];
