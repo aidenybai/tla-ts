@@ -1076,11 +1076,18 @@ describe("printing matches TLC", () => {
     "RandomElement([a : S]).a \\in Nat",
     "RandomElement({1} \\X S)[2] \\in Nat",
     "SetToBag(S) # <<>>",
+    "RandomSubset(1, S) # {}",
+    "RandomSubset(0, S) = {}",
+    "RandomSubset(1, [S -> {1}]) # {}",
+    "RandomSubset(1, [a : S]) # {}",
+    "RandomSubset(1, {1} \\X S) # {}",
+    "RandomSetOfSubsets(1, 1, S) # {}",
+    "RandomSetOfSubsets(1, 1, {S}) # {}",
   ])(
-    'searches S == {2, 0} for "b" by halves after %s, as the TLC and Bags operators normalize the set they enumerate',
+    'searches S == {2, 0} for "b" by halves after %s, as the TLC, Bags and Randomization operators normalize the set they enumerate',
     async (expression) => {
       const result = await check({
-        source: `---- MODULE M ----\nEXTENDS Integers, TLC, Bags\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC, Bags, Randomization\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
         config: "",
       });
       expect(result.violation?.message).toBe(sortedSearch);
