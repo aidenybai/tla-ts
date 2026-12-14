@@ -2,9 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, TlaConfigError } from "../../src";
+import { UNEXPECTED_EXCEPTION } from "../../src/errors";
 import { createCliHarness } from "./cli-harness";
 
 const cli = createCliHarness();
+
+const TLC_EVAL2_ERROR =
+  "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLCExt.tlcEval2(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel),\nbut it produced the following error:\n";
 
 const DIRECTORY = join(import.meta.dirname, "../fixtures/tlc-ext");
 
@@ -119,6 +123,48 @@ describe("TLCExt operators match TLC", () => {
       ).rejects.toThrow(new TlaConfigError("The invariant of Inv is equal to FALSE"));
     },
   );
+
+  it.each(["S", "<<S>>", "{S, {7}}", "[a |-> S]"])(
+    'searches S == {2, 0} for "b" by halves after TLCCache hashes the closure %s, as TLC fingerprints it',
+    async (closure) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS FiniteSets, TLCExt\nASSUME LET S == {2, 0} IN (TLCCache(Cardinality({1}), ${closure}) = 1) /\\ "b" \\in S\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe('Attempted to compare string "b" with non-string:\n2');
+    },
+  );
+
+  it("fails TLCCache on a closure that TLC can't fingerprint", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, FiniteSets, TLCExt\nASSUME TLCCache(Cardinality({1}), Nat) = 1\n====",
+      config: "",
+    });
+    expect(result.violation?.message).toBe(
+      `${TLC_EVAL2_ERROR}TLC has found a state in which the value of a variable contains Nat`,
+    );
+  });
+
+  it("leaves the closure of an action-level TLCCache unevaluated, as TLC's TLA+ definition does", async () => {
+    const result = await checkModule(
+      "Init == x = 0\nNext == x < 2 /\\ TLCCache(x' = x + 1, 1 \\div 0)",
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+      `${UNEXPECTED_EXCEPTION}${TLC_EVAL2_ERROR}In evaluation, the identifier x is either undefined or not an operator.\nline 5, col 27 to line 5, col 27 of module M`,
+      75,
+    ]);
+  });
+
+  it("returns the value of TLCCache of a numeral or a string, where TLC's tlcEval2 fails to cast the value TLC keeps on the literal", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS TLCExt\nASSUME TLCCache(1, {}) = 1 /\\ TLCCache("a", {}) = "a"\n====',
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
 
   it("reads the register each time a constant definition calls TLCGetOrDefault, where TLC keeps the default it read as it started", async () => {
     const printed: string[] = [];
