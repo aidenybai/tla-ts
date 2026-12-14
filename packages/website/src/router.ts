@@ -1,10 +1,20 @@
 export const NOT_FOUND_ROUTE = "/404";
 
-const DOCS_ROUTE = "/docs";
+export const BUGS_ROUTE = "/bugs";
+
+export const getCurrentRoute = () =>
+  location.pathname.replace(/(?:\/index\.html|\.html|\/)$/, "") || "/";
+
+export const getBugPatchRoute = (slug: string) => `${BUGS_ROUTE}/${slug}#the-fix`;
+
+const SHELL_ROUTES = ["/docs", BUGS_ROUTE];
 
 export interface PageProps {
   route: string;
 }
 
+export const getShellRoute = (route: string) =>
+  SHELL_ROUTES.find((shell) => route.startsWith(`${shell}/`)) ?? route;
+
 export const getPageFile = (route: string) =>
-  `./app${route === "/" ? "" : route.startsWith(`${DOCS_ROUTE}/`) ? DOCS_ROUTE : route}/page.tsx`;
+  `./app${route === "/" ? "" : getShellRoute(route)}/page.tsx`;

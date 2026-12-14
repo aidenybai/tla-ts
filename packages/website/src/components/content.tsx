@@ -1,5 +1,6 @@
 import type { ContentBlock, ContentSection } from "@/lib/site-data";
 import { Code } from "./code";
+import { Diff } from "./diff";
 import { Section } from "./section";
 import { cn } from "cn";
 import { InlineCode } from "@/components/ui/inline-code";
@@ -82,6 +83,16 @@ const Block = (props: BlockProps) => {
           <Code.Copy />
         </Code.Actions>
       </Code.Root>
+    );
+  }
+  if (block.kind === "diff") {
+    return (
+      <Diff.Root>
+        <Diff.Header path={block.path} hunks={block.hunks} />
+        {block.hunks.map((hunk) => (
+          <Diff.Hunk key={hunk.lines[0].number} hunk={hunk} />
+        ))}
+      </Diff.Root>
     );
   }
   return (
