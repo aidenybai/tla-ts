@@ -24834,7 +24834,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
     summary: "`parse` failed on `I.` and `III.`, the Hungarian narrow quarters.",
     example:
       "The narrow pattern expected digits while the formatter writes Roman numerals, and the parse table only accepted a numeral at the end of the text, not before the dot.",
-    cause: "The fix accepts both the Roman numerals and the digits and matches them before the dot.",
+    cause:
+      "The fix accepts both the Roman numerals and the digits and matches them before the dot.",
     action: "checkHungarianQuarter()",
     observation: "parsesNarrow",
     actual: false,
