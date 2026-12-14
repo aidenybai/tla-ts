@@ -60414,4 +60414,70 @@ console.log(JSON.stringify({ value: text }));`,
        captureStart = captureEnd = state.position;
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-anchor-property-7bmt",
+    title: "an anchored block mapping rejected the anchor on its first key (7BMT)",
+    summary:
+      "`load` threw `duplication of an anchor property` for a block mapping whose value node and first key are both anchored.",
+    example:
+      "The YAML test suite case 7BMT anchors the mapping value and then anchors the mapping's first key. The spec allows both, while js-yaml read the second anchor as a property of the same node.",
+    cause:
+      "The property loop kept reading anchors across the line break. The fix stops at a new line once a block collection may follow, so the key anchor stays with the key.",
+    action: "checkAnchor()",
+    observation: "parsesAnchor",
+    actual: false,
+    expected: true,
+    invariant: "keepsAnchor",
+    property:
+      "`checkAnchor` loads the YAML test suite case 7BMT and compares the JSON form of the value. `keepsAnchor` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesAnchor = FALSE
+
+State 2: <checkAnchor>
+/\ tested = TRUE
+/\ parsesAnchor = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesAnchor = false;
+
+export const checkAnchor = () => {
+  tested = true;
+  parsesAnchor = outputs.value === "{\\"top1\\":{\\"key1\\":\\"one\\"},\\"top2\\":{\\"key2\\":\\"two\\"},\\"top3\\":{\\"key3\\":\\"three\\"},\\"top4\\":{\\"key4\\":\\"four\\"},\\"top5\\":{\\"key5\\":\\"five\\"},\\"top6\\":\\"six\\",\\"top7\\":\\"seven\\"}";
+};
+
+export const keepsAnchor = () => !tested || parsesAnchor;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\ntop1: &node1\\n  &k1 key1: one\\ntop2: &node2 # comment\\n  key2: two\\ntop3:\\n  &k3 key3: three\\ntop4: &node4\\n  &k4 key4: four\\ntop5: &node5\\n  key5: five\\ntop6: &val6\\n  six\\ntop7:\\n  &val7 seven\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1404,7 +1404,7 @@
+   }
+\x20
+   if (indentStatus === 1) {
+-    while (readTagProperty(state) || readAnchorProperty(state)) {
++    while (!(atNewLine && allowBlockCollections) && (readTagProperty(state) || readAnchorProperty(state))) {
+       if (skipSeparationSpace(state, true, -1)) {
+         atNewLine = true;
+         allowBlockCollections = allowBlockStyles;
+`,
+  },
 ];
