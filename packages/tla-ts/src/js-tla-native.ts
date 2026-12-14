@@ -4,7 +4,14 @@ import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
 import { createNativeCompiler } from "./js-tla-evaluator";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
-import { createShape, DECLARATIVE_KINDS, isFunctionValue, type Shape } from "./step-engine/heap";
+import {
+  createShape,
+  DECLARATIVE_KINDS,
+  FIELDS,
+  getField,
+  isFunctionValue,
+  type Shape,
+} from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
 import {
   evaluate,
@@ -23,10 +30,8 @@ import {
   createTuple,
   findDomainPosition,
   getDomain,
-  getFieldSlots,
   getPageRecord,
   getSequenceElements,
-  getShape,
   isCanonicalPage,
   isElementOf,
   isEqualLikeTlc,
@@ -42,21 +47,8 @@ import {
 
 type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
-const getField = (value: Value | undefined, field: string) => {
-  if (!isFunctionValue(value)) return undefined;
-  if (getShape(value) > 0) {
-    const slot = getFieldSlots(field)[value.shape];
-    return slot >= 0 ? value.range[slot] : undefined;
-  }
-  const domain = value.domain;
-  for (let index = 0; index < domain.length; index++) {
-    if (domain[index] === field) return value.range[index];
-  }
-  return undefined;
-};
-
 const getType = (value: Value | undefined) => {
-  const type = getField(value, "type");
+  const type = getField(value, FIELDS.type);
   return typeof type === "string" ? type : undefined;
 };
 
@@ -107,9 +99,9 @@ const toInt = (shapes: Shapes, int: number) =>
 
 const getInt = (value: Value | undefined) => {
   if (getType(value) !== "number") return undefined;
-  const number = getField(value, "value");
-  if (getField(number, "k") !== "int") return undefined;
-  const int = getField(number, "i");
+  const number = getField(value, FIELDS.value);
+  if (getField(number, FIELDS.k) !== "int") return undefined;
+  const int = getField(number, FIELDS.i);
   return typeof int === "number" ? int : undefined;
 };
 
@@ -122,16 +114,16 @@ const getUnits = (text: string) =>
 const getTruth = (value: Value) => {
   const type = getType(value);
   if (type === "undefined" || type === "null") return false;
-  const inner = getField(value, "value");
+  const inner = getField(value, FIELDS.value);
   if (type === "boolean") return typeof inner === "boolean" ? inner : undefined;
   if (type === "string") {
     const units = getList(inner);
     return units === undefined ? undefined : units.length !== 0;
   }
   if (type !== "number") return undefined;
-  const kind = getField(inner, "k");
+  const kind = getField(inner, FIELDS.k);
   return kind === "int"
-    ? getField(inner, "i") !== 0
+    ? getField(inner, FIELDS.i) !== 0
     : kind === "nzero" || kind === "nan"
       ? false
       : kind === "inf" || kind === "fin"
@@ -142,7 +134,7 @@ const getTruth = (value: Value) => {
 const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
 
 const getProperty = (shapes: Shapes, object: Value, key: Value) => {
-  const values = getField(object, "vals");
+  const values = getField(object, FIELDS.vals);
   if (!isFunctionValue(values)) return undefined;
   const index = values.domain.findIndex((inner) => valuesEqual(inner, key));
   return index === -1 ? createBail(shapes) : values.range[index];
@@ -355,19 +347,14 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     name: string,
     arity: number,
     innerEvaluate: (args: Value[]) => Value | undefined,
-  ) =>
-    define(name, arity, (args) =>
-      args.some(isOperator)
-        ? undefined
-        : innerEvaluate(args.filter((argument): argument is Value => !isOperator(argument))),
-    );
+  ) => define(name, arity, (args) => (args.some(isOperator) ? undefined : innerEvaluate(args)));
   const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
     define(name, 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
         return getType(args[0]) === undefined ? undefined : createBail(shapes);
-      const elements = getList(getField(args[0], "elems"));
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
       const results = getResults(shapes, elements, callback);
       const stop = findStop(results, test);
@@ -404,7 +391,11 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }),
     defineValues("LValue", 1, (args) => {
       const type = getType(args[0]);
-      return type === "bail" ? args[0] : type === undefined ? undefined : getField(args[0], "v");
+      return type === "bail"
+        ? args[0]
+        : type === undefined
+          ? undefined
+          : getField(args[0], FIELDS.v);
     }),
     defineValues("LGet", 2, (args) => {
       const type = getType(args[0]);
@@ -412,11 +403,11 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (type === "lobject") return getProperty(shapes, args[0], args[1]);
       const length =
         type === "larray" && valuesEqual(args[1], lengthUnits)
-          ? getList(getField(args[0], "elems"))?.length
+          ? getList(getField(args[0], FIELDS.elems))?.length
           : type === "lset" && valuesEqual(args[1], sizeUnits)
-            ? getList(getField(args[0], "elems"))?.length
+            ? getList(getField(args[0], FIELDS.elems))?.length
             : type === "lmap" && valuesEqual(args[1], sizeUnits)
-              ? getList(getField(args[0], "keys"))?.length
+              ? getList(getField(args[0], FIELDS.keys))?.length
               : -1;
       return length === undefined
         ? undefined
@@ -426,10 +417,10 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }),
     defineValues("LIsIndex", 3, (args) => {
       if (getType(args[1]) !== "number") return getType(args[1]) === undefined ? undefined : false;
-      const number = getField(args[1], "value");
-      const kind = getField(number, "k");
+      const number = getField(args[1], FIELDS.value);
+      const kind = getField(number, FIELDS.k);
       if (kind !== "int") return kind === undefined ? undefined : false;
-      const int = getField(number, "i");
+      const int = getField(number, FIELDS.i);
       return typeof int === "number" && typeof args[2] === "number"
         ? int >= 0 && int < args[2]
         : undefined;
@@ -437,7 +428,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LIndex", 2, (args) => {
       const type = getType(args[0]);
       if (type === "larray") {
-        const elements = getList(getField(args[0], "elems"));
+        const elements = getList(getField(args[0], FIELDS.elems));
         const int = getInt(args[1]);
         if (elements !== undefined && int !== undefined && int >= 0 && int < elements.length) {
           return elements[int];
@@ -447,7 +438,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
           : createBail(shapes);
       }
       if (type === "lobject" && getType(args[1]) === "string") {
-        const key = getField(args[1], "value");
+        const key = getField(args[1], FIELDS.value);
         return key === undefined ? undefined : getProperty(shapes, args[0], key);
       }
       return type === undefined || getType(args[1]) === undefined ? undefined : createBail(shapes);
@@ -493,7 +484,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LPut", 3, (args) => {
       if (getType(args[0]) !== "lobject" || getType(args[2]) === undefined) return undefined;
       if (getType(args[2]) === "bail") return createBail(shapes);
-      const values = getField(args[0], "vals");
+      const values = getField(args[0], FIELDS.vals);
       return isFunctionValue(values) && values.domain.some((key) => valuesEqual(key, args[1]))
         ? setProperty(args[0], args[1], args[2])
         : undefined;
@@ -504,8 +495,8 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (valueType === "bail") return createBail(shapes);
       const type = getType(args[0]);
       if (type === "lobject" && getType(args[1]) === "string") {
-        const key = getField(args[1], "value");
-        const values = getField(args[0], "vals");
+        const key = getField(args[1], FIELDS.value);
+        const values = getField(args[0], FIELDS.vals);
         return key !== undefined &&
           isFunctionValue(values) &&
           values.domain.some((inner) => valuesEqual(inner, key))
@@ -513,7 +504,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
           : undefined;
       }
       if (type === "larray") {
-        const elements = getList(getField(args[0], "elems"));
+        const elements = getList(getField(args[0], FIELDS.elems));
         const int = getInt(args[1]);
         return elements !== undefined && int !== undefined && int >= 0 && int < elements.length
           ? updateFunction(args[0], ["elems", int + 1], 0, () => args[2])
@@ -533,7 +524,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineValues("LSlice", 3, (args) => {
       if (getType(args[0]) !== "larray")
         return getType(args[0]) === undefined ? undefined : createBail(shapes);
-      const elements = getList(getField(args[0], "elems"));
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
       const start = getRelative(args[1], elements.length, 0);
       const end = getRelative(args[2], elements.length, elements.length);
@@ -555,7 +546,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
         return getType(args[0]) === undefined ? undefined : createBail(shapes);
-      const elements = getList(getField(args[0], "elems"));
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
       return createArray(shapes, getResults(shapes, elements, callback));
     }),
@@ -564,8 +555,8 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       const otherType = getType(args[2]);
       if (receiverType === undefined || otherType === undefined) return undefined;
       if (receiverType !== "lset" || otherType !== "lset") return createBail(shapes);
-      const left = getList(getField(args[0], "elems"));
-      const right = getList(getField(args[2], "elems"));
+      const left = getList(getField(args[0], FIELDS.elems));
+      const right = getList(getField(args[2], FIELDS.elems));
       if (left === undefined || right === undefined) return undefined;
       const types = [...left, ...right].map(getType);
       if (types.includes(undefined)) return undefined;
@@ -619,7 +610,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
         return getType(args[0]) === undefined ? undefined : createBail(shapes);
-      const elements = getList(getField(args[0], "elems"));
+      const elements = getList(getField(args[0], FIELDS.elems));
       if (elements === undefined) return undefined;
       const results = getResults(shapes, elements, callback);
       if (results.some((result) => getType(result) === "bail")) return createBail(shapes);
@@ -663,11 +654,11 @@ interface Finite {
 }
 
 const getFinite = (value: Value | undefined): Finite | undefined => {
-  const kind = getField(value, "k");
-  const isNegative = getField(value, "neg");
-  const integer = getField(value, "i");
-  const limbs = getTuple(getField(value, "m"));
-  const exponent = getField(value, "e");
+  const kind = getField(value, FIELDS.k);
+  const isNegative = getField(value, FIELDS.neg);
+  const integer = getField(value, FIELDS.i);
+  const limbs = getTuple(getField(value, FIELDS.m));
+  const exponent = getField(value, FIELDS.e);
   if (typeof isNegative !== "boolean" || limbs === undefined || typeof exponent !== "number") {
     return undefined;
   }
@@ -694,16 +685,16 @@ const getDouble = (finite: Finite) =>
   (finite.isNegative ? -1 : 1) * finite.mantissa * 2 ** finite.exponent;
 
 const getDoubleValue = (value: Value | undefined) => {
-  const kind = getField(value, "k");
-  if ((kind !== "int" && kind !== "nzero") || getField(value, "i") !== 0) {
+  const kind = getField(value, FIELDS.k);
+  if ((kind !== "int" && kind !== "nzero") || getField(value, FIELDS.i) !== 0) {
     const finite = getFinite(value);
     return finite === undefined ? undefined : getDouble(finite);
   }
-  const isNegative = getField(value, "neg");
+  const isNegative = getField(value, FIELDS.neg);
   const isZero =
     isNegative === (kind === "nzero") &&
-    getTuple(getField(value, "m"))?.length === 0 &&
-    getField(value, "e") === 0;
+    getTuple(getField(value, FIELDS.m))?.length === 0 &&
+    getField(value, FIELDS.e) === 0;
   return isZero ? (isNegative ? -0 : 0) : undefined;
 };
 
@@ -754,18 +745,18 @@ const getPower = (base: Finite, power: number) => {
 };
 
 const getSmallInt = (value: Value | undefined) => {
-  const kind = getField(value, "k");
+  const kind = getField(value, FIELDS.k);
   if (kind === "nzero") return 0;
-  const integer = getField(value, "i");
+  const integer = getField(value, FIELDS.i);
   return kind === "int" && typeof integer === "number" ? integer : undefined;
 };
 
 const getNumber = (value: Value | undefined) => {
-  const kind = getField(value, "k");
+  const kind = getField(value, FIELDS.k);
   if (kind === "int") return getSmallInt(value);
   if (kind === "nzero") return -0;
   if (kind === "nan") return Number.NaN;
-  if (kind === "inf") return getField(value, "neg") === true ? -Infinity : Infinity;
+  if (kind === "inf") return getField(value, FIELDS.neg) === true ? -Infinity : Infinity;
   const finite = getFinite(value);
   return finite === undefined ? undefined : getDouble(finite);
 };
@@ -828,10 +819,10 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
     defineFinite(define, shapes, "NumRemainder", (left, right) => left % right),
     define("NumExponentiate", 2, (args) => {
       const base = getFinite(getValue(args[0]));
-      const power = getField(getValue(args[1]), "i");
-      if (base === undefined || getField(getValue(args[1]), "k") !== "int") return undefined;
+      const power = getField(getValue(args[1]), FIELDS.i);
+      if (base === undefined || getField(getValue(args[1]), FIELDS.k) !== "int") return undefined;
       if (typeof power !== "number" || power < 1 || power > 2200) return undefined;
-      const isInt = getField(getValue(args[0]), "k") === "int";
+      const isInt = getField(getValue(args[0]), FIELDS.k) === "int";
       const bitLength = getBitLength(base.mantissa) + (isInt ? base.exponent : 0);
       if (power * bitLength > 2200) return undefined;
       const result = getPower(base, power);
@@ -1037,7 +1028,7 @@ const getIndexUnits = (key: Value | undefined) => {
   const type = getType(key);
   if (type === undefined) return undefined;
   if (type !== "string") return [];
-  const units = getTuple(getField(key, "value"));
+  const units = getTuple(getField(key, FIELDS.value));
   if (units === undefined || !isIntegers(units)) return undefined;
   return units.length > 0 &&
     units.every((unit) => unit >= 48 && unit <= 57) &&
@@ -1101,9 +1092,9 @@ interface ClockScan {
 }
 
 const addClockNodes = (value: Value | undefined, scan: ClockScan) => {
-  if (getField(value, "host") !== "clock") return;
-  const positive = getField(value, "p");
-  const negative = getField(value, "n");
+  if (getField(value, FIELDS.host) !== "clock") return;
+  const positive = getField(value, FIELDS.p);
+  const negative = getField(value, FIELDS.n);
   if (typeof positive === "number" && positive !== 0) scan.live.add(positive);
   if (typeof negative === "number" && negative !== 0) scan.live.add(negative);
   scan.isHolding = true;
@@ -1116,12 +1107,12 @@ const addListClocks = (list: Value | undefined, scan: ClockScan) => {
 };
 
 const addElementClocks = (element: Value | undefined, scan: ClockScan) => {
-  addClockNodes(getField(element, "value"), scan);
-  addClockNodes(getField(element, "get"), scan);
-  addClockNodes(getField(element, "set"), scan);
-  if (getField(element, "init") === undefined) return;
-  addClockNodes(getField(element, "init"), scan);
-  addListClocks(getField(element, "initializers"), scan);
+  addClockNodes(getField(element, FIELDS.value), scan);
+  addClockNodes(getField(element, FIELDS.get), scan);
+  addClockNodes(getField(element, FIELDS.set), scan);
+  if (getField(element, FIELDS.init) === undefined) return;
+  addClockNodes(getField(element, FIELDS.init), scan);
+  addListClocks(getField(element, FIELDS.initializers), scan);
 };
 
 const addElementListClocks = (list: Value | undefined, scan: ClockScan) => {
@@ -1131,9 +1122,9 @@ const addElementListClocks = (list: Value | undefined, scan: ClockScan) => {
 };
 
 const addClassClocks = (slots: Value | undefined, scan: ClockScan) => {
-  addElementListClocks(getField(slots, "fields"), scan);
-  addElementListClocks(getField(slots, "privateMethods"), scan);
-  addListClocks(getField(slots, "initializers"), scan);
+  addElementListClocks(getField(slots, FIELDS.fields), scan);
+  addElementListClocks(getField(slots, FIELDS.privateMethods), scan);
+  addListClocks(getField(slots, FIELDS.initializers), scan);
 };
 
 const addSlotClocks = (
@@ -1144,56 +1135,57 @@ const addSlotClocks = (
   if (typeof objectClass !== "string") return;
   if (PLAIN_CLOCK_CLASSES.has(objectClass)) {
     if (objectClass === "number" || objectClass === "date")
-      addClockNodes(getField(slots, "data"), scan);
-    addListClocks(getField(slots, "initializers"), scan);
+      addClockNodes(getField(slots, FIELDS.data), scan);
+    addListClocks(getField(slots, FIELDS.initializers), scan);
   } else if (objectClass === "function") {
     addClassClocks(slots, scan);
   } else if (objectClass === "bound") {
-    addClockNodes(getField(slots, "this"), scan);
-    addListClocks(getField(slots, "args"), scan);
+    addClockNodes(getField(slots, FIELDS.this), scan);
+    addListClocks(getField(slots, FIELDS.args), scan);
   } else if (objectClass === "map") {
-    const entries = getTuple(getField(slots, "mapData")) ?? [];
+    const entries = getTuple(getField(slots, FIELDS.mapData)) ?? [];
     for (let index = 0; index < entries.length; index++) {
-      addClockNodes(getField(entries[index], "key"), scan);
-      addClockNodes(getField(entries[index], "value"), scan);
+      addClockNodes(getField(entries[index], FIELDS.key), scan);
+      addClockNodes(getField(entries[index], FIELDS.value), scan);
     }
   } else if (objectClass === "set") {
-    addListClocks(getField(slots, "setData"), scan);
+    addListClocks(getField(slots, FIELDS.setData), scan);
   } else if (objectClass === "promise") {
-    addClockNodes(getField(slots, "result"), scan);
+    addClockNodes(getField(slots, FIELDS.result), scan);
   } else if (objectClass === "cell") {
-    addClockNodes(getField(slots, "value"), scan);
-  } else if (objectClass === "builtin" && getField(slots, "fields") !== undefined) {
+    addClockNodes(getField(slots, FIELDS.value), scan);
+  } else if (objectClass === "builtin" && getField(slots, FIELDS.fields) !== undefined) {
     addClassClocks(slots, scan);
   }
 };
 
 const addObjectClocks = (object: Value | undefined, scan: ClockScan) => {
-  const props = getField(object, "props");
+  const props = getField(object, FIELDS.props);
   if (isFunctionValue(props)) {
     for (let bucket = 0; bucket < props.range.length; bucket++) {
       const keyed = props.range[bucket];
       if (!isFunctionValue(keyed)) continue;
       for (let key = 0; key < keyed.range.length; key++) {
-        addClockNodes(getField(keyed.range[key], "value"), scan);
+        addClockNodes(getField(keyed.range[key], FIELDS.value), scan);
       }
     }
   }
-  addElementListClocks(getField(object, "privs"), scan);
-  addSlotClocks(getField(object, "class"), getField(object, "slots"), scan);
+  addElementListClocks(getField(object, FIELDS.privs), scan);
+  addSlotClocks(getField(object, FIELDS.class), getField(object, FIELDS.slots), scan);
 };
 
 const addEnvironmentClocks = (environment: Value | undefined, scan: ClockScan) => {
-  const kind = getField(environment, "kind");
+  const kind = getField(environment, FIELDS.kind);
   if (kind === "declarative" || kind === "catch" || kind === "function" || kind === "module") {
-    const bindings = getField(environment, "b");
+    const bindings = getField(environment, FIELDS.b);
     if (isFunctionValue(bindings)) {
       for (let index = 0; index < bindings.range.length; index++) {
-        addClockNodes(getField(bindings.range[index], "value"), scan);
+        addClockNodes(getField(bindings.range[index], FIELDS.value), scan);
       }
     }
   }
-  if (kind === "function" || kind === "global") addClockNodes(getField(environment, "this"), scan);
+  if (kind === "function" || kind === "global")
+    addClockNodes(getField(environment, FIELDS.this), scan);
 };
 
 const getHeapHolders = (
@@ -1201,9 +1193,9 @@ const getHeapHolders = (
   scan: ClockScan,
   add: (record: Value | undefined, scan: ClockScan) => void,
 ) => {
-  const size = getField(heap, "size");
+  const size = getField(heap, FIELDS.size);
   if (typeof size !== "number") return undefined;
-  const pages = getField(heap, "pages");
+  const pages = getField(heap, FIELDS.pages);
   const holders: number[] = [];
   for (let index = 1; index <= size; index++) {
     scan.isHolding = false;
@@ -1250,30 +1242,30 @@ const getOwnDescriptor = (
   absent: Value | undefined,
 ) => {
   const units = getIndexUnits(key);
-  const props = getField(object, "props");
+  const props = getField(object, FIELDS.props);
   if (units === undefined || key === undefined || !isFunctionValue(props)) return undefined;
   const bucket = getBucket(units);
   const keys = getEntry(props, bucket);
   if (keys !== undefined && !isFunctionValue(keys)) return undefined;
   return (
     (keys === undefined ? undefined : getEntry(keys, key)) ??
-    (getField(object, "randomKeys") === undefined ? absent : undefined)
+    (getField(object, FIELDS.randomKeys) === undefined ? absent : undefined)
   );
 };
 
 const ORDINARY_CLASSES = new Set(["ordinary", "immutableProto"]);
 
 const isOrdinaryObject = (record: Value | undefined): record is FunctionValue => {
-  const kind = getField(record, "class");
+  const kind = getField(record, FIELDS.class);
   return typeof kind === "string" && ORDINARY_CLASSES.has(kind);
 };
 
 const getBoolean = (value: Value | undefined) =>
-  getType(value) === "boolean" ? getField(value, "value") : undefined;
+  getType(value) === "boolean" ? getField(value, FIELDS.value) : undefined;
 
 const isDataDescriptor = (descriptor: Value, absent: Value) => {
-  const value = getField(descriptor, "value");
-  const writable = getField(descriptor, "writable");
+  const value = getField(descriptor, FIELDS.value);
+  const writable = getField(descriptor, FIELDS.writable);
   return value === undefined || writable === undefined
     ? undefined
     : !isEqualLikeTlc(value, absent) || !isEqualLikeTlc(writable, absent);
@@ -1287,24 +1279,24 @@ const isChainWritable = (
 ) => {
   let current = proto;
   while (getType(current) === "object") {
-    const record = getHeapEntry(pages, getField(current, "id") ?? 0);
+    const record = getHeapEntry(pages, getField(current, FIELDS.id) ?? 0);
     if (!isOrdinaryObject(record)) return false;
     const descriptor = getOwnDescriptor(record, key, absent);
     if (descriptor === undefined) return false;
     if (descriptor !== absent) {
       return (
         isDataDescriptor(descriptor, absent) === true &&
-        getBoolean(getField(descriptor, "writable")) === true
+        getBoolean(getField(descriptor, FIELDS.writable)) === true
       );
     }
-    current = getField(record, "proto");
+    current = getField(record, FIELDS.proto);
   }
   return getType(current) === "null";
 };
 
 const putNewProp = (record: Value, key: Value, units: number[], descriptor: Value) => {
-  const props = getField(record, "props");
-  const keys = getTuple(getField(record, "keys"));
+  const props = getField(record, FIELDS.props);
+  const keys = getTuple(getField(record, FIELDS.keys));
   if (!isFunctionValue(props) || keys === undefined) return undefined;
   const bucket = getBucket(units);
   const pair = createFunction([[key, descriptor]]);
@@ -1321,8 +1313,8 @@ const putNewProp = (record: Value, key: Value, units: number[], descriptor: Valu
 };
 
 const setObject = (state: Value, id: number, record: Value) => {
-  const written = getField(state, "written");
-  const mark = getField(getField(state, "writeMark"), "objects");
+  const written = getField(state, FIELDS.written);
+  const mark = getField(getField(state, FIELDS.writeMark), FIELDS.objects);
   if (typeof written !== "boolean" || typeof mark !== "number") return undefined;
   const path = [
     "pages",
@@ -1348,9 +1340,9 @@ const assignKeys = (
   keys: Value[],
   absent: Value,
 ): Assigned | undefined => {
-  const pages = getField(getField(state, "objs"), "pages");
-  const toId = getField(end, "id");
-  const fromId = getField(from, "id");
+  const pages = getField(getField(state, FIELDS.objs), FIELDS.pages);
+  const toId = getField(end, FIELDS.id);
+  const fromId = getField(from, FIELDS.id);
   if (typeof toId !== "number" || typeof fromId !== "number" || toId === fromId) return undefined;
   const source = getHeapEntry(pages, fromId);
   let target = getHeapEntry(pages, toId);
@@ -1363,20 +1355,20 @@ const assignKeys = (
     const own = getOwnDescriptor(source, key, absent);
     if (own === undefined) break;
     if (own === absent) continue;
-    const isEnumerable = getBoolean(getField(own, "enumerable"));
+    const isEnumerable = getBoolean(getField(own, FIELDS.enumerable));
     if (isEnumerable === false) continue;
-    const value = getField(own, "value");
+    const value = getField(own, FIELDS.value);
     const units = getIndexUnits(key);
     if (
       isEnumerable !== true ||
       isDataDescriptor(own, absent) !== true ||
       value === undefined ||
       isEqualLikeTlc(value, absent) ||
-      getField(value, "host") === "random" ||
+      getField(value, FIELDS.host) === "random" ||
       units === undefined ||
       getOwnDescriptor(target, key, absent) !== absent ||
-      getField(target, "ext") !== true ||
-      !isChainWritable(pages, getField(target, "proto"), key, absent)
+      getField(target, FIELDS.ext) !== true ||
+      !isChainWritable(pages, getField(target, FIELDS.proto), key, absent)
     ) {
       break;
     }
@@ -1399,14 +1391,14 @@ const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
   shapes.ok([state, shapes.completion(["normal", value, empty])]);
 
 const getEnvironment = (state: Value, index: Value) =>
-  getHeapEntry(getField(getField(state, "envs"), "pages"), index);
+  getHeapEntry(getField(getField(state, FIELDS.envs), FIELDS.pages), index);
 
 const getObjectDescriptor = (shapes: Shapes, state: Value, environment: Value, name: Value) => {
   const object = getHeapEntry(
-    getField(getField(state, "objs"), "pages"),
-    getField(getField(environment, "obj"), "id") ?? 0,
+    getField(getField(state, FIELDS.objs), FIELDS.pages),
+    getField(getField(environment, FIELDS.obj), FIELDS.id) ?? 0,
   );
-  return getField(object, "class") === "ordinary"
+  return getField(object, FIELDS.class) === "ordinary"
     ? getOwnDescriptor(object, shapes.value(["string", name]), undefined)
     : undefined;
 };
@@ -1423,26 +1415,29 @@ const getHasBinding = (
   name: Value,
   constants: BindingConstants,
 ): Value | undefined => {
-  const kind = getField(environment, "kind");
-  const bindings = getField(environment, "b");
+  const kind = getField(environment, FIELDS.kind);
+  const bindings = getField(environment, FIELDS.b);
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
     return isFunctionValue(bindings)
       ? createOk(shapes, state, createBool(shapes, hasKey(bindings, name)), constants.empty)
       : undefined;
   }
   if (kind === "global") {
-    const declarative = getField(getEnvironment(state, getField(environment, "declRec") ?? 0), "b");
+    const declarative = getField(
+      getEnvironment(state, getField(environment, FIELDS.declRec) ?? 0),
+      FIELDS.b,
+    );
     if (!isFunctionValue(declarative)) return undefined;
     if (hasKey(declarative, name)) {
       return createOk(shapes, state, createBool(shapes, true), constants.empty);
     }
-    const objectEnvironment = getEnvironment(state, getField(environment, "objRec") ?? 0);
-    return getField(objectEnvironment, "kind") === "object" && objectEnvironment !== undefined
+    const objectEnvironment = getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
+    return getField(objectEnvironment, FIELDS.kind) === "object" && objectEnvironment !== undefined
       ? getHasBinding(shapes, state, objectEnvironment, name, constants)
       : undefined;
   }
   return kind === "object" &&
-    getField(environment, "withEnv") === false &&
+    getField(environment, FIELDS.withEnv) === false &&
     getObjectDescriptor(shapes, state, environment, name) !== undefined
     ? createOk(shapes, state, createBool(shapes, true), constants.empty)
     : undefined;
@@ -1455,11 +1450,11 @@ const getUnitsValue = (value: Value | undefined) => {
 
 const getModuleRecord = (state: Value, module: Value | undefined) =>
   typeof module === "number" && module >= 1
-    ? getTuple(getField(state, "modules"))?.[module - 1]
+    ? getTuple(getField(state, FIELDS.modules))?.[module - 1]
     : undefined;
 
 const getModuleEnvironment = (state: Value, record: Value | undefined) => {
-  const index = getField(record, "env");
+  const index = getField(record, FIELDS.env);
   return typeof index === "number" && index !== 0 ? getEnvironment(state, index) : undefined;
 };
 
@@ -1471,20 +1466,22 @@ const getImportValue = (
 ) => {
   const environment = getModuleEnvironment(
     state,
-    getModuleRecord(state, getField(target, "module")),
+    getModuleRecord(state, getField(target, FIELDS.module)),
   );
-  const name = getUnitsValue(getField(target, "name"));
-  const bindings = getField(environment, "b");
+  const name = getUnitsValue(getField(target, FIELDS.name));
+  const bindings = getField(environment, FIELDS.b);
   const binding =
-    name !== undefined && getField(environment, "kind") === "module" && isFunctionValue(bindings)
+    name !== undefined &&
+    getField(environment, FIELDS.kind) === "module" &&
+    isFunctionValue(bindings)
       ? getEntry(bindings, name)
       : undefined;
-  const value = getField(binding, "value");
+  const value = getField(binding, FIELDS.value);
   const type = getType(value);
   return value === undefined ||
     type === undefined ||
     type === "import" ||
-    getField(binding, "init") !== true
+    getField(binding, FIELDS.init) !== true
     ? undefined
     : createOk(shapes, state, value, constants.empty);
 };
@@ -1496,12 +1493,12 @@ const getBindingValue = (
   name: Value,
   constants: BindingConstants,
 ): Value | undefined => {
-  const kind = getField(environment, "kind");
-  const bindings = getField(environment, "b");
+  const kind = getField(environment, FIELDS.kind);
+  const bindings = getField(environment, FIELDS.b);
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
     const binding = isFunctionValue(bindings) ? getEntry(bindings, name) : undefined;
     if (binding === undefined) return undefined;
-    const value = getField(binding, "value");
+    const value = getField(binding, FIELDS.value);
     const isModule = kind === "module";
     const type = getType(value);
     if (isModule && type === "import" && value !== undefined) {
@@ -1509,25 +1506,28 @@ const getBindingValue = (
     }
     return value === undefined ||
       (isModule && type === undefined) ||
-      getField(binding, "init") !== true
+      getField(binding, FIELDS.init) !== true
       ? undefined
       : createOk(shapes, state, value, constants.empty);
   }
   if (kind === "global") {
-    const declarativeEnvironment = getEnvironment(state, getField(environment, "declRec") ?? 0);
-    const declarative = getField(declarativeEnvironment, "b");
+    const declarativeEnvironment = getEnvironment(
+      state,
+      getField(environment, FIELDS.declRec) ?? 0,
+    );
+    const declarative = getField(declarativeEnvironment, FIELDS.b);
     if (!isFunctionValue(declarative) || declarativeEnvironment === undefined) return undefined;
     const target = hasKey(declarative, name)
       ? declarativeEnvironment
-      : getEnvironment(state, getField(environment, "objRec") ?? 0);
+      : getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
     return target === undefined
       ? undefined
       : getBindingValue(shapes, state, target, name, constants);
   }
   if (kind !== "object") return undefined;
   const descriptor = getObjectDescriptor(shapes, state, environment, name);
-  const value = getField(descriptor, "value");
-  const writable = getField(descriptor, "writable");
+  const value = getField(descriptor, FIELDS.value);
+  const writable = getField(descriptor, FIELDS.writable);
   return value !== undefined &&
     writable !== undefined &&
     (!isEqualLikeTlc(value, constants.absent) || !isEqualLikeTlc(writable, constants.absent))
@@ -1593,7 +1593,7 @@ const createBindingOperator = (
     (args, context) => {
       const keepLazyContext = toKeepLazyContext(context);
       const state = evaluate(args[0], keepLazyContext);
-      const pages = getField(getField(state, "envs"), "pages");
+      const pages = getField(getField(state, FIELDS.envs), FIELDS.pages);
       if (pages === undefined) {
         return callReplaced(name, [state, ...getLazyArguments(args, 1, context)], context);
       }
@@ -1618,7 +1618,10 @@ const createBindingOperator = (
       );
     },
     (args, context) => {
-      const environment = getHeapEntry(getField(getField(args[0], "envs"), "pages"), args[1]);
+      const environment = getHeapEntry(
+        getField(getField(args[0], FIELDS.envs), FIELDS.pages),
+        args[1],
+      );
       const constants = getBindingConstants(context);
       return environment === undefined || constants === undefined
         ? undefined
@@ -1641,7 +1644,7 @@ const isSameUnits = (name: Value | undefined, units: number[]) => {
 const findLocalExport = (exports: Value[], units: number[]) => {
   let found: Value | undefined;
   for (let index = 0; index < exports.length; index++) {
-    const isSame = isSameUnits(getField(exports[index], "exportName"), units);
+    const isSame = isSameUnits(getField(exports[index], FIELDS.exportName), units);
     if (isSame === undefined) return undefined;
     if (isSame && found === undefined) found = exports[index];
   }
@@ -1670,13 +1673,13 @@ const getExportValue = (
       ? createOk(shapes, state, shapes.type(["undefined"]), constants.empty)
       : undefined;
   }
-  const record = getModuleRecord(state, getField(slots, "module"));
-  const kind = getField(record, "kind");
-  const localExports = getTuple(getField(record, "localExports"));
+  const record = getModuleRecord(state, getField(slots, FIELDS.module));
+  const kind = getField(record, FIELDS.kind);
+  const localExports = getTuple(getField(record, FIELDS.localExports));
   if (typeof kind !== "string" || kind === "synthetic" || localExports === undefined) {
     return undefined;
   }
-  const localName = getField(findLocalExport(localExports, units), "localName");
+  const localName = getField(findLocalExport(localExports, units), FIELDS.localName);
   const environment = getModuleEnvironment(state, record);
   return localName === undefined || environment === undefined
     ? undefined
@@ -1693,15 +1696,15 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
       const state = evaluate(args[0], keepLazyContext);
       const namespace = evaluate(args[1], keepLazyContext);
       const object = getHeapEntry(
-        getField(getField(state, "objs"), "pages"),
-        getField(namespace, "id") ?? 0,
+        getField(getField(state, FIELDS.objs), FIELDS.pages),
+        getField(namespace, FIELDS.id) ?? 0,
       );
-      const slots = getField(object, "slots");
-      const exports = getTuple(getField(slots, "exports"));
+      const slots = getField(object, FIELDS.slots);
+      const exports = getTuple(getField(slots, FIELDS.exports));
       const constants = getBindingConstants(context);
       if (
         slots === undefined ||
-        getField(slots, "deferred") !== false ||
+        getField(slots, FIELDS.deferred) !== false ||
         exports === undefined ||
         constants === undefined
       ) {
@@ -1714,7 +1717,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
       if (exports.length === 0)
         return createOk(shapes, state, shapes.type(["undefined"]), constants.empty);
       const key = evaluate(args[2], context);
-      const units = getTuple(getField(key, "value"));
+      const units = getTuple(getField(key, FIELDS.value));
       const result =
         units === undefined || !isIntegers(units)
           ? undefined
@@ -1723,15 +1726,15 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
     },
     (args, context) => {
       const object = getHeapEntry(
-        getField(getField(args[0], "objs"), "pages"),
-        getField(args[1], "id") ?? 0,
+        getField(getField(args[0], FIELDS.objs), FIELDS.pages),
+        getField(args[1], FIELDS.id) ?? 0,
       );
-      const slots = getField(object, "slots");
-      const exports = getTuple(getField(slots, "exports"));
+      const slots = getField(object, FIELDS.slots);
+      const exports = getTuple(getField(slots, FIELDS.exports));
       const constants = getBindingConstants(context);
       if (
         slots === undefined ||
-        getField(slots, "deferred") !== false ||
+        getField(slots, FIELDS.deferred) !== false ||
         exports === undefined ||
         constants === undefined
       ) {
@@ -1739,7 +1742,7 @@ const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
       }
       if (exports.length === 0)
         return createOk(shapes, args[0], shapes.type(["undefined"]), constants.empty);
-      const units = getTuple(getField(args[2], "value"));
+      const units = getTuple(getField(args[2], FIELDS.value));
       return units === undefined || !isIntegers(units)
         ? undefined
         : getExportValue(shapes, args[0], slots, exports, units, constants);
@@ -1756,21 +1759,21 @@ const getIdentifierValue = (
 ) => {
   let environment: Value | undefined = first;
   for (let step = 0; step < size && environment !== undefined; step++) {
-    const kind = getField(environment, "kind");
+    const kind = getField(environment, FIELDS.kind);
     if (kind === "global") {
-      const objectEnvironment = getEnvironment(state, getField(environment, "objRec") ?? 0);
-      return getField(objectEnvironment, "withEnv") === false
+      const objectEnvironment = getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
+      return getField(objectEnvironment, FIELDS.withEnv) === false
         ? getBindingValue(shapes, state, environment, name, constants)
         : undefined;
     }
-    const bindings = getField(environment, "b");
+    const bindings = getField(environment, FIELDS.b);
     if (typeof kind !== "string" || !DECLARATIVE_KINDS.has(kind) || !isFunctionValue(bindings)) {
       return undefined;
     }
     if (hasKey(bindings, name)) {
       return getBindingValue(shapes, state, environment, name, constants);
     }
-    const outer = getField(environment, "outer");
+    const outer = getField(environment, FIELDS.outer);
     environment =
       typeof outer === "number" && outer !== 0 ? getEnvironment(state, outer) : undefined;
   }
@@ -1800,11 +1803,11 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
       }
       const state = evaluate(args[0], keepLazyContext);
       const environment = getEnvironment(state, index);
-      const size = getField(getField(state, "envs"), "size");
+      const size = getField(getField(state, FIELDS.envs), FIELDS.size);
       const constants = getBindingConstants(context);
       if (
         environment === undefined ||
-        typeof getField(environment, "kind") !== "string" ||
+        typeof getField(environment, FIELDS.kind) !== "string" ||
         typeof size !== "number" ||
         constants === undefined
       ) {
@@ -1833,10 +1836,10 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
       const index = args[1];
       if (typeof index !== "number" || index === 0) return undefined;
       const environment = getEnvironment(state, index);
-      const size = getField(getField(state, "envs"), "size");
+      const size = getField(getField(state, FIELDS.envs), FIELDS.size);
       const constants = getBindingConstants(context);
       return environment === undefined ||
-        typeof getField(environment, "kind") !== "string" ||
+        typeof getField(environment, FIELDS.kind) !== "string" ||
         typeof size !== "number" ||
         constants === undefined ||
         getUnitsValue(args[2]) === undefined
@@ -1918,9 +1921,9 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
   const heapGet: KeptEvaluation = {
-    accepts: (heap) => getField(heap, "pages") !== undefined || isLazyFunction(heap),
+    accepts: (heap) => getField(heap, FIELDS.pages) !== undefined || isLazyFunction(heap),
     evaluate: (heap, index, context) =>
-      getHeapEntry(getField(heap, "pages"), index) ??
+      getHeapEntry(getField(heap, FIELDS.pages), index) ??
       callReplaced("HeapGet", [heap, index], context),
   };
   return [
@@ -1968,9 +1971,9 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     ),
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
-      const objects = getField(state, "objs");
-      const size = getField(objects, "size");
-      const pages = getTuple(getField(objects, "pages"));
+      const objects = getField(state, FIELDS.objs);
+      const size = getField(objects, FIELDS.size);
+      const pages = getTuple(getField(objects, FIELDS.pages));
       const empty = getConstant(context, "Empty");
       if (state === undefined || typeof size !== "number" || pages === undefined) return undefined;
       if (empty === undefined) return undefined;
@@ -1996,9 +1999,9 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
           if (typeof objectClass !== "string") return undefined;
           if (objectClass !== "promise") continue;
           const slots = getObjectSlots(object);
-          const promiseState = getField(slots, "state");
+          const promiseState = getField(slots, FIELDS.state);
           if (typeof promiseState !== "string") return undefined;
-          if (promiseState === "rejected" && getField(slots, "isHandled") !== true)
+          if (promiseState === "rejected" && getField(slots, FIELDS.isHandled) !== true)
             return undefined;
         }
       }
@@ -2007,15 +2010,15 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     define("ClockHolders", 1, (args) => {
       const state = getValue(args[0]);
       const scan: ClockScan = { live: new Set(), isHolding: false };
-      const objects = getHeapHolders(getField(state, "objs"), scan, addObjectClocks);
-      const environments = getHeapHolders(getField(state, "envs"), scan, addEnvironmentClocks);
+      const objects = getHeapHolders(getField(state, FIELDS.objs), scan, addObjectClocks);
+      const environments = getHeapHolders(getField(state, FIELDS.envs), scan, addEnvironmentClocks);
       if (objects === undefined || environments === undefined) return undefined;
-      const modules = getTuple(getField(state, "modules")) ?? [];
+      const modules = getTuple(getField(state, FIELDS.modules)) ?? [];
       const moduleHolders: number[] = [];
       for (let index = 0; index < modules.length; index++) {
         scan.isHolding = false;
-        addClockNodes(getField(modules[index], "value"), scan);
-        addClockNodes(getField(modules[index], "error"), scan);
+        addClockNodes(getField(modules[index], FIELDS.value), scan);
+        addClockNodes(getField(modules[index], FIELDS.error), scan);
         if (scan.isHolding) moduleHolders.push(index + 1);
       }
       return createRecord([
@@ -2031,7 +2034,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
       for (let index = 0; index < values.length; index++) {
         const value = values[index];
         if (!isFunctionValue(value) || value.functionClass !== "record") return undefined;
-        if (getField(value, "host") !== undefined) return undefined;
+        if (getField(value, FIELDS.host) !== undefined) return undefined;
       }
       return false;
     }),
@@ -2098,8 +2101,8 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }),
     define("FloatBytes", 2, (args) => {
       const value = getNumber(getValue(args[0]));
-      const precision = getField(getValue(args[1]), "precision");
-      const exponentBits = getField(getValue(args[1]), "exponentBits");
+      const precision = getField(getValue(args[1]), FIELDS.precision);
+      const exponentBits = getField(getValue(args[1]), FIELDS.exponentBits);
       if (
         value === undefined ||
         typeof precision !== "number" ||
@@ -2114,8 +2117,8 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }),
     define("FloatFromBytes", 2, (args) => {
       const bytes = getTuple(getValue(args[0]));
-      const precision = getField(getValue(args[1]), "precision");
-      const exponentBits = getField(getValue(args[1]), "exponentBits");
+      const precision = getField(getValue(args[1]), FIELDS.precision);
+      const exponentBits = getField(getValue(args[1]), FIELDS.exponentBits);
       if (bytes === undefined || !isIntegers(bytes)) return undefined;
       if (typeof precision !== "number" || typeof exponentBits !== "number") return undefined;
       if (
@@ -2166,7 +2169,7 @@ const COMPARED_TYPES = new Set([
   "object",
 ]);
 
-const isIntNumber = (value: Value) => getField(getField(value, "value"), "k") === "int";
+const isIntNumber = (value: Value) => getField(getField(value, FIELDS.value), FIELDS.k) === "int";
 
 export interface HostLearner {
   answerHost: (key: Value) => string | undefined;

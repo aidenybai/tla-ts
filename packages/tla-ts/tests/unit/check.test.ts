@@ -18800,6 +18800,25 @@ ASSUME TLCFP(a) = -887695703
     );
   });
 
+  it("checks a parameter that the specification binds to the next-state relation as one action, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nInc == x < 2 /\\ x' = x + 1 /\\ y' = y\nFlip == y' = 1 - y /\\ x' = x\nReset == x = 2 /\\ x' = 0 /\\ y' = y\nNext == Inc \\/ Flip \\/ Reset\nS(i, n) == i /\\ [][n]_<<x, y>> /\\ WF_<<x, y>>(Inc) /\\ WF_<<x, y>>(Reset)\nSpec == S(Init, Next)\nProp == []<>(x = 0)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop",
+      coverage: 1,
+    });
+    expect([
+      result.status,
+      result.generatedStates,
+      result.distinctStates,
+      result.coverage?.relations.flatMap((relation) =>
+        relation.kind === "next"
+          ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+          : [],
+      ),
+    ]).toEqual(["success", 13, 6, ["<Action line 9, col 20 to line 9, col 20 of module M>: 5:12"]]);
+  });
+
   it("makes one action of an \\E over an interval too large to list, as TLC's Tool#getActionsAppl catches the OutOfMemoryError of toSetEnum", async () => {
     const result = await check({
       source:

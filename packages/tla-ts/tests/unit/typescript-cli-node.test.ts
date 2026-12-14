@@ -708,17 +708,17 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
-    const getRepeats = () => {
+    const getRepeats = (count: number) => {
       const values = Array.from({ length: 40 }, (_value, index) => `${index}.5`).join(", ");
       const text = Array.from({ length: 7000 }, (_value, index) =>
         String.fromCharCode(97 + ((index * 7) % 26)),
       ).join("");
-      return `${Array.from({ length: 1000 }, (_value, index) => `const f${index} = () => /* ${"x".repeat(1200)} */ [[0.5, 1.5], ${values}];`).join("\n")}\n${Array.from({ length: 200 }, (_value, index) => `const s${index} = "${text}";`).join("\n")}\nif (f0().length !== 41 || s0 !== s199) throw new RangeError("length");\n`;
+      return `${Array.from({ length: count }, (_value, index) => `const f${index} = () => /* ${"x".repeat(1200)} */ [[0.5, 1.5], ${values}];`).join("\n")}\n${Array.from({ length: 200 }, (_value, index) => `const s${index} = "${text}";`).join("\n")}\nif (f0().length !== 41 || s0 !== s199) throw new RangeError("length");\n`;
     };
 
     it("checks a program just under the bound whose repeated functions and strings compact", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "repeats.cjs"), getRepeats());
+      writeFileSync(join(directory, "repeats.cjs"), getRepeats(997));
       expect(runNode(directory, "repeats.cjs").status).toBe(0);
       const result = spawnSync(
         process.execPath,
@@ -726,6 +726,21 @@ describe("the CLI with TypeScript files", () => {
         { cwd: directory, encoding: "utf8" },
       );
       expect(getExit(result)).toEqual([0, ""]);
+    });
+
+    it("stops at a program just over the bound whose repeated functions and strings compact", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "repeats.cjs"), getRepeats(998));
+      expect(runNode(directory, "repeats.cjs").status).toBe(0);
+      const result = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=200", DIST_CLI, "repeats.cjs"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(result.status).toBe(255);
+      expect(result.stderr).toMatch(
+        /^TlaTypeScriptError: tla-ts can't check a program whose TLA\+ spec has more than \d+ characters with Node's heap of \d+ MB: this program's has \d+, which a check would parse and run past the heap\. /,
+      );
     });
 
     it("counts a program whose least TLA+ stays under the bound after it compacts the program", () => {

@@ -120,7 +120,7 @@ export const getSearch = (
   };
 };
 
-interface TraceStep {
+export interface TraceStep {
   call: string | undefined;
   variables: string[];
 }

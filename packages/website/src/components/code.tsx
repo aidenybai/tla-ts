@@ -14,7 +14,11 @@ import { RunIcon } from "./run-icon";
 import { SearchCell } from "./search-cell";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
+
+const VIEWS = ["typescript", "tla", "statechart"] as const;
+export type ModelView = (typeof VIEWS)[number];
 
 const NO_MARKS: Mark[] = [];
 const NO_COLORS = {};
@@ -187,6 +191,25 @@ const CodeHeader = (props: HeaderProps) => (
   </div>
 );
 
+interface ViewsProps {
+  view: ModelView;
+  setView: (view: ModelView) => void;
+}
+
+const CodeViews = (props: ViewsProps) => (
+  <ToggleGroup.Root
+    label="View"
+    variant="pill"
+    value={props.view}
+    onValueChange={(value) => props.setView(VIEWS.find((view) => view === value) ?? "typescript")}
+    className="mr-1 -ml-1.5 max-sm:justify-self-start"
+  >
+    <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
+    <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
+    <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
+  </ToggleGroup.Root>
+);
+
 interface ActionsProps {
   children: ReactNode;
 }
@@ -255,6 +278,7 @@ export const Code = {
   Root: CodeRoot,
   Content: CodeContent,
   Header: CodeHeader,
+  Views: CodeViews,
   Actions: CodeActions,
   Run: CodeRun,
   Copy: CodeCopy,
