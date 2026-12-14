@@ -62411,4 +62411,190 @@ console.log(JSON.stringify({ value: text }));`,
        state.anchorMap[state.anchor] = state.result;
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data-generated.js",
+    line: 441,
+    project: "iconv-lite",
+    slug: "iconv-lite-macintosh-ohm",
+    title: "decoded Mac Roman 0xBD as an ohm sign (0xBD)",
+    summary: "`decode` returned U+2126 OHM SIGN for the Mac Roman byte 0xBD.",
+    example:
+      "The Mac Roman table maps the byte to the wrong code point, so decoding it gives a different character than Apple's table and the WHATWG index.",
+    cause:
+      "Mac Roman 0xBD is the Greek capital omega (U+03A9) in the WHATWG index and in modern Apple tables; iconv-lite's table stores the compatibility OHM SIGN.",
+    action: "checkOmega()",
+    observation: "decodesOmega",
+    actual: false,
+    expected: true,
+    invariant: "keepsOmega",
+    property:
+      "`checkOmega` decodes the single byte with the macintosh encoding and records the code point. `keepsOmega` requires U+03A9.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesOmega = FALSE
+
+State 2: <checkOmega>
+/\ tested = TRUE
+/\ decodesOmega = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesOmega = false;
+
+export const checkOmega = () => {
+  tested = true;
+  decodesOmega = outputs.codepoint === "U+03A9";
+};
+
+export const keepsOmega = () => !tested || decodesOmega;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xBD]), "macintosh");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data-generated.js b/encodings/sbcs-data-generated.js
+--- a/encodings/sbcs-data-generated.js
++++ b/encodings/sbcs-data-generated.js
+@@ -438,7 +438,7 @@
+   },
+   "macintosh": {
+     "type": "_sbcs",
+-    "chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
++    "chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+   },
+   "ascii": {
+     "type": "_sbcs",
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data-generated.js",
+    line: 441,
+    project: "iconv-lite",
+    slug: "iconv-lite-macintosh-euro",
+    title: "decoded Mac Roman 0xDB as a currency sign (0xDB)",
+    summary: "`decode` returned the currency sign for the Mac Roman byte 0xDB.",
+    example:
+      "The Mac Roman table maps the byte to the wrong code point, so decoding it gives a different character than Apple's table and the WHATWG index.",
+    cause:
+      "Mac Roman 0xDB has been the euro sign since Mac OS 8.5 and the WHATWG index maps it to U+20AC; iconv-lite's table still stores the older currency sign.",
+    action: "checkEuro()",
+    observation: "decodesEuro",
+    actual: false,
+    expected: true,
+    invariant: "keepsEuro",
+    property:
+      "`checkEuro` decodes the single byte with the macintosh encoding and records the code point. `keepsEuro` requires U+20AC.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesEuro = FALSE
+
+State 2: <checkEuro>
+/\ tested = TRUE
+/\ decodesEuro = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesEuro = false;
+
+export const checkEuro = () => {
+  tested = true;
+  decodesEuro = outputs.codepoint === "U+20AC";
+};
+
+export const keepsEuro = () => !tested || decodesEuro;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xDB]), "macintosh");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data-generated.js b/encodings/sbcs-data-generated.js
+--- a/encodings/sbcs-data-generated.js
++++ b/encodings/sbcs-data-generated.js
+@@ -438,7 +438,7 @@
+   },
+   "macintosh": {
+     "type": "_sbcs",
+-    "chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
++    "chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+   },
+   "ascii": {
+     "type": "_sbcs",
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data-generated.js",
+    line: 441,
+    project: "iconv-lite",
+    slug: "iconv-lite-macintosh-apple-logo",
+    title: "decoded Mac Roman 0xF0 as a replacement character (0xF0)",
+    summary: "`decode` returned U+FFFD for the Mac Roman byte 0xF0.",
+    example:
+      "The Mac Roman table maps the byte to the wrong code point, so decoding it gives a different character than Apple's table and the WHATWG index.",
+    cause:
+      "Mac Roman 0xF0 is the Apple logo in the private use area (U+F8FF) in Apple's table and the WHATWG index; iconv-lite's table stores the replacement character.",
+    action: "checkAppleLogo()",
+    observation: "decodesAppleLogo",
+    actual: false,
+    expected: true,
+    invariant: "keepsAppleLogo",
+    property:
+      "`checkAppleLogo` decodes the single byte with the macintosh encoding and records the code point. `keepsAppleLogo` requires U+F8FF.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesAppleLogo = FALSE
+
+State 2: <checkAppleLogo>
+/\ tested = TRUE
+/\ decodesAppleLogo = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesAppleLogo = false;
+
+export const checkAppleLogo = () => {
+  tested = true;
+  decodesAppleLogo = outputs.codepoint === "U+F8FF";
+};
+
+export const keepsAppleLogo = () => !tested || decodesAppleLogo;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xF0]), "macintosh");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data-generated.js b/encodings/sbcs-data-generated.js
+--- a/encodings/sbcs-data-generated.js
++++ b/encodings/sbcs-data-generated.js
+@@ -438,7 +438,7 @@
+   },
+   "macintosh": {
+     "type": "_sbcs",
+-    "chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
++    "chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+   },
+   "ascii": {
+     "type": "_sbcs",
+`,
+  },
 ];
