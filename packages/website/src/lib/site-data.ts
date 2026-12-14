@@ -95,6 +95,8 @@ export interface Chapter {
 export interface BugListing {
   slug: string;
   project: string;
+  downloads: number;
+  stars: number;
   summary: string;
   additions: number;
   deletions: number;

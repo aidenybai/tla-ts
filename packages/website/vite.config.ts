@@ -302,7 +302,9 @@ const readChapter = (slug: string, directory: URL) => {
   return groups;
 };
 
-const getBugListing = (bug: Pick<BugListing, "slug" | "project">): BugListing => {
+const getBugListing = (
+  bug: Pick<BugListing, "slug" | "project"> & Partial<Pick<BugListing, "downloads" | "stars">>,
+): BugListing => {
   const chapter = readChapter(bug.slug, BUGS_URL);
   const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
     (block) => block.groups?.language === "diff",
@@ -311,6 +313,8 @@ const getBugListing = (bug: Pick<BugListing, "slug" | "project">): BugListing =>
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
+    downloads: bug.downloads ?? 0,
+    stars: bug.stars ?? 0,
     summary: chapter.summary,
     additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
     deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),

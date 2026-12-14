@@ -32,6 +32,8 @@ export const NPM_BUGS = new Map(
         project: study.project,
         title: study.title,
         summary: study.summary,
+        downloads: POPULARITY[study.name]?.downloads ?? 0,
+        stars: POPULARITY[study.name]?.stars ?? 0,
         body: `
 ## The bug
 
