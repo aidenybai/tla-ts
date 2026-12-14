@@ -13,6 +13,7 @@ import {
   isEmptySet,
   isOverriddenSet,
   isTlcEnumerable,
+  markSortedSet,
   MAXIMUM_INTEGER,
   toFiniteSet,
   type Value,
@@ -381,6 +382,8 @@ export const createRandomInterval = (
 
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {
   if (typeof set === "object" && set.kind === "FunctionSet") {
+    // TLC's SetOfFcnsValue#normalize sorts the range even when the domain is empty.
+    markSortedSet(set.range);
     // TLC builds the chosen function without the interval its domain came from.
     const domain = [...toEnumeratedSet(set.domain, "RandomElement", "a finite set", set).elements];
     return createSortedFunction(

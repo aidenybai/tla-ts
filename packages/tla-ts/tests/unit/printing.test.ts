@@ -1068,6 +1068,35 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it.each([
+    "Permutations(S) # {}",
+    "RandomElement(S) \\in Nat",
+    "RandomElement([S -> {1}]) # <<>>",
+    "RandomElement([{} -> S]) = <<>>",
+    "RandomElement([a : S]).a \\in Nat",
+    "RandomElement({1} \\X S)[2] \\in Nat",
+    "SetToBag(S) # <<>>",
+  ])(
+    'searches S == {2, 0} for "b" by halves after %s, as the TLC and Bags operators normalize the set they enumerate',
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC, Bags\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(sortedSearch);
+    },
+  );
+
+  it('searches a set of bags for "b" by halves after BagUnion, as Bags#BagUnion normalizes it', async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS TLC, Bags\nASSUME LET T == {(2 :> 1), (1 :> 1)} IN (BagUnion(T) # <<>>) /\\ "b" \\in T\n====`,
+      config: "",
+    });
+    expect(result.violation?.message).toBe(
+      'Attempted to compare string "b" with non-string:\n(2 :> 1)',
+    );
+  });
+
   it("sorts the copy PrintT makes of f @@ g from the order f @@ g is written in, as TLC's deepCopy does", async () => {
     const sets = "LET V == {Pair(2, 1)} \\X {Pair(4, 3)} W == {Pair(2, 5)} \\X {Pair(4, 3)} IN ";
     const body = [
