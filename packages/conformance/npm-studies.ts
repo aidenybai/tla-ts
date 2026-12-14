@@ -62597,4 +62597,129 @@ console.log(
      "type": "_sbcs",
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data-generated.js",
+    line: 385,
+    project: "iconv-lite",
+    slug: "iconv-lite-koi8-u-short-u",
+    title: "decoded KOI8-U 0xAE as a box-drawing character (0xAE)",
+    summary: "`decode` returned U+255D BOX DRAWINGS DOUBLE UP AND RIGHT for the KOI8-U byte 0xAE.",
+    example:
+      "Decoding the single byte with the koi8-u encoding returns a box-drawing character instead of the Ukrainian letter.",
+    cause:
+      "RFC 2319 and the WHATWG koi8-u index map 0xAE to U+045E (short u), while iconv-lite's table kept the box-drawing character from KOI8-R.",
+    action: "checkShortU()",
+    observation: "decodesShortU",
+    actual: false,
+    expected: true,
+    invariant: "keepsShortU",
+    property:
+      "`checkShortU` decodes the byte with koi8-u and records the code point. `keepsShortU` requires U+045E.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesShortU = FALSE
+
+State 2: <checkShortU>
+/\ tested = TRUE
+/\ decodesShortU = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesShortU = false;
+
+export const checkShortU = () => {
+  tested = true;
+  decodesShortU = outputs.codepoint === "U+045E";
+};
+
+export const keepsShortU = () => !tested || decodesShortU;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xAE]), "koi8-u");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data-generated.js b/encodings/sbcs-data-generated.js
+--- a/encodings/sbcs-data-generated.js
++++ b/encodings/sbcs-data-generated.js
+@@ -386,7 +386,7 @@
+   },
+   "koi8u": {
+     "type": "_sbcs",
+-    "chars": "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥ ⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґ╝╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪Ґ╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
++    "chars": "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥ ⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґў╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪Ґ╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
+   },
+   "koi8ru": {
+     "type": "_sbcs",
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data-generated.js",
+    line: 385,
+    project: "iconv-lite",
+    slug: "iconv-lite-koi8-u-short-u-capital",
+    title: "decoded KOI8-U 0xBE as a box-drawing character (0xBE)",
+    summary:
+      "`decode` returned U+256C BOX DRAWINGS DOUBLE VERTICAL AND HORIZONTAL for the KOI8-U byte 0xBE.",
+    example:
+      "Decoding the single byte with the koi8-u encoding returns a box-drawing character instead of the Ukrainian letter.",
+    cause:
+      "RFC 2319 and the WHATWG koi8-u index map 0xBE to U+040E (capital short u), while iconv-lite's table kept the box-drawing character from KOI8-R.",
+    action: "checkShortU()",
+    observation: "decodesShortU",
+    actual: false,
+    expected: true,
+    invariant: "keepsShortU",
+    property:
+      "`checkShortU` decodes the byte with koi8-u and records the code point. `keepsShortU` requires U+040E.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesShortU = FALSE
+
+State 2: <checkShortU>
+/\ tested = TRUE
+/\ decodesShortU = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesShortU = false;
+
+export const checkShortU = () => {
+  tested = true;
+  decodesShortU = outputs.codepoint === "U+040E";
+};
+
+export const keepsShortU = () => !tested || decodesShortU;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xBE]), "koi8-u");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data-generated.js b/encodings/sbcs-data-generated.js
+--- a/encodings/sbcs-data-generated.js
++++ b/encodings/sbcs-data-generated.js
+@@ -386,7 +386,7 @@
+   },
+   "koi8u": {
+     "type": "_sbcs",
+-    "chars": "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥ ⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґ╝╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪Ґ╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
++    "chars": "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥ ⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґ╝╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪ҐЎ©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
+   },
+   "koi8ru": {
+     "type": "_sbcs",
+`,
+  },
 ];
