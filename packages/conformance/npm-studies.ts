@@ -257711,4 +257711,161 @@ console.log(JSON.stringify({ accepted }));
        } while (ch !== 0x0A/* LF */ && ch !== 0x0D/* CR */ && ch !== 0);
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 434,
+    project: "js-yaml",
+    slug: "js-yaml-deficient-indentation",
+    title: "a flow entry at the parent indentation was accepted (9C9N)",
+    summary:
+      "`load` accepted a flow sequence whose entries began at the parent's indentation instead of past it.",
+    example:
+      "The test suite writes `flow: [a,` and then `b,` and `c]` at column 0. The entries of a flow collection must be indented past the block it belongs to, but js-yaml only recorded a warning, which `load` discards unless the caller passes `onWarning`.",
+    cause:
+      "Deficient indentation was reported through `throwWarning`, so a continuation line at the parent's indentation was folded into the collection. The fix makes a deficient line an error, while a line that begins with the collection's closing `]` or `}` still only warns, because those indicators may sit at the parent's indentation.",
+    action: "checkIndent()",
+    observation: "rejectsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` loads the case and records whether it is rejected. `keepsIndent` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ rejectsIndent = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  rejectsIndent = outputs.accepted === false;
+};
+
+export const keepsIndent = () => !tested || rejectsIndent;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let accepted = false;
+try {
+  yaml.load("flow: [a,\\nb,\\nc]");
+  accepted = true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -431,7 +431,13 @@
+   }
+ 
+   if (checkIndent !== -1 && lineBreaks !== 0 && state.lineIndent < checkIndent) {
+-    throwWarning(state, 'deficient indentation');
++    // A flow collection's closing indicator belongs to the collection and may sit
++    // at the parent's indentation, but its entries may not.
++    if (ch === 0x5D/* ] */ || ch === 0x7D/* } */) {
++      throwWarning(state, 'deficient indentation');
++    } else {
++      throwError(state, 'deficient indentation');
++    }
+   }
+ 
+   return lineBreaks;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1625,
+    project: "js-yaml",
+    slug: "js-yaml-document-marker-collection",
+    title: "a block mapping on the marker line was accepted (9KBC)",
+    summary:
+      "`load` accepted a block mapping that started on the same line as the `---` document start marker.",
+    example:
+      "The test suite writes `--- key1: value1` and then `key2: value2` indented to the first key. A block collection may only follow the marker after a line break, as in `--- !!map` on one line and `a: b` on the next, so the input is invalid.",
+    cause:
+      "`readDocument` composed the document node with block collections allowed even when no line break followed the marker. The fix passes whether the marker line ended, so a block mapping or sequence can only start on the following line, while block scalars and flow collections may still start on the marker line.",
+    action: "checkMarker()",
+    observation: "rejectsMarker",
+    actual: false,
+    expected: true,
+    invariant: "keepsMarker",
+    property:
+      "`checkMarker` loads the case and records whether it is rejected. `keepsMarker` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsMarker = FALSE
+
+State 2: <checkMarker>
+/\ tested = TRUE
+/\ rejectsMarker = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsMarker = false;
+
+export const checkMarker = () => {
+  tested = true;
+  rejectsMarker = outputs.accepted === false;
+};
+
+export const keepsMarker = () => !tested || rejectsMarker;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let accepted = false;
+try {
+  yaml.load("--- key1: value1\\n    key2: value2\\n");
+  accepted = true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1547,6 +1547,7 @@
+       directiveName,
+       directiveArgs,
+       hasDirectives = false,
++      allowCompact = true,
+       ch;
+ 
+   state.version = null;
+@@ -1616,13 +1617,13 @@
+       state.input.charCodeAt(state.position + 1) === 0x2D/* - */ &&
+       state.input.charCodeAt(state.position + 2) === 0x2D/* - */) {
+     state.position += 3;
+-    skipSeparationSpace(state, true, -1);
++    allowCompact = skipSeparationSpace(state, true, -1) !== 0;
+ 
+   } else if (hasDirectives) {
+     throwError(state, 'directives end mark is expected');
+   }
+ 
+-  composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true);
++  composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, allowCompact);
+   skipSeparationSpace(state, true, -1);
+ 
+   if (state.checkLineBreaks &&
+`,
+  },
 ];
