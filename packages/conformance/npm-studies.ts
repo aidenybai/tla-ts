@@ -44037,4 +44037,75 @@ console.log(
        array[i] = { regex, parser }
 `,
   },
+  {
+    name: "superjson",
+    version: "2.2.7",
+    file: "src/transformer.ts",
+    line: 104,
+    project: "superjson",
+    slug: "superjson-error-subclass",
+    title: "deserialize restored a TypeError as a plain Error",
+    summary:
+      "`deserialize` returned an `Error` for a serialized `TypeError`, so `instanceof TypeError` failed.",
+    example:
+      'Serializing `new TypeError("boom")` and deserializing it returned an `Error` whose name was `TypeError`, while the README lists `Error` as a supported type.',
+    cause:
+      "The deserializer always constructed `Error` and copied the name. The fix picks the global constructor named by the serialized error when it is an `Error` subclass, and falls back to `Error`.",
+    action: "checkTypeError()",
+    observation: "restoresType",
+    actual: false,
+    expected: true,
+    invariant: "keepsErrorType",
+    property:
+      "`checkTypeError` serializes a `TypeError` and deserializes it, recording the constructor name. `keepsErrorType` requires a `TypeError`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ restoresType = FALSE
+
+State 2: <checkTypeError>
+/\ tested = TRUE
+/\ restoresType = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let restoresType = false;
+
+export const checkTypeError = () => {
+  tested = true;
+  restoresType = outputs.name === "TypeError";
+};
+
+export const keepsErrorType = () => !tested || restoresType;`,
+    record: `import superjson from "./module.js";
+
+const error = superjson.deserialize(superjson.serialize(new TypeError("boom")));
+console.log(
+  JSON.stringify({ name: error.constructor.name }),
+);`,
+    patch: `diff --git a/src/transformer.ts b/src/transformer.ts
+--- a/src/transformer.ts
++++ b/src/transformer.ts
+@@ -99,10 +99,15 @@
+       return baseError;
+     },
+     (v, superJson) => {
++      const ErrorConstructor =
++        typeof (globalThis as any)[v.name] === 'function' &&
++        (globalThis as any)[v.name].prototype instanceof Error
++          ? (globalThis as any)[v.name]
++          : Error;
+       const e =
+         'cause' in v
+-          ? new Error(v.message, { cause: v.cause })
+-          : new Error(v.message);
++          ? new ErrorConstructor(v.message, { cause: v.cause })
++          : new ErrorConstructor(v.message);
+       e.name = v.name;
+       e.stack = v.stack;
+\x20
+`,
+  },
 ];
