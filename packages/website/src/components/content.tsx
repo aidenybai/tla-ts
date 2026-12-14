@@ -1,11 +1,15 @@
-import type { ContentBlock, ContentSection } from "@/lib/site-data";
-import { Code } from "./code";
+import { lazy, Suspense, useState } from "react";
+import type { BugModelBlock, ContentBlock, ContentSection } from "@/lib/site-data";
+import { Code, type ModelView } from "./code";
 import { Diff } from "./diff";
 import { Section } from "./section";
 import { cn } from "cn";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
+import { Spinner } from "@/components/ui/spinner";
 import { Table } from "@/components/ui/table";
+
+const BugChart = lazy(() => import("./bug-chart").then((loaded) => ({ default: loaded.BugChart })));
 
 interface TextProps {
   text: string;
@@ -35,6 +39,32 @@ const Text = (props: TextProps) =>
           )
       ),
     );
+
+const BugModel = (props: BugModelBlock) => {
+  const [view, setView] = useState<ModelView>("typescript");
+  return (
+    <Code.Root source={view === "tla" ? props.tla : props.typescript}>
+      <Code.Header>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents">
+          <Code.Views view={view} setView={setView} />
+          {view !== "typescript" && (
+            <span className="text-xs text-muted-foreground max-sm:sr-only">Trace replay</span>
+          )}
+        </div>
+        {view !== "statechart" && <Code.Copy key={view} />}
+      </Code.Header>
+      {view === "statechart" ? (
+        <div className="relative -mx-4 -mt-2 -mb-4 grid h-[27.5rem] w-[calc(100%+2rem)] place-items-center sm:h-88">
+          <Suspense fallback={<Spinner className="size-5 text-muted-foreground" />}>
+            <BugChart trace={props.trace} />
+          </Suspense>
+        </div>
+      ) : (
+        <Code.Content />
+      )}
+    </Code.Root>
+  );
+};
 
 interface BlockProps {
   block: ContentBlock;
@@ -75,6 +105,7 @@ const Block = (props: BlockProps) => {
       </List>
     );
   }
+  if (block.kind === "model") return <BugModel {...block} />;
   if (block.kind === "code") {
     return (
       <Code.Root source={block.source}>

@@ -1,5 +1,6 @@
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
+import { getBugReplay } from "../../../website/scripts/bug-replay";
 import { NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
@@ -13,6 +14,7 @@ import {
 import { getSectionId } from "../../../website/src/lib/section-id";
 import { getChartLayout } from "../../../website/src/lib/statechart-layout";
 import { fileSystem } from "../../src/file-system";
+import { check, TlaConfigError } from "../../src";
 import { testProperty } from "./property-seeds";
 
 const createState = (index: number, parentIndex: number | undefined): SearchState => ({
@@ -58,6 +60,35 @@ const search = gen
 it("gives npm studies and featured bugs distinct URLs", () => {
   const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
+
+it("shows the same currency.js counterexample in TLA+ and the statechart", async () => {
+  const log = NPM_BUGS.get("currency.js")?.body.split("```text\n")[1].split("\n```")[0];
+  const replay = getBugReplay("currency.js", log ?? "");
+  const result = await check({
+    source: replay.tla,
+    config: "INIT Init\nNEXT Next\nINVARIANT BeforeFailure",
+  });
+  expect(result.status).toBe("invariant-violation");
+  expect(result.violation?.trace.map((step) => step.state)).toEqual([
+    { step: 1, dollars: 0, amount: 0 },
+    { step: 2, dollars: -2147483648, amount: "2147483648" },
+  ]);
+  const chart = getTraceSearch(replay.trace, () => undefined);
+  expect(chart.edges).toEqual([{ fromId: "0", toId: "1", calls: ["read(1)"] }]);
+  expect(chart.states.map((state) => [state.text, state.isFailing])).toEqual([
+    ["dollars = 0, amount = 0", false],
+    ['dollars = -2147483648, amount = "2147483648"', true],
+  ]);
+});
+
+it("rejects a bug trace that skips a state", () => {
+  const log = [
+    "Error: Invariant runsOnce is violated.",
+    "State 1: <Initial predicate>\ncalls = 0",
+    "State 3: <emit()>\ncalls = 2",
+  ].join("\n\n");
+  expect(() => getBugReplay("events", log)).toThrow(TlaConfigError);
 });
 
 it("preserves the end of a regular expression in a prerendered diff", () => {
