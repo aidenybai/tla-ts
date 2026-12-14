@@ -258838,4 +258838,126 @@ index 74761d9..0609095 100644
  		}
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 56,
+    project: "validator.js",
+    slug: "validator-mobile-kn-national",
+    title: "a Saint Kitts number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required the country code for Saint Kitts and Nevis, so the ten-digit national form of a valid mobile number did not pass.",
+    example:
+      "The pattern for the locale began with `(?:+1|1)`, so the country code was mandatory while the national form is how the number is usually written. The fix makes the country code optional.",
+    cause:
+      "The pattern for the locale required the North American country code before the area code. The fix makes that prefix optional, which leaves the numbers that already carried it accepted and the wrong area codes rejected.",
+    action: "checkKittitianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsKittitianNumber",
+    property:
+      "`checkKittitianNumber` checks the number and records the answer. `keepsKittitianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkKittitianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkKittitianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsKittitianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("8697652917", "en-KN");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -53,7 +53,7 @@
+   'fr-CF': /^(\\+?236| ?)(70|75|77|72|21|22)\\d{6}$/,
+   'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
+   'en-KI': /^((\\+686|686)?)?( )?((6|7)(2|3|8)[0-9]{6})$/,
+-  'en-KN': /^(?:\\+1|1)869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
++  'en-KN': /^(?:\\+1|1)?869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
+   'en-LS': /^(\\+?266)(22|28|57|58|59|27|52)\\d{6}$/,
+   'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 125,
+    project: "validator.js",
+    slug: "validator-mobile-lt-zero-prefix",
+    title: "a Lithuanian number with the trunk prefix 0 was rejected",
+    summary:
+      "`isMobilePhone` accepted the trunk prefix `8` and the country code for Lithuania but not `0`, which is how the same national number is usually written.",
+    example:
+      "The pattern allowed `+370` or `8` before the eight-digit number, while the national dialling form starts with `0`. The fix allows the `0` prefix.",
+    cause:
+      "The locale pattern listed only two of the three ways the same national number is written, leaving out the trunk prefix `0`. The fix adds it to the alternatives.",
+    action: "checkLithuanianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLithuanianNumber",
+    property:
+      "`checkLithuanianNumber` checks the number and records the answer. `keepsLithuanianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLithuanianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLithuanianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLithuanianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("061234567", "lt-LT");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -122,7 +122,7 @@
+   'kl-GL': /^(\\+?299)?\\s?\\d{2}\\s?\\d{2}\\s?\\d{2}$/,
+   'ko-KR': /^((\\+?82)[ \\-]?)?0?1([0|1|6|7|8|9]{1})[ \\-]?\\d{3,4}[ \\-]?\\d{4}$/,
+   'ky-KG': /^(\\+996\\s?)?(22[0-9]|50[0-9]|55[0-9]|70[0-9]|75[0-9]|77[0-9]|880|990|995|996|997|998)\\s?\\d{3}\\s?\\d{3}$/,
+-  'lt-LT': /^(\\+370|8)\\d{8}$/,
++  'lt-LT': /^(\\+370|8|0)\\d{8}$/,
+   'lv-LV': /^(\\+?371)2\\d{7}$/,
+   'mg-MG': /^((\\+?261|0)(2|3)\\d)?\\d{7}$/,
+   'mn-MN': /^(\\+|00|011)?976(77|81|88|91|94|95|96|99)\\d{6}$/,
+`,
+  },
 ];

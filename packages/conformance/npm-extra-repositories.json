@@ -298,5 +298,10 @@
     "name": "grapheme-splitter",
     "repository": "https://github.com/orling/grapheme-splitter.git",
     "commit": "0609d90dcbc93b42d8ceebb7aec0eda38b5d916d"
+  },
+  {
+    "name": "validator",
+    "repository": "https://github.com/validatorjs/validator.js.git",
+    "commit": "9ff342479591ca5a43cb30000195bcf55c1bbed9"
   }
 ]
