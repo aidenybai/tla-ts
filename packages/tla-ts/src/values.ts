@@ -1956,6 +1956,8 @@ export const toSetEnumLikeTlc = (value: Value) => {
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
+  markSortedSet(left);
+  markSortedSet(other);
   return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
 };
 

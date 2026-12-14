@@ -949,6 +949,28 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["{7} \\in {S, {7}}", true],
+    ["{7} \\in {S, {7}, 1}", true],
+    ['{7} \\in {S, {7}, "x"}', true],
+    ["{7} \\in {S, {7}, [a |-> 1]}", true],
+    ['{{7}} \\subseteq {S, {7}, "x"}', true],
+    ["{7} \\in {{7}, S, 1}", false],
+  ])(
+    'searches S == {2, 0} for "b" after %s as TLC does, whose scan of an unsorted literal calls SetEnumValue#equals, which sorts both sets',
+    async (expression, isSorted) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(
+        isSorted
+          ? 'Attempted to compare string "b" with non-string:\n2'
+          : 'Attempted to check equality of integer 2 with non-integer:\n"b"',
+      );
+    },
+  );
+
   it("keeps a set literal of a record and a tuple unsorted, as TLC's SetEnumValue#cup checks each element with equals", async () => {
     const output = await checkPrinting(
       [
