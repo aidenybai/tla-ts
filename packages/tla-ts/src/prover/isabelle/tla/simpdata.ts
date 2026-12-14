@@ -32,18 +32,28 @@ import {
 import { aconv, eqTerm, headOf, type Term } from "../pure/term";
 import { catchThm, conclOf, rs, type Thm } from "../pure/thm";
 import { trade } from "../pure/variable";
-import { getFact } from "./classical-setup";
-import type { TlaLogic } from "./logic";
+import { getFact, type LogicFacts } from "./classical-setup";
+
+export interface SimpLogicData extends LogicFacts {
+  readonly simps: readonly Thm[];
+  readonly congs: readonly {
+    readonly isConst: boolean;
+    readonly name: string;
+    readonly rule: Thm;
+  }[];
+  readonly weakCongs: readonly { readonly isConst: boolean; readonly name: string }[];
+  readonly simprocs: readonly { readonly name: string; readonly lhss: readonly Term[] }[];
+}
 
 const isConstApp = (name: string, arity: number, term: Term): boolean =>
   arity === 0
     ? term.kind === "Const" && term.name === name
     : term.kind === "App" && isConstApp(name, arity - 1, term.fun);
 
-const getPredicateFact = (logic: TlaLogic, name: string) =>
+const getPredicateFact = (logic: LogicFacts, name: string) =>
   getFact(logic, `PredicateLogic.${name}`);
 
-const getRewriting = (logic: TlaLogic) => {
+const getRewriting = (logic: LogicFacts) => {
   const eqReflection = getPredicateFact(logic, "eq_reflection");
   const eqTrueI = getPredicateFact(logic, "eqTrueI");
   const neqToEqFalse = rs(getPredicateFact(logic, "neq_conv_eq_False"), eqReflection);
@@ -117,7 +127,7 @@ const getRewriting = (logic: TlaLogic) => {
   };
 };
 
-const getSolvers = (logic: TlaLogic): { unsafe: Solver; safe: Solver } => {
+const getSolvers = (logic: LogicFacts): { unsafe: Solver; safe: Solver } => {
   const solutions = [
     reflexiveThm,
     getPredicateFact(logic, "trueI"),
@@ -167,7 +177,7 @@ const getSolvers = (logic: TlaLogic): { unsafe: Solver; safe: Solver } => {
   };
 };
 
-const getNeqProc = (logic: TlaLogic) => {
+const getNeqProc = (logic: LogicFacts) => {
   const eqReflection = getPredicateFact(logic, "eq_reflection");
   const neqToEqFalse = rs(
     rs(getPredicateFact(logic, "not_sym"), getPredicateFact(logic, "neq_conv_eq_False")),
@@ -211,7 +221,7 @@ const getNeqProc = (logic: TlaLogic) => {
   };
 };
 
-export const getSimpset = (logic: TlaLogic): Simpset => {
+export const getSimpset = (logic: SimpLogicData): Simpset => {
   const neq = getNeqProc(logic);
   const solvers = getSolvers(logic);
   const procs = new Map([["PredicateLogic.neq", neq]]);
