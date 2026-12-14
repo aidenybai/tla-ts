@@ -23083,4 +23083,153 @@ console.log(JSON.stringify({ value }));`,
            throw new RangeError(
 `,
   },
+  {
+    name: "semver",
+    version: "7.8.6",
+    file: "ranges/subset.js",
+    line: 211,
+    project: "node-semver",
+    slug: "semver-subset-wildcard",
+    title: "subset said a range with an upper bound was not inside `*`",
+    summary: '`subset("<2.0.0", "*")` returned false, though `*` matches every version.',
+    example:
+      "The wildcard super range matches every version, so any subrange is a subset of it. The code replaced `*` with the synthetic `>=0.0.0` comparator and then applied its one-sided-range rule, which treats a lower bound with no matching upper bound in the subrange as an escape: a subrange with only an upper bound such as `<2.0.0` or `<=1.2.3` was reported as not contained.",
+    cause:
+      "The fix remembers that the super range was the wildcard and skips the one-sided check for it.",
+    action: "checkWildcardSuperset()",
+    observation: "isSubset",
+    actual: false,
+    expected: true,
+    invariant: "allowsEverySubset",
+    property:
+      "The model asks `subset` whether `<2.0.0` and `<=1.2.3` are inside `*`. `allowsEverySubset` requires both to be true.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isSubset = FALSE
+
+State 2: <checkWildcardSuperset>
+/\ tested = TRUE
+/\ isSubset = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isSubset = false;
+
+export const checkWildcardSuperset = () => {
+  tested = true;
+  isSubset = outputs.upperBound && outputs.inclusiveUpperBound;
+};
+
+export const allowsEverySubset = () => !tested || isSubset;`,
+    record: `const { default: subset } = await import("./package/ranges/subset.js");
+
+console.log(
+  JSON.stringify({
+    upperBound: subset("<2.0.0", "*"),
+    inclusiveUpperBound: subset("<=1.2.3", "*"),
+  }),
+);`,
+    patch: `diff --git a/ranges/subset.js b/ranges/subset.js
+--- a/ranges/subset.js
++++ b/ranges/subset.js
+@@ -88,11 +88,13 @@
+     }
+   }
+\x20
++  let domIsAny = false
+   if (dom.length === 1 && dom[0].semver === ANY) {
+     if (options.includePrerelease) {
+       return true
+     } else {
+       dom = minimumVersion
++      domIsAny = true
+     }
+   }
+\x20
+@@ -204,11 +206,11 @@
+   // if there was a < or >, and nothing in the dom, then must be false
+   // UNLESS it was limited by another range in the other direction.
+   // Eg, >1.0.0 <1.0.1 is still a subset of <2.0.0
+-  if (gt && hasDomLT && !lt && gtltComp !== 0) {
++  if (gt && hasDomLT && !lt && gtltComp !== 0 && !domIsAny) {
+     return false
+   }
+\x20
+-  if (lt && hasDomGT && !gt && gtltComp !== 0) {
++  if (lt && hasDomGT && !gt && gtltComp !== 0 && !domIsAny) {
+     return false
+   }
+\x20
+`,
+  },
+  {
+    name: "semver",
+    version: "7.8.6",
+    file: "ranges/subset.js",
+    line: 190,
+    project: "node-semver",
+    slug: "semver-subset-caret-desugar",
+    title: "subset rejected a range against the caret that desugars to it",
+    summary:
+      '`subset(">=1.2.0 <2.0.0", "^1.2.0")` returned false, although `^1.2.0` desugars to exactly `>=1.2.0 <2.0.0-0`.',
+    example:
+      "The caret upper bound is written `2.0.0-0` to keep prereleases of 2.0.0 out, so the desugared range differs from the plain comparator only by a prerelease marker on the same version. No released version lies between `2.0.0-0` and `2.0.0`, but `subset` compared the two bounds as plain versions, called the super range stricter, and reported false. The reverse check, `^1.2.0` inside `>=1.2.0 <2.0.0`, returned true.",
+    cause:
+      "The fix treats a prerelease bound on the same version as equal when the subrange's bound carries no prerelease.",
+    action: "checkCaretDesugar()",
+    observation: "isSubset",
+    actual: false,
+    expected: true,
+    invariant: "allowsDesugaredRange",
+    property:
+      "The model asks `subset` whether `>=1.2.0 <2.0.0` and `>=1.2.3 <1.3.0` are inside `^1.2.0` and `~1.2.3`. `allowsDesugaredRange` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isSubset = FALSE
+
+State 2: <checkCaretDesugar>
+/\ tested = TRUE
+/\ isSubset = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isSubset = false;
+
+export const checkCaretDesugar = () => {
+  tested = true;
+  isSubset = outputs.caret && outputs.tilde;
+};
+
+export const allowsDesugaredRange = () => !tested || isSubset;`,
+    record: `const { default: subset } = await import("./package/ranges/subset.js");
+
+console.log(
+  JSON.stringify({
+    caret: subset(">=1.2.0 <2.0.0", "^1.2.0"),
+    tilde: subset(">=1.2.3 <1.3.0", "~1.2.3"),
+  }),
+);`,
+    patch: `diff --git a/ranges/subset.js b/ranges/subset.js
+--- a/ranges/subset.js
++++ b/ranges/subset.js
+@@ -190,7 +190,14 @@
+       if (c.operator === '<' || c.operator === '<=') {
+         lower = lowerLT(lt, c, options)
+         if (lower === c && lower !== lt) {
+-          return false
++          const cHasPrerelease = c.semver.prerelease && c.semver.prerelease.length
++          const ltHasPrerelease = lt.semver.prerelease && lt.semver.prerelease.length
++          const sameTuple = c.semver.major === lt.semver.major &&
++            c.semver.minor === lt.semver.minor &&
++            c.semver.patch === lt.semver.patch
++          if (!(cHasPrerelease && !ltHasPrerelease && sameTuple)) {
++            return false
++          }
+         }
+       } else if (lt.operator === '<=' && !c.test(lt.semver)) {
+         return false
+`,
+  },
 ];
