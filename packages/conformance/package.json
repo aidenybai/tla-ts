@@ -13,7 +13,8 @@
     "test": "vp test",
     "typecheck": "tsc --noEmit",
     "security": "bun security/audit.ts",
-    "security:proofs": "bun security/prepare.ts && node security/check.ts"
+    "security:proofs": "bun security/prepare.ts && node security/check.ts",
+    "security:issues": "bun security/replay-findings.ts"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
