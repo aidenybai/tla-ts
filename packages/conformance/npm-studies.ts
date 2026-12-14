@@ -26135,4 +26135,72 @@ console.log(JSON.stringify({ first: parses(2), second: parses(4) }));`,
 \x20
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mt/_lib/match/index.ts",
+    line: 69,
+    project: "date-fns",
+    slug: "date-fns-maltese-short-day",
+    title: "parse could not read the Maltese short Sunday",
+    summary: "`parse` failed on `Ħa`, the Maltese short name of Sunday and Thursday.",
+    example:
+      "The parse table listed the narrow, abbreviated and wide forms but no short one, so the short token fell back to the longer entries. `Ħa` is a prefix of both `Ħad` and `Ħam` but matches neither on its own.",
+    cause: "The fix lists the short forms in the parse table.",
+    action: "checkMalteseShortDay()",
+    observation: "parsesDay",
+    actual: false,
+    expected: true,
+    invariant: "keepsDay",
+    property:
+      "Node formats a Sunday and a Thursday with the short day token in the Maltese locale and parses each text back, recording whether both parse. The model checks it, and `keepsDay` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesDay = FALSE
+
+State 2: <checkMalteseShortDay>
+/\ tested = TRUE
+/\ parsesDay = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesDay = false;
+
+export const checkMalteseShortDay = () => {
+  tested = true;
+  parsesDay = outputs.sunday && outputs.thursday;
+};
+
+export const keepsDay = () => !tested || parsesDay;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mt } = await import("./package/pkgs/core/src/locale/mt/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (day) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, 0, day, 12);
+  try {
+    const text = format(date, "EEEEEE", { locale: mt });
+    const back = parse(text, "EEEEEE", reference, { locale: mt });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ sunday: parses(7), thursday: parses(11) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/mt/_lib/match/index.ts b/pkgs/core/src/locale/mt/_lib/match/index.ts
+--- a/pkgs/core/src/locale/mt/_lib/match/index.ts
++++ b/pkgs/core/src/locale/mt/_lib/match/index.ts
+@@ -67,6 +67,7 @@
+   wide: /^(il-ħadd|it-tnejn|it-tlieta|l-erbgħa|il-ħamis|il-ġimgħa|is-sibt)/i,
+ };
+ const parseDayPatterns = {
++  short: [/^ħa/i, /^tn/i, /^tl/i, /^er/i, /^ħa/i, /^ġi/i, /^si/i] as const,
+   narrow: [/^ħ/i, /^t/i, /^t/i, /^e/i, /^ħ/i, /^ġ/i, /^s/i] as const,
+   any: [
+     /^(il-)?ħad/i,
+`,
+  },
 ];
