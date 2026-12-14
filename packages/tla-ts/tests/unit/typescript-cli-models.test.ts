@@ -696,6 +696,37 @@ export const measure = (box: Box) => {
   return size;
 };
 `;
+
+    it.each(["none", "stack", "unpack"])(
+      "keeps the result of each call on the same pair of boxes when %s throws",
+      (throwing) => {
+        const directory = copyFixtures("passing");
+        const getCall = (name: string) =>
+          `export const ${name} = (left: Box, right: Box) => {\n  if (${name === throwing} && left.v === 1 && right.v === 0) throw new Error("${name} " + left.label + right.label);\n  return left.v + right.v;\n};\n`;
+        writeFileSync(
+          join(directory, "model.ts"),
+          getSource(4) + ["stack", "carry", "unpack"].map(getCall).join(""),
+        );
+        writeFileSync(
+          join(directory, "calls.ts"),
+          'import { Box, stack, carry, unpack } from "./model.ts";\nconst left = new Box(1);\nconst right = new Box(0);\nconsole.log(stack(left, right), carry(left, right), unpack(left, right));\n',
+        );
+        const node = runNode(directory, "calls.ts");
+        const result = runCli(directory, ["-strictThrows", "model.ts"]);
+        if (throwing === "none") {
+          expect(node.status).toBe(0);
+          expect(node.stdout).toBe("1 1 1\n");
+          expect(result.status).toBe(0);
+          expect(result.stdout).toContain("No error has been found.");
+          return;
+        }
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain(`Error: ${throwing} b1b0`);
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain(`"${throwing} throws: ${throwing} b1b0"`);
+      },
+    );
+
     const runMode = (directory: string, mode: string) =>
       spawnSync(process.execPath, [DIST_CLI, "-strictThrows", "model.ts"], {
         cwd: directory,
