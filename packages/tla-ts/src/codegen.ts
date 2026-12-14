@@ -7,7 +7,7 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import { isNonconstantOperator, isTlcEvalReached } from "./dependencies";
+import { isPureStateOperator, isTlcEvalReached } from "./dependencies";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -491,7 +491,7 @@ const isInlinedCall = (generator: Generator, closure: Closure, frame: Frame) =>
   !generator.environment.bodyValues.has(closure.body) &&
   getInlinedSize(closure.body, new Set(closure.params.map((param) => param.name)), new Set()) <=
     MAX_INLINED_SIZE &&
-  !isNonconstantOperator(closure, generator.environment);
+  isPureStateOperator(closure, generator.environment);
 
 const isDirectCall = (
   environment: Environment,
@@ -540,7 +540,7 @@ const isHeadCalled = (closure: Closure, environment: Environment) =>
   isStrictEnvironment(environment) &&
   closure.scope === undefined &&
   closure.params.every((param) => param.arity === 0) &&
-  !isNonconstantOperator(closure, environment);
+  isPureStateOperator(closure, environment);
 
 const walkHead = (
   expression: Expression,

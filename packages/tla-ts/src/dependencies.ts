@@ -1172,6 +1172,16 @@ export const isNonconstant = (expression: Expression, environment: Environment) 
 export const isActionLevel = (expression: Expression, environment: Environment) =>
   (getExpressionsRow([expression], environment)[0] & ACTION_LEVEL_FLAGS) === ACTION_LEVEL_FLAGS;
 
+const UNSAFE_OPERATOR_FLAGS = 64 | 128 | READS_IMPURE | IMPURE | RANDOM;
+
+export const isPureStateOperator = (closure: Closure, environment: Environment) => {
+  const flags =
+    closure.definition === undefined || environment.bodyValues.has(closure.body)
+      ? getExpressionsRow([closure.body], environment)[0]
+      : getRow(closure.definition, environment)[0];
+  return (flags & UNSAFE_OPERATOR_FLAGS) === 0;
+};
+
 export const isNonconstantOperator = (closure: Closure, environment: Environment) =>
   closure.definition === undefined || environment.bodyValues.has(closure.body)
     ? isNonconstant(closure.body, environment)
