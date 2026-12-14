@@ -12,10 +12,18 @@ import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
 const PINNED_COUNT = 3;
 const listings = [...featuredBugs, ...npmBugs];
 const route = import.meta.env.SSR ? undefined : getCurrentRoute();
+const sectionCache = new Map<string, ReturnType<(typeof bugSections)[string]>>();
+const loadSections = (slug: string) => {
+  const cached = sectionCache.get(slug);
+  if (cached !== undefined) return cached;
+  const sections = bugSections[slug]();
+  sectionCache.set(slug, sections);
+  return sections;
+};
 const studies = await Promise.all(
   listings
     .filter((bug) => route === undefined || route === `${BUGS_ROUTE}/${bug.slug}`)
-    .map(async (bug) => ({ ...bug, sections: await bugSections[bug.slug]() })),
+    .map(async (bug) => ({ ...bug, sections: await loadSections(bug.slug) })),
 );
 
 const Page = (props: PageProps) => {
