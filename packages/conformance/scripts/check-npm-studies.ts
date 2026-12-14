@@ -77,7 +77,9 @@ for (const study of NPM_STUDIES) {
           "build",
           join(source, study.entry ?? study.file),
           `--target=${study.bundle}`,
-          ...(study.bundle === "browser" ? ["--define=process:undefined"] : []),
+          ...(study.bundle === "browser"
+            ? ["--define=process:undefined", "--define=performance:undefined"]
+            : []),
           ...(study.name === "mobx" ? ["--define=__DEV__:false"] : []),
           "--format=esm",
           "--outfile",

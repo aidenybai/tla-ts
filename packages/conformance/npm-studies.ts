@@ -9546,4 +9546,68 @@ index 100402f..c8129ea 100644
      }
 `,
   },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-host-condition",
+    file: "packages/next/src/shared/lib/router/utils/prepare-destination.ts",
+    line: 84,
+    project: "Next.js",
+    title: "An IPv6 host skipped a host-gated route",
+    summary:
+      "`matchHas` read `Host: [::1]:3000` as `[`, so a route with a host condition did not match an IPv6 request.",
+    example:
+      "A rewrite or middleware matcher can require `has: [{ type: 'host', value: '...' }]`. For an IPv6 request the helper split the header at the first colon inside the brackets and produced `[`. The host condition failed, so the gated route or middleware did not run for IPv6 clients.",
+    cause: "The fix keeps a bracketed IPv6 address whole, then removes its port.",
+    action: "checkHost(true)",
+    observation: "matched",
+    actual: false,
+    expected: true,
+    invariant: "matchesHost",
+    property:
+      "`checkHost` evaluates a host condition for an IPv4 host and an IPv6 host. `matchesHost` requires the IPv6 request to satisfy the same host condition.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isIpv6 = FALSE
+/\ matched = TRUE
+
+State 2: <checkHost(TRUE)>
+/\ isIpv6 = TRUE
+/\ matched = FALSE`,
+    states: 3,
+    dependencies: ["next@16.5.1"],
+    bundle: "browser",
+    model: `import { matchHas } from "./module.js";
+
+let isIpv6 = false;
+let matched = true;
+
+export const checkHost = (ipv6: boolean) => {
+  isIpv6 = ipv6;
+  const request = {
+    headers: { host: ipv6 ? "[::1]:3000" : "example.com:3000" },
+    cookies: {},
+  };
+  matched = Boolean(matchHas(request, {}, [{ type: "host", value: "\\\\[::1\\\\]|example\\\\.com" }]));
+};
+
+export const matchesHost = () => !isIpv6 || matched;`,
+    patch: `diff --git a/packages/next/src/shared/lib/router/utils/prepare-destination.ts b/packages/next/src/shared/lib/router/utils/prepare-destination.ts
+index ad0090bd..3092a12b 100644
+--- a/packages/next/src/shared/lib/router/utils/prepare-destination.ts
++++ b/packages/next/src/shared/lib/router/utils/prepare-destination.ts
+@@ -81,8 +81,10 @@ export function matchHas(
+       }
+       case 'host': {
+         const { host } = req?.headers || {}
+-        // remove port from host if present
+-        const hostname = host?.split(':', 1)[0].toLowerCase()
++        // keep a bracketed IPv6 address whole and remove a port from it
++        const hostname = host?.startsWith('[')
++          ? host.slice(0, host.indexOf(']') + 1).toLowerCase()
++          : host?.split(':', 1)[0].toLowerCase()
+         value = hostname
+         break
+       }
+`,
+  },
 ];
