@@ -22939,4 +22939,148 @@ console.log(
    narrow: [
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fi/_lib/formatLong/index.ts",
+    line: 5,
+    project: "date-fns",
+    slug: "date-fns-finnish-full-date-parse",
+    title: "parse rejected the Finnish full date that format writes",
+    summary:
+      "`parse` threw a `RangeError` on `torstaina 15. kesäkuuta 2023`, the text that the Finnish full date format writes.",
+    example:
+      "The Finnish full date pattern is `eeee d. MMMM y`. The parser refuses a format that contains both the local-day token `e` and the day-of-month token `d`, so the locale's own long date could be written but never read.",
+    cause:
+      "The fix uses `EEEE`, which prints the identical Finnish text and is allowed beside the day.",
+    action: "checkFinnishFullDate()",
+    observation: "parsedMonth",
+    actual: -1,
+    expected: 5,
+    invariant: "keepsMonth",
+    property:
+      "Node formats June 2023 with the locale's own full date pattern, parses the same text with the same pattern and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires June.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedMonth = -1
+
+State 2: <checkFinnishFullDate>
+/\ tested = TRUE
+/\ parsedMonth = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedMonth = -1;
+
+export const checkFinnishFullDate = () => {
+  tested = true;
+  parsedMonth = outputs.value;
+};
+
+export const keepsMonth = () => !tested || parsedMonth === 5;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fi } = await import("./package/pkgs/core/src/locale/fi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const pattern = fi.formatLong.date({ width: "full" });
+const text = format(date, pattern, { locale: fi });
+let value = -1;
+try {
+  const back = parse(text, pattern, reference, { locale: fi });
+  value = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();
+} catch {
+  value = -1;
+}
+console.log(JSON.stringify({ value }));`,
+    patch: `diff --git a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+@@ -2,7 +2,7 @@
+ import { buildFormatLongFn } from "../../../_lib/buildFormatLongFn/index.ts";
+\x20
+ const dateFormats = {
+-  full: "eeee d. MMMM y",
++  full: "EEEE d. MMMM y",
+   long: "d. MMMM y",
+   medium: "d. MMM y",
+   short: "d.M.y",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/index.ts",
+    line: 436,
+    project: "date-fns",
+    slug: "date-fns-basque-repeated-year-parse",
+    title: "parse rejected the Basque full date because it repeats the year",
+    summary:
+      "`parse` threw a `RangeError` on `osteguna, 2023ko ekainaren 15a 2023ren`, the text that the Basque full date format writes.",
+    example:
+      "The Basque full pattern names the year twice (`y'ko' … y'ren'`). The parser treats a second token with the same first letter as incompatible even when it is the identical token, so the locale's own long date could be written but never read.",
+    cause: "The fix lets the same token appear twice; the repeated year parses to the same value.",
+    action: "checkBasqueFullDate()",
+    observation: "parsedMonth",
+    actual: -1,
+    expected: 5,
+    invariant: "keepsMonth",
+    property:
+      "Node formats June 2023 with the locale's own full date pattern, parses the same text with the same pattern and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires June.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedMonth = -1
+
+State 2: <checkBasqueFullDate>
+/\ tested = TRUE
+/\ parsedMonth = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedMonth = -1;
+
+export const checkBasqueFullDate = () => {
+  tested = true;
+  parsedMonth = outputs.value;
+};
+
+export const keepsMonth = () => !tested || parsedMonth === 5;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { eu } = await import("./package/pkgs/core/src/locale/eu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const pattern = eu.formatLong.date({ width: "full" });
+const text = format(date, pattern, { locale: eu });
+let value = -1;
+try {
+  const back = parse(text, pattern, reference, { locale: eu });
+  value = Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth();
+} catch {
+  value = -1;
+}
+console.log(JSON.stringify({ value }));`,
+    patch: `diff --git a/pkgs/core/src/parse/index.ts b/pkgs/core/src/parse/index.ts
+--- a/pkgs/core/src/parse/index.ts
++++ b/pkgs/core/src/parse/index.ts
+@@ -436,8 +436,9 @@
+       if (Array.isArray(incompatibleTokens)) {
+         const incompatibleToken = usedTokens.find(
+           (usedToken) =>
+-            incompatibleTokens.includes(usedToken.token) ||
+-            usedToken.token === firstCharacter,
++            usedToken.fullToken !== token &&
++            (incompatibleTokens.includes(usedToken.token) ||
++              usedToken.token === firstCharacter),
+         );
+         if (incompatibleToken) {
+           throw new RangeError(
+`,
+  },
 ];
