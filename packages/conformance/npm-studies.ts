@@ -30834,4 +30834,487 @@ console.log(
  };
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sq/_lib/match/index.ts",
+    line: 27,
+    project: "date-fns",
+    slug: "date-fns-albanian-narrow-august",
+    title: "parse could not read the Albanian narrow August",
+    summary: "`parse` failed on `G`, the Albanian narrow name of August.",
+    example:
+      "The narrow pattern listed the other eleven month letters but not `g`, so the August value matched nothing.",
+    cause: "The fix lists the letter.",
+    action: "checkAlbanianAugust()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "Node formats January and August in the Albanian locale with the month token and parses each text back, recording whether both parse. The model checks it, and `keepsMonth` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkAlbanianAugust>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkAlbanianAugust = () => {
+  tested = true;
+  parsesMonth = outputs.first && outputs.second;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sq } = await import("./package/pkgs/core/src/locale/sq/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, token, { locale: sq });
+    const back = parse(text, token, reference, { locale: sq });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("MMMMM", 0), second: parses("MMMMM", 7) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sq/_lib/match/index.ts b/pkgs/core/src/locale/sq/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sq/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sq/_lib/match/index.ts
+@@ -25,7 +25,7 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  narrow: /^[jsmpqkftnd]/i,
++  narrow: /^[jsmpqkftndg]/i,
+   abbreviated: /^(jan|shk|mar|pri|maj|qer|kor|gus|sht|tet|nën|dhj)/i,
+   wide: /^(janar|shkurt|mars|prill|maj|qershor|korrik|gusht|shtator|tetor|nëntor|dhjetor)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/oc/_lib/match/index.ts",
+    line: 27,
+    project: "date-fns",
+    slug: "date-fns-occitan-narrow-months",
+    title: "parse could not read the Occitan narrow months",
+    summary: "`parse` failed on `MA` and `AG`, the Occitan narrow names of May and August.",
+    example:
+      "The match pattern knew the two-letter abbreviations, but the parse table only had the long forms, so the abbreviations never mapped to a month.",
+    cause: "The fix adds a narrow parse table for the abbreviations.",
+    action: "checkOccitanMonths()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "Node formats May and August in the Occitan locale with the month token and parses each text back, recording whether both parse. The model checks it, and `keepsMonth` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkOccitanMonths>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkOccitanMonths = () => {
+  tested = true;
+  parsesMonth = outputs.first && outputs.second;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { oc } = await import("./package/pkgs/core/src/locale/oc/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, token, { locale: oc });
+    const back = parse(text, token, reference, { locale: oc });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("MMMMM", 4), second: parses("MMMMM", 7) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/oc/_lib/match/index.ts b/pkgs/core/src/locale/oc/_lib/match/index.ts
+--- a/pkgs/core/src/locale/oc/_lib/match/index.ts
++++ b/pkgs/core/src/locale/oc/_lib/match/index.ts
+@@ -30,6 +30,7 @@
+   wide: /^(genièr|febrièr|març|abril|mai|junh|julhet|agost|setembre|octòbre|novembre|decembre)/i,
+ };
+ const parseMonthPatterns = {
++  narrow: [/^gn/i, /^fb/i, /^mç/i, /^ab/i, /^ma/i, /^jn/i, /^jl/i, /^ag/i, /^st/i, /^oc/i, /^nv/i, /^dc/i] as const,
+   any: [
+     /^g/i,
+     /^f/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/match/index.ts",
+    line: 27,
+    project: "date-fns",
+    slug: "date-fns-icelandic-narrow-april",
+    title: "parse could not read the Icelandic narrow April",
+    summary: "`parse` failed on `A`, the Icelandic narrow name of April.",
+    example:
+      "The narrow pattern listed the accented `á` but not the plain `a` that April uses, so only August matched.",
+    cause: "The fix lists both letters.",
+    action: "checkIcelandicApril()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "Node formats April and August in the Icelandic locale with the month token and parses each text back, recording whether both parse. The model checks it, and `keepsMonth` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkIcelandicApril>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkIcelandicApril = () => {
+  tested = true;
+  parsesMonth = outputs.first && outputs.second;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, token, { locale: is });
+    const back = parse(text, token, reference, { locale: is });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("MMMMM", 3), second: parses("MMMMM", 7) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/match/index.ts b/pkgs/core/src/locale/is/_lib/match/index.ts
+--- a/pkgs/core/src/locale/is/_lib/match/index.ts
++++ b/pkgs/core/src/locale/is/_lib/match/index.ts
+@@ -25,7 +25,7 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  narrow: /^[jfmásónd]/i,
++  narrow: /^[jfmásónda]/i,
+   abbreviated:
+     /^(jan\\.|feb\\.|mars\\.|apríl\\.|maí|júní|júlí|águst|sep\\.|oct\\.|nov\\.|dec\\.)/i,
+   wide: /^(januar|febrúar|mars|apríl|maí|júní|júlí|águst|september|október|nóvember|desember)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hu/_lib/match/index.ts",
+    line: 29,
+    project: "date-fns",
+    slug: "date-fns-hungarian-narrow-september",
+    title: "parse could not read the Hungarian narrow September",
+    summary: "`parse` failed on `Sz`, the Hungarian narrow name of September.",
+    example:
+      "The pattern tried the single-letter class before the two-letter `sz` form, so it consumed only `S` and left the `z` unread.",
+    cause: "The fix tries the two-letter form first.",
+    action: "checkHungarianSeptember()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "Node formats January and September in the Hungarian locale with the month token and parses each text back, recording whether both parse. The model checks it, and `keepsMonth` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkHungarianSeptember>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkHungarianSeptember = () => {
+  tested = true;
+  parsesMonth = outputs.first && outputs.second;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hu } = await import("./package/pkgs/core/src/locale/hu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, token, { locale: hu });
+    const back = parse(text, token, reference, { locale: hu });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("MMMMM", 0), second: parses("MMMMM", 8) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hu/_lib/match/index.ts b/pkgs/core/src/locale/hu/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hu/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hu/_lib/match/index.ts
+@@ -27,7 +27,7 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  narrow: /^[jfmaásond]|sz/i,
++  narrow: /^(sz|[jfmaásond])/i,
+   abbreviated:
+     /^(jan\\.?|febr\\.?|márc\\.?|ápr\\.?|máj\\.?|jún\\.?|júl\\.?|aug\\.?|szept\\.?|okt\\.?|nov\\.?|dec\\.?)/i,
+   wide: /^(január|február|március|április|május|június|július|augusztus|szeptember|október|november|december)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lv/_lib/match/index.ts",
+    line: 29,
+    project: "date-fns",
+    slug: "date-fns-latvian-abbreviated-march",
+    title: "parse could not read the Latvian abbreviated March",
+    summary: "`parse` failed on `martā`, the Latvian abbreviated name of March.",
+    example:
+      "The abbreviated pattern listed only the nominative `marts`, while the standalone table writes the locative `martā`.",
+    cause: "The fix accepts both endings.",
+    action: "checkLatvianMarch()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "Node formats January and March in the Latvian locale with the month token and parses each text back, recording whether both parse. The model checks it, and `keepsMonth` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkLatvianMarch>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkLatvianMarch = () => {
+  tested = true;
+  parsesMonth = outputs.first && outputs.second;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lv } = await import("./package/pkgs/core/src/locale/lv/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, token, { locale: lv });
+    const back = parse(text, token, reference, { locale: lv });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("MMM", 0), second: parses("MMM", 2) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lv/_lib/match/index.ts b/pkgs/core/src/locale/lv/_lib/match/index.ts
+--- a/pkgs/core/src/locale/lv/_lib/match/index.ts
++++ b/pkgs/core/src/locale/lv/_lib/match/index.ts
+@@ -29,7 +29,7 @@
+ const matchMonthPatterns = {
+   narrow: /^[jfmasond]/i,
+   abbreviated:
+-    /^(janv\\.|febr\\.|marts|apr\\.|maijs|jūn\\.|jūl\\.|aug\\.|sept\\.|okt\\.|nov\\.|dec\\.)/i,
++    /^(janv\\.|febr\\.|mart[sā]|apr\\.|maijs|jūn\\.|jūl\\.|aug\\.|sept\\.|okt\\.|nov\\.|dec\\.)/i,
+   wide: /^(janvār(is|ī)|februār(is|ī)|mart[sā]|aprīl(is|ī)|maij[sā]|jūnij[sā]|jūlij[sā]|august[sā]|septembr(is|ī)|oktobr(is|ī)|novembr(is|ī)|decembr(is|ī))/i,
+ };
+ const parseMonthPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/match/index.ts",
+    line: 27,
+    project: "date-fns",
+    slug: "date-fns-croatian-genitive-months",
+    title: "parse could not read the Croatian genitive months",
+    summary:
+      "`parse` failed on `kolovoza` and `listopada`, the Croatian wide names of August and October.",
+    example:
+      "The wide pattern tried the shorter `kolovoz` and `listopad` before the longer inflected forms, so it left the final letter unread.",
+    cause: "The fix tries the longer forms first.",
+    action: "checkCroatianMonths()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "Node formats August and October in the Croatian locale with the month token and parses each text back, recording whether both parse. The model checks it, and `keepsMonth` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkCroatianMonths>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkCroatianMonths = () => {
+  tested = true;
+  parsesMonth = outputs.first && outputs.second;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, token, { locale: hr });
+    const back = parse(text, token, reference, { locale: hr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("MMMM", 7), second: parses("MMMM", 9) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/match/index.ts b/pkgs/core/src/locale/hr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/match/index.ts
+@@ -27,7 +27,7 @@
+ const matchMonthPatterns = {
+   narrow: /^(10|11|12|[123456789])\\./i,
+   abbreviated: /^(sij|velj|(ožu|ozu)|tra|svi|lip|srp|kol|ruj|lis|stu|pro)/i,
+-  wide: /^((siječanj|siječnja|sijecanj|sijecnja)|(veljača|veljače|veljaca|veljace)|(ožujak|ožujka|ozujak|ozujka)|(travanj|travnja)|(svibanj|svibnja)|(lipanj|lipnja)|(srpanj|srpnja)|(kolovoz|kolovoza)|(rujan|rujna)|(listopad|listopada)|(studeni|studenog)|(prosinac|prosinca))/i,
++  wide: /^((siječanj|siječnja|sijecanj|sijecnja)|(veljača|veljače|veljaca|veljace)|(ožujak|ožujka|ozujak|ozujka)|(travanj|travnja)|(svibanj|svibnja)|(lipanj|lipnja)|(srpanj|srpnja)|(kolovoza|kolovoz)|(rujan|rujna)|(listopada|listopad)|(studeni|studenog)|(prosinac|prosinca))/i,
+ };
+ const parseMonthPatterns = {
+   narrow: [
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lt/_lib/match/index.ts",
+    line: 29,
+    project: "date-fns",
+    slug: "date-fns-lithuanian-wide-march",
+    title: "parse could not read the Lithuanian wide March",
+    summary: "`parse` failed on `kovo`, the Lithuanian wide name of March.",
+    example:
+      "The wide pattern required a final `s` (`kovas` or `kovos`), while the standalone table writes `kovo` without it.",
+    cause: "The fix makes the final letter optional.",
+    action: "checkLithuanianMarch()",
+    observation: "parsesMonth",
+    actual: false,
+    expected: true,
+    invariant: "keepsMonth",
+    property:
+      "Node formats January and March in the Lithuanian locale with the month token and parses each text back, recording whether both parse. The model checks it, and `keepsMonth` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesMonth = FALSE
+
+State 2: <checkLithuanianMarch>
+/\ tested = TRUE
+/\ parsesMonth = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesMonth = false;
+
+export const checkLithuanianMarch = () => {
+  tested = true;
+  parsesMonth = outputs.first && outputs.second;
+};
+
+export const keepsMonth = () => !tested || parsesMonth;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lt } = await import("./package/pkgs/core/src/locale/lt/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const parses = (token, month) => {
+  const date = new Date(0);
+  date.setUTCFullYear(2024, month, 1, 12);
+  try {
+    const text = format(date, token, { locale: lt });
+    const back = parse(text, token, reference, { locale: lt });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ first: parses("MMMM", 0), second: parses("MMMM", 2) }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lt/_lib/match/index.ts b/pkgs/core/src/locale/lt/_lib/match/index.ts
+--- a/pkgs/core/src/locale/lt/_lib/match/index.ts
++++ b/pkgs/core/src/locale/lt/_lib/match/index.ts
+@@ -30,7 +30,7 @@
+   narrow: /^[svkbglr]/i,
+   abbreviated:
+     /^(saus\\.|vas\\.|kov\\.|bal\\.|geg\\.|birž\\.|liep\\.|rugp\\.|rugs\\.|spal\\.|lapkr\\.|gruod\\.)/i,
+-  wide: /^(sausi(s|o)|vasari(s|o)|kov(a|o)s|balandž?i(s|o)|gegužės?|birželi(s|o)|liep(a|os)|rugpjū(t|č)i(s|o)|rugsėj(is|o)|spali(s|o)|lapkri(t|č)i(s|o)|gruodž?i(s|o))/i,
++  wide: /^(sausi(s|o)|vasari(s|o)|kov(a|o)s?|balandž?i(s|o)|gegužės?|birželi(s|o)|liep(a|os)|rugpjū(t|č)i(s|o)|rugsėj(is|o)|spali(s|o)|lapkri(t|č)i(s|o)|gruodž?i(s|o))/i,
+ };
+ const parseMonthPatterns = {
+   narrow: [
+`,
+  },
 ];
