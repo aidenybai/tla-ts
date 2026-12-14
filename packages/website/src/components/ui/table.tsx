@@ -6,14 +6,14 @@ interface PartProps {
 }
 
 const TableRoot = (props: PartProps) => (
-  <div className="relative overflow-x-auto">
+  <div className="relative overflow-x-auto rounded-xl border">
     <table className="w-full border-collapse text-left text-sm">{props.children}</table>
   </div>
 );
 
 const TableHead = (props: PartProps) => (
-  <thead>
-    <tr className="border-b text-faint max-sm:hidden">{props.children}</tr>
+  <thead className="bg-muted">
+    <tr className="border-b max-sm:hidden">{props.children}</tr>
   </thead>
 );
 
@@ -23,19 +23,19 @@ interface CellProps {
 }
 
 const TableHeadCell = (props: CellProps) => (
-  <th className={cn("py-2 pr-4 font-normal last:pr-0", props.className)}>{props.children}</th>
+  <th className={cn("h-9 px-4 font-normal not-last:border-e", props.className)}>{props.children}</th>
 );
 
 const TableBody = (props: PartProps) => <tbody>{props.children}</tbody>;
 
 const TableRow = (props: PartProps) => (
-  <tr className="border-b last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-2">
+  <tr className="border-b last:border-b-0 max-sm:flex max-sm:flex-col max-sm:py-1.5">
     {props.children}
   </tr>
 );
 
 const TableCell = (props: CellProps) => (
-  <td className={cn("py-2 pr-4 align-top last:pr-0 max-sm:py-1", props.className)}>
+  <td className={cn("px-4 py-2.5 align-top max-sm:py-1 sm:not-last:border-e", props.className)}>
     {props.children}
   </td>
 );
