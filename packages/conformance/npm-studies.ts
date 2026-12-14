@@ -31532,4 +31532,154 @@ console.log(JSON.stringify({ first: parses(1), second: parses(2) }));`,
    wide: /^(ಭಾನುವಾರ|ಸೋಮವಾರ|ಮಂಗಳವಾರ|ಬುಧವಾರ|ಗುರುವಾರ|ಶುಕ್ರವಾರ|ಶನಿವಾರ)/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+
+    file: "pkgs/core/src/locale/ko/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-korean-long-time",
+    title: "parse could not read the Korean localized long time",
+    summary: "`parse` rejected the Korean long and full time formats.",
+    example:
+      "Both patterns combined the AM/PM token `a` with the 24-hour token `H`, which date-fns forbids, and they also used the reserved `z` timezone token, so the strings the formatter wrote could not be parsed at all.",
+    cause: "The fix uses `h` with `a` and the ISO timezone token `XXX`.",
+    action: "checkKoreanLongTime()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsFormat",
+    property:
+      "Node formats a time with the Korean long and full time tokens and parses each text back, recording whether both parse. The model checks it, and `keepsFormat` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkKoreanLongTime>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkKoreanLongTime = () => {
+  tested = true;
+  keepsCheck = outputs.long && outputs.full;
+};
+
+export const keepsFormat = () => !tested || keepsCheck;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ko } = await import("./package/pkgs/core/src/locale/ko/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ko });
+    const back = parse(text, token, reference, { locale: ko });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ko/_lib/formatLong/index.ts b/pkgs/core/src/locale/ko/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ko/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ko/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "a H시 mm분 ss초 zzzz",
+-  long: "a H:mm:ss z",
++  full: "a h시 mm분 ss초 XXX",
++  long: "a h:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "ip",
+    version: "2.0.1",
+    bundle: "node",
+    entry: "lib/ip.js",
+    file: "lib/ip.js",
+    line: 12,
+    project: "ip",
+    slug: "ip-byte-octet-range",
+    title: "mask and or wrapped octets above 255",
+    summary:
+      "`ip.mask` on `999.1.1.1` returned `231.1.1.0`, and `ip.or` on `1.2.3.999` returned `1.2.3.231`.",
+    example:
+      "Every IPv4 byte was masked with `& 0xff` before being stored, so 256 became 0 and 999 became 231; `mask`, `or` and `not` all inherit this from the byte conversion.",
+    cause: "The fix rejects an octet above 255 when converting to bytes.",
+    action: "checkByteRange()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsFormat",
+    property:
+      "Node applies `mask`, `or` and `not` to addresses with an out-of-range octet and to a valid address, recording whether the invalid ones are rejected. The model checks it, and `keepsFormat` requires the three rejections and the valid network.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkByteRange>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkByteRange = () => {
+  tested = true;
+  keepsCheck = outputs.masked === "THROW" && outputs.ored === "THROW" && outputs.noted === "THROW" && outputs.validMask === "192.168.1.0";
+};
+
+export const keepsFormat = () => !tested || keepsCheck;`,
+    record: `import ip from "./module.js";
+
+const attempt = (fn) => {
+  try {
+    return fn();
+  } catch {
+    return "THROW";
+  }
+};
+console.log(
+  JSON.stringify({
+    masked: attempt(() => ip.mask("999.1.1.1", "255.255.255.0")),
+    ored: attempt(() => ip.or("1.2.3.999", "0.0.0.1")),
+    noted: attempt(() => ip.not("256.0.0.0")),
+    validMask: ip.mask("192.168.1.134", "255.255.255.0"),
+  }),
+);`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -9,8 +9,12 @@
+\x20
+   if (this.isV4Format(ip)) {
+     result = buff || Buffer.alloc(offset + 4);
+-    ip.split(/\\./g).map((byte) => {
+-      result[offset++] = parseInt(byte, 10) & 0xff;
++    ip.split(/\\./g).forEach((byte) => {
++      const value = parseInt(byte, 10);
++      if (!/^\\d+$/.test(byte) || value > 255) {
++        throw new RangeError(\`Invalid ip address: \${ip}\`);
++      }
++      result[offset++] = value;
+     });
+   } else if (this.isV6Format(ip)) {
+     const sections = ip.split(':', 8);
+`,
+  },
 ];
