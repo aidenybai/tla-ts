@@ -257259,4 +257259,115 @@ diff --git a/lib/dumper.js b/lib/dumper.js
  }
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/index.js",
+    line: 11,
+    project: "iconv-lite",
+    slug: "iconv-lite-replacement-encoding",
+    title: "replacement was not a recognized encoding",
+    summary:
+      "`decode` threw `Encoding not recognized: 'replacement'`, an encoding the WHATWG standard defines.",
+    example:
+      "Decoding any buffer with the replacement label failed, while the encoding always produces the replacement character U+FFFD.",
+    cause:
+      "The encoding had no codec registered. The fix adds a codec whose decoder emits one U+FFFD regardless of the input and registers it in the encoding list.",
+    action: "checkReplacement()",
+    observation: "decodesReplacement",
+    actual: false,
+    expected: true,
+    invariant: "keepsReplacement",
+    property:
+      "`checkReplacement` decodes two bytes with replacement and records the code point. `keepsReplacement` requires U+FFFD.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesReplacement = FALSE
+
+State 2: <checkReplacement>
+/\ tested = TRUE
+/\ decodesReplacement = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesReplacement = false;
+
+export const checkReplacement = () => {
+  tested = true;
+  decodesReplacement = outputs.codepoint === "U+FFFD";
+};
+
+export const keepsReplacement = () => !tested || decodesReplacement;`,
+    record: `import iconv from "./package/lib/index.js";
+
+let text = null;
+try {
+  text = iconv.decode(Buffer.from([0x41, 0x42]), "replacement");
+} catch {
+  text = null;
+}
+console.log(
+  JSON.stringify({
+    codepoint: text === null ? null : "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/replacement.js b/encodings/replacement.js
+new file mode 100644
+--- /dev/null
++++ b/encodings/replacement.js
+@@ -0,0 +1,39 @@
++"use strict"
++var Buffer = require("safer-buffer").Buffer
++
++// The WHATWG "replacement" encoding decodes every input to a single U+FFFD.
++
++exports.replacement = ReplacementCodec
++
++function ReplacementCodec () {
++}
++
++ReplacementCodec.prototype.encoder = ReplacementEncoder
++ReplacementCodec.prototype.decoder = ReplacementDecoder
++ReplacementCodec.prototype.bomAware = false
++
++function ReplacementEncoder () {
++}
++
++ReplacementEncoder.prototype.write = function () {
++  return Buffer.from([0xEF, 0xBF, 0xBD])
++}
++
++ReplacementEncoder.prototype.end = function () {
++}
++
++function ReplacementDecoder () {
++  this.emitted = false
++}
++
++ReplacementDecoder.prototype.write = function (buf) {
++  if (this.emitted || buf.length === 0) { return "" }
++  this.emitted = true
++  return "\\uFFFD"
++}
++
++ReplacementDecoder.prototype.end = function () {
++  if (this.emitted) { return "" }
++  this.emitted = true
++  return "\\uFFFD"
++}
+diff --git a/encodings/index.js b/encodings/index.js
+--- a/encodings/index.js
++++ b/encodings/index.js
+@@ -9,6 +9,7 @@
+   require("./utf32"),
+   require("./utf16"),
+   require("./utf7"),
++  require("./replacement"),
+   require("./sbcs-codec"),
+   require("./sbcs-data"),
+   require("./sbcs-data-generated"),
+`,
+  },
 ];
