@@ -13372,4 +13372,81 @@ diff --git a/src/lib/dateUtils.ts b/src/lib/dateUtils.ts
  };
 `,
   },
+  {
+    name: "currency.js",
+    version: "2.0.4",
+    bundle: "node",
+    entry: "src/currency.js",
+    slug: "currency-js-error-on-invalid-nan",
+    file: "src/currency.js",
+    line: 83,
+    project: "currency.js",
+    title: "errorOnInvalid accepted an amount that parsed to NaN",
+    summary: "`currency(NaN, { errorOnInvalid: true })` returned a NaN amount instead of throwing.",
+    example:
+      "The option is documented to throw for an invalid value such as `null` or `undefined`, but the parser checked only the type. A number or string went straight to scaling and `toFixed`, so `NaN`, `Infinity` and text such as `12.3.4` became NaN amounts, and every later addition, subtraction or format call silently returned NaN instead of reporting the bad input.",
+    cause:
+      "The fix rejects any amount that does not parse to a finite number when `errorOnInvalid` is set, and stores zero when it is not, as the parser already did for other invalid input.",
+    action: "checkInvalidAmount()",
+    observation: "threwOnInvalidAmount",
+    actual: false,
+    expected: true,
+    invariant: "rejectsInvalidAmount",
+    property:
+      'Node asks for a `NaN` amount and for `"12.3.4"` with `errorOnInvalid` set and records whether each call throws. The model checks the recorded answers, and `rejectsInvalidAmount` requires both invalid amounts to throw.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threwOnInvalidAmount = FALSE
+
+State 2: <checkInvalidAmount>
+/\ tested = TRUE
+/\ threwOnInvalidAmount = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threwOnInvalidAmount = false;
+
+export const checkInvalidAmount = () => {
+  tested = true;
+  threwOnInvalidAmount = outputs.threwOnNaN && outputs.threwOnMalformedText;
+};
+
+export const rejectsInvalidAmount = () => !tested || threwOnInvalidAmount;`,
+    record: `const currency = (await import("./module.js")).default;
+
+const throws = (value: unknown) => {
+  try {
+    currency(value, { errorOnInvalid: true });
+    return false;
+  } catch {
+    return true;
+  }
+};
+
+console.log(
+  JSON.stringify({
+    threwOnNaN: throws(Number.NaN),
+    threwOnMalformedText: throws("12.3.4"),
+  }),
+);`,
+    patch: `diff --git a/src/currency.js b/src/currency.js
+--- a/src/currency.js
++++ b/src/currency.js
+@@ -80,6 +80,13 @@
+     v = 0;
+   }
+\x20
++  if (!isFinite(v)) {
++    if (errorOnInvalid) {
++      throw Error('Invalid Input');
++    }
++    v = 0;
++  }
++
+   if (!fromCents) {
+     v *= precision;                  // scale number to integer value
+     v = v.toFixed(4);                // Handle additional decimal for proper rounding.
+`,
+  },
 ];
