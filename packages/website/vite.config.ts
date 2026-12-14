@@ -20,6 +20,7 @@ import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { NPM_BUGS } from "./scripts/npm-bugs";
+import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
@@ -216,6 +217,13 @@ const getDiff = (
   };
 };
 
+const plainHighlight = (code: string): Source => ({
+  code,
+  lines: code.split("\n").map((line) => [{ content: line, style: {} }]),
+});
+
+const FUZZ_SLUGS = new Set(NPM_FUZZ_STUDIES.map((study) => study.slug));
+
 const getBlocks = (body: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
   [...body.matchAll(CONTENT_BLOCK)].flatMap((match): ContentBlock | ContentBlock[] => {
     const groups = match.groups ?? {};
@@ -379,7 +387,11 @@ const bugs = (): Plugin => {
     const slug = id.slice(BUG_CHAPTER.length + 1);
     if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
     highlighter ??= createHighlighter();
-    const chapter = getChapter(slug, BUGS_URL, await highlighter);
+    const chapter = getChapter(
+      slug,
+      BUGS_URL,
+      FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
+    );
     return `export default ${JSON.stringify({ title: chapter.title, sections: chapter.sections })};`;
   },
   };
