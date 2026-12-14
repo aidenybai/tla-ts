@@ -283,5 +283,10 @@
     "name": "fast-toml",
     "repository": "https://github.com/Lepzulnag/fast-toml.git",
     "commit": "c4df542b4e81a66798973c598d86f5eca0a06b8b"
+  },
+  {
+    "name": "html-entities",
+    "repository": "https://github.com/mdevils/html-entities.git",
+    "commit": "9ee63a120597292967f7d0d704d68d33950625ee"
   }
 ]
