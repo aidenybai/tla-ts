@@ -504,6 +504,7 @@ const startSuccessorWorkers = (
       if (isStopped) return;
       isStopped = true;
       launched.stop();
+      drain();
     },
   };
 };
