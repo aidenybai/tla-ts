@@ -23199,7 +23199,7 @@ let isSubset = false;
 
 export const checkCaretDesugar = () => {
   tested = true;
-  isSubset = outputs.caret && outputs.tilde;
+  isSubset = outputs.caret && outputs.tilde && !outputs.inclusiveUpperBound;
 };
 
 export const allowsDesugaredRange = () => !tested || isSubset;`,
@@ -23209,6 +23209,7 @@ console.log(
   JSON.stringify({
     caret: subset(">=1.2.0 <2.0.0", "^1.2.0"),
     tilde: subset(">=1.2.3 <1.3.0", "~1.2.3"),
+    inclusiveUpperBound: subset(">=1.2.3 <=2.0.0", "^1.2.0"),
   }),
 );`,
     patch: `diff --git a/ranges/subset.js b/ranges/subset.js
@@ -23224,7 +23225,7 @@ console.log(
 +          const sameTuple = c.semver.major === lt.semver.major &&
 +            c.semver.minor === lt.semver.minor &&
 +            c.semver.patch === lt.semver.patch
-+          if (!(cHasPrerelease && !ltHasPrerelease && sameTuple)) {
++          if (!(cHasPrerelease && !ltHasPrerelease && sameTuple && lt.operator === '<')) {
 +            return false
 +          }
          }
@@ -23451,6 +23452,93 @@ console.log(
    }
 \x20
    // we needed a prerelease range in a specific tuple, but didn't get one
+`,
+  },
+  {
+    name: "semver",
+    version: "7.8.6",
+    file: "ranges/subset.js",
+    line: 170,
+    project: "node-semver",
+    slug: "semver-subset-adjacent-bounds",
+    title: "subset did not treat adjacent release bounds as equal",
+    summary:
+      '`subset(">1.2.3", ">=1.2.4")` and `subset("<1.2.4", "<=1.2.3")` returned false, though no released version lies between those bounds.',
+    example:
+      "The only versions between 1.2.3 and 1.2.4 are prereleases of 1.2.4, and both ranges exclude prereleases by default. A strict bound on 1.2.3 and an inclusive bound on 1.2.4 therefore admit the same released versions, but the comparison treated the strict bound as lower (or higher) than the adjacent inclusive one and reported no containment.",
+    cause:
+      "The fix treats a strict bound on a release and an inclusive bound on the next release as the same limit.",
+    action: "checkAdjacentBounds()",
+    observation: "isSubset",
+    actual: false,
+    expected: true,
+    invariant: "matchesAdjacentBounds",
+    property:
+      "The model asks `subset` whether `>1.2.3` is inside `>=1.2.4` and `<1.2.4` inside `<=1.2.3`, and whether the strict bounds still escape a farther bound. `matchesAdjacentBounds` requires the first two true and the others false.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isSubset = FALSE
+
+State 2: <checkAdjacentBounds>
+/\ tested = TRUE
+/\ isSubset = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isSubset = false;
+
+export const checkAdjacentBounds = () => {
+  tested = true;
+  isSubset = outputs.gtBridge && outputs.ltBridge && !outputs.gtEscape && !outputs.ltEscape;
+};
+
+export const matchesAdjacentBounds = () => !tested || isSubset;`,
+    record: `const { default: subset } = await import("./package/ranges/subset.js");
+
+console.log(
+  JSON.stringify({
+    gtBridge: subset(">1.2.3", ">=1.2.4"),
+    ltBridge: subset("<1.2.4", "<=1.2.3"),
+    gtEscape: subset(">1.2.3", ">=1.2.5"),
+    ltEscape: subset("<1.2.4", "<=1.2.2"),
+  }),
+);`,
+    patch: `diff --git a/ranges/subset.js b/ranges/subset.js
+--- a/ranges/subset.js
++++ b/ranges/subset.js
+@@ -172,7 +172,14 @@
+       if (c.operator === '>' || c.operator === '>=') {
+         higher = higherGT(gt, c, options)
+         if (higher === c && higher !== gt) {
+-          return false
++          const adjacent = gt.operator === '>' && !gt.semver.prerelease.length &&
++            c.operator === '>=' && !c.semver.prerelease.length &&
++            c.semver.major === gt.semver.major &&
++            c.semver.minor === gt.semver.minor &&
++            c.semver.patch === gt.semver.patch + 1
++          if (!adjacent) {
++            return false
++          }
+         }
+       } else if (gt.operator === '>=' && !c.test(gt.semver)) {
+         return false
+@@ -190,7 +197,14 @@
+       if (c.operator === '<' || c.operator === '<=') {
+         lower = lowerLT(lt, c, options)
+         if (lower === c && lower !== lt) {
+-          return false
++          const adjacent = lt.operator === '<' && !lt.semver.prerelease.length &&
++            c.operator === '<=' && !c.semver.prerelease.length &&
++            c.semver.major === lt.semver.major &&
++            c.semver.minor === lt.semver.minor &&
++            c.semver.patch + 1 === lt.semver.patch
++          if (!adjacent) {
++            return false
++          }
+         }
+       } else if (lt.operator === '<=' && !c.test(lt.semver)) {
+         return false
 `,
   },
 ];
