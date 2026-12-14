@@ -99,8 +99,14 @@ const Block = (props: BlockProps) => {
               {item.row
                 .map((cell, index) => ({ cell, order: index }))
                 .map((entry) => (
-                  <Table.Cell key={entry.order} className="sm:first:whitespace-nowrap">
-                    <Text text={entry.cell} />
+                  <Table.Cell key={entry.order}>
+                    {entry.order === 0 ? (
+                      <div className="sm:w-max sm:max-w-72">
+                        <Text text={entry.cell} />
+                      </div>
+                    ) : (
+                      <Text text={entry.cell} />
+                    )}
                   </Table.Cell>
                 ))}
             </Table.Row>
