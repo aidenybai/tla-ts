@@ -50,6 +50,8 @@ export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel |
       : undefined
     : model.exportCounts;
 
+export const SKIPPED_EXPORT = "tla-ts calls no ";
+
 export const getExportLines = (counts: ExportCounts, name: string) => {
   const reasons =
     counts.called === 0
@@ -3450,6 +3452,14 @@ export const frameModel = (
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
+  for (const [type, trees] of domainRows) {
+    let kept = 0;
+    for (const tree of trees) {
+      if (tree.mask === 1 << tree.eagerRung) trees[kept++] = tree;
+    }
+    trees.length = kept;
+    if (kept === 0) domainRows.delete(type);
+  }
   for (const unplain of unplainExported) {
     const isAsync = (unplain.node.modifiers ?? []).some(
       (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,

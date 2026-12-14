@@ -55,14 +55,16 @@ import {
   createRecord,
   createSet,
   createTuple,
+  createWrittenFunction,
   formatValue,
   isSameValue,
   rankString,
+  setFunctionClass,
   type Value,
 } from "./values";
 import { LITERAL_KINDS } from "./tlc/replay";
 import { createTlcRecord } from "./tlc/tlcext-operators";
-import { resolveSynonym, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
+import { resolveSynonym, TLC_RECORD_STRINGS, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
 import { getSanyStandardModules } from "./sany/modules";
 import { parseModule } from "./parser";
 import { getStandardModule } from "./standard-definitions";
@@ -290,6 +292,7 @@ const getParameters = (closure: Closure | undefined, scope: Scope | undefined) =
       : [];
   });
 
+// Deviation from TLC: getActionsAppl binds an OpLambdaValue that holds TLCState.Empty, so a LAMBDA that SANY levels constant through Naturals' a * b == TRUE fails to read a variable.
 const bindSplitArguments = (
   called: Closure,
   args: Expression[],
@@ -502,6 +505,7 @@ const getActions = (
     }
   }
   // TLC's getActionsAppl throws a ClassCastException at a parameter in action position.
+  // Deviation from TLC: it throws for a parameter bound to an action too, as n in S(n) == [][n]_v, where tla-ts checks n as one action.
   if (
     expression.kind === "Identifier" &&
     isLocallyResolved(expression) &&
@@ -575,16 +579,27 @@ const getActions = (
       ? undefined
       : environment.builtins.get(getOperatorName(expression) ?? "");
     const standard = builtin && getStandardDefinition(builtin.name, environment);
+    const overridden =
+      builtin || isLocallyResolved(expression)
+        ? undefined
+        : environment.definitions.get(getOperatorName(expression) ?? "");
     actions.push(
-      builtin && (standard || builtin.arity === 0)
+      overridden?.kind === "Operator"
         ? {
             ...createSplitAction(),
-            name: resolveSynonym(builtin.name),
-            head: standard?.head,
-            body: standard?.body.location.range,
+            name: overridden.name,
+            ...getDefinitionRanges(overridden),
             parameters: [],
           }
-        : createSplitAction(),
+        : builtin && (standard || builtin.arity === 0)
+          ? {
+              ...createSplitAction(),
+              name: resolveSynonym(builtin.name),
+              head: standard?.head,
+              body: standard?.body.location.range,
+              parameters: [],
+            }
+          : createSplitAction(),
     );
     return;
   }
@@ -955,6 +970,7 @@ export const getSpecDescription = (
   config: ModelConfig,
   environment: Environment,
   instanceActions: Map<string, InstanceAction>,
+  configStrings: string[],
 ) => {
   const description: SpecDescription = {
     inits: [],
@@ -1034,6 +1050,8 @@ export const getSpecDescription = (
   }
   // TLC creates the checker, which interns these, once Tool's constructor has split the next-state relation.
   for (const text of TLC_RUNTIME_STRINGS) rankString(text);
+  for (const text of configStrings) rankString(text);
+  for (const text of TLC_RECORD_STRINGS) rankString(text);
   return description;
 };
 
@@ -1143,13 +1161,13 @@ export const getSpecificationValue = (
           : [];
       }),
     );
-  return createRecord([
+  // TLC's TLCGetSet builds this record unnormalized, with impliedactions last.
+  const fields: [string, Value][] = [
     ["inits", toSet(description.inits, "init")],
     ["actions", toSet(description.actions, "next")],
     ["temporals", toSet(description.temporals)],
     ["invariants", toSet(properties.invariants, "invariant")],
     ["impliedinits", toSet(properties.impliedInits, "implied")],
-    ["impliedactions", toSet(properties.impliedActions, "implied")],
     ["impliedtemporals", toSet(properties.impliedTemporals)],
     [
       "variables",
@@ -1172,5 +1190,7 @@ export const getSpecificationValue = (
     ],
     ["actionconstraints", toDefinitionSet(config.actionConstraints)],
     ["constraints", toDefinitionSet(config.constraints)],
-  ]);
+    ["impliedactions", toSet(properties.impliedActions, "implied")],
+  ];
+  return setFunctionClass(createWrittenFunction(fields), "record");
 };

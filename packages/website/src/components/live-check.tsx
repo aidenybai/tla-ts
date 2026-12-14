@@ -93,7 +93,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
         notes={view === "tests" ? testNotes : sourceNotes}
       >
         <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap max-sm:text-xs">
+          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
               variant="pill"
@@ -103,7 +103,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
                 if (value === "statechart" && runner.result === undefined && !runner.isRunning)
                   run();
               }}
-              className="mr-1 -ml-1.5"
+              className="mr-1 -ml-1.5 max-sm:justify-self-start"
             >
               <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
               {props.tests !== undefined && (
@@ -111,7 +111,11 @@ export const LiveCheck = (props: LiveCheckProps) => {
               )}
               <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
             </ToggleGroup.Root>
-            {result && <Verdict result={result} />}
+            {result && (
+              <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
+                <Verdict result={result} />
+              </span>
+            )}
           </output>
           <Code.Run isRunning={runner.isRunning} isDone={result !== undefined} onRun={run} />
         </Code.Header>

@@ -190,6 +190,22 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     ]);
   });
 
+  it("replays a failed step with the generator the initial states drew from, as TLC's main thread does", async () => {
+    const printed: string[] = [];
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x, y\nInit == LET r == RandomElement(1..1000) IN PrintT(<<"I", r>>) /\\ x = r /\\ y = 0\nNext == LET r == RandomElement(1..1000) IN PrintT(<<"N", r>>) /\\ x\' = r /\\ Init\' .. y + 1\n====',
+      config: "INIT Init\nNEXT Next",
+      seed: 4n,
+      onPrint: (text) => printed.push(text),
+    });
+    expect([printed, result.failure?.traceOutput, result.failure?.trailingOutput]).toEqual([
+      ['<<"I", 731>>', '<<"N", 955>>', '<<"I", 601>>'],
+      ['<<"I", 201>>'],
+      ['<<"N", 919>>', '<<"I", 79>>'],
+    ]);
+  });
+
   it("leaves the generator where a missed step rebuild left it, so the rebuild for the postcondition draws on as TLC's does", async () => {
     const outputs: string[] = [];
     const result = await check({
@@ -387,6 +403,41 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
         onPrint: () => {},
       });
       expect(result.violation?.traceOutput).toEqual(['"A"', '<<"B", 26>>']);
+    },
+  );
+
+  it.each([
+    [
+      "at an initial state",
+      "EXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = <<>>\nA == x' = Tail(x)\nB == PrintT(<<\"B\", RandomElement(1..1000)>>) /\\ RandomElement(0..2) # 0 /\\ x' = Append(x, x[1])\nNext == A \\/ B\nSpec == Init /\\ [][Next]_x /\\ WF_x(B)\nProp == []<>(Len(x) < 3)",
+      ['<<"B", 731>>', '<<"B", 919>>'],
+      255,
+    ],
+    [
+      "after it finds a successor",
+      "EXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == PrintT(<<\"A\", x, RandomElement(1..1000)>>) /\\ x > 0 /\\ RandomElement(0..2) # 0 /\\ x' = CHOOSE y \\in {} : TRUE\nB == x < 2 /\\ x' = x + 1\nNext == B \\/ A\nSpec == Init /\\ [][Next]_x /\\ WF_x(A)\nProp == []<>(x < 3)",
+      ['<<"A", 1, 773>>', '<<"A", 1, 273>>'],
+      255,
+    ],
+    [
+      "before it finds a successor",
+      "EXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == x = 1 /\\ x' = CHOOSE y \\in {} : TRUE\nB == PrintT(<<\"B\", x, RandomElement(1..1000)>>) /\\ x < 2 /\\ x' = x + 1\nNext == A \\/ B\nSpec == Init /\\ [][Next]_x /\\ WF_x(B)\nProp == []<>(x < 3)",
+      ['<<"B", 0, 773>>', '<<"B", 1, 379>>'],
+      75,
+    ],
+  ])(
+    "checks liveness after an action fails %s with the generator of the state TLC's error trace leaves current",
+    async (_name, definitions, output, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${definitions}\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect([
+        [...(result.failure?.traceOutput ?? []), ...(result.failure?.trailingOutput ?? [])],
+        result.failure?.exitCode,
+      ]).toEqual([output, exitCode]);
     },
   );
 
@@ -657,6 +708,45 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
         result.violation?.trace[0].output,
         result.violation?.traceOutput,
       ]).toEqual([status, ["731"], traceOutput]);
+    },
+  );
+
+  it.each([
+    ["an invariant two steps in", "n < 5", "Inv == n < 2", "INVARIANT Inv", ["147"]],
+    ["an invariant one step in", "n < 5", "Inv == n < 1", "INVARIANT Inv", ["441"]],
+    ["a deadlock", "n < 1", "", "", ["441"]],
+    ["an action property", "n < 5", "Act == [][n' < 1]_<<n, s>>", "PROPERTY Act", ["441"]],
+    [
+      "an invariant with an ALIAS",
+      "n < 5",
+      'Inv == n < 1\nAl == [n |-> n, s |-> s, p |-> PrintT(<<"alias", n>>)]',
+      "INVARIANT Inv\nALIAS Al",
+      ["147"],
+    ],
+    [
+      "an invariant of a successor outside the constraint",
+      "n < 5",
+      "Inv == n < 2\nBound == n < 2",
+      "INVARIANT Inv\nCONSTRAINT Bound",
+      ["147"],
+    ],
+    [
+      "an invariant of an initial state's successor outside the constraint, with an ALIAS",
+      "n < 5",
+      'Inv == n < 1\nBound == n < 1\nAl == [n |-> n, s |-> s, p |-> PrintT(<<"alias", n>>)]',
+      "INVARIANT Inv\nCONSTRAINT Bound\nALIAS Al",
+      ["147", '<<"next", 0>>'],
+    ],
+  ])(
+    "rebuilds no step after a random initial state it draws again and misses for the postcondition of %s, as TLC's getTrace stops at the missing state",
+    async (_title, guard, definitions, config, traceOutput) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES n, s\nInit == n = 0 /\\ s = RandomElement(1..1000) /\\ PrintT(s)\nNext == ${guard} /\\ n' = n + 1 /\\ s' = s /\\ PrintT(<<"next", n>>)\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\n${config}`,
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect(result.violation?.traceOutput).toEqual(traceOutput);
     },
   );
 

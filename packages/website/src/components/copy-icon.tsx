@@ -1,29 +1,30 @@
 import { IconCheck, IconCopy, IconX } from "@pierre/icons";
-import { AnimatePresence, m } from "motion/react";
+import { cn } from "cn";
 import type { CopyStatus } from "@/hooks/use-copy";
 
-const HIDDEN = { opacity: 0, scale: 0.5 };
-
-const ICONS = { idle: IconCopy, copied: IconCheck, failed: IconX };
+const ICONS = [
+  { status: "idle", Icon: IconCopy },
+  { status: "copied", Icon: IconCheck },
+  { status: "failed", Icon: IconX },
+] as const;
 
 interface CopyIconProps {
   status: CopyStatus;
 }
 
-export const CopyIcon = (props: CopyIconProps) => {
-  const Icon = ICONS[props.status];
-  return (
-    <AnimatePresence mode="popLayout" initial={false}>
-      <m.span
-        key={props.status}
-        initial={HIDDEN}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={HIDDEN}
-        transition={{ type: "spring", duration: 0.3, bounce: 0 }}
-        className="flex size-4 items-center justify-center"
+export const CopyIcon = (props: CopyIconProps) => (
+  <span className="grid size-4 place-items-center">
+    {ICONS.map((icon) => (
+      <span
+        key={icon.status}
+        className={cn(
+          "col-start-1 row-start-1 flex transition-[opacity,scale,filter] duration-200 ease-out",
+          icon.status !== props.status &&
+            "scale-50 opacity-0 blur-[2px] motion-reduce:scale-100 motion-reduce:blur-none",
+        )}
       >
-        <Icon />
-      </m.span>
-    </AnimatePresence>
-  );
-};
+        <icon.Icon />
+      </span>
+    ))}
+  </span>
+);

@@ -708,17 +708,17 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
-    const getRepeats = () => {
+    const getRepeats = (count: number) => {
       const values = Array.from({ length: 40 }, (_value, index) => `${index}.5`).join(", ");
       const text = Array.from({ length: 7000 }, (_value, index) =>
         String.fromCharCode(97 + ((index * 7) % 26)),
       ).join("");
-      return `${Array.from({ length: 1000 }, (_value, index) => `const f${index} = () => /* ${"x".repeat(1200)} */ [[0.5, 1.5], ${values}];`).join("\n")}\n${Array.from({ length: 200 }, (_value, index) => `const s${index} = "${text}";`).join("\n")}\nif (f0().length !== 41 || s0 !== s199) throw new RangeError("length");\n`;
+      return `${Array.from({ length: count }, (_value, index) => `const f${index} = () => /* ${"x".repeat(1200)} */ [[0.5, 1.5], ${values}];`).join("\n")}\n${Array.from({ length: 200 }, (_value, index) => `const s${index} = "${text}";`).join("\n")}\nif (f0().length !== 41 || s0 !== s199) throw new RangeError("length");\n`;
     };
 
     it("checks a program just under the bound whose repeated functions and strings compact", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "repeats.cjs"), getRepeats());
+      writeFileSync(join(directory, "repeats.cjs"), getRepeats(997));
       expect(runNode(directory, "repeats.cjs").status).toBe(0);
       const result = spawnSync(
         process.execPath,
@@ -726,6 +726,21 @@ describe("the CLI with TypeScript files", () => {
         { cwd: directory, encoding: "utf8" },
       );
       expect(getExit(result)).toEqual([0, ""]);
+    });
+
+    it("stops at a program just over the bound whose repeated functions and strings compact", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "repeats.cjs"), getRepeats(998));
+      expect(runNode(directory, "repeats.cjs").status).toBe(0);
+      const result = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=200", DIST_CLI, "repeats.cjs"],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(result.status).toBe(255);
+      expect(result.stderr).toMatch(
+        /^TlaTypeScriptError: tla-ts can't check a program whose TLA\+ spec has more than \d+ characters with Node's heap of \d+ MB: this program's has \d+, which a check would parse and run past the heap\. /,
+      );
     });
 
     it("counts a program whose least TLA+ stays under the bound after it compacts the program", () => {
@@ -1217,6 +1232,12 @@ describe("the CLI with TypeScript files", () => {
       ["+=", "s += s"],
       ["a template", "s = `${s}${s}`"],
       ["a template, before its next substitution", 's = `${s}${s}${(i -= 0.25, "")}`'],
+      ["join", 's = [s, s].join("")'],
+      ["join with its default separator", "s = [s, s].join()"],
+      ["concat", "s = s.concat(s)"],
+      ["repeat", "s = s.repeat(2)"],
+      ["padStart", "s = s.padStart(s.length * 2, s)"],
+      ["padEnd", "s = s.padEnd(s.length * 2, s)"],
     ])("built by %s", (_name, step) => {
       const getText = (check: string) =>
         `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
@@ -1235,6 +1256,24 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    describe("pads, repeats and joins as Node does at and past the maximum length", () => {
+      const getText = (check: string) =>
+        `const get = (make) => {\n  try {\n    const made = make();\n    return made.length > 64 ? \`\${made.length}\` : made;\n  } catch (error) {\n    return \`\${error.constructor.name}:\${error.message}\`;\n  }\n};\nconst facts = [\n  get(() => "x".padEnd(2 ** 30, "")),\n  get(() => "x".padStart(Infinity, "")),\n  get(() => "ab".padStart(5)),\n  get(() => "ab".padEnd(5, "xy")),\n  get(() => "ab".padEnd(NaN, "xy")),\n  get(() => "x".padEnd(2 ** 29 - 24)),\n  get(() => "x".padEnd(2 ** 30)),\n  get(() => "x".padStart(Infinity)),\n  get(() => "ab".repeat(0)),\n  get(() => "".repeat(2 ** 40)),\n  get(() => "ab".repeat(2.7)),\n  get(() => "ab".repeat(NaN)),\n  get(() => "ab".repeat(-0.5)),\n  get(() => "x".repeat(2 ** 29 - 24)),\n  get(() => "x".repeat(2 ** 29)),\n  get(() => "x".repeat(-1)),\n  get(() => "x".repeat(Infinity)),\n  get(() => [1, null, undefined, true, "a", , -0, 2.5, NaN].join("-")),\n  get(() => [].join()),\n  get(() => [{ toString: () => "o" }, "p"].join("")),\n  get(() => {\n    const array = ["a", "b"];\n    Object.defineProperty(array, 1, { get: () => "g" });\n    return array.join("+");\n  }),\n  get(() => ["x".repeat(2 ** 28), "x".repeat(2 ** 28)].join("")),\n].join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("edges.mjs", getText, false);
+        expect(runNode(directory, "edges.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["edges.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("edges.mjs", getText, true);
+        const result = runCli(directory, ["edges.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "edges.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
     it("stops where Node prints the uncaught error at its operator", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -1245,19 +1284,6 @@ describe("the CLI with TypeScript files", () => {
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout).toContain(
         "tla-ts can't print what Node prints for this uncaught exception",
-      );
-    });
-
-    it("stops where concat throws it, whose stack trace holds a string too long for a TLA+ value", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(
-        join(directory, "long.mjs"),
-        'let s = "x";\ntry {\n  for (let i = 0; i < 40; i++) s = s.concat(s);\n} catch {}\n',
-      );
-      const result = runCli(directory, ["long.mjs"]);
-      expect([0, 1]).not.toContain(result.status);
-      expect(result.stderr).toContain(
-        "tla-ts can't hold a sequence of 268435456 elements, which holds at most 134217728",
       );
     });
   });
@@ -1277,6 +1303,13 @@ describe("the CLI with TypeScript files", () => {
       "tla-ts can't hold a sequence of 268435456 elements, which holds at most 134217728",
     );
   });
+      const result = runCli(directory, ["long.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stderr).toContain(
+        `tla-ts can't hold a sequence of ${length} elements, which holds at most 134217728`,
+      );
+    },
+  );
 
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",

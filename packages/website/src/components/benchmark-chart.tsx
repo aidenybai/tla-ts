@@ -1,7 +1,7 @@
-import { useInView } from "motion/react";
 import { Fragment, useRef } from "react";
 import { cn } from "cn";
 import { benchmarks } from "virtual:site-data";
+import { useInView } from "@/hooks/use-in-view";
 
 const RACE_MS = 3000;
 
@@ -13,7 +13,7 @@ const AXIS_TICKS = [
 
 export const BenchmarkChart = () => {
   const chartRef = useRef<HTMLElement>(null);
-  const isInView = useInView(chartRef, { once: true, amount: 0.6 });
+  const isInView = useInView(chartRef, { isOnce: true, amount: 0.6 });
   return (
     <figure
       ref={chartRef}

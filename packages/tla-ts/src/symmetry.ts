@@ -7,6 +7,7 @@ import { evaluate, getBuiltin, getConfigNameDefinition, type Environment } from 
 import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {
+  convertAndCacheSet,
   compareValues,
   createChangedFunction,
   createFunction,
@@ -271,7 +272,7 @@ export const permuteValue = (value: Value, images: Images): Value => {
       : createChangedFunction(functionValue, range);
   }
   if (kind === "Interval" || !isSetValue(value) || !isEnumerable(value)) return value;
-  const set = toFiniteSet(value);
+  const set = convertAndCacheSet(value);
   const elements = permuteElements(set.elements, images);
   return elements ? createSet(elements) : set;
 };

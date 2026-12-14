@@ -3,13 +3,14 @@ import { Article } from "@/components/article";
 import { Code } from "@/components/code";
 import { Example } from "@/components/example";
 import { Footer } from "@/components/footer";
-import { CaseStudies } from "@/components/found-bugs";
+import { FoundBugs } from "@/components/found-bugs";
 import { LiveCheck } from "@/components/live-check";
 import { Post } from "@/components/post";
 import { PlaygroundLink, ProjectLinks } from "@/components/project-links";
 import { Section } from "@/components/section";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
+import { getBugPatchRoute } from "@/router";
 
 const BACKGROUND_TITLE = "Background";
 const REASON_TITLE = "Verification is the bottleneck";
@@ -301,7 +302,7 @@ const Page = () => (
           <Article.Paragraph>
             I tried TLA-ts to find bugs in popular JavaScript packages.
           </Article.Paragraph>
-          <CaseStudies />
+          <FoundBugs />
           <Article.Paragraph>
             {renderProse(
               "Most of these are edge cases that nobody thought to write a test for, like a tab being counted as one column or a multiplier overflowing.",
@@ -323,7 +324,7 @@ const Page = () => (
             {renderProse(
               "Each call to `next()` is totally fine on its own, the bug only shows up when two of them are waiting at the same time, which is exactly the kind of thing I’d never think to test. ",
             )}
-            <Link href="https://github.com/aidenybai/solid/pull/1">TLA-ts found this one</Link>.
+            See the <Link href={getBugPatchRoute("solid")}>proposed&nbsp;patch</Link>.
           </Article.Paragraph>
           <Article.Paragraph>
             {renderProse(
@@ -397,6 +398,9 @@ const Page = () => (
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
             <li>
               <Link href="/">TLA-ts website</Link>
+            </li>
+            <li>
+              <Link href="/docs">TLA-ts docs</Link>
             </li>
             <li>
               <Link href="https://github.com/aidenybai/tla-ts">TLA-ts GitHub repo</Link>

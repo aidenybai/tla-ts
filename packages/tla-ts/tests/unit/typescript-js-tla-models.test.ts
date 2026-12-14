@@ -88,7 +88,7 @@ const worker = new Worker(
         spec.mode === "raw"
           ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
-            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
+            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -414,6 +414,51 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "the start has no walk log",
       ]);
       expect(result.reused).toBeGreaterThan(0);
+    });
+  });
+
+  describe("walks WeakMap values in the order of the keys' new numbers", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-weak-keys-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (expected: number) => `
+      const keys: object[] = [];
+      const values = new WeakMap<object, { index: number }>();
+      const links = new WeakMap<object, object>();
+      export const fill = () => {
+        const second = {};
+        const first = {};
+        keys[0] = first;
+        keys[1] = second;
+        const left = {};
+        const right = {};
+        links.set(first, left);
+        links.set(second, right);
+        values.set(left, { index: 1 });
+        values.set(right, { index: 2 });
+      };
+      const read = (key: object) => values.get(links.get(key) ?? key)?.index;
+      export const isLinked = () =>
+        keys.length === 0 || (read(keys[0]) === 1 && read(keys[1]) === ${expected});
+    `;
+
+    it("revisits the map whose keys the other map reached", async () => {
+      const path = join(directory, "linked.ts");
+      const source = getSource(2);
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["fill", "fill"])).toEqual([
+        { isLinked: true },
+        { isLinked: true },
+        { isLinked: true },
+      ]);
+      expect(getCounts(await checkModel(source, path, "compared"))).toEqual(["success", 2, 3]);
+    });
+
+    it("rejects another result", async () => {
+      const path = join(directory, "wrong.ts");
+      const source = getSource(1);
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["fill"])).toEqual([{ isLinked: true }, { isLinked: false }]);
+      expect(getCounts(await checkModel(source, path))).toEqual(["invariant-violation", 2, 2]);
     });
   });
 

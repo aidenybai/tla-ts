@@ -105,12 +105,13 @@ import {
 } from "./resolve";
 import { getSanyName } from "./root-key";
 import { createRuntime, type ExportChecks } from "./runtime";
+import { ExportTables } from "./export-tables";
 import { getSanyStandardModules } from "./sany/modules";
 import {
   CORE_OPERATORS,
   getJavaOverrides,
   getStandardOperators,
-  getTraceSpecArithmetic,
+  getIntegersArithmetic,
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
@@ -1478,7 +1479,7 @@ export const createEnvironment = (
     const isParameterDependent = (declaration: OperatorParam) =>
       mentionsName(getReplacement(declaration), instanceParamNames);
     const frame = declarations.length > 0 ? getSubstitutionFrame(instance) : undefined;
-    const replacements = new Map<string, Expression>();
+    const replacements = new Map(explicitSubstitutions);
     const substitutionDefinitions = declarations.map((declaration): Definition => {
       const replacement = getReplacement(declaration);
       const substitution = getSubstitutionBody(replacement, declaration, location);
@@ -2527,13 +2528,14 @@ export const createEnvironment = (
   const bodyValues = applied.bodyValues;
   const substitutions = applied.substitutions;
 
-  const replaceTraceSpecArithmetic = () => {
+  const replaceIntegersArithmetic = () => {
     for (const [name, builtin] of builtins) {
-      const replacement = getTraceSpecArithmetic(builtin);
+      const replacement = getIntegersArithmetic(builtin);
       if (replacement) builtins.set(name, replacement);
     }
   };
-  if (traceFile !== undefined) replaceTraceSpecArithmetic();
+  // TLC's _TLCTrace and _Possible modules instance TLCExt, so Integers' Java methods override Naturals' arithmetic.
+  if (traceFile !== undefined || config.possible.length > 0) replaceIntegersArithmetic();
 
   const variableIndex = getVariableIndex(
     variables,
@@ -2548,6 +2550,7 @@ export const createEnvironment = (
       bodyValues,
       boundSubstitutions,
       variableIndex,
+      originalNames,
       builtins,
       variables,
       replacedDefinitions,
@@ -2602,6 +2605,7 @@ export const createEnvironment = (
     standardAliasBodies,
     variables,
     variableIndex,
+    originalNames,
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
@@ -2633,12 +2637,17 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    getLetOrder: order.getLetOrder,
     definitionThunks: new WeakSet(),
     recursiveLetBodies: new WeakSet(),
     keptLazyExpressions: new WeakSet(),
     unchangedWrappers: new WeakMap(),
+    enabledUnchangedWrappers: new WeakMap(),
     isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
+  if (exportChecks?.tables instanceof ExportTables) {
+    environment.releaseExportInput = exportChecks.tables.createRelease(environment);
+  }
   for (const values of preparedValues) {
     for (const [definition, value] of values) {
       const id = facts.ids.get(definition);
@@ -2749,7 +2758,7 @@ export const createEnvironment = (
               const value = operator.constants?.[constant.name];
               if (value !== undefined) constants.set(constant.key, value);
             }
-            replaceTraceSpecArithmetic();
+            replaceIntegersArithmetic();
             return operator;
           },
   };
