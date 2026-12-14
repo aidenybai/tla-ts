@@ -256400,4 +256400,85 @@ console.log(
  // == UTF-16 codec =============================================================
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data.js",
+    line: 131,
+    project: "iconv-lite",
+    slug: "iconv-lite-x-mac-cyrillic",
+    title: "x-mac-cyrillic was not a recognized encoding",
+    summary:
+      "`decode` threw `Encoding not recognized: 'x-mac-cyrillic'` although the README lists the Macintosh family.",
+    example:
+      "Decoding the byte 0x80 with the WHATWG label x-mac-cyrillic failed, while the Mac Cyrillic table maps it to the Cyrillic capital A.",
+    cause:
+      "The generated single-byte table had no entry for the Mac Cyrillic codec and the label was not registered. The fix adds the 128-character table and the normalized alias.",
+    action: "checkCyrillic()",
+    observation: "decodesCyrillic",
+    actual: false,
+    expected: true,
+    invariant: "keepsCyrillic",
+    property:
+      "`checkCyrillic` decodes the byte 0x80 with x-mac-cyrillic and records the code point. `keepsCyrillic` requires U+0410.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesCyrillic = FALSE
+
+State 2: <checkCyrillic>
+/\ tested = TRUE
+/\ decodesCyrillic = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesCyrillic = false;
+
+export const checkCyrillic = () => {
+  tested = true;
+  decodesCyrillic = outputs.codepoint === "U+0410";
+};
+
+export const keepsCyrillic = () => !tested || decodesCyrillic;`,
+    record: `import iconv from "./package/lib/index.js";
+
+let text = null;
+try {
+  text = iconv.decode(Buffer.from([0x80]), "x-mac-cyrillic");
+} catch {
+  text = null;
+}
+console.log(
+  JSON.stringify({
+    codepoint: text === null ? null : "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data-generated.js b/encodings/sbcs-data-generated.js
+--- a/encodings/sbcs-data-generated.js
++++ b/encodings/sbcs-data-generated.js
+@@ -435,6 +435,10 @@
+   "hproman8": {
+     "type": "_sbcs",
+     "chars": " ÀÂÈÊËÎÏ´ˋˆ¨˜ÙÛ₤¯Ýý°ÇçÑñ¡¿¤£¥§ƒ¢âêôûáéóúàèòùäëöüÅîØÆåíøæÄìÖÜÉïßÔÁÃãÐðÍÌÓÒÕõŠšÚŸÿÞþ·µ¶¾—¼½ªº«■»±�"
++  },
++  "maccyrillic": {
++    "type": "_sbcs",
++    "chars": "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ†°Ґ£§•¶І®©™Ђђ≠Ѓѓ∞±≤≥іµґЈЄєЇїЉљЊњјЅ¬√ƒ≈∆«»… ЋћЌќѕ–—“”‘’÷„ЎўЏџ№Ёёяабвгдежзийклмнопрстуфхцчшщъыьэю€"
+   },
+   "macintosh": {
+     "type": "_sbcs",
+diff --git a/encodings/sbcs-data.js b/encodings/sbcs-data.js
+--- a/encodings/sbcs-data.js
++++ b/encodings/sbcs-data.js
+@@ -175,6 +175,7 @@
+   xroman8: "hproman8",
+   ibm1051: "hproman8",
+\x20
++  xmaccyrillic: "maccyrillic",
+   mac: "macintosh",
+   csmacintosh: "macintosh"
+ }
+`,
+  },
 ];
