@@ -1532,10 +1532,51 @@ const createNativeOperatorCode = (
       }
     },
     strict: (context, ...args) => {
-      if (native === undefined ? !(isActive() && getNative() !== null) : native === null) {
-        return generated.strict(context, ...args);
-      }
+      const call = native === undefined ? (isActive() ? getNative() : null) : native;
+      if (call === null) return generated.strict(context, ...args);
       const reads = generated.head?.reads ?? [];
+      if (NATIVE_MODE !== "differential" && registry.interpretedDepth === 0) {
+        const paramCount = closure.params.length;
+        // eslint-disable-next-line unicorn/no-new-array
+        const nativeArgs = new Array<Value | Thunk>(paramCount);
+        for (let position = 0; position < reads.length; position++) {
+          const targetIndex = reads[position].index;
+          const argument = args[position];
+          if (isArgumentBinding(argument)) {
+            nativeArgs[targetIndex] = strict[targetIndex]
+              ? readBinding(argument, context)
+              : lazy(() => readBinding(argument, context));
+          } else {
+            nativeArgs[targetIndex] = strict[targetIndex] ? argument : lazy(() => argument);
+          }
+        }
+        let position = reads.length;
+        for (let index = 0; index < paramCount; index++) {
+          if (nativeArgs[index] !== undefined) continue;
+          const argument = args[position++];
+          if (isArgumentBinding(argument)) {
+            nativeArgs[index] = strict[index]
+              ? readBinding(argument, context)
+              : lazy(() => readBinding(argument, context));
+          } else {
+            nativeArgs[index] = strict[index] ? argument : lazy(() => argument);
+          }
+        }
+        const outer = registry.context;
+        registry.context = context;
+        try {
+          return call(...nativeArgs);
+        } catch (error) {
+          if (
+            error instanceof TlaAssertionError ||
+            (outer !== undefined && isStackOverflow(error))
+          ) {
+            throw error;
+          }
+        } finally {
+          registry.context = outer;
+        }
+      }
       const bindings: ArgumentBinding[] = [];
       const getBinding = (argument: StrictArgument): ArgumentBinding =>
         isArgumentBinding(argument)
