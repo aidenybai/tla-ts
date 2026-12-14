@@ -41673,4 +41673,207 @@ console.log(JSON.stringify({ keys, error }));`,
 \x20
 `,
   },
+  {
+    name: "fast-deep-equal",
+    version: "3.1.3",
+    file: "src/index.jst",
+    line: 71,
+    project: "fast-deep-equal",
+    slug: "fast-deep-equal-deep-compare-overflow",
+    title: "comparing deeply nested objects overflowed the stack",
+    summary: "`equal` threw `RangeError` on two copies of an object nested 10,000 levels deep.",
+    example:
+      "Two copies of a 10,000-level object compared equal once the traversal kept its own list of pairs.",
+    cause:
+      "`equal` recursed once per nesting level, so each level added a stack frame until the stack overflowed. The fix stores the pending pairs in an array and loops.",
+    action: "checkDepth()",
+    observation: "comparesDeep",
+    actual: false,
+    expected: true,
+    invariant: "keepsDepth",
+    property:
+      "`checkDepth` builds two copies of a 10,000-level object, compares them and records the result or the error. `keepsDepth` requires the comparison to finish with no error.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ comparesDeep = FALSE
+
+State 2: <checkDepth>
+/\ tested = TRUE
+/\ comparesDeep = FALSE`,
+    states: 2,
+    dependencies: ["dot@1.1.3"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let comparesDeep = false;
+
+export const checkDepth = () => {
+  tested = true;
+  comparesDeep = outputs.isEqual && outputs.error === "";
+};
+
+export const keepsDepth = () => !tested || comparesDeep;`,
+    record: `import equal from "./package/es6/index.js";
+
+const build = (depth: number) => {
+  let root: { child?: unknown; leaf?: number } = { leaf: 1 };
+  for (let level = 0; level < depth; level += 1) {
+    root = { child: root };
+  }
+  return root;
+};
+
+let error = "";
+let isEqual = false;
+try {
+  isEqual = equal(build(10000), build(10000));
+} catch (caught) {
+  error = (caught as Error).constructor.name;
+}
+console.log(JSON.stringify({ isEqual, error }));`,
+    patch: `diff --git a/src/index.jst b/src/index.jst
+--- a/src/index.jst
++++ b/src/index.jst
+@@ -7,73 +7,87 @@
+ {{?}}
+\x20
+ module.exports = function equal(a, b) {
+-  if (a === b) return true;
++  var stack = [[a, b]];
+\x20
+-  if (a && b && typeof a == 'object' && typeof b == 'object') {
+-    if (a.constructor !== b.constructor) return false;
++  while (stack.length) {
++    var pair = stack.pop();
++    a = pair[0];
++    b = pair[1];
+\x20
+-    var length, i, keys;
+-    if (Array.isArray(a)) {
+-      length = a.length;
+-      if (length != b.length) return false;
+-      for (i = length; i-- !== 0;)
+-        if (!equal(a[i], b[i])) return false;
+-      return true;
+-    }
++    if (a === b) continue;
+\x20
++    if (a && b && typeof a == 'object' && typeof b == 'object') {
++      if (a.constructor !== b.constructor) return false;
++
++      var length, i, keys;
++      if (Array.isArray(a)) {
++        length = a.length;
++        if (length != b.length) return false;
++        for (i = length; i-- !== 0;)
++          stack.push([a[i], b[i]]);
++        continue;
++      }
++
+ {{? it.es6 }}
+-    if ((a instanceof Map) && (b instanceof Map)) {
+-      if (a.size !== b.size) return false;
+-      for (i of a.entries())
+-        if (!b.has(i[0])) return false;
+-      for (i of a.entries())
+-        if (!equal(i[1], b.get(i[0]))) return false;
+-      return true;
+-    }
++      if ((a instanceof Map) && (b instanceof Map)) {
++        if (a.size !== b.size) return false;
++        for (i of a.entries())
++          if (!b.has(i[0])) return false;
++        for (i of a.entries())
++          stack.push([i[1], b.get(i[0])]);
++        continue;
++      }
+\x20
+-    if ((a instanceof Set) && (b instanceof Set)) {
+-      if (a.size !== b.size) return false;
+-      for (i of a.entries())
+-        if (!b.has(i[0])) return false;
+-      return true;
+-    }
++      if ((a instanceof Set) && (b instanceof Set)) {
++        if (a.size !== b.size) return false;
++        for (i of a.entries())
++          if (!b.has(i[0])) return false;
++        continue;
++      }
+\x20
+-    if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+-      length = a.length;
+-      if (length != b.length) return false;
+-      for (i = length; i-- !== 0;)
+-        if (a[i] !== b[i]) return false;
+-      return true;
+-    }
++      if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
++        length = a.length;
++        if (length != b.length) return false;
++        for (i = length; i-- !== 0;)
++          if (a[i] !== b[i]) return false;
++        continue;
++      }
+ {{?}}
+\x20
+-    if (a.constructor === RegExp) return a.source === b.source && a.flags === b.flags;
+-    if (a.valueOf !== Object.prototype.valueOf) return a.valueOf() === b.valueOf();
+-    if (a.toString !== Object.prototype.toString) return a.toString() === b.toString();
++      if (a.constructor === RegExp) {
++        if (!(a.source === b.source && a.flags === b.flags)) return false;
++        continue;
++      }
++      if (a.valueOf !== Object.prototype.valueOf) {
++        if (!(a.valueOf() === b.valueOf())) return false;
++        continue;
++      }
++      if (a.toString !== Object.prototype.toString) {
++        if (!(a.toString() === b.toString())) return false;
++        continue;
++      }
+\x20
+-    keys = Object.keys(a);
+-    length = keys.length;
+-    if (length !== Object.keys(b).length) return false;
++      keys = Object.keys(a);
++      length = keys.length;
++      if (length !== Object.keys(b).length) return false;
+\x20
+-    for (i = length; i-- !== 0;)
+-      if (!Object.prototype.hasOwnProperty.call(b, keys[i])) return false;
++      for (i = length; i-- !== 0;)
++        if (!Object.prototype.hasOwnProperty.call(b, keys[i])) return false;
+\x20
+-    for (i = length; i-- !== 0;) {
+-      var key = keys[i];
++      for (i = length; i-- !== 0;) {
++        var key = keys[i];
+ {{? it.react }}
+-      if (key === '_owner' && a.$$typeof) {
+-        // React-specific: avoid traversing React elements' _owner.
+-        //  _owner contains circular references
+-        // and is not needed when comparing the actual elements (and not their owners)
+-        continue;
+-      }
++        if (key === '_owner' && a.$$typeof) {
++          continue;
++        }
+ {{?}}
+-      if (!equal(a[key], b[key])) return false;
++        stack.push([a[key], b[key]]);
++      }
++      continue;
+     }
+\x20
+-    return true;
++    if (!(a !== a && b !== b)) return false;
+   }
+\x20
+-  // true if both NaN, false otherwise
+-  return a!==a && b!==b;
++  return true;
+ };
+`,
+  },
 ];
