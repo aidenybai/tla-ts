@@ -88,11 +88,13 @@ export interface Queue {
   nary: List<Node>;
   eqFront: List<Node>;
   eqBack: List<Node>;
+  eqBackLast: Node | undefined;
   eqCount: number;
   instState: number;
   instSize: List<[number, Heap]>;
   instFront: List<Node>;
   instBack: List<Node>;
+  instBackLast: Node | undefined;
   nodeWords: number;
 }
 
@@ -109,11 +111,13 @@ export const EMPTY_QUEUE: Queue = {
   nary: undefined,
   eqFront: undefined,
   eqBack: undefined,
+  eqBackLast: undefined,
   eqCount: EQUALITY_COUNT,
   instState: 0,
   instSize: undefined,
   instFront: undefined,
   instBack: undefined,
+  instBackLast: undefined,
   nodeWords: 0,
 };
 
@@ -181,7 +185,8 @@ export const insertNode = (previous: Queue, node: Node): Queue => {
     if (count === 2) return { ...queue, binary: cons(node, queue.binary) };
     return { ...queue, nary: cons(node, queue.nary) };
   }
-  if (priority === "arity_eq") return { ...queue, eqBack: cons(node, queue.eqBack) };
+  if (priority === "arity_eq")
+    return { ...queue, eqBack: cons(node, queue.eqBack), eqBackLast: queue.eqBackLast ?? node };
   const rule = node.rule;
   const quantified =
     rule.name === "all"
@@ -197,9 +202,10 @@ export const insertNode = (previous: Queue, node: Node): Queue => {
     return {
       ...queue,
       instBack: cons(node, queue.instBack),
+      instBackLast: queue.instBackLast ?? node,
       instSize: insertByGoalness(queue.instSize, { node, size: getInstanceSize(rule.args[1]) }),
     };
-  return { ...queue, instBack: cons(node, queue.instBack) };
+  return { ...queue, instBack: cons(node, queue.instBack), instBackLast: queue.instBackLast ?? node };
 };
 
 const removeAt = (
@@ -242,7 +248,9 @@ const removeEquality = (queue: Queue): [Node, Queue] | undefined => {
     return [queue.eqFront.head, { ...queue, eqFront: queue.eqFront.tail }];
   if (queue.eqBack === undefined) return undefined;
   const front = reverse(queue.eqBack);
-  return front && [front.head, { ...queue, eqFront: front.tail, eqBack: undefined }];
+  return (
+    front && [front.head, { ...queue, eqFront: front.tail, eqBack: undefined, eqBackLast: undefined }]
+  );
 };
 
 const removeInstance = (queue: Queue): [Node, Queue] | undefined => {
@@ -263,7 +271,12 @@ const removeInstance = (queue: Queue): [Node, Queue] | undefined => {
     ];
   if (queue.instBack === undefined)
     return isEmptySizes(queue.instSize) ? undefined : removeInstance({ ...queue, instState: 0 });
-  return removeInstance({ ...queue, instFront: reverse(queue.instBack), instBack: undefined });
+  return removeInstance({
+    ...queue,
+    instFront: reverse(queue.instBack),
+    instBack: undefined,
+    instBackLast: undefined,
+  });
 };
 
 export const removeNode = (queue: Queue): [Node, Queue] | undefined => {
@@ -281,12 +294,6 @@ export const removeNode = (queue: Queue): [Node, Queue] | undefined => {
   return removeInstance(reset) ?? removeEquality(reset);
 };
 
-const last = <Item>(list: Cons<Item>) => {
-  let cell = list;
-  while (cell.tail !== undefined) cell = cell.tail;
-  return cell.head;
-};
-
 export const getQueueHead = (queue: Queue) =>
   queue.prop1?.head ??
   queue.prop2?.head ??
@@ -294,9 +301,9 @@ export const getQueueHead = (queue: Queue) =>
   queue.binary?.head ??
   queue.nary?.head ??
   queue.eqFront?.head ??
-  (queue.eqBack && last(queue.eqBack)) ??
+  queue.eqBackLast ??
   queue.instFront?.head ??
-  (queue.instBack && last(queue.instBack));
+  queue.instBackLast;
 
 export const makeNode = (
   conclusions: Expr[],
