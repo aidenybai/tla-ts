@@ -1,5 +1,12 @@
 import { TlaStepEngineFallback } from "../errors";
-import { createTuple, isModelValue, type FunctionValue, type Value } from "../values";
+import {
+  createTuple,
+  isModelValue,
+  stringToUnits,
+  TextUnits,
+  type FunctionValue,
+  type Value,
+} from "../values";
 import { registers } from "./engine";
 import { FIELDS, getField, getFieldOf, getList, getNumber } from "./heap";
 
@@ -246,13 +253,6 @@ export const numberFromTla = (record: Value): number => {
   return isNegative ? -magnitude : magnitude;
 };
 
-export const stringToUnits = (text: string): FunctionValue => {
-  // eslint-disable-next-line unicorn/no-new-array
-  const units = new Array<Value>(text.length);
-  for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
-  return createTuple(units);
-};
-
 const assertCodeUnits: (elements: Value[]) => asserts elements is number[] = (elements) => {
   for (let index = 0; index < elements.length; index++) getNumber(elements[index]);
 };
@@ -260,6 +260,7 @@ const assertCodeUnits: (elements: Value[]) => asserts elements is number[] = (el
 const UNITS_CHUNK = 8192;
 
 export const unitsToString = (units: Value): string => {
+  if (units instanceof TextUnits) return units.text;
   const elements = getList(units);
   assertCodeUnits(elements);
   if (elements.length <= UNITS_CHUNK) return String.fromCharCode(...elements);

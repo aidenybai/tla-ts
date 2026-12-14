@@ -20,6 +20,7 @@ import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { NPM_BUGS } from "./scripts/npm-bugs";
+import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
   Benchmark,
@@ -216,6 +217,13 @@ const getDiff = (
   };
 };
 
+const plainHighlight = (code: string): Source => ({
+  code,
+  lines: code.split("\n").map((line) => [{ content: line, style: {} }]),
+});
+
+const FUZZ_SLUGS = new Set(NPM_FUZZ_STUDIES.map((study) => study.slug));
+
 const getBlocks = (body: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) =>
   [...body.matchAll(CONTENT_BLOCK)].flatMap((match): ContentBlock | ContentBlock[] => {
     const groups = match.groups ?? {};
@@ -360,27 +368,35 @@ const docs = (): Plugin => ({
   },
 });
 
-const bugs = (): Plugin => ({
-  name: "bugs",
-  resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
-  async load(id) {
-    if (id === `\0${BUGS_MODULE}`) {
-      const listings = Array.from(NPM_BUGS, (entry) =>
-        getBugListing({ slug: entry[0], project: entry[1].project }),
+const bugs = (): Plugin => {
+  let highlighter: Promise<Awaited<ReturnType<typeof createHighlighter>>> | undefined;
+  return {
+    name: "bugs",
+    resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
+    async load(id) {
+      if (id === `\0${BUGS_MODULE}`) {
+        const listings = Array.from(NPM_BUGS, (entry) =>
+          getBugListing({ slug: entry[0], project: entry[1].project }),
+        );
+        const chapters = BUG_SLUGS.map(
+          (slug) =>
+            `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
+        );
+        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugSections = {${chapters.join(",")}};`;
+      }
+      if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
+      const slug = id.slice(BUG_CHAPTER.length + 1);
+      if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
+      highlighter ??= createHighlighter();
+      const chapter = getChapter(
+        slug,
+        BUGS_URL,
+        FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
       );
-      const chapters = BUG_SLUGS.map(
-        (slug) =>
-          `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
-      );
-      return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugSections = {${chapters.join(",")}};`;
-    }
-    if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
-    const slug = id.slice(BUG_CHAPTER.length + 1);
-    if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
-    const chapter = getChapter(slug, BUGS_URL, await createHighlighter());
-    return `export default ${JSON.stringify(chapter.sections)};`;
-  },
-});
+      return `export default ${JSON.stringify(chapter.sections)};`;
+    },
+  };
+};
 
 const siteData = (): Plugin => ({
   name: "site-data",

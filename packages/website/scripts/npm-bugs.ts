@@ -1,12 +1,13 @@
 import extraRepositories from "../../conformance/npm-extra-repositories.json";
 import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
+import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const repositories = [...corpus, ...extraRepositories];
 
 export const NPM_BUGS = new Map(
-  NPM_STUDIES.map((study) => {
+  [...NPM_STUDIES, ...NPM_FUZZ_STUDIES].map((study) => {
     const pin = repositories.find((entry) => entry.name === study.name);
     if (!pin) throw new TlaConfigError(`Unknown npm package: ${study.name}`);
     const revision = `${pin.repository.slice(0, -4)}/blob/${pin.commit}`;

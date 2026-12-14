@@ -127,7 +127,7 @@ export const createTypedArrays = () => {
     return (
       getViewLength(
         view,
-        heap.getNativeSlots(getBufferId(view)),
+        heap.getBufferSlots(getBufferId(view)),
         format.ArrayType.BYTES_PER_ELEMENT,
       ) ?? 0
     );
@@ -137,7 +137,7 @@ export const createTypedArrays = () => {
     const view = heap.getSlots(id);
     const format = getFormat(view);
     if (!format || !IS_LITTLE_ENDIAN) return undefined;
-    const buffer = heap.getNativeSlots(getBufferId(view));
+    const buffer = heap.getBufferSlots(getBufferId(view));
     const size = format.ArrayType.BYTES_PER_ELEMENT;
     if (index >= (getViewLength(view, buffer, size) ?? 0)) return undefined;
     readBytes(buffer, getOffset(view) + index * size, scratch, size);
@@ -149,7 +149,7 @@ export const createTypedArrays = () => {
     const format = getFormat(view);
     if (!format || !IS_LITTLE_ENDIAN || Number.isNaN(value)) return false;
     const bufferId = getBufferId(view);
-    const buffer = heap.getNativeSlots(bufferId);
+    const buffer = heap.getBufferSlots(bufferId);
     const size = format.ArrayType.BYTES_PER_ELEMENT;
     if (
       getFieldOf(getSlots(buffer), FIELDS.immutable) ||
@@ -166,7 +166,7 @@ export const createTypedArrays = () => {
     const format = getFormat(view);
     if (!format || !IS_LITTLE_ENDIAN || Number.isNaN(fill)) return false;
     const bufferId = getBufferId(view);
-    const buffer = heap.getNativeSlots(bufferId);
+    const buffer = heap.getBufferSlots(bufferId);
     if (getFieldOf(getSlots(buffer), FIELDS.immutable)) return false;
     const length = getViewLength(view, buffer, format.ArrayType.BYTES_PER_ELEMENT);
     if (length === undefined) return false;

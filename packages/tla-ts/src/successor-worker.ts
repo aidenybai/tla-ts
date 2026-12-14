@@ -121,7 +121,7 @@ const work = async (data: WorkerData) => {
     number,
     { state: Value[] | undefined; level: number; table: ObjectTable }
   >();
-  let table = createObjectTable(-1);
+  let table = createObjectTable(-1, seeds);
   let seenSlots = new Int32Array(start.seen);
   const receive = () => {
     let incoming = threads.receiveMessageOnPort(port);
@@ -133,7 +133,7 @@ const work = async (data: WorkerData) => {
       if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
       for (let offset = 0; offset < update.states.length; offset++) {
         const objectLists: object[][] = [];
-        const state = decode(update.states[offset], table.objects, objectLists)[0];
+        const state = decode(update.states[offset], table, objectLists)[0];
         if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
         queued.set(update.first + offset, { state, level: update.levels[offset], table });
       }
@@ -220,7 +220,6 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const numbers = entry.table.numbers;
     const encoded: (EncodedStates | undefined)[] = [];
     const isEncoded =
       isKept &&
@@ -231,7 +230,7 @@ const work = async (data: WorkerData) => {
           return true;
         }
         const encoder = createStateEncoder();
-        if (!encoder.encode(state, numbers)) return false;
+        if (!encoder.encode(state, entry.table)) return false;
         encoded.push(encoder.finish());
         return true;
       });

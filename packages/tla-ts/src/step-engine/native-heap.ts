@@ -9,6 +9,7 @@ import {
   isCanonicalPage,
   LazyRangeFunction,
   REJECTION_BITS,
+  stringToUnits,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -47,12 +48,12 @@ import {
   NCompletion,
   NObj,
   NSym,
-  stringToUnits,
   toTla,
   type NativeValue,
   type NDesc,
   type NKey,
 } from "./native-values";
+import { NCollection } from "./collections";
 import { STEP_ENGINE_MODE } from "./mode";
 import { NBuffer } from "./typed-arrays";
 
@@ -84,7 +85,7 @@ export class NBinding {
 }
 
 export class NFrame {
-  readonly func: NativeValue;
+  readonly func: NObj;
   readonly args: NativeValue;
   readonly this: NativeValue;
   readonly site: Value;
@@ -93,7 +94,7 @@ export class NFrame {
   tla: Value | undefined = undefined;
 
   constructor(
-    func: NativeValue,
+    func: NObj,
     args: NativeValue,
     thisValue: NativeValue,
     site: Value,
@@ -109,7 +110,7 @@ export class NFrame {
   }
 }
 
-const getFrameTla = (frame: NFrame | Value): Value => {
+export const getFrameTla = (frame: NFrame | Value): Value => {
   if (!(frame instanceof NFrame)) return frame;
   frame.tla ??= registers.constants.makeFrame([
     toTla(frame.func),
@@ -154,6 +155,8 @@ class NRandomKey {
 }
 
 type HeapKey = NKey | NRandomKey;
+
+const compareIndexKeys = (left: string, right: string) => Number(left) - Number(right);
 
 const isNativeKey = (key: HeapKey): key is NKey => !(key instanceof NRandomKey);
 
@@ -213,6 +216,10 @@ const isRejectedPromise = (record: Value) =>
   getObjectClass(record) === "promise" && isRejection(getObjectSlots(record));
 
 type Buckets = Map<number, Map<HeapKey, NDesc>>;
+
+type ObjectSlots = Value | NBuffer | NCollection;
+
+const isTlaValue = (slots: ObjectSlots) => typeof slots !== "object" || "kind" in slots;
 
 const getSlotsTla = (slots: Value): Value =>
   typeof slots === "number" ? registers.constants.makeData([toTla(slots)]) : slots;
@@ -645,13 +652,6 @@ const reserveIds = (values: unknown[], size: number) => {
   for (let id = values.length; id <= size; id++) values.push(undefined);
 };
 
-const cloneBuckets = (buckets: Buckets | undefined) => {
-  if (buckets === undefined) return undefined;
-  const cloned: Buckets = new Map();
-  for (const [bucket, written] of buckets) cloned.set(bucket, new Map(written));
-  return cloned;
-};
-
 export class NativeHeap {
   state: FunctionValue;
   objectPages: Value[] = [];
@@ -680,17 +680,17 @@ export class NativeHeap {
   proto: NativeValue[] = [];
   ext: boolean[] = [];
   isRandomKeyed: boolean[] = [];
-  slots: (Value | NBuffer)[] = [];
+  slots: ObjectSlots[] = [];
   privs: Value[] = [];
   propsTla: Value[] = [];
   keysTla: Value[] = [];
-  buckets: (Map<number, Map<HeapKey, NDesc>> | undefined)[] = [];
+  buckets: (Buckets | undefined)[] = [];
+  sharedBuckets: (Buckets | undefined)[] = [];
   reads: (Map<NKey, NDesc | null> | undefined)[] = [];
   keys: (HeapKey[] | undefined)[] = [];
   objectChecked: (Int32Array | undefined)[] = [];
   dirtyObjects: number[] = [];
   isObjectDirty: boolean[] = [];
-  isObjectShared: boolean[] = [];
 
   environmentSource: (FunctionValue | undefined)[] = [];
   environmentBase: (FunctionValue | undefined)[] = [];
@@ -748,10 +748,10 @@ export class NativeHeap {
     reserveIds(this.propsTla, size);
     reserveIds(this.keysTla, size);
     reserveIds(this.buckets, size);
+    reserveIds(this.sharedBuckets, size);
     reserveIds(this.reads, size);
     reserveIds(this.keys, size);
     reserveIds(this.isObjectDirty, size);
-    reserveIds(this.isObjectShared, size);
   }
 
   private reserveEnvironments() {
@@ -904,7 +904,6 @@ export class NativeHeap {
       this.adoptObject(id, record);
       return;
     }
-    this.isObjectShared[id] = false;
     this.objectSource[id] = record;
     this.objectBase[id] = record;
     this.objectClass[id] = getString(getFieldOf(record, FIELDS.class));
@@ -916,6 +915,7 @@ export class NativeHeap {
     this.propsTla[id] = getFieldOf(record, FIELDS.props);
     this.keysTla[id] = getFieldOf(record, FIELDS.keys);
     this.buckets[id] = undefined;
+    this.sharedBuckets[id] = undefined;
     this.reads[id] = undefined;
     this.keys[id] = undefined;
   }
@@ -934,14 +934,7 @@ export class NativeHeap {
     this.buckets[id] = row.buckets;
     this.reads[id] = row.reads;
     this.keys[id] = row.keys;
-    this.isObjectShared[id] = true;
-  }
-
-  private ownObject(id: number) {
-    if (!this.isObjectShared[id]) return;
-    this.buckets[id] = cloneBuckets(this.buckets[id]);
-    this.keys[id] = this.keys[id]?.slice();
-    this.isObjectShared[id] = false;
+    this.sharedBuckets[id] = row.buckets;
   }
 
   hasUnhandledRejection() {
@@ -1008,16 +1001,28 @@ export class NativeHeap {
   }
 
   getStoredSlots(id: number): Value {
-    const slots = this.getNativeSlots(id);
-    if (!(slots instanceof NBuffer)) return slots;
+    this.checkObject(id);
+    const slots = this.slots[id];
+    if (isTlaValue(slots)) return slots;
     const snapshot = slots.toTla();
     this.slots[id] = snapshot;
     return snapshot;
   }
 
-  getNativeSlots(id: number) {
+  getBufferSlots(id: number) {
     this.checkObject(id);
-    return this.slots[id];
+    const slots = this.slots[id];
+    return isTlaValue(slots) || slots instanceof NBuffer ? slots : this.getStoredSlots(id);
+  }
+
+  getCollection(id: number, field: Field) {
+    this.checkObject(id);
+    const slots = this.slots[id];
+    if (slots instanceof NCollection) return slots;
+    if (!isTlaValue(slots)) return undefined;
+    const collection = NCollection.read(slots, field);
+    if (collection !== undefined) this.slots[id] = collection;
+    return collection;
   }
 
   isExtensible(id: number) {
@@ -1070,13 +1075,20 @@ export class NativeHeap {
   }
 
   private getWrittenBucket(id: number, bucket: number) {
+    const shared = this.sharedBuckets[id];
     let buckets = this.buckets[id];
-    if (buckets === undefined) {
-      buckets = new Map();
+    if (buckets === undefined || buckets === shared) {
+      buckets = new Map(buckets);
       this.buckets[id] = buckets;
+      this.keys[id] = this.keys[id]?.slice();
     }
     const found = buckets.get(bucket);
-    if (found !== undefined) return found;
+    if (found !== undefined) {
+      if (found !== shared?.get(bucket)) return found;
+      const copy = new Map(found);
+      buckets.set(bucket, copy);
+      return copy;
+    }
     const written = new Map<HeapKey, NDesc>();
     const source = this.propsTla[id];
     if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
@@ -1116,10 +1128,25 @@ export class NativeHeap {
     return keys;
   }
 
-  getKeys(id: number): NKey[] {
-    const keys = this.readKeys(id);
-    if (!this.isRandomKeyed[id] && keys.every(isNativeKey)) return keys;
-    throw new TlaStepEngineFallback("the keys of an object with a key made from Math.random");
+  getOwnKeys(id: number, kind: "all" | "strings" | "symbols" = "all"): NKey[] {
+    const named = this.readKeys(id);
+    if (this.isRandomKeyed[id] || !named.every(isNativeKey)) {
+      throw new TlaStepEngineFallback("the keys of an object with a key made from Math.random");
+    }
+    const keys: NKey[] = kind === "symbols" ? [] : this.getIndexKeys(id).sort(compareIndexKeys);
+    if (kind !== "symbols") {
+      for (let index = 0; index < named.length; index++) {
+        const key = named[index];
+        if (typeof key === "string") keys.push(key);
+      }
+    }
+    if (kind !== "strings") {
+      for (let index = 0; index < named.length; index++) {
+        const key = named[index];
+        if (key instanceof NSym) keys.push(key);
+      }
+    }
+    return keys;
   }
 
   private readKeys(id: number): HeapKey[] {
@@ -1134,7 +1161,6 @@ export class NativeHeap {
 
   putOwn(id: number, key: NKey, descriptor: NDesc) {
     this.checkObject(id);
-    this.ownObject(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.getWrittenBucket(id, bucket);
     if (!written.has(key) && bucket === NAMED) this.readKeys(id).push(key);
@@ -1144,7 +1170,6 @@ export class NativeHeap {
 
   dropOwn(id: number, key: NKey) {
     this.checkObject(id);
-    this.ownObject(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.getWrittenBucket(id, bucket);
     if (written.delete(key) && bucket === NAMED) {
@@ -1188,9 +1213,9 @@ export class NativeHeap {
     this.propsTla[id] = emptyTuple;
     this.keysTla[id] = emptyTuple;
     this.buckets[id] = undefined;
+    this.sharedBuckets[id] = undefined;
     this.reads[id] = undefined;
     this.keys[id] = undefined;
-    this.isObjectShared[id] = false;
     this.isObjectDirty[id] = true;
     this.dirtyObjects.push(id);
     this.envsHeld = this.environmentSize;
@@ -1386,7 +1411,7 @@ export class NativeHeap {
     const row = new ObjectRow(this, id);
     if (STEP_ENGINE_MODE === "differential") checkSharedParts(row, deriveObject);
     this.objectSource[id] = row;
-    this.isObjectShared[id] = true;
+    this.sharedBuckets[id] = row.buckets;
     return row;
   }
 

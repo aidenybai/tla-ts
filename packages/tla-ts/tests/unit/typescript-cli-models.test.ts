@@ -7,6 +7,28 @@ import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it("loads the compiler once with require in the checking worker", () => {
+    const directory = copyFixtures("passing");
+    const hook = `import { registerHooks } from "node:module";
+import { isMainThread } from "node:worker_threads";
+registerHooks({
+  resolve: (specifier, context, next) => {
+    if (specifier === "@typescript/typescript6") {
+      const mode = [...context.conditions].includes("require") ? "require" : "import";
+      console.error(isMainThread ? "main" : "worker", mode);
+    }
+    return next(specifier, context);
+  },
+});`;
+    const result = spawnSync(
+      process.execPath,
+      ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, DIST_CLI, "counter.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, "worker require\n"]);
+    expect(result.stdout).toContain("4 distinct states found");
+  });
+
   describe.each([
     ["a declaration", "export default function(value: 0 | 1) { BODY }"],
     ["an arrow", "export default (value: 0 | 1) => { BODY };"],
@@ -674,6 +696,37 @@ export const measure = (box: Box) => {
   return size;
 };
 `;
+
+    it.each(["none", "stack", "unpack"])(
+      "keeps the result of each call on the same pair of boxes when %s throws",
+      (throwing) => {
+        const directory = copyFixtures("passing");
+        const getCall = (name: string) =>
+          `export const ${name} = (left: Box, right: Box) => {\n  if (${name === throwing} && left.v === 1 && right.v === 0) throw new Error("${name} " + left.label + right.label);\n  return left.v + right.v;\n};\n`;
+        writeFileSync(
+          join(directory, "model.ts"),
+          getSource(4) + ["stack", "carry", "unpack"].map(getCall).join(""),
+        );
+        writeFileSync(
+          join(directory, "calls.ts"),
+          'import { Box, stack, carry, unpack } from "./model.ts";\nconst left = new Box(1);\nconst right = new Box(0);\nconsole.log(stack(left, right), carry(left, right), unpack(left, right));\n',
+        );
+        const node = runNode(directory, "calls.ts");
+        const result = runCli(directory, ["-strictThrows", "model.ts"]);
+        if (throwing === "none") {
+          expect(node.status).toBe(0);
+          expect(node.stdout).toBe("1 1 1\n");
+          expect(result.status).toBe(0);
+          expect(result.stdout).toContain("No error has been found.");
+          return;
+        }
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain(`Error: ${throwing} b1b0`);
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain(`"${throwing} throws: ${throwing} b1b0"`);
+      },
+    );
+
     const runMode = (directory: string, mode: string) =>
       spawnSync(process.execPath, [DIST_CLI, "-strictThrows", "model.ts"], {
         cwd: directory,
@@ -957,6 +1010,23 @@ export const measure = (box: Box) => {
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
         "tla-ts calls no shout: its parameter text is any, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("finds no call of a re-exported function at a local function's offsets", () => {
+      const directory = writePackage('shout("hi")');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        'export const shout = (text: any) => text.toUpperCase();\nexport { quiet } from "./quiet.ts";\n',
+      );
+      writeFileSync(
+        join(directory, "quiet.ts"),
+        "export const quiet = (text: any) => text.toLowerCase();\n",
+      );
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls no quiet: its parameter text is any, whose values tla-ts can't list\n",
       );
     });
 

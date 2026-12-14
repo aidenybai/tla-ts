@@ -9983,4 +9983,2111 @@ index 2621ef8..1d382b2 100644
  }
 `,
   },
+  {
+    name: "path-to-regexp",
+    version: "9.0.0",
+    file: "src/index.ts",
+    line: 406,
+    project: "Path-to-Regexp",
+    title: "A malformed percent escape threw during routing",
+    summary:
+      "A path with an invalid percent escape made `match` throw instead of return a match or `false`.",
+    example:
+      "A request for `/%` made `match('/:id')` throw `URIError`. Route matching handles untrusted request paths, so a scanner can turn a normal miss into an exception.",
+    cause:
+      "The fix decodes a parameter with a helper that keeps the raw text when `decodeURIComponent` rejects it.",
+    action: 'matchPath("/%")',
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "handlesBadEncoding",
+    property:
+      "`matchPath` matches a path with three encodings, including two invalid ones. `handlesBadEncoding` requires each call to return without throwing.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ params = ""
+
+State 2: <matchPath("/%")>
+/\ threw = TRUE
+/\ params = ""`,
+    states: 4,
+    bundle: "node",
+    model: `import { match } from "./module.js";
+
+let threw = false;
+let params = "";
+
+export const matchPath = (input: "/%" | "/%ZZ" | "/ok") => {
+  threw = false;
+  try {
+    params = JSON.stringify(match("/:id")(input));
+  } catch {
+    threw = true;
+  }
+};
+
+export const handlesBadEncoding = () => !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 5f0674a..3112ccc 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -396,6 +396,14 @@ export type MatchFunction<P extends ParamData> = (path: string) => Match<P>;
+  */
+ export type Path = string | TokenData;
+\x20
++function tryDecode(value: string): string {
++  try {
++    return decodeURIComponent(value);
++  } catch {
++    return value;
++  }
++}
++
+ /**
+  * Transform a path into a match function.
+  */
+@@ -403,7 +411,7 @@ export function match<P extends ParamData>(
+   path: Path | Path[],
+   options: MatchOptions & ParseOptions = {},
+ ): MatchFunction<P> {
+-  const { decode = decodeURIComponent, delimiter = DEFAULT_DELIMITER } =
++  const { decode = tryDecode, delimiter = DEFAULT_DELIMITER } =
+     options;
+   const { regexp, keys } = pathToRegexp(path, options);
+\x20
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    file: "packages/next/src/shared/lib/get-hostname.ts",
+    line: 17,
+    project: "Next.js",
+    title: "An IPv6 Host header lost its address",
+    summary:
+      "`getHostname` read `[::1]:3000` as `[`, so host-based lookups saw a bracket instead of the address.",
+    example:
+      "A request to an IPv6 address sends `Host: [::1]:3000`. The helper split the header at the first colon, which is inside the brackets. Domain-locale selection and route-module lookups then received `[`.",
+    cause: "The fix keeps the bracketed address when the header starts with `[`.",
+    action: "parseHost(true)",
+    observation: "hostname",
+    actual: "[",
+    expected: "[::1]",
+    invariant: "keepsBrackets",
+    property:
+      "`parseHost` reads one IPv4 host and one IPv6 host, each with a port. `keepsBrackets` requires an IPv6 result to keep both brackets.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isIpv6 = FALSE
+/\ hostname = ""
+
+State 2: <parseHost(TRUE)>
+/\ isIpv6 = TRUE
+/\ hostname = "["`,
+    states: 3,
+    bundle: "node",
+    model: `import { getHostname } from "./module.js";
+
+let isIpv6 = false;
+let hostname = "";
+
+export const parseHost = (ipv6: boolean) => {
+  isIpv6 = ipv6;
+  hostname = getHostname({}, { host: ipv6 ? "[::1]:3000" : "example.com:3000" }) ?? "";
+};
+
+export const keepsBrackets = () => !isIpv6 || (hostname.startsWith("[") && hostname.endsWith("]"));`,
+    patch: `diff --git a/packages/next/src/shared/lib/get-hostname.ts b/packages/next/src/shared/lib/get-hostname.ts
+index e9beb51..f08983a 100644
+--- a/packages/next/src/shared/lib/get-hostname.ts
++++ b/packages/next/src/shared/lib/get-hostname.ts
+@@ -14,7 +14,10 @@ export function getHostname(
+   // hostname.
+   let hostname: string
+   if (headers?.host && !Array.isArray(headers.host)) {
+-    hostname = headers.host.toString().split(':', 1)[0]
++    const host = headers.host.toString()
++    hostname = host.startsWith('[')
++      ? host.slice(0, host.indexOf(']') + 1)
++      : host.split(':', 1)[0]
+   } else if (parsed.hostname) {
+     hostname = parsed.hostname
+   } else return
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-remote-pattern",
+    file: "packages/next/src/shared/lib/match-remote-pattern.ts",
+    line: 24,
+    project: "Next.js",
+    title: "An uppercase remote pattern rejected its own host",
+    summary: "A remote pattern with `Example.com` did not match `https://example.com`.",
+    example:
+      "DNS names are case-insensitive, and the URL parser lowercases them. The pattern reached picomatch as written, so `Example.com` produced a case-sensitive regular expression and every image from that host was rejected.",
+    cause: "The fix lowercases the pattern hostname before compiling it.",
+    action: "matchHost(true)",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "ignoresCase",
+    property:
+      "`matchHost` matches the same host through a lowercase pattern and an uppercase pattern. `ignoresCase` requires both calls to match.",
+    trace: String.raw`State 1: <Initial predicate>
+matches = TRUE
+
+State 2: <matchHost(TRUE)>
+matches = FALSE`,
+    states: 2,
+    dependencies: ["next@16.5.1"],
+    bundle: "node",
+    model: `import { matchRemotePattern } from "./module.js";
+
+let matches = true;
+
+export const matchHost = (isUppercase: boolean) => {
+  const pattern = { hostname: isUppercase ? "Example.com" : "example.com" };
+  const url = {
+    protocol: "https:",
+    port: "",
+    hostname: "example.com",
+    search: "",
+    pathname: "/logo.png",
+  };
+  matches = matchRemotePattern(pattern, url);
+};
+
+export const ignoresCase = () => matches;`,
+    patch: `diff --git a/packages/next/src/shared/lib/match-remote-pattern.ts b/packages/next/src/shared/lib/match-remote-pattern.ts
+index 657d8224..1b50b629 100644
+--- a/packages/next/src/shared/lib/match-remote-pattern.ts
++++ b/packages/next/src/shared/lib/match-remote-pattern.ts
+@@ -22,7 +22,7 @@ export function matchRemotePattern(
+       \`Pattern should define hostname but found\\n\${JSON.stringify(pattern)}\`
+     )
+   } else {
+-    if (!makeRe(pattern.hostname).test(url.hostname)) {
++    if (!makeRe(pattern.hostname.toLowerCase()).test(url.hostname)) {
+       return false
+     }
+   }
+`,
+  },
+  {
+    name: "nanoid",
+    version: "6.0.2",
+    file: "index.js",
+    line: 30,
+    project: "Nano ID",
+    title: "An empty alphabet made Nano ID spin forever",
+    summary:
+      "`customAlphabet('', 5)()` never returned because the rejection loop had no character to append.",
+    example:
+      "An alphabet that comes from configuration can be empty. `customRandom` divides by the alphabet length, so the cutoff became `NaN`. Every fill produced no accepted byte, and the `while (true)` loop never ended. A request that generated an ID hung the process.",
+    cause:
+      "The fix rejects an empty alphabet when the generator is created, before any call can loop.",
+    action: "makeGenerator(true)",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsEmptyAlphabet",
+    property:
+      "`makeGenerator` creates a generator with an empty alphabet and with `ab`. `rejectsEmptyAlphabet` requires the empty case to throw, because calling the returned function never fills an ID.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isEmpty = FALSE
+/\ threw = FALSE
+
+State 2: <makeGenerator(TRUE)>
+/\ isEmpty = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { customRandom } from "./module.js";
+
+let isEmpty = false;
+let threw = false;
+
+export const makeGenerator = (emptyAlphabet: boolean) => {
+  isEmpty = emptyAlphabet;
+  threw = false;
+  try {
+    customRandom(emptyAlphabet ? "" : "ab", 5, (size: number) => new Uint8Array(size));
+  } catch {
+    threw = true;
+  }
+};
+
+export const rejectsEmptyAlphabet = () => !isEmpty || threw;`,
+    patch: `diff --git a/index.js b/index.js
+index 7b1ace7..13a4eba 100644
+--- a/index.js
++++ b/index.js
+@@ -27,6 +27,10 @@ export function random(bytes) {
+ }
+ 
+ export function customRandom(alphabet, defaultSize, getRandom) {
++  if (!alphabet.length) {
++    throw new RangeError('Alphabet must contain at least one character')
++  }
++
+   // Random bytes are 0-255. \`random % alphabet.length\` can waste
+   // that entropy by making some symbols more likely.
+   //
+@@ -44,6 +48,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+     let mask = alphabet.length - 1
+ 
+     return (size = defaultSize) => {
++      if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+       if (!size) return ''
+       let id = ''
+       while (true) {
+@@ -61,6 +66,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+   }
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     if (!size) return ''
+     let id = ''
+     // Secure random calls are expensive because system calls
+@@ -131,6 +137,7 @@ export function customAlphabet(alphabet, defaultSize = 21) {
+   let poolNext = 0
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     // \`|=\` convert \`size\` to number to prevent \`valueOf\` abusing
+     // and pool offset pollution
+     size |= 0
+`,
+  },
+  {
+    name: "nanoid",
+    version: "6.0.2",
+    slug: "nanoid-size",
+    file: "index.js",
+    line: 51,
+    project: "Nano ID",
+    title: "A NaN size produced an empty ID",
+    summary: "`customAlphabet('ab', NaN)()` returned `''`, so every request shared one ID.",
+    example:
+      "A size that comes from `parseInt` or a broken calculation can be `NaN`. `size |= 0` turned it into `0`, and the generator returned the empty string. Two empty IDs collide, so a dedupe or session key stops being unique.",
+    cause: "The fix rejects a `NaN` size instead of coercing it to zero.",
+    action: "generate(true)",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsInvalidSize",
+    property:
+      "`generate` asks for four characters and for a `NaN` count. `rejectsInvalidSize` requires the `NaN` call to throw rather than return an empty ID.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isInvalid = FALSE
+/\ threw = FALSE
+
+State 2: <generate(TRUE)>
+/\ isInvalid = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { customRandom } from "./module.js";
+
+let isInvalid = false;
+let threw = false;
+
+export const generate = (invalidSize: boolean) => {
+  isInvalid = invalidSize;
+  threw = false;
+  const generator = customRandom("ab", invalidSize ? NaN : 4, (size: number) => {
+    const bytes = new Uint8Array(size);
+    for (let index = 0; index < size; index++) bytes[index] = index;
+    return bytes;
+  });
+  try {
+    generator();
+  } catch {
+    threw = true;
+  }
+};
+
+export const rejectsInvalidSize = () => !isInvalid || threw;`,
+    patch: `diff --git a/index.js b/index.js
+index 7b1ace7..13a4eba 100644
+--- a/index.js
++++ b/index.js
+@@ -27,6 +27,10 @@ export function random(bytes) {
+ }
+ 
+ export function customRandom(alphabet, defaultSize, getRandom) {
++  if (!alphabet.length) {
++    throw new RangeError('Alphabet must contain at least one character')
++  }
++
+   // Random bytes are 0-255. \`random % alphabet.length\` can waste
+   // that entropy by making some symbols more likely.
+   //
+@@ -44,6 +48,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+     let mask = alphabet.length - 1
+ 
+     return (size = defaultSize) => {
++      if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+       if (!size) return ''
+       let id = ''
+       while (true) {
+@@ -61,6 +66,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+   }
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     if (!size) return ''
+     let id = ''
+     // Secure random calls are expensive because system calls
+@@ -131,6 +137,7 @@ export function customAlphabet(alphabet, defaultSize = 21) {
+   let poolNext = 0
+ 
+   return (size = defaultSize) => {
++    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
+     // \`|=\` convert \`size\` to number to prevent \`valueOf\` abusing
+     // and pool offset pollution
+     size |= 0
+`,
+  },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-max-age",
+    file: "src/index.ts",
+    line: 440,
+    project: "cookie",
+    title: "An oversized Max-Age produced a cookie its own serializer rejected",
+    summary:
+      "`parseSetCookie` read `Max-Age=999999999999999999999` as `1e21`, and `stringifySetCookie` then threw.",
+    example:
+      "A header with a 21-digit Max-Age parsed into a cookie whose `maxAge` was `1e21`. Echoing that cookie back threw `TypeError: cookie maxAge is invalid`. A proxy that parses and reserializes `Set-Cookie` turned a valid response into a server error.",
+    cause:
+      "The fix clamps a parsed Max-Age to `Number.MAX_SAFE_INTEGER`, which keeps the far-future meaning and stays serializable.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a normal Max-Age and an oversized one, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 2,
+    bundle: "node",
+    model: `import { parseSetCookie, stringifySetCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isHuge: boolean) => {
+  tested = true;
+  threw = false;
+  const cookie = parseSetCookie(
+    isHuge ? "a=b; Max-Age=999999999999999999999" : "a=b; Max-Age=10",
+  );
+  try {
+    stringifySetCookie({ name: cookie.name, value: cookie.value, maxAge: cookie.maxAge });
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..e9d949c 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -437,7 +437,15 @@ export function parseSetCookie(str: string, options?: ParseOptions): SetCookie {
+         setCookie.path = val;
+         break;
+       case "max-age":
+-        if (val && maxAgeRegExp.test(val)) setCookie.maxAge = Number(val);
++        if (val && maxAgeRegExp.test(val)) {
++          const maxAge = Number(val);
++          setCookie.maxAge =
++            maxAge > Number.MAX_SAFE_INTEGER
++              ? Number.MAX_SAFE_INTEGER
++              : maxAge < -Number.MAX_SAFE_INTEGER
++                ? -Number.MAX_SAFE_INTEGER
++                : maxAge;
++        }
+         break;
+       case "expires":
+         if (!val) break;
+`,
+  },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-name",
+    file: "src/index.ts",
+    line: 133,
+    project: "cookie",
+    title: "A cookie name with a space broke the header round trip",
+    summary: "`parseCookie` accepted `a b=c`, and `stringifyCookie` then threw on the same name.",
+    example:
+      "A Cookie header with a space in a name parsed into `{ 'a b': 'c' }`. Passing that object to `stringifyCookie` threw `TypeError: cookie name is invalid: a b`. A gateway that parses and re-emits cookies failed on a header the parser had accepted.",
+    cause:
+      "The fix skips a pair whose name is not an RFC 6265 token, so the parser cannot produce a name the serializer rejects.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a header with a valid pair and with an invalid name, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 2,
+    bundle: "node",
+    model: `import { parseCookie, stringifyCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isInvalid: boolean) => {
+  tested = true;
+  threw = false;
+  const parsed = parseCookie(isInvalid ? "a b=c; good=1" : "good=1");
+  try {
+    stringifyCookie(parsed);
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..b01e9e9 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -132,6 +132,11 @@ export function parseCookie(str: string, options?: ParseOptions): Cookies {
+\x20
+     const key = valueSlice(str, index, eqIdx);
+\x20
++    if (!cookieNameRegExp.test(key)) {
++      index = endIdx + 1;
++      continue;
++    }
++
+     // only assign once
+     if (obj[key] === undefined) {
+       obj[key] = dec(valueSlice(str, eqIdx + 1, endIdx));
+`,
+  },
+  {
+    name: "tough-cookie",
+    version: "6.1.0",
+    file: "lib/cookie/cookie.ts",
+    line: 749,
+    project: "tough-cookie",
+    title: "A cookie value with a semicolon injected attributes",
+    summary:
+      "`Cookie#toString` wrote a value unescaped, so `; Secure` in the value became the Secure attribute.",
+    example:
+      "A cookie with value `abc; Secure` serialized as `session=abc; Secure; Domain=example.com; Path=/`. Reparsing gave value `abc` with `Secure` set. A value that comes from user input could add or change attributes, and a newline in the value fails Node's header check.",
+    cause:
+      "The fix rejects a value outside RFC 6265's cookie-octet set before writing it, as the library already does for names in `validate()`.",
+    action: "serialize()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsUnsafeValue",
+    property:
+      "Node records whether serializing a value with `; Secure` throws, and what reparsing the header produced. The model reads the recorded flag, and `rejectsUnsafeValue` requires the unsafe value to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <serialize>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    dependencies: ["tldts@7.6.8"],
+    bundle: "node",
+    record: `import { Cookie } from "./module.js";
+
+const cookie = new Cookie({
+  key: "session",
+  value: "abc; Secure",
+  domain: "example.com",
+  path: "/",
+});
+
+let threw = false;
+let value = "";
+let secure = false;
+try {
+  const header = cookie.toString();
+  const parsed = Cookie.parse(header);
+  value = parsed.value;
+  secure = Boolean(parsed.secure);
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ throws: threw, value, secure }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const serialize = () => {
+  tested = true;
+  threw = outputs.throws;
+};
+
+export const rejectsUnsafeValue = () => !tested || threw;`,
+    patch: `diff --git a/lib/cookie/cookie.ts b/lib/cookie/cookie.ts
+index 100402f..c8129ea 100644
+--- a/lib/cookie/cookie.ts
++++ b/lib/cookie/cookie.ts
+@@ -747,6 +747,9 @@ export class Cookie {
+    */
+   cookieString(): string {
+     const val = this.value || ''
++    if (val && !COOKIE_OCTETS.test(val)) {
++      throw new TypeError(\`Invalid cookie value: \${val}\`)
++    }
+     if (this.key) {
+       return \`\${this.key}=\${val}\`
+     }
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-host-condition",
+    file: "packages/next/src/shared/lib/router/utils/prepare-destination.ts",
+    line: 84,
+    project: "Next.js",
+    title: "An IPv6 host skipped a host-gated route",
+    summary:
+      "`matchHas` read `Host: [::1]:3000` as `[`, so a route with a host condition did not match an IPv6 request.",
+    example:
+      "A rewrite or middleware matcher can require `has: [{ type: 'host', value: '...' }]`. For an IPv6 request the helper split the header at the first colon inside the brackets and produced `[`. The host condition failed, so the gated route or middleware did not run for IPv6 clients.",
+    cause: "The fix keeps a bracketed IPv6 address whole, then removes its port.",
+    action: "checkHost(true)",
+    observation: "matched",
+    actual: false,
+    expected: true,
+    invariant: "matchesHost",
+    property:
+      "`checkHost` evaluates a host condition for an IPv4 host and an IPv6 host. `matchesHost` requires the IPv6 request to satisfy the same host condition.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isIpv6 = FALSE
+/\ matched = TRUE
+
+State 2: <checkHost(TRUE)>
+/\ isIpv6 = TRUE
+/\ matched = FALSE`,
+    states: 3,
+    dependencies: ["next@16.5.1"],
+    bundle: "browser",
+    model: `import { matchHas } from "./module.js";
+
+let isIpv6 = false;
+let matched = true;
+
+export const checkHost = (ipv6: boolean) => {
+  isIpv6 = ipv6;
+  const request = {
+    headers: { host: ipv6 ? "[::1]:3000" : "example.com:3000" },
+    cookies: {},
+  };
+  matched = Boolean(matchHas(request, {}, [{ type: "host", value: "\\\\[::1\\\\]|example\\\\.com" }]));
+};
+
+export const matchesHost = () => !isIpv6 || matched;`,
+    patch: `diff --git a/packages/next/src/shared/lib/router/utils/prepare-destination.ts b/packages/next/src/shared/lib/router/utils/prepare-destination.ts
+index ad0090bd..3092a12b 100644
+--- a/packages/next/src/shared/lib/router/utils/prepare-destination.ts
++++ b/packages/next/src/shared/lib/router/utils/prepare-destination.ts
+@@ -81,8 +81,10 @@ export function matchHas(
+       }
+       case 'host': {
+         const { host } = req?.headers || {}
+-        // remove port from host if present
+-        const hostname = host?.split(':', 1)[0].toLowerCase()
++        // keep a bracketed IPv6 address whole and remove a port from it
++        const hostname = host?.startsWith('[')
++          ? host.slice(0, host.indexOf(']') + 1).toLowerCase()
++          : host?.split(':', 1)[0].toLowerCase()
+         value = hostname
+         break
+       }
+`,
+  },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-domain",
+    file: "src/index.ts",
+    line: 433,
+    project: "cookie",
+    title: "A cookie domain with a space broke the header round trip",
+    summary:
+      "`parseSetCookie` accepted `Domain=exa mple.com`, and `stringifySetCookie` then threw on the same domain.",
+    example:
+      "A header with a malformed domain parsed into a cookie whose `domain` had a space. Passing that cookie back to `stringifySetCookie` threw `cookie domain is invalid`. A gateway that parses and re-emits `Set-Cookie` failed on a header the parser had accepted.",
+    cause:
+      "The fix checks a parsed domain against the domain syntax and ignores a value that cannot be serialized.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a valid domain and a domain with a space, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 3,
+    bundle: "node",
+    model: `import { parseSetCookie, stringifySetCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isInvalid: boolean) => {
+  tested = true;
+  threw = false;
+  const cookie = parseSetCookie(
+    isInvalid ? "a=b; Domain=exa mple.com" : "a=b; Domain=example.com",
+  );
+  try {
+    stringifySetCookie({ name: cookie.name, value: cookie.value, domain: cookie.domain });
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..62adfe1 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -431,7 +431,7 @@ export function parseSetCookie(str: string, options?: ParseOptions): SetCookie {
+         setCookie.partitioned = true;
+         break;
+       case "domain":
+-        setCookie.domain = val;
++        if (domainValueRegExp.test(val)) setCookie.domain = val;
+         break;
+       case "path":
+         setCookie.path = val;
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-default-port",
+    file: "packages/next/src/shared/lib/match-remote-pattern.ts",
+    line: 15,
+    project: "Next.js",
+    title: "A remote pattern with the default port rejected its host",
+    summary:
+      "A remote pattern with `port: '443'` did not match `https://example.com/`, because a URL leaves its default port empty.",
+    example:
+      "The docs let a pattern name a port. When the pattern names `443` and the URL uses `https` without writing the port, `url.port` is `''`. The comparison failed and the image optimizer answered 400 for every image from that host.",
+    cause:
+      "The fix resolves the protocol's default port when the URL has no explicit port, then compares it with the pattern.",
+    action: "matchPort(true)",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesDefaultPort",
+    property:
+      "`matchPort` matches an `https` image with a pattern that names `443` and with a pattern that names no port. `usesDefaultPort` requires the explicit default port to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isExplicit = FALSE
+/\ matches = TRUE
+
+State 2: <matchPort(TRUE)>
+/\ isExplicit = TRUE
+/\ matches = FALSE`,
+    states: 3,
+    dependencies: ["next@16.5.1"],
+    bundle: "browser",
+    model: `import { matchRemotePattern } from "./module.js";
+
+let isExplicit = false;
+let matches = true;
+
+export const matchPort = (explicit: boolean) => {
+  isExplicit = explicit;
+  const pattern = explicit
+    ? { protocol: "https", hostname: "example.com", port: "443" }
+    : { protocol: "https", hostname: "example.com" };
+  const url = {
+    protocol: "https:",
+    port: "",
+    hostname: "example.com",
+    search: "",
+    pathname: "/logo.png",
+  };
+  matches = matchRemotePattern(pattern, url);
+};
+
+export const usesDefaultPort = () => !isExplicit || matches;`,
+    patch: `diff --git a/packages/next/src/shared/lib/match-remote-pattern.ts b/packages/next/src/shared/lib/match-remote-pattern.ts
+index 657d8224..a700e7c9 100644
+--- a/packages/next/src/shared/lib/match-remote-pattern.ts
++++ b/packages/next/src/shared/lib/match-remote-pattern.ts
+@@ -12,7 +12,10 @@ export function matchRemotePattern(
+     }
+   }
+   if (pattern.port !== undefined) {
+-    if (pattern.port !== url.port) {
++    const port =
++      url.port ||
++      (url.protocol === 'https:' ? '443' : url.protocol === 'http:' ? '80' : '')
++    if (pattern.port !== port) {
+       return false
+     }
+   }
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-network-path",
+    file: "packages/next/src/shared/lib/utils.ts",
+    line: 324,
+    project: "Next.js",
+    title: "A protocol-relative URL was not absolute",
+    summary:
+      "`isAbsoluteUrl('//evil.com/x')` returned false, so `isLocalURL` treated a network-path reference as a local path.",
+    example:
+      "A network-path reference such as `//cdn.example.com/x` names an authority without a scheme. The helper required a scheme, so the router considered the link local and handled it as a same-origin path instead of a cross-origin navigation.",
+    cause: "The fix treats a leading `//` as an absolute URL.",
+    action: "checkUrl(true)",
+    observation: "absolute",
+    actual: false,
+    expected: true,
+    invariant: "treatsNetworkPath",
+    property:
+      "`checkUrl` classifies an `https` URL and a protocol-relative URL. `treatsNetworkPath` requires both to be absolute.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ absolute = FALSE
+
+State 2: <checkUrl(TRUE)>
+/\ tested = TRUE
+/\ absolute = FALSE`,
+    states: 3,
+    bundle: "browser",
+    model: `import { isAbsoluteUrl } from "./module.js";
+
+let tested = false;
+let absolute = false;
+
+export const checkUrl = (protocolRelative: boolean) => {
+  tested = true;
+  absolute = isAbsoluteUrl(protocolRelative ? "//evil.com/x" : "https://example.com/x");
+};
+
+export const treatsNetworkPath = () => !tested || absolute;`,
+    patch: `diff --git a/packages/next/src/shared/lib/utils.ts b/packages/next/src/shared/lib/utils.ts
+index 7f1377ac..10a6eb20 100644
+--- a/packages/next/src/shared/lib/utils.ts
++++ b/packages/next/src/shared/lib/utils.ts
+@@ -322,6 +322,11 @@ export function execOnce<T extends (...args: any[]) => ReturnType<T>>(
+ // Absolute URL: https://tools.ietf.org/html/rfc3986#section-4.3
+ const ABSOLUTE_URL_REGEX = /^[a-zA-Z][a-zA-Z\\d+\\-.]*?:/
+ export const isAbsoluteUrl = (url: string) => {
++  // A network-path reference has an authority even without a scheme.
++  if (url.startsWith('//')) {
++    return true
++  }
++
+   // Fast path: an absolute URL must start with a letter (the scheme).
+   // Check for a-z and A-Z without the cost of the regex.
+   const c = url.charCodeAt(0)
+`,
+  },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-expires",
+    file: "src/index.ts",
+    line: 442,
+    project: "cookie",
+    title: "An ancient cookie Expires produced a cookie its serializer rejected",
+    summary:
+      "`parseSetCookie` accepted `Expires` in year 1500, and `stringifySetCookie` then threw because it requires years 1601 to 9999.",
+    example:
+      "A header with `Expires=Fri, 01 Jan 1500 00:00:00 GMT` parsed into a cookie with a year-1500 date. Passing that cookie back to `stringifySetCookie` threw `cookie expires is invalid`. A proxy that parses and re-emits `Set-Cookie` failed on a header the parser had accepted.",
+    cause: "The fix ignores an `Expires` date outside the range the serializer accepts.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a year-2100 expiry and a year-1500 expiry, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 2,
+    bundle: "node",
+    model: `import { parseSetCookie, stringifySetCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isAncient: boolean) => {
+  tested = true;
+  threw = false;
+  const cookie = parseSetCookie(
+    isAncient
+      ? "a=b; Expires=Fri, 01 Jan 1500 00:00:00 GMT"
+      : "a=b; Expires=Fri, 01 Jan 2100 00:00:00 GMT",
+  );
+  try {
+    stringifySetCookie({ name: cookie.name, value: cookie.value, expires: cookie.expires });
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..2560f3e 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -442,7 +442,12 @@ export function parseSetCookie(str: string, options?: ParseOptions): SetCookie {
+       case "expires":
+         if (!val) break;
+         const date = new Date(val);
+-        if (Number.isFinite(date.valueOf())) setCookie.expires = date;
++        if (
++          Number.isFinite(date.valueOf()) &&
++          date.getUTCFullYear() >= 1601 &&
++          date.getUTCFullYear() <= 9999
++        )
++          setCookie.expires = date;
+         break;
+       case "priority":
+         if (!val) break;
+`,
+  },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-impossible-date",
+    entry: "packages/effect/src/Schema.ts",
+    file: "packages/effect/src/SchemaGetter.ts",
+    line: 1056,
+    project: "Effect",
+    title: "An impossible calendar date passed a date schema",
+    summary:
+      "`Schema.DateFromString` decoded `2023-02-30` to March 2, because the parser kept the rollover that `Date` applies.",
+    example:
+      "ISO 8601 has no February 30. `new Date('2023-02-30')` rolls over to March 2, and the schema only checked that the result was a valid `Date`. A birthday or an expiry field accepted a date that never existed. February 29 of a non-leap year and April 31 behaved the same way.",
+    cause:
+      "The fix checks the parsed year, month and day against the date part of the input before it accepts the result.",
+    action: "decode()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsImpossibleDate",
+    property:
+      "Node decodes `2023-02-30` with the real schema and records whether it throws. The model reads that flag, and `rejectsImpossibleDate` requires the impossible date to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <decode>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "browser",
+    record: `import { DateFromString, decodeUnknownSync } from "./module.js";
+
+let threw = false;
+let value = "";
+try {
+  value = decodeUnknownSync(DateFromString)("2023-02-30").toISOString();
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ throws: threw, value }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const decode = () => {
+  tested = true;
+  threw = outputs.throws;
+};
+
+export const rejectsImpossibleDate = () => !tested || threw;`,
+    patch: `diff --git a/packages/effect/src/SchemaGetter.ts b/packages/effect/src/SchemaGetter.ts
+index 715df7c..f8b6c38 100644
+--- a/packages/effect/src/SchemaGetter.ts
++++ b/packages/effect/src/SchemaGetter.ts
+@@ -1054,7 +1054,21 @@ export function BigInt<E extends string | number | bigint | boolean>(): Getter<b
+  * @since 4.0.0
+  */
+ export function Date<E extends string | number | Date>(): Getter<Date, E> {
+-  return transform((u) => new globalThis.Date(u))
++  return transform((u) => {
++    const date = new globalThis.Date(u)
++    if (typeof u === "string") {
++      const match = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(u)
++      if (
++        match !== null &&
++        (date.getUTCFullYear() !== Number(match[1]) ||
++          date.getUTCMonth() + 1 !== Number(match[2]) ||
++          date.getUTCDate() !== Number(match[3]))
++      ) {
++        throw new globalThis.Error(\`Invalid date: \${u}\`)
++      }
++    }
++    return date
++  })
+ }
+\x20
+ /**
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    file: "packages/typescript/src/api/path.ts",
+    line: 190,
+    project: "TypeScript",
+    title: "Removing a trailing separator turned the root into an empty path",
+    summary:
+      "`removeTrailingDirectorySeparator('/')` returned `''`, so the volume root became a relative empty path.",
+    example:
+      "The helper removed the only separator of a root. A caller that strips a trailing separator from `/` or `c:/` then resolves a child against an empty path, which points at the working directory instead of the volume root.",
+    cause: "The fix keeps the separator when the path is only a root.",
+    action: "stripSeparator(true)",
+    observation: "kept",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoot",
+    property:
+      "`stripSeparator` strips a trailing separator from an ordinary directory and from a root. `keepsRoot` requires the root length to survive both calls.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isRoot = FALSE
+/\ kept = TRUE
+
+State 2: <stripSeparator(TRUE)>
+/\ isRoot = TRUE
+/\ kept = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { getRootLength, removeTrailingDirectorySeparator } from "./module.js";
+
+let isRoot = false;
+let kept = true;
+
+export const stripSeparator = (root: boolean) => {
+  isRoot = root;
+  const path = root ? "/" : "/a/";
+  kept = getRootLength(removeTrailingDirectorySeparator(path)) === getRootLength(path);
+};
+
+export const keepsRoot = () => !isRoot || kept;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea7..509b2d5 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -188,7 +188,7 @@ export function hasTrailingDirectorySeparator(path: string): boolean {
+  * Removes a trailing directory separator from a path, if it does not already have one.
+  */
+ export function removeTrailingDirectorySeparator(path: string): string {
+-    if (hasTrailingDirectorySeparator(path)) {
++    if (path.length > getRootLength(path) && hasTrailingDirectorySeparator(path)) {
+         return path.substr(0, path.length - 1);
+     }
+     return path;
+`,
+  },
+  {
+    name: "proper-lockfile",
+    version: "4.1.2",
+    file: "lib/lockfile.js",
+    line: 292,
+    project: "proper-lockfile",
+    title: "A release deleted a lock that another process owned",
+    summary: "After another process replaced the lock, `release()` removed the new lock anyway.",
+    example:
+      "Process A holds a lock. A stale check lets process B remove the lock and create its own. A then calls release, which deletes B's lock directory without checking ownership. A third process can acquire the lock while B still holds it, so mutual exclusion fails.",
+    cause:
+      "The fix checks that the lockfile still has the mtime recorded at acquisition before removing it, and rejects with `ENOTACQUIRED` otherwise.",
+    action: "release()",
+    observation: "survives",
+    actual: false,
+    expected: true,
+    invariant: "keepsForeignLock",
+    dependencies: ["graceful-fs@4.2.11", "retry@0.12.0", "signal-exit@3.0.7"],
+    property:
+      "Node acquires a lock, replaces its directory with a new one, and calls release. The model reads whether the new lock survived, and `keepsForeignLock` requires it to remain.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ survives = TRUE
+
+State 2: <release>
+/\ tested = TRUE
+/\ survives = FALSE`,
+    states: 2,
+    record: `import { mkdtempSync, writeFileSync, rmSync, mkdirSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import lockfile from "./package/index.js";
+
+const directory = mkdtempSync(join(tmpdir(), "lock-study-"));
+const target = join(directory, "file.txt");
+writeFileSync(target, "x");
+const lockPath = \`\${target}.lock\`;
+
+const release = await lockfile.lock(target, { retries: 0, update: 1000, stale: 2000 });
+rmSync(lockPath, { recursive: true, force: true });
+await new Promise((resolve) => setTimeout(resolve, 50));
+mkdirSync(lockPath);
+
+let released = false;
+let code = "";
+try {
+  await release();
+  released = true;
+} catch (error: any) {
+  code = String(error.code);
+}
+const survives = existsSync(lockPath);
+rmSync(directory, { recursive: true, force: true });
+console.log(JSON.stringify({ released, survives, code }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let survives = true;
+
+export const release = () => {
+  tested = true;
+  survives = outputs.survives;
+};
+
+export const keepsForeignLock = () => !tested || survives;`,
+    patch: `diff --git a/lib/lockfile.js b/lib/lockfile.js
+index 97b6637..11b5a9f 100644
+--- a/lib/lockfile.js
++++ b/lib/lockfile.js
+@@ -289,7 +289,20 @@ function unlock(file, options, callback) {
+         lock.released = true; // Signal the lock has been released
+         delete locks[file]; // Delete from locks
+\x20
+-        removeLock(file, options, callback);
++        options.fs.stat(lock.lockfilePath, (statErr, stat) => {
++            if (statErr) {
++                if (statErr.code === 'ENOENT') {
++                    return callback();
++                }
++                return callback(statErr);
++            }
++
++            if (lock.mtime.getTime() !== stat.mtime.getTime()) {
++                return callback(Object.assign(new Error('Lock is not owned by you'), { code: 'ENOTACQUIRED' }));
++            }
++
++            removeLock(file, options, callback);
++        });
+     });
+ }
+\x20
+`,
+  },
+  {
+    name: "qs",
+    version: "6.17.1",
+    entry: "lib/index.js",
+    file: "lib/parse.js",
+    line: 141,
+    project: "qs",
+    title: "Padding a query hid its parameters from the limit",
+    summary:
+      "`qs.parse('&&&&a=1', { parameterLimit: 1 })` returned `{}`, because empty pairs counted against the limit.",
+    example:
+      "An attacker or an edge proxy can prepend `&` characters to a query. The parser spends its parameter budget on empty pairs and drops the real ones. A backend with a parameter limit then sees fewer parameters than the edge sent, so the two disagree about the same request.",
+    cause: "The fix counts only non-empty pairs against the limit.",
+    action: "parsePadding()",
+    observation: "kept",
+    actual: false,
+    expected: true,
+    invariant: "keepsParameter",
+    property:
+      "Node parses a padded query with a limit of one and records whether `a` survived. The model reads that flag, and `keepsParameter` requires the real pair to be kept.",
+    trace: String.raw`State 1: <Initial predicate>
+kept = TRUE
+
+State 2: <parsePadding>
+kept = FALSE`,
+    states: 1,
+    dependencies: ["es-define-property@1.0.1", "side-channel@1.1.0"],
+    bundle: "node",
+    record: `import qs from "./module.js";
+
+const result = qs.parse("&&&&a=1", { parameterLimit: 1 });
+console.log(JSON.stringify({ kept: result.a === "1" }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let kept = true;
+
+export const parsePadding = () => {
+  kept = outputs.kept;
+};
+
+export const keepsParameter = () => kept;`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 9f4010c..d7b3ab4 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -138,13 +138,21 @@ var parseValues = function parseQueryStringValues(str, options) {
+     cleanStr = cleanStr.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
+\x20
+     var limit = options.parameterLimit === Infinity ? void undefined : options.parameterLimit;
+-    var parts = cleanStr.split(
+-        options.delimiter,
+-        options.throwOnLimitExceeded && typeof limit !== 'undefined' ? limit + 1 : limit
+-    );
++    var parts = cleanStr.split(options.delimiter);
+\x20
+-    if (options.throwOnLimitExceeded && typeof limit !== 'undefined' && parts.length > limit) {
+-        throw new RangeError('Parameter limit exceeded. Only ' + limit + ' parameter' + (limit === 1 ? '' : 's') + ' allowed.');
++    if (typeof limit !== 'undefined') {
++        var kept = [];
++        for (var p = 0; p < parts.length; p += 1) {
++            if (parts[p] !== '') {
++                kept[kept.length] = parts[p];
++            }
++        }
++
++        if (options.throwOnLimitExceeded && kept.length > limit) {
++            throw new RangeError('Parameter limit exceeded. Only ' + limit + ' parameter' + (limit === 1 ? '' : 's') + ' allowed.');
++        }
++
++        parts = kept.slice(0, limit);
+     }
+\x20
+     var skipIndex = -1; // Keep track of where the utf8 sentinel was found
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    slug: "typescript-lone-parent",
+    file: "packages/typescript/src/api/path.ts",
+    line: 318,
+    project: "TypeScript",
+    title: "Normalizing a lone parent segment kept its child",
+    summary:
+      "`normalizePath('a/..')` returned `'a'`, so a path that steps up stayed inside its child.",
+    example:
+      "`a/..` names the directory that contains `a`. The normalizer kept the only segment instead of removing it. A containment check that normalizes `a/..` and compares prefixes then keeps files it should exclude.",
+    cause: "The fix resolves the popped only segment to the root instead of the segment.",
+    action: "normalize(true)",
+    observation: "normalized",
+    actual: "a",
+    expected: "",
+    invariant: "cancelsParent",
+    property:
+      "`normalize` normalizes `a/..` and `a/b/..`. `cancelsParent` requires each parent segment to cancel the segment before it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isSingle = FALSE
+/\ tested = FALSE
+/\ normalized = ""
+
+State 2: <normalize(TRUE)>
+/\ isSingle = TRUE
+/\ tested = TRUE
+/\ normalized = "a"`,
+    states: 3,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let isSingle = false;
+let tested = false;
+let normalized = "";
+
+export const normalize = (singleSegment: boolean) => {
+  isSingle = singleSegment;
+  tested = true;
+  normalized = normalizePath(singleSegment ? "a/.." : "a/b/..");
+};
+
+export const cancelsParent = () => !tested || normalized === (isSingle ? "" : "a");`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..bcaa5745c 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -315,7 +315,7 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                     normalized = path.substring(0, Math.max(rootLength, path.lastIndexOf(directorySeparator, normalizedUpTo - 2)));
+                 }
+                 else {
+-                    normalized = path.substring(0, normalizedUpTo);
++                    normalized = root;
+                 }
+             }
+             else {
+`,
+  },
+  {
+    name: "axios",
+    version: "1.22.0",
+    file: "lib/core/buildFullPath.js",
+    line: 75,
+    project: "Axios",
+    title: "A protocol-relative URL reached Node without a scheme",
+    summary:
+      "`buildFullPath` returned `//cdn.example.com/x`, which Node's `URL` rejects because it has no scheme.",
+    example:
+      "A link from user input that begins `//` is valid in browsers, and `isAbsoluteURL` classifies it as absolute. Axios passed it through unchanged, and the Node adapter's `new URL` threw `Invalid URL` before any request was sent.",
+    cause: "The fix qualifies a protocol-relative target with the base URL's scheme.",
+    action: "buildPath()",
+    observation: "keepsScheme",
+    actual: false,
+    expected: true,
+    invariant: "requiresScheme",
+    property:
+      "Node builds a full path from an `https` base and a protocol-relative target. The model reads whether the result keeps a scheme, and `requiresScheme` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsScheme = TRUE
+
+State 2: <buildPath>
+/\ tested = TRUE
+/\ keepsScheme = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import buildFullPath from "./module.js";
+
+const url = buildFullPath("https://api.example.com/v1", "//cdn.example.com/x", true, undefined);
+console.log(JSON.stringify({ url, keepsScheme: url.startsWith("https://") }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsScheme = true;
+
+export const buildPath = () => {
+  tested = true;
+  keepsScheme = outputs.keepsScheme;
+};
+
+export const requiresScheme = () => !tested || keepsScheme;`,
+    patch: `diff --git a/lib/core/buildFullPath.js b/lib/core/buildFullPath.js
+index 6a962d4..d9b5e45 100644
+--- a/lib/core/buildFullPath.js
++++ b/lib/core/buildFullPath.js
+@@ -72,5 +72,11 @@ export default function buildFullPath(baseURL, requestedURL, allowAbsoluteUrls,
+     assertValidHttpProtocolURL(baseURL, config);
+     return combineURLs(baseURL, requestedURL);
+   }
++  if (baseURL && typeof requestedURL === 'string' && requestedURL.startsWith('//')) {
++    const scheme = baseURL.slice(0, baseURL.indexOf(':') + 1);
++    if (scheme.length > 1) {
++      return scheme + requestedURL;
++    }
++  }
+   return requestedURL;
+ }
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    slug: "typescript-triple-slash",
+    file: "packages/typescript/src/api/path.ts",
+    line: 355,
+    project: "TypeScript",
+    title: "Three leading slashes survived normalization",
+    summary:
+      "`normalizePath('///etc/passwd')` returned `///etc/passwd`, so one file had two normalized spellings.",
+    example:
+      "POSIX leaves exactly two leading slashes implementation-defined and collapses three or more to one. TypeScript kept the run, so the same file normalized to both `///etc/passwd` and `/etc/passwd`. An allowlist or containment check that compares normalized paths treats them as different.",
+    cause:
+      "The fix collapses a run of three or more leading separators to one, and keeps `//host` and `//server/share`.",
+    action: "normalize(true)",
+    observation: "sameRoot",
+    actual: false,
+    expected: true,
+    invariant: "comparesRoots",
+    property:
+      "`normalize` normalizes `/etc/passwd` and a version with extra leading slashes. `comparesRoots` requires both to produce the same path.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ sameRoot = TRUE
+
+State 2: <normalize(TRUE)>
+/\ tested = TRUE
+/\ sameRoot = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let tested = false;
+let sameRoot = true;
+
+export const normalize = (tripleSlash: boolean) => {
+  tested = true;
+  const left = normalizePath(tripleSlash ? "///etc/passwd" : "/etc/passwd");
+  const right = normalizePath("/etc/passwd");
+  sameRoot = left === right;
+};
+
+export const comparesRoots = () => !tested || sameRoot;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..6408035a4 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -352,6 +352,11 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+  */
+ export function normalizePath(path: string): string {
+     path = normalizeSlashes(path);
++    if (path.charCodeAt(0) === CharacterCodesSlash && path.charCodeAt(1) === CharacterCodesSlash && path.charCodeAt(2) === CharacterCodesSlash) {
++        let k = 3;
++        while (k < path.length && path.charCodeAt(k) === CharacterCodesSlash) k++;
++        path = path.slice(k - 1);
++    }
+     let normalized = simpleNormalizePath(path);
+     if (normalized !== undefined) {
+         return normalized;
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    slug: "typescript-dot-slash",
+    file: "packages/typescript/src/api/path.ts",
+    line: 241,
+    project: "TypeScript",
+    title: "A double slash after a leading dot made a relative path absolute",
+    summary:
+      "`normalizePath('.//a')` returned `/a`, so a relative path resolved from the filesystem root.",
+    example:
+      "The fast path removed the leading `./` from `.//a` and left `/a`, which is absolute. A relative path supplied by a caller could resolve from the root of the volume instead of the project directory. `.///a` and `.////a` behaved the same way.",
+    cause: "The fix strips the leading `./` only when the next character is not another separator.",
+    action: "normalize(true)",
+    observation: "staysRelative",
+    actual: false,
+    expected: true,
+    invariant: "keepsRelative",
+    property:
+      "`normalize` normalizes `./a` and `.//a`. `keepsRelative` requires both results to stay relative and equal `a`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ staysRelative = TRUE
+
+State 2: <normalize(TRUE)>
+/\ tested = TRUE
+/\ staysRelative = FALSE`,
+    states: 3,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let tested = false;
+let staysRelative = true;
+
+export const normalize = (doubleSlash: boolean) => {
+  tested = true;
+  const normalized = normalizePath(doubleSlash ? ".//a" : "./a");
+  staysRelative = normalized === "a";
+};
+
+export const keepsRelative = () => !tested || staysRelative;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..48828e58a 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -238,7 +238,7 @@ function simpleNormalizePath(path: string): string | undefined {
+     }
+     // Some paths only require cleanup of \`/./\` or leading \`./\`
+     let simplified = path.replace(/\\/\\.\\//g, "/");
+-    if (simplified.startsWith("./")) {
++    if (simplified.startsWith("./") && !isAnyDirectorySeparator(simplified.charCodeAt(2))) {
+         simplified = simplified.slice(2);
+     }
+     if (simplified !== path) {
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-double-slash",
+    file: "packages/next/src/shared/lib/router/utils/remove-path-prefix.ts",
+    line: 32,
+    project: "Next.js",
+    title: "A double slash survived base path removal",
+    summary:
+      "`removePathPrefix('/base//x', '/base')` returned `//x`, so the route after the base path did not match `/x`.",
+    example:
+      "A client can request `/base//x`. An edge proxy that collapses `//` sees `/base/x`, while Next sees `/base//x`. After the base path is removed the route is `//x`, which does not match `/x`, so the proxy and the app disagree about the same request.",
+    cause: "The fix collapses the separators that the prefix removal exposed.",
+    action: "strip(true)",
+    observation: "path",
+    actual: "//x",
+    expected: "/x",
+    invariant: "keepsSingleSlash",
+    property:
+      "`strip` removes a base path from `/base/x` and from `/base//x`. `keepsSingleSlash` requires both results to be `/x`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ path = ""
+
+State 2: <strip(TRUE)>
+/\ tested = TRUE
+/\ path = "//x"`,
+    states: 3,
+    bundle: "browser",
+    model: `import { removePathPrefix } from "./module.js";
+
+let tested = false;
+let path = "";
+
+export const strip = (doubleSlash: boolean) => {
+  tested = true;
+  path = removePathPrefix(doubleSlash ? "/base//x" : "/base/x", "/base");
+};
+
+export const keepsSingleSlash = () => !tested || path === "/x";`,
+    patch: `diff --git a/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts b/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts
+index a94d7551..dc026250 100644
+--- a/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts
++++ b/packages/next/src/shared/lib/router/utils/remove-path-prefix.ts
+@@ -28,9 +28,10 @@ export function removePathPrefix(path: string, prefix: string): string {
+   // Remove the prefix from the path via slicing.
+   const withoutPrefix = path.slice(prefix.length)
+\x20
+-  // If the path without the prefix starts with a \`/\` we can return it as is.
++  // If the path without the prefix starts with a \`/\` we can return it as is,
++  // collapsing the separators that the prefix removal exposed.
+   if (withoutPrefix.startsWith('/')) {
+-    return withoutPrefix
++    return withoutPrefix.replace(/^\\/+/, '/')
+   }
+\x20
+   // If the path without the prefix doesn't start with a \`/\` we need to add it
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    slug: "typescript-unresolved-parents",
+    file: "packages/typescript/src/api/path.ts",
+    line: 322,
+    project: "TypeScript",
+    title: "Normalizing a relative path dropped unresolved parent segments",
+    summary:
+      "`normalizePath('a/../../b')` returned `'b'`, so a path that steps above its base resolved inside it.",
+    example:
+      'One `..` cancels `a`, and the second has nothing left to cancel, so it must stay in the path. TypeScript dropped it, so the result named `b` in the working directory instead of `b` one directory above. `a/../..` became `""` instead of `".."`, and `../a/../../b` became `b` instead of `../../b`. A containment or include check that normalizes then compares prefixes is wrong for these paths.',
+    cause: "The fix keeps an unresolved parent segment and prepends it to the normalized result.",
+    action: "normalize()",
+    observation: "result",
+    actual: "b",
+    expected: "../b",
+    invariant: "keepsParents",
+    property:
+      "Node normalizes `a/../../b` with the real path module. The model reads the result, and `keepsParents` requires the unresolved parent to stay.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ result = ""
+
+State 2: <normalize>
+/\ tested = TRUE
+/\ result = "b"`,
+    states: 2,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let tested = false;
+let result = "";
+
+export const normalize = () => {
+  tested = true;
+  result = normalizePath("a/../../b");
+};
+
+export const keepsParents = () => !tested || result === "../b";`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..dbf079ef0 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -307,6 +307,7 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                     normalized += normalized.length === rootLength ? ".." : "/..";
+                 }
+                 else {
++                    normalized = path.substring(0, index + 2);
+                     normalizedUpTo = index + 2;
+                 }
+             }
+@@ -315,7 +316,7 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                     normalized = path.substring(0, Math.max(rootLength, path.lastIndexOf(directorySeparator, normalizedUpTo - 2)));
+                 }
+                 else {
+-                    normalized = path.substring(0, normalizedUpTo);
++                    normalized = root;
+                 }
+             }
+             else {
+@@ -323,6 +324,9 @@ export function getNormalizedAbsolutePath(path: string, currentDirectory: string
+                 if (lastSlash !== -1) {
+                     normalized = normalized.substring(0, Math.max(rootLength, lastSlash));
+                 }
++                else if (rootLength === 0 && (normalized === "" || /(?:^|\\/)\\.\\.$/.test(normalized))) {
++                    normalized = normalized === "" ? ".." : normalized + "/..";
++                }
+                 else {
+                     normalized = root;
+                 }
+`,
+  },
+  {
+    name: "uuid",
+    version: "14.0.3",
+    entry: "src/index.ts",
+    file: "src/v1.ts",
+    line: 172,
+    project: "uuid",
+    title: "An out-of-range clock sequence produced an invalid UUID",
+    summary:
+      "`v1({clockseq: 0x4000})` set the variant bits to `110`, and `uuid.validate` rejected the result.",
+    example:
+      "The `clockseq` option is documented as 14-bit. A caller that passes a 16-bit random value puts a bit into the variant field, so the UUID is no longer RFC 9562. `uuid.validate` returned false for the library's own output, and a downstream parser can reject it.",
+    cause: "The fix masks the clock sequence to 14 bits before writing the bytes.",
+    action: "generate()",
+    observation: "valid",
+    actual: false,
+    expected: true,
+    invariant: "keepsVariant",
+    property:
+      "Node generates a v1 UUID with `clockseq: 0x4000` and validates it. The model reads whether the UUID is valid, and `keepsVariant` requires it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ valid = TRUE
+
+State 2: <generate>
+/\ tested = TRUE
+/\ valid = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import { v1, validate } from "./module.js";
+
+const id = v1({ clockseq: 0x4000, node: [0, 0, 0, 0, 0, 0] });
+console.log(JSON.stringify({ id, valid: validate(id) }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let valid = true;
+
+export const generate = () => {
+  tested = true;
+  valid = outputs.valid;
+};
+
+export const keepsVariant = () => !tested || valid;`,
+    patch: `diff --git a/src/v1.ts b/src/v1.ts
+index 821c6ea..00b5429 100644
+--- a/src/v1.ts
++++ b/src/v1.ts
+@@ -170,6 +170,7 @@ function v1Bytes(
+   msecs ??= Date.now();
+   nsecs ??= 0;
+   clockseq ??= ((rnds[8] << 8) | rnds[9]) & 0x3fff;
++  clockseq &= 0x3fff;
+   if (node == null) {
+     node = rnds.slice(10, 16);
+\x20
+`,
+  },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-date-only",
+    entry: "packages/effect/src/DateTime.ts",
+    file: "packages/effect/src/internal/dateTime.ts",
+    line: 265,
+    project: "Effect",
+    title: "A date-only string rolled an impossible day into the next month",
+    summary: "`DateTime.make('2023-02-30')` returned `Some`, and the date was March 2.",
+    example:
+      "Date-only strings are parsed with `new Date`, which rolls February 30 to March 2. `make` only rejected an invalid `Date`, so an impossible calendar date passed as a valid DateTime while month 13 was rejected. A birthday or an expiry became a different day.",
+    cause: "The fix compares the parsed year, month and day with the date-only string.",
+    action: "parse()",
+    observation: "accepted",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleDate",
+    property:
+      "Node parses `2023-02-30` with the real DateTime parser and records whether the result is `Some`. The model reads that flag, and `rejectsImpossibleDate` requires the impossible date to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <parse>
+/\ tested = TRUE
+/\ accepted = TRUE`,
+    states: 2,
+    bundle: "browser",
+    record: `import * as DateTime from "./module.js";
+
+const result = DateTime.make("2023-02-30");
+console.log(JSON.stringify({ accepted: result._tag === "Some" }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = false;
+
+export const parse = () => {
+  tested = true;
+  accepted = outputs.accepted;
+};
+
+export const rejectsImpossibleDate = () => !tested || !accepted;`,
+    patch: `diff --git a/packages/effect/src/internal/dateTime.ts b/packages/effect/src/internal/dateTime.ts
+index 8394221..7dd08ab 100644
+--- a/packages/effect/src/internal/dateTime.ts
++++ b/packages/effect/src/internal/dateTime.ts
+@@ -262,7 +262,18 @@ export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTim
+     const utc = isNaN(date.getTime()) ? new Date(input + " UTC") : date
+     return fromDateUnsafe(utc) as DateTime.DateTime.PreserveZone<A>
+   }
+-  return fromDateUnsafe(new Date(input)) as DateTime.DateTime.PreserveZone<A>
++  const date = new Date(input)
++  if (typeof input === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(input)) {
++    const [year, month, day] = input.split("-").map(Number)
++    if (
++      date.getUTCFullYear() !== year ||
++      date.getUTCMonth() + 1 !== month ||
++      date.getUTCDate() !== day
++    ) {
++      throw new IllegalArgumentError("Invalid date")
++    }
++  }
++  return fromDateUnsafe(date) as DateTime.DateTime.PreserveZone<A>
+ }
+\x20
+ // ECMA-262 date-only strings already parse as UTC.
+`,
+  },
+  {
+    name: "uuid",
+    version: "14.0.3",
+    entry: "src/index.ts",
+    slug: "uuid-timestamp",
+    file: "src/v7.ts",
+    line: 99,
+    project: "uuid",
+    title: "A timestamp beyond 48 bits wrapped into the past",
+    summary: "`v7({ msecs: 2 ** 48 })` produced a UUID whose timestamp was 0.",
+    example:
+      "The v7 timestamp field is 48 bits. A caller that passes microseconds, or any value above 2^48 minus 1, gets a timestamp modulo 2^48, so the ID sorts in the past. The library truncated the value silently.",
+    cause: "The fix rejects a timestamp outside the 48-bit range.",
+    action: "generate()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "keepsTimestamp",
+    property:
+      "Node generates a v7 UUID with `msecs: 2 ** 48` and records whether it throws. The model reads that flag, and `keepsTimestamp` requires the out-of-range timestamp to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <generate>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import { v7 } from "./module.js";
+
+let threw = false;
+let id = "";
+try {
+  id = v7({ msecs: 2 ** 48 });
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ id, threw }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const generate = () => {
+  tested = true;
+  threw = outputs.threw;
+};
+
+export const keepsTimestamp = () => !tested || threw;`,
+    patch: `diff --git a/src/v7.ts b/src/v7.ts
+index 3363e8c..f6f9a92 100644
+--- a/src/v7.ts
++++ b/src/v7.ts
+@@ -97,6 +97,9 @@ function v7Bytes(
+\x20
+   // Defaults
+   msecs ??= Date.now();
++  if (msecs < 0 || msecs > 0xffffffffffff) {
++    throw new RangeError("Timestamp is out of range");
++  }
+   seq ??= v7Sequence(rnds);
+\x20
+   // byte 0-5: timestamp (48 bits)
+`,
+  },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    slug: "typescript-empty-directory",
+    file: "packages/typescript/src/api/path.ts",
+    line: 200,
+    project: "TypeScript",
+    title: "An empty directory turned a relative child into an absolute path",
+    summary:
+      "`combinePaths(ensureTrailingDirectorySeparator(''), 'x')` returned `/x`, the volume root.",
+    example:
+      "Adding a trailing separator to the empty string produced `/`, the root of the volume. A caller that resolves a child file against an empty directory, which means a relative base, then read from the filesystem root instead of the working directory.",
+    cause: "The fix does not add a separator to an empty path.",
+    action: "resolveChild(true)",
+    observation: "staysRelative",
+    actual: false,
+    expected: true,
+    invariant: "keepsRelative",
+    property:
+      "`resolveChild` resolves `x` under an empty directory and under `dir`. `keepsRelative` requires both combined paths to stay relative.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ staysRelative = TRUE
+
+State 2: <resolveChild(TRUE)>
+/\ tested = TRUE
+/\ staysRelative = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import {
+  combinePaths,
+  ensureTrailingDirectorySeparator,
+  getRootLength,
+} from "./module.js";
+
+let tested = false;
+let staysRelative = true;
+
+export const resolveChild = (emptyDirectory: boolean) => {
+  tested = true;
+  const directory = emptyDirectory ? "" : "dir";
+  const combined = combinePaths(ensureTrailingDirectorySeparator(directory), "x");
+  staysRelative = getRootLength(combined) === 0;
+};
+
+export const keepsRelative = () => !tested || staysRelative;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..2607f1059 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -198,7 +198,7 @@ export function removeTrailingDirectorySeparator(path: string): string {
+  * Adds a trailing directory separator to a path, if it does not already have one.
+  */
+ export function ensureTrailingDirectorySeparator(path: string): string {
+-    if (!hasTrailingDirectorySeparator(path)) {
++    if (path.length > 0 && !hasTrailingDirectorySeparator(path)) {
+         return path + directorySeparator;
+     }
+     return path;
+`,
+  },
+  {
+    name: "undici",
+    version: "8.14.0",
+    entry: "index.js",
+    file: "lib/web/fetch/util.js",
+    line: 156,
+    project: "undici",
+    title: "Headers accepted a DEL value that the request layer rejected",
+    summary:
+      "`new Headers({ a: 'b\u007Fc' })` succeeded, but `fetch` with the same value failed with `fetch failed`.",
+    example:
+      "DEL (0x7F) is allowed by the Fetch header-value check and rejected by the HTTP writer. A value from user input passed validation and then failed at request time with an opaque error. A gateway that validates with `Headers` saw a valid header while every request that carried it failed.",
+    cause:
+      "The fix rejects DEL when the header value is validated, so construction and the request layer agree.",
+    action: "buildHeaders()",
+    observation: "threw",
+    actual: false,
+    expected: true,
+    invariant: "rejectsDel",
+    property:
+      "Node constructs `Headers` with a value that contains DEL and records whether it throws. The model reads that flag, and `rejectsDel` requires the constructor to reject the value.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = FALSE
+
+State 2: <buildHeaders>
+/\ tested = TRUE
+/\ threw = FALSE`,
+    states: 2,
+    bundle: "node",
+    record: `import { Headers } from "./module.js";
+
+let threw = false;
+try {
+  new Headers({ a: "b\\u007Fc" });
+} catch {
+  threw = true;
+}
+console.log(JSON.stringify({ threw }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = false;
+
+export const buildHeaders = () => {
+  tested = true;
+  threw = outputs.threw;
+};
+
+export const rejectsDel = () => !tested || threw;`,
+    patch: `diff --git a/lib/web/fetch/util.js b/lib/web/fetch/util.js
+index 46c50d4..bc7123c 100644
+--- a/lib/web/fetch/util.js
++++ b/lib/web/fetch/util.js
+@@ -153,7 +153,8 @@ function isValidHeaderValue (potentialValue) {
+     potentialValue[potentialValue.length - 1] === ' ' ||
+     potentialValue.includes('\\n') ||
+     potentialValue.includes('\\r') ||
+-    potentialValue.includes('\\0')
++    potentialValue.includes('\\0') ||
++    potentialValue.includes('\\u007F')
+   ) === false
+ }
+\x20
+`,
+  },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    slug: "rfdc-proto",
+    file: "index.js",
+    line: 66,
+    project: "rfdc",
+    title: "Cloning attacker JSON replaced the prototype instead of copying a key",
+    summary:
+      '`clone(JSON.parse(\'{"__proto__":{"isAdmin":true}}\'))` dropped the own key and set the clone\'s prototype.',
+    example:
+      "`JSON.parse` creates an own enumerable `__proto__` key. The clone wrote every key with `o2[k] = value`, and assigning `__proto__` sets the prototype. The cloned object lost the data key, gained inherited properties such as `isAdmin`, and reported `Object.getPrototypeOf(cloned)` as the payload. A check like `if (user.isAdmin)` saw attacker data that was not in the input's own keys.",
+    cause:
+      "The fix defines an own property when the key is `__proto__`, so the assignment cannot reach the prototype.",
+    action: "clonePayload()",
+    observation: "isOwn",
+    actual: false,
+    expected: true,
+    invariant: "keepsProtoKey",
+    property:
+      '`clonePayload` clones `{"__proto__":{"isAdmin":true}}` and records whether the clone has an own `__proto__` key and no inherited `isAdmin`. `keepsProtoKey` requires the key to survive as data.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isOwn = TRUE
+
+State 2: <clonePayload>
+/\ tested = TRUE
+/\ isOwn = FALSE`,
+    states: 2,
+    model: `import createClone from "./package/index.js";
+
+const clone = createClone();
+
+let tested = false;
+let isOwn = true;
+
+export const clonePayload = () => {
+  tested = true;
+  const cloned = clone(JSON.parse('{"__proto__":{"isAdmin":true}}'));
+  isOwn = Object.hasOwn(cloned, "__proto__") && cloned.isAdmin === undefined;
+};
+
+export const keepsProtoKey = () => !tested || isOwn;`,
+    patch: `diff --git a/index.js b/index.js
+index a964561..660e58b 100644
+--- a/index.js
++++ b/index.js
+@@ -27,6 +27,14 @@ function rfdc (opts) {
+\x20
+   return opts.proto ? cloneProto : clone
+\x20
++  function setKey (o, k, v) {
++    if (k === '__proto__') {
++      Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
++    } else {
++      o[k] = v
++    }
++  }
++
+   function cloneArray (a, fn) {
+     const keys = Object.keys(a)
+     const a2 = new Array(keys.length)
+@@ -57,13 +65,13 @@ function rfdc (opts) {
+       if (Object.hasOwnProperty.call(o, k) === false) continue
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, clone)
++        setKey(o2, k, handler(cur, clone))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+-        o2[k] = clone(cur)
++        setKey(o2, k, clone(cur))
+       }
+     }
+     return o2
+@@ -79,13 +87,13 @@ function rfdc (opts) {
+     for (const k in o) {
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, cloneProto)
++        setKey(o2, k, handler(cur, cloneProto))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+-        o2[k] = cloneProto(cur)
++        setKey(o2, k, cloneProto(cur))
+       }
+     }
+     return o2
+@@ -146,17 +154,17 @@ function rfdcCircles (opts) {
+       if (Object.hasOwnProperty.call(o, k) === false) continue
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, clone)
++        setKey(o2, k, handler(cur, clone))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+         const i = refs.indexOf(cur)
+         if (i !== -1) {
+           o2[k] = refsNew[i]
+         } else {
+-          o2[k] = clone(cur)
++          setKey(o2, k, clone(cur))
+         }
+       }
+     }
+@@ -177,17 +185,17 @@ function rfdcCircles (opts) {
+     for (const k in o) {
+       const cur = o[k]
+       if (typeof cur !== 'object' || cur === null) {
+-        o2[k] = cur
++        setKey(o2, k, cur)
+       } else if (cur.constructor !== Object && (handler = constructorHandlers.get(cur.constructor))) {
+-        o2[k] = handler(cur, cloneProto)
++        setKey(o2, k, handler(cur, cloneProto))
+       } else if (ArrayBuffer.isView(cur)) {
+-        o2[k] = copyBuffer(cur)
++        setKey(o2, k, copyBuffer(cur))
+       } else {
+         const i = refs.indexOf(cur)
+         if (i !== -1) {
+           o2[k] = refsNew[i]
+         } else {
+-          o2[k] = cloneProto(cur)
++          setKey(o2, k, cloneProto(cur))
+         }
+       }
+     }
+`,
+  },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    slug: "rfdc-typed-array",
+    file: "index.js",
+    line: 50,
+    project: "rfdc",
+    title: "Cloning a typed array at the top level returned a plain object",
+    summary:
+      "`clone(new Uint8Array([1, 2, 3]))` returned an object that was not a view and had no `length`.",
+    example:
+      "rfdc documents that it copies Buffer and TypedArray values. A view nested in an object was copied, but a view passed on its own fell into the plain-object branch. The copy kept numeric keys but lost `length`, `Buffer.isBuffer`, and every method, so a caller that cloned a request body read `undefined` for its size.",
+    cause:
+      "The fix routes an ArrayBuffer view through `copyBuffer` before the plain-object branch.",
+    action: "cloneTypedArray()",
+    observation: "keepsType",
+    actual: false,
+    expected: true,
+    invariant: "keepsTypedArray",
+    property:
+      "The model clones a `Uint8Array` and records whether the result is still a view of the same length. `keepsTypedArray` requires the copy to stay a typed array.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsType = TRUE
+
+State 2: <cloneTypedArray>
+/\ tested = TRUE
+/\ keepsType = FALSE`,
+    states: 2,
+    model: `import createClone from "./package/index.js";
+
+let tested = false;
+let keepsType = true;
+
+export const cloneTypedArray = () => {
+  tested = true;
+  const copy = createClone()(new Uint8Array([1, 2, 3]));
+  keepsType = copy instanceof Uint8Array && copy.length === 3;
+};
+
+export const keepsTypedArray = () => !tested || keepsType;`,
+    patch: `diff --git a/index.js b/index.js
+index a964561..c9e417e 100644
+--- a/index.js
++++ b/index.js
+@@ -48,6 +48,7 @@ function rfdc (opts) {
+\x20
+   function clone (o) {
+     if (typeof o !== 'object' || o === null) return o
++    if (ArrayBuffer.isView(o)) return o.constructor.from ? o.constructor.from(o) : copyBuffer(o)
+     if (Array.isArray(o)) return cloneArray(o, clone)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, clone)
+@@ -71,6 +72,7 @@ function rfdc (opts) {
+\x20
+   function cloneProto (o) {
+     if (typeof o !== 'object' || o === null) return o
++    if (ArrayBuffer.isView(o)) return o.constructor.from ? o.constructor.from(o) : copyBuffer(o)
+     if (Array.isArray(o)) return cloneArray(o, cloneProto)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, cloneProto)
+`,
+  },
 ];

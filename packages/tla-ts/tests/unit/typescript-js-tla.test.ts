@@ -1022,6 +1022,38 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("starts a Unicode RegExp at the character containing lastIndex", () => {
+    const getSource = (first: number) => String.raw`
+      const text = "x😀𐐀z";
+      function checkMatch(pattern, offset, start, end) {
+        pattern.lastIndex = offset;
+        const match = pattern.exec(text);
+        if (match === null || match.index !== start || match[0] !== text.slice(start, end) ||
+            match.indices[0][0] !== start || match.indices[0][1] !== end ||
+            pattern.lastIndex !== end) throw new Error("wrong match");
+      }
+      checkMatch(/./duy, 2, ${first}, 3);
+      checkMatch(/\p{Letter}+/dgv, 4, 3, 6);
+      checkMatch(/(?:)/dgu, 4, 3, 3);
+      checkMatch(/z/dgu, 2, 5, 6);
+      checkMatch(/./dy, 2, 2, 3);
+      checkMatch(/$/duy, text.length, 6, 6);
+      const sticky = /z/duy;
+      sticky.lastIndex = 2;
+      if (sticky.exec(text) !== null || sticky.lastIndex !== 0) throw new Error("wrong reset");
+    `;
+
+    it("agrees with Node on the match, its indices and the next offset", async () => {
+      expect(() => runInNewContext(getSource(1))).not.toThrow();
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+    });
+
+    it("rejects a match starting on the trailing surrogate", async () => {
+      expect(() => runInNewContext(getSource(2))).toThrow("wrong match");
+      expect((await checkScript(getSource(2))).message).toContain(THREW);
+    });
+  });
+
   describe("holds a long string of runs of consecutive code points as the runs", () => {
     const literal = `${[
       ...Array.from({ length: 5000 }, (_value, index) => 0x4e00 + index),
@@ -1343,6 +1375,36 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
+    });
+  });
+
+  describe("keeps absolute indices when a Unicode match starts late in a string", () => {
+    const getSource = (capture: string) => String.raw`
+      const text = "😀".repeat(1024) + "ab\n🚲xz";
+      const check = (pattern, start, expected) => {
+        pattern.lastIndex = start;
+        const match = pattern.exec(text);
+        const actual = match
+          ? [match.index, match.indices[1].join("-"), pattern.lastIndex, match[1]].join(":")
+          : String(pattern.lastIndex);
+        if (actual !== expected) throw new Error(String(pattern) + " gave " + actual);
+      };
+      check(/(🚲x)/dgu, 2048, "2051:${capture}:2054:🚲x");
+      check(/^(🚲)/dmyu, 2051, "2051:2051-2053:2053:🚲");
+      check(/^(x)/dyu, 2053, "0");
+      check(/\b(x)/dyu, 2053, "2053:2053-2054:2054:x");
+      check(/(?<=(a)b\n🚲)x/dyu, 2053, "2053:2048-2049:2054:a");
+      check(/(?<!ab\n🚲)(x)/dyu, 2053, "0");
+      check(new RegExp("(?=(?<=ab\\n🚲))(x)", "dyu"), 2053, "2053:2053-2054:2054:x");
+      check(/(z?)/dyu, 2055, "2055:2055-2055:2055:");
+    `;
+
+    it("keeps the preceding character for anchors and the whole prefix for lookbehind", async () => {
+      expect((await checkScript(getSource("2051-2054"))).message).toBeUndefined();
+    });
+
+    it("rejects a capture index relative to the suffix", async () => {
+      expect((await checkScript(getSource("5-8"))).message).toContain(THREW);
     });
   });
 
@@ -1935,6 +1997,46 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       const wrong = expected.replace("267604:143:567419", "267604:143:567418");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("copies buffer pages independently across slice, copyWithin and transfer", () => {
+    const source = `
+      const buffer = new ArrayBuffer(769, { maxByteLength: 1024 });
+      const source = new Uint8Array(buffer);
+      source[255] = 1;
+      source[256] = 2;
+      source[511] = 3;
+      source[768] = 4;
+      const full = new Uint8Array(buffer.slice());
+      const middle = new Uint8Array(buffer.slice(256, 768));
+      const tail = new Uint8Array(buffer.slice(255));
+      source[256] = 5;
+      full[511] = 6;
+      middle[0] = 7;
+      tail[1] = 8;
+      if (full[256] !== 2 || source[256] !== 5 || source[511] !== 3) throw new Error("shared write");
+      if (middle[255] !== 3 || tail[0] !== 1 || tail[513] !== 4) throw new Error("offset");
+      source.copyWithin(256, 0, 512);
+      if (source[511] !== 1 || source[512] !== 5) throw new Error("overlap");
+      buffer.resize(512);
+      buffer.resize(769);
+      const moved = new Uint8Array(buffer.transfer(1024));
+      if (source.length !== 0 || moved[511] !== 1 || moved[512] !== 0 || moved[768] !== 0) {
+        throw new Error("resize");
+      }
+      if (full[768] !== 4 || middle[0] !== 7 || tail[1] !== 8) throw new Error("detached copy");
+    `;
+
+    it("preserves the original bytes and clears the truncated range", async () => {
+      expect(() => runInNewContext(source)).not.toThrow();
+      expect((await checkScript(source)).message).toBeUndefined();
+    });
+
+    it("rejects an overlapping copy that reads the bytes it just wrote", async () => {
+      const wrong = source.replace("source[512] !== 5", "source[512] !== 0");
+      expect(() => runInNewContext(wrong)).toThrow("overlap");
+      expect((await checkScript(wrong)).message).toContain(THREW);
     });
   });
 
@@ -6737,6 +6839,30 @@ describe.concurrent("runs test262's agents in every order their synchronization 
   if (Atomics.load(a, 0) !== 1) throw new Error("the main agent loads first");`;
   const getSource = (expected: string) =>
     `${AGENT}\nif (reports !== ${JSON.stringify(expected)}) throw new Error(reports);`;
+
+  it("reads the bytes another agent copied after growing the shared buffer", async () => {
+    const source = `$262.agent.start(\`
+    $262.agent.receiveBroadcast(function (buffer) {
+      const bytes = new Uint8Array(buffer);
+      const copy = bytes.slice(0, 2);
+      buffer.grow(6);
+      bytes.set(copy, 4);
+      bytes.copyWithin(0, 2, 4);
+      $262.agent.report(bytes[0] + "," + copy[0]);
+    });
+  \`);
+  const buffer = new SharedArrayBuffer(4, { maxByteLength: 6 });
+  const bytes = new Uint8Array(buffer);
+  bytes.set([1, 2, 3, 4]);
+  $262.agent.broadcast(buffer);
+  let report;
+  while ((report = $262.agent.getReport()) === null) {}
+  if (report !== "3,1" || buffer.byteLength !== 6 || bytes[0] !== 3 || bytes[1] !== 4 ||
+      bytes[4] !== 1 || bytes[5] !== 2) throw new Error("shared copy");`;
+    const result = await checkScript(source, true, "", "spec.ts", true);
+    expect(result.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
 
   it("agrees with Node where an agent times out, waits and is woken", async () => {
     const result = await checkScript(getSource("timed-out,ok,1"), true, "", "spec.ts", true);

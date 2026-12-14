@@ -1,5 +1,4 @@
 import { gen, property } from "@anomaly/tear/pbt";
-import { createVitestPropTest } from "@anomaly/tear/pbt/vitest";
 import { describe, expect, it } from "vite-plus/test";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
@@ -12,8 +11,7 @@ import {
 } from "../../../website/src/lib/search";
 import { getSectionId } from "../../../website/src/lib/section-id";
 import { getChartLayout } from "../../../website/src/lib/statechart-layout";
-
-const propTest = createVitestPropTest(it);
+import { testProperty } from "./property-seeds";
 
 const createState = (index: number, parentIndex: number | undefined): SearchState => ({
   id: String(index),
@@ -62,7 +60,7 @@ it("preserves the end of a regular expression in a prerendered diff", () => {
 });
 
 describe("property: section ids", () => {
-  propTest(
+  testProperty(
     "makes an id of lower-case letters, digits and hyphens, and keeps one it made",
     property(gen.string({ maxLength: 30 }), (title) => {
       const id = getSectionId(title);
@@ -86,7 +84,7 @@ describe("property: line marks", () => {
     { maxLength: 5 },
   );
 
-  propTest(
+  testProperty(
     "gives each line its own marks, at offsets from the line's start",
     property(lines, spans, (drawnLines, drawnSpans) => {
       const starts = drawnLines.map((_line, index) =>
@@ -118,7 +116,7 @@ describe("property: line marks", () => {
 });
 
 describe("property: search", () => {
-  propTest(
+  testProperty(
     "lists every state of a search once in the graph rows",
     property(search, (drawn) => {
       const rows = getGraphRows(drawn).rows;
@@ -133,7 +131,7 @@ describe("property: search", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "keeps only the edges that found a state in the explored search",
     property(search, (drawn) => {
       const explored = getExploredSearch(drawn);
@@ -145,7 +143,7 @@ describe("property: search", () => {
     }),
   );
 
-  propTest(
+  testProperty(
     "turns a trace into a chain that fails at its last step",
     property(gen.array(gen.int({ min: 0, max: 3 }), { minLength: 1, maxLength: 6 }), (counts) => {
       const traced = getTraceSearch(
@@ -164,7 +162,7 @@ describe("property: search", () => {
 });
 
 describe("property: statechart layout", () => {
-  propTest(
+  testProperty(
     "places every state once, inside the chart, without overlap",
     property(search, (drawn) => {
       const layout = getChartLayout(
