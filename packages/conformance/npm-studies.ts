@@ -61820,4 +61820,71 @@ console.log(JSON.stringify({ value: text }));`,
 \x20
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-document-start-82an",
+    title: "the dashes of a plain scalar were read as a document marker (82AN)",
+    summary:
+      "`load` treated the dashes of a plain scalar as a document start marker (YAML test suite case 82AN).",
+    example:
+      "The YAML test suite case 82AN is a plain scalar that starts with three dashes and no space. js-yaml consumed the dashes as the `---` marker and returned the rest of the text.",
+    cause:
+      "The document reader accepted `---` when the next three characters were dashes, without requiring a space or line break after them. The fix checks the following character, so only a real document marker is consumed.",
+    action: "checkCase1()",
+    observation: "parsesCase1",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase1",
+    property:
+      "`checkCase1` loads the YAML test suite case 82AN and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase1 = FALSE
+
+State 2: <checkCase1>
+/\ tested = TRUE
+/\ parsesCase1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase1 = false;
+
+export const checkCase1 = () => {
+  tested = true;
+  parsesCase1 = outputs.value === "\\"---word1 word2\\"";
+};
+
+export const keepsCase1 = () => !tested || parsesCase1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---word1\\nword2\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1614,7 +1614,8 @@
+   if (state.lineIndent === 0 &&
+       state.input.charCodeAt(state.position)     === 0x2D/* - */ &&
+       state.input.charCodeAt(state.position + 1) === 0x2D/* - */ &&
+-      state.input.charCodeAt(state.position + 2) === 0x2D/* - */) {
++      state.input.charCodeAt(state.position + 2) === 0x2D/* - */ &&
++      (state.input.charCodeAt(state.position + 3) === 0 || is_WS_OR_EOL(state.input.charCodeAt(state.position + 3)))) {
+     state.position += 3;
+     skipSeparationSpace(state, true, -1);
+\x20
+`,
+  },
 ];
