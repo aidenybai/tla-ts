@@ -10356,4 +10356,58 @@ index a1c7ea789..6408035a4 100644
          return normalized;
 `,
   },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    file: "packages/typescript/src/api/path.ts",
+    line: 241,
+    project: "TypeScript",
+    title: "A double slash after a leading dot made a relative path absolute",
+    summary: "`normalizePath('.//a')` returned `/a`, so a relative path resolved from the filesystem root.",
+    example:
+      "The fast path removed the leading `./` from `.//a` and left `/a`, which is absolute. A relative path supplied by a caller could resolve from the root of the volume instead of the project directory. `.///a` and `.////a` behaved the same way.",
+    cause: "The fix strips the leading `./` only when the next character is not another separator.",
+    action: "normalize(true)",
+    observation: "staysRelative",
+    actual: false,
+    expected: true,
+    invariant: "keepsRelative",
+    property:
+      "`normalize` normalizes `./a` and `.//a`. `keepsRelative` requires both results to stay relative and equal `a`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ staysRelative = TRUE
+
+State 2: <normalize(TRUE)>
+/\ tested = TRUE
+/\ staysRelative = FALSE`,
+    states: 3,
+    bundle: "node",
+    model: `import { normalizePath } from "./module.js";
+
+let tested = false;
+let staysRelative = true;
+
+export const normalize = (doubleSlash: boolean) => {
+  tested = true;
+  const normalized = normalizePath(doubleSlash ? ".//a" : "./a");
+  staysRelative = normalized === "a";
+};
+
+export const keepsRelative = () => !tested || staysRelative;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea789..48828e58a 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -238,7 +238,7 @@ function simpleNormalizePath(path: string): string | undefined {
+     }
+     // Some paths only require cleanup of \`/./\` or leading \`./\`
+     let simplified = path.replace(/\\/\\.\\//g, "/");
+-    if (simplified.startsWith("./")) {
++    if (simplified.startsWith("./") && !isAnyDirectorySeparator(simplified.charCodeAt(2))) {
+         simplified = simplified.slice(2);
+     }
+     if (simplified !== path) {
+`,
+  },
 ];
