@@ -9,7 +9,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "types": ["vite-plus/client"],
+    "types": ["vite-plus/client", "node"],
     "paths": {
       "@/*": ["./src/*"]
     }

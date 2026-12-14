@@ -193,7 +193,7 @@ export interface NativePorts {
   fragments: Map<string, Fragment | null>;
   calls: (Fragment | null)[];
   bodies: (Fragment | null)[];
-  declarations: (Fragment | null)[];
+  declarations: Map<number, Fragment | null>;
   instantiations: (Fragment | null)[];
   iterations: (Fragment | null)[];
 }
@@ -1858,14 +1858,17 @@ return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result}
 export const getCode = (natives: NativePorts, id: number) =>
   getDispatched(natives, natives.calls, "ProgramCallCode@ProgramCode", [0, 0, 0, 0, id], id);
 
-export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) =>
-  getDispatched(
-    natives,
-    hook === "ProgramRunBody@ProgramCode" ? natives.bodies : natives.declarations,
-    hook,
-    args,
-    id,
-  );
+export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) => {
+  if (hook === "ProgramRunBody@ProgramCode") {
+    return getDispatched(natives, natives.bodies, hook, args, id);
+  }
+  const found = natives.declarations.get(id);
+  if (found !== undefined) return found;
+  const key = resolveDispatch(natives, hook, args);
+  const fragment = key === null ? null : getFragment(natives, key);
+  natives.declarations.set(id, fragment);
+  return fragment;
+};
 
 export const runFragment = (fragment: Fragment, args: NativeValue[]) => {
   // eslint-disable-next-line unicorn/no-new-array

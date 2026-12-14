@@ -388,7 +388,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     fragments: new Map(),
     calls: [],
     bodies: [],
-    declarations: [],
+    declarations: new Map(),
     instantiations: [],
     iterations: [],
   };
