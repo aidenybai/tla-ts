@@ -9102,6 +9102,7 @@ index e9beb51..f08983a 100644
   {
     name: "next",
     version: "16.5.1",
+    slug: "next-remote-pattern",
     file: "packages/next/src/shared/lib/match-remote-pattern.ts",
     line: 24,
     project: "Next.js",
@@ -9246,6 +9247,7 @@ index 7b1ace7..13a4eba 100644
   {
     name: "nanoid",
     version: "6.0.2",
+    slug: "nanoid-size",
     file: "index.js",
     line: 51,
     project: "Nano ID",
@@ -10181,6 +10183,7 @@ index 9f4010c..d7b3ab4 100644
   {
     name: "typescript",
     version: "7.1.0",
+    slug: "typescript-lone-parent",
     file: "packages/typescript/src/api/path.ts",
     line: 318,
     project: "TypeScript",
@@ -10299,6 +10302,7 @@ index 6a962d4..d9b5e45 100644
   {
     name: "typescript",
     version: "7.1.0",
+    slug: "typescript-triple-slash",
     file: "packages/typescript/src/api/path.ts",
     line: 355,
     project: "TypeScript",
@@ -10359,6 +10363,7 @@ index a1c7ea789..6408035a4 100644
   {
     name: "typescript",
     version: "7.1.0",
+    slug: "typescript-dot-slash",
     file: "packages/typescript/src/api/path.ts",
     line: 241,
     project: "TypeScript",
@@ -10472,6 +10477,7 @@ index a94d7551..dc026250 100644
   {
     name: "typescript",
     version: "7.1.0",
+    slug: "typescript-unresolved-parents",
     file: "packages/typescript/src/api/path.ts",
     line: 322,
     project: "TypeScript",
@@ -10673,6 +10679,7 @@ index 8394221..7dd08ab 100644
     name: "uuid",
     version: "14.0.3",
     entry: "src/index.ts",
+    slug: "uuid-timestamp",
     file: "src/v7.ts",
     line: 99,
     project: "uuid",
@@ -10737,6 +10744,7 @@ index 3363e8c..f6f9a92 100644
   {
     name: "typescript",
     version: "7.1.0",
+    slug: "typescript-empty-directory",
     file: "packages/typescript/src/api/path.ts",
     line: 200,
     project: "TypeScript",
@@ -10862,6 +10870,7 @@ index 46c50d4..bc7123c 100644
   {
     name: "rfdc",
     version: "1.4.1",
+    slug: "rfdc-proto",
     file: "index.js",
     line: 66,
     project: "rfdc",
