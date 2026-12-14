@@ -63476,4 +63476,328 @@ console.log(
  ]
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/gbk-added.json",
+    line: 21,
+    project: "iconv-lite",
+    slug: "iconv-lite-gbk-a6da",
+    title: "GBK 0xA6DA decoded to a private-use character inside a run",
+    summary:
+      "The GBK run from 0xA6D9 gave these bytes a private-use code point where the WHATWG index has U+FE12.",
+    example:
+      "The GBK table stores this range as a run of consecutive private-use characters, so one byte inside the run had no standard mapping.",
+    cause:
+      "The run entry kept the older private-use characters. The fix splits the run and points this byte at the standard character.",
+    action: "checkPair1()",
+    observation: "decodesPair1",
+    actual: false,
+    expected: true,
+    invariant: "keepsPair1",
+    property:
+      "`checkPair1` decodes the pair with the gbk encoding and records the code point. `keepsPair1` requires U+FE12.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesPair1 = FALSE
+
+State 2: <checkPair1>
+/\ tested = TRUE
+/\ decodesPair1 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesPair1 = false;
+
+export const checkPair1 = () => {
+  tested = true;
+  decodesPair1 = outputs.codepoint === "U+FE12";
+};
+
+export const keepsPair1 = () => !tested || decodesPair1;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA6, 0xDA]), "gbk");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/gbk-added.json b/encodings/tables/gbk-added.json
+--- a/encodings/tables/gbk-added.json
++++ b/encodings/tables/gbk-added.json
+@@ -18,7 +18,9 @@
+ ["a640","",62],
+ ["a680","",32],
+ ["a6b9","",7],
+-["a6d9","",6],
++["a6d9","",1],
++["a6da","︒",1],
++["a6db","",4],
+ ["a6ec",""],
+ ["a6f3",""],
+ ["a6f6","",8],
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/gbk-added.json",
+    line: 21,
+    project: "iconv-lite",
+    slug: "iconv-lite-gbk-a6db",
+    title: "GBK 0xA6DB decoded to a private-use character inside a run",
+    summary:
+      "The GBK run from 0xA6D9 gave these bytes a private-use code point where the WHATWG index has U+FE11.",
+    example:
+      "The GBK table stores this range as a run of consecutive private-use characters, so one byte inside the run had no standard mapping.",
+    cause:
+      "The run entry kept the older private-use characters. The fix splits the run and points this byte at the standard character.",
+    action: "checkPair2()",
+    observation: "decodesPair2",
+    actual: false,
+    expected: true,
+    invariant: "keepsPair2",
+    property:
+      "`checkPair2` decodes the pair with the gbk encoding and records the code point. `keepsPair2` requires U+FE11.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesPair2 = FALSE
+
+State 2: <checkPair2>
+/\ tested = TRUE
+/\ decodesPair2 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesPair2 = false;
+
+export const checkPair2 = () => {
+  tested = true;
+  decodesPair2 = outputs.codepoint === "U+FE11";
+};
+
+export const keepsPair2 = () => !tested || decodesPair2;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA6, 0xDB]), "gbk");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/gbk-added.json b/encodings/tables/gbk-added.json
+--- a/encodings/tables/gbk-added.json
++++ b/encodings/tables/gbk-added.json
+@@ -18,7 +18,9 @@
+ ["a640","",62],
+ ["a680","",32],
+ ["a6b9","",7],
+-["a6d9","",6],
++["a6d9","",2],
++["a6db","︑",1],
++["a6dc","",3],
+ ["a6ec",""],
+ ["a6f3",""],
+ ["a6f6","",8],
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/gbk-added.json",
+    line: 21,
+    project: "iconv-lite",
+    slug: "iconv-lite-gbk-a6dc",
+    title: "GBK 0xA6DC decoded to a private-use character inside a run",
+    summary:
+      "The GBK run from 0xA6D9 gave these bytes a private-use code point where the WHATWG index has U+FE13.",
+    example:
+      "The GBK table stores this range as a run of consecutive private-use characters, so one byte inside the run had no standard mapping.",
+    cause:
+      "The run entry kept the older private-use characters. The fix splits the run and points this byte at the standard character.",
+    action: "checkPair3()",
+    observation: "decodesPair3",
+    actual: false,
+    expected: true,
+    invariant: "keepsPair3",
+    property:
+      "`checkPair3` decodes the pair with the gbk encoding and records the code point. `keepsPair3` requires U+FE13.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesPair3 = FALSE
+
+State 2: <checkPair3>
+/\ tested = TRUE
+/\ decodesPair3 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesPair3 = false;
+
+export const checkPair3 = () => {
+  tested = true;
+  decodesPair3 = outputs.codepoint === "U+FE13";
+};
+
+export const keepsPair3 = () => !tested || decodesPair3;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA6, 0xDC]), "gbk");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/gbk-added.json b/encodings/tables/gbk-added.json
+--- a/encodings/tables/gbk-added.json
++++ b/encodings/tables/gbk-added.json
+@@ -18,7 +18,9 @@
+ ["a640","",62],
+ ["a680","",32],
+ ["a6b9","",7],
+-["a6d9","",6],
++["a6d9","",3],
++["a6dc","︓",1],
++["a6dd","",2],
+ ["a6ec",""],
+ ["a6f3",""],
+ ["a6f6","",8],
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/gbk-added.json",
+    line: 21,
+    project: "iconv-lite",
+    slug: "iconv-lite-gbk-a6dd",
+    title: "GBK 0xA6DD decoded to a private-use character inside a run",
+    summary:
+      "The GBK run from 0xA6D9 gave these bytes a private-use code point where the WHATWG index has U+FE14.",
+    example:
+      "The GBK table stores this range as a run of consecutive private-use characters, so one byte inside the run had no standard mapping.",
+    cause:
+      "The run entry kept the older private-use characters. The fix splits the run and points this byte at the standard character.",
+    action: "checkPair4()",
+    observation: "decodesPair4",
+    actual: false,
+    expected: true,
+    invariant: "keepsPair4",
+    property:
+      "`checkPair4` decodes the pair with the gbk encoding and records the code point. `keepsPair4` requires U+FE14.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesPair4 = FALSE
+
+State 2: <checkPair4>
+/\ tested = TRUE
+/\ decodesPair4 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesPair4 = false;
+
+export const checkPair4 = () => {
+  tested = true;
+  decodesPair4 = outputs.codepoint === "U+FE14";
+};
+
+export const keepsPair4 = () => !tested || decodesPair4;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA6, 0xDD]), "gbk");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/gbk-added.json b/encodings/tables/gbk-added.json
+--- a/encodings/tables/gbk-added.json
++++ b/encodings/tables/gbk-added.json
+@@ -18,7 +18,9 @@
+ ["a640","",62],
+ ["a680","",32],
+ ["a6b9","",7],
+-["a6d9","",6],
++["a6d9","",4],
++["a6dd","︔",1],
++["a6de","",1],
+ ["a6ec",""],
+ ["a6f3",""],
+ ["a6f6","",8],
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/tables/gbk-added.json",
+    line: 21,
+    project: "iconv-lite",
+    slug: "iconv-lite-gbk-a6de",
+    title: "GBK 0xA6DE decoded to a private-use character inside a run",
+    summary:
+      "The GBK run from 0xA6D9 gave these bytes a private-use code point where the WHATWG index has U+FE15.",
+    example:
+      "The GBK table stores this range as a run of consecutive private-use characters, so one byte inside the run had no standard mapping.",
+    cause:
+      "The run entry kept the older private-use characters. The fix splits the run and points this byte at the standard character.",
+    action: "checkPair5()",
+    observation: "decodesPair5",
+    actual: false,
+    expected: true,
+    invariant: "keepsPair5",
+    property:
+      "`checkPair5` decodes the pair with the gbk encoding and records the code point. `keepsPair5` requires U+FE15.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesPair5 = FALSE
+
+State 2: <checkPair5>
+/\ tested = TRUE
+/\ decodesPair5 = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesPair5 = false;
+
+export const checkPair5 = () => {
+  tested = true;
+  decodesPair5 = outputs.codepoint === "U+FE15";
+};
+
+export const keepsPair5 = () => !tested || decodesPair5;`,
+    record: `import iconv from "./package/lib/index.js";
+
+const text = iconv.decode(Buffer.from([0xA6, 0xDE]), "gbk");
+console.log(
+  JSON.stringify({
+    codepoint: "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/tables/gbk-added.json b/encodings/tables/gbk-added.json
+--- a/encodings/tables/gbk-added.json
++++ b/encodings/tables/gbk-added.json
+@@ -18,7 +18,8 @@
+ ["a640","",62],
+ ["a680","",32],
+ ["a6b9","",7],
+-["a6d9","",6],
++["a6d9","",5],
++["a6de","︕"],
+ ["a6ec",""],
+ ["a6f3",""],
+ ["a6f6","",8],
+`,
+  },
 ];
