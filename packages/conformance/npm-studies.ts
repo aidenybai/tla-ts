@@ -59404,4 +59404,88 @@ console.log(
 \x20
 `,
   },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Renderer.ts",
+    line: 94,
+    project: "marked",
+    slug: "marked-disallowed-raw-html",
+    title: "raw HTML kept the tags that GFM escapes",
+    summary:
+      "`parse` passed disallowed raw HTML tags through instead of escaping them, as the GFM tagfilter extension requires.",
+    example:
+      "Parsing a paragraph containing `<title>` and `<style>` returned them as raw HTML, while GFM escapes the opening angle bracket of a documented set of tags.",
+    cause:
+      "The HTML renderer returned the tag text unchanged. The fix escapes the opening angle bracket of `title`, `textarea`, `style`, `xmp`, `iframe`, `noembed`, `noframes`, `script` and `plaintext`.",
+    action: "checkFilter()",
+    observation: "filtersTags",
+    actual: false,
+    expected: true,
+    invariant: "keepsFilter",
+    property:
+      "`checkFilter` parses the GFM example with disallowed tags and compares the output. `keepsFilter` requires the escaped tags.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ filtersTags = FALSE
+
+State 2: <checkFilter>
+/\ tested = TRUE
+/\ filtersTags = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let filtersTags = false;
+
+export const checkFilter = () => {
+  tested = true;
+  filtersTags = outputs.html === "<p><strong> &lt;title> &lt;style> <em></p>\\n<blockquote>\\n  &lt;xmp> is disallowed.  &lt;XMP> is also disallowed.\\n</blockquote>\\n";
+};
+
+export const keepsFilter = () => !tested || filtersTags;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("<strong> <title> <style> <em>\\n\\n<blockquote>\\n  <xmp> is disallowed.  <XMP> is also disallowed.\\n</blockquote>\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/helpers.ts b/src/helpers.ts
+--- a/src/helpers.ts
++++ b/src/helpers.ts
+@@ -47,6 +47,12 @@
+     }
+     return code === 38 ? '&amp;' : String.fromCodePoint(code);
+   });
++}
++
++const disallowedTags = /<(\\/?)(title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?=[\\s/>])/gi;
++
++export function tagfilter(html: string) {
++  return html.replace(disallowedTags, '&lt;$1$2');
+ }
+\x20
+ export function cleanUrl(href: string) {
+diff --git a/src/Renderer.ts b/src/Renderer.ts
+--- a/src/Renderer.ts
++++ b/src/Renderer.ts
+@@ -2,6 +2,7 @@
+ import {
+   cleanUrl,
+   escapeHtmlEntities,
++  tagfilter,
+ } from './helpers.ts';
+ import { other } from './rules.ts';
+ import type { MarkedOptions } from './MarkedOptions.ts';
+@@ -92,7 +93,7 @@
+   }
+\x20
+   html({ text }: Tokens.HTML | Tokens.Tag): RendererOutput {
+-    return text as RendererOutput;
++    return tagfilter(text) as RendererOutput;
+   }
+\x20
+   def(token: Tokens.Def): RendererOutput {
+`,
+  },
 ];
