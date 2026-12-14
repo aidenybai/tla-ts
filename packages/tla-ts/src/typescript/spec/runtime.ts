@@ -101,7 +101,7 @@ const DEFINITIONS = [
       rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
       r == RunTask([s EXCEPT !.tasks = IF isStale THEN StaleTasks(rest) ELSE rest, !.task = [kind |-> "timer"]], task)
   IN IF IsAbrupt(r) THEN r ELSE
-  LET j == RunJobs(r.s) IN IF IsAbrupt(j) THEN j ELSE
+  LET j == RunJobs([r.s EXCEPT !.task = s.task]) IN IF IsAbrupt(j) THEN j ELSE
   LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s)`,
   `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
@@ -1641,6 +1641,11 @@ const HOST_PATCHES = [
     LET reaction == job.reaction
         task == [kind |-> "reaction", promise |-> IF reaction.capability = Empty THEN Empty ELSE reaction.capability.promise]
         result == CASE reaction.handler # Empty -> Call([s EXCEPT !.task = task], reaction.handler, Undefined, <<job.argument>>)`,
+  },
+  {
+    name: "RunJobs",
+    from: `IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)`,
+    to: `IF IsAbrupt(r) THEN r ELSE RunJobs([r.s EXCEPT !.task = s.task])`,
   },
   {
     name: "ThrowError",

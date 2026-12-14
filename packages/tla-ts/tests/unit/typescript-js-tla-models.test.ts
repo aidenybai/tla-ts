@@ -777,6 +777,27 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("runs the step after a job outside the job, as Node does", () => {
+    const getSource = (operator: string) =>
+      `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
+
+    it("agrees with Node, whichever promise the last job settled", async () => {
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 2, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 2, 2]);
+    });
+
+    it("derefs a WeakRef whose target the module keeps after a step's job", async () => {
+      expectCounts(
+        await checkModel(
+          `export const target = { size: 1 };\nconst ref = new WeakRef(target);\nlet count = 0;\nexport const tick = () => {\n  if (count < 1) Promise.resolve().then(() => {\n    count += 1;\n  });\n};\nexport const look = () => {\n  if (ref.deref() !== target) throw new Error("collected");\n};\nexport const isSmall = () => count <= 1;\n`,
+        ),
+      ).toEqual(["deadlock", 2, 2]);
+    });
+  });
+
   describe("runs the jobs and tasks that a step queues before the next step, as Node does", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
