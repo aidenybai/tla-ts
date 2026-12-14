@@ -256618,4 +256618,645 @@ console.log(
  }
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1443,
+    project: "js-yaml",
+    slug: "js-yaml-tagged-key-7fwl",
+    title: "a tagged mapping key with a local tag was rejected (7FWL)",
+    summary:
+      "`load` threw for YAML test suite case 7FWL, where a standard tag sits on a mapping key and a local tag on its value.",
+    example:
+      "The case writes `!<tag:yaml.org,2002:str> foo :` with `!<!bar> baz` as the value; js-yaml attached the key's tag to the mapping and threw `unknown tag`.",
+    cause:
+      "The node reader kept a same-line key tag for the mapping and rejected application tags. The fix routes the tag to the key and keeps the parsed value for a tag the schema does not define.",
+    action: "checkCase()",
+    observation: "parsesCase",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase",
+    property:
+      "`checkCase` loads the suite case and compares the JSON form of the value. `keepsCase` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase = FALSE
+
+State 2: <checkCase>
+/\ tested = TRUE
+/\ parsesCase = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase = false;
+
+export const checkCase = () => {
+  tested = true;
+  parsesCase = outputs.value === "{\\"foo\\":\\"baz\\"}";
+};
+
+export const keepsCase = () => !tested || parsesCase;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("!<tag:yaml.org,2002:str> foo :\\n  !<!bar> baz\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -608,6 +608,10 @@
+       }
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -687,6 +691,10 @@
+       captureStart = captureEnd = state.position;
+\x20
+     } else if (is_EOL(ch)) {
++      // Trailing white space is not content at a line fold.
++      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
++        captureEnd--;
++      }
+       captureSegment(state, captureStart, captureEnd, true);
+       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
+       captureStart = captureEnd = state.position;
+@@ -703,7 +711,41 @@
+   throwError(state, 'unexpected end of the stream within a double quoted scalar');
+ }
+\x20
+-function readFlowCollection(state, nodeIndent) {
++
++// Runs a generator that yields child generators on an explicit stack, so a
++// deeply nested document does not grow the JavaScript call stack.
++function drive(gen) {
++  var stack = [gen],
++      input,
++      step,
++      current;
++
++  while (stack.length) {
++    current = stack[stack.length - 1];
++
++    try {
++      step = current.next(input);
++    } catch (error) {
++      stack.pop();
++      if (!stack.length) throw error;
++      input = undefined;
++      stack[stack.length - 1].throw(error);
++      continue;
++    }
++
++    if (step.done) {
++      stack.pop();
++      input = step.value;
++    } else {
++      stack.push(step.value);
++      input = undefined;
++    }
++  }
++
++  return input;
++}
++
++function* readFlowCollection(state, nodeIndent) {
+   var readNext = true,
+       _line,
+       _lineStart,
+@@ -777,18 +819,19 @@
+     _line = state.line; // Save the current line.
+     _lineStart = state.lineStart;
+     _pos = state.position;
+-    composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
++    yield composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+     keyTag = state.tag;
+     keyNode = state.result;
+     skipSeparationSpace(state, true, nodeIndent);
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+-      composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
++      yield composeNode(state, nodeIndent, CONTEXT_FLOW_IN, false, true);
+       valueNode = state.result;
+     }
+\x20
+@@ -953,12 +996,24 @@
+     }
+\x20
+     captureSegment(state, captureStart, state.position, false);
++
++    // The stream ended on a folded line break: that break is chomped, not
++    // folded into a space after the last content line.
++    if (folding && ch === 0 && captureStart === state.position &&
++        state.result.charAt(state.result.length - 1) === ' ') {
++      state.result = state.result.slice(0, -1);
++      if (chomping === CHOMPING_CLIP) {
++        state.result += 'n';
++      } else if (chomping === CHOMPING_KEEP) {
++        state.result += common.repeat('n', 1 + emptyLines);
++      }
++    }
+   }
+\x20
+   return true;
+ }
+\x20
+-function readBlockSequence(state, nodeIndent) {
++function* readBlockSequence(state, nodeIndent) {
+   var _line,
+       _tag      = state.tag,
+       _anchor   = state.anchor,
+@@ -1005,7 +1060,7 @@
+     }
+\x20
+     _line = state.line;
+-    composeNode(state, nodeIndent, CONTEXT_BLOCK_IN, false, true);
++    yield composeNode(state, nodeIndent, CONTEXT_BLOCK_IN, false, true);
+     _result.push(state.result);
+     skipSeparationSpace(state, true, -1);
+\x20
+@@ -1028,7 +1083,7 @@
+   return false;
+ }
+\x20
+-function readBlockMapping(state, nodeIndent, flowIndent) {
++function* readBlockMapping(state, nodeIndent, flowIndent) {
+   var following,
+       allowCompact,
+       _line,
+@@ -1101,7 +1156,7 @@
+       _keyLineStart = state.lineStart;
+       _keyPos = state.position;
+\x20
+-      if (!composeNode(state, flowIndent, CONTEXT_FLOW_OUT, false, true)) {
++      if (!(yield composeNode(state, flowIndent, CONTEXT_FLOW_OUT, false, true))) {
+         // Neither implicit nor explicit notation.
+         // Reading is done. Go to the epilogue.
+         break;
+@@ -1129,7 +1184,13 @@
+           detected = true;
+           atExplicitKey = false;
+           allowCompact = false;
+-          keyTag = state.tag;
++          if (state.pendingKeyTag) {
++            keyTag = state.pendingKeyTag;
++            _tag = null;
++            state.pendingKeyTag = null;
++          } else {
++            keyTag = state.tag;
++          }
+           keyNode = state.result;
+\x20
+         } else if (detected) {
+@@ -1161,7 +1222,7 @@
+         _keyPos = state.position;
+       }
+\x20
+-      if (composeNode(state, nodeIndent, CONTEXT_BLOCK_OUT, true, allowCompact)) {
++      if (yield composeNode(state, nodeIndent, CONTEXT_BLOCK_OUT, true, allowCompact)) {
+         if (atExplicitKey) {
+           keyNode = state.result;
+         } else {
+@@ -1249,7 +1310,9 @@
+       throwError(state, 'unexpected end of the stream within a verbatim tag');
+     }
+   } else {
+-    while (ch !== 0 && !is_WS_OR_EOL(ch)) {
++    while (ch !== 0 && !is_WS_OR_EOL(ch) &&
++           ch !== 0x2C/* , */ && ch !== 0x5B/* [ */ && ch !== 0x5D/* ] */ &&
++           ch !== 0x7B/* { */ && ch !== 0x7D/* } */) {
+\x20
+       if (ch === 0x21/* ! */) {
+         if (!isNamed) {
+@@ -1362,7 +1425,7 @@
+   return true;
+ }
+\x20
+-function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
++function* composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+   var allowBlockStyles,
+       allowBlockScalars,
+       allowBlockCollections,
+@@ -1374,11 +1437,14 @@
+       typeList,
+       type,
+       flowIndent,
+-      blockIndent;
++      blockIndent,
++      ownPendingKeyTag = false;
+\x20
+   if (state.listener !== null) {
+     state.listener('open', state);
+   }
++
++  var nodeStartIndent = state.position - state.lineStart;
+\x20
+   state.tag    = null;
+   state.anchor = null;
+@@ -1404,7 +1470,7 @@
+   }
+\x20
+   if (indentStatus === 1) {
+-    while (readTagProperty(state) || readAnchorProperty(state)) {
++    while (!(atNewLine && allowBlockCollections) && (readTagProperty(state) || readAnchorProperty(state))) {
+       if (skipSeparationSpace(state, true, -1)) {
+         atNewLine = true;
+         allowBlockCollections = allowBlockStyles;
+@@ -1417,7 +1483,12 @@
+           indentStatus = -1;
+         }
+       } else {
+-        allowBlockCollections = false;
++        var nextChar = state.input.charCodeAt(state.position),
++            lineEnd = state.input.indexOf('n', state.position),
++            rest = state.input.slice(state.position, lineEnd === -1 ? state.input.length : lineEnd);
++        allowBlockCollections = allowBlockStyles && !allowToSeek &&
++          nextChar !== 0x5B/* [ */ && nextChar !== 0x7B/* { */ &&
++          rest.indexOf(':') !== -1;
+       }
+     }
+   }
+@@ -1426,6 +1497,16 @@
+     allowBlockCollections = atNewLine || allowCompact;
+   }
+\x20
++  if (state.tag !== null && !atNewLine) {
++    state.pendingKeyTag = state.tag;
++    ownPendingKeyTag = true;
++  }
++
++  if (state.tag !== null && !atNewLine) {
++    state.pendingKeyTag = state.tag;
++    ownPendingKeyTag = true;
++  }
++
+   if (indentStatus === 1 || CONTEXT_BLOCK_OUT === nodeContext) {
+     if (CONTEXT_FLOW_IN === nodeContext || CONTEXT_FLOW_OUT === nodeContext) {
+       flowIndent = parentIndent;
+@@ -1433,13 +1514,23 @@
+       flowIndent = parentIndent + 1;
+     }
+\x20
+-    blockIndent = state.position - state.lineStart;
++    blockIndent = state.tag === null && !atNewLine ? state.position - state.lineStart : (atNewLine ? state.position - state.lineStart : nodeStartIndent);
+\x20
+     if (indentStatus === 1) {
+-      if (allowBlockCollections &&
+-          (readBlockSequence(state, blockIndent) ||
+-           readBlockMapping(state, blockIndent, flowIndent)) ||
+-          readFlowCollection(state, flowIndent)) {
++      var composed = false;
++
++      if (allowBlockCollections) {
++        composed = yield readBlockSequence(state, blockIndent);
++        if (!composed) {
++          composed = yield readBlockMapping(state, blockIndent, flowIndent);
++        }
++      }
++
++      if (!composed) {
++        composed = yield readFlowCollection(state, flowIndent);
++      }
++
++      if (composed) {
+         hasContent = true;
+       } else {
+         if ((allowBlockScalars && readBlockScalar(state, flowIndent)) ||
+@@ -1469,10 +1560,18 @@
+     } else if (indentStatus === 0) {
+       // Special case: block sequences are allowed to have same indentation level as the parent.
+       // http://www.yaml.org/spec/1.2/spec.html#id2799784
+-      hasContent = allowBlockCollections && readBlockSequence(state, blockIndent);
++      hasContent = allowBlockCollections && (yield readBlockSequence(state, blockIndent));
+     }
++  }
++
++  if (ownPendingKeyTag) {
++    state.pendingKeyTag = null;
+   }
+\x20
++  if (ownPendingKeyTag) {
++    state.pendingKeyTag = null;
++  }
++
+   if (state.tag === null) {
+     if (state.anchor !== null) {
+       state.anchorMap[state.anchor] = state.result;
+@@ -1518,20 +1617,24 @@
+     }
+\x20
+     if (!type) {
+-      throwError(state, 'unknown tag !<' + state.tag + '>');
+-    }
+-
+-    if (state.result !== null && type.kind !== state.kind) {
+-      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+-    }
+-
+-    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
+-      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      // An application tag is not part of the schema, so the node keeps the
++      // value that the parser built for it.
++      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
++        throwError(state, 'unknown tag !<' + state.tag + '>');
++      }
+     } else {
+-      state.result = type.construct(state.result, state.tag);
+-      if (state.anchor !== null) {
+-        state.anchorMap[state.anchor] = state.result;
++      if (state.result !== null && type.kind !== state.kind) {
++        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
+       }
++
++      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
++        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
++      } else {
++        state.result = type.construct(state.result, state.tag);
++        if (state.anchor !== null) {
++          state.anchorMap[state.anchor] = state.result;
++        }
++      }
+     }
+   }
+\x20
+@@ -1614,7 +1717,8 @@
+   if (state.lineIndent === 0 &&
+       state.input.charCodeAt(state.position)     === 0x2D/* - */ &&
+       state.input.charCodeAt(state.position + 1) === 0x2D/* - */ &&
+-      state.input.charCodeAt(state.position + 2) === 0x2D/* - */) {
++      state.input.charCodeAt(state.position + 2) === 0x2D/* - */ &&
++      (state.input.charCodeAt(state.position + 3) === 0 || is_WS_OR_EOL(state.input.charCodeAt(state.position + 3)))) {
+     state.position += 3;
+     skipSeparationSpace(state, true, -1);
+\x20
+@@ -1622,7 +1726,7 @@
+     throwError(state, 'directives end mark is expected');
+   }
+\x20
+-  composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true);
++  drive(composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true));
+   skipSeparationSpace(state, true, -1);
+\x20
+   if (state.checkLineBreaks &&
+diff --git a/lib/dumper.js b/lib/dumper.js
+--- a/lib/dumper.js
++++ b/lib/dumper.js
+@@ -559,7 +559,41 @@
+   return result;
+ }
+\x20
+-function writeFlowSequence(state, level, object) {
++
++// Runs a generator that yields child generators on an explicit stack, so a
++// deeply nested document does not grow the JavaScript call stack.
++function drive(gen) {
++  var stack = [gen],
++      input,
++      step,
++      current;
++
++  while (stack.length) {
++    current = stack[stack.length - 1];
++
++    try {
++      step = current.next(input);
++    } catch (error) {
++      stack.pop();
++      if (!stack.length) throw error;
++      input = undefined;
++      stack[stack.length - 1].throw(error);
++      continue;
++    }
++
++    if (step.done) {
++      stack.pop();
++      input = step.value;
++    } else {
++      stack.push(step.value);
++      input = undefined;
++    }
++  }
++
++  return input;
++}
++
++function* writeFlowSequence(state, level, object) {
+   var _result = '',
+       _tag    = state.tag,
+       index,
+@@ -574,10 +608,13 @@
+     }
+\x20
+     // Write only valid elements, put null instead of invalid elements.
+-    if (writeNode(state, level, value, false, false) ||
+-        (typeof value === 'undefined' &&
+-         writeNode(state, level, null, false, false))) {
++    var wrote = yield writeNode(state, level, value, false, false);
+\x20
++    if (!wrote && typeof value === 'undefined') {
++      wrote = yield writeNode(state, level, null, false, false);
++    }
++
++    if (wrote) {
+       if (_result !== '') _result += ',' + (!state.condenseFlow ? ' ' : '');
+       _result += state.dump;
+     }
+@@ -587,7 +624,7 @@
+   state.dump = '[' + _result + ']';
+ }
+\x20
+-function writeBlockSequence(state, level, object, compact) {
++function* writeBlockSequence(state, level, object, compact) {
+   var _result = '',
+       _tag    = state.tag,
+       index,
+@@ -602,10 +639,13 @@
+     }
+\x20
+     // Write only valid elements, put null instead of invalid elements.
+-    if (writeNode(state, level + 1, value, true, true, false, true) ||
+-        (typeof value === 'undefined' &&
+-         writeNode(state, level + 1, null, true, true, false, true))) {
++    var wrote = yield writeNode(state, level + 1, value, true, true, false, true);
+\x20
++    if (!wrote && typeof value === 'undefined') {
++      wrote = yield writeNode(state, level + 1, null, true, true, false, true);
++    }
++
++    if (wrote) {
+       if (!compact || _result !== '') {
+         _result += generateNextLine(state, level);
+       }
+@@ -624,7 +664,7 @@
+   state.dump = _result || '[]'; // Empty sequence if no valid values.
+ }
+\x20
+-function writeFlowMapping(state, level, object) {
++function* writeFlowMapping(state, level, object) {
+   var _result       = '',
+       _tag          = state.tag,
+       objectKeyList = Object.keys(object),
+@@ -648,7 +688,7 @@
+       objectValue = state.replacer.call(object, objectKey, objectValue);
+     }
+\x20
+-    if (!writeNode(state, level, objectKey, false, false)) {
++    if (!(yield writeNode(state, level, objectKey, false, false))) {
+       continue; // Skip this pair because of invalid key;
+     }
+\x20
+@@ -656,7 +696,7 @@
+\x20
+     pairBuffer += state.dump + (state.condenseFlow ? '"' : '') + ':' + (state.condenseFlow ? '' : ' ');
+\x20
+-    if (!writeNode(state, level, objectValue, false, false)) {
++    if (!(yield writeNode(state, level, objectValue, false, false))) {
+       continue; // Skip this pair because of invalid value.
+     }
+\x20
+@@ -670,7 +710,7 @@
+   state.dump = '{' + _result + '}';
+ }
+\x20
+-function writeBlockMapping(state, level, object, compact) {
++function* writeBlockMapping(state, level, object, compact) {
+   var _result       = '',
+       _tag          = state.tag,
+       objectKeyList = Object.keys(object),
+@@ -707,7 +747,7 @@
+       objectValue = state.replacer.call(object, objectKey, objectValue);
+     }
+\x20
+-    if (!writeNode(state, level + 1, objectKey, true, true, true)) {
++    if (!(yield writeNode(state, level + 1, objectKey, true, true, true))) {
+       continue; // Skip this pair because of invalid key.
+     }
+\x20
+@@ -728,7 +768,7 @@
+       pairBuffer += generateNextLine(state, level);
+     }
+\x20
+-    if (!writeNode(state, level + 1, objectValue, true, explicitPair)) {
++    if (!(yield writeNode(state, level + 1, objectValue, true, explicitPair))) {
+       continue; // Skip this pair because of invalid value.
+     }
+\x20
+@@ -794,7 +834,7 @@
+ // Serializes \`object\` and writes it to global \`result\`.
+ // Returns true on success, or false on invalid object.
+ //
+-function writeNode(state, level, object, block, compact, iskey, isblockseq) {
++function* writeNode(state, level, object, block, compact, iskey, isblockseq) {
+   state.tag = null;
+   state.dump = object;
+\x20
+@@ -831,12 +871,12 @@
+     }
+     if (type === '[object Object]') {
+       if (block && (Object.keys(state.dump).length !== 0)) {
+-        writeBlockMapping(state, level, state.dump, compact);
++        yield writeBlockMapping(state, level, state.dump, compact);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + state.dump;
+         }
+       } else {
+-        writeFlowMapping(state, level, state.dump);
++        yield writeFlowMapping(state, level, state.dump);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + ' ' + state.dump;
+         }
+@@ -844,15 +884,15 @@
+     } else if (type === '[object Array]') {
+       if (block && (state.dump.length !== 0)) {
+         if (state.noArrayIndent && !isblockseq && level > 0) {
+-          writeBlockSequence(state, level - 1, state.dump, compact);
++        yield writeBlockSequence(state, level - 1, state.dump, compact);
+         } else {
+-          writeBlockSequence(state, level, state.dump, compact);
++        yield writeBlockSequence(state, level, state.dump, compact);
+         }
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + state.dump;
+         }
+       } else {
+-        writeFlowSequence(state, level, state.dump);
++        yield writeFlowSequence(state, level, state.dump);
+         if (duplicate) {
+           state.dump = '&ref_' + duplicateIndex + ' ' + state.dump;
+         }
+@@ -916,30 +956,37 @@
+ }
+\x20
+ function inspectNode(object, objects, duplicatesIndexes) {
+-  var objectKeyList,
++  var stack = [object],
++      node,
++      objectKeyList,
+       index,
+       length;
+\x20
+-  if (object !== null && typeof object === 'object') {
+-    index = objects.indexOf(object);
++  while (stack.length) {
++    node = stack.pop();
++
++    if (node === null || typeof node !== 'object') continue;
++
++    index = objects.indexOf(node);
+     if (index !== -1) {
+       if (duplicatesIndexes.indexOf(index) === -1) {
+         duplicatesIndexes.push(index);
+       }
+-    } else {
+-      objects.push(object);
++      continue;
++    }
+\x20
+-      if (Array.isArray(object)) {
+-        for (index = 0, length = object.length; index < length; index += 1) {
+-          inspectNode(object[index], objects, duplicatesIndexes);
+-        }
+-      } else {
+-        objectKeyList = Object.keys(object);
++    objects.push(node);
+\x20
+-        for (index = 0, length = objectKeyList.length; index < length; index += 1) {
+-          inspectNode(object[objectKeyList[index]], objects, duplicatesIndexes);
+-        }
++    if (Array.isArray(node)) {
++      for (index = node.length - 1; index >= 0; index -= 1) {
++        stack.push(node[index]);
+       }
++    } else {
++      objectKeyList = Object.keys(node);
++
++      for (index = objectKeyList.length - 1; index >= 0; index -= 1) {
++        stack.push(node[objectKeyList[index]]);
++      }
+     }
+   }
+ }
+`,
+  },
 ];
