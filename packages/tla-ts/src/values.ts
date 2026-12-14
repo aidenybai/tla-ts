@@ -6,6 +6,7 @@ import {
   TlaFeatureUnsupportedError,
   TlaModuleError,
   TlaOutOfMemoryError,
+  TlaSequenceLimitError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
 } from "./errors";
@@ -2931,9 +2932,16 @@ export class TextUnits extends SortedFunction {
   }
 }
 
+const checkUnitsLength = (units: TextUnits) => {
+  if (units.length > MAXIMUM_ARRAY_LENGTH) {
+    throw new TlaSequenceLimitError(units.length, MAXIMUM_ARRAY_LENGTH);
+  }
+};
+
 const TEXT_UNIT_FIELDS = {
   domain: {
     get(this: TextUnits) {
+      checkUnitsLength(this);
       const domain = getIntervalDomain(this.length);
       Object.defineProperty(this, "domain", { value: domain, writable: true });
       return domain;
@@ -2941,6 +2949,7 @@ const TEXT_UNIT_FIELDS = {
   },
   range: {
     get(this: TextUnits) {
+      checkUnitsLength(this);
       const range = getCodeUnits(this.text);
       Object.defineProperty(this, "range", { value: range, writable: true });
       return range;

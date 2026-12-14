@@ -1,9 +1,5 @@
 import type { Natives } from "./js-tla-native";
-import {
-  TlaEvaluationError,
-  TlaModuleError,
-  TlaSequenceLimitError,
-} from "./errors";
+import { TlaEvaluationError, TlaModuleError } from "./errors";
 import { combineSets } from "./set-operations";
 import {
   checkJavaArity,
@@ -49,7 +45,6 @@ import {
   truncatePage,
   createSet,
   createTuple,
-  MAXIMUM_ARRAY_LENGTH,
   formatValue,
   getCardinality,
   getDomainLikeTlc,
@@ -373,8 +368,6 @@ const createSequencesOperators = (version: TlcVersion) =>
               ? getValue(args, 0, "\\o")
               : undefined;
         if (kept !== undefined && getFunctionClass(kept) === "tuple") return kept;
-        if (left.length + right.length > MAXIMUM_ARRAY_LENGTH)
-          throw new TlaSequenceLimitError(left.length + right.length, MAXIMUM_ARRAY_LENGTH);
         return setCostModel(createTuple(left.concat(right)), getTupleCostModel(kept));
       }
       const right = getValue(args, 1, "\\o");
