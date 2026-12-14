@@ -43909,4 +43909,132 @@ console.log(
        array[i] = { regex, parser }
 `,
   },
+  {
+    name: "dayjs",
+    version: "1.11.23",
+    file: "src/plugin/customParseFormat/index.js",
+    line: 91,
+    project: "Day.js",
+    slug: "dayjs-localized-ordinal-parse",
+    title: "customParseFormat could not read a localized ordinal date",
+    summary:
+      "`Do` parsing failed for locales whose ordinal text has no ASCII digits, such as Nepali `१५`.",
+    example:
+      "Formatting the 15th in the Nepali locale with `Do` wrote `१५`. Parsing that text back strictly returned an invalid date, and every day failed in the 83 locales whose ordinal is a bare number, such as Afrikaans.",
+    cause:
+      "The `Do` token matched digits followed by letters, so a bare number never matched, and the parser read the day with an ASCII digit pattern and compared `ordinal()` as a string. The fix builds the pattern from the locale's own ordinals and finds the day by that comparison.",
+    action: "checkOrdinal()",
+    observation: "parsesOrdinal",
+    actual: false,
+    expected: true,
+    invariant: "keepsOrdinal",
+    property:
+      "`checkOrdinal` formats the 15th in the Nepali locale with `Do` and parses the text back strictly. `keepsOrdinal` requires the parsed day to be the 15th.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesOrdinal = FALSE
+
+State 2: <checkOrdinal>
+/\ tested = TRUE
+/\ parsesOrdinal = FALSE`,
+    states: 2,
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesOrdinal = false;
+
+export const checkOrdinal = () => {
+  tested = true;
+  parsesOrdinal = outputs.day === 15;
+};
+
+export const keepsOrdinal = () => !tested || parsesOrdinal;`,
+    record: `import dayjs from "dayjs";
+import advancedFormat from "dayjs/plugin/advancedFormat.js";
+import "dayjs/locale/ne.js";
+import plugin from "./module.js";
+
+dayjs.extend(advancedFormat);
+dayjs.extend(plugin);
+dayjs.locale("ne");
+const text = dayjs(new Date(2023, 0, 15)).format("Do");
+const parsed = dayjs(text, "Do", true);
+console.log(
+  JSON.stringify({ text, day: parsed.isValid() ? parsed.date() : null }),
+);`,
+    patch: `diff --git a/src/plugin/customParseFormat/index.js b/src/plugin/customParseFormat/index.js
+--- a/src/plugin/customParseFormat/index.js
++++ b/src/plugin/customParseFormat/index.js
+@@ -10,6 +10,7 @@
+ const matchSigned = /[+-]?\\d+/ // -inf - inf
+ const matchOffset = /[+-]\\d\\d:?(\\d\\d)?|Z/ // +00:00 -00:00 +0000 or -0000 +00 or Z
+ const matchWord = /\\d*[^-_:/,()\\s\\d]+/ // Word
++const matchOrdinal = /\\d+[^-_:/,()\\s\\d]*/ // Ordinal
+\x20
+ let locale = {}
+\x20
+@@ -37,6 +38,17 @@
+   zone.offset = offsetFromString(input)
+ }]
+\x20
++const escapeRegExp = (value) => value.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')
++
++const localePattern = (values) => new RegExp(
++  '^(' + values
++    .filter((value) => value)
++    .map(escapeRegExp)
++    .sort((a, b) => b.length - a.length)
++    .join('|') + ')',
++  'i'
++)
++
+ const getLocalePart = (name) => {
+   const part = locale[name]
+   return part && (
+@@ -88,15 +100,20 @@
+   hh: [match1to2, addInput('hours')],
+   D: [match1to2, addInput('day')],
+   DD: [match2, addInput('day')],
+-  Do: [matchWord, function (input) {
+-    const { ordinal } = locale;
+-    [this.day] = input.match(/\\d+/)
+-    if (!ordinal) return
+-    for (let i = 1; i <= 31; i += 1) {
+-      if (ordinal(i).replace(/\\[|\\]/g, '') === input) {
+-        this.day = i
++  Do: [matchOrdinal, function (input) {
++    const { ordinal } = locale
++    if (ordinal) {
++      for (let i = 1; i <= 31; i += 1) {
++        if (String(ordinal(i)).replace(/\\[|\\]/g, '') === input) {
++          this.day = i
++          return
++        }
+       }
+     }
++    const digits = input.match(/\\d+/)
++    if (digits) {
++      this.day = +digits[0]
++    }
+   }],
+   w: [match1to2, addInput('week')],
+   ww: [match2, addInput('week')],
+@@ -150,7 +167,12 @@
+   for (let i = 0; i < length; i += 1) {
+     const token = array[i]
+     const parseTo = expressions[token]
+-    const regex = parseTo && parseTo[0]
++    let regex = parseTo && parseTo[0]
++    if (regex && locale && token === 'Do' && locale.ordinal) {
++      regex = localePattern(
++        Array.from({ length: 31 }, (_, index) => String(locale.ordinal(index + 1)).replace(/\\[|\\]/g, ''))
++      )
++    }
+     const parser = parseTo && parseTo[1]
+     if (parser) {
+       array[i] = { regex, parser }
+`,
+  },
 ];
