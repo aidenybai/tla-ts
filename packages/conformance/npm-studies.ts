@@ -59488,4 +59488,540 @@ diff --git a/src/Renderer.ts b/src/Renderer.ts
    def(token: Tokens.Def): RendererOutput {
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-4muz-00",
+    title: "a flow mapping with the value indicator on a new line was rejected (4MUZ/00)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case 4MUZ/00 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow1()",
+    observation: "parsesFlow1",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow1",
+    property:
+      "`checkFlow1` loads the YAML test suite case 4MUZ/00 and compares the JSON form of the value. `keepsFlow1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow1 = FALSE
+
+State 2: <checkFlow1>
+/\ tested = TRUE
+/\ parsesFlow1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow1 = false;
+
+export const checkFlow1 = () => {
+  tested = true;
+  parsesFlow1 = outputs.value === "{\\"foo\\":\\"bar\\"}";
+};
+
+export const keepsFlow1 = () => !tested || parsesFlow1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("{\\"foo\\"\\n: \\"bar\\"}\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-4muz-01",
+    title: "a flow mapping with the value indicator on a new line was rejected (4MUZ/01)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case 4MUZ/01 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow2()",
+    observation: "parsesFlow2",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow2",
+    property:
+      "`checkFlow2` loads the YAML test suite case 4MUZ/01 and compares the JSON form of the value. `keepsFlow2` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow2 = FALSE
+
+State 2: <checkFlow2>
+/\ tested = TRUE
+/\ parsesFlow2 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow2 = false;
+
+export const checkFlow2 = () => {
+  tested = true;
+  parsesFlow2 = outputs.value === "{\\"foo\\":\\"bar\\"}";
+};
+
+export const keepsFlow2 = () => !tested || parsesFlow2;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("{\\"foo\\"\\n: bar}\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-4muz-02",
+    title: "a flow mapping with the value indicator on a new line was rejected (4MUZ/02)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case 4MUZ/02 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow3()",
+    observation: "parsesFlow3",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow3",
+    property:
+      "`checkFlow3` loads the YAML test suite case 4MUZ/02 and compares the JSON form of the value. `keepsFlow3` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow3 = FALSE
+
+State 2: <checkFlow3>
+/\ tested = TRUE
+/\ parsesFlow3 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow3 = false;
+
+export const checkFlow3 = () => {
+  tested = true;
+  parsesFlow3 = outputs.value === "{\\"foo\\":\\"bar\\"}";
+};
+
+export const keepsFlow3 = () => !tested || parsesFlow3;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("{foo\\n: bar}\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-5mud",
+    title: "a flow mapping with the value indicator on a new line was rejected (5MUD)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case 5MUD puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow4()",
+    observation: "parsesFlow4",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow4",
+    property:
+      "`checkFlow4` loads the YAML test suite case 5MUD and compares the JSON form of the value. `keepsFlow4` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow4 = FALSE
+
+State 2: <checkFlow4>
+/\ tested = TRUE
+/\ parsesFlow4 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow4 = false;
+
+export const checkFlow4 = () => {
+  tested = true;
+  parsesFlow4 = outputs.value === "{\\"foo\\":\\"bar\\"}";
+};
+
+export const keepsFlow4 = () => !tested || parsesFlow4;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n{ \\"foo\\"\\n  :bar }\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-9sa2",
+    title: "a flow mapping with the value indicator on a new line was rejected (9SA2)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case 9SA2 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow5()",
+    observation: "parsesFlow5",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow5",
+    property:
+      "`checkFlow5` loads the YAML test suite case 9SA2 and compares the JSON form of the value. `keepsFlow5` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow5 = FALSE
+
+State 2: <checkFlow5>
+/\ tested = TRUE
+/\ parsesFlow5 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow5 = false;
+
+export const checkFlow5 = () => {
+  tested = true;
+  parsesFlow5 = outputs.value === "[{\\"single line\\":\\"value\\"},{\\"multi line\\":\\"value\\"}]";
+};
+
+export const keepsFlow5 = () => !tested || parsesFlow5;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n- { \\"single line\\": value}\\n- { \\"multi\\n  line\\": value}\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-k3wx",
+    title: "a flow mapping with the value indicator on a new line was rejected (K3WX)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case K3WX puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow6()",
+    observation: "parsesFlow6",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow6",
+    property:
+      "`checkFlow6` loads the YAML test suite case K3WX and compares the JSON form of the value. `keepsFlow6` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow6 = FALSE
+
+State 2: <checkFlow6>
+/\ tested = TRUE
+/\ parsesFlow6 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow6 = false;
+
+export const checkFlow6 = () => {
+  tested = true;
+  parsesFlow6 = outputs.value === "{\\"foo\\":\\"bar\\"}";
+};
+
+export const keepsFlow6 = () => !tested || parsesFlow6;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n{ \\"foo\\" # comment\\n  :bar }\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-nj66",
+    title: "a flow mapping with the value indicator on a new line was rejected (NJ66)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case NJ66 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow7()",
+    observation: "parsesFlow7",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow7",
+    property:
+      "`checkFlow7` loads the YAML test suite case NJ66 and compares the JSON form of the value. `keepsFlow7` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow7 = FALSE
+
+State 2: <checkFlow7>
+/\ tested = TRUE
+/\ parsesFlow7 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow7 = false;
+
+export const checkFlow7 = () => {
+  tested = true;
+  parsesFlow7 = outputs.value === "[{\\"single line\\":\\"value\\"},{\\"multi line\\":\\"value\\"}]";
+};
+
+export const keepsFlow7 = () => !tested || parsesFlow7;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("---\\n- { single line: value}\\n- { multi\\n  line: value}\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 787,
+    project: "js-yaml",
+    slug: "js-yaml-flow-colon-vjp3-01",
+    title: "a flow mapping with the value indicator on a new line was rejected (VJP3/01)",
+    summary:
+      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
+    example:
+      "The YAML test suite case VJP3/01 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
+    cause:
+      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
+    action: "checkFlow8()",
+    observation: "parsesFlow8",
+    actual: false,
+    expected: true,
+    invariant: "keepsFlow8",
+    property:
+      "`checkFlow8` loads the YAML test suite case VJP3/01 and compares the JSON form of the value. `keepsFlow8` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesFlow8 = FALSE
+
+State 2: <checkFlow8>
+/\ tested = TRUE
+/\ parsesFlow8 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesFlow8 = false;
+
+export const checkFlow8 = () => {
+  tested = true;
+  parsesFlow8 = outputs.value === "{\\"k\\":{\\"k\\":\\"v\\"}}";
+};
+
+export const keepsFlow8 = () => !tested || parsesFlow8;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("k: {\\n k\\n :\\n v\\n }\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -784,7 +784,8 @@
+\x20
+     ch = state.input.charCodeAt(state.position);
+\x20
+-    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
++    // A flow mapping allows the value indicator to follow a line break.
++    if (ch === 0x3A/* : */) {
+       isPair = true;
+       ch = state.input.charCodeAt(++state.position);
+       skipSeparationSpace(state, true, nodeIndent);
+`,
+  },
 ];
