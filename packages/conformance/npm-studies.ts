@@ -11011,4 +11011,67 @@ index a964561..660e58b 100644
      }
 `,
   },
+  {
+    name: "rfdc",
+    version: "1.4.1",
+    slug: "rfdc-typed-array",
+    file: "index.js",
+    line: 50,
+    project: "rfdc",
+    title: "Cloning a typed array at the top level returned a plain object",
+    summary:
+      "`clone(new Uint8Array([1, 2, 3]))` returned an object that was not a view and had no `length`.",
+    example:
+      "rfdc documents that it copies Buffer and TypedArray values. A view nested in an object was copied, but a view passed on its own fell into the plain-object branch. The copy kept numeric keys but lost `length`, `Buffer.isBuffer`, and every method, so a caller that cloned a request body read `undefined` for its size.",
+    cause:
+      "The fix routes an ArrayBuffer view through `copyBuffer` before the plain-object branch.",
+    action: "cloneTypedArray()",
+    observation: "keepsType",
+    actual: false,
+    expected: true,
+    invariant: "keepsTypedArray",
+    property:
+      "The model clones a `Uint8Array` and records whether the result is still a view of the same length. `keepsTypedArray` requires the copy to stay a typed array.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsType = TRUE
+
+State 2: <cloneTypedArray>
+/\ tested = TRUE
+/\ keepsType = FALSE`,
+    states: 2,
+    model: `import createClone from "./package/index.js";
+
+let tested = false;
+let keepsType = true;
+
+export const cloneTypedArray = () => {
+  tested = true;
+  const copy = createClone()(new Uint8Array([1, 2, 3]));
+  keepsType = copy instanceof Uint8Array && copy.length === 3;
+};
+
+export const keepsTypedArray = () => !tested || keepsType;`,
+    patch: `diff --git a/index.js b/index.js
+index a964561..c9e417e 100644
+--- a/index.js
++++ b/index.js
+@@ -48,6 +48,7 @@ function rfdc (opts) {
+\x20
+   function clone (o) {
+     if (typeof o !== 'object' || o === null) return o
++    if (ArrayBuffer.isView(o)) return o.constructor.from ? o.constructor.from(o) : copyBuffer(o)
+     if (Array.isArray(o)) return cloneArray(o, clone)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, clone)
+@@ -71,6 +72,7 @@ function rfdc (opts) {
+\x20
+   function cloneProto (o) {
+     if (typeof o !== 'object' || o === null) return o
++    if (ArrayBuffer.isView(o)) return o.constructor.from ? o.constructor.from(o) : copyBuffer(o)
+     if (Array.isArray(o)) return cloneArray(o, cloneProto)
+     if (o.constructor !== Object && (handler = constructorHandlers.get(o.constructor))) {
+       return handler(o, cloneProto)
+`,
+  },
 ];
