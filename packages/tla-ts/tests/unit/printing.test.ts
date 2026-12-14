@@ -1075,6 +1075,21 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it.each([
+    ["<<S>>", '({5} \\cup S = {0, 2, 5}) /\\ "b" \\in T[1]', sortedSearch],
+    ["[f |-> S]", '({5} \\cup S = {0, 2, 5}) /\\ "b" \\in T.f', sortedSearch],
+    ["<<S>>", '(S \\cup {5} = {0, 2, 5}) /\\ "b" \\in T[1]', writtenSearch],
+  ])(
+    "searches S == {2, 0} through T == %s after %s as TLC does, which sorts the one set both hold in place",
+    async (definition, expression, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET S == {2, 0} T == ${definition} IN ${expression}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
   it("sorts the copy PrintT makes of f @@ g from the order f @@ g is written in, as TLC's deepCopy does", async () => {
     const sets = "LET V == {Pair(2, 1)} \\X {Pair(4, 3)} W == {Pair(2, 5)} \\X {Pair(4, 3)} IN ";
     const body = [
