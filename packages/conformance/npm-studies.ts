@@ -9802,4 +9802,75 @@ index 7f1377ac..10a6eb20 100644
    const c = url.charCodeAt(0)
 `,
   },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-expires",
+    file: "src/index.ts",
+    line: 442,
+    project: "cookie",
+    title: "An ancient cookie Expires produced a cookie its serializer rejected",
+    summary:
+      "`parseSetCookie` accepted `Expires` in year 1500, and `stringifySetCookie` then threw because it requires years 1601 to 9999.",
+    example:
+      "A header with `Expires=Fri, 01 Jan 1500 00:00:00 GMT` parsed into a cookie with a year-1500 date. Passing that cookie back to `stringifySetCookie` threw `cookie expires is invalid`. A proxy that parses and re-emits `Set-Cookie` failed on a header the parser had accepted.",
+    cause:
+      "The fix ignores an `Expires` date outside the range the serializer accepts.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a year-2100 expiry and a year-1500 expiry, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 2,
+    bundle: "node",
+    model: `import { parseSetCookie, stringifySetCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isAncient: boolean) => {
+  tested = true;
+  threw = false;
+  const cookie = parseSetCookie(
+    isAncient
+      ? "a=b; Expires=Fri, 01 Jan 1500 00:00:00 GMT"
+      : "a=b; Expires=Fri, 01 Jan 2100 00:00:00 GMT",
+  );
+  try {
+    stringifySetCookie({ name: cookie.name, value: cookie.value, expires: cookie.expires });
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..2560f3e 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -442,7 +442,12 @@ export function parseSetCookie(str: string, options?: ParseOptions): SetCookie {
+       case "expires":
+         if (!val) break;
+         const date = new Date(val);
+-        if (Number.isFinite(date.valueOf())) setCookie.expires = date;
++        if (
++          Number.isFinite(date.valueOf()) &&
++          date.getUTCFullYear() >= 1601 &&
++          date.getUTCFullYear() <= 9999
++        )
++          setCookie.expires = date;
+         break;
+       case "priority":
+         if (!val) break;
+`,
+  },
 ];
