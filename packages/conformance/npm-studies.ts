@@ -257370,4 +257370,199 @@ diff --git a/encodings/index.js b/encodings/index.js
    require("./sbcs-data-generated"),
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/index.js",
+    line: 11,
+    project: "iconv-lite",
+    slug: "iconv-lite-iso-2022-jp",
+    title: "iso-2022-jp was not a recognized encoding",
+    summary:
+      "`decode` threw `Encoding not recognized: 'iso-2022-jp'`; the codec is missing from the package.",
+    example:
+      "The RFC 1468 sample for こんにちは (escape to JIS X 0208, six pairs, escape back to ASCII) failed to decode.",
+    cause:
+      "The package shipped no ISO-2022-JP codec. The fix adds an encoder and decoder that track the escape state and reuse the euc-jp table for the double-byte characters.",
+    action: "checkJapanese()",
+    observation: "decodesJapanese",
+    actual: false,
+    expected: true,
+    invariant: "keepsJapanese",
+    property:
+      "`checkJapanese` decodes the sample with iso-2022-jp and compares the text. `keepsJapanese` requires こんにちは.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesJapanese = FALSE
+
+State 2: <checkJapanese>
+/\ tested = TRUE
+/\ decodesJapanese = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesJapanese = false;
+
+export const checkJapanese = () => {
+  tested = true;
+  decodesJapanese = outputs.text === "こんにちは";
+};
+
+export const keepsJapanese = () => !tested || decodesJapanese;`,
+    record: `import iconv from "./package/lib/index.js";
+
+let text = null;
+try {
+  text = iconv.decode(
+    Buffer.from([
+      0x1b, 0x24, 0x42, 0x24, 0x33, 0x24, 0x73, 0x24, 0x4b, 0x24, 0x41, 0x24,
+      0x4f, 0x1b, 0x28, 0x42,
+    ]),
+    "iso-2022-jp",
+  );
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ text }));`,
+    patch: `diff --git a/encodings/iso2022jp.js b/encodings/iso2022jp.js
+new file mode 100644
+--- /dev/null
++++ b/encodings/iso2022jp.js
+@@ -0,0 +1,121 @@
++"use strict"
++var Buffer = require("safer-buffer").Buffer
++
++// ISO-2022-JP (RFC 1468). The JIS X 0208 table is the EUC-JP table with the
++// high bit set, so the codec reuses the euc-jp codec for double-byte text.
++
++var ESC = 0x1B
++var REPLACEMENT = "\\uFFFD"
++
++exports.iso2022jp = Iso2022JpCodec
++exports.csiso2022jp = "iso2022jp"
++
++function Iso2022JpCodec (codecOptions, iconv) {
++  this.iconv = iconv
++}
++
++Iso2022JpCodec.prototype.encoder = Iso2022JpEncoder
++Iso2022JpCodec.prototype.decoder = Iso2022JpDecoder
++Iso2022JpCodec.prototype.bomAware = false
++
++function Iso2022JpEncoder (options, codec) {
++  this.iconv = codec.iconv
++  this.state = "ascii"
++}
++
++Iso2022JpEncoder.prototype.write = function (str) {
++  var out = ""
++  for (var index = 0; index < str.length; index++) {
++    var character = str.charAt(index)
++    var code = str.charCodeAt(index)
++    if (code < 0x80) {
++      if (this.state !== "ascii") { out += "\\x1B(B"; this.state = "ascii" }
++      out += character
++      continue
++    }
++    if (code >= 0xD800 && code <= 0xDBFF) {
++      character = str.slice(index, index + 2)
++      index++
++      code = character.codePointAt(0)
++    }
++    var encoded = this.iconv.encode(character, "euc-jp")
++    if (encoded.length === 2) {
++      if (this.state !== "jis") { out += "\\x1B$B"; this.state = "jis" }
++      out += String.fromCharCode(encoded[0] - 0x80, encoded[1] - 0x80)
++    } else if (encoded.length === 1) {
++      if (this.state !== "kana") { out += "\\x1B(I"; this.state = "kana" }
++      out += String.fromCharCode(encoded[0] - 0x80)
++    } else {
++      out += REPLACEMENT
++    }
++  }
++  return Buffer.from(out, "binary")
++}
++
++Iso2022JpEncoder.prototype.end = function () {
++  if (this.state === "ascii") { return }
++  this.state = "ascii"
++  return Buffer.from("\\x1B(B", "binary")
++}
++
++function Iso2022JpDecoder (options, codec) {
++  this.iconv = codec.iconv
++  this.state = "ascii"
++  this.lead = -1
++}
++
++Iso2022JpDecoder.prototype.write = function (buf) {
++  var out = ""
++  var index = 0
++  while (index < buf.length) {
++    var byte = buf[index]
++    if (byte === ESC) {
++      var next = buf[index + 1]
++      var third = buf[index + 2]
++      if (next === 0x28 && third !== undefined) {
++        if (third === 0x42) { this.state = "ascii" } else if (third === 0x4A) { this.state = "roman" } else if (third === 0x49) { this.state = "kana" } else { out += REPLACEMENT }
++        index += 3
++        this.lead = -1
++        continue
++      }
++      if (next === 0x24 && third !== undefined) {
++        if (third === 0x40 || third === 0x42) { this.state = "jis" } else { out += REPLACEMENT }
++        index += 3
++        this.lead = -1
++        continue
++      }
++      out += REPLACEMENT
++      index += 1
++      continue
++    }
++    if (this.state === "jis") {
++      if (byte === 0x0A || byte === 0x0D) { out += String.fromCharCode(byte); index += 1; continue }
++      if (this.lead === -1) { this.lead = byte } else {
++        var decoded = this.iconv.decode(Buffer.from([this.lead | 0x80, byte | 0x80]), "euc-jp")
++        out += decoded.length === 1 ? decoded : REPLACEMENT
++        this.lead = -1
++      }
++      index += 1
++      continue
++    }
++    if (this.state === "kana") {
++      if (byte >= 0x21 && byte <= 0x5F) { out += String.fromCharCode(0xFF61 + byte - 0x21) } else if (byte === 0x0A || byte === 0x0D) { out += String.fromCharCode(byte) } else { out += REPLACEMENT }
++      index += 1
++      continue
++    }
++    if (this.state === "roman") {
++      if (byte === 0x5C) { out += "\\u00A5" } else if (byte === 0x7E) { out += "\\u203E" } else if (byte < 0x80) { out += String.fromCharCode(byte) } else { out += REPLACEMENT }
++      index += 1
++      continue
++    }
++    if (byte < 0x80) { out += String.fromCharCode(byte) } else { out += REPLACEMENT }
++    index += 1
++  }
++  return out
++}
++
++Iso2022JpDecoder.prototype.end = function () {
++  var tail = this.lead === -1 ? "" : REPLACEMENT
++  this.lead = -1
++  return tail
++}
+diff --git a/encodings/index.js b/encodings/index.js
+--- a/encodings/index.js
++++ b/encodings/index.js
+@@ -9,6 +9,7 @@
+   require("./utf32"),
+   require("./utf16"),
+   require("./utf7"),
++  require("./iso2022jp"),
+   require("./sbcs-codec"),
+   require("./sbcs-data"),
+   require("./sbcs-data-generated"),
+`,
+  },
 ];
