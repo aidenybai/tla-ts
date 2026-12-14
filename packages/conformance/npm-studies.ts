@@ -12659,4 +12659,61 @@ export const acceptsEndOfDay = () => !tested || accepted;`,
    // str must have passed the ISO8601 check
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    slug: "validator-expanded-year",
+    file: "src/lib/isISO8601.js",
+    line: 5,
+    project: "validator",
+    title: "isISO8601 rejected the expanded year form",
+    summary: '`isISO8601("+002023-06-15")` and `isISO8601("-000001-01-01")` returned false.',
+    example:
+      "ISO 8601 represents a year outside the four-digit range with a sign and an agreed number of digits, such as `+002023` for 2023 or `-000001` for year -1. The pattern accepted four digits with an optional sign, so both expanded forms failed even though the same years were accepted in short form.",
+    cause: "The fix accepts a signed year of six or more digits in both ISO 8601 patterns.",
+    action: "isExpandedYear()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsExpandedYear",
+    property:
+      "The model validates `+002023-06-15` and records whether the library accepts it. `acceptsExpandedYear` requires the expanded year to pass.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <isExpandedYear>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    model: `import validators from "./module.js";
+
+let tested = false;
+let accepted = false;
+
+export const isExpandedYear = () => {
+  tested = true;
+  accepted = validators.isISO8601("+002023-06-15") === true;
+};
+
+export const acceptsExpandedYear = () => !tested || accepted;`,
+    patch: `diff --git a/src/lib/isISO8601.js b/src/lib/isISO8601.js
+--- a/src/lib/isISO8601.js
++++ b/src/lib/isISO8601.js
+@@ -2,9 +2,9 @@
+\x20
+ /* eslint-disable max-len */
+ // from http://goo.gl/0ejHHW
+-const iso8601 = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T\\s]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
++const iso8601 = /^((?:[\\+-]\\d{6,}|[\\+-]?\\d{4})(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T\\s]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
+ // same as above, except with a strict 'T' separator between date and time
+-const iso8601StrictSeparator = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
++const iso8601StrictSeparator = /^((?:[\\+-]\\d{6,}|[\\+-]?\\d{4})(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
+ /* eslint-enable max-len */
+ const isValidDate = (str) => {
+   // str must have passed the ISO8601 check
+`,
+  },
 ];
