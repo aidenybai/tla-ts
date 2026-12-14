@@ -22852,4 +22852,91 @@ console.log(JSON.stringify({ rendered }));`,
      one: {
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/match/index.ts",
+    line: 18,
+    project: "date-fns",
+    slug: "date-fns-azerbaijani-anchored-match",
+    title: "parse could not read an Azerbaijani month followed by a year",
+    summary: "`parse` failed on `İyun 2023`, the Azerbaijani way to write June 2023.",
+    example:
+      "Every Azerbaijani month and day pattern ended with `$`, so a name matched only when it was the whole remaining text. A month followed by a year, a day followed by a month, or a full localized date could not be parsed at all.",
+    cause:
+      "The fix drops the end anchors and tries the longer day name `Bazar ertəsi` before `Bazar`.",
+    action: "checkAzerbaijaniMonthYear()",
+    observation: "parsedMonth",
+    actual: -1,
+    expected: 5,
+    invariant: "keepsMonth",
+    property:
+      "Node formats June 2023 with the Azerbaijani month pattern, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires June.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsedMonth = -1
+
+State 2: <checkAzerbaijaniMonthYear>
+/\ tested = TRUE
+/\ parsedMonth = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedMonth = -1;
+
+export const checkAzerbaijaniMonthYear = () => {
+  tested = true;
+  parsedMonth = outputs.value;
+};
+
+export const keepsMonth = () => !tested || parsedMonth === 5;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "MMMM y", { locale: az });
+const back = parse(text, "MMMM y", reference, { locale: az });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCMonth(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/match/index.ts b/pkgs/core/src/locale/az/_lib/match/index.ts
+--- a/pkgs/core/src/locale/az/_lib/match/index.ts
++++ b/pkgs/core/src/locale/az/_lib/match/index.ts
+@@ -25,9 +25,9 @@
+ };
+\x20
+ const matchMonthPatterns = {
+-  narrow: /^[(?-i)yfmaisond]$/i,
+-  abbreviated: /^(Yan|Fev|Mar|Apr|May|İyun|İyul|Avq|Sen|Okt|Noy|Dek)$/i,
+-  wide: /^(Yanvar|Fevral|Mart|Aprel|May|İyun|İyul|Avgust|Sentyabr|Oktyabr|Noyabr|Dekabr)$/i,
++  narrow: /^[(?-i)yfmaisond]/i,
++  abbreviated: /^(Yan|Fev|Mar|Apr|May|İyun|İyul|Avq|Sen|Okt|Noy|Dek)/i,
++  wide: /^(Yanvar|Fevral|Mart|Aprel|May|İyun|İyul|Avgust|Sentyabr|Oktyabr|Noyabr|Dekabr)/i,
+ };
+ const parseMonthPatterns = {
+   narrow: [
+@@ -75,10 +75,10 @@
+ };
+\x20
+ const matchDayPatterns = {
+-  narrow: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)$/i,
+-  short: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)$/i,
+-  abbreviated: /^(Baz\\.e|Çər|Çər\\.a|Cüm|Cüm\\.a|Şə)$/i,
+-  wide: /^(Bazar|Bazar ertəsi|Çərşənbə axşamı|Çərşənbə|Cümə axşamı|Cümə|Şənbə)$/i,
++  narrow: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)/i,
++  short: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)/i,
++  abbreviated: /^(Baz\\.e|Çər|Çər\\.a|Cüm|Cüm\\.a|Şə)/i,
++  wide: /^(Bazar ertəsi|Bazar|Çərşənbə axşamı|Çərşənbə|Cümə axşamı|Cümə|Şənbə)/i,
+ };
+ const parseDayPatterns = {
+   narrow: [
+`,
+  },
 ];
