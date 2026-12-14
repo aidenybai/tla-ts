@@ -12914,4 +12914,70 @@ export const keepsSameYear = () => !tested || keepsYear;`,
    set<DateType extends Date>(
 `,
   },
+  {
+    name: "compare-versions",
+    version: "6.1.1",
+    bundle: "node",
+    entry: "src/index.ts",
+    slug: "compare-versions-partial-range",
+    file: "src/satisfies.ts",
+    line: 36,
+    project: "compare-versions",
+    title: "A partial range only matched versions with zero segments",
+    summary: '`satisfies("1.2.3", "1.2")` returned false, and `satisfies("1.2.3", "1")` too.',
+    example:
+      "The README documents npm-compatible ranges and wildcards for minor and patch versions, so `1.2` means every 1.2.x and `1` every 1.x. The library compared the version with the literal partial as if it were exact, so only versions whose missing segments were zero matched. A version gate that accepted `1.2` therefore rejected the current 1.2.3.",
+    cause: "The fix expands a bare partial range into the interval it covers before comparing.",
+    action: "checkPartialRange()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsPartialRange",
+    property:
+      "The model asks `satisfies` whether 1.2.3 matches `1.2` and records the answer. `acceptsPartialRange` requires the partial range to admit the version.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <checkPartialRange>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    model: `import { satisfies } from "./module.js";
+
+let tested = false;
+let accepted = false;
+
+export const checkPartialRange = () => {
+  tested = true;
+  accepted = satisfies("1.2.3", "1.2") === true;
+};
+
+export const acceptsPartialRange = () => !tested || accepted;`,
+    patch: `diff --git a/src/satisfies.ts b/src/satisfies.ts
+--- a/src/satisfies.ts
++++ b/src/satisfies.ts
+@@ -32,6 +32,20 @@
+       .every((r) => satisfies(version, r));
+   }
+\x20
++  // npm reads a bare partial range, like 1, 1.2 or 1.2.x, as every version it covers
++  const partial = range.match(/^v?(\\d+)(?:\\.(\\d+|[x*]))?(?:\\.(\\d+|[x*]))?$/i);
++  if (partial) {
++    const major = partial[1];
++    const minor = partial[2];
++    const patch = partial[3];
++    if ((minor === undefined || /[x*]/i.test(minor)) && (patch === undefined || /[x*]/i.test(patch))) {
++      return satisfies(version, \`>=\${major}.0.0 <\${Number(major) + 1}.0.0\`);
++    }
++    if (patch === undefined || /[x*]/i.test(patch)) {
++      return satisfies(version, \`>=\${major}.\${minor}.0 <\${major}.\${Number(minor) + 1}.0\`);
++    }
++  }
++
+   // if no range operator then "="
+   const m = range.match(/^([<>=~^]+)/);
+   const op = m ? m[1] : '=';
+`,
+  },
 ];
