@@ -8,7 +8,6 @@ import {
   TlaOutOfMemoryError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
-  TlaStringLimitError,
 } from "./errors";
 import type { GraphReviver } from "./graph-codec";
 import { getJavaHashCode } from "./java-hash";
@@ -2952,14 +2951,8 @@ const TEXT_UNIT_FIELDS = {
 export const createTuple = (elements: Value[]): FunctionValue =>
   setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");
 
-// V8 throws "Invalid array length" past 2^27 elements.
-const UNITS_MOST = 2 ** 27;
-
-export const stringToUnits = (text: string): FunctionValue => {
-  if (text.length <= MAX_SHARED_INTERVAL_LENGTH) return createTuple(getCodeUnits(text));
-  if (text.length > UNITS_MOST) throw new TlaStringLimitError(text.length, UNITS_MOST);
-  return new TextUnits(text);
-};
+export const stringToUnits = (text: string): FunctionValue =>
+  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(getCodeUnits(text)) : new TextUnits(text);
 
 export const createRecord = (fields: [string, Value][]): FunctionValue =>
   setFunctionClass(createFunction(fields), "record");

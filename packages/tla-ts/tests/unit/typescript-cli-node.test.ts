@@ -1234,6 +1234,10 @@ describe("the CLI with TypeScript files", () => {
       ["a template, before its next substitution", 's = `${s}${s}${(i -= 0.25, "")}`'],
       ["join", 's = [s, s].join("")'],
       ["join with its default separator", "s = [s, s].join()"],
+      ["concat", "s = s.concat(s)"],
+      ["repeat", "s = s.repeat(2)"],
+      ["padStart", "s = s.padStart(s.length * 2, s)"],
+      ["padEnd", "s = s.padEnd(s.length * 2, s)"],
     ])("built by %s", (_name, step) => {
       const getText = (check: string) =>
         `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
@@ -1282,27 +1286,6 @@ describe("the CLI with TypeScript files", () => {
         "tla-ts can't print what Node prints for this uncaught exception",
       );
     });
-
-    it.each([
-      ["concat", "s.concat(s)"],
-      ["repeat", "s.repeat(2)"],
-      ["padStart", "s.padStart(s.length * 2, s)"],
-      ["padEnd", "s.padEnd(s.length * 2, s)"],
-    ])(
-      "stops where %s throws it, whose stack trace holds a string too long for a TLA+ value",
-      (_name, expression) => {
-        const directory = copyFixtures("passing");
-        writeFileSync(
-          join(directory, "long.mjs"),
-          `let s = "x";\ntry {\n  for (let i = 0; i < 40; i++) s = ${expression};\n} catch {}\n`,
-        );
-        const result = runCli(directory, ["long.mjs"]);
-        expect([0, 1]).not.toContain(result.status);
-        expect(result.stderr).toContain(
-          "tla-ts can't hold a string of 268435456 code units in a TLA+ value, which holds at most 134217728",
-        );
-      },
-    );
   });
 
   describe.each(["cjs", "mjs"])(
