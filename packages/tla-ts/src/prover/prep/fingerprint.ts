@@ -339,7 +339,9 @@ const getFingerprintText = (sequent: Sequent) => {
           for (let pointIndex = 0; pointIndex < spec.trail.length; pointIndex++) {
             const point = spec.trail[pointIndex];
             trail +=
-              point.kind === "Dot" ? `.${point.field}` : `.${printExpr(counters, point.expression)}`;
+              point.kind === "Dot"
+                ? `.${point.field}`
+                : `.${printExpr(counters, point.expression)}`;
           }
           if (index > 0) specsText += ",";
           specsText += `(${trail}=${printExpr(counters, spec.value)})`;

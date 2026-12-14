@@ -577,20 +577,23 @@ const closeMultiWord = (
       if (member !== first) {
         const memberBase = member * words;
         closed[firstBase] |= closed[memberBase] & mask;
-        for (let word = 1; word < words; word++) closed[firstBase + word] |= closed[memberBase + word];
+        for (let word = 1; word < words; word++)
+          closed[firstBase + word] |= closed[memberBase + word];
       }
       for (let edge = starts[member]; edge < starts[member + 1]; edge++) {
         const callee = targets[edge];
         if (callee < 0 || component[callee] === comp) continue;
         const calleeBase = callee * words;
         closed[firstBase] |= closed[calleeBase] & mask;
-        for (let word = 1; word < words; word++) closed[firstBase + word] |= closed[calleeBase + word];
+        for (let word = 1; word < words; word++)
+          closed[firstBase + word] |= closed[calleeBase + word];
       }
     }
     for (let position = start + 1; position < end; position++) {
       const memberBase = nodes[position] * words;
       closed[memberBase] |= closed[firstBase] & mask;
-      for (let word = 1; word < words; word++) closed[memberBase + word] |= closed[firstBase + word];
+      for (let word = 1; word < words; word++)
+        closed[memberBase + word] |= closed[firstBase + word];
     }
   }
   return closed;
@@ -996,8 +999,7 @@ const collectReachedBodies = (
   const parameterBodies = new Set<Expression>();
   let hasEffectfulValue = false;
   const words = effectRows.words;
-  const isEffectfulDefinition = (id: number) =>
-    (effectRows.effects[id] & EFFECT_MASK) !== 0;
+  const isEffectfulDefinition = (id: number) => (effectRows.effects[id] & EFFECT_MASK) !== 0;
   const hasEffect = (expressions: Expression[]) => {
     const facts = collectLocalFacts(expressions, environment, words);
     return (

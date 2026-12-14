@@ -8805,8 +8805,7 @@ const compileSpec = (
   const getInlineScalar = (type: Type, value: string): string | undefined => {
     const resolved = resolveType(type);
     if (resolved.kind === "Bool") return `(${value} ? 1 : 0)`;
-    if (resolved.kind === "Opt")
-      return `((t = ${value}) === false ? 0 : t === true ? 1 : t + 2)`;
+    if (resolved.kind === "Opt") return `((t = ${value}) === false ? 0 : t === true ? 1 : t + 2)`;
     if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved))
       return value;
     return undefined;

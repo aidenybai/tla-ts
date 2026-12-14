@@ -121,10 +121,7 @@ const TEMPORAL_BUILTINS: Builtin[] = [
 
 const constantBodies = new WeakMap<Expr, boolean>();
 
-export const isConstantDefinition = (
-  body: Expr,
-  getScope: () => Scope | undefined,
-): boolean => {
+export const isConstantDefinition = (body: Expr, getScope: () => Scope | undefined): boolean => {
   const known = constantBodies.get(body);
   if (known !== undefined) return known;
   const result = isConstant(getScope(), body);

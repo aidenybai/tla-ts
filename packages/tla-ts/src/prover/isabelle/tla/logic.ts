@@ -224,7 +224,11 @@ const parseLogic = (): TlaLogic => {
     simpset: getSimpset({
       facts,
       simps: data.simps.map((id) => thms[id]),
-      congs: data.congs.map((entry) => ({ isConst: entry[0], name: entry[1], rule: thms[entry[2]] })),
+      congs: data.congs.map((entry) => ({
+        isConst: entry[0],
+        name: entry[1],
+        rule: thms[entry[2]],
+      })),
       weakCongs: data.weakCongs.map((entry) => ({ isConst: entry[0], name: entry[1] })),
       simprocs: data.simprocs.map((entry) => ({ name: entry[0], lhss: entry[1].map(getTerm) })),
     }),
@@ -257,7 +261,9 @@ const parseLogic = (): TlaLogic => {
     ],
     factTags,
     taggedThms: new Set(
-      [...factTags].flatMap((entry) => [...entry[1].keys()].map((index) => facts.get(entry[0])?.[index])),
+      [...factTags].flatMap((entry) =>
+        [...entry[1].keys()].map((index) => facts.get(entry[0])?.[index]),
+      ),
     ),
     casesDefault: {
       rule: getFact(logicFacts, CASES_DEFAULT),

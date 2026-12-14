@@ -356,7 +356,8 @@ export class Interpreter {
           const regs = instr.regs;
           const args = this.cgrArgs;
           args.length = regs.length;
-          for (let index = 0; index < regs.length; index++) args[index] = getPresent(registers[regs[index]]);
+          for (let index = 0; index < regs.length; index++)
+            args[index] = getPresent(registers[regs[index]]);
           const found = context.findCongruent(instr.label, args);
           if (found === undefined || !context.isRelevant(found.owner)) break;
           this.updateMaxGeneration(found);

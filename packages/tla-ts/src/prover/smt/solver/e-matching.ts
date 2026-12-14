@@ -616,8 +616,7 @@ export class Mam implements LabelHasher {
     const entry = pp[(lowHash << 6) | highHash];
     if (entry === undefined) return;
     if (lowHash === highHash) {
-      if (lowRoot.parents.length <= highRoot.parents.length)
-        this.collectParents(lowRoot, entry[0]);
+      if (lowRoot.parents.length <= highRoot.parents.length) this.collectParents(lowRoot, entry[0]);
       else this.collectParents(highRoot, entry[0]);
     } else if (lowRoot.parents.length <= highRoot.parents.length)
       this.collectParents(lowRoot, entry[0]);

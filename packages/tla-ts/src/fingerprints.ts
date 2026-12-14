@@ -260,11 +260,7 @@ const getSharedWords = (table: SharedFingerprints) => {
   return table.words;
 };
 
-const insertSharedKey = (
-  slots: Int32Array<SharedArrayBuffer>,
-  first: number,
-  second: number,
-) => {
+const insertSharedKey = (slots: Int32Array<SharedArrayBuffer>, first: number, second: number) => {
   const mask = (slots.length >>> 1) - 1;
   for (let index = first & mask; ; index = (index + 1) & mask) {
     const base = index << 1;

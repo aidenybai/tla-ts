@@ -205,7 +205,11 @@ export const insertNode = (previous: Queue, node: Node): Queue => {
       instBackLast: queue.instBackLast ?? node,
       instSize: insertByGoalness(queue.instSize, { node, size: getInstanceSize(rule.args[1]) }),
     };
-  return { ...queue, instBack: cons(node, queue.instBack), instBackLast: queue.instBackLast ?? node };
+  return {
+    ...queue,
+    instBack: cons(node, queue.instBack),
+    instBackLast: queue.instBackLast ?? node,
+  };
 };
 
 const removeAt = (
@@ -249,7 +253,10 @@ const removeEquality = (queue: Queue): [Node, Queue] | undefined => {
   if (queue.eqBack === undefined) return undefined;
   const front = reverse(queue.eqBack);
   return (
-    front && [front.head, { ...queue, eqFront: front.tail, eqBack: undefined, eqBackLast: undefined }]
+    front && [
+      front.head,
+      { ...queue, eqFront: front.tail, eqBack: undefined, eqBackLast: undefined },
+    ]
   );
 };
 

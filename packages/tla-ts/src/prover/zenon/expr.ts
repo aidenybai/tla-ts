@@ -361,11 +361,7 @@ export const createExpressions = () => {
     if (bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
         const inner = bucket[index];
-        if (
-          inner.kind !== "app" ||
-          inner.symbol !== symbol ||
-          inner.args.length !== args.length
-        ) {
+        if (inner.kind !== "app" || inner.symbol !== symbol || inner.args.length !== args.length) {
           continue;
         }
         let isSame = true;
