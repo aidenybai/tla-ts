@@ -9610,4 +9610,196 @@ index ad0090bd..3092a12b 100644
        }
 `,
   },
+  {
+    name: "cookie",
+    version: "2.0.2",
+    slug: "cookie-domain",
+    file: "src/index.ts",
+    line: 433,
+    project: "cookie",
+    title: "A cookie domain with a space broke the header round trip",
+    summary:
+      "`parseSetCookie` accepted `Domain=exa mple.com`, and `stringifySetCookie` then threw on the same domain.",
+    example:
+      "A header with a malformed domain parsed into a cookie whose `domain` had a space. Passing that cookie back to `stringifySetCookie` threw `cookie domain is invalid`. A gateway that parses and re-emits `Set-Cookie` failed on a header the parser had accepted.",
+    cause:
+      "The fix checks a parsed domain against the domain syntax and ignores a value that cannot be serialized.",
+    action: "roundTrip(true)",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "reserializes",
+    property:
+      "`roundTrip` parses a valid domain and a domain with a space, then serializes each result. `reserializes` requires neither call to throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ threw = FALSE
+/\ tested = FALSE
+
+State 2: <roundTrip(TRUE)>
+/\ threw = TRUE
+/\ tested = TRUE`,
+    states: 3,
+    bundle: "node",
+    model: `import { parseSetCookie, stringifySetCookie } from "./module.js";
+
+let threw = false;
+let tested = false;
+
+export const roundTrip = (isInvalid: boolean) => {
+  tested = true;
+  threw = false;
+  const cookie = parseSetCookie(
+    isInvalid ? "a=b; Domain=exa mple.com" : "a=b; Domain=example.com",
+  );
+  try {
+    stringifySetCookie({ name: cookie.name, value: cookie.value, domain: cookie.domain });
+  } catch {
+    threw = true;
+  }
+};
+
+export const reserializes = () => !tested || !threw;`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..62adfe1 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -431,7 +431,7 @@ export function parseSetCookie(str: string, options?: ParseOptions): SetCookie {
+         setCookie.partitioned = true;
+         break;
+       case "domain":
+-        setCookie.domain = val;
++        if (domainValueRegExp.test(val)) setCookie.domain = val;
+         break;
+       case "path":
+         setCookie.path = val;
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-default-port",
+    file: "packages/next/src/shared/lib/match-remote-pattern.ts",
+    line: 15,
+    project: "Next.js",
+    title: "A remote pattern with the default port rejected its host",
+    summary:
+      "A remote pattern with `port: '443'` did not match `https://example.com/`, because a URL leaves its default port empty.",
+    example:
+      "The docs let a pattern name a port. When the pattern names `443` and the URL uses `https` without writing the port, `url.port` is `''`. The comparison failed and the image optimizer answered 400 for every image from that host.",
+    cause:
+      "The fix resolves the protocol's default port when the URL has no explicit port, then compares it with the pattern.",
+    action: "matchPort(true)",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesDefaultPort",
+    property:
+      "`matchPort` matches an `https` image with a pattern that names `443` and with a pattern that names no port. `usesDefaultPort` requires the explicit default port to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isExplicit = FALSE
+/\ matches = TRUE
+
+State 2: <matchPort(TRUE)>
+/\ isExplicit = TRUE
+/\ matches = FALSE`,
+    states: 3,
+    dependencies: ["next@16.5.1"],
+    bundle: "browser",
+    model: `import { matchRemotePattern } from "./module.js";
+
+let isExplicit = false;
+let matches = true;
+
+export const matchPort = (explicit: boolean) => {
+  isExplicit = explicit;
+  const pattern = explicit
+    ? { protocol: "https", hostname: "example.com", port: "443" }
+    : { protocol: "https", hostname: "example.com" };
+  const url = {
+    protocol: "https:",
+    port: "",
+    hostname: "example.com",
+    search: "",
+    pathname: "/logo.png",
+  };
+  matches = matchRemotePattern(pattern, url);
+};
+
+export const usesDefaultPort = () => !isExplicit || matches;`,
+    patch: `diff --git a/packages/next/src/shared/lib/match-remote-pattern.ts b/packages/next/src/shared/lib/match-remote-pattern.ts
+index 657d8224..a700e7c9 100644
+--- a/packages/next/src/shared/lib/match-remote-pattern.ts
++++ b/packages/next/src/shared/lib/match-remote-pattern.ts
+@@ -12,7 +12,10 @@ export function matchRemotePattern(
+     }
+   }
+   if (pattern.port !== undefined) {
+-    if (pattern.port !== url.port) {
++    const port =
++      url.port ||
++      (url.protocol === 'https:' ? '443' : url.protocol === 'http:' ? '80' : '')
++    if (pattern.port !== port) {
+       return false
+     }
+   }
+`,
+  },
+  {
+    name: "next",
+    version: "16.5.1",
+    slug: "next-network-path",
+    file: "packages/next/src/shared/lib/utils.ts",
+    line: 324,
+    project: "Next.js",
+    title: "A protocol-relative URL was not absolute",
+    summary:
+      "`isAbsoluteUrl('//evil.com/x')` returned false, so `isLocalURL` treated a network-path reference as a local path.",
+    example:
+      "A network-path reference such as `//cdn.example.com/x` names an authority without a scheme. The helper required a scheme, so the router considered the link local and handled it as a same-origin path instead of a cross-origin navigation.",
+    cause: "The fix treats a leading `//` as an absolute URL.",
+    action: "checkUrl(true)",
+    observation: "absolute",
+    actual: false,
+    expected: true,
+    invariant: "treatsNetworkPath",
+    property:
+      "`checkUrl` classifies an `https` URL and a protocol-relative URL. `treatsNetworkPath` requires both to be absolute.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ absolute = FALSE
+
+State 2: <checkUrl(TRUE)>
+/\ tested = TRUE
+/\ absolute = FALSE`,
+    states: 3,
+    bundle: "browser",
+    model: `import { isAbsoluteUrl } from "./module.js";
+
+let tested = false;
+let absolute = false;
+
+export const checkUrl = (protocolRelative: boolean) => {
+  tested = true;
+  absolute = isAbsoluteUrl(protocolRelative ? "//evil.com/x" : "https://example.com/x");
+};
+
+export const treatsNetworkPath = () => !tested || absolute;`,
+    patch: `diff --git a/packages/next/src/shared/lib/utils.ts b/packages/next/src/shared/lib/utils.ts
+index 7f1377ac..10a6eb20 100644
+--- a/packages/next/src/shared/lib/utils.ts
++++ b/packages/next/src/shared/lib/utils.ts
+@@ -322,6 +322,11 @@ export function execOnce<T extends (...args: any[]) => ReturnType<T>>(
+ // Absolute URL: https://tools.ietf.org/html/rfc3986#section-4.3
+ const ABSOLUTE_URL_REGEX = /^[a-zA-Z][a-zA-Z\\d+\\-.]*?:/
+ export const isAbsoluteUrl = (url: string) => {
++  // A network-path reference has an authority even without a scheme.
++  if (url.startsWith('//')) {
++    return true
++  }
++
+   // Fast path: an absolute URL must start with a letter (the scheme).
+   // Check for a-z and A-Z without the cost of the regex.
+   const c = url.charCodeAt(0)
+`,
+  },
 ];
