@@ -62185,4 +62185,72 @@ console.log(JSON.stringify({ value: text }));`,
    return true;
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-flow-tag-wz62",
+    title: "a tag inside a flow collection took the comma (WZ62)",
+    summary:
+      "`load` rejected a tag inside a flow collection because the suffix scan took the following comma (YAML test suite case WZ62).",
+    example:
+      "The YAML test suite case WZ62 tags an empty key and an empty value inside a flow mapping. js-yaml read the comma after the tag as part of the tag suffix and threw.",
+    cause:
+      "The shorthand tag scanner only stopped at white space or a line break. The fix also stops at the flow indicators `,`, `[`, `]`, `{` and `}`, which may not appear in a tag suffix.",
+    action: "checkCase1()",
+    observation: "parsesCase1",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase1",
+    property:
+      "`checkCase1` loads the YAML test suite case WZ62 and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase1 = FALSE
+
+State 2: <checkCase1>
+/\ tested = TRUE
+/\ parsesCase1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase1 = false;
+
+export const checkCase1 = () => {
+  tested = true;
+  parsesCase1 = outputs.value === "{\\"foo\\":\\"\\",\\"\\":\\"bar\\"}";
+};
+
+export const keepsCase1 = () => !tested || parsesCase1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("{\\n  foo : !!str,\\n  !!str : bar,\\n}\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1249,7 +1249,9 @@
+       throwError(state, 'unexpected end of the stream within a verbatim tag');
+     }
+   } else {
+-    while (ch !== 0 && !is_WS_OR_EOL(ch)) {
++    while (ch !== 0 && !is_WS_OR_EOL(ch) &&
++           ch !== 0x2C/* , */ && ch !== 0x5B/* [ */ && ch !== 0x5D/* ] */ &&
++           ch !== 0x7B/* { */ && ch !== 0x7D/* } */) {
+\x20
+       if (ch === 0x21/* ! */) {
+         if (!isNamed) {
+`,
+  },
 ];
