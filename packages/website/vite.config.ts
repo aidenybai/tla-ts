@@ -315,6 +315,7 @@ const getBugListing = (
     ...bug,
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
+    title: chapter.title,
     summary: chapter.summary,
     additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
     deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
@@ -390,7 +391,7 @@ const bugs = (): Plugin => {
           (slug) =>
             `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
         );
-        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugChapters = {${chapters.join(",")}};`;
+        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugSections = {${chapters.join(",")}};`;
       }
       if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
       const slug = id.slice(BUG_CHAPTER.length + 1);
@@ -401,7 +402,7 @@ const bugs = (): Plugin => {
         BUGS_URL,
         FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
       );
-      return `export default ${JSON.stringify({ title: chapter.title, sections: chapter.sections })};`;
+      return `export default ${JSON.stringify(chapter.sections)};`;
     },
   };
 };

@@ -1,5 +1,6 @@
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
+import { NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
 import { fillRoot } from "../../../website/src/lib/page-html";
@@ -11,6 +12,7 @@ import {
 } from "../../../website/src/lib/search";
 import { getSectionId } from "../../../website/src/lib/section-id";
 import { getChartLayout } from "../../../website/src/lib/statechart-layout";
+import { fileSystem } from "../../src/file-system";
 import { testProperty } from "./property-seeds";
 
 const createState = (index: number, parentIndex: number | undefined): SearchState => ({
@@ -52,6 +54,11 @@ const search = gen
       ],
     };
   });
+
+it("gives npm studies and featured bugs distinct URLs", () => {
+  const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
+  expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
 
 it("preserves the end of a regular expression in a prerendered diff", () => {
   const shell = '<body><div id="root"></div></body>';

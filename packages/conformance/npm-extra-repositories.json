@@ -218,5 +218,10 @@
     "name": "typescript",
     "repository": "https://github.com/microsoft/TypeScript.git",
     "commit": "9cb19ed126c7a88004cb64ef52b2ecbf26f56b42"
+  },
+  {
+    "name": "@tanstack/store",
+    "repository": "https://github.com/TanStack/store.git",
+    "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
   }
 ]

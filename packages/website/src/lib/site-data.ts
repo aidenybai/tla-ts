@@ -66,6 +66,9 @@ export interface DiffHunk {
   lines: DiffLine[];
 }
 
+export const getDiffSummary = (additions: number, deletions: number) =>
+  `${additions} ${additions === 1 ? "line" : "lines"} added, ${deletions} removed`;
+
 interface DiffBlock {
   kind: "diff";
   path: string;
@@ -97,6 +100,7 @@ export interface BugListing {
   project: string;
   downloads: number;
   stars: number;
+  title: string;
   summary: string;
   additions: number;
   deletions: number;
