@@ -2504,7 +2504,8 @@ export const createNativePorts = (program: Program): NativePorts => {
             : NONE;
         case "padStart":
         case "padEnd":
-          if (!isOptionalNumber(first) || (second !== undefined && typeof second !== "string")) return NONE;
+          if (!isOptionalNumber(first) || (second !== undefined && typeof second !== "string"))
+            return NONE;
           return first !== undefined && first > STRING_MOST && second !== ""
             ? throwStringLength()
             : thisValue[method](first ?? 0, second);
