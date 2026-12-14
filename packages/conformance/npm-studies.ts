@@ -10598,4 +10598,75 @@ index 821c6ea..00b5429 100644
 \x20
 `,
   },
+  {
+    name: "effect",
+    version: "4.2.1",
+    slug: "effect-date-only",
+    entry: "packages/effect/src/DateTime.ts",
+    file: "packages/effect/src/internal/dateTime.ts",
+    line: 265,
+    project: "Effect",
+    title: "A date-only string rolled an impossible day into the next month",
+    summary:
+      "`DateTime.make('2023-02-30')` returned `Some`, and the date was March 2.",
+    example:
+      "Date-only strings are parsed with `new Date`, which rolls February 30 to March 2. `make` only rejected an invalid `Date`, so an impossible calendar date passed as a valid DateTime while month 13 was rejected. A birthday or an expiry became a different day.",
+    cause: "The fix compares the parsed year, month and day with the date-only string.",
+    action: "parse()",
+    observation: "accepted",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleDate",
+    property:
+      "Node parses `2023-02-30` with the real DateTime parser and records whether the result is `Some`. The model reads that flag, and `rejectsImpossibleDate` requires the impossible date to be rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <parse>
+/\ tested = TRUE
+/\ accepted = TRUE`,
+    states: 2,
+    bundle: "browser",
+    record: `import * as DateTime from "./module.js";
+
+const result = DateTime.make("2023-02-30");
+console.log(JSON.stringify({ accepted: result._tag === "Some" }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = false;
+
+export const parse = () => {
+  tested = true;
+  accepted = outputs.accepted;
+};
+
+export const rejectsImpossibleDate = () => !tested || !accepted;`,
+    patch: `diff --git a/packages/effect/src/internal/dateTime.ts b/packages/effect/src/internal/dateTime.ts
+index 8394221..7dd08ab 100644
+--- a/packages/effect/src/internal/dateTime.ts
++++ b/packages/effect/src/internal/dateTime.ts
+@@ -262,7 +262,18 @@ export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTim
+     const utc = isNaN(date.getTime()) ? new Date(input + " UTC") : date
+     return fromDateUnsafe(utc) as DateTime.DateTime.PreserveZone<A>
+   }
+-  return fromDateUnsafe(new Date(input)) as DateTime.DateTime.PreserveZone<A>
++  const date = new Date(input)
++  if (typeof input === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(input)) {
++    const [year, month, day] = input.split("-").map(Number)
++    if (
++      date.getUTCFullYear() !== year ||
++      date.getUTCMonth() + 1 !== month ||
++      date.getUTCDate() !== day
++    ) {
++      throw new IllegalArgumentError("Invalid date")
++    }
++  }
++  return fromDateUnsafe(date) as DateTime.DateTime.PreserveZone<A>
+ }
+\x20
+ // ECMA-262 date-only strings already parse as UTC.
+`,
+  },
 ];
