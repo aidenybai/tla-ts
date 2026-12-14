@@ -1,7 +1,7 @@
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
-import type { EvalControl } from "./evaluate";
+import type { EvalControl, State } from "./evaluate";
 import type { LiveSource } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
@@ -62,7 +62,7 @@ export interface CheckerRuntime {
   isSeen: (state: Value[]) => boolean;
   markExplored: ((state: Value[]) => void) | undefined;
   getSuccessorAction: (state: Value[], next: Value[]) => SpecAction | undefined;
-  toRecord: (state: Value[]) => Record<string, Value>;
+  toRecord: (state: State) => Record<string, Value>;
   generatedStates: number;
   distinctStates: number;
   initialStates: number;
