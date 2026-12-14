@@ -2848,7 +2848,14 @@ ASSUME \A t \in {"", "a", "ab\n", "Z~ \t", "\\\""} : StringUnits(t) = [i \in 1..
 ASSUME \A x \in SUBSET {"m1", "c1", "b"} : SetToSeq(x) = PlainSetToSeq(x)
 ASSUME \A x \in {{3, 1, -2}, 1..4} : SetToSeq(x) = PlainSetToSeq(x)
 ASSUME SetToSeq({{2}, {}, {1, 0}}) = PlainSetToSeq({{2}, {}, {1, 0}})
-ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>})`;
+ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>})
+RECURSIVE PlainKeyedValues(_, _)
+PlainKeyedValues(keys, values) == IF keys = <<>> THEN <<>> ELSE (Head(keys) :> Head(values)) @@ PlainKeyedValues(Tail(keys), Tail(values))
+PoolKeyLists == <<<<>>, <<<<97>>>>, <<<<98>>, <<97>>>>, <<<<97>>, <<98>>, <<97>>>>, <<<<99>>, <<>>, <<97, 98>>, <<98>>, <<99>>>>, <<"b", "a">>>>
+ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
+  \A values \in {[j \in 1..Len(keys) |-> PoolInt(j)], [j \in 1..Len(keys) + 1 |-> PoolBail]} :
+    /\ KeyedValues(keys, values) = PlainKeyedValues(keys, values)
+    /\ ToString(KeyedValues(keys, values)) = ToString(PlainKeyedValues(keys, values))`;
 
     it("agrees with the TLA+ on every argument of the pool", async () => {
       const result = await checkModel(source, "spec.ts", "operators", undefined, operators);
@@ -2863,6 +2870,20 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         "operators",
         ["[] OTHER -> PlainLBail\nPlainLIsIndex", '[] OTHER -> [type |-> "other"]\nPlainLIsIndex'],
         operators,
+      );
+      expect(result.status).toBe("assumption-violation");
+    });
+
+    it("tells a KeyedValues whose TLA+ keeps a key's last value", async () => {
+      const result = await checkModel(
+        source,
+        "spec.ts",
+        "operators",
+        undefined,
+        operators.replace(
+          "(Head(keys) :> Head(values)) @@ PlainKeyedValues(Tail(keys), Tail(values))",
+          "PlainKeyedValues(Tail(keys), Tail(values)) @@ (Head(keys) :> Head(values))",
+        ),
       );
       expect(result.status).toBe("assumption-violation");
     });
