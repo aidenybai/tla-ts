@@ -43126,4 +43126,426 @@ console.log(JSON.stringify({ length, error }));`,
  }
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/YearParser.ts",
+    line: 43,
+    project: "date-fns",
+    slug: "date-fns-parse-yyy-year",
+    title: "parse rejected the three-digit year that format wrote",
+    summary: "`parse` rejected the `yyy` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "yyy")` wrote `2023`, but parsing that text with `yyy` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearYYY()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearYYY` formats June 15, 2023 with `yyy`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearYYY>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearYYY = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "yyy");
+const parsed = parse(text, "yyy", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/YearParser.ts b/pkgs/core/src/parse/_lib/parsers/YearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/YearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/YearParser.ts
+@@ -40,6 +40,11 @@
+           }),
+           valueCallback,
+         );
++      case "yyy":
++        return mapValue(
++          parseNDigits(4, dateString) ?? parseNDigits(3, dateString),
++          valueCallback,
++        );
+       default:
+         return mapValue(parseNDigits(token.length, dateString), valueCallback);
+     }
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts",
+    line: 33,
+    project: "date-fns",
+    slug: "date-fns-parse-week-year-yyy",
+    title: "parse rejected the three-digit week year that format wrote",
+    summary: "`parse` rejected the `YYY` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "YYY")` wrote `2023`, but parsing that text with `YYY` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearYYY()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearYYY` formats June 15, 2023 with `YYY`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearYYY>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearYYY = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "YYY");
+const parsed = parse(text, "YYY", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/LocalWeekYearParser.ts
+@@ -30,6 +30,11 @@
+           }),
+           valueCallback,
+         );
++      case "YYY":
++        return mapValue(
++          parseNDigits(4, dateString) ?? parseNDigits(3, dateString),
++          valueCallback,
++        );
+       default:
+         return mapValue(parseNDigits(token.length, dateString), valueCallback);
+     }
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts",
+    line: 13,
+    project: "date-fns",
+    slug: "date-fns-parse-extended-year-uu",
+    title: "parse rejected the two-digit extended year that format wrote",
+    summary: "`parse` rejected the `uu` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "uu")` wrote `2023`, but parsing that text with `uu` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearUU()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearUU` formats June 15, 2023 with `uu`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearUU>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearUU = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "uu");
+const parsed = parse(text, "uu", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+@@ -10,6 +10,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "uu") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(2, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts",
+    line: 13,
+    project: "date-fns",
+    slug: "date-fns-parse-extended-year-uuu",
+    title: "parse rejected the three-digit extended year that format wrote",
+    summary: "`parse` rejected the `uuu` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "uuu")` wrote `2023`, but parsing that text with `uuu` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearUUU()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearUUU` formats June 15, 2023 with `uuu`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearUUU>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearUUU = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "uuu");
+const parsed = parse(text, "uuu", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ExtendedYearParser.ts
+@@ -10,6 +10,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "uuu") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(3, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts",
+    line: 16,
+    project: "date-fns",
+    slug: "date-fns-parse-iso-year-rr",
+    title: "parse rejected the two-digit ISO year that format wrote",
+    summary: "`parse` rejected the `RR` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "RR")` wrote `2023`, but parsing that text with `RR` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearRR()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearRR` formats June 15, 2023 with `RR`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearRR>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearRR = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "RR");
+const parsed = parse(text, "RR", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+@@ -13,6 +13,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "RR") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(2, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts",
+    line: 16,
+    project: "date-fns",
+    slug: "date-fns-parse-iso-year-rrr",
+    title: "parse rejected the three-digit ISO year that format wrote",
+    summary: "`parse` rejected the `RRR` text that `format` produced.",
+    example:
+      '`format(new Date(2023, 5, 15), "RRR")` wrote `2023`, but parsing that text with `RRR` returned an invalid date.',
+    cause:
+      "The parser read exactly the token's width, while the formatter pads to that width and leaves a longer year whole. The fix reads a four-digit year first and falls back to the token width.",
+    action: "checkYearRRR()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoundTrip",
+    property:
+      "`checkYearRRR` formats June 15, 2023 with `RRR`, parses the text back with the same token and records the year. `keepsRoundTrip` requires the text `2023` and the parsed year 2023.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ roundTrips = FALSE
+
+State 2: <checkYearRRR>
+/\ tested = TRUE
+/\ roundTrips = FALSE`,
+    states: 2,
+    bundle: "browser",
+    entry: "pkgs/core/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let roundTrips = false;
+
+export const checkYearRRR = () => {
+  tested = true;
+  roundTrips = outputs.text === "2023" && outputs.year === 2023;
+};
+
+export const keepsRoundTrip = () => !tested || roundTrips;`,
+    record: `import { format, isValid, parse } from "./module.js";
+
+const date = new Date(2023, 5, 15);
+const text = format(date, "RRR");
+const parsed = parse(text, "RRR", new Date(2023, 0, 1));
+console.log(
+  JSON.stringify({
+    text,
+    year: isValid(parsed) ? parsed.getFullYear() : null,
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+--- a/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
++++ b/pkgs/core/src/parse/_lib/parsers/ISOWeekYearParser.ts
+@@ -13,6 +13,13 @@
+       return parseNDigitsSigned(4, dateString);
+     }
+\x20
++    if (token === "RRR") {
++      return (
++        parseNDigitsSigned(4, dateString) ??
++        parseNDigitsSigned(3, dateString)
++      );
++    }
++
+     return parseNDigitsSigned(token.length, dateString);
+   }
+\x20
+`,
+  },
 ];
