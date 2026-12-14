@@ -781,18 +781,18 @@ describe("a worker's program", () => {
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
+    reportStartup(checkEnvironment.specification, config, undefined);
     const strings = getRankedStrings();
     const values = structuredClone(
       encodeWorkerValues(
         compiled.preparedModules,
-        check.specification.environment,
-        new Set(check.specification.environment.facts.ids.keys()),
+        checkEnvironment.specification.environment,
+        new Set(checkEnvironment.specification.environment.facts.ids.keys()),
       ).values,
     );
     const program = structuredClone(written);
@@ -811,7 +811,7 @@ describe("a worker's program", () => {
       });
     expect(values.valued.length).toBeGreaterThan(0);
     expect(getValues(worker.specification.environment)).toEqual(
-      getValues(check.specification.environment),
+      getValues(checkEnvironment.specification.environment),
     );
     expect(getRankedStrings()).toEqual(strings);
   });
@@ -819,7 +819,7 @@ describe("a worker's program", () => {
   it("posts the words of its startup values once, for every worker to read in place", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       {
         source: compiled.source,
@@ -829,11 +829,11 @@ describe("a worker's program", () => {
       },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
+    reportStartup(checkEnvironment.specification, config, undefined);
     const words = encodeWorkerValues(
       compiled.preparedModules,
-      check.specification.environment,
-      new Set(check.specification.environment.facts.ids.keys()),
+      checkEnvironment.specification.environment,
+      new Set(checkEnvironment.specification.environment.facts.ids.keys()),
     ).values.values.words;
     const posted = structuredClone(words);
     const first = words[0];
@@ -849,17 +849,17 @@ describe("a worker's program", () => {
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
+    reportStartup(checkEnvironment.specification, config, undefined);
     const strings = getRankedStrings();
     const encoded = encodeWorkerValues(
       compiled.preparedModules,
-      check.specification.environment,
-      new Set(check.specification.environment.facts.ids.keys()),
+      checkEnvironment.specification.environment,
+      new Set(checkEnvironment.specification.environment.facts.ids.keys()),
     );
     const program = structuredClone(written);
     const prepared = readWorkerProgram(program, await getJsTlaRuntime());
@@ -872,7 +872,9 @@ describe("a worker's program", () => {
     const seeds = installWorkerValues(structuredClone(encoded.values), prepared, environment);
     const getNamedValues = (inner: typeof environment) =>
       new Map([...inner.facts.ids].map((entry) => [entry[0].name, inner.startupValues[entry[1]]]));
-    const searchValue = getNamedValues(check.specification.environment).get("InitialState");
+    const searchValue = getNamedValues(checkEnvironment.specification.environment).get(
+      "InitialState",
+    );
     const workerValue = getNamedValues(environment).get("InitialState");
     const encoder = createStateEncoder();
     expect(
@@ -894,7 +896,7 @@ describe("a worker's program", () => {
   it("withholds only a value the check holds, even where Next reads no definition", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       {
         source: compiled.source,
@@ -904,8 +906,8 @@ describe("a worker's program", () => {
       },
       () => {},
     );
-    const environment = check.specification.environment;
-    reportStartup(check.specification, config, undefined);
+    const environment = checkEnvironment.specification.environment;
+    reportStartup(checkEnvironment.specification, config, undefined);
     const withheld = encodeWorkerValues(
       compiled.preparedModules,
       environment,
@@ -992,19 +994,19 @@ const expandOnWorkerValues = async (
   const config = parseConfig(compiled.config);
   const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
   const written = encodeWorkerModules(compiled.preparedModules)();
-  const check = createCheckEnvironment(
+  const checkEnvironment = createCheckEnvironment(
     config,
     { ...settings, preparedModules: compiled.preparedModules },
     () => {},
   );
-  const environment = check.specification.environment;
-  reportStartup(check.specification, config, undefined);
+  const environment = checkEnvironment.specification.environment;
+  reportStartup(checkEnvironment.specification, config, undefined);
   const search = createSearch(
     config,
     environment,
-    check,
+    checkEnvironment,
     undefined,
-    check.specification.moduleOperators,
+    checkEnvironment.specification.moduleOperators,
   );
   const init = search.spec.init;
   const next = search.spec.next;
@@ -1097,7 +1099,7 @@ const expandGridState = async (
   const laidOut = compiled.preparedModules.find((prepared) => prepared.layout !== undefined);
   const records: (() => PlainRecord)[] = [];
   const facts: LocalFacts[] = [];
-  const check = createCheckEnvironment(
+  const checkEnvironment = createCheckEnvironment(
     config,
     {
       source: compiled.source,
@@ -1113,10 +1115,16 @@ const expandGridState = async (
     },
     () => {},
   );
-  const specification = check.specification;
+  const specification = checkEnvironment.specification;
   const environment = specification.environment;
   reportStartup(specification, config, undefined);
-  const search = createSearch(config, environment, check, undefined, specification.moduleOperators);
+  const search = createSearch(
+    config,
+    environment,
+    checkEnvironment,
+    undefined,
+    specification.moduleOperators,
+  );
   const init = search.spec.init;
   const next = search.spec.next;
   if (init === undefined || next === undefined) throw new Error("grid.ts has an Init and a Next");
