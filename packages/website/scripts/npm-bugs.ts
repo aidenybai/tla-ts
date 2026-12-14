@@ -9,6 +9,8 @@ const repositories = [...corpus, ...extraRepositories];
 
 const POPULARITY: Record<string, { downloads: number; stars: number }> = popularity;
 
+const FIRST_STATE = "State 1: <Initial predicate>";
+
 const getDownloads = (name: string) => POPULARITY[name]?.downloads ?? 0;
 
 const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES].sort(
@@ -65,7 +67,7 @@ TLA-ts reported this trace at [${pin.commit.slice(0, 7)}](${source}). The excerp
 \`\`\`text
 Error: Invariant ${study.invariant} is violated.
 
-${study.trace}
+${study.trace.trimStart().startsWith(FIRST_STATE) ? "" : `${FIRST_STATE}\n`}${study.trace.trimStart()}
 \`\`\`
 
 After the fix, the same model checks ${study.states === 1 ? "one distinct state" : `all ${study.states} distinct states`} and finds no violation.
