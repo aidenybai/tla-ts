@@ -38039,4 +38039,902 @@ console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
  };
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/match/index.ts",
+    line: 74,
+    project: "date-fns",
+    slug: "date-fns-gd-am-pm",
+    title: "parse could not read the Scottish Gaelic abbreviated day period (gd)",
+    summary: "`parse` failed on the abbreviated AM/PM value that the locale formats.",
+    example:
+      "The abbreviated values `M.` and `F.` are not in the match pattern, which lists `a.m.`/`p.m.` and the long words, so the letters never matched.",
+    cause: "The fix accepts the abbreviated letters.",
+    action: "checkPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats a time with the 12-hour and AM/PM tokens in the Scottish Gaelic locale and parses it back, recording whether it parses. The model checks it, and `keepsPeriod` requires it.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.parsed;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+let parsed = false;
+try {
+  const text = format(date, "h:mm:ss a", { locale: gd });
+  const back = parse(text, "h:mm:ss a", reference, { locale: gd });
+  parsed = !Number.isNaN(back.getTime());
+} catch {
+  parsed = false;
+}
+console.log(JSON.stringify({ parsed }));`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -72,8 +72,8 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
++  narrow: /^([mf]\\.?|a|p|mi|n|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
++  any: /^([mf]\\.?|[ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-gd",
+    title: "parse could not read the Scottish Gaelic localized long time (gd)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Scottish Gaelic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, and the AM/PM text used a table that did not match the locale's values.",
+    cause: "The fix uses the ISO timezone token `XXX` and the locale's own day-period table.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Scottish Gaelic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: gd });
+    const back = parse(text, token, reference, { locale: gd });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -72,8 +72,8 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
++  narrow: /^([mf]\\.?|a|p|mi|n|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
++  any: /^([mf]\\.?|[ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+diff --git a/pkgs/core/src/locale/gd/_lib/formatLong/index.ts b/pkgs/core/src/locale/gd/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gu/_lib/match/index.ts",
+    line: 75,
+    project: "date-fns",
+    slug: "date-fns-gu-am-pm",
+    title: "parse could not read the Gujarati abbreviated day period (gu)",
+    summary: "`parse` failed on the abbreviated AM/PM value that the locale formats.",
+    example: "The value `PM` matched the single `p` first, leaving the `M` unread.",
+    cause: "The fix tries the two-letter forms first.",
+    action: "checkPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats a time with the 12-hour and AM/PM tokens in the Gujarati locale and parses it back, recording whether it parses. The model checks it, and `keepsPeriod` requires it.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.parsed;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gu } = await import("./package/pkgs/core/src/locale/gu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+let parsed = false;
+try {
+  const text = format(date, "h:mm:ss a", { locale: gu });
+  const back = parse(text, "h:mm:ss a", reference, { locale: gu });
+  parsed = !Number.isNaN(back.getTime());
+} catch {
+  parsed = false;
+}
+console.log(JSON.stringify({ parsed }));`,
+    patch: `diff --git a/pkgs/core/src/locale/gu/_lib/match/index.ts b/pkgs/core/src/locale/gu/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gu/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gu/_lib/match/index.ts
+@@ -73,8 +73,8 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,
+-  any: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,
++  narrow: /^(am|pm|a|p|મ\\.?|સ|બ|સાં|રા)/i,
++  any: /^(am|pm|a|p|મ\\.?|સ|બ|સાં|રા)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gu/_lib/formatLong/index.ts",
+    line: 12,
+    project: "date-fns",
+    slug: "date-fns-long-time-gu",
+    title: "parse could not read the Gujarati localized long time (gu)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Gujarati locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, and the AM/PM text used a table that did not match the locale's values.",
+    cause: "The fix uses the ISO timezone token `XXX` and the locale's own day-period table.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Gujarati locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gu } = await import("./package/pkgs/core/src/locale/gu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: gu });
+    const back = parse(text, token, reference, { locale: gu });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/gu/_lib/match/index.ts b/pkgs/core/src/locale/gu/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gu/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gu/_lib/match/index.ts
+@@ -73,8 +73,8 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,
+-  any: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,
++  narrow: /^(am|pm|a|p|મ\\.?|સ|બ|સાં|રા)/i,
++  any: /^(am|pm|a|p|મ\\.?|સ|બ|સાં|રા)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+diff --git a/pkgs/core/src/locale/gu/_lib/formatLong/index.ts b/pkgs/core/src/locale/gu/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/gu/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/gu/_lib/formatLong/index.ts
+@@ -10,8 +10,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "hh:mm:ss a zzzz", // CLDR #1829
+-  long: "hh:mm:ss a z", // CLDR #1830
++  full: "hh:mm:ss a XXX", // CLDR #1829
++  long: "hh:mm:ss a XXX", // CLDR #1830
+   medium: "hh:mm:ss a", // CLDR #1831
+   short: "hh:mm a", // CLDR #1832
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-MA/_lib/match/index.ts",
+    line: 83,
+    project: "date-fns",
+    slug: "date-fns-ar-ma-am-pm",
+    title: "parse could not read the Moroccan Arabic abbreviated day period (ar-MA)",
+    summary: "`parse` failed on the abbreviated AM/PM value that the locale formats.",
+    example:
+      "The match and parse tables were the English placeholder (`a.m.`/`p.m.`, `midnight`, `noon`), while the locale writes `ص` and `م`.",
+    cause: "The fix uses the Arabic day-period table.",
+    action: "checkPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats a time with the 12-hour and AM/PM tokens in the Moroccan Arabic locale and parses it back, recording whether it parses. The model checks it, and `keepsPeriod` requires it.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.parsed;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arMA } = await import("./package/pkgs/core/src/locale/ar-MA/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+let parsed = false;
+try {
+  const text = format(date, "h:mm:ss a", { locale: arMA });
+  const back = parse(text, "h:mm:ss a", reference, { locale: arMA });
+  parsed = !Number.isNaN(back.getTime());
+} catch {
+  parsed = false;
+}
+console.log(JSON.stringify({ parsed }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+@@ -81,19 +81,19 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,
++  narrow: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
++  any: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
+-    midnight: /^mi/i,
+-    noon: /^no/i,
+-    morning: /morning/i,
+-    afternoon: /afternoon/i,
+-    evening: /evening/i,
+-    night: /night/i,
++    am: /^ص/,
++    pm: /^م/,
++    midnight: /منتصف الليل/,
++    noon: /الظهر/,
++    afternoon: /بعد الظهر/,
++    morning: /في الصباح/,
++    evening: /في المساء/,
++    night: /في الليل/,
+   },
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-MA/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-long-time-ar-ma",
+    title: "parse could not read the Moroccan Arabic localized long time (ar-MA)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Moroccan Arabic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, and the AM/PM text used a table that did not match the locale's values.",
+    cause: "The fix uses the ISO timezone token `XXX` and the locale's own day-period table.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Moroccan Arabic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arMA } = await import("./package/pkgs/core/src/locale/ar-MA/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: arMA });
+    const back = parse(text, token, reference, { locale: arMA });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+@@ -81,19 +81,19 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,
++  narrow: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
++  any: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
+-    midnight: /^mi/i,
+-    noon: /^no/i,
+-    morning: /morning/i,
+-    afternoon: /afternoon/i,
+-    evening: /evening/i,
+-    night: /night/i,
++    am: /^ص/,
++    pm: /^م/,
++    midnight: /منتصف الليل/,
++    noon: /الظهر/,
++    afternoon: /بعد الظهر/,
++    morning: /في الصباح/,
++    evening: /في المساء/,
++    night: /في الليل/,
+   },
+ };
+\x20
+diff --git a/pkgs/core/src/locale/ar-MA/_lib/formatLong/index.ts b/pkgs/core/src/locale/ar-MA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ar-MA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ar-MA/_lib/formatLong/index.ts
+@@ -8,8 +8,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-SA/_lib/match/index.ts",
+    line: 83,
+    project: "date-fns",
+    slug: "date-fns-ar-sa-am-pm",
+    title: "parse could not read the Saudi Arabic abbreviated day period (ar-SA)",
+    summary: "`parse` failed on the abbreviated AM/PM value that the locale formats.",
+    example:
+      "The match and parse tables were the English placeholder (`a.m.`/`p.m.`, `midnight`, `noon`), while the locale writes `ص` and `م`.",
+    cause: "The fix uses the Arabic day-period table.",
+    action: "checkPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats a time with the 12-hour and AM/PM tokens in the Saudi Arabic locale and parses it back, recording whether it parses. The model checks it, and `keepsPeriod` requires it.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.parsed;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arSA } = await import("./package/pkgs/core/src/locale/ar-SA/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+let parsed = false;
+try {
+  const text = format(date, "h:mm:ss a", { locale: arSA });
+  const back = parse(text, "h:mm:ss a", reference, { locale: arSA });
+  parsed = !Number.isNaN(back.getTime());
+} catch {
+  parsed = false;
+}
+console.log(JSON.stringify({ parsed }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+@@ -81,19 +81,19 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,
++  narrow: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
++  any: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
+-    midnight: /^mi/i,
+-    noon: /^no/i,
+-    morning: /morning/i,
+-    afternoon: /afternoon/i,
+-    evening: /evening/i,
+-    night: /night/i,
++    am: /^ص/,
++    pm: /^م/,
++    midnight: /منتصف الليل/,
++    noon: /الظهر/,
++    afternoon: /بعد الظهر/,
++    morning: /في الصباح/,
++    evening: /في المساء/,
++    night: /في الليل/,
+   },
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-SA/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ar-sa",
+    title: "parse could not read the Saudi Arabic localized long time (ar-SA)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Saudi Arabic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, and the AM/PM text used a table that did not match the locale's values.",
+    cause: "The fix uses the ISO timezone token `XXX` and the locale's own day-period table.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Saudi Arabic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arSA } = await import("./package/pkgs/core/src/locale/ar-SA/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: arSA });
+    const back = parse(text, token, reference, { locale: arSA });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+@@ -81,19 +81,19 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,
++  narrow: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
++  any: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
+-    midnight: /^mi/i,
+-    noon: /^no/i,
+-    morning: /morning/i,
+-    afternoon: /afternoon/i,
+-    evening: /evening/i,
+-    night: /night/i,
++    am: /^ص/,
++    pm: /^م/,
++    midnight: /منتصف الليل/,
++    noon: /الظهر/,
++    afternoon: /بعد الظهر/,
++    morning: /في الصباح/,
++    evening: /في المساء/,
++    night: /في الليل/,
+   },
+ };
+\x20
+diff --git a/pkgs/core/src/locale/ar-SA/_lib/formatLong/index.ts b/pkgs/core/src/locale/ar-SA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ar-SA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ar-SA/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-DZ/_lib/match/index.ts",
+    line: 84,
+    project: "date-fns",
+    slug: "date-fns-ar-dz-am-pm",
+    title: "parse could not read the Algerian Arabic abbreviated day period (ar-DZ)",
+    summary: "`parse` failed on the abbreviated AM/PM value that the locale formats.",
+    example:
+      "The match and parse tables were the English placeholder (`a.m.`/`p.m.`, `midnight`, `noon`), while the locale writes `ص` and `م`.",
+    cause: "The fix uses the Arabic day-period table.",
+    action: "checkPeriod()",
+    observation: "parsesPeriod",
+    actual: false,
+    expected: true,
+    invariant: "keepsPeriod",
+    property:
+      "Node formats a time with the 12-hour and AM/PM tokens in the Algerian Arabic locale and parses it back, recording whether it parses. The model checks it, and `keepsPeriod` requires it.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesPeriod = FALSE
+
+State 2: <checkPeriod>
+/\ tested = TRUE
+/\ parsesPeriod = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesPeriod = false;
+
+export const checkPeriod = () => {
+  tested = true;
+  parsesPeriod = outputs.parsed;
+};
+
+export const keepsPeriod = () => !tested || parsesPeriod;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arDZ } = await import("./package/pkgs/core/src/locale/ar-DZ/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+let parsed = false;
+try {
+  const text = format(date, "h:mm:ss a", { locale: arDZ });
+  const back = parse(text, "h:mm:ss a", reference, { locale: arDZ });
+  parsed = !Number.isNaN(back.getTime());
+} catch {
+  parsed = false;
+}
+console.log(JSON.stringify({ parsed }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+@@ -82,19 +82,19 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,
++  narrow: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
++  any: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
+-    midnight: /^mi/i,
+-    noon: /^no/i,
+-    morning: /morning/i,
+-    afternoon: /afternoon/i,
+-    evening: /evening/i,
+-    night: /night/i,
++    am: /^ص/,
++    pm: /^م/,
++    midnight: /منتصف الليل/,
++    noon: /الظهر/,
++    afternoon: /بعد الظهر/,
++    morning: /في الصباح/,
++    evening: /في المساء/,
++    night: /في الليل/,
+   },
+ };
+\x20
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-DZ/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-long-time-ar-dz",
+    title: "parse could not read the Algerian Arabic localized long time (ar-DZ)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Algerian Arabic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, and the AM/PM text used a table that did not match the locale's values.",
+    cause: "The fix uses the ISO timezone token `XXX` and the locale's own day-period table.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Algerian Arabic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arDZ } = await import("./package/pkgs/core/src/locale/ar-DZ/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: arDZ });
+    const back = parse(text, token, reference, { locale: arDZ });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+@@ -82,19 +82,19 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|mi|n|(in the|at) (morning|afternoon|evening|night))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|midnight|noon|(in the|at) (morning|afternoon|evening|night))/i,
++  narrow: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
++  any: /^(ص|م|منتصف الليل|الظهر|بعد الظهر|في الصباح|في المساء|في الليل)/,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
+-    midnight: /^mi/i,
+-    noon: /^no/i,
+-    morning: /morning/i,
+-    afternoon: /afternoon/i,
+-    evening: /evening/i,
+-    night: /night/i,
++    am: /^ص/,
++    pm: /^م/,
++    midnight: /منتصف الليل/,
++    noon: /الظهر/,
++    afternoon: /بعد الظهر/,
++    morning: /في الصباح/,
++    evening: /في المساء/,
++    night: /في الليل/,
+   },
+ };
+\x20
+diff --git a/pkgs/core/src/locale/ar-DZ/_lib/formatLong/index.ts b/pkgs/core/src/locale/ar-DZ/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ar-DZ/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ar-DZ/_lib/formatLong/index.ts
+@@ -8,8 +8,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
 ];
