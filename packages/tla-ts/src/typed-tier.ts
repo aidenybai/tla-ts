@@ -1230,7 +1230,8 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         }
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
-        const run = info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+        const run =
+          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
         const stride = atomCount * 3;
         const entry = getExtensionCode(
           info,
@@ -1241,7 +1242,11 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         );
         return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
       }
-      if (rangeType.kind === "Bool" && resolved.domain.length > 0 && resolved.domain.length <= 2048) {
+      if (
+        rangeType.kind === "Bool" &&
+        resolved.domain.length > 0 &&
+        resolved.domain.length <= 2048
+      ) {
         const combined = new Int32Array(resolved.domain.length * 6);
         let offset = 0;
         for (let domainIndex = 0; domainIndex < resolved.domain.length; domainIndex++) {
@@ -1258,7 +1263,8 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         }
         const domain = domains.push(combined) - 1;
         const info = inspectExtensions(combined);
-        const run = info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+        const run =
+          info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
         const entry = getExtensionCode(
           info,
           `d${name}[o${name}]`,
@@ -1272,7 +1278,8 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const domain = domains.push(extensions) - 1;
       const index = `3 * i${name}`;
       const info = inspectExtensions(extensions);
-      const run = info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+      const run =
+        info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
       const key = getExtensionCode(
         info,
         `d${name}[${index}]`,
@@ -7405,19 +7412,14 @@ const hashBytes = (
   hash[1] = mixHash(second ^ (end - start));
 };
 
-const hashIntArray = (
-  items: number[],
-  firstSeed: number,
-  secondSeed: number,
-  hash: Int32Array,
-) => {
+const hashIntArray = (items: number[], firstSeed: number, secondSeed: number, hash: Int32Array) => {
   let first = firstSeed;
   let second = secondSeed;
   const length = items.length;
   for (let index = 0; index < length; index++) {
     const word = items[index];
-    first = Math.imul((first ^ (first >>> 15)) ^ word, 0x9e3779b1);
-    second = Math.imul((second ^ (second >>> 13)) ^ word, 0x85ebca77);
+    first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
+    second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
   }
   hash[0] = mixHash(first ^ length);
   hash[1] = mixHash(second ^ length ^ (first >>> 16));
@@ -7434,8 +7436,8 @@ const hashBoolArray = (
   const length = items.length;
   for (let index = 0; index < length; index++) {
     const word = items[index] ? 1 : 0;
-    first = Math.imul((first ^ (first >>> 15)) ^ word, 0x9e3779b1);
-    second = Math.imul((second ^ (second >>> 13)) ^ word, 0x85ebca77);
+    first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
+    second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
   }
   hash[0] = mixHash(first ^ length);
   hash[1] = mixHash(second ^ length ^ (first >>> 16));
@@ -7453,12 +7455,12 @@ const hashIntMatrix = (
   for (let rowIndex = 0; rowIndex < count; rowIndex++) {
     const row = rows[rowIndex];
     const rowLength = row.length;
-    first = Math.imul((first ^ (first >>> 15)) ^ rowLength, 0x9e3779b1);
-    second = Math.imul((second ^ (second >>> 13)) ^ rowLength, 0x85ebca77);
+    first = Math.imul(first ^ (first >>> 15) ^ rowLength, 0x9e3779b1);
+    second = Math.imul(second ^ (second >>> 13) ^ rowLength, 0x85ebca77);
     for (let index = 0; index < rowLength; index++) {
       const word = row[index];
-      first = Math.imul((first ^ (first >>> 15)) ^ word, 0x9e3779b1);
-      second = Math.imul((second ^ (second >>> 13)) ^ word, 0x85ebca77);
+      first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
+      second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
     }
   }
   hash[0] = mixHash(first ^ count);

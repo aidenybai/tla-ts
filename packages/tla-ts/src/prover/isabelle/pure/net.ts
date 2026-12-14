@@ -1,12 +1,6 @@
 import type { List } from "./list";
 import { boundName } from "./name";
-import {
-  emptyFastStringTable,
-  foldTable,
-  lookupTable,
-  updateTable,
-  type Table,
-} from "./table";
+import { emptyFastStringTable, foldTable, lookupTable, updateTable, type Table } from "./table";
 import { headOf, type Term } from "./term";
 
 type NetKey =

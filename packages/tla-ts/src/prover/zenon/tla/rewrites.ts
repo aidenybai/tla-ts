@@ -228,7 +228,15 @@ const getRewrites = (
       const outside = exprs.enot(member(exprs, argument, fcn.args[0]));
       const applied = fill(exprs.substitute([[body.args[0], argument]], body.args[1]));
       return make(
-        makeRule("fapplyfcn", [formula, outside, applied, getLambda(), fcn.args[0], body, argument]),
+        makeRule("fapplyfcn", [
+          formula,
+          outside,
+          applied,
+          getLambda(),
+          fcn.args[0],
+          body,
+          argument,
+        ]),
         [],
         [[outside], [applied]],
       );
@@ -453,7 +461,15 @@ const findRewrites = (
         args: term.args,
         position,
       });
-      const found = findRewrites(context, true, formula, steps, holeIndex, term.args[position], make);
+      const found = findRewrites(
+        context,
+        true,
+        formula,
+        steps,
+        holeIndex,
+        term.args[position],
+        make,
+      );
       steps.pop();
       if (found.length > 0) return found;
     }

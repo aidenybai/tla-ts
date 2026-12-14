@@ -426,9 +426,7 @@ export const addTransitivity: SearchRule = (context, queue, formula, goalness) =
     if (leftLeft !== undefined) {
       for (let position = leftLeft.length - 1; position >= 0; position--) {
         const match = leftLeft[position];
-        nodes.push(
-          makeTransNode(exprs, false, formula, goalness, match, index.getGoalness(match)),
-        );
+        nodes.push(makeTransNode(exprs, false, formula, goalness, match, index.getGoalness(match)));
       }
     }
     if (leftRight !== undefined) {
@@ -446,9 +444,7 @@ export const addTransitivity: SearchRule = (context, queue, formula, goalness) =
     if (rightRight !== undefined) {
       for (let position = rightRight.length - 1; position >= 0; position--) {
         const match = rightRight[position];
-        nodes.push(
-          makeTransNode(exprs, false, formula, goalness, match, index.getGoalness(match)),
-        );
+        nodes.push(makeTransNode(exprs, false, formula, goalness, match, index.getGoalness(match)));
       }
     }
     return [insertAll(queue, nodes), false];

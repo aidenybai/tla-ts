@@ -572,9 +572,7 @@ const changeBnos = (banned: readonly number[], term: Term): Term | undefined => 
       if (nextFun === undefined) return undefined;
       const nextArg = change(level, current.arg);
       if (nextArg === undefined) return undefined;
-      return nextFun === current.fun && nextArg === current.arg
-        ? current
-        : mkApp(nextFun, nextArg);
+      return nextFun === current.fun && nextArg === current.arg ? current : mkApp(nextFun, nextArg);
     }
     return current;
   };
@@ -586,13 +584,13 @@ const sortArgs = (args: readonly Flarg[]): Flarg[] => {
   for (let index = args.length - 1; index >= 0; index--) {
     const item = args[index];
     let position = 0;
-    while (
-      position < sorted.length &&
-      sorted[position].term.kind === "Bound" &&
-      item.term.kind === "Bound" &&
-      item.term.index < sorted[position].term.index
-    ) {
-      position++;
+    if (item.term.kind === "Bound") {
+      const itemIndex = item.term.index;
+      while (position < sorted.length) {
+        const existing = sorted[position].term;
+        if (existing.kind !== "Bound" || itemIndex >= existing.index) break;
+        position++;
+      }
     }
     sorted.splice(position, 0, item);
   }

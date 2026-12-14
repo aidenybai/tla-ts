@@ -97,10 +97,7 @@ export const fastIndexnameOrd = (left: IndexKey, right: IndexKey) =>
 export const indexnameOrd = (left: IndexKey, right: IndexKey) =>
   left.index !== right.index ? left.index - right.index : stringOrd(left.name, right.name);
 
-const lookupIndexname = <Value>(
-  root: Node<IndexKey, Value>,
-  key: IndexKey,
-): Value | undefined => {
+const lookupIndexname = <Value>(root: Node<IndexKey, Value>, key: IndexKey): Value | undefined => {
   let node = root;
   const keyIndex = key.index;
   const keyName = key.name;

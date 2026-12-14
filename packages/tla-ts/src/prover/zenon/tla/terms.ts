@@ -45,8 +45,7 @@ export const isNotEquiv = (expression: Expr) => isApp(expression, "$notequiv");
 
 const isString = (expression: Expr) => isApp(expression, "$string");
 
-export const equal = (exprs: Expressions, left: Expr, right: Expr) =>
-  exprs.eapp2("=", left, right);
+export const equal = (exprs: Expressions, left: Expr, right: Expr) => exprs.eapp2("=", left, right);
 
 export const member = (exprs: Expressions, element: Expr, set: Expr) =>
   exprs.eapp2("TLA.in", element, set);

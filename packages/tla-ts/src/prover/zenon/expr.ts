@@ -447,7 +447,10 @@ const isSameSteps = (left: readonly FrameStep[], right: readonly FrameStep[]): b
         return false;
       }
       for (let argIndex = 0; argIndex < leftStep.args.length; argIndex++) {
-        if (argIndex !== leftStep.position && leftStep.args[argIndex] !== rightStep.args[argIndex]) {
+        if (
+          argIndex !== leftStep.position &&
+          leftStep.args[argIndex] !== rightStep.args[argIndex]
+        ) {
           return false;
         }
       }
@@ -1033,7 +1036,10 @@ export const createExpressions = () => {
     let mapMask = 0;
     for (let index = 0; index < map.length; index++) mapMask |= map[index][0].freeVarsMask;
     const visit = (currentMap: Substitution, currentMask: number, current: Expr): Expr => {
-      if ((current.freeVarsMask & currentMask) === 0 || isIrrelevant(current.freeVars, currentMap)) {
+      if (
+        (current.freeVarsMask & currentMask) === 0 ||
+        isIrrelevant(current.freeVars, currentMap)
+      ) {
         return current;
       }
       switch (current.kind) {
@@ -1148,10 +1154,7 @@ export const createExpressions = () => {
   const lamTypeHash = Math.imul(STRUCT_TAGS.lam, FNV_PRIME) ^ emptyTypeId;
   let identityLambda: PathLambdaHandle | undefined;
 
-  const registerPathLambda = (
-    steps: readonly FrameStep[],
-    holeIndex: number,
-  ): PathLambdaHandle => {
+  const registerPathLambda = (steps: readonly FrameStep[], holeIndex: number): PathLambdaHandle => {
     if (steps.length === 0 && identityLambda !== undefined) return identityLambda;
     let bodyStructHash = STRUCT_TAGS.var;
     let freeVarsMask = 0;
