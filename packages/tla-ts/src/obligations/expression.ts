@@ -315,16 +315,27 @@ export interface LevelInfo {
 export interface Scope {
   hyp: Hyp;
   rest: Scope | undefined;
+  skip: Scope | undefined;
+  skipStep: number;
   size: number;
   hypLevel: LevelInfo | undefined;
 }
 
-export const adjoin = (scope: Scope | undefined, hyp: Hyp): Scope => ({
-  hyp,
-  rest: scope,
-  size: (scope?.size ?? 0) + 1,
-  hypLevel: undefined,
-});
+export const adjoin = (scope: Scope | undefined, hyp: Hyp): Scope => {
+  if (scope === undefined) {
+    return { hyp, rest: undefined, skip: undefined, skipStep: 0, size: 1, hypLevel: undefined };
+  }
+  const mid = scope.skip;
+  const isJumpable = mid !== undefined && mid.skip !== undefined && scope.skipStep === mid.skipStep;
+  return {
+    hyp,
+    rest: scope,
+    skip: isJumpable ? mid.skip : scope,
+    skipStep: isJumpable ? 1 + 2 * scope.skipStep : 1,
+    size: scope.size + 1,
+    hypLevel: undefined,
+  };
+};
 
 export const adjoinAll = (scope: Scope | undefined, hyps: Hyp[]) =>
   hyps.reduce<Scope | undefined>(adjoin, scope);
@@ -346,7 +357,16 @@ export const findNamed = (scope: Scope | undefined, name: string) => {
 
 export const getScopeAt = (scope: Scope | undefined, depth: number) => {
   let current = scope;
-  for (let index = 0; index < depth && current; index++) current = current.rest;
+  let remaining = depth;
+  while (remaining > 0 && current !== undefined) {
+    if (current.skip !== undefined && remaining >= current.skipStep) {
+      remaining -= current.skipStep;
+      current = current.skip;
+    } else {
+      remaining--;
+      current = current.rest;
+    }
+  }
   return current;
 };
 

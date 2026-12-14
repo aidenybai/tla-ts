@@ -1,7 +1,6 @@
 import { TlaIsabelleError } from "../../../errors";
 import {
-  emptyTable,
-  fastIndexnameOrd,
+  emptyIndexTable,
   hasKey,
   isEmptyTable,
   lookupTable,
@@ -48,7 +47,7 @@ export interface Envir {
   readonly tyenv: TyEnv;
 }
 
-export const emptyTEnv: TEnv = emptyTable(fastIndexnameOrd);
+export const emptyTEnv: TEnv = emptyIndexTable();
 
 export const emptyEnvir = (maxidx: number): Envir => ({
   maxidx,

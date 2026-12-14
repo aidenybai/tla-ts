@@ -1,8 +1,7 @@
 import type { List } from "./list";
 import { boundName } from "./name";
 import {
-  emptyTable,
-  fastStringOrd,
+  emptyFastStringTable,
   foldTable,
   lookupTable,
   updateTable,
@@ -33,7 +32,7 @@ const makeNode = <Item>(): Extract<Net<Item>, { kind: "Net" }> => ({
   kind: "Net",
   comb: emptyNet,
   var: emptyNet,
-  atoms: emptyTable(fastStringOrd),
+  atoms: emptyFastStringTable(),
 });
 
 export const keyOfTerm = (term: Term): NetKey[] => {
