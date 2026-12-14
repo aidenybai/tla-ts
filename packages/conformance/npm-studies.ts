@@ -21423,4 +21423,675 @@ console.log(
      /^pazartesi/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sk/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-slovak-weekday-parse",
+    title: "parse could not read the Slovak wide Saturday",
+    summary: "`parse` failed on `sobota`, the Slovak name of Saturday.",
+    example:
+      "The wide pattern ended with a stray bracket (`sobota])`), so it required a `]` after the word. Saturday never matched, while the other days did.",
+    cause: "The fix drops the stray bracket.",
+    action: "checkSlovakWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 6,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Slovak locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkSlovakWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkSlovakWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 6;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sk } = await import("./package/pkgs/core/src/locale/sk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 7, 12);
+const text = format(date, "cccc", { locale: sk });
+const back = parse(text, "cccc", reference, { locale: sk });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/sk/_lib/match/index.ts b/pkgs/core/src/locale/sk/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sk/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sk/_lib/match/index.ts
+@@ -64,7 +64,7 @@
+   narrow: /^[npusšp]/i,
+   short: /^(ne|po|ut|st|št|pi|so)/i,
+   abbreviated: /^(ne|po|ut|st|št|pi|so)/i,
+-  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota])/i,
++  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota)/i,
+ };
+ const parseDayPatterns = {
+   narrow: [/^n/i, /^p/i, /^u/i, /^s/i, /^š/i, /^p/i, /^s/i] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/nn/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-nynorsk-weekday-parse",
+    title: "parse could not read the Nynorsk short Saturday",
+    summary: "`parse` failed on `lau`, the Nynorsk short form of Saturday.",
+    example:
+      "The short values include `lau`, but the short pattern stopped at `la`, so the leftover `u` broke the parse.",
+    cause: "The fix matches the full `lau`.",
+    action: "checkNynorskWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 6,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Nynorsk locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkNynorskWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkNynorskWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 6;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { nn } = await import("./package/pkgs/core/src/locale/nn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 7, 12);
+const text = format(date, "cccccc", { locale: nn });
+const back = parse(text, "cccccc", reference, { locale: nn });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/nn/_lib/match/index.ts b/pkgs/core/src/locale/nn/_lib/match/index.ts
+--- a/pkgs/core/src/locale/nn/_lib/match/index.ts
++++ b/pkgs/core/src/locale/nn/_lib/match/index.ts
+@@ -62,7 +62,7 @@
+\x20
+ const matchDayPatterns = {
+   narrow: /^[smtofl]/i,
+-  short: /^(su|må|ty|on|to|fr|la)/i,
++  short: /^(su|må|ty|on|to|fr|lau)/i,
+   abbreviated: /^(sun|mån|tys|ons|tor|fre|laur)/i,
+   wide: /^(sundag|måndag|tysdag|onsdag|torsdag|fredag|laurdag)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/el/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-greek-weekday-parse",
+    title: "parse could not read the accented Greek weekday",
+    summary: "`parse` failed on `Τρί`, the Greek abbreviation for Tuesday.",
+    example:
+      "The abbreviated values carry the accent (`Τρί`, `Πέμ`, `Σάβ`), while the pattern spelled them without it (`τρι`, `πεμ`, `σαβ`). Those three days never matched.",
+    cause: "The fix matches the accented forms.",
+    action: "checkGreekWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 2,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Greek locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkGreekWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkGreekWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 2;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { el } = await import("./package/pkgs/core/src/locale/el/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 3, 12);
+const text = format(date, "EEE", { locale: el });
+const back = parse(text, "EEE", reference, { locale: el });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/el/_lib/match/index.ts b/pkgs/core/src/locale/el/_lib/match/index.ts
+--- a/pkgs/core/src/locale/el/_lib/match/index.ts
++++ b/pkgs/core/src/locale/el/_lib/match/index.ts
+@@ -64,7 +64,7 @@
+ const matchDayPatterns = {
+   narrow: /^[κδτπσ]/i,
+   short: /^(κυ|δε|τρ|τε|π[εέ]|π[αά]|σ[αά])/i,
+-  abbreviated: /^(κυρ|δευ|τρι|τετ|πεμ|παρ|σαβ)/i,
++  abbreviated: /^(κυρ|δευ|τρί|τετ|πέμ|παρ|σάβ)/i,
+   wide: /^(κυριακ(ή|η)|δευτ(έ|ε)ρα|τρ(ί|ι)τη|τετ(ά|α)ρτη|π(έ|ε)μπτη|παρασκευ(ή|η)|σ(ά|α)ββατο)/i,
+ };
+ const parseDayPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/te/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-telugu-weekday-parse",
+    title: "parse could not read the Telugu Tuesday",
+    summary: "`parse` failed on `మంగళ`, the Telugu abbreviation for Tuesday.",
+    example:
+      "The abbreviated value is `మంగళ`, but the pattern stopped at `మం`, so the rest of the word broke the parse.",
+    cause: "The fix matches the full `మంగళ`.",
+    action: "checkTeluguWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 2,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Telugu locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkTeluguWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkTeluguWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 2;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { te } = await import("./package/pkgs/core/src/locale/te/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 3, 12);
+const text = format(date, "EEE", { locale: te });
+const back = parse(text, "EEE", reference, { locale: te });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/te/_lib/match/index.ts b/pkgs/core/src/locale/te/_lib/match/index.ts
+--- a/pkgs/core/src/locale/te/_lib/match/index.ts
++++ b/pkgs/core/src/locale/te/_lib/match/index.ts
+@@ -63,8 +63,8 @@
+\x20
+ const matchDayPatterns = {
+   narrow: /^(ఆ|సో|మ|బు|గు|శు|శ)/i,
+-  short: /^(ఆది|సోమ|మం|బుధ|గురు|శుక్ర|శని)/i,
+-  abbreviated: /^(ఆది|సోమ|మం|బుధ|గురు|శుక్ర|శని)/i,
++  short: /^(ఆది|సోమ|మంగళ|బుధ|గురు|శుక్ర|శని)/i,
++  abbreviated: /^(ఆది|సోమ|మంగళ|బుధ|గురు|శుక్ర|శని)/i,
+   wide: /^(ఆదివారం|సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం)/i,
+ };
+ const parseDayPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/kk/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-kazakh-weekday-parse",
+    title: "parse could not read the Kazakh Tuesday",
+    summary: "`parse` failed on `сейсенбі`, the Kazakh name of Tuesday.",
+    example:
+      "The parse pattern for Tuesday was written `сe[й]` with a Latin `e`, while the name has the Cyrillic `е`. The pattern never matched.",
+    cause: "The fix uses the Cyrillic letter.",
+    action: "checkKazakhWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 2,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Kazakh locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkKazakhWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkKazakhWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 2;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { kk } = await import("./package/pkgs/core/src/locale/kk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 3, 12);
+const text = format(date, "cccc", { locale: kk });
+const back = parse(text, "cccc", reference, { locale: kk });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/kk/_lib/match/index.ts b/pkgs/core/src/locale/kk/_lib/match/index.ts
+--- a/pkgs/core/src/locale/kk/_lib/match/index.ts
++++ b/pkgs/core/src/locale/kk/_lib/match/index.ts
+@@ -85,7 +85,7 @@
+   any: [
+     /^ж[ек]/i,
+     /^д[үй]/i,
+-    /^сe[й]/i,
++    /^се[й]/i,
+     /^сә[р]/i,
+     /^б[ей]/i,
+     /^ж[ұм]/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-sorani-weekday-width-parse",
+    title: "parse could not read the Central Kurdish Thursday",
+    summary: "`parse` failed on `پێنج-شەم`, the Kurdish abbreviation for Thursday.",
+    example:
+      "The abbreviated pattern spelled Thursday with `خ` (`پێنخ-شەم`) while the locale writes `ج`, and the Friday short form `هەی` was missing from the short pattern.",
+    cause: "The fix corrects the letter and adds the short form.",
+    action: "checkSoraniWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 4,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Central Kurdish locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkSoraniWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkSoraniWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 4;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 5, 12);
+const text = format(date, "EEE", { locale: ckb });
+const back = parse(text, "EEE", reference, { locale: ckb });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+@@ -69,13 +69,13 @@
+\x20
+ const matchDayPatterns = {
+   narrow: /^(ش|ی|د|س|چ|پ|هە)/i,
+-  short: /^(یە-شە|دوو-شە|سێ-شە|چو-شە|پێ-شە|هە|شە)/i,
+-  abbreviated: /^(یەک-شەم|دوو-شەم|سێ-شەم|چوار-شەم|پێنخ-شەم|هەینی|شەمە)/i,
++  short: /^(یە-شە|دوو-شە|سێ-شە|چو-شە|پێ-شە|هەی|شە)/i,
++  abbreviated: /^(یەک-شەم|دوو-شەم|سێ-شەم|چوار-شەم|پێنج-شەم|هەینی|شەمە)/i,
+   wide: /^(یەک شەمە|دوو شەمە|سێ شەمە|چوار شەمە|پێنج شەمە|هەینی|شەمە)/i,
+ };
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
++  any: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ht/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-haitian-weekday-parse",
+    title: "parse could not read the Haitian short Wednesday",
+    summary: "`parse` failed on `mè`, the Haitian short form of Wednesday.",
+    example:
+      "The short value is `mè` with an accent, while the short pattern listed `me` without it. Wednesday never matched.",
+    cause: "The fix uses the accented letter.",
+    action: "checkHaitianWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 3,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Haitian Creole locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkHaitianWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkHaitianWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 3;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ht } = await import("./package/pkgs/core/src/locale/ht/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 4, 12);
+const text = format(date, "cccccc", { locale: ht });
+const back = parse(text, "cccccc", reference, { locale: ht });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ht/_lib/match/index.ts b/pkgs/core/src/locale/ht/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ht/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ht/_lib/match/index.ts
+@@ -62,7 +62,7 @@
+\x20
+ const matchDayPatterns = {
+   narrow: /^[lmjvsd]/i,
+-  short: /^(di|le|ma|me|je|va|sa)/i,
++  short: /^(di|le|ma|mè|je|va|sa)/i,
+   abbreviated: /^(dim|len|mad|mèk|jed|van|sam)\\.?/i,
+   wide: /^(dimanch|lendi|madi|mèkredi|jedi|vandredi|samdi)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gl/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-galician-weekday-parse",
+    title: "parse could not read the accented Galician weekday",
+    summary: "`parse` failed on `mércores`, the Galician name of Wednesday.",
+    example:
+      "The wide names carry accents (`mércores`, `sábado`), while the parse patterns expected `me` and `sa` without them. Wednesday and Saturday never matched.",
+    cause: "The fix accepts the accented letters.",
+    action: "checkGalicianWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 3,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Galician locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkGalicianWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkGalicianWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 3;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gl } = await import("./package/pkgs/core/src/locale/gl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 4, 12);
+const text = format(date, "EEEE", { locale: gl });
+const back = parse(text, "EEEE", reference, { locale: gl });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/gl/_lib/match/index.ts b/pkgs/core/src/locale/gl/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gl/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gl/_lib/match/index.ts
+@@ -72,7 +72,7 @@
+ };
+ const parseDayPatterns = {
+   narrow: [/^d/i, /^l/i, /^m/i, /^m/i, /^x/i, /^v/i, /^s/i] as const,
+-  any: [/^do/i, /^lu/i, /^ma/i, /^me/i, /^xo/i, /^ve/i, /^sa/i] as const,
++  any: [/^do/i, /^lu/i, /^ma/i, /^m[ée]/i, /^xo/i, /^ve/i, /^s[áa]/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-azerbaijani-weekday-parse",
+    title: "parse could not read the Azerbaijani Sunday abbreviation",
+    summary: "`parse` failed on `Baz`, the Azerbaijani abbreviation for Sunday.",
+    example:
+      "The abbreviated values contain `Baz`, but the pattern listed only `Baz.e`, so Sunday's own abbreviation never matched.",
+    cause: "The fix adds the bare `Baz`.",
+    action: "checkAzerbaijaniWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Azerbaijani locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkAzerbaijaniWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkAzerbaijaniWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 1, 12);
+const text = format(date, "EEE", { locale: az });
+const back = parse(text, "EEE", reference, { locale: az });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/match/index.ts b/pkgs/core/src/locale/az/_lib/match/index.ts
+--- a/pkgs/core/src/locale/az/_lib/match/index.ts
++++ b/pkgs/core/src/locale/az/_lib/match/index.ts
+@@ -77,7 +77,7 @@
+ const matchDayPatterns = {
+   narrow: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)$/i,
+   short: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)$/i,
+-  abbreviated: /^(Baz\\.e|Çər|Çər\\.a|Cüm|Cüm\\.a|Şə)$/i,
++  abbreviated: /^(Baz\\.e|Baz|Çər\\.a|Çər|Cüm\\.a|Cüm|Şə)$/i,
+   wide: /^(Bazar|Bazar ertəsi|Çərşənbə axşamı|Çərşənbə|Cümə axşamı|Cümə|Şənbə)$/i,
+ };
+ const parseDayPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/es/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-spanish-weekday-parse",
+    title: "parse could not read the accented Spanish Saturday",
+    summary: "`parse` failed on `sáb`, the Spanish abbreviation for Saturday.",
+    example:
+      "The abbreviation carries the accent (`sáb`), while the parse pattern expected `sa` without it, so Saturday never matched at any width.",
+    cause: "The fix accepts the accented letter.",
+    action: "checkSpanishWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 6,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Spanish locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkSpanishWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkSpanishWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 6;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { es } = await import("./package/pkgs/core/src/locale/es/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 7, 12);
+const text = format(date, "EEE", { locale: es });
+const back = parse(text, "EEE", reference, { locale: es });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/es/_lib/match/index.ts b/pkgs/core/src/locale/es/_lib/match/index.ts
+--- a/pkgs/core/src/locale/es/_lib/match/index.ts
++++ b/pkgs/core/src/locale/es/_lib/match/index.ts
+@@ -72,7 +72,7 @@
+ };
+ const parseDayPatterns = {
+   narrow: [/^d/i, /^l/i, /^m/i, /^m/i, /^j/i, /^v/i, /^s/i] as const,
+-  any: [/^do/i, /^lu/i, /^ma/i, /^mi/i, /^ju/i, /^vi/i, /^sa/i] as const,
++  any: [/^do/i, /^lu/i, /^ma/i, /^mi/i, /^ju/i, /^vi/i, /^s[áa]/i] as const,
+ };
+\x20
+ const matchDayPeriodPatterns = {
+`,
+  },
 ];
