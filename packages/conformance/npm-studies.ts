@@ -12354,4 +12354,142 @@ diff --git a/src/utils.ts b/src/utils.ts
    if (typeof version !== 'string') {
 `,
   },
+  {
+    name: "compare-versions",
+    version: "6.1.1",
+    bundle: "node",
+    entry: "src/index.ts",
+    slug: "compare-versions-wildcard",
+    file: "src/satisfies.ts",
+    line: 22,
+    project: "compare-versions",
+    title: "satisfies rejected the any-version range",
+    summary: '`satisfies("1.0.0", "*")` threw `Invalid argument not valid semver`.',
+    example:
+      "npm's semver docs list `*`, `x` and `X` as any-version ranges, and an empty range means the same. The parser required digits, so every wildcard threw instead of answering. A caller that leaves the range empty or uses `*` as a default crashed instead of gating a version.",
+    cause: "The fix returns true for a bare wildcard or an empty range before parsing.",
+    action: "checkWildcard()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsWildcard",
+    property:
+      "Node asks `satisfies` whether 1.0.0 matches `*` and records whether the call answers true. `acceptsWildcard` requires an answer rather than a throw.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <checkWildcard>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    record: `import { satisfies } from "./module.js";
+
+let accepted = false;
+try {
+  accepted = satisfies("1.0.0", "*") === true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = false;
+
+export const checkWildcard = () => {
+  tested = true;
+  accepted = outputs.accepted;
+};
+
+export const acceptsWildcard = () => !tested || accepted;`,
+    patch: `diff --git a/src/satisfies.ts b/src/satisfies.ts
+--- a/src/satisfies.ts
++++ b/src/satisfies.ts
+@@ -18,6 +18,12 @@
+   // clean input
+   range = range.replace(/([><=]+)\\s+/g, '$1');
+\x20
++  // npm reads a bare wildcard, or an empty range, as any version
++  const wildcard = range.trim();
++  if (wildcard === '' || wildcard === '*' || wildcard === 'x' || wildcard === 'X') {
++    return true;
++  }
++
+   // handle multiple comparators
+   if (range.includes('||')) {
+     return range.split('||').some((r) => satisfies(version, r));
+`,
+  },
+  {
+    name: "compare-versions",
+    version: "6.1.1",
+    bundle: "node",
+    entry: "src/index.ts",
+    slug: "compare-versions-prerelease",
+    file: "src/satisfies.ts",
+    line: 50,
+    project: "compare-versions",
+    title: "A prerelease range excluded its own release",
+    summary: '`satisfies("1.0.0", "^1.0.0-beta")` returned false.',
+    example:
+      "npm reads `^1.0.0-beta` as everything from 1.0.0-beta up to the next major, which includes 1.0.0. The library rejected every version without a prerelease, so a package at 1.0.0 was reported outside its own range. A caller that allows `^1.0.0-beta` to accept a patched build rejected the final release.",
+    cause:
+      "The fix accepts a release version when its core version is at or above the range's prerelease core.",
+    action: "checkPrerelease()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsRelease",
+    property:
+      "Node asks `satisfies` whether 1.0.0 matches `^1.0.0-beta` and records whether it answers true. `acceptsRelease` requires the release to stay inside the range.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <checkPrerelease>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    record: `import { satisfies } from "./module.js";
+
+let accepted = false;
+try {
+  accepted = satisfies("1.0.0", "^1.0.0-beta") === true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = false;
+
+export const checkPrerelease = () => {
+  tested = true;
+  accepted = outputs.accepted;
+};
+
+export const acceptsRelease = () => !tested || accepted;`,
+    patch: `diff --git a/src/satisfies.ts b/src/satisfies.ts
+--- a/src/satisfies.ts
++++ b/src/satisfies.ts
+@@ -48,9 +48,12 @@
+\x20
+   // validate pre-release
+   if (rp) {
+-    if (!vp) return false;
+-    if (compareSegments(v, r) !== 0) return false;
+-    if (compareSegments(vp.split('.'), rp.split('.')) === -1) return false;
++    if (vp) {
++      if (compareSegments(v, r) !== 0) return false;
++      if (compareSegments(vp.split('.'), rp.split('.')) === -1) return false;
++    } else if (compareSegments(v, r) === -1) {
++      return false;
++    }
+   }
+\x20
+   // first non-zero number
+`,
+  },
 ];
