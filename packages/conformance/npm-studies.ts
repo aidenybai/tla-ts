@@ -32135,4 +32135,5908 @@ console.log(
      contains(ip: string | Netmask4Impl): boolean {
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/af/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-af",
+    title: "parse could not read the Afrikaans localized long time (af)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Afrikaans locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Afrikaans locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { af } = await import("./package/pkgs/core/src/locale/af/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: af });
+    const back = parse(text, token, reference, { locale: af });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/af/_lib/formatLong/index.ts b/pkgs/core/src/locale/af/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/af/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/af/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ar-eg",
+    title: "parse could not read the Arabic localized long time (ar-EG)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Arabic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Arabic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arEG } = await import("./package/pkgs/core/src/locale/ar-EG/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: arEG });
+    const back = parse(text, token, reference, { locale: arEG });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts b/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-az",
+    title: "parse could not read the Azerbaijani localized long time (az)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Azerbaijani locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Azerbaijani locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: az });
+    const back = parse(text, token, reference, { locale: az });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/formatLong/index.ts b/pkgs/core/src/locale/az/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/az/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/az/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/be/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-be",
+    title: "parse could not read the Belarusian localized long time (be)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Belarusian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Belarusian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { be } = await import("./package/pkgs/core/src/locale/be/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: be });
+    const back = parse(text, token, reference, { locale: be });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/be/_lib/formatLong/index.ts b/pkgs/core/src/locale/be/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/be/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/be/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-be-tarask",
+    title: "parse could not read the Belarusian Classic localized long time (be-tarask)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Belarusian Classic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Belarusian Classic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { beTarask } = await import("./package/pkgs/core/src/locale/be-tarask/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: beTarask });
+    const back = parse(text, token, reference, { locale: beTarask });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts b/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bg/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-bg",
+    title: "parse could not read the Bulgarian localized long time (bg)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Bulgarian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Bulgarian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bg } = await import("./package/pkgs/core/src/locale/bg/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: bg });
+    const back = parse(text, token, reference, { locale: bg });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/bg/_lib/formatLong/index.ts b/pkgs/core/src/locale/bg/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/bg/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/bg/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bn/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-bn",
+    title: "parse could not read the Bengali localized long time (bn)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Bengali locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Bengali locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bn } = await import("./package/pkgs/core/src/locale/bn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: bn });
+    const back = parse(text, token, reference, { locale: bn });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/bn/_lib/formatLong/index.ts b/pkgs/core/src/locale/bn/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/bn/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/bn/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bs/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-bs",
+    title: "parse could not read the Bosnian localized long time (bs)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Bosnian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Bosnian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bs } = await import("./package/pkgs/core/src/locale/bs/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: bs });
+    const back = parse(text, token, reference, { locale: bs });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/bs/_lib/formatLong/index.ts b/pkgs/core/src/locale/bs/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/bs/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/bs/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss (zzzz)",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss (XXX)",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ca/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ca",
+    title: "parse could not read the Catalan localized long time (ca)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Catalan locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Catalan locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ca } = await import("./package/pkgs/core/src/locale/ca/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ca });
+    const back = parse(text, token, reference, { locale: ca });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ca/_lib/formatLong/index.ts b/pkgs/core/src/locale/ca/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ca/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ca/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ckb",
+    title: "parse could not read the Central Kurdish localized long time (ckb)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Central Kurdish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Central Kurdish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ckb });
+    const back = parse(text, token, reference, { locale: ckb });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/formatLong/index.ts b/pkgs/core/src/locale/ckb/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/cs/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-cs",
+    title: "parse could not read the Czech localized long time (cs)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Czech locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Czech locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { cs } = await import("./package/pkgs/core/src/locale/cs/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: cs });
+    const back = parse(text, token, reference, { locale: cs });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/cs/_lib/formatLong/index.ts b/pkgs/core/src/locale/cs/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/cs/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/cs/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/cy/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-cy",
+    title: "parse could not read the Welsh localized long time (cy)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Welsh locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Welsh locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { cy } = await import("./package/pkgs/core/src/locale/cy/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: cy });
+    const back = parse(text, token, reference, { locale: cy });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/cy/_lib/formatLong/index.ts b/pkgs/core/src/locale/cy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/cy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/cy/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/da/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-da",
+    title: "parse could not read the Danish localized long time (da)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Danish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Danish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { da } = await import("./package/pkgs/core/src/locale/da/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: da });
+    const back = parse(text, token, reference, { locale: da });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/da/_lib/formatLong/index.ts b/pkgs/core/src/locale/da/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/da/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/da/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/de/_lib/formatLong/index.ts",
+    line: 12,
+    project: "date-fns",
+    slug: "date-fns-long-time-de",
+    title: "parse could not read the German localized long time (de)",
+    summary: "`parse` threw for `ppp` and `pppp` in the German locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the German locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { de } = await import("./package/pkgs/core/src/locale/de/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: de });
+    const back = parse(text, token, reference, { locale: de });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/de/_lib/formatLong/index.ts b/pkgs/core/src/locale/de/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/de/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/de/_lib/formatLong/index.ts
+@@ -10,8 +10,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/el/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-el",
+    title: "parse could not read the Greek localized long time (el)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Greek locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Greek locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { el } = await import("./package/pkgs/core/src/locale/el/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: el });
+    const back = parse(text, token, reference, { locale: el });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/el/_lib/formatLong/index.ts b/pkgs/core/src/locale/el/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/el/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/el/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-AU/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-en-au",
+    title: "parse could not read the English localized long time (en-AU)",
+    summary: "`parse` threw for `ppp` and `pppp` in the English locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the English locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enAU } = await import("./package/pkgs/core/src/locale/en-AU/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: enAU });
+    const back = parse(text, token, reference, { locale: enAU });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/en-AU/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-AU/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-AU/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-AU/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-en-ca",
+    title: "parse could not read the English localized long time (en-CA)",
+    summary: "`parse` threw for `ppp` and `pppp` in the English locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the English locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enCA } = await import("./package/pkgs/core/src/locale/en-CA/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: enCA });
+    const back = parse(text, token, reference, { locale: enCA });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-en-gb",
+    title: "parse could not read the English localized long time (en-GB)",
+    summary: "`parse` threw for `ppp` and `pppp` in the English locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the English locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enGB } = await import("./package/pkgs/core/src/locale/en-GB/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: enGB });
+    const back = parse(text, token, reference, { locale: enGB });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-en-in",
+    title: "parse could not read the English localized long time (en-IN)",
+    summary: "`parse` threw for `ppp` and `pppp` in the English locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the English locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enIN } = await import("./package/pkgs/core/src/locale/en-IN/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: enIN });
+    const back = parse(text, token, reference, { locale: enIN });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-en-nz",
+    title: "parse could not read the English localized long time (en-NZ)",
+    summary: "`parse` threw for `ppp` and `pppp` in the English locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the English locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enNZ } = await import("./package/pkgs/core/src/locale/en-NZ/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: enNZ });
+    const back = parse(text, token, reference, { locale: enNZ });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-US/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-en-us",
+    title: "parse could not read the English localized long time (en-US)",
+    summary: "`parse` threw for `ppp` and `pppp` in the English locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the English locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enUS } = await import("./package/pkgs/core/src/locale/en-US/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: enUS });
+    const back = parse(text, token, reference, { locale: enUS });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-en-za",
+    title: "parse could not read the English localized long time (en-ZA)",
+    summary: "`parse` threw for `ppp` and `pppp` in the English locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the English locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enZA } = await import("./package/pkgs/core/src/locale/en-ZA/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: enZA });
+    const back = parse(text, token, reference, { locale: enZA });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/eo/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-eo",
+    title: "parse could not read the Esperanto localized long time (eo)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Esperanto locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Esperanto locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { eo } = await import("./package/pkgs/core/src/locale/eo/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: eo });
+    const back = parse(text, token, reference, { locale: eo });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/eo/_lib/formatLong/index.ts b/pkgs/core/src/locale/eo/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/eo/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/eo/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "Ho 'horo kaj' m:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "Ho 'horo kaj' m:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/es/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-es",
+    title: "parse could not read the Spanish localized long time (es)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Spanish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Spanish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { es } = await import("./package/pkgs/core/src/locale/es/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: es });
+    const back = parse(text, token, reference, { locale: es });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/es/_lib/formatLong/index.ts b/pkgs/core/src/locale/es/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/es/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/es/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/et/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-et",
+    title: "parse could not read the Estonian localized long time (et)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Estonian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Estonian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { et } = await import("./package/pkgs/core/src/locale/et/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: et });
+    const back = parse(text, token, reference, { locale: et });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/et/_lib/formatLong/index.ts b/pkgs/core/src/locale/et/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/et/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/et/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/eu/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-eu",
+    title: "parse could not read the Basque localized long time (eu)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Basque locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Basque locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { eu } = await import("./package/pkgs/core/src/locale/eu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: eu });
+    const back = parse(text, token, reference, { locale: eu });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-fa-ir",
+    title: "parse could not read the Persian/Farsi localized long time (fa-IR)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Persian/Farsi locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Persian/Farsi locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { faIR } = await import("./package/pkgs/core/src/locale/fa-IR/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: faIR });
+    const back = parse(text, token, reference, { locale: faIR });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts b/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fi/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-fi",
+    title: "parse could not read the Finnish localized long time (fi)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Finnish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Finnish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fi } = await import("./package/pkgs/core/src/locale/fi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: fi });
+    const back = parse(text, token, reference, { locale: fi });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH.mm.ss zzzz",
+-  long: "HH.mm.ss z",
++  full: "HH.mm.ss XXX",
++  long: "HH.mm.ss XXX",
+   medium: "HH.mm.ss",
+   short: "HH.mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fr/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-fr",
+    title: "parse could not read the French localized long time (fr)",
+    summary: "`parse` threw for `ppp` and `pppp` in the French locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the French locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fr } = await import("./package/pkgs/core/src/locale/fr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: fr });
+    const back = parse(text, token, reference, { locale: fr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/fr/_lib/formatLong/index.ts b/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-fr-ca",
+    title: "parse could not read the French localized long time (fr-CA)",
+    summary: "`parse` threw for `ppp` and `pppp` in the French locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the French locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { frCA } = await import("./package/pkgs/core/src/locale/fr-CA/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: frCA });
+    const back = parse(text, token, reference, { locale: frCA });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts b/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-fr-ch",
+    title: "parse could not read the French localized long time (fr-CH)",
+    summary: "`parse` threw for `ppp` and `pppp` in the French locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the French locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { frCH } = await import("./package/pkgs/core/src/locale/fr-CH/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: frCH });
+    const back = parse(text, token, reference, { locale: frCH });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts b/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fy/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-fy",
+    title: "parse could not read the Western Frisian localized long time (fy)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Western Frisian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Western Frisian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fy } = await import("./package/pkgs/core/src/locale/fy/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: fy });
+    const back = parse(text, token, reference, { locale: fy });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/fy/_lib/formatLong/index.ts b/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gl/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-gl",
+    title: "parse could not read the Galician localized long time (gl)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Galician locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Galician locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gl } = await import("./package/pkgs/core/src/locale/gl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: gl });
+    const back = parse(text, token, reference, { locale: gl });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/gl/_lib/formatLong/index.ts b/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/he/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-he",
+    title: "parse could not read the Hebrew localized long time (he)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Hebrew locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Hebrew locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { he } = await import("./package/pkgs/core/src/locale/he/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: he });
+    const back = parse(text, token, reference, { locale: he });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/he/_lib/formatLong/index.ts b/pkgs/core/src/locale/he/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/he/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/he/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hi/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-hi",
+    title: "parse could not read the Hindi localized long time (hi)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Hindi locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Hindi locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hi } = await import("./package/pkgs/core/src/locale/hi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: hi });
+    const back = parse(text, token, reference, { locale: hi });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hi/_lib/formatLong/index.ts b/pkgs/core/src/locale/hi/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hi/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hi/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz", // CLDR #1791
+-  long: "h:mm:ss a z", // CLDR #1792
++  full: "h:mm:ss a XXX", // CLDR #1791
++  long: "h:mm:ss a XXX", // CLDR #1792
+   medium: "h:mm:ss a", // CLDR #1793
+   short: "h:mm a", // CLDR #1794
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-hr",
+    title: "parse could not read the Croatian localized long time (hr)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Croatian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Croatian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: hr });
+    const back = parse(text, token, reference, { locale: hr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/formatLong/index.ts b/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss (zzzz)",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss (XXX)",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ht/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ht",
+    title: "parse could not read the Haitian Creole localized long time (ht)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Haitian Creole locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Haitian Creole locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ht } = await import("./package/pkgs/core/src/locale/ht/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ht });
+    const back = parse(text, token, reference, { locale: ht });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ht/_lib/formatLong/index.ts b/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hu/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-hu",
+    title: "parse could not read the Hungarian localized long time (hu)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Hungarian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Hungarian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hu } = await import("./package/pkgs/core/src/locale/hu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: hu });
+    const back = parse(text, token, reference, { locale: hu });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hu/_lib/formatLong/index.ts b/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hy/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-hy",
+    title: "parse could not read the Armenian localized long time (hy)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Armenian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Armenian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hy } = await import("./package/pkgs/core/src/locale/hy/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: hy });
+    const back = parse(text, token, reference, { locale: hy });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/hy/_lib/formatLong/index.ts b/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-is",
+    title: "parse could not read the Icelandic localized long time (is)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Icelandic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Icelandic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: is });
+    const back = parse(text, token, reference, { locale: is });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/formatLong/index.ts b/pkgs/core/src/locale/is/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/is/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/is/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "'kl'. HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "'kl'. HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/it/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-it",
+    title: "parse could not read the Italian localized long time (it)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Italian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Italian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { it } = await import("./package/pkgs/core/src/locale/it/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: it });
+    const back = parse(text, token, reference, { locale: it });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/it/_lib/formatLong/index.ts b/pkgs/core/src/locale/it/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/it/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/it/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/it-CH/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-it-ch",
+    title: "parse could not read the Italian localized long time (it-CH)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Italian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Italian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { itCH } = await import("./package/pkgs/core/src/locale/it-CH/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: itCH });
+    const back = parse(text, token, reference, { locale: itCH });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/it-CH/_lib/formatLong/index.ts b/pkgs/core/src/locale/it-CH/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/it-CH/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/it-CH/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ja/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ja",
+    title: "parse could not read the Japanese localized long time (ja)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Japanese locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Japanese locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ja } = await import("./package/pkgs/core/src/locale/ja/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ja });
+    const back = parse(text, token, reference, { locale: ja });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ja/_lib/formatLong/index.ts b/pkgs/core/src/locale/ja/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ja/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ja/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H時mm分ss秒 zzzz",
+-  long: "H:mm:ss z",
++  full: "H時mm分ss秒 XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ja-Hira/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ja-hira",
+    title: "parse could not read the Japanese localized long time (ja-Hira)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Japanese locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Japanese locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { jaHira } = await import("./package/pkgs/core/src/locale/ja-Hira/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: jaHira });
+    const back = parse(text, token, reference, { locale: jaHira });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ja-Hira/_lib/formatLong/index.ts b/pkgs/core/src/locale/ja-Hira/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ja-Hira/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ja-Hira/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "Hじmmふんssびょう zzzz",
+-  long: "H:mm:ss z",
++  full: "Hじmmふんssびょう XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ka/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ka",
+    title: "parse could not read the Georgian localized long time (ka)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Georgian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Georgian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ka } = await import("./package/pkgs/core/src/locale/ka/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ka });
+    const back = parse(text, token, reference, { locale: ka });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ka/_lib/formatLong/index.ts b/pkgs/core/src/locale/ka/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ka/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ka/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/kk/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-kk",
+    title: "parse could not read the Kazakh localized long time (kk)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Kazakh locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Kazakh locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { kk } = await import("./package/pkgs/core/src/locale/kk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: kk });
+    const back = parse(text, token, reference, { locale: kk });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/kk/_lib/formatLong/index.ts b/pkgs/core/src/locale/kk/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/kk/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/kk/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/kn/_lib/formatLong/index.ts",
+    line: 13,
+    project: "date-fns",
+    slug: "date-fns-long-time-kn",
+    title: "parse could not read the Kannada localized long time (kn)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Kannada locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Kannada locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { kn } = await import("./package/pkgs/core/src/locale/kn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: kn });
+    const back = parse(text, token, reference, { locale: kn });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/kn/_lib/formatLong/index.ts b/pkgs/core/src/locale/kn/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/kn/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/kn/_lib/formatLong/index.ts
+@@ -11,8 +11,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "hh:mm:ss a zzzz", // CLDR 1820
+-  long: "hh:mm:ss a z", // CLDR 1821
++  full: "hh:mm:ss a XXX", // CLDR 1820
++  long: "hh:mm:ss a XXX", // CLDR 1821
+   medium: "hh:mm:ss a", // CLDR 1822
+   short: "hh:mm a", // CLDR 1823
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lb/_lib/formatLong/index.ts",
+    line: 13,
+    project: "date-fns",
+    slug: "date-fns-long-time-lb",
+    title: "parse could not read the Luxembourgish localized long time (lb)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Luxembourgish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Luxembourgish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lb } = await import("./package/pkgs/core/src/locale/lb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: lb });
+    const back = parse(text, token, reference, { locale: lb });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lb/_lib/formatLong/index.ts b/pkgs/core/src/locale/lb/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/lb/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/lb/_lib/formatLong/index.ts
+@@ -11,8 +11,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lt/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-lt",
+    title: "parse could not read the Lithuanian localized long time (lt)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Lithuanian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Lithuanian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lt } = await import("./package/pkgs/core/src/locale/lt/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: lt });
+    const back = parse(text, token, reference, { locale: lt });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lt/_lib/formatLong/index.ts b/pkgs/core/src/locale/lt/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/lt/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/lt/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lv/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-lv",
+    title: "parse could not read the Latvian localized long time (lv)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Latvian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Latvian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lv } = await import("./package/pkgs/core/src/locale/lv/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: lv });
+    const back = parse(text, token, reference, { locale: lv });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/lv/_lib/formatLong/index.ts b/pkgs/core/src/locale/lv/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/lv/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/lv/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mk/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-mk",
+    title: "parse could not read the Macedonian localized long time (mk)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Macedonian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Macedonian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mk } = await import("./package/pkgs/core/src/locale/mk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: mk });
+    const back = parse(text, token, reference, { locale: mk });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/mk/_lib/formatLong/index.ts b/pkgs/core/src/locale/mk/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/mk/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/mk/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mn/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-mn",
+    title: "parse could not read the Mongolian localized long time (mn)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Mongolian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Mongolian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mn } = await import("./package/pkgs/core/src/locale/mn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: mn });
+    const back = parse(text, token, reference, { locale: mn });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/mn/_lib/formatLong/index.ts b/pkgs/core/src/locale/mn/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/mn/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/mn/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mt/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-mt",
+    title: "parse could not read the Maltese localized long time (mt)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Maltese locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Maltese locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mt } = await import("./package/pkgs/core/src/locale/mt/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: mt });
+    const back = parse(text, token, reference, { locale: mt });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/mt/_lib/formatLong/index.ts b/pkgs/core/src/locale/mt/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/mt/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/mt/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/nb/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-nb",
+    title: "parse could not read the Norwegian Bokmål localized long time (nb)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Norwegian Bokmål locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Norwegian Bokmål locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { nb } = await import("./package/pkgs/core/src/locale/nb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: nb });
+    const back = parse(text, token, reference, { locale: nb });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/nb/_lib/formatLong/index.ts b/pkgs/core/src/locale/nb/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/nb/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/nb/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "'kl'. HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "'kl'. HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/nl/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-nl",
+    title: "parse could not read the Dutch localized long time (nl)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Dutch locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Dutch locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { nl } = await import("./package/pkgs/core/src/locale/nl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: nl });
+    const back = parse(text, token, reference, { locale: nl });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/nl/_lib/formatLong/index.ts b/pkgs/core/src/locale/nl/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/nl/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/nl/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/nl-BE/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-nl-be",
+    title: "parse could not read the Dutch localized long time (nl-BE)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Dutch locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Dutch locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { nlBE } = await import("./package/pkgs/core/src/locale/nl-BE/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: nlBE });
+    const back = parse(text, token, reference, { locale: nlBE });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/nl-BE/_lib/formatLong/index.ts b/pkgs/core/src/locale/nl-BE/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/nl-BE/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/nl-BE/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/nn/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-nn",
+    title: "parse could not read the Norwegian Nynorsk localized long time (nn)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Norwegian Nynorsk locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Norwegian Nynorsk locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { nn } = await import("./package/pkgs/core/src/locale/nn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: nn });
+    const back = parse(text, token, reference, { locale: nn });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/nn/_lib/formatLong/index.ts b/pkgs/core/src/locale/nn/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/nn/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/nn/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "'kl'. HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "'kl'. HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/oc/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-oc",
+    title: "parse could not read the Occitan localized long time (oc)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Occitan locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Occitan locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { oc } = await import("./package/pkgs/core/src/locale/oc/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: oc });
+    const back = parse(text, token, reference, { locale: oc });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/oc/_lib/formatLong/index.ts b/pkgs/core/src/locale/oc/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/oc/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/oc/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/pl/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-pl",
+    title: "parse could not read the Polish localized long time (pl)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Polish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Polish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { pl } = await import("./package/pkgs/core/src/locale/pl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: pl });
+    const back = parse(text, token, reference, { locale: pl });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/pl/_lib/formatLong/index.ts b/pkgs/core/src/locale/pl/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/pl/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/pl/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/pt/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-pt",
+    title: "parse could not read the Portuguese localized long time (pt)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Portuguese locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Portuguese locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { pt } = await import("./package/pkgs/core/src/locale/pt/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: pt });
+    const back = parse(text, token, reference, { locale: pt });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/pt/_lib/formatLong/index.ts b/pkgs/core/src/locale/pt/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/pt/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/pt/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/pt-BR/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-pt-br",
+    title: "parse could not read the Portuguese localized long time (pt-BR)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Portuguese locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Portuguese locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ptBR } = await import("./package/pkgs/core/src/locale/pt-BR/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ptBR });
+    const back = parse(text, token, reference, { locale: ptBR });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/pt-BR/_lib/formatLong/index.ts b/pkgs/core/src/locale/pt-BR/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/pt-BR/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/pt-BR/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ro/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ro",
+    title: "parse could not read the Romanian localized long time (ro)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Romanian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Romanian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ro } = await import("./package/pkgs/core/src/locale/ro/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ro });
+    const back = parse(text, token, reference, { locale: ro });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ro/_lib/formatLong/index.ts b/pkgs/core/src/locale/ro/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ro/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ro/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ru/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ru",
+    title: "parse could not read the Russian localized long time (ru)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Russian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Russian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ru } = await import("./package/pkgs/core/src/locale/ru/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ru });
+    const back = parse(text, token, reference, { locale: ru });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ru/_lib/formatLong/index.ts b/pkgs/core/src/locale/ru/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ru/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ru/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/se/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-se",
+    title: "parse could not read the Northern Sámi localized long time (se)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Northern Sámi locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Northern Sámi locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { se } = await import("./package/pkgs/core/src/locale/se/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: se });
+    const back = parse(text, token, reference, { locale: se });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/se/_lib/formatLong/index.ts b/pkgs/core/src/locale/se/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/se/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/se/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "'dii.' HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "'dii.' HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sk/_lib/formatLong/index.ts",
+    line: 13,
+    project: "date-fns",
+    slug: "date-fns-long-time-sk",
+    title: "parse could not read the Slovak localized long time (sk)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Slovak locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Slovak locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sk } = await import("./package/pkgs/core/src/locale/sk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: sk });
+    const back = parse(text, token, reference, { locale: sk });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sk/_lib/formatLong/index.ts b/pkgs/core/src/locale/sk/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/sk/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/sk/_lib/formatLong/index.ts
+@@ -11,8 +11,8 @@
+\x20
+ // https://www.unicode.org/cldr/charts/32/summary/sk.html?hide#2149
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sl/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-sl",
+    title: "parse could not read the Slovenian localized long time (sl)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Slovenian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Slovenian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sl } = await import("./package/pkgs/core/src/locale/sl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: sl });
+    const back = parse(text, token, reference, { locale: sl });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sl/_lib/formatLong/index.ts b/pkgs/core/src/locale/sl/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/sl/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/sl/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sq/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-sq",
+    title: "parse could not read the Albanian localized long time (sq)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Albanian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Albanian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sq } = await import("./package/pkgs/core/src/locale/sq/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: sq });
+    const back = parse(text, token, reference, { locale: sq });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sq/_lib/formatLong/index.ts b/pkgs/core/src/locale/sq/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/sq/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/sq/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sr/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-sr",
+    title: "parse could not read the Serbian cyrillic localized long time (sr)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Serbian cyrillic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Serbian cyrillic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sr } = await import("./package/pkgs/core/src/locale/sr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: sr });
+    const back = parse(text, token, reference, { locale: sr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sr/_lib/formatLong/index.ts b/pkgs/core/src/locale/sr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/sr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/sr/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss (zzzz)",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss (XXX)",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sr-Latn/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-sr-latn",
+    title: "parse could not read the Serbian latin localized long time (sr-Latn)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Serbian latin locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Serbian latin locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { srLatn } = await import("./package/pkgs/core/src/locale/sr-Latn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: srLatn });
+    const back = parse(text, token, reference, { locale: srLatn });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sr-Latn/_lib/formatLong/index.ts b/pkgs/core/src/locale/sr-Latn/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/sr-Latn/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/sr-Latn/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss (zzzz)",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss (XXX)",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sv/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-sv",
+    title: "parse could not read the Swedish localized long time (sv)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Swedish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Swedish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sv } = await import("./package/pkgs/core/src/locale/sv/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: sv });
+    const back = parse(text, token, reference, { locale: sv });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/sv/_lib/formatLong/index.ts b/pkgs/core/src/locale/sv/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/sv/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/sv/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "'kl'. HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "'kl'. HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ta/_lib/formatLong/index.ts",
+    line: 15,
+    project: "date-fns",
+    slug: "date-fns-long-time-ta",
+    title: "parse could not read the Tamil localized long time (ta)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Tamil locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Tamil locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ta } = await import("./package/pkgs/core/src/locale/ta/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ta });
+    const back = parse(text, token, reference, { locale: ta });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ta/_lib/formatLong/index.ts b/pkgs/core/src/locale/ta/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ta/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ta/_lib/formatLong/index.ts
+@@ -13,8 +13,8 @@
+\x20
+ // CLDR #1850 - #1853
+ const timeFormats = {
+-  full: "a h:mm:ss zzzz",
+-  long: "a h:mm:ss z",
++  full: "a h:mm:ss XXX",
++  long: "a h:mm:ss XXX",
+   medium: "a h:mm:ss",
+   short: "a h:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/te/_lib/formatLong/index.ts",
+    line: 15,
+    project: "date-fns",
+    slug: "date-fns-long-time-te",
+    title: "parse could not read the Telugu localized long time (te)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Telugu locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Telugu locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { te } = await import("./package/pkgs/core/src/locale/te/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: te });
+    const back = parse(text, token, reference, { locale: te });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/te/_lib/formatLong/index.ts b/pkgs/core/src/locale/te/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/te/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/te/_lib/formatLong/index.ts
+@@ -13,8 +13,8 @@
+\x20
+ // CLDR #1807 - #1811
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/th/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-th",
+    title: "parse could not read the Thai localized long time (th)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Thai locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Thai locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { th } = await import("./package/pkgs/core/src/locale/th/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: th });
+    const back = parse(text, token, reference, { locale: th });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/th/_lib/formatLong/index.ts b/pkgs/core/src/locale/th/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/th/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/th/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss น. zzzz",
+-  long: "H:mm:ss น. z",
++  full: "H:mm:ss น. XXX",
++  long: "H:mm:ss น. XXX",
+   medium: "H:mm:ss น.",
+   short: "H:mm น.",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/tr/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-tr",
+    title: "parse could not read the Turkish localized long time (tr)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Turkish locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Turkish locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { tr } = await import("./package/pkgs/core/src/locale/tr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: tr });
+    const back = parse(text, token, reference, { locale: tr });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/tr/_lib/formatLong/index.ts b/pkgs/core/src/locale/tr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/tr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/tr/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-ug",
+    title: "parse could not read the Uighur localized long time (ug)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Uighur locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Uighur locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: ug });
+    const back = parse(text, token, reference, { locale: ug });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/formatLong/index.ts b/pkgs/core/src/locale/ug/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+   short: "h:mm a",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uk/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-uk",
+    title: "parse could not read the Ukrainian localized long time (uk)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Ukrainian locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Ukrainian locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { uk } = await import("./package/pkgs/core/src/locale/uk/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: uk });
+    const back = parse(text, token, reference, { locale: uk });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/uk/_lib/formatLong/index.ts b/pkgs/core/src/locale/uk/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/uk/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/uk/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-uz",
+    title: "parse could not read the Uzbek localized long time (uz)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Uzbek locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Uzbek locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { uz } = await import("./package/pkgs/core/src/locale/uz/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: uz });
+    const back = parse(text, token, reference, { locale: uz });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/uz/_lib/formatLong/index.ts b/pkgs/core/src/locale/uz/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/uz/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/uz/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "h:mm:ss zzzz",
+-  long: "h:mm:ss z",
++  full: "h:mm:ss XXX",
++  long: "h:mm:ss XXX",
+   medium: "h:mm:ss",
+   short: "h:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz-Cyrl/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-uz-cyrl",
+    title: "parse could not read the Uzbek Cyrillic localized long time (uz-Cyrl)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Uzbek Cyrillic locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Uzbek Cyrillic locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { uzCyrl } = await import("./package/pkgs/core/src/locale/uz-Cyrl/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: uzCyrl });
+    const back = parse(text, token, reference, { locale: uzCyrl });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/uz-Cyrl/_lib/formatLong/index.ts b/pkgs/core/src/locale/uz-Cyrl/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/uz-Cyrl/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/uz-Cyrl/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+   short: "H:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/vi/_lib/formatLong/index.ts",
+    line: 15,
+    project: "date-fns",
+    slug: "date-fns-long-time-vi",
+    title: "parse could not read the Vietnamese localized long time (vi)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Vietnamese locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Vietnamese locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { vi } = await import("./package/pkgs/core/src/locale/vi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: vi });
+    const back = parse(text, token, reference, { locale: vi });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/vi/_lib/formatLong/index.ts b/pkgs/core/src/locale/vi/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/vi/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/vi/_lib/formatLong/index.ts
+@@ -13,8 +13,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+   short: "HH:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/zh-CN/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-zh-cn",
+    title: "parse could not read the Chinese Simplified localized long time (zh-CN)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Chinese Simplified locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Chinese Simplified locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { zhCN } = await import("./package/pkgs/core/src/locale/zh-CN/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: zhCN });
+    const back = parse(text, token, reference, { locale: zhCN });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/zh-CN/_lib/formatLong/index.ts b/pkgs/core/src/locale/zh-CN/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/zh-CN/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/zh-CN/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "zzzz a h:mm:ss",
+-  long: "z a h:mm:ss",
++  full: "XXX a h:mm:ss",
++  long: "XXX a h:mm:ss",
+   medium: "a h:mm:ss",
+   short: "a h:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/zh-HK/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-zh-hk",
+    title: "parse could not read the Chinese Traditional localized long time (zh-HK)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Chinese Traditional locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Chinese Traditional locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { zhHK } = await import("./package/pkgs/core/src/locale/zh-HK/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: zhHK });
+    const back = parse(text, token, reference, { locale: zhHK });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/zh-HK/_lib/formatLong/index.ts b/pkgs/core/src/locale/zh-HK/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/zh-HK/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/zh-HK/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "zzzz a h:mm:ss",
+-  long: "z a h:mm:ss",
++  full: "XXX a h:mm:ss",
++  long: "XXX a h:mm:ss",
+   medium: "a h:mm:ss",
+   short: "a h:mm",
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/zh-TW/_lib/formatLong/index.ts",
+    line: 11,
+    project: "date-fns",
+    slug: "date-fns-long-time-zh-tw",
+    title: "parse could not read the Chinese Traditional localized long time (zh-TW)",
+    summary: "`parse` threw for `ppp` and `pppp` in the Chinese Traditional locale.",
+    example:
+      "Both time patterns end with the `z` timezone token, which the parser does not implement, so every localized long time that the formatter writes fails to parse.",
+    cause: "The fix uses the ISO timezone token `XXX`.",
+    action: "checkLongTime()",
+    observation: "parsesLongTime",
+    actual: false,
+    expected: true,
+    invariant: "keepsLongTime",
+    property:
+      "Node formats a time with the long and the full localized time token in the Chinese Traditional locale and parses each text back, recording whether both parse. The model checks it, and `keepsLongTime` requires both.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsesLongTime = FALSE
+
+State 2: <checkLongTime>
+/\ tested = TRUE
+/\ parsesLongTime = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesLongTime = false;
+
+export const checkLongTime = () => {
+  tested = true;
+  parsesLongTime = outputs.long && outputs.full;
+};
+
+export const keepsLongTime = () => !tested || parsesLongTime;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { zhTW } = await import("./package/pkgs/core/src/locale/zh-TW/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15);
+date.setUTCHours(14, 30, 0, 0);
+const parses = (token) => {
+  try {
+    const text = format(date, token, { locale: zhTW });
+    const back = parse(text, token, reference, { locale: zhTW });
+    return !Number.isNaN(back.getTime());
+  } catch {
+    return false;
+  }
+};
+console.log(JSON.stringify({ long: parses("ppp"), full: parses("pppp") }));`,
+    patch: `diff --git a/pkgs/core/src/locale/zh-TW/_lib/formatLong/index.ts b/pkgs/core/src/locale/zh-TW/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/zh-TW/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/zh-TW/_lib/formatLong/index.ts
+@@ -9,8 +9,8 @@
+ };
+\x20
+ const timeFormats = {
+-  full: "zzzz a h:mm:ss",
+-  long: "z a h:mm:ss",
++  full: "XXX a h:mm:ss",
++  long: "XXX a h:mm:ss",
+   medium: "a h:mm:ss",
+   short: "a h:mm",
+ };
+`,
+  },
 ];
