@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getNpmRepositories } from "../scripts/npm-corpus";
-import { formatCanonical as canonical } from "./canonical";
 
 const ORACLES = join(import.meta.dirname, "../.oracles/npm");
 const directories = new Map(
@@ -107,6 +106,37 @@ const build = (depth: number): unknown => {
   return object;
 };
 
+const canonical = (value: unknown): string => {
+  const walk = (inner: unknown): string => {
+    if (inner === null) return "null";
+    if (inner === undefined) return "undefined";
+    const type = typeof inner;
+    if (type === "number") {
+      if (Number.isNaN(inner as number)) return "number:NaN";
+      if (Object.is(inner, -0)) return "number:-0";
+      if (inner === Infinity) return "number:Infinity";
+      if (inner === -Infinity) return "number:-Infinity";
+      return `number:${String(inner)}`;
+    }
+    if (type === "bigint") return `bigint:${String(inner)}`;
+    if (type === "string") return `string:${JSON.stringify(inner)}`;
+    if (type === "boolean") return `boolean:${String(inner)}`;
+    if (type === "symbol") return `symbol:${String(inner)}`;
+    if (type === "function") return `function:${(inner as () => void).name}`;
+    if (Array.isArray(inner)) {
+      const parts: string[] = [];
+      for (let index = 0; index < inner.length; index++) {
+        parts.push(index in inner ? walk(inner[index]) : "hole");
+      }
+      return `array:[${parts.join(",")}]`;
+    }
+    const entries = Object.keys(inner as Record<string, unknown>)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${walk((inner as Record<string, unknown>)[key])}`);
+    return `object:{${entries.join(",")}}`;
+  };
+  return walk(value);
+};
 
 const jsonStrings = ["", "a", "✓", "\u0000", " ", "a b", "__proto__", "0", "01", "null", "\n", "\\", "\""];
 const jsonNumbers = [0, 1, -1, 2.5, 255, 4294967295, -2.5];
