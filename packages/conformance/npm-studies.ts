@@ -62033,4 +62033,156 @@ console.log(JSON.stringify({ value: text }));`,
        state.anchorMap[state.anchor] = state.result;
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-chomp-dk3j",
+    title: "a folded block scalar ended with a space instead of a line feed (DK3J)",
+    summary:
+      "`load` ended a folded block scalar with a space instead of the chomped line break (YAML test suite case DK3J).",
+    example:
+      "The YAML test suite case DK3J is a folded block scalar that ends at the end of the stream. js-yaml folded the last line break into a space, while clip chomping keeps one line feed.",
+    cause:
+      "The final folded line break was handled by the folding rule because the chomping step only ran when a less-indented line followed. The fix applies chomping when the stream ends on a folded break.",
+    action: "checkCase1()",
+    observation: "parsesCase1",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase1",
+    property:
+      "`checkCase1` loads the YAML test suite case DK3J and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase1 = FALSE
+
+State 2: <checkCase1>
+/\ tested = TRUE
+/\ parsesCase1 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase1 = false;
+
+export const checkCase1 = () => {
+  tested = true;
+  parsesCase1 = outputs.value === "\\"line1 # no comment line3\\\\n\\"";
+};
+
+export const keepsCase1 = () => !tested || parsesCase1;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("--- >\\nline1\\n# no comment\\nline3\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -953,6 +953,18 @@
+     }
+\x20
+     captureSegment(state, captureStart, state.position, false);
++
++    // The stream ended on a folded line break: that break is chomped, not
++    // folded into a space after the last content line.
++    if (folding && ch === 0 && captureStart === state.position &&
++        state.result.charAt(state.result.length - 1) === ' ') {
++      state.result = state.result.slice(0, -1);
++      if (chomping === CHOMPING_CLIP) {
++        state.result += '\\n';
++      } else if (chomping === CHOMPING_KEEP) {
++        state.result += common.repeat('\\n', 1 + emptyLines);
++      }
++    }
+   }
+\x20
+   return true;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1407,
+    project: "js-yaml",
+    slug: "js-yaml-fold-chomp-fp8r",
+    title: "a folded block scalar ended with a space instead of a line feed (FP8R)",
+    summary:
+      "`load` ended a folded block scalar with a space instead of the chomped line break (YAML test suite case FP8R).",
+    example:
+      "The YAML test suite case FP8R is a folded block scalar that ends at the end of the stream. js-yaml folded the last line break into a space, while clip chomping keeps one line feed.",
+    cause:
+      "The final folded line break was handled by the folding rule because the chomping step only ran when a less-indented line followed. The fix applies chomping when the stream ends on a folded break.",
+    action: "checkCase2()",
+    observation: "parsesCase2",
+    actual: false,
+    expected: true,
+    invariant: "keepsCase2",
+    property:
+      "`checkCase2` loads the YAML test suite case FP8R and compares the JSON form of the value. `keepsCase2` requires the suite's expected document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsesCase2 = FALSE
+
+State 2: <checkCase2>
+/\ tested = TRUE
+/\ parsesCase2 = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsesCase2 = false;
+
+export const checkCase2 = () => {
+  tested = true;
+  parsesCase2 = outputs.value === "\\"line1 line2 line3\\\\n\\"";
+};
+
+export const keepsCase2 = () => !tested || parsesCase2;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let text = null;
+try {
+  text = JSON.stringify(yaml.load("--- >\\nline1\\nline2\\nline3\\n"));
+} catch {
+  text = null;
+}
+console.log(JSON.stringify({ value: text }));`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -953,6 +953,18 @@
+     }
+\x20
+     captureSegment(state, captureStart, state.position, false);
++
++    // The stream ended on a folded line break: that break is chomped, not
++    // folded into a space after the last content line.
++    if (folding && ch === 0 && captureStart === state.position &&
++        state.result.charAt(state.result.length - 1) === ' ') {
++      state.result = state.result.slice(0, -1);
++      if (chomping === CHOMPING_CLIP) {
++        state.result += '\\n';
++      } else if (chomping === CHOMPING_KEEP) {
++        state.result += common.repeat('\\n', 1 + emptyLines);
++      }
++    }
+   }
+\x20
+   return true;
+`,
+  },
 ];
