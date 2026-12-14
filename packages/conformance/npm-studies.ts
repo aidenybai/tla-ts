@@ -58991,4 +58991,341 @@ console.log(JSON.stringify({ html }));`,
          raw: cap[0],
 `,
   },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-trailing-paragraphs",
+    title: "paragraphs kept the spaces at the end of a paragraph",
+    summary:
+      "`parse` kept trailing spaces at the end of a paragraph in the paragraphs case, which the CommonMark spec strips.",
+    example: "The spec example for paragraphs, whose paragraph ends with spaces that `parse` kept.",
+    cause:
+      "The paragraph tokenizer removed only the final newline and left the spaces before it in the text. The fix strips trailing spaces and tabs from the paragraph.",
+    action: "checkTrailing()",
+    observation: "dropsTrailing",
+    actual: false,
+    expected: true,
+    invariant: "keepsTrailing",
+    property:
+      "`checkTrailing` parses the spec example for paragraphs. `keepsTrailing` requires the spec's output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsTrailing = FALSE
+
+State 2: <checkTrailing>
+/\ tested = TRUE
+/\ dropsTrailing = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsTrailing = false;
+
+export const checkTrailing = () => {
+  tested = true;
+  dropsTrailing = outputs.html === "<p>aaa<br>bbb</p>\\n";
+};
+
+export const keepsTrailing = () => !tested || dropsTrailing;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("aaa     \\nbbb     \\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/[ \\t]+$/, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 960,
+    project: "marked",
+    slug: "marked-trailing-block-quotes-2",
+    title: "block quotes kept the spaces at the end of a paragraph",
+    summary:
+      "`parse` kept trailing spaces at the end of a paragraph in the block quotes case, which the CommonMark spec strips.",
+    example:
+      "The spec example for block quotes, whose paragraph ends with spaces that `parse` kept.",
+    cause:
+      "The paragraph tokenizer removed only the final newline and left the spaces before it in the text. The fix strips trailing spaces and tabs from the paragraph.",
+    action: "checkTrailing2()",
+    observation: "dropsTrailing2",
+    actual: false,
+    expected: true,
+    invariant: "keepsTrailing2",
+    property:
+      "`checkTrailing2` parses the spec example for block quotes. `keepsTrailing2` requires the spec's output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsTrailing2 = FALSE
+
+State 2: <checkTrailing2>
+/\ tested = TRUE
+/\ dropsTrailing2 = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsTrailing2 = false;
+
+export const checkTrailing2 = () => {
+  tested = true;
+  dropsTrailing2 = outputs.html === "<blockquote>\\n<p>foo\\n</p>\\n</blockquote>\\n";
+};
+
+export const keepsTrailing2 = () => !tested || dropsTrailing2;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse(">\\n> foo\\n>  \\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -957,9 +957,10 @@
+   paragraph(src: string): Tokens.Paragraph | undefined {
+     const cap = this.rules.block.paragraph.exec(src);
+     if (cap) {
+-      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
++      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
+         ? cap[1].slice(0, -1)
+-        : cap[1];
++        : cap[1])
++        .replace(/[ \\t]+$/, '');
+       return {
+         type: 'paragraph',
+         raw: cap[0],
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 1453,
+    project: "marked",
+    slug: "marked-soft-break-space-strip",
+    title: "a soft line break kept the space before it",
+    summary: "`parse` kept the single space before a soft line break and the indentation after it.",
+    example:
+      "Parsing `foo ` followed by ` baz` returned `foo ` and ` baz` in the paragraph, while the spec joins them as `foo` and `baz`.",
+    cause:
+      "The inline text tokenizer passed the captured text through unchanged. The fix strips one trailing space before a soft break, and the indentation after it, while leaving the two spaces of a hard break intact.",
+    action: "checkSoftBreak()",
+    observation: "dropsSoftSpace",
+    actual: false,
+    expected: true,
+    invariant: "keepsSoftBreak",
+    property:
+      "`checkSoftBreak` parses a paragraph with a single trailing space and an indented continuation. `keepsSoftBreak` requires `<p>foo` + newline + `baz</p>`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsSoftSpace = FALSE
+
+State 2: <checkSoftBreak>
+/\ tested = TRUE
+/\ dropsSoftSpace = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsSoftSpace = false;
+
+export const checkSoftBreak = () => {
+  tested = true;
+  dropsSoftSpace = outputs.html === "<p>foo\\nbaz</p>\\n";
+};
+
+export const keepsSoftBreak = () => !tested || dropsSoftSpace;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("foo \\n baz\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -1445,12 +1445,18 @@
+     const cap = this.rules.inline.text.exec(src);
+     if (cap) {
+       const escaped = this.lexer.state.inRawBlock;
++      // Spaces at a soft line break are not content: a single trailing space
++      // before the break and the indentation of the next line are stripped,
++      // while two trailing spaces still make a hard break.
++      const trimmed = escaped
++        ? cap[0]
++        : cap[0].replace(/(^|[^ ]) (?=\\n)/g, '$1').replace(/\\n[ \\t]+/g, '\\n');
+       return {
+         type: 'text',
+         raw: cap[0],
+         // raw HTML keeps whatever it was written with, everywhere else a numeric
+         // character reference stands for the character itself
+-        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
++        text: escaped ? cap[0] : decodeNumericCharacterReferences(trimmed),
+         escaped,
+       };
+     }
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 1453,
+    project: "marked",
+    slug: "marked-link-space-strip",
+    title: "a link followed by a spaced line break kept the space",
+    summary: "`parse` kept the space between a link and the text on the next line.",
+    example:
+      "A paragraph ending a link with a space before the break kept that space, while the spec drops it.",
+    cause:
+      "The inline text tokenizer kept one trailing space before a soft break. The fix strips it.",
+    action: "checkLinkSpace()",
+    observation: "dropsLinkSpace",
+    actual: false,
+    expected: true,
+    invariant: "keepsLinkSpace",
+    property:
+      "`checkLinkSpace` parses the link spec example and compares the output. `keepsLinkSpace` requires the link followed directly by the line break.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsLinkSpace = FALSE
+
+State 2: <checkLinkSpace>
+/\ tested = TRUE
+/\ dropsLinkSpace = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsLinkSpace = false;
+
+export const checkLinkSpace = () => {
+  tested = true;
+  dropsLinkSpace = outputs.html === "<p><a href=\\"/url\\" title=\\"title\\">foo</a>\\n[]</p>\\n";
+};
+
+export const keepsLinkSpace = () => !tested || dropsLinkSpace;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("[foo] \\n[]\\n\\n[foo]: /url \\"title\\"\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -1445,12 +1445,18 @@
+     const cap = this.rules.inline.text.exec(src);
+     if (cap) {
+       const escaped = this.lexer.state.inRawBlock;
++      // Spaces at a soft line break are not content: a single trailing space
++      // before the break and the indentation of the next line are stripped,
++      // while two trailing spaces still make a hard break.
++      const trimmed = escaped
++        ? cap[0]
++        : cap[0].replace(/(^|[^ ]) (?=\\n)/g, '$1').replace(/\\n[ \\t]+/g, '\\n');
+       return {
+         type: 'text',
+         raw: cap[0],
+         // raw HTML keeps whatever it was written with, everywhere else a numeric
+         // character reference stands for the character itself
+-        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
++        text: escaped ? cap[0] : decodeNumericCharacterReferences(trimmed),
+         escaped,
+       };
+     }
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    file: "src/Tokenizer.ts",
+    line: 1453,
+    project: "marked",
+    slug: "marked-image-space-strip",
+    title: "an image followed by a spaced line break kept the space",
+    summary: "`parse` kept the space between an image and the text on the next line.",
+    example:
+      "A paragraph ending an image with a space before the break kept that space, while the spec drops it.",
+    cause:
+      "The inline text tokenizer kept one trailing space before a soft break. The fix strips it.",
+    action: "checkImageSpace()",
+    observation: "dropsImageSpace",
+    actual: false,
+    expected: true,
+    invariant: "keepsImageSpace",
+    property:
+      "`checkImageSpace` parses the image spec example and compares the output. `keepsImageSpace` requires the image followed directly by the line break.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsImageSpace = FALSE
+
+State 2: <checkImageSpace>
+/\ tested = TRUE
+/\ dropsImageSpace = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsImageSpace = false;
+
+export const checkImageSpace = () => {
+  tested = true;
+  dropsImageSpace = outputs.html === "<p><img src=\\"/url\\" alt=\\"foo\\" title=\\"title\\">\\n[]</p>\\n";
+};
+
+export const keepsImageSpace = () => !tested || dropsImageSpace;`,
+    record: `import { marked } from "./module.js";
+
+const html = await marked.parse("![foo] \\n[]\\n\\n[foo]: /url \\"title\\"\\n");
+console.log(JSON.stringify({ html }));`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -1445,12 +1445,18 @@
+     const cap = this.rules.inline.text.exec(src);
+     if (cap) {
+       const escaped = this.lexer.state.inRawBlock;
++      // Spaces at a soft line break are not content: a single trailing space
++      // before the break and the indentation of the next line are stripped,
++      // while two trailing spaces still make a hard break.
++      const trimmed = escaped
++        ? cap[0]
++        : cap[0].replace(/(^|[^ ]) (?=\\n)/g, '$1').replace(/\\n[ \\t]+/g, '\\n');
+       return {
+         type: 'text',
+         raw: cap[0],
+         // raw HTML keeps whatever it was written with, everywhere else a numeric
+         // character reference stands for the character itself
+-        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
++        text: escaped ? cap[0] : decodeNumericCharacterReferences(trimmed),
+         escaped,
+       };
+     }
+`,
+  },
 ];
