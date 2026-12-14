@@ -1,0 +1,11 @@
+[package]
+name = "tla-native"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+
+[profile.release]
+debug = false
+strip = false

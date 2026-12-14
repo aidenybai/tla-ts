@@ -1,0 +1,26 @@
+pub fn get_standard_module(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "_CBORTrace" => include_str!("standard/_CBORTrace.tla"),
+        "_DotTrace" => include_str!("standard/_DotTrace.tla"),
+        "_JsonTrace" => include_str!("standard/_JsonTrace.tla"),
+        "_Possible" => include_str!("standard/_Possible.tla"),
+        "_TLAPlusCounterExample" => include_str!("standard/_TLAPlusCounterExample.tla"),
+        "_TLCActionTrace" => include_str!("standard/_TLCActionTrace.tla"),
+        "_TLCTESpec" => include_str!("standard/_TLCTESpec.tla"),
+        "_TLCTrace" => include_str!("standard/_TLCTrace.tla"),
+        "_TLCTracePlain" => include_str!("standard/_TLCTracePlain.tla"),
+        "Bags" => include_str!("standard/Bags.tla"),
+        "FiniteSets" => include_str!("standard/FiniteSets.tla"),
+        "Integers" => include_str!("standard/Integers.tla"),
+        "Json" => include_str!("standard/Json.tla"),
+        "Naturals" => include_str!("standard/Naturals.tla"),
+        "Randomization" => include_str!("standard/Randomization.tla"),
+        "Reals" => include_str!("standard/Reals.tla"),
+        "RealTime" => include_str!("standard/RealTime.tla"),
+        "Sequences" => include_str!("standard/Sequences.tla"),
+        "TLC" => include_str!("standard/TLC.tla"),
+        "TLCExt" => include_str!("standard/TLCExt.tla"),
+        "Toolbox" => include_str!("standard/Toolbox.tla"),
+        _ => return None,
+    })
+}
