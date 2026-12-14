@@ -32072,4 +32072,67 @@ console.log(
  }
 `,
   },
+  {
+    name: "netmask",
+    version: "2.1.2",
+    bundle: "node",
+    entry: "lib/netmask.ts",
+    file: "lib/netmask4.ts",
+    line: 166,
+    project: "netmask",
+    slug: "netmask-host-broadcast",
+    title: "broadcast was undefined for an IPv4 /32 block",
+    summary:
+      "`broadcast` was `undefined` for a `/32` and a `/31` block, though the README only reserves that for IPv6.",
+    example:
+      "The property was set only for prefixes up to `/30`, leaving the two narrow blocks without a broadcast address. The README defines the broadcast as the block's address and says it is always undefined only for IPv6.",
+    cause: "The fix always sets the broadcast from the block's last address.",
+    action: "checkBroadcast()",
+    observation: "keepsBroadcast",
+    actual: false,
+    expected: true,
+    invariant: "keepsBroadcastField",
+    property:
+      "Node reads the broadcast of a /32, a /31 and a /24 block, recording the three values. The model checks it, and `keepsBroadcastField` requires the host and pair blocks to carry their last address and the /24 its usual broadcast.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsBroadcast = FALSE
+
+State 2: <checkBroadcast>
+/\ tested = TRUE
+/\ keepsBroadcast = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsBroadcast = false;
+
+export const checkBroadcast = () => {
+  tested = true;
+  keepsBroadcast = outputs.host === "192.168.1.5" && outputs.pair === "192.168.1.5" && outputs.block === "192.168.1.255";
+};
+
+export const keepsBroadcastField = () => !tested || keepsBroadcast;`,
+    record: `import { Netmask } from "./module.js";
+
+console.log(
+  JSON.stringify({
+    host: new Netmask("192.168.1.5/32").broadcast,
+    pair: new Netmask("192.168.1.4/31").broadcast,
+    block: new Netmask("192.168.1.0/24").broadcast,
+  }),
+);`,
+    patch: `diff --git a/lib/netmask4.ts b/lib/netmask4.ts
+--- a/lib/netmask4.ts
++++ b/lib/netmask4.ts
+@@ -163,7 +163,7 @@
+         this.hostmask = long2ip(~this.maskLong);
+         this.first = this.bitmask <= 30 ? long2ip(this.netLong + 1) : this.base;
+         this.last = this.bitmask <= 30 ? long2ip(this.netLong + this.size - 2) : long2ip(this.netLong + this.size - 1);
+-        this.broadcast = this.bitmask <= 30 ? long2ip(this.netLong + this.size - 1) : undefined;
++        this.broadcast = long2ip(this.netLong + this.size - 1);
+     }
+\x20
+     contains(ip: string | Netmask4Impl): boolean {
+`,
+  },
 ];
