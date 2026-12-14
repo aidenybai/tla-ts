@@ -1,0 +1,578 @@
+{
+  "lru-cache": {
+    "downloads": 872722165,
+    "stars": 5924
+  },
+  "quick-lru": {
+    "downloads": 66414316,
+    "stars": 776
+  },
+  "keyv": {
+    "downloads": 244287353,
+    "stars": 3220
+  },
+  "node-cache": {
+    "downloads": 6501247,
+    "stars": 2372
+  },
+  "flat-cache": {
+    "downloads": 223214229,
+    "stars": 2013
+  },
+  "file-entry-cache": {
+    "downloads": 220422112,
+    "stars": 2013
+  },
+  "yocto-queue": {
+    "downloads": 293398036,
+    "stars": 440
+  },
+  "memoizee": {
+    "downloads": 7774481,
+    "stars": 1776
+  },
+  "memoize-one": {
+    "downloads": 61174302,
+    "stars": 2973
+  },
+  "micro-memoize": {
+    "downloads": 1615205,
+    "stars": 265
+  },
+  "immer": {
+    "downloads": 101310849,
+    "stars": 29000
+  },
+  "immutable": {
+    "downloads": 64217487,
+    "stars": 33017
+  },
+  "redux": {
+    "downloads": 72097656,
+    "stars": 61407
+  },
+  "zustand": {
+    "downloads": 102185520,
+    "stars": 59192
+  },
+  "jotai": {
+    "downloads": 11872212,
+    "stars": 21480
+  },
+  "valtio": {
+    "downloads": 2971589,
+    "stars": 10251
+  },
+  "reselect": {
+    "downloads": 101511344,
+    "stars": 18997
+  },
+  "xstate": {
+    "downloads": 9857311,
+    "stars": 30645
+  },
+  "mobx": {
+    "downloads": 5364598,
+    "stars": 28206
+  },
+  "@reduxjs/toolkit": {
+    "downloads": 54573182,
+    "stars": 11245
+  },
+  "p-limit": {
+    "downloads": 491070480,
+    "stars": 2951
+  },
+  "p-queue": {
+    "downloads": 64502442,
+    "stars": 4310
+  },
+  "p-map": {
+    "downloads": 107522478,
+    "stars": 1523
+  },
+  "p-retry": {
+    "downloads": 87785437,
+    "stars": 1043
+  },
+  "p-throttle": {
+    "downloads": 9968739,
+    "stars": 525
+  },
+  "p-debounce": {
+    "downloads": 962744,
+    "stars": 242
+  },
+  "p-memoize": {
+    "downloads": 2107062,
+    "stars": 454
+  },
+  "async": {
+    "downloads": 159415701,
+    "stars": 28109
+  },
+  "async-mutex": {
+    "downloads": 20191628,
+    "stars": 1439
+  },
+  "bottleneck": {
+    "downloads": 16574602,
+    "stars": 2010
+  },
+  "eventemitter3": {
+    "downloads": 216466291,
+    "stars": 3535
+  },
+  "eventemitter2": {
+    "downloads": 19493845,
+    "stars": 2938
+  },
+  "mitt": {
+    "downloads": 53906280,
+    "stars": 11907
+  },
+  "nanoevents": {
+    "downloads": 2581310,
+    "stars": 1638
+  },
+  "rxjs": {
+    "downloads": 159609279,
+    "stars": 31737
+  },
+  "readable-stream": {
+    "downloads": 545730165,
+    "stars": 1049
+  },
+  "minipass": {
+    "downloads": 339087012,
+    "stars": 264
+  },
+  "through2": {
+    "downloads": 61255643,
+    "stars": 1907
+  },
+  "pump": {
+    "downloads": 131498161,
+    "stars": 917
+  },
+  "split2": {
+    "downloads": 164188728,
+    "stars": 298
+  },
+  "lodash": {
+    "downloads": 219595452,
+    "stars": 61285
+  },
+  "ramda": {
+    "downloads": 17672395,
+    "stars": 24046
+  },
+  "deepmerge": {
+    "downloads": 147382911,
+    "stars": 2819
+  },
+  "rfdc": {
+    "downloads": 81781281,
+    "stars": 703
+  },
+  "fast-deep-equal": {
+    "downloads": 335715418,
+    "stars": 2052
+  },
+  "dequal": {
+    "downloads": 183122053,
+    "stars": 1470
+  },
+  "fast-equals": {
+    "downloads": 73776606,
+    "stars": 616
+  },
+  "object-hash": {
+    "downloads": 97524479,
+    "stars": 1474
+  },
+  "flatted": {
+    "downloads": 227975305,
+    "stars": 1180
+  },
+  "fast-json-stable-stringify": {
+    "downloads": 226260363,
+    "stars": 324
+  },
+  "semver": {
+    "downloads": 1284036496,
+    "stars": 5484
+  },
+  "minimatch": {
+    "downloads": 1072626848,
+    "stars": 3535
+  },
+  "picomatch": {
+    "downloads": 779076081,
+    "stars": 1355
+  },
+  "micromatch": {
+    "downloads": 225202770,
+    "stars": 3045
+  },
+  "brace-expansion": {
+    "downloads": 915828375,
+    "stars": 251
+  },
+  "braces": {
+    "downloads": 233983999,
+    "stars": 268
+  },
+  "path-to-regexp": {
+    "downloads": 357899711,
+    "stars": 8615
+  },
+  "qs": {
+    "downloads": 296312347,
+    "stars": 8953
+  },
+  "json5": {
+    "downloads": 343992410,
+    "stars": 7191
+  },
+  "yaml": {
+    "downloads": 346253762,
+    "stars": 1718
+  },
+  "zod": {
+    "downloads": 480598448,
+    "stars": 44608
+  },
+  "ajv": {
+    "downloads": 574933890,
+    "stars": 14901
+  },
+  "joi": {
+    "downloads": 36120809,
+    "stars": 21163
+  },
+  "yup": {
+    "downloads": 18142343,
+    "stars": 23648
+  },
+  "superstruct": {
+    "downloads": 10058201,
+    "stars": 7120
+  },
+  "valibot": {
+    "downloads": 39928161,
+    "stars": 9227
+  },
+  "validator": {
+    "downloads": 39329774,
+    "stars": 0
+  },
+  "fast-json-stringify": {
+    "downloads": 30957738,
+    "stars": 3714
+  },
+  "json-schema-traverse": {
+    "downloads": 515192962,
+    "stars": 107
+  },
+  "ajv-formats": {
+    "downloads": 232395568,
+    "stars": 230
+  },
+  "undici": {
+    "downloads": 390310220,
+    "stars": 7828
+  },
+  "axios": {
+    "downloads": 156448129,
+    "stars": 109387
+  },
+  "got": {
+    "downloads": 55887126,
+    "stars": 14976
+  },
+  "node-fetch": {
+    "downloads": 329035827,
+    "stars": 8844
+  },
+  "ky": {
+    "downloads": 10818551,
+    "stars": 17330
+  },
+  "ws": {
+    "downloads": 450872936,
+    "stars": 22856
+  },
+  "cookie": {
+    "downloads": 373759827,
+    "stars": 1539
+  },
+  "tough-cookie": {
+    "downloads": 216575673,
+    "stars": 1069
+  },
+  "http-proxy-agent": {
+    "downloads": 225113315,
+    "stars": 1177
+  },
+  "https-proxy-agent": {
+    "downloads": 429112497,
+    "stars": 1177
+  },
+  "fast-glob": {
+    "downloads": 215284245,
+    "stars": 2833
+  },
+  "globby": {
+    "downloads": 117152740,
+    "stars": 2827
+  },
+  "glob": {
+    "downloads": 581524942,
+    "stars": 8715
+  },
+  "chokidar": {
+    "downloads": 311640853,
+    "stars": 12282
+  },
+  "readdirp": {
+    "downloads": 304000684,
+    "stars": 422
+  },
+  "graceful-fs": {
+    "downloads": 334964411,
+    "stars": 1302
+  },
+  "fs-extra": {
+    "downloads": 337322635,
+    "stars": 9592
+  },
+  "write-file-atomic": {
+    "downloads": 150565986,
+    "stars": 262
+  },
+  "proper-lockfile": {
+    "downloads": 56906399,
+    "stars": 287
+  },
+  "execa": {
+    "downloads": 253134925,
+    "stars": 7795
+  },
+  "nanoid": {
+    "downloads": 426998125,
+    "stars": 27150
+  },
+  "uuid": {
+    "downloads": 404758863,
+    "stars": 15351
+  },
+  "ms": {
+    "downloads": 828455176,
+    "stars": 5570
+  },
+  "pretty-bytes": {
+    "downloads": 45313128,
+    "stars": 1319
+  },
+  "bytes": {
+    "downloads": 220617150,
+    "stars": 15
+  },
+  "decimal.js": {
+    "downloads": 157411428,
+    "stars": 0
+  },
+  "big.js": {
+    "downloads": 45915146,
+    "stars": 0
+  },
+  "date-fns": {
+    "downloads": 130678708,
+    "stars": 36657
+  },
+  "dayjs": {
+    "downloads": 122556253,
+    "stars": 48622
+  },
+  "luxon": {
+    "downloads": 66046861,
+    "stars": 16459
+  },
+  "effect": {
+    "downloads": 60598546,
+    "stars": 17943
+  },
+  "currency.js": {
+    "downloads": 1065969,
+    "stars": 0
+  },
+  "number-precision": {
+    "downloads": 195183,
+    "stars": 4089
+  },
+  "round-to": {
+    "downloads": 106472,
+    "stars": 162
+  },
+  "compare-versions": {
+    "downloads": 30853302,
+    "stars": 637
+  },
+  "cli-truncate": {
+    "downloads": 75950818,
+    "stars": 99
+  },
+  "fraction.js": {
+    "downloads": 78702347,
+    "stars": 0
+  },
+  "filesize": {
+    "downloads": 19428051,
+    "stars": 0
+  },
+  "numeral": {
+    "downloads": 3711281,
+    "stars": 9687
+  },
+  "camelcase": {
+    "downloads": 263772748,
+    "stars": 703
+  },
+  "deep-eql": {
+    "downloads": 79222645,
+    "stars": 113
+  },
+  "klona": {
+    "downloads": 21655812,
+    "stars": 1736
+  },
+  "denque": {
+    "downloads": 52503673,
+    "stars": 372
+  },
+  "radash": {
+    "downloads": 4709934,
+    "stars": 4829
+  },
+  "es-toolkit": {
+    "downloads": 97156129,
+    "stars": 11414
+  },
+  "d3-array": {
+    "downloads": 166082709,
+    "stars": 466
+  },
+  "d3-format": {
+    "downloads": 118782652,
+    "stars": 645
+  },
+  "d3-time-format": {
+    "downloads": 113417557,
+    "stars": 341
+  },
+  "d3-scale": {
+    "downloads": 111267293,
+    "stars": 1625
+  },
+  "color": {
+    "downloads": 74313424,
+    "stars": 4934
+  },
+  "color-convert": {
+    "downloads": 475717229,
+    "stars": 830
+  },
+  "tinycolor2": {
+    "downloads": 19897717,
+    "stars": 5251
+  },
+  "fecha": {
+    "downloads": 39558200,
+    "stars": 2065
+  },
+  "timeago.js": {
+    "downloads": 601094,
+    "stars": 226
+  },
+  "duration-fns": {
+    "downloads": 260054,
+    "stars": 63
+  },
+  "duration-js": {
+    "downloads": 6941,
+    "stars": 184
+  },
+  "calendar-link": {
+    "downloads": 209673,
+    "stars": 630
+  },
+  "mnemonist": {
+    "downloads": 26578108,
+    "stars": 2443
+  },
+  "remeda": {
+    "downloads": 19470204,
+    "stars": 5459
+  },
+  "chroma-js": {
+    "downloads": 4675686,
+    "stars": 0
+  },
+  "@date-fns/tz": {
+    "downloads": 48169235,
+    "stars": 36657
+  },
+  "date-fns-tz": {
+    "downloads": 16186875,
+    "stars": 1179
+  },
+  "moment": {
+    "downloads": 54508294,
+    "stars": 47850
+  },
+  "@tanstack/query-core": {
+    "downloads": 107738133,
+    "stars": 50814
+  },
+  "papaparse": {
+    "downloads": 28984507,
+    "stars": 13616
+  },
+  "@internationalized/date": {
+    "downloads": 28901191,
+    "stars": 16137
+  },
+  "d3-dsv": {
+    "downloads": 40164856,
+    "stars": 448
+  },
+  "@tanstack/table-core": {
+    "downloads": 43545226,
+    "stars": 28794
+  },
+  "polished": {
+    "downloads": 14706561,
+    "stars": 7665
+  },
+  "jstat": {
+    "downloads": 1904098,
+    "stars": 1809
+  },
+  "humanize-plus": {
+    "downloads": 227026,
+    "stars": 917
+  },
+  "underscore": {
+    "downloads": 48291095,
+    "stars": 27272
+  },
+  "next": {
+    "downloads": 94260668,
+    "stars": 0
+  },
+  "typescript": {
+    "downloads": 485396043,
+    "stars": 112048
+  }
+}
