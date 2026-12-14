@@ -982,6 +982,24 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  it("describes a reference the canonical walk dropped", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
+    const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;
+    const path = join(directory, "spec.cjs");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path, "canonical", [
+      "CanonicalStateOf(s, InitialState, HostFileIds)",
+      "CanonicalStateOf(s, InitialState, <<>>)",
+    ]);
+    rmSync(directory, { recursive: true, force: true });
+    expect([result.status, result.message]).toEqual([
+      "error",
+      expect.stringMatching(
+        /^A reference to a dropped node: object \d+ \(ordinary\), held by the state's required entry (\d+)\nrealm: \d+ objects, \d+ environments\nrequired: \1\nfile ids: \nnumbered: \d+ objects, \d+ environments\nwalk: full\npath to the holder: a root\npath to the node: none$/,
+      ),
+    ]);
+  });
+
   describe("keeps an AsyncLocalStorage in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-storage-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
