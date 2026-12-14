@@ -1,3 +1,5 @@
+import type { TraceStep } from "./search";
+
 export interface Token {
   content: string;
   style: Record<string, string>;
@@ -44,6 +46,13 @@ interface CodeBlock {
   source: Source;
 }
 
+export interface BugModelBlock {
+  kind: "model";
+  typescript: Source;
+  tla: Source;
+  trace: TraceStep[];
+}
+
 interface TableBlock {
   kind: "table";
   header: string[];
@@ -79,6 +88,7 @@ export type ContentBlock =
   | HeadingBlock
   | ParagraphBlock
   | CodeBlock
+  | BugModelBlock
   | TableBlock
   | ListBlock
   | DiffBlock;

@@ -19,6 +19,7 @@ import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
+import { getBugReplay } from "./scripts/bug-replay";
 import { NPM_BUGS } from "./scripts/npm-bugs";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -402,6 +403,19 @@ const bugs = (): Plugin => {
         BUGS_URL,
         FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
       );
+      const blocks = chapter.sections.find((section) => section.title === "The model")?.blocks;
+      const model = blocks?.findLast((block) => block.kind === "code");
+      const log = chapter.sections
+        .find((section) => section.title === "What TLA-ts found")
+        ?.blocks.find((block) => block.kind === "code");
+      if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
+      const replay = getBugReplay(slug, log.source.code);
+      blocks[blocks.indexOf(model)] = {
+        kind: "model",
+        typescript: model.source,
+        tla: (await highlighter)(replay.tla, "tlaplus"),
+        trace: replay.trace,
+      };
       return `export default ${JSON.stringify(chapter.sections)};`;
     },
   };
