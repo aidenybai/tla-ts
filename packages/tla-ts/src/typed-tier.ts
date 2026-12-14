@@ -66,7 +66,9 @@ import {
   FINGERPRINT_CODE,
   getFingerprintTables,
   getExtension,
+  getPairExtension,
   getRecordHeaderExtension,
+  getRecordHeaderValueExtension,
   getZeroRunTables,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
@@ -1107,20 +1109,44 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const runs = new Set<number>();
   let longest = MAXIMUM_ZERO_RUN;
   const isRun = (length: number) => length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
-  const getRunLengths = (extensions: Int32Array) => {
-    const runLengths = new Set<number>();
+  const inspectExtensions = (extensions: Int32Array) => {
+    let isAllRuns = extensions.length > 0;
+    let hasRuns = false;
+    let isUniformLength = extensions.length > 0;
+    const firstLength = extensions.length > 0 ? extensions[0] : 0;
     for (let index = 0; index < extensions.length; index += 3) {
-      longest = Math.max(longest, extensions[index]);
-      if (isRun(extensions[index])) runLengths.add(extensions[index]);
+      const length = extensions[index];
+      if (length > longest) longest = length;
+      if (length !== firstLength) isUniformLength = false;
+      if (isRun(length)) {
+        hasRuns = true;
+        runs.add(length);
+      } else {
+        isAllRuns = false;
+      }
     }
-    for (const length of runLengths) runs.add(length);
-    return runLengths;
+    return { isAllRuns, hasRuns, isUniformLength, firstLength };
   };
   let count = 0;
   const code = FINGERPRINT_CODE;
-  const atomScalar = getRunLengths(atoms).size === 0 ? code.scalar : code.scalarLookup;
+  const atomInfo = inspectExtensions(atoms);
+  const getExtensionCode = (
+    info: ReturnType<typeof inspectExtensions>,
+    lengthCode: string,
+    highCode: string,
+    lowCode: string,
+    uniformRunTable?: string,
+  ) => {
+    if (info.isUniformLength && info.hasRuns) {
+      return code.scalarRun(uniformRunTable ?? `Z[${info.firstLength}]`, highCode, lowCode);
+    }
+    if (info.isUniformLength) return code.scalarFixed(info.firstLength, highCode, lowCode);
+    if (info.isAllRuns) return code.scalarLookupRun(lengthCode, highCode, lowCode);
+    if (info.hasRuns) return code.scalarLookup(lengthCode, highCode, lowCode);
+    return code.scalar(lengthCode, highCode, lowCode);
+  };
   const getAtomCode = (atom: string) =>
-    `${atom} *= 3; ${atomScalar(`A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
+    `${atom} *= 3; ${getExtensionCode(atomInfo, `A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
   const getCode = (type: Type, plain: string): string => {
     const resolved = resolveType(type);
     const name = `p${count++}`;
@@ -1183,25 +1209,77 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         : tuple;
     }
     if (resolved.kind === "Fn") {
+      const rangeType = resolveType(resolved.range);
+      if (
+        rangeType.kind === "Str" &&
+        plains.values.length > 0 &&
+        resolved.domain.length * plains.values.length <= 4096
+      ) {
+        const atomCount = plains.values.length;
+        const combined = new Int32Array(resolved.domain.length * atomCount * 3);
+        let offset = 0;
+        for (let domainIndex = 0; domainIndex < resolved.domain.length; domainIndex++) {
+          const domainKey = resolved.domain[domainIndex];
+          for (let atomIndex = 0; atomIndex < atomCount; atomIndex++) {
+            const pair = getPairExtension(domainKey, plains.values[atomIndex]);
+            combined[offset] = pair[0];
+            combined[offset + 1] = pair[1];
+            combined[offset + 2] = pair[2];
+            offset += 3;
+          }
+        }
+        const domain = domains.push(combined) - 1;
+        const info = inspectExtensions(combined);
+        const run = info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+        const stride = atomCount * 3;
+        const entry = getExtensionCode(
+          info,
+          `d${name}[o${name}]`,
+          `d${name}[o${name} + 1]`,
+          `d${name}[o${name} + 2]`,
+          `z${name}`,
+        );
+        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
+      }
+      if (rangeType.kind === "Bool" && resolved.domain.length > 0 && resolved.domain.length <= 2048) {
+        const combined = new Int32Array(resolved.domain.length * 6);
+        let offset = 0;
+        for (let domainIndex = 0; domainIndex < resolved.domain.length; domainIndex++) {
+          const domainKey = resolved.domain[domainIndex];
+          const falsePair = getPairExtension(domainKey, false);
+          const truePair = getPairExtension(domainKey, true);
+          combined[offset] = falsePair[0];
+          combined[offset + 1] = falsePair[1];
+          combined[offset + 2] = falsePair[2];
+          combined[offset + 3] = truePair[0];
+          combined[offset + 4] = truePair[1];
+          combined[offset + 5] = truePair[2];
+          offset += 6;
+        }
+        const domain = domains.push(combined) - 1;
+        const info = inspectExtensions(combined);
+        const run = info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+        const entry = getExtensionCode(
+          info,
+          `d${name}[o${name}]`,
+          `d${name}[o${name} + 1]`,
+          `d${name}[o${name} + 2]`,
+          `z${name}`,
+        );
+        return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
+      }
       const extensions = Int32Array.from(resolved.domain.flatMap(getExtension));
       const domain = domains.push(extensions) - 1;
       const index = `3 * i${name}`;
-      const runLengths = getRunLengths(extensions);
-      const isUniformLength =
-        extensions.length > 0 &&
-        extensions.every((item, position) => position % 3 !== 0 || item === extensions[0]);
-      const isUniformRun = isUniformLength && runLengths.size === 1;
-      const extension = [`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`];
-      const key = isUniformRun
-        ? code.scalarRun(`z${name}`, extension[1], extension[2])
-        : isUniformLength
-          ? code.scalarFixed(extensions[0], extension[1], extension[2])
-          : (runLengths.size === 0 ? code.scalar : code.scalarLookup)(
-              extension[0],
-              extension[1],
-              extension[2],
-            );
-      const run = isUniformRun ? `const z${name} = Z[${extensions[0]}];` : "";
+      const info = inspectExtensions(extensions);
+      const run = info.isUniformLength && info.hasRuns ? `const z${name} = Z[${info.firstLength}];` : "";
+      const key = getExtensionCode(
+        info,
+        `d${name}[${index}]`,
+        `d${name}[${index} + 1]`,
+        `d${name}[${index} + 2]`,
+        `z${name}`,
+      );
       return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
@@ -1211,16 +1289,63 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           return `{ let n${name} = ${name}[${offset}]; ${getAtomCode(`n${name}`)} }`;
         if (shape.order.length === 0) return code.function("0");
         const fields = shape.order.map((field, index) => {
+          const fieldType = resolveType(shape.types[index]);
+          const valueCode = `${name}[${field + offset}]`;
+          if (fieldType.kind === "Str" && plains.values.length > 0 && plains.values.length <= 512) {
+            const combined = new Int32Array(plains.values.length * 3);
+            let tableOffset = 0;
+            for (let atomIndex = 0; atomIndex < plains.values.length; atomIndex++) {
+              const pair =
+                index === 0
+                  ? getRecordHeaderValueExtension(
+                      shape.order.length,
+                      shape.names[0],
+                      plains.values[atomIndex],
+                    )
+                  : getPairExtension(shape.names[index], plains.values[atomIndex]);
+              combined[tableOffset] = pair[0];
+              combined[tableOffset + 1] = pair[1];
+              combined[tableOffset + 2] = pair[2];
+              tableOffset += 3;
+            }
+            const table = domains.push(combined) - 1;
+            const info = inspectExtensions(combined);
+            const entry = getExtensionCode(
+              info,
+              `t${name}[o${name}]`,
+              `t${name}[o${name} + 1]`,
+              `t${name}[o${name} + 2]`,
+            );
+            return `{ const t${name} = D[${table}]; const o${name} = 3 * ${valueCode}; ${entry} }`;
+          }
+          if (fieldType.kind === "Bool") {
+            const falsePair =
+              index === 0
+                ? getRecordHeaderValueExtension(shape.order.length, shape.names[0], false)
+                : getPairExtension(shape.names[index], false);
+            const truePair =
+              index === 0
+                ? getRecordHeaderValueExtension(shape.order.length, shape.names[0], true)
+                : getPairExtension(shape.names[index], true);
+            const length = falsePair[0];
+            if (length > longest) longest = length;
+            if (isRun(length)) runs.add(length);
+            const highCode = `(${valueCode} ? ${truePair[1]} : ${falsePair[1]})`;
+            const lowCode = `(${valueCode} ? ${truePair[2]} : ${falsePair[2]})`;
+            return isRun(length)
+              ? code.scalarRun(`Z[${length}]`, highCode, lowCode)
+              : code.scalarFixed(length, highCode, lowCode);
+          }
           const extension =
             index === 0
               ? getRecordHeaderExtension(shape.order.length, shape.names[0])
               : getExtension(shape.names[index]);
-          longest = Math.max(longest, extension[0]);
+          if (extension[0] > longest) longest = extension[0];
           if (isRun(extension[0])) runs.add(extension[0]);
           const scalar = isRun(extension[0])
             ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
             : code.scalarFixed(extension[0], String(extension[1]), String(extension[2]));
-          return `${scalar} ${getCode(shape.types[index], `${name}[${field + offset}]`)}`;
+          return `${scalar} ${getCode(shape.types[index], valueCode)}`;
         });
         return fields.join(" ");
       });
