@@ -23232,4 +23232,158 @@ console.log(
          return false
 `,
   },
+  {
+    name: "semver",
+    version: "7.8.6",
+    file: "ranges/subset.js",
+    line: 211,
+    project: "node-semver",
+    slug: "semver-subset-union-coverage",
+    title: "subset could not see that two carets together cover a hyphen range",
+    summary:
+      '`subset("1.2.3 - 2.3.4", "^1.0.0 || ^2.0.0")` returned false, though the two branches cover the whole hyphen range.',
+    example:
+      "The hyphen range spans the 2.0.0 boundary. `^1.0.0` covers everything below 2.0.0 and `^2.0.0` covers 2.0.0 and above, so every version in `1.2.3 - 2.3.4` satisfies the super range. `subset` required the subrange to fit inside a single `||` branch and reported false.",
+    cause:
+      "The fix checks whether the branches together cover the subrange, splitting it at their lower bounds and testing each piece against the branch that covers it.",
+    action: "checkUnionCoverage()",
+    observation: "isSubset",
+    actual: false,
+    expected: true,
+    invariant: "allowsCoveredRange",
+    property:
+      "The model asks `subset` whether the hyphen range and a comparator range that spans 2.0.0 are inside a union of two carets that together cover them. `allowsCoveredRange` requires both.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isSubset = FALSE
+
+State 2: <checkUnionCoverage>
+/\ tested = TRUE
+/\ isSubset = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isSubset = false;
+
+export const checkUnionCoverage = () => {
+  tested = true;
+  isSubset = outputs.hyphenRange && outputs.comparatorRange;
+};
+
+export const allowsCoveredRange = () => !tested || isSubset;`,
+    record: `const { default: subset } = await import("./package/ranges/subset.js");
+
+console.log(
+  JSON.stringify({
+    hyphenRange: subset("1.2.3 - 2.3.4", "^1.0.0 || ^2.0.0"),
+    comparatorRange: subset(">=1.5.0 <=2.5.0", "^1.0.0 || ^2.0.0"),
+  }),
+);`,
+    patch: `diff --git a/ranges/subset.js b/ranges/subset.js
+--- a/ranges/subset.js
++++ b/ranges/subset.js
+@@ -64,7 +64,9 @@
+     // then we know this isn't a subset, but if EVERY simple range was null,
+     // then it is a subset.
+     if (sawNonNull) {
+-      return false
++      if (!coveredByUnion(simpleSub, dom.set, options)) {
++        return false
++      }
+     }
+   }
+   return true
+@@ -190,7 +192,14 @@
+       if (c.operator === '<' || c.operator === '<=') {
+         lower = lowerLT(lt, c, options)
+         if (lower === c && lower !== lt) {
+-          return false
++          const cHasPrerelease = c.semver.prerelease && c.semver.prerelease.length
++          const ltHasPrerelease = lt.semver.prerelease && lt.semver.prerelease.length
++          const sameTuple = c.semver.major === lt.semver.major &&
++            c.semver.minor === lt.semver.minor &&
++            c.semver.patch === lt.semver.patch
++          if (!(cHasPrerelease && !ltHasPrerelease && sameTuple)) {
++            return false
++          }
+         }
+       } else if (lt.operator === '<=' && !c.test(lt.semver)) {
+         return false
+@@ -245,5 +254,73 @@
+     : b.operator === '<' && a.operator === '<=' ? b
+     : a
+ }
++
++// A subrange that crosses the boundaries between the super range's alternatives
++// is still contained when the alternatives together cover it.
++const coveredByUnion = (simpleSub, domSet, options) => {
++  let subLow = null
++  let subHigh = null
++  for (const c of simpleSub) {
++    if (c.operator === '>') {
++      subLow = higherGT(subLow, c, options)
++    } else if (c.operator === '>=') {
++      subLow = higherGT(subLow, c, options)
++    } else if (c.operator === '<') {
++      subHigh = lowerLT(subHigh, c, options)
++    } else if (c.operator === '<=') {
++      subHigh = lowerLT(subHigh, c, options)
++    } else {
++      return false
++    }
++  }
+\x20
++  if (!subLow && !subHigh) {
++    return false
++  }
++
++  const splits = []
++  for (const simpleDom of domSet) {
++    let domLow = null
++    for (const c of simpleDom) {
++      if (c.operator === '>' || c.operator === '>=') {
++        domLow = higherGT(domLow, c, options)
++      }
++    }
++    if (!domLow) {
++      continue
++    }
++    if (subLow && compare(domLow.semver, subLow.semver, options) <= 0) {
++      continue
++    }
++    if (subHigh && compare(domLow.semver, subHigh.semver, options) > 0) {
++      continue
++    }
++    splits.push(domLow)
++  }
++
++  splits.sort((a, b) => compare(a.semver, b.semver, options))
++  const pieces = []
++  let lower = subLow
++  for (const split of splits) {
++    pieces.push([lower, \`<\${split.semver.version}\`])
++    lower = \`>=\${split.semver.version}\`
++  }
++  pieces.push([lower, subHigh ? subHigh.toString() : null])
++
++  for (const [pieceLow, pieceHigh] of pieces) {
++    const comparators = []
++    if (pieceLow) {
++      comparators.push(pieceLow instanceof Comparator ? pieceLow : new Comparator(pieceLow, options))
++    }
++    if (pieceHigh) {
++      comparators.push(new Comparator(pieceHigh, options))
++    }
++    if (!domSet.some((simpleDom) => simpleSubset(comparators, simpleDom, options))) {
++      return false
++    }
++  }
++
++  return true
++}
++
+ module.exports = subset
+`,
+  },
 ];
