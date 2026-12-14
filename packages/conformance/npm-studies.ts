@@ -13207,4 +13207,169 @@ export const acceptsLocalWeekYear = () => !tested || accepted;`,
 \x20
 `,
   },
+  {
+    name: "duration-fns",
+    version: "3.0.2",
+    bundle: "node",
+    entry: "src/index.ts",
+    slug: "duration-fns-host-time-zone",
+    file: "src/lib/units.ts",
+    line: 29,
+    project: "duration-fns",
+    title: "between and apply read calendar fields in the host time zone",
+    summary: '`between("2018-02-01", "2018-01-01")` was 11 months in a western time zone.',
+    example:
+      "The library reads its dates from ISO strings, which JavaScript parses as UTC instants, but it compared and clamped them with the local getters and setters. West of UTC, January 1 was December 31 locally, so February minus January came out as 11 months, and January 31 local plus one month clamped to February 28 at 16:00 local, which is March 1 in UTC. The README examples and the package's own tests expect the UTC result.",
+    cause: "The fix reads and writes every calendar field with the UTC methods.",
+    action: "checkCalendarFields()",
+    observation: "matchesDocumentedDates",
+    actual: false,
+    expected: true,
+    invariant: "keepsDocumentedDates",
+    property:
+      "Node runs `between` and `apply` in `America/Los_Angeles` and records both answers. The model checks them against the documented results, and `keepsDocumentedDates` requires the answers to be independent of the host time zone.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matchesDocumentedDates = FALSE
+
+State 2: <checkCalendarFields>
+/\ tested = TRUE
+/\ matchesDocumentedDates = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matchesDocumentedDates = false;
+
+export const checkCalendarFields = () => {
+  tested = true;
+  matchesDocumentedDates =
+    outputs.months === -1 &&
+    outputs.days === 0 &&
+    outputs.applied === "1970-02-28T00:00:00.000Z";
+};
+
+export const keepsDocumentedDates = () => !tested || matchesDocumentedDates;`,
+    record: `process.env.TZ = "America/Los_Angeles";
+const { apply, between } = await import("./module.js");
+
+const difference = between("2018-02-01", "2018-01-01");
+console.log(
+  JSON.stringify({
+    months: difference.months,
+    days: difference.days,
+    applied: apply("1970-01-31Z", "P1M").toISOString(),
+  }),
+);`,
+    patch: `diff --git a/src/lib/units.ts b/src/lib/units.ts
+--- a/src/lib/units.ts
++++ b/src/lib/units.ts
+@@ -26,14 +26,14 @@
+ 	years: {
+ 		milliseconds: MILLISECONDS_IN_A_YEAR,
+ 		months: 12,
+-		dateGetter: (date: Date) => date.getFullYear(),
++		dateGetter: (date: Date) => date.getUTCFullYear(),
+ 		ISOCharacter: 'Y',
+ 		ISOPrecision: 'period',
+ 	},
+ 	months: {
+ 		milliseconds: MILLISECONDS_IN_A_MONTH,
+ 		months: 1,
+-		dateGetter: (date: Date) => date.getMonth(),
++		dateGetter: (date: Date) => date.getUTCMonth(),
+ 		ISOCharacter: 'M',
+ 		ISOPrecision: 'period',
+ 	},
+@@ -46,31 +46,31 @@
+ 	},
+ 	days: {
+ 		milliseconds: MILLISECONDS_IN_A_DAY,
+-		dateGetter: (date: Date) => date.getDate(),
++		dateGetter: (date: Date) => date.getUTCDate(),
+ 		ISOCharacter: 'D',
+ 		ISOPrecision: 'period',
+ 	},
+ 	hours: {
+ 		milliseconds: MILLISECONDS_IN_AN_HOUR,
+-		dateGetter: (date: Date) => date.getHours(),
++		dateGetter: (date: Date) => date.getUTCHours(),
+ 		ISOCharacter: 'H',
+ 		ISOPrecision: 'time',
+ 	},
+ 	minutes: {
+ 		milliseconds: MILLISECONDS_IN_A_MINUTE,
+-		dateGetter: (date: Date) => date.getMinutes(),
++		dateGetter: (date: Date) => date.getUTCMinutes(),
+ 		ISOCharacter: 'M',
+ 		ISOPrecision: 'time',
+ 	},
+ 	seconds: {
+ 		milliseconds: MILLISECONDS_IN_A_SECOND,
+-		dateGetter: (date: Date) => date.getSeconds(),
++		dateGetter: (date: Date) => date.getUTCSeconds(),
+ 		ISOCharacter: 'S',
+ 		ISOPrecision: 'time',
+ 	},
+ 	milliseconds: {
+ 		milliseconds: 1,
+-		dateGetter: (date: Date) => date.getMilliseconds(),
++		dateGetter: (date: Date) => date.getUTCMilliseconds(),
+ 		stringifyConvertTo: 'seconds',
+ 	},
+ } as const;
+diff --git a/src/apply.ts b/src/apply.ts
+--- a/src/apply.ts
++++ b/src/apply.ts
+@@ -26,12 +26,12 @@
+ 	} = parse(duration);
+\x20
+ 	addMonths(parsedDate, (years * 12) + months);
+-	parsedDate.setDate(parsedDate.getDate() + (weeks * 7) + days);
+-	parsedDate.setHours(
+-		parsedDate.getHours() + hours,
+-		parsedDate.getMinutes() + minutes,
+-		parsedDate.getSeconds() + seconds,
+-		parsedDate.getMilliseconds() + milliseconds,
++	parsedDate.setUTCDate(parsedDate.getUTCDate() + (weeks * 7) + days);
++	parsedDate.setUTCHours(
++		parsedDate.getUTCHours() + hours,
++		parsedDate.getUTCMinutes() + minutes,
++		parsedDate.getUTCSeconds() + seconds,
++		parsedDate.getUTCMilliseconds() + milliseconds,
+ 	);
+\x20
+ 	return parsedDate;
+diff --git a/src/lib/dateUtils.ts b/src/lib/dateUtils.ts
+--- a/src/lib/dateUtils.ts
++++ b/src/lib/dateUtils.ts
+@@ -1,18 +1,18 @@
+ export const getDaysInMonth = (date: Date): number => {
+-	const monthIndex = date.getMonth();
++	const monthIndex = date.getUTCMonth();
+ 	const lastDayOfMonth = new Date(0);
+-	lastDayOfMonth.setFullYear(date.getFullYear(), monthIndex + 1, 0);
+-	lastDayOfMonth.setHours(0, 0, 0, 0);
+-	return lastDayOfMonth.getDate();
++	lastDayOfMonth.setUTCFullYear(date.getUTCFullYear(), monthIndex + 1, 0);
++	lastDayOfMonth.setUTCHours(0, 0, 0, 0);
++	return lastDayOfMonth.getUTCDate();
+ };
+\x20
+ export const addMonths = (date: Date, value: number): void => {
+-	const desiredMonth = date.getMonth() + value;
++	const desiredMonth = date.getUTCMonth() + value;
+ 	const dateWithDesiredMonth = new Date(0);
+-	dateWithDesiredMonth.setFullYear(date.getFullYear(), desiredMonth, 1);
+-	dateWithDesiredMonth.setHours(0, 0, 0, 0);
++	dateWithDesiredMonth.setUTCFullYear(date.getUTCFullYear(), desiredMonth, 1);
++	dateWithDesiredMonth.setUTCHours(0, 0, 0, 0);
+ 	const daysInMonth = getDaysInMonth(dateWithDesiredMonth);
+ 	// Set the last day of the new month
+ 	// if the original date was the last day of the longer month
+-	date.setMonth(desiredMonth, Math.min(daysInMonth, date.getDate()));
++	date.setUTCMonth(desiredMonth, Math.min(daysInMonth, date.getUTCDate()));
+ };
+`,
+  },
 ];
