@@ -12143,4 +12143,67 @@ export const keepsSymbolWord = () => !tested || keepsWord;`,
   * Splits \`string\` into an array of its words, treating spaces and punctuation marks as separators.
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    bundle: "node",
+    entry: "pkgs/core/src/index.ts",
+    slug: "date-fns-signed-year",
+    file: "pkgs/core/src/formatISO/index.ts",
+    line: 69,
+    project: "date-fns",
+    title: "formatISO wrote a year that parseISO rejected",
+    summary: "`parseISO(formatISO(d))` was invalid for a date in year -1 or year 10000.",
+    example:
+      "`formatISO` padded the year to four digits, so a date before year 0 serialized as `-0001` and a date past 9999 as `10000`. `parseISO` accepts an unsigned four-digit year or a signed six-digit one, so its own output could not be read back. A date outside that range, such as a historical birth date or a far future expiry, did not survive a save and load.",
+    cause:
+      "The fix writes a signed six-digit expanded year outside 0 to 9999, which is the form `parseISO` reads.",
+    action: "roundTripYear()",
+    observation: "keepsYear",
+    actual: false,
+    expected: true,
+    invariant: "keepsSignedYear",
+    property:
+      "The model serializes year -1 with `formatISO` and parses the text back. `keepsSignedYear` requires a valid date in the same year.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsYear = TRUE
+
+State 2: <roundTripYear>
+/\ tested = TRUE
+/\ keepsYear = FALSE`,
+    states: 2,
+    model: `import { formatISO, parseISO } from "./module.js";
+
+let tested = false;
+let keepsYear = true;
+
+export const roundTripYear = () => {
+  tested = true;
+  const date = new Date(0);
+  date.setUTCFullYear(-1, 0, 1);
+  date.setUTCHours(0, 0, 0, 0);
+  const back = parseISO(formatISO(date));
+  keepsYear = !Number.isNaN(back.getTime()) && back.getUTCFullYear() === -1;
+};
+
+export const keepsSignedYear = () => !tested || keepsYear;`,
+    patch: `diff --git a/pkgs/core/src/formatISO/index.ts b/pkgs/core/src/formatISO/index.ts
+--- a/pkgs/core/src/formatISO/index.ts
++++ b/pkgs/core/src/formatISO/index.ts
+@@ -66,7 +66,11 @@
+   if (representation !== "time") {
+     const day = addLeadingZeros(date_.getDate(), 2);
+     const month = addLeadingZeros(date_.getMonth() + 1, 2);
+-    const year = addLeadingZeros(date_.getFullYear(), 4);
++    const fullYear = date_.getFullYear();
++    const year =
++      fullYear >= 0 && fullYear <= 9999
++        ? addLeadingZeros(fullYear, 4)
++        : \`\${fullYear < 0 ? "-" : "+"}\${addLeadingZeros(Math.abs(fullYear), 6)}\`;
+\x20
+     // yyyyMMdd or yyyy-MM-dd.
+     result = \`\${year}\${dateDelimiter}\${month}\${dateDelimiter}\${day}\`;
+`,
+  },
 ];
