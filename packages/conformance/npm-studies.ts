@@ -20571,4 +20571,272 @@ console.log(
      morning: /pa/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/da/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-danish-weekday-parse",
+    title: "parse could not read the Danish abbreviated weekday",
+    summary: "`parse` failed on `søn.`, the Danish abbreviation for Sunday.",
+    example:
+      "The abbreviated values end with a dot (`søn.`, `man.`), but the abbreviated pattern stopped before it, so the leftover dot broke the parse. The two-letter short values (`sø`, `ma`) did not match the short pattern at all.",
+    cause: "The fix matches the dotted abbreviations and the two-letter short forms.",
+    action: "checkDanishWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Danish locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkDanishWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkDanishWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { da } = await import("./package/pkgs/core/src/locale/da/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 1, 12);
+const text = format(date, "EEE", { locale: da });
+const back = parse(text, "EEE", reference, { locale: da });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/da/_lib/match/index.ts b/pkgs/core/src/locale/da/_lib/match/index.ts
+--- a/pkgs/core/src/locale/da/_lib/match/index.ts
++++ b/pkgs/core/src/locale/da/_lib/match/index.ts
+@@ -62,8 +62,8 @@
+\x20
+ const matchDayPatterns = {
+   narrow: /^[smtofl]/i,
+-  short: /^(søn.|man.|tir.|ons.|tor.|fre.|lør.)/i,
+-  abbreviated: /^(søn|man|tir|ons|tor|fre|lør)/i,
++  short: /^(sø|ma|ti|on|to|fr|lø)/i,
++  abbreviated: /^(søn\\.|man\\.|tir\\.|ons\\.|tor\\.|fre\\.|lør\\.)/i,
+   wide: /^(søndag|mandag|tirsdag|onsdag|torsdag|fredag|lørdag)/i,
+ };
+ const parseDayPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/vi/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-vietnamese-weekday-parse",
+    title: "parse could not read the Vietnamese abbreviated weekday",
+    summary: "`parse` failed on `Thứ 2`, the Vietnamese abbreviation for Monday.",
+    example:
+      "The abbreviated pattern spelled the prefix `Th` and skipped the `ứ` that the locale writes, so no abbreviated weekday matched.",
+    cause: "The fix matches the full `Thứ` prefix.",
+    action: "checkVietnameseWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 1,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Vietnamese locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkVietnameseWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkVietnameseWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { vi } = await import("./package/pkgs/core/src/locale/vi/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 2, 12);
+const text = format(date, "EEE", { locale: vi });
+const back = parse(text, "EEE", reference, { locale: vi });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/vi/_lib/match/index.ts b/pkgs/core/src/locale/vi/_lib/match/index.ts
+--- a/pkgs/core/src/locale/vi/_lib/match/index.ts
++++ b/pkgs/core/src/locale/vi/_lib/match/index.ts
+@@ -80,8 +80,8 @@
+\x20
+ const matchDayPatterns = {
+   narrow: /^(CN|T2|T3|T4|T5|T6|T7)/i,
+-  short: /^(CN|Th ?2|Th ?3|Th ?4|Th ?5|Th ?6|Th ?7)/i,
+-  abbreviated: /^(CN|Th ?2|Th ?3|Th ?4|Th ?5|Th ?6|Th ?7)/i,
++  short: /^(CN|Th(ứ)? ?[2-7])/i,
++  abbreviated: /^(CN|Thứ ?[2-7])/i,
+   wide: /^(Chủ ?Nhật|Chúa ?Nhật|thứ ?Hai|thứ ?Ba|thứ ?Tư|thứ ?Năm|thứ ?Sáu|thứ ?Bảy)/i,
+ };
+ const parseDayPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-uyghur-weekday-parse",
+    title: "parse could not read the Uyghur abbreviated weekday",
+    summary: "`parse` failed on `يەكشەنبە`, the Uyghur abbreviation for Sunday.",
+    example:
+      "The abbreviated values are the full weekday names, while the abbreviated pattern only accepted their first two letters. Every abbreviated weekday was cut short and failed.",
+    cause: "The fix matches the full names at that width.",
+    action: "checkUyghurWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Uyghur locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkUyghurWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkUyghurWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 1, 12);
+const text = format(date, "EEE", { locale: ug });
+const back = parse(text, "EEE", reference, { locale: ug });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/match/index.ts b/pkgs/core/src/locale/ug/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/match/index.ts
+@@ -64,7 +64,7 @@
+ const matchDayPatterns = {
+   narrow: /^[دسچپجشي]/i,
+   short: /^(يە|دۈ|سە|چا|پە|جۈ|شە)/i,
+-  abbreviated: /^(يە|دۈ|سە|چا|پە|جۈ|شە)/i,
++  abbreviated: /^(يەكشەنبە|دۈشەنبە|سەيشەنبە|چارشەنبە|پەيشەنبە|جۈمە|شەنبە)/i,
+   wide: /^(يەكشەنبە|دۈشەنبە|سەيشەنبە|چارشەنبە|پەيشەنبە|جۈمە|شەنبە)/i,
+ };
+ const parseDayPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/it/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-italian-weekday-parse",
+    title: "parse could not read the Italian short weekday",
+    summary: "`parse` failed on `dom`, the Italian short form of Sunday.",
+    example:
+      "The short values are the three-letter `dom`, `lun` and so on, while the short pattern accepted only two letters, so `dom` was cut to `do` and the leftover `m` broke the parse.",
+    cause: "The fix matches the three-letter forms.",
+    action: "checkItalianWeekday()",
+    observation: "parsedDay",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsDay",
+    property:
+      "Node formats the day with the Italian locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedDay = -1
+
+State 2: <checkItalianWeekday>
+/\ tested = TRUE
+/\ parsedDay = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedDay = -1;
+
+export const checkItalianWeekday = () => {
+  tested = true;
+  parsedDay = outputs.value;
+};
+
+export const keepsDay = () => !tested || parsedDay === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { it } = await import("./package/pkgs/core/src/locale/it/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 0, 1, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 1, 12);
+const text = format(date, "cccccc", { locale: it });
+const back = parse(text, "cccccc", reference, { locale: it });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCDay(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/it/_lib/match/index.ts b/pkgs/core/src/locale/it/_lib/match/index.ts
+--- a/pkgs/core/src/locale/it/_lib/match/index.ts
++++ b/pkgs/core/src/locale/it/_lib/match/index.ts
+@@ -62,7 +62,7 @@
+\x20
+ const matchDayPatterns = {
+   narrow: /^[dlmgvs]/i,
+-  short: /^(do|lu|ma|me|gi|ve|sa)/i,
++  short: /^(dom|lun|mar|mer|gio|ven|sab)/i,
+   abbreviated: /^(dom|lun|mar|mer|gio|ven|sab)/i,
+   wide: /^(domenica|luned[i|ì]|marted[i|ì]|mercoled[i|ì]|gioved[i|ì]|venerd[i|ì]|sabato)/i,
+ };
+`,
+  },
 ];
