@@ -37,7 +37,7 @@ import {
   getMissingArgumentDescriber,
   getQuantifierElements,
   getReevaluatedDefinitions,
-  getStartupValue,
+  hasStartupValue,
   getStaticVariableIndex,
   getSubstituteClosure,
   getUnassignedVariables,
@@ -865,7 +865,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
-    if (!binding && definition && getStartupValue(definition, environment) === undefined) {
+    if (!binding && definition && !hasStartupValue(definition, environment)) {
       getRunner(
         getUnchangedWrapper(definition.body, environment, run.isEnabled),
         environment,
@@ -1048,8 +1048,7 @@ const compileIdentifier = (
     if (
       binding ||
       !definition ||
-      (expression.location.range &&
-        (hasLiteralBody || getStartupValue(definition, environment) !== undefined))
+      (expression.location.range && (hasLiteralBody || hasStartupValue(definition, environment)))
     ) {
       if (!binding && variableIndex !== undefined && partial[variableIndex] === undefined) {
         throw createUnassignedConjunctError(run, expression, variableIndex);

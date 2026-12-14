@@ -42,7 +42,7 @@ export class ExportTables extends Map<string, number> {
         environment.tlcEvalValues.delete(definition.body);
         if (input.kind === "argument") {
           environment.startupValues[index] = undefined;
-          environment.deferredStartup.add(definition);
+          environment.deferredStartup.set(definition, "deferred");
           return;
         }
         const outcomes = createSortedFunction(

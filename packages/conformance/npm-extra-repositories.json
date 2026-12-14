@@ -223,5 +223,45 @@
     "name": "@tanstack/store",
     "repository": "https://github.com/TanStack/store.git",
     "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
+  },
+  {
+    "name": "ip",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "netmask",
+    "repository": "https://github.com/rs/node-netmask.git",
+    "commit": "3bd8b11b8dd8ca44e33319a502f63bc529869c95"
+  },
+  {
+    "name": "flat",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "1d68e1d06c0210cff31e5c61ac177f3e2d3fa564"
+  },
+  {
+    "name": "deepmerge",
+    "repository": "https://github.com/TehShrike/deepmerge.git",
+    "commit": "d774850765a872f0cd642b0c87fc7e841af71f4c"
+  },
+  {
+    "name": "rfdc",
+    "repository": "https://github.com/davidmarkclements/rfdc.git",
+    "commit": "4336f6a3ddeb8473c040a7bee516604a8fabf16f"
+  },
+  {
+    "name": "js-yaml",
+    "repository": "https://github.com/nodeca/js-yaml.git",
+    "commit": "2cef47bebf60da141b78b085f3dea3b5733dcc12"
+  },
+  {
+    "name": "superjson",
+    "repository": "https://github.com/flightcontrolhq/superjson.git",
+    "commit": "84d65e855e723f230d496e993611415d383ae9ab"
+  },
+  {
+    "name": "marked",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "6fed793743fcc52829378a229119983cc39b56a1"
   }
 ]
