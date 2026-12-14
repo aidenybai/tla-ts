@@ -23,7 +23,9 @@ interface CellProps {
 }
 
 const TableHeadCell = (props: CellProps) => (
-  <th className={cn("h-9 px-4 font-normal not-last:border-e", props.className)}>{props.children}</th>
+  <th className={cn("h-9 px-4 font-normal not-last:border-e", props.className)}>
+    {props.children}
+  </th>
 );
 
 const TableBody = (props: PartProps) => <tbody>{props.children}</tbody>;
