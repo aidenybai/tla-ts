@@ -31840,4 +31840,169 @@ diff --git a/lib/netmask.ts b/lib/netmask.ts
      }
 `,
   },
+  {
+    name: "netmask",
+    version: "2.1.2",
+    bundle: "node",
+    entry: "lib/netmask.ts",
+    file: "lib/netmask6.ts",
+    line: 182,
+    project: "netmask",
+    slug: "netmask-v6-next-overflow",
+    title: "the IPv6 next threw at the edge of the address space",
+    summary:
+      "`next` on the last IPv6 block threw `Invalid IPv6 address value`, where the README promises `undefined`.",
+    example:
+      "The next address was computed as a BigInt and handed to the constructor, which rejects anything past 2^128-1; moving back from `::/128` produced a negative value and threw the same way.",
+    cause:
+      "The fix returns `undefined` when the next address falls outside the 128-bit space and lets the wrapper pass it through.",
+    action: "checkV6NextOverflow()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsResult",
+    property:
+      "Node advances past the last IPv6 block, moves back from the first block, and advances a normal block, recording the results. The model checks it, and `keepsResult` requires the two edge results to be undefined and the normal one to be 2001:db9::.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkV6NextOverflow>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkV6NextOverflow = () => {
+  tested = true;
+  keepsCheck = outputs.overflow === "UNDEFINED" && outputs.underflow === "UNDEFINED" && outputs.normal === "2001:db9::";
+};
+
+export const keepsResult = () => !tested || keepsCheck;`,
+    record: `import { Netmask } from "./module.js";
+
+const attempt = (fn) => {
+  try {
+    const result = fn();
+    return result === undefined ? "UNDEFINED" : result.base;
+  } catch {
+    return "THROW";
+  }
+};
+console.log(
+  JSON.stringify({
+    overflow: attempt(() => new Netmask("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128").next()),
+    underflow: attempt(() => new Netmask("::/128").next(-1)),
+    normal: attempt(() => new Netmask("2001:db8::/32").next()),
+  }),
+);`,
+    patch: `diff --git a/lib/netmask6.ts b/lib/netmask6.ts
+--- a/lib/netmask6.ts
++++ b/lib/netmask6.ts
+@@ -179,9 +179,13 @@
+         }
+     }
+\x20
+-    next(count: number = 1): Netmask6Impl {
++    next(count: number = 1): Netmask6Impl | undefined {
+         const sizeBig = 1n << BigInt(128 - this.bitmask);
+-        return new Netmask6Impl(bigint2ip6(this.netBigint + sizeBig * BigInt(count)), this.bitmask);
++        const nextBig = this.netBigint + sizeBig * BigInt(count);
++        if (nextBig < 0n || nextBig > (1n << 128n) - 1n) {
++            return undefined;
++        }
++        return new Netmask6Impl(bigint2ip6(nextBig), this.bitmask);
+     }
+\x20
+     forEach(fn: (ip: string, long: number, index: number) => void): void {
+diff --git a/lib/netmask.ts b/lib/netmask.ts
+--- a/lib/netmask.ts
++++ b/lib/netmask.ts
+@@ -76,8 +76,11 @@
+         return this._impl.contains(ip as string);
+     }
+\x20
+-    next(count: number = 1): Netmask {
++    next(count: number = 1): Netmask | undefined {
+         const nextImpl = this._impl.next(count);
++        if (nextImpl === undefined) {
++            return undefined;
++        }
+         const result = new Netmask(nextImpl.base, nextImpl.bitmask);
+         return result;
+     }
+`,
+  },
+  {
+    name: "ip",
+    version: "2.0.1",
+    bundle: "node",
+    entry: "lib/ip.js",
+    file: "lib/ip.js",
+    line: 225,
+    project: "ip",
+    slug: "ip-cidrsubnet-ipv6",
+    title: "cidrSubnet returned an IPv4 subnet for an IPv6 CIDR",
+    summary: "`ip.cidrSubnet` reported a network address of `0.0.7.209` for `2001:db8::/64`.",
+    example:
+      "The address was passed to `subnet`, which is IPv4-only and converts through `toLong`; the IPv6 text produced a meaningless number, so every field of the returned subnet was unrelated to the block.",
+    cause: "The fix rejects an IPv6 CIDR with a clear error instead of returning an IPv4 subnet.",
+    action: "checkCidrSubnetIpv6()",
+    observation: "keepsCheck",
+    actual: false,
+    expected: true,
+    invariant: "keepsResult",
+    property:
+      "Node asks `cidrSubnet` for an IPv6 /64 and for a valid IPv4 /26, recording the network addresses. The model checks it, and `keepsResult` requires the IPv6 call to throw and the IPv4 one to return 192.168.1.128.",
+    trace: String.raw`/\ tested = FALSE
+/\ keepsCheck = FALSE
+
+State 2: <checkCidrSubnetIpv6>
+/\ tested = TRUE
+/\ keepsCheck = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsCheck = false;
+
+export const checkCidrSubnetIpv6 = () => {
+  tested = true;
+  keepsCheck = outputs.v6 === "THROW" && outputs.v4 === "192.168.1.128";
+};
+
+export const keepsResult = () => !tested || keepsCheck;`,
+    record: `import ip from "./module.js";
+
+const attempt = (value) => {
+  try {
+    return ip.cidrSubnet(value).networkAddress;
+  } catch {
+    return "THROW";
+  }
+};
+console.log(
+  JSON.stringify({
+    v6: attempt("2001:db8::/64"),
+    v4: attempt("192.168.1.134/26"),
+  }),
+);`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -228,6 +228,10 @@
+   const addr = cidrParts[0];
+   if (cidrParts.length !== 2) {
+     throw new Error(\`invalid CIDR subnet: \${addr}\`);
++  }
++
++  if (addr.includes(':')) {
++    throw new RangeError(\`IPv6 CIDR subnets are not supported: \${cidrString}\`);
+   }
+\x20
+   const mask = ip.fromPrefixLen(parseInt(cidrParts[1], 10));
+`,
+  },
 ];
