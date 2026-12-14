@@ -47,10 +47,14 @@ const equalities = new Map<string, Equality>([
   ["ramda", (left, right) => ramda.equals(left, right)],
 ]);
 const createRfdc = rfdc.default();
+const createRfdcProto = rfdc.default({ proto: true });
+const createRfdcCircles = rfdc.default({ circles: true });
 const cloners = new Map<string, (value: unknown) => unknown>([
-  ["klona", (value) => klona.klona(value)],
-  ["rfdc", (value) => createRfdc(value)],
-  ["lodash", (value) => lodash.cloneDeep(value)],
+  ["klona|clone", (value) => klona.klona(value)],
+  ["rfdc|clone", (value) => createRfdc(value)],
+  ["rfdc|cloneProto", (value) => createRfdcProto(value)],
+  ["rfdc|cloneCircles", (value) => createRfdcCircles(value)],
+  ["lodash|clone", (value) => lodash.cloneDeep(value)],
 ]);
 const hash = (value: unknown) => objectHash.default(value);
 
@@ -97,11 +101,8 @@ const replay = (finding: Finding): { expected: string; actual: string } => {
       actual: guard(() => equal(copy, value)),
     };
   }
-  if (finding.fn === "clone") {
-    const clone = cloners.get(finding.pkg);
-    if (!clone) throw new Error(`Unknown clone function: ${finding.pkg}`);
-    return { expected: finding.input, actual: guard(() => formatCanonical(clone(value))) };
-  }
+  const clone = cloners.get(`${finding.pkg}|${finding.fn}`);
+  if (clone) return { expected: finding.input, actual: guard(() => formatCanonical(clone(value))) };
   if (finding.fn === "hash") {
     if (finding.property === "equal-content") {
       const copy = clonePlain(value);

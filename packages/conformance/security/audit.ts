@@ -257,15 +257,18 @@ for (const library of equalityLibraries) {
   }
 }
 
-const cloners: Array<[string, string, (value: unknown) => unknown]> = [];
-if (klona) cloners.push(["klona", "2.0.2", klona.klona]);
-if (rfdc) cloners.push(["rfdc", "1.3.1", rfdc.default()]);
-if (lodash) cloners.push(["lodash", "4.17.21", (value) => lodash.cloneDeep(value)]);
+const cloners: Array<[string, string, string, (value: unknown) => unknown]> = [];
+if (klona) cloners.push(["klona", "2.0.2", "clone", klona.klona]);
+if (rfdc) cloners.push(["rfdc", "1.3.1", "clone", rfdc.default()]);
+if (rfdc) cloners.push(["rfdc", "1.3.1", "cloneProto", rfdc.default({ proto: true })]);
+if (rfdc) cloners.push(["rfdc", "1.3.1", "cloneCircles", rfdc.default({ circles: true })]);
+if (lodash) cloners.push(["lodash", "4.17.21", "clone", (value) => lodash.cloneDeep(value)]);
 
 for (const cloner of cloners) {
   const pkg = cloner[0];
   const version = cloner[1];
-  const clone = cloner[2];
+  const functionName = cloner[2];
+  const clone = cloner[3];
   for (let iteration = 0; iteration < ITERATIONS; iteration++) {
     const value = twin().value;
     const label = canonical(value);
@@ -273,11 +276,11 @@ for (const cloner of cloners) {
     try {
       copy = clone(value);
     } catch (error) {
-      add(pkg, version, "clone", "clones", label, "value", `THROW ${messageOf(error).slice(0, 60)}`, "integrity");
+      add(pkg, version, functionName, "clones", label, "value", `THROW ${messageOf(error).slice(0, 60)}`, "integrity");
       continue;
     }
     const after = canonical(copy);
-    if (label !== after) add(pkg, version, "clone", "preserves-content", label, label, after, "integrity");
+    if (label !== after) add(pkg, version, functionName, "preserves-content", label, label, after, "integrity");
   }
 }
 
