@@ -1,5 +1,6 @@
 import { IconSearch } from "@pierre/icons";
-import { type ReactNode, useState } from "react";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
@@ -314,37 +315,79 @@ const BugIndexSearch = () => {
   );
 };
 
+const ROW_HEIGHT_PX = 40;
+const LIST_BORDER_PX = 2;
+const PRERENDERED_ROWS = 30;
+
 const BugIndexList = () => {
   const index = bugIndexContext.useParts();
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const virtualizer = useWindowVirtualizer({
+    count: index.matches.length,
+    estimateSize: () => ROW_HEIGHT_PX,
+    getItemKey: (position) => index.matches[position].slug,
+    overscan: 12,
+    scrollMargin,
+  });
+  const virtualRows = virtualizer.getVirtualItems();
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list !== null)
+      setScrollMargin(Math.round(list.getBoundingClientRect().top + window.scrollY));
+  });
   if (index.matches.length === 0)
     return (
       <p role="status" className="rounded-[0.875rem] border px-4 py-2.5 text-sm wrap-anywhere">
         {index.query.trim() === "" ? "No bugs here yet." : `No bugs match “${index.query.trim()}”.`}
       </p>
     );
+  const rows =
+    virtualRows.length > 0
+      ? virtualRows.map((row) => row.index)
+      : index.matches.slice(0, PRERENDERED_ROWS).map((_bug, position) => position);
   return (
-    <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
-      {index.matches.map((bug, position) => (
-        <li
-          key={bug.slug}
-          className="relative flex items-center gap-x-3 gap-y-0.5 border-b px-4 last:border-b-0 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11"
-        >
-          <div
-            className={cn(
-              "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
-              index.matches[position - 1]?.project === bug.project &&
-                "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
-            )}
-          >
-            <BugName bug={bug} />
-          </div>
-          <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
-            {bug.title}
-          </span>
-          <FixLink bug={bug} />
-        </li>
-      ))}
-    </ul>
+    <div
+      ref={listRef}
+      className="relative overflow-hidden rounded-[0.875rem] border text-sm"
+      style={{ height: virtualizer.getTotalSize() + LIST_BORDER_PX }}
+    >
+      <ul
+        className="absolute inset-x-0 top-0"
+        style={{
+          transform: `translateY(${(virtualRows[0]?.start ?? scrollMargin) - scrollMargin}px)`,
+        }}
+      >
+        {rows.map((position) => {
+          const bug = index.matches[position];
+          return (
+            <li
+              key={bug.slug}
+              ref={virtualizer.measureElement}
+              data-index={position}
+              className={cn(
+                "relative flex items-center gap-x-3 gap-y-0.5 px-4 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11",
+                position < index.matches.length - 1 && "border-b",
+              )}
+            >
+              <div
+                className={cn(
+                  "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
+                  index.matches[position - 1]?.project === bug.project &&
+                    "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
+                )}
+              >
+                <BugName bug={bug} />
+              </div>
+              <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
+                {bug.title}
+              </span>
+              <FixLink bug={bug} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 };
 
