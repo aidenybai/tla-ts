@@ -284,7 +284,6 @@ const DOCS_URL = new URL("./docs/", import.meta.url);
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
-const BUG_CHAPTER = "virtual:bug/";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
 const FEATURED_BUGS = [
   { slug: "t3code", project: "t3code" },
@@ -375,53 +374,51 @@ const docs = (): Plugin => ({
   },
 });
 
-const bugs = (): Plugin => {
-  let highlighter: Promise<Awaited<ReturnType<typeof createHighlighter>>> | undefined;
-  return {
-    name: "bugs",
-    resolveId: (id) => (id === BUGS_MODULE || id.startsWith(BUG_CHAPTER) ? `\0${id}` : undefined),
-    async load(id) {
-      if (id === `\0${BUGS_MODULE}`) {
-        const listings = Array.from(NPM_BUGS, (entry) =>
-          getBugListing({
-            slug: entry[0],
-            project: entry[1].project,
-            downloads: entry[1].downloads,
-            stars: entry[1].stars,
-          }),
-        );
-        const chapters = BUG_SLUGS.map(
-          (slug) =>
-            `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
-        );
-        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugSections = {${chapters.join(",")}};`;
-      }
-      if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
-      const slug = id.slice(BUG_CHAPTER.length + 1);
-      if (!NPM_BUGS.has(slug)) this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, BUGS_URL)));
-      highlighter ??= createHighlighter();
-      const chapter = getChapter(
-        slug,
-        BUGS_URL,
-        FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
-      );
-      const blocks = chapter.sections.find((section) => section.title === "The model")?.blocks;
-      const model = blocks?.findLast((block) => block.kind === "code");
-      const log = chapter.sections
-        .find((section) => section.title === "What TLA-ts found")
-        ?.blocks.find((block) => block.kind === "code");
-      if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
-      const replay = getBugReplay(slug, log.source.code);
-      blocks[blocks.indexOf(model)] = {
-        kind: "model",
-        typescript: model.source,
-        tla: (await highlighter)(replay.tla, "tlaplus"),
-        trace: replay.trace,
-      };
-      return `export default ${JSON.stringify(chapter.sections)};`;
-    },
+const getBugSections = (slug: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) => {
+  const chapter = getChapter(slug, BUGS_URL, FUZZ_SLUGS.has(slug) ? plainHighlight : highlight);
+  const blocks = chapter.sections.find((section) => section.title === "The model")?.blocks;
+  const model = blocks?.findLast((block) => block.kind === "code");
+  const log = chapter.sections
+    .find((section) => section.title === "What TLA-ts found")
+    ?.blocks.find((block) => block.kind === "code");
+  if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
+  const replay = getBugReplay(slug, log.source.code);
+  blocks[blocks.indexOf(model)] = {
+    kind: "model",
+    typescript: model.source,
+    tla: highlight(replay.tla, "tlaplus"),
+    trace: replay.trace,
   };
+  return chapter.sections;
 };
+
+const BUG_SECTIONS_URL = /^\/bugs\/(?<slug>[^/?#]+)\.json(?:[?#].*)?$/;
+
+const bugs = (): Plugin => ({
+  name: "bugs",
+  resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
+  load(id) {
+    if (id !== `\0${BUGS_MODULE}`) return undefined;
+    const listings = Array.from(NPM_BUGS, (entry) =>
+      getBugListing({
+        slug: entry[0],
+        project: entry[1].project,
+        downloads: entry[1].downloads,
+        stars: entry[1].stars,
+      }),
+    );
+    return `export const npmBugs = ${JSON.stringify(listings)};`;
+  },
+  configureServer(server) {
+    const highlighter = createHighlighter();
+    server.middlewares.use(async (request, response, next) => {
+      const slug = BUG_SECTIONS_URL.exec(request.url ?? "")?.groups?.slug;
+      if (slug === undefined || !BUG_SLUGS.includes(slug)) return next();
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(JSON.stringify(getBugSections(slug, await highlighter)));
+    });
+  },
+});
 
 const siteData = (): Plugin => ({
   name: "site-data",
@@ -801,10 +798,20 @@ const pages = (): Plugin => ({
     const prerender = await loadPrerender();
     for (const route of SHELL_ROUTES)
       mkdirSync(join(options.dir ?? "dist", route), { recursive: true });
+    const highlight = await createHighlighter();
     for (const route of CHAPTER_ROUTES) {
+      const sections =
+        getShellRoute(route) === BUGS_ROUTE
+          ? getBugSections(route.slice(BUGS_ROUTE.length + 1), highlight)
+          : undefined;
+      if (sections)
+        writeFileSync(join(options.dir ?? "dist", `${route}.json`), JSON.stringify(sections));
       writeFileSync(
         join(options.dir ?? "dist", `${route}.html`),
-        fillRoot(fillHead(shells.get(getShellRoute(route)) ?? "", route), prerender.getHtml(route)),
+        fillRoot(
+          fillHead(shells.get(getShellRoute(route)) ?? "", route),
+          prerender.getHtml(route, sections),
+        ),
       );
     }
   },
