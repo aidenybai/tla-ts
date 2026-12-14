@@ -2854,6 +2854,31 @@ describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC
   });
 });
 
+it.each([[[]], [["-dfid", "3"]]])(
+  "prints the filtered elements as the set a fingerprinted filter draws from with -terse %j, as TLC's SetPredValue#convertAndCache replaces inVal",
+  (args) => {
+    const directory = mkdtempSync(join(tmpdir(), "terse-filter-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLE x\nInit == x = {r \\in [a : {1, 2, 3}, b : {1, 2}] : r.a = 3}\nNext == UNION x\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const output = cli.runCliWith(directory, [
+      "-terse",
+      "-noGenerateSpecTE",
+      ...args,
+      "M.tla",
+    ]).stdout;
+    const filter =
+      "{r \\in {[a |-> 3, b |-> 1], [a |-> 3, b |-> 2]} : <expression line 3, col 50 to line 3, col 56 of module M> }";
+    expect([
+      output.includes(`but instead found UNION(${filter}).`),
+      output.includes(`x = ${filter}`),
+    ]).toEqual([true, true]);
+  },
+);
+
 describe("the CLI reruns a failed Init for TLC's positions without keeping each conjunct's value", () => {
   const CONJUNCTS = 80;
 
