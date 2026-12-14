@@ -13712,7 +13712,7 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats June with the Armenian locale, parses the text back and records the month. The model checks it, and `keepsMonth` requires the parsed date to stay in June.",
-    trace: String.raw`
+    trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ parsedMonth = 0
 
@@ -13774,7 +13774,7 @@ console.log(JSON.stringify({ month: parse(text, "MMMM", reference, { locale: hy 
     invariant: "keepsWeekday",
     property:
       "Node formats a Thursday with the Khmer locale, parses the text back and records the weekday. The model checks it, and `keepsWeekday` requires the parsed date to stay on Thursday.",
-    trace: String.raw`
+    trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ parsedWeekday = 3
 
@@ -13836,7 +13836,8 @@ console.log(JSON.stringify({ weekday: parse(text, "EEEE", reference, { locale: k
     invariant: "keepsMonth",
     property:
       "Node formats June with the Kazakh locale, parses the text back and records the month. The model checks it, and `keepsMonth` requires the parsed date to stay in June.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = 4
 
 State 2: <checkKazakhMonth>
@@ -13903,7 +13904,8 @@ console.log(
     invariant: "keepsWeekday",
     property:
       "Node formats a Friday with the Latvian locale, parses the text back and records the weekday. The model checks it, and `keepsWeekday` requires the parsed date to stay on Friday.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = 1
 
 State 2: <checkLatvianWeekday>
@@ -13970,7 +13972,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats December with the Mongolian locale, parses the text back and records the month. The model checks it, and `keepsMonth` requires the parsed date to stay in December.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = 0
 
 State 2: <checkMongolianMonth>
@@ -14037,7 +14040,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats January with the Icelandic locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires January.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkIcelandicMonth>
@@ -14105,7 +14109,8 @@ console.log(
     invariant: "keepsWeekday",
     property:
       "Node formats a Sunday with the Romanian locale, parses the text back and records the weekday, or minus one when the parse fails. The model checks it, and `keepsWeekday` requires Sunday.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkRomanianWeekday>
@@ -14171,7 +14176,8 @@ console.log(
     invariant: "keepsWeekday",
     property:
       "Node formats a Thursday with the Maltese locale, parses the text back and records the weekday, or minus one when the parse fails. The model checks it, and `keepsWeekday` requires Thursday.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkMalteseWeekday>
@@ -14237,7 +14243,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats December with the Telugu locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires December.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkTeluguMonth>
@@ -14303,7 +14310,8 @@ console.log(
     invariant: "keepsWeekday",
     property:
       "Node formats a Sunday with the Bosnian locale, parses the text back and records the weekday, or minus one when the parse fails. The model checks it, and `keepsWeekday` requires Sunday.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkBosnianWeekday>
@@ -14371,7 +14379,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats June with the Galician locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires June.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkGalicianMonth>
@@ -14438,7 +14447,8 @@ console.log(
     invariant: "keepsWeekday",
     property:
       "Node formats a Thursday with the Central Kurdish locale, parses the text back and records the weekday, or minus one when the parse fails. The model checks it, and `keepsWeekday` requires Thursday.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkKurdishWeekday>
@@ -14507,7 +14517,8 @@ console.log(
     invariant: "keepsWeekday",
     property:
       "Node formats a Sunday with the Croatian locale, parses the text back and records the weekday, or minus one when the parse fails. The model checks it, and `keepsWeekday` requires Sunday.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkCroatianWeekday>
@@ -14576,7 +14587,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats December with the Afrikaans locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires December.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkAfrikaansMonth>
@@ -14661,7 +14673,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats January with the Georgian locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires January.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkGeorgianMonth>
@@ -14738,7 +14751,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats January with the Central Kurdish locale, parses the text back and records the month. The model checks it, and `keepsMonth` requires January.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = 11
 
 State 2: <checkKurdishMonth>
@@ -14831,7 +14845,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats January with the Scottish Gaelic locale, parses the text back and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires January.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = -1
 
 State 2: <checkGaelicMonth>
@@ -14920,7 +14935,8 @@ console.log(
     invariant: "keepsWeekday",
     property:
       "Node formats a Thursday with the Scottish Gaelic locale, parses the text back and records the weekday. The model checks it, and `keepsWeekday` requires Thursday.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedValue = 0
 
 State 2: <checkGaelicWeekday>
@@ -15073,7 +15089,8 @@ console.log(
     invariant: "keepsPeriod",
     property:
       "Node formats noon with the German locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGermanPeriod>
@@ -15139,7 +15156,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats midnight with the Romanian locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkRomanianPeriod>
@@ -15230,7 +15248,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats five in the morning with the Vietnamese locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkVietnamesePeriod>
@@ -15300,7 +15319,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats five in the morning with the Maltese locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkMaltesePeriod>
@@ -15386,7 +15406,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats five in the morning with the Hindi locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkHindiPeriod>
@@ -15452,7 +15473,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats midnight with the Bulgarian locale, parses the text back and records whether the result is valid and formats back to the same phrase. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkBulgarianPeriod>
@@ -15518,7 +15540,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats six in the evening with the Georgian locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGeorgianPeriod>
@@ -15603,7 +15626,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Swedish locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkSwedishPeriod>
@@ -15680,7 +15704,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Nynorsk locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkNynorskPeriod>
@@ -15757,7 +15782,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Norwegian locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkNorwegianPeriod>
@@ -15835,7 +15861,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the French locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkFrenchPeriod>
@@ -15908,7 +15935,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Thai locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkThaiPeriod>
@@ -15983,7 +16011,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Gujarati locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGujaratiPeriod>
@@ -16062,7 +16091,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Haitian Creole locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkHaitianPeriod>
@@ -16135,7 +16165,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Basque locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkBasquePeriod>
@@ -16220,7 +16251,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Central Kurdish locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkSoraniPeriod>
@@ -16328,7 +16360,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Macedonian locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkMacedonianPeriod>
@@ -16394,7 +16427,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Galician locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGalicianPeriod>
@@ -16469,7 +16503,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Scottish Gaelic locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGaelicPeriod>
@@ -16572,7 +16607,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats the day period with the Indonesian locale, parses the text back and records whether the result is valid and formats back to the same word. The model checks it, and `keepsPeriod` requires the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkIndonesianPeriod>
@@ -16638,7 +16674,8 @@ console.log(JSON.stringify({ valid }));`,
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Uzbek locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkUzbekQuarter>
@@ -16708,7 +16745,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Central Kurdish locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkSoraniQuarter>
@@ -16836,7 +16874,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Lithuanian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkLithuanianQuarter>
@@ -16908,7 +16947,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Albanian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = 3
 
 State 2: <checkAlbanianQuarter>
@@ -16975,7 +17015,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Romanian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkRomanianQuarter>
@@ -17079,7 +17120,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Thai locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkThaiQuarter>
@@ -17164,7 +17206,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Icelandic locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkIcelandicQuarter>
@@ -17242,7 +17285,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Indonesian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkIndonesianQuarter>
@@ -17318,7 +17362,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Hungarian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkHungarianQuarter>
@@ -17389,7 +17434,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Bulgarian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkBulgarianQuarter>
@@ -17466,7 +17512,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Azerbaijani locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkAzerbaijaniQuarter>
@@ -17532,7 +17579,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Arabic locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkArabicQuarter>
@@ -17597,7 +17645,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Scottish Gaelic locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkGaelicQuarter>
@@ -17713,7 +17762,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Vietnamese locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = 0
 
 State 2: <checkVietnameseQuarter>
@@ -17792,7 +17842,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Haitian Creole locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkHaitianQuarter>
@@ -17874,7 +17925,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the quarter with the Hindi locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the same quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkHindiQuarter>
@@ -17952,7 +18004,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in French, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkFrenchEra>
@@ -18034,7 +18087,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in Central Kurdish, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkSoraniEra>
@@ -18171,7 +18225,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in Uyghur, parses the text back and records the year. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkUyghurEra>
@@ -18241,7 +18296,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in Azerbaijani, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkAzerbaijaniEra>
@@ -18323,7 +18379,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in Hindi, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkHindiEra>
@@ -18415,7 +18472,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in Kazakh, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkKazakhEra>
@@ -18498,7 +18556,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the fourth quarter with the Uyghur locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the fourth.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkUyghurQuarter>
@@ -18567,7 +18626,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkPolishEra>
@@ -18637,7 +18697,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkUzbekEra>
@@ -18717,7 +18778,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkAlbanianEra>
@@ -18795,7 +18857,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkHaitianEra>
@@ -18890,7 +18953,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkGujaratiEra>
@@ -18979,7 +19043,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkRomanianEra>
@@ -19092,7 +19157,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkTeluguEra>
@@ -19172,7 +19238,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkOccitanEra>
@@ -19241,7 +19308,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkKannadaEra>
@@ -19308,7 +19376,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkGeorgianEra>
@@ -19413,7 +19482,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkPortugueseEra>
@@ -19480,7 +19550,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkArabicEra>
@@ -19555,7 +19626,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkTamilEra>
@@ -19622,7 +19694,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in the locale, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkMacedonianEra>
@@ -19699,7 +19772,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in Khmer, parses the text back and records the year. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkKhmerEra>
@@ -19766,7 +19840,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats 2023 with its era in Icelandic, parses the text back and records the year. The model checks it, and `keepsYear` requires 2023.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -2022
 
 State 2: <checkIcelandicEra>
@@ -19832,7 +19907,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats the year 2 BC with its era in Mongolian, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkMongolianEra>
@@ -19898,7 +19974,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats the year 2 BC with its era in Bulgarian, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkBulgarianEra>
@@ -19966,7 +20043,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats the year 2 BC with its era in Esperanto, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkEsperantoEra>
@@ -20032,7 +20110,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats the year 2 BC with its era in Welsh, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkWelshEra>
@@ -20098,7 +20177,8 @@ console.log(
     invariant: "keepsYear",
     property:
       "Node formats the year 2 BC with its era in Thai, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedYear = -9999
 
 State 2: <checkThaiEra>
@@ -20168,7 +20248,8 @@ console.log(
     invariant: "keepsHour",
     property:
       "Node formats 00:30 with its Gujarati marker, parses the text back and records the hour, or minus one when the parse fails. The model checks it, and `keepsHour` requires 0.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedHour = -1
 
 State 2: <checkGujaratiAmPm>
@@ -20237,7 +20318,8 @@ console.log(
     invariant: "keepsHour",
     property:
       "Node formats 00:30 with its Gaelic marker, parses the text back and records the hour, or minus one when the parse fails. The model checks it, and `keepsHour` requires 0.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedHour = -1
 
 State 2: <checkGaelicAmPm>
@@ -20304,7 +20386,8 @@ console.log(
     invariant: "keepsHour",
     property:
       "Node formats 00:30 with its Sorani marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 0.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedHour = 12
 
 State 2: <checkSoraniAmPm>
@@ -20373,7 +20456,8 @@ console.log(
     invariant: "keepsHour",
     property:
       "Node formats 12:30 with its Serbian marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 12.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedHour = 0
 
 State 2: <checkSerbianAmPm>
@@ -20447,7 +20531,8 @@ console.log(
     invariant: "keepsHour",
     property:
       "Node formats 15:30 with its Azerbaijani marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 15.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedHour = 3
 
 State 2: <checkAzerbaijaniAmPm>
@@ -20523,7 +20608,8 @@ console.log(
     invariant: "keepsHour",
     property:
       "Node formats 15:30 with its Malay marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 15.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedHour = 3
 
 State 2: <checkMalayAmPm>
@@ -20590,7 +20676,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Danish locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkDanishWeekday>
@@ -20658,7 +20745,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Vietnamese locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkVietnameseWeekday>
@@ -20726,7 +20814,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Uyghur locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkUyghurWeekday>
@@ -20792,7 +20881,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Italian locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkItalianWeekday>
@@ -20858,7 +20948,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Romanian locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkRomanianWeekday>
@@ -20926,7 +21017,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Catalan locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkCatalanWeekday>
@@ -21008,7 +21100,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Hindi locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkHindiWeekday>
@@ -21098,7 +21191,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Estonian locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkEstonianWeekday>
@@ -21164,7 +21258,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Khmer locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkKhmerWeekday>
@@ -21238,7 +21333,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Frisian locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = 0
 
 State 2: <checkFrisianWeekday>
@@ -21304,7 +21400,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Latvian locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkLatvianWeekday>
@@ -21376,7 +21473,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Turkish locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = 0
 
 State 2: <checkTurkishWeekday>
@@ -21442,7 +21540,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Slovak locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkSlovakWeekday>
@@ -21508,7 +21607,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Nynorsk locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkNynorskWeekday>
@@ -21574,7 +21674,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Greek locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkGreekWeekday>
@@ -21640,7 +21741,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Telugu locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkTeluguWeekday>
@@ -21708,7 +21810,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Kazakh locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkKazakhWeekday>
@@ -21774,7 +21877,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Central Kurdish locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkSoraniWeekday>
@@ -21849,7 +21953,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Haitian Creole locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkHaitianWeekday>
@@ -21915,7 +22020,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Galician locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkGalicianWeekday>
@@ -21981,7 +22087,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Azerbaijani locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkAzerbaijaniWeekday>
@@ -22047,7 +22154,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats the day with the Spanish locale, parses the text back and records the day, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same day.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkSpanishWeekday>
@@ -22115,7 +22223,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the second quarter with its ordinal in the Vietnamese locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the second quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkVietnameseOrdinal>
@@ -22201,7 +22310,8 @@ console.log(
     invariant: "keepsQuarter",
     property:
       "Node formats the second quarter with its ordinal in the Bulgarian locale, parses the text back and records the quarter, or minus one when the parse fails. The model checks it, and `keepsQuarter` requires the second quarter.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedQuarter = -1
 
 State 2: <checkBulgarianOrdinal>
@@ -22267,7 +22377,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats with the standalone form in the Vietnamese locale, parses the text back and records the field, or minus one when the parse fails. The model checks it, and `keepsMonth` requires the same value.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedMonth = -1
 
 State 2: <checkVietnameseMonth>
@@ -22346,7 +22457,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats with the standalone form in the German locale, parses the text back and records the field, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same value.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkGermanNarrowDay>
@@ -22411,7 +22523,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats with the standalone form in the Serbian locale, parses the text back and records the field, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same value.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = 6
 
 State 2: <checkSerbianNarrowDay>
@@ -22477,7 +22590,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats with the standalone form in the Czech locale, parses the text back and records the field, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same value.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkCzechNarrowDay>
@@ -22551,7 +22665,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats with the standalone form in the Central Kurdish locale, parses the text back and records the field, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same value.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkSoraniNarrowDay>
@@ -22626,7 +22741,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats with the standalone form in the Galician locale, parses the text back and records the field, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same value.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkGalicianNarrowDay>
@@ -22699,7 +22815,8 @@ console.log(
     invariant: "keepsDay",
     property:
       "Node formats with the standalone form in the Hungarian locale, parses the text back and records the field, or minus one when the parse fails. The model checks it, and `keepsDay` requires the same value.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedDay = -1
 
 State 2: <checkHungarianNarrowDay>
@@ -22960,7 +23077,8 @@ console.log(
     invariant: "keepsMonth",
     property:
       "Node formats June 2023 with the locale's own full date pattern, parses the same text with the same pattern and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires June.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedMonth = -1
 
 State 2: <checkFinnishFullDate>
@@ -23030,7 +23148,8 @@ console.log(JSON.stringify({ value }));`,
     invariant: "keepsMonth",
     property:
       "Node formats June 2023 with the locale's own full date pattern, parses the same text with the same pattern and records the month, or minus one when the parse fails. The model checks it, and `keepsMonth` requires June.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsedMonth = -1
 
 State 2: <checkBasqueFullDate>
@@ -23630,7 +23749,8 @@ console.log(
     invariant: "keepsEra",
     property:
       "Node formats the current era with the narrow and the full token in the Finnish locale and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkFinnishEra>
@@ -23699,7 +23819,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats the current era with the narrow and the full token in the French locale and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkFrenchEra>
@@ -23768,7 +23889,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats the current era with the narrow and the full token in the Haitian Creole locale and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkHaitianEra>
@@ -23843,7 +23965,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats the current era with the narrow and the full token in the Serbian locale and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkSerbianEra>
@@ -23912,7 +24035,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats the current era with the narrow and the full token in the Bosnian locale and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkBosnianEra>
@@ -23981,7 +24105,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats 2011 with its era in the Slovenian locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkSlovenianEra>
@@ -24048,7 +24173,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats 2011 with its era in the Japanese locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkJapaneseEra>
@@ -24117,7 +24243,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats 2011 with its era in the Croatian locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkCroatianEra>
@@ -24186,7 +24313,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats 2011 with its era in the Kannada locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkKannadaEra>
@@ -24257,7 +24385,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsEra",
     property:
       "Node formats the previous era in the Scottish Gaelic locale with the narrow and the full token and parses each text back, recording whether both parse. The model checks it, and `keepsEra` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesEra = FALSE
 
 State 2: <checkGaelicEra>
@@ -24326,7 +24455,8 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     invariant: "keepsPeriod",
     property:
       "Node formats a date with the narrow and the full flexible day period in the Northern Sami locale and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkSamiPeriod>
@@ -24407,7 +24537,8 @@ console.log(JSON.stringify({ narrow: parses("B"), wide: parses("BBBB") }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats a date with the narrow and the full flexible day period in the Uzbek locale and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkUzbekPeriod>
@@ -24479,7 +24610,8 @@ console.log(JSON.stringify({ narrow: parses("B"), wide: parses("BBBB") }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats a date with the narrow and the full flexible day period in the Uyghur locale and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkUyghurPeriod>
@@ -24567,7 +24699,8 @@ console.log(JSON.stringify({ narrow: parses("B"), wide: parses("BBBB") }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and July with the narrow quarter token in the Serbian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkSerbianQuarter>
@@ -24636,7 +24769,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and July with the narrow quarter token in the Bosnian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkBosnianQuarter>
@@ -24705,7 +24839,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and July with the narrow quarter token in the Croatian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkCroatianQuarter>
@@ -24773,7 +24908,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and July with the narrow quarter token in the Haitian Creole locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkHaitianQuarter>
@@ -24843,7 +24979,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and July with the narrow quarter token in the Hungarian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkHungarianQuarter>
@@ -24918,7 +25055,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and June with the narrow month token in the Galician locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkGalicianMonths>
@@ -25001,7 +25139,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(5) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and December with the narrow month token in the Japanese locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkJapaneseMonths>
@@ -25077,7 +25216,8 @@ console.log(JSON.stringify({ first: parses(0), second: parses(11) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January and December with the narrow month token in the Russian locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkRussianDecember>
@@ -25146,7 +25286,8 @@ console.log(JSON.stringify({ first: parses(11, 1), second: parses(11, 31) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January 2 and January 4 with the narrow day token in the Luxembourgish locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkLuxembourgishDays>
@@ -25214,7 +25355,8 @@ console.log(JSON.stringify({ first: parses(0, 2), second: parses(0, 4) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January 2 and January 4 with the narrow day token in the Norwegian Bokmål locale and parses each text back, recording whether both parse. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkNorwegianDays>
@@ -25282,7 +25424,8 @@ console.log(JSON.stringify({ first: parses(0, 2), second: parses(0, 4) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats June and December with the narrow month token in the Hindi locale and parses each text back, recording whether the parse returns the same month. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkHindiMonths>
@@ -25380,7 +25523,8 @@ console.log(JSON.stringify({ first: parses(5), second: parses(11) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats June and July with the narrow month token in the Azerbaijani locale and parses each text back, recording whether the parse returns the same month. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkAzerbaijaniMonths>
@@ -25460,7 +25604,8 @@ console.log(JSON.stringify({ first: parses(5), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats March and June with the narrow month token in the Welsh locale and parses each text back, recording whether the parse returns the same month. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkWelshMonths>
@@ -25558,7 +25703,8 @@ console.log(JSON.stringify({ first: parses(2), second: parses(5) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats June and July with the narrow month token in the Uyghur locale and parses each text back, recording whether the parse succeeds. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkUyghurMonths>
@@ -25638,7 +25784,8 @@ console.log(JSON.stringify({ first: parses(5), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats June and July with the narrow month token in the Uzbek locale and parses each text back, recording whether the parse succeeds. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkUzbekMonths>
@@ -25707,7 +25854,8 @@ console.log(JSON.stringify({ first: parses(5), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January 3 and January 6 with the narrow day token in the Uzbek locale and parses each text back, recording whether the parse succeeds. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkUzbekDays>
@@ -25776,7 +25924,8 @@ console.log(JSON.stringify({ first: parses(3), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January 2 and January 4 with the narrow day token in the Swedish locale and parses each text back, recording whether the parse succeeds. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkSwedishDays>
@@ -25844,7 +25993,8 @@ console.log(JSON.stringify({ first: parses(2), second: parses(4) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January 3 and January 4 with the narrow day token in the Khmer locale and parses each text back, recording whether the parse returns the same day. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkKhmerDays>
@@ -25920,7 +26070,8 @@ console.log(JSON.stringify({ first: parses(4), second: parses(3) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats June and July with the narrow month token in the Maltese locale and parses each text back, recording whether the parse succeeds. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkMalteseJune>
@@ -25989,7 +26140,8 @@ console.log(JSON.stringify({ first: parses(5), second: parses(6) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats August and December with the narrow month token in the Gujarati locale and parses each text back, recording whether the parse succeeds. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkGujaratiMonths>
@@ -26087,7 +26239,8 @@ console.log(JSON.stringify({ first: parses(7), second: parses(11) }));`,
     invariant: "keepsNarrow",
     property:
       "Node formats January 2 and January 4 with the narrow day token in the Norwegian Nynorsk locale and parses each text back, recording whether the parse succeeds. The model checks it, and `keepsNarrow` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesNarrow = FALSE
 
 State 2: <checkNynorskDays>
@@ -26155,7 +26308,8 @@ console.log(JSON.stringify({ first: parses(2), second: parses(4) }));`,
     invariant: "keepsDay",
     property:
       "Node formats a Sunday and a Thursday with the short day token in the Maltese locale and parses each text back, recording whether both parse. The model checks it, and `keepsDay` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesDay = FALSE
 
 State 2: <checkMalteseShortDay>
@@ -26223,7 +26377,8 @@ console.log(JSON.stringify({ sunday: parses(7), thursday: parses(11) }));`,
     invariant: "keepsPeriod",
     property:
       "Node formats noon with the narrow and the wide token in the Northern Sami locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkSamiNoon>
@@ -26293,7 +26448,8 @@ console.log(JSON.stringify({ first: parses("b", 12), second: parses("bbbb", 12) 
     invariant: "keepsPeriod",
     property:
       "Node formats noon with the narrow and the wide token in the Uzbek locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkUzbekNoon>
@@ -26363,7 +26519,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 12), second: parses("bbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and noon in the Vietnamese locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkVietnamesePeriods>
@@ -26442,7 +26599,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 6), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and noon in the Albanian locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkAlbanianPeriods>
@@ -26522,7 +26680,8 @@ console.log(JSON.stringify({ first: parses("b", 0), second: parses("bbbbb", 12) 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight with the abbreviated and the wide token in the Khmer locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkKhmerMidnight>
@@ -26602,7 +26761,8 @@ console.log(JSON.stringify({ first: parses("b", 0), second: parses("bbbb", 0) })
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and noon in the Occitan locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkOccitanPeriods>
@@ -26671,7 +26831,8 @@ console.log(JSON.stringify({ first: parses("b", 0), second: parses("b", 12) }));
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and afternoon in the Luxembourgish locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkLuxembourgishPm>
@@ -26740,7 +26901,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and afternoon in the Italian locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkItalianPm>
@@ -26810,7 +26972,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the French locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkFrenchPeriods>
@@ -26881,7 +27044,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 6), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and afternoon in the Indonesian locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkIndonesianPeriods>
@@ -26950,7 +27114,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Haitian Creole locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkHaitianPeriods>
@@ -27019,7 +27184,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 6), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Portuguese locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkPortuguesePeriods>
@@ -27089,7 +27255,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 6), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats noon and afternoon in the Romanian locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkRomanianNoon>
@@ -27168,7 +27335,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 12), second: parses("bbbbb",
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and noon in the Catalan locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkCatalanPeriods>
@@ -27252,7 +27420,8 @@ console.log(JSON.stringify({ first: parses("b", 0), second: parses("b", 12) }));
     invariant: "keepsPeriod",
     property:
       "Node formats noon with the abbreviated and the wide token in the Icelandic locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkIcelandicNoon>
@@ -27332,7 +27501,8 @@ console.log(JSON.stringify({ first: parses("b", 12), second: parses("bbbb", 12) 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and noon in the Hindi locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkHindiPeriods>
@@ -27402,7 +27572,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Georgian locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGeorgianPeriods>
@@ -27472,7 +27643,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 6), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and noon in the Scottish Gaelic locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGaelicPeriods>
@@ -27554,7 +27726,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and noon in the Welsh locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkWelshPeriods>
@@ -27624,7 +27797,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 
     invariant: "keepsPeriod",
     property:
       "Node formats noon with the abbreviated and the wide token in the Turkish locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkTurkishNoon>
@@ -27694,7 +27868,8 @@ console.log(JSON.stringify({ first: parses("b", 12), second: parses("bbbb", 12) 
     invariant: "keepsPeriod",
     property:
       "Node formats noon and afternoon in the Kazakh locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkKazakhNoon>
@@ -27776,7 +27951,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 12), second: parses("bbbbb",
     invariant: "keepsPeriod",
     property:
       "Node formats midnight with the abbreviated and the wide token in the Gujarati locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGujaratiPeriods>
@@ -27855,7 +28031,8 @@ console.log(JSON.stringify({ first: parses("b", 0), second: parses("bbbb", 0) })
     invariant: "keepsPeriod",
     property:
       "Node formats midnight with the abbreviated and the wide token in the Kannada locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkKannadaMidnight>
@@ -27934,7 +28111,8 @@ console.log(JSON.stringify({ first: parses("b", 0), second: parses("bbbb", 0) })
     invariant: "keepsPeriod",
     property:
       "Node formats midnight with the abbreviated and the narrow token in the Arabic locale with the day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkArabicMidnight>
@@ -28006,7 +28184,8 @@ console.log(JSON.stringify({ first: parses("b", 0), second: parses("bbbbb", 0) }
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and noon in the Tamil locale with the narrow day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkTamilPeriods>
@@ -28075,7 +28254,8 @@ console.log(JSON.stringify({ first: parses("bbbbb", 0), second: parses("bbbbb", 
     invariant: "keepsStandalone",
     property:
       "Node formats August with the wide and the abbreviated token in the Gujarati locale with the standalone month token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkGujaratiAugust>
@@ -28153,7 +28333,8 @@ console.log(JSON.stringify({ first: parses("LLLL", 7, 1), second: parses("LLL", 
     invariant: "keepsStandalone",
     property:
       "Node formats November with the wide and the abbreviated token in the Mongolian locale with the standalone month token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkMongolianNovember>
@@ -28231,7 +28412,8 @@ console.log(JSON.stringify({ first: parses("LLLL", 10, 1), second: parses("LLL",
     invariant: "keepsStandalone",
     property:
       "Node formats Sunday and Tuesday in the Greek locale with the narrow day token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkGreekTuesday>
@@ -28308,7 +28490,8 @@ console.log(JSON.stringify({ first: parses("ccccc", 0, 1), second: parses("ccccc
     invariant: "keepsStandalone",
     property:
       "Node formats August with the abbreviated token and October with the wide token in the Icelandic locale with the standalone month token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkIcelandicMonths>
@@ -28391,7 +28574,8 @@ console.log(JSON.stringify({ first: parses("LLL", 7, 1), second: parses("LLLL", 
     invariant: "keepsStandalone",
     property:
       "Node formats March and October in the Central Kurdish locale with the narrow standalone month token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkSoraniOctober>
@@ -28459,7 +28643,8 @@ console.log(JSON.stringify({ first: parses("LLLLL", 2, 1), second: parses("LLLLL
     invariant: "keepsStandalone",
     property:
       "Node formats January and September in the Macedonian locale with the standalone month token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkMacedonianSeptember>
@@ -28529,7 +28714,8 @@ console.log(JSON.stringify({ first: parses("LLL", 0, 1), second: parses("LLL", 8
     invariant: "keepsStandalone",
     property:
       "Node formats April with the abbreviated token and October with the wide token in the Hindi locale with the standalone month token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkHindiStandaloneMonths>
@@ -28618,7 +28804,8 @@ console.log(JSON.stringify({ first: parses("LLL", 3, 1), second: parses("LLLL", 
     invariant: "keepsStandalone",
     property:
       "Node formats August with the abbreviated and the wide token in the Azerbaijani locale with the standalone month token and parses each text back, recording whether both parse. The model checks it, and `keepsStandalone` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesStandalone = FALSE
 
 State 2: <checkAzerbaijaniAugust>
@@ -28706,7 +28893,8 @@ console.log(JSON.stringify({ first: parses("LLL", 7, 1), second: parses("LLLL", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Norwegian Bokmål locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkNorwegianPeriods>
@@ -28787,7 +28975,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 6), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Esperanto locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkEsperantoAfternoon>
@@ -28857,7 +29046,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 12), second: parses("BBBBB",
     invariant: "keepsPeriod",
     property:
       "Node formats noon and afternoon in the Lithuanian locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkLithuanianAfternoon>
@@ -28926,7 +29116,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 15), second: parses("BBBBB",
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Basque locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkBasqueAfternoon>
@@ -28996,7 +29187,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 15), second: parses("BBBBB",
     invariant: "keepsPeriod",
     property:
       "Node formats night and morning in the Hindi locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkHindiFlexible>
@@ -29066,7 +29258,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats night and morning in the Georgian locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGeorgianNight>
@@ -29137,7 +29330,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats night and morning in the Scottish Gaelic locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGaelicNight>
@@ -29208,7 +29402,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and morning in the Indonesian locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkIndonesianFlexible>
@@ -29278,7 +29473,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the French locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkFrenchAfternoon>
@@ -29349,7 +29545,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 15), second: parses("BBBBB",
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Luxembourgish locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkLuxembourgishPeriods>
@@ -29420,7 +29617,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 6), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Norwegian Nynorsk locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkNynorskPeriods>
@@ -29502,7 +29700,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 6), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Swedish locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkSwedishPeriods>
@@ -29584,7 +29783,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 6), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Maltese locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkMaltesePeriods>
@@ -29663,7 +29863,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 6), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats night and morning in the Gujarati locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGujaratiPeriods>
@@ -29735,7 +29936,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Vietnamese locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkVietnameseFlexible>
@@ -29815,7 +30017,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 6), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and afternoon in the Romanian locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkRomanianPeriods>
@@ -29886,7 +30089,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats midnight and morning in the Bulgarian locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkBulgarianPeriods>
@@ -29957,7 +30161,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats night and morning in the Central Kurdish locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkSoraniPeriods>
@@ -30036,7 +30241,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and evening in the Galician locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGalicianPeriods>
@@ -30108,7 +30314,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 17), second: parses("BBBBB",
     invariant: "keepsPeriod",
     property:
       "Node formats night and morning in the Macedonian locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkMacedonianPeriods>
@@ -30178,7 +30385,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats night and morning in the Tamil locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkTamilPeriods>
@@ -30263,7 +30471,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 0), second: parses("BBBBB", 
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Thai locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkThaiPeriods>
@@ -30342,7 +30551,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 15), second: parses("BBBBB",
     invariant: "keepsPeriod",
     property:
       "Node formats morning and afternoon in the Haitian Creole locale with the narrow flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkHaitianAfternoon>
@@ -30412,7 +30622,8 @@ console.log(JSON.stringify({ first: parses("BBBBB", 15), second: parses("BBBBB",
     invariant: "keepsPeriod",
     property:
       "Node formats noon and afternoon in the Slovak locale with the abbreviated flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkSlovakAfternoon>
@@ -30485,7 +30696,8 @@ console.log(JSON.stringify({ first: parses("B", 15), second: parses("B", 12) }))
     invariant: "keepsPeriod",
     property:
       "Node formats noon and afternoon in the German locale with the abbreviated flexible day period token and parses each text back, recording whether both parse. The model checks it, and `keepsPeriod` requires both.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ parsesPeriod = FALSE
 
 State 2: <checkGermanAfternoon>
@@ -30560,7 +30772,8 @@ console.log(JSON.stringify({ first: parses("B", 15), second: parses("B", 12) }))
     invariant: "keepsFormat",
     property:
       "Node checks a valid address, an octet of 256 and an octet of 999 against `isV4Format`, recording whether the two out-of-range values are rejected. The model checks it, and `keepsFormat` requires both rejections and the valid address.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ keepsCheck = FALSE
 
 State 2: <checkIpv4Range>
@@ -30623,7 +30836,8 @@ console.log(
     invariant: "keepsFormat",
     property:
       "Node checks a valid IPv6, a mapped IPv4, three malformed literals and a full-address round trip, recording the results. The model checks it, and `keepsFormat` requires the valid forms, rejects the malformed ones and keeps the round trip.",
-    trace: String.raw`/\ tested = FALSE
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
 /\ keepsCheck = FALSE
 
 State 2: <checkIpv6Grammar>
