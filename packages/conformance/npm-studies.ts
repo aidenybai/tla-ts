@@ -19680,4 +19680,895 @@ console.log(
    any: {
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/km/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-khmer-era-parse",
+    title: "parse read the Khmer current era as the earlier one",
+    summary: "`parse` returned −2022 for `នៃគ្រិស្តសករាជ 2023`, the Khmer name of the current era.",
+    example:
+      "The era matched, but the parse patterns expected the letters `ម` or `នៃ` followed by `គ.ស`, while the wide name continues with `គ្រិស្តសករាជ`. No era was claimed and the year became its BC counterpart.",
+    cause: "The fix matches the short letters of both eras and the start of the wide names.",
+    action: "checkKhmerEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in Khmer, parses the text back and records the year. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkKhmerEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkKhmerEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { km } = await import("./package/pkgs/core/src/locale/km/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "GGGG y", { locale: km });
+const back = parse(text, "GGGG y", reference, { locale: km });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/km/_lib/match/index.ts b/pkgs/core/src/locale/km/_lib/match/index.ts
+--- a/pkgs/core/src/locale/km/_lib/match/index.ts
++++ b/pkgs/core/src/locale/km/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /^(មុន|នៃ)គ្រិស្តសករាជ/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^(ម|មុន)គ\\.?ស/i, /^(នៃ)?គ\\.?ស/i] as const,
++  any: [/^(ម|មុន)/i, /^(នៃ|គ)/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-icelandic-era-parse",
+    title: "parse read the Icelandic current era as the earlier one",
+    summary:
+      "`parse` returned −2022 for `eftir Krist 2023`, the Icelandic name of the current era.",
+    example:
+      "The wide era matched, but the parse patterns only knew the abbreviations `f.Kr.` and `e.Kr.`, so the wide words claimed no era and the year became its BC counterpart.",
+    cause: "The fix also accepts the wide words.",
+    action: "checkIcelandicEra()",
+    observation: "parsedYear",
+    actual: -2022,
+    expected: 2023,
+    invariant: "keepsYear",
+    property:
+      "Node formats 2023 with its era in Icelandic, parses the text back and records the year. The model checks it, and `keepsYear` requires 2023.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -2022
+
+State 2: <checkIcelandicEra>
+/\ tested = TRUE
+/\ parsedYear = -2022`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -2022;
+
+export const checkIcelandicEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === 2023;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 5, 15, 12);
+const text = format(date, "GGGG y", { locale: is });
+const back = parse(text, "GGGG y", reference, { locale: is });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/match/index.ts b/pkgs/core/src/locale/is/_lib/match/index.ts
+--- a/pkgs/core/src/locale/is/_lib/match/index.ts
++++ b/pkgs/core/src/locale/is/_lib/match/index.ts
+@@ -12,7 +12,7 @@
+   wide: /^(fyrir Krist|eftir Krist)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^(f\\.Kr\\.)/i, /^(e\\.Kr\\.)/i] as const,
++  any: [/^f|^fyrir/i, /^e|^eftir/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mn/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-mongolian-era-parse",
+    title: "parse could not read the Mongolian earlier era",
+    summary: "`parse` failed on `нийтийн тооллын өмнөх 2`, the Mongolian name of the earlier era.",
+    example:
+      "The wide pattern stopped at `өмнө`, while the locale writes `өмнөх` with its final letter, so the era never matched and the whole parse failed.",
+    cause: "The fix matches the full `өмнөх` form.",
+    action: "checkMongolianEra()",
+    observation: "parsedYear",
+    actual: -9999,
+    expected: -1,
+    invariant: "keepsYear",
+    property:
+      "Node formats the year 2 BC with its era in Mongolian, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -9999
+
+State 2: <checkMongolianEra>
+/\ tested = TRUE
+/\ parsedYear = -9999`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -9999;
+
+export const checkMongolianEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mn } = await import("./package/pkgs/core/src/locale/mn/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(-1, 5, 15, 12);
+const text = format(date, "GGGG y", { locale: mn });
+const back = parse(text, "GGGG y", reference, { locale: mn });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/mn/_lib/match/index.ts b/pkgs/core/src/locale/mn/_lib/match/index.ts
+--- a/pkgs/core/src/locale/mn/_lib/match/index.ts
++++ b/pkgs/core/src/locale/mn/_lib/match/index.ts
+@@ -9,7 +9,7 @@
+ const matchEraPatterns = {
+   narrow: /^(нтө|нт)/i,
+   abbreviated: /^(нтө|нт)/i,
+-  wide: /^(нийтийн тооллын өмнө|нийтийн тооллын)/i,
++  wide: /^(нийтийн тооллын өмнөх|нийтийн тооллын өмнө|нийтийн тооллын)/i,
+ };
+ const parseEraPatterns = {
+   any: [/^(нтө|нийтийн тооллын өмнө)/i, /^(нт|нийтийн тооллын)/i] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bg/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-bulgarian-era-parse",
+    title: "parse could not read the Bulgarian earlier era",
+    summary: "`parse` failed on `преди н. е. 2`, the Bulgarian abbreviation for the earlier era.",
+    example:
+      "The pattern required `пр` to run straight into `н`, while the abbreviated form writes `преди н. е.`. The era never matched and the whole parse failed.",
+    cause: "The fix accepts the full `преди` as well as the short form.",
+    action: "checkBulgarianEra()",
+    observation: "parsedYear",
+    actual: -9999,
+    expected: -1,
+    invariant: "keepsYear",
+    property:
+      "Node formats the year 2 BC with its era in Bulgarian, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -9999
+
+State 2: <checkBulgarianEra>
+/\ tested = TRUE
+/\ parsedYear = -9999`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -9999;
+
+export const checkBulgarianEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bg } = await import("./package/pkgs/core/src/locale/bg/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(-1, 5, 15, 12);
+const text = format(date, "G y", { locale: bg });
+const back = parse(text, "G y", reference, { locale: bg });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/bg/_lib/match/index.ts b/pkgs/core/src/locale/bg/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bg/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bg/_lib/match/index.ts
+@@ -8,8 +8,8 @@
+ const parseOrdinalNumberPattern = /\\d+/i;
+\x20
+ const matchEraPatterns = {
+-  narrow: /^((пр)?н\\.?\\s?е\\.?)/i,
+-  abbreviated: /^((пр)?н\\.?\\s?е\\.?)/i,
++  narrow: /^(преди н\\.?\\s?е\\.?|пр\\.?\\s?н\\.?\\s?е\\.?|н\\.?\\s?е\\.?)/i,
++  abbreviated: /^(преди н\\.?\\s?е\\.?|пр\\.?\\s?н\\.?\\s?е\\.?|н\\.?\\s?е\\.?)/i,
+   wide: /^(преди новата ера|новата ера|нова ера)/i,
+ };
+ const parseEraPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/eo/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-esperanto-era-parse",
+    title: "parse could not read the Esperanto earlier era",
+    summary: "`parse` failed on `antaŭ Komuna Erao 2`, the Esperanto name of the earlier era.",
+    example:
+      "The pattern spelled the prefix `antaǔ` with a breve on the u, while the locale writes `antaŭ` with a breve on the u as a different letter, so the prefix never matched.",
+    cause: "The fix spells the prefix the way the locale writes it.",
+    action: "checkEsperantoEra()",
+    observation: "parsedYear",
+    actual: -9999,
+    expected: -1,
+    invariant: "keepsYear",
+    property:
+      "Node formats the year 2 BC with its era in Esperanto, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -9999
+
+State 2: <checkEsperantoEra>
+/\ tested = TRUE
+/\ parsedYear = -9999`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -9999;
+
+export const checkEsperantoEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { eo } = await import("./package/pkgs/core/src/locale/eo/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(-1, 5, 15, 12);
+const text = format(date, "GGGG y", { locale: eo });
+const back = parse(text, "GGGG y", reference, { locale: eo });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/eo/_lib/match/index.ts b/pkgs/core/src/locale/eo/_lib/match/index.ts
+--- a/pkgs/core/src/locale/eo/_lib/match/index.ts
++++ b/pkgs/core/src/locale/eo/_lib/match/index.ts
+@@ -9,7 +9,7 @@
+ const matchEraPatterns = {
+   narrow: /^([ap]k)/i,
+   abbreviated: /^([ap]\\.?\\s?k\\.?\\s?e\\.?)/i,
+-  wide: /^((antaǔ |post )?komuna erao)/i,
++  wide: /^((antaŭ |post )?komuna erao)/i,
+ };
+ const parseEraPatterns = {
+   any: [/^a/i, /^[kp]/i] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/cy/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-welsh-era-parse",
+    title: "parse could not read the Welsh earlier era",
+    summary: "`parse` failed on `Cyn Crist 2`, the Welsh name of the earlier era.",
+    example:
+      "The wide pattern spelled the name `cyn christ` with an h, while the locale writes `Cyn Crist`. The era never matched.",
+    cause: "The fix spells the name the way the locale writes it.",
+    action: "checkWelshEra()",
+    observation: "parsedYear",
+    actual: -9999,
+    expected: -1,
+    invariant: "keepsYear",
+    property:
+      "Node formats the year 2 BC with its era in Welsh, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -9999
+
+State 2: <checkWelshEra>
+/\ tested = TRUE
+/\ parsedYear = -9999`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -9999;
+
+export const checkWelshEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { cy } = await import("./package/pkgs/core/src/locale/cy/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(-1, 5, 15, 12);
+const text = format(date, "GGGG y", { locale: cy });
+const back = parse(text, "GGGG y", reference, { locale: cy });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/cy/_lib/match/index.ts b/pkgs/core/src/locale/cy/_lib/match/index.ts
+--- a/pkgs/core/src/locale/cy/_lib/match/index.ts
++++ b/pkgs/core/src/locale/cy/_lib/match/index.ts
+@@ -9,7 +9,7 @@
+ const matchEraPatterns = {
+   narrow: /^(c|o)/i,
+   abbreviated: /^(c\\.?\\s?c\\.?|o\\.?\\s?c\\.?)/i,
+-  wide: /^(cyn christ|ar ôl crist|ar ol crist)/i,
++  wide: /^(cyn crist|ar ôl crist|ar ol crist)/i,
+ };
+ const parseEraPatterns = {
+   wide: [/^c/i, /^(ar ôl crist|ar ol crist)/i] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/th/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-thai-era-parse",
+    title: "parse could not read the Thai earlier era",
+    summary: "`parse` failed on `ปีก่อนคริสตกาล 2`, the Thai name of the earlier era.",
+    example:
+      "The wide pattern listed `ก่อนคริสตกาล` without the leading `ปี`, and the parse patterns were the ASCII letters `b` and `a`. No wide era matched.",
+    cause: "The fix includes the leading `ปี` and parses the Thai words and letters.",
+    action: "checkThaiEra()",
+    observation: "parsedYear",
+    actual: -9999,
+    expected: -1,
+    invariant: "keepsYear",
+    property:
+      "Node formats the year 2 BC with its era in Thai, parses the text back and records the year, or minus 9999 when the parse fails. The model checks it, and `keepsYear` requires −1.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedYear = -9999
+
+State 2: <checkThaiEra>
+/\ tested = TRUE
+/\ parsedYear = -9999`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedYear = -9999;
+
+export const checkThaiEra = () => {
+  tested = true;
+  parsedYear = outputs.value;
+};
+
+export const keepsYear = () => !tested || parsedYear === -1;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { th } = await import("./package/pkgs/core/src/locale/th/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(-1, 5, 15, 12);
+const text = format(date, "GGGG y", { locale: th });
+const back = parse(text, "GGGG y", reference, { locale: th });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -9999 : back.getUTCFullYear(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/th/_lib/match/index.ts b/pkgs/core/src/locale/th/_lib/match/index.ts
+--- a/pkgs/core/src/locale/th/_lib/match/index.ts
++++ b/pkgs/core/src/locale/th/_lib/match/index.ts
+@@ -10,10 +10,10 @@
+   narrow: /^([bB]|[aA]|คศ)/i,
+   abbreviated:
+     /^([bB]\\.?\\s?[cC]\\.?|b\\.?\\s?c\\.?\\s?e\\.?|a\\.?\\s?d\\.?|c\\.?\\s?e\\.?|ค\\.?ศ\\.?)/i,
+-  wide: /^(ก่อนคริสตกาล|คริสต์ศักราช|คริสตกาล)/i,
++  wide: /^(ปีก่อนคริสตกาล|คริสต์ศักราช|ก่อนคริสตกาล|คริสตกาล)/i,
+ };
+ const parseEraPatterns = {
+-  any: [/^[bB]/i, /^(^[aA]|ค\\.?ศ\\.?|คริสตกาล|คริสต์ศักราช|)/i] as const,
++  any: [/^(ปีก่อน|[bB])/i, /^(คริสต์|[aA]|ค)/i] as const,
+ };
+\x20
+ const matchQuarterPatterns = {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gu/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-gujarati-ampm-parse",
+    title: "parse could not read the Gujarati AM marker",
+    summary: "`parse` failed on `12:30 AM`, the Gujarati formatter's morning marker.",
+    example:
+      "The match pattern allowed only the bare letters `a` and `p`, so `AM` was cut after `A` and the remaining `M` broke the parse. Every morning and afternoon time failed.",
+    cause: "The fix matches the whole `AM` and `PM` markers.",
+    action: "checkGujaratiAmPm()",
+    observation: "parsedHour",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsHour",
+    property:
+      "Node formats 00:30 with its Gujarati marker, parses the text back and records the hour, or minus one when the parse fails. The model checks it, and `keepsHour` requires 0.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedHour = -1
+
+State 2: <checkGujaratiAmPm>
+/\ tested = TRUE
+/\ parsedHour = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedHour = -1;
+
+export const checkGujaratiAmPm = () => {
+  tested = true;
+  parsedHour = outputs.value;
+};
+
+export const keepsHour = () => !tested || parsedHour === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gu } = await import("./package/pkgs/core/src/locale/gu/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(0, 30, 0, 0);
+const text = format(date, "h:mm a", { locale: gu });
+const back = parse(text, "h:mm a", reference, { locale: gu });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCHours(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/gu/_lib/match/index.ts b/pkgs/core/src/locale/gu/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gu/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gu/_lib/match/index.ts
+@@ -73,8 +73,8 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,
+-  any: /^(a|p|મ\\.?|સ|બ|સાં|રા)/i,
++  narrow: /^([ap]\\.?\\s?m\\.?|મ\\.?|સ|બ|સાં|રા)/i,
++  any: /^([ap]\\.?\\s?m\\.?|મ\\.?|સ|બ|સાં|રા)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-gaelic-ampm-parse",
+    title: "parse could not read the Gaelic AM marker",
+    summary: "`parse` failed on `12:30 M.`, the Gaelic formatter's morning marker.",
+    example:
+      "The match pattern knew only the `a`/`p` markers and the long phrases, while the locale writes the bare `M.` and `F.`. Neither marker matched.",
+    cause: "The fix accepts the two letter markers.",
+    action: "checkGaelicAmPm()",
+    observation: "parsedHour",
+    actual: -1,
+    expected: 0,
+    invariant: "keepsHour",
+    property:
+      "Node formats 00:30 with its Gaelic marker, parses the text back and records the hour, or minus one when the parse fails. The model checks it, and `keepsHour` requires 0.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedHour = -1
+
+State 2: <checkGaelicAmPm>
+/\ tested = TRUE
+/\ parsedHour = -1`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedHour = -1;
+
+export const checkGaelicAmPm = () => {
+  tested = true;
+  parsedHour = outputs.value;
+};
+
+export const keepsHour = () => !tested || parsedHour === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(0, 30, 0, 0);
+const text = format(date, "h:mm a", { locale: gd });
+const back = parse(text, "h:mm a", reference, { locale: gd });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCHours(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -73,7 +73,7 @@
+\x20
+ const matchDayPeriodPatterns = {
+   narrow: /^(a|p|mi|n|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
+-  any: /^([ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(san|aig) (madainn|feasgar|feasgar|oidhche))/i,
++  any: /^([ap]\\.?\\s?m\\.?|meadhan oidhche|meadhan là|(san|aig) (madainn|feasgar|feasgar|oidhche)|m\\.?|f\\.?)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-sorani-ampm-parse",
+    title: "parse read the Sorani morning marker as the afternoon",
+    summary: "`parse` returned noon for `12:30 پ-ن`, the Sorani morning marker.",
+    example:
+      "The parse patterns for the morning and afternoon markers were swapped, so every morning time became an afternoon time and the reverse.",
+    cause: "The fix maps `پ` to the morning and `د` to the afternoon.",
+    action: "checkSoraniAmPm()",
+    observation: "parsedHour",
+    actual: 12,
+    expected: 0,
+    invariant: "keepsHour",
+    property:
+      "Node formats 00:30 with its Sorani marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 0.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedHour = 12
+
+State 2: <checkSoraniAmPm>
+/\ tested = TRUE
+/\ parsedHour = 12`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedHour = 12;
+
+export const checkSoraniAmPm = () => {
+  tested = true;
+  parsedHour = outputs.value;
+};
+
+export const keepsHour = () => !tested || parsedHour === 0;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(0, 30, 0, 0);
+const text = format(date, "h:mm a", { locale: ckb });
+const back = parse(text, "h:mm a", reference, { locale: ckb });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCHours(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+@@ -86,8 +86,8 @@
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^د/i,
+-    pm: /^پ/i,
++    am: /^پ/i,
++    pm: /^د/i,
+     midnight: /^ن-ش/i,
+     noon: /^ن/i,
+     morning: /بەیانی/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sr/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-serbian-ampm-parse",
+    title: "parse read the Serbian afternoon marker as the morning",
+    summary: "`parse` returned midnight for `12:30 ПМ`, the Serbian afternoon marker.",
+    example:
+      "The match pattern listed the Cyrillic `ам` and `пм` but not the Latin `AM` and `PM`, and the parse patterns were the Latin letters `a` and `p`, which do not fold to the Cyrillic `П`. The afternoon marker was never recognised.",
+    cause: "The fix accepts both scripts in the matcher and the parse patterns.",
+    action: "checkSerbianAmPm()",
+    observation: "parsedHour",
+    actual: 0,
+    expected: 12,
+    invariant: "keepsHour",
+    property:
+      "Node formats 12:30 with its Serbian marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 12.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedHour = 0
+
+State 2: <checkSerbianAmPm>
+/\ tested = TRUE
+/\ parsedHour = 0`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedHour = 0;
+
+export const checkSerbianAmPm = () => {
+  tested = true;
+  parsedHour = outputs.value;
+};
+
+export const keepsHour = () => !tested || parsedHour === 12;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sr } = await import("./package/pkgs/core/src/locale/sr/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(12, 30, 0, 0);
+const text = format(date, "h:mm a", { locale: sr });
+const back = parse(text, "h:mm a", reference, { locale: sr });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCHours(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/sr/_lib/match/index.ts b/pkgs/core/src/locale/sr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sr/_lib/match/index.ts
+@@ -72,12 +72,12 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  any: /^(ам|пм|поноћ|(по)?подне|увече|ноћу|после подне|ујутру)/i,
++  any: /^(ам|пм|am|pm)|поноћ|(по)?подне|увече|ноћу|после подне|ујутру/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a/i,
+-    pm: /^p/i,
++    am: /^([aа])/i,
++    pm: /^([pп])/i,
+     midnight: /^поно/i,
+     noon: /^под/i,
+     morning: /ујутру/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-azerbaijani-ampm-parse",
+    title: "parse read the Azerbaijani afternoon marker as the morning",
+    summary: "`parse` returned 03:30 for `3:30 PM`, the Azerbaijani afternoon marker.",
+    example:
+      "Both the matcher and the parse patterns anchored the markers with `$`, so `PM` followed by nothing but the parse position still failed, and the PM flag was never set.",
+    cause: "The fix drops the end anchors.",
+    action: "checkAzerbaijaniAmPm()",
+    observation: "parsedHour",
+    actual: 3,
+    expected: 15,
+    invariant: "keepsHour",
+    property:
+      "Node formats 15:30 with its Azerbaijani marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 15.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedHour = 3
+
+State 2: <checkAzerbaijaniAmPm>
+/\ tested = TRUE
+/\ parsedHour = 3`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedHour = 3;
+
+export const checkAzerbaijaniAmPm = () => {
+  tested = true;
+  parsedHour = outputs.value;
+};
+
+export const keepsHour = () => !tested || parsedHour === 15;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(15, 30, 0, 0);
+const text = format(date, "h:mm a", { locale: az });
+const back = parse(text, "h:mm a", reference, { locale: az });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCHours(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/match/index.ts b/pkgs/core/src/locale/az/_lib/match/index.ts
+--- a/pkgs/core/src/locale/az/_lib/match/index.ts
++++ b/pkgs/core/src/locale/az/_lib/match/index.ts
+@@ -120,13 +120,13 @@
+ };
+\x20
+ const matchDayPeriodPatterns = {
+-  narrow: /^(a|p|gecəyarı|gün|səhər|gündüz|axşam|gecə)$/i,
+-  any: /^(am|pm|a\\.m\\.|p\\.m\\.|AM|PM|gecəyarı|gün|səhər|gündüz|axşam|gecə)$/i,
++  narrow: /^(a|p|gecəyarı|gün|səhər|gündüz|axşam|gecə)/i,
++  any: /^(am|pm|a\\.m\\.|p\\.m\\.|gecəyarı|gün|səhər|gündüz|axşam|gecə)/i,
+ };
+ const parseDayPeriodPatterns = {
+   any: {
+-    am: /^a$/i,
+-    pm: /^p$/i,
++    am: /^a/i,
++    pm: /^p/i,
+     midnight: /^gecəyarı$/i,
+     noon: /^gün$/i,
+     morning: /səhər$/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ms/_lib/match/index.ts",
+    line: 9,
+    project: "date-fns",
+    slug: "date-fns-malay-ampm-parse",
+    title: "parse read the Malay afternoon marker as the morning",
+    summary: "`parse` returned 03:30 for `03:30 p.m.`, the Malay afternoon marker.",
+    example:
+      "The afternoon parse pattern expected the letters `pm` run together, while the marker is written `p.m.` with dots, so the PM flag was never set.",
+    cause: "The fix identifies the afternoon marker by its first letter.",
+    action: "checkMalayAmPm()",
+    observation: "parsedHour",
+    actual: 3,
+    expected: 15,
+    invariant: "keepsHour",
+    property:
+      "Node formats 15:30 with its Malay marker, parses the text back and records the hour. The model checks it, and `keepsHour` requires 15.",
+    trace: String.raw`/\ tested = FALSE
+/\ parsedHour = 3
+
+State 2: <checkMalayAmPm>
+/\ tested = TRUE
+/\ parsedHour = 3`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsedHour = 3;
+
+export const checkMalayAmPm = () => {
+  tested = true;
+  parsedHour = outputs.value;
+};
+
+export const keepsHour = () => !tested || parsedHour === 15;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ms } = await import("./package/pkgs/core/src/locale/ms/index.ts");
+
+const reference = new Date(0);
+reference.setUTCFullYear(2000, 5, 15, 12);
+const date = new Date(0);
+date.setUTCFullYear(2023, 0, 15);
+date.setUTCHours(15, 30, 0, 0);
+const text = format(date, "hh:mm aaaa", { locale: ms });
+const back = parse(text, "hh:mm aaaa", reference, { locale: ms });
+console.log(
+  JSON.stringify({
+    value: Number.isNaN(back.getTime()) ? -1 : back.getUTCHours(),
+  }),
+);`,
+    patch: `diff --git a/pkgs/core/src/locale/ms/_lib/match/index.ts b/pkgs/core/src/locale/ms/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ms/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ms/_lib/match/index.ts
+@@ -78,7 +78,7 @@
+ const parseDayPeriodPatterns = {
+   any: {
+     am: /^a/i,
+-    pm: /^pm/i,
++    pm: /^p/i,
+     midnight: /^tengah m/i,
+     noon: /^tengah h/i,
+     morning: /pa/i,
+`,
+  },
 ];
