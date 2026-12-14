@@ -58,15 +58,17 @@ export interface BlastState {
 
 export type Choices = List<Choice> | undefined;
 
-export class Backtrack {
-  readonly token: object | undefined;
-  constructor(choices: Choices) {
-    this.token = choices?.head.token;
-  }
+export interface BacktrackSignal {
+  readonly kind: "backtrack";
+  token: object | undefined;
 }
 
-export const isBacktrackTo = (error: unknown, token: object | undefined) =>
-  error instanceof Backtrack && error.token === token;
+export const BACKTRACK: BacktrackSignal = { kind: "backtrack", token: undefined };
+
+export const backtrackTo = (choices: Choices): BacktrackSignal => {
+  BACKTRACK.token = choices?.head.token;
+  return BACKTRACK;
+};
 
 export const gensym = (state: BlastState, name: string) => {
   const names = state.names;
