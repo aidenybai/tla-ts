@@ -164,6 +164,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       context.forEachInitialState((state) => {
         isFound ||= hasFingerprint(state, context.fingerprintStates[index]);
       });
+      return isFound;
     });
   const rebuildFrom = <Result>(
     state: Value[],
@@ -416,7 +417,10 @@ export const createTraceBuilder = (context: TraceContext) => {
           ? runtime.runWithNewRandom(() => getStepAlias(alias))
           : getStepAlias(alias);
       if (aliased && traceOptions.isCurrentKept && position === last && !step.result.isMissed) {
-        runtime.keepStateObject(states[path[last - 1]], stateObjects[last], steps[last].state);
+        runtime.keepStateObject(states[path[last - 1]], {
+          stateObject: stateObjects[last],
+          state: steps[last].state,
+        });
       }
       const fingerprinted = getPrintedFingerprint(position, aliased?.result);
       return {
@@ -451,22 +455,15 @@ export const createTraceBuilder = (context: TraceContext) => {
     const printed = traceFailure ? steps.slice(0, last) : steps;
     // Deviation from TLC: Worker#doPostCondition rebuilds the states it doesn't read from the trace file with no worker id, so Trace in their alias fails with an ArrayIndexOutOfBoundsException.
     const writtenEnd = known === 2 && !traceOptions.isSuccessorWritten ? last - 1 : last;
+    const postconditionAliasObjects = printed.map(() => ({}));
     const getAliases = (isPostcondition = false, end = printed.length) =>
       alias === undefined
         ? []
         : printed.slice(0, end).map((_step, position) =>
-            getAlias(
-              alias,
-              position,
-              {},
-              {
-                isPathRebuilt:
-                  isPostcondition &&
-                  context.isTraceRebuilt &&
-                  position > 0 &&
-                  position < writtenEnd,
-              },
-            ),
+            getAlias(alias, position, isPostcondition ? postconditionAliasObjects[position] : {}, {
+              isPathRebuilt:
+                isPostcondition && context.isTraceRebuilt && position > 0 && position < writtenEnd,
+            }),
           );
     const aliases = inTurnAliases ?? getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
@@ -477,51 +474,71 @@ export const createTraceBuilder = (context: TraceContext) => {
     const seedObject = isLastAliased
       ? stateObjects[last]
       : (getTraceDrawnFrom(last) ?? rebuiltObjects[last - 1]);
-    const getSeededInitialOutput = () =>
+    const isMissKept = !context.hasPostconditions;
+    const rebuildSeededInitialState = () =>
       captureOutput(() =>
         runtime.runWithStateObject(seedObject, () =>
           rebuildInitialState(path[0], steps[seedPosition].state),
         ),
-      ).lines;
+      );
     // TLC's Worker#doPostCondition reads from the trace file only up to the predecessor of a successor it didn't write there, and rebuilds that predecessor's step outside TLCTrace#getTrace's generator.
     const isSuccessorUnwritten = known === 2 && !traceOptions.isSuccessorWritten;
     const prefixEnd = isSuccessorUnwritten ? last - 1 : last;
+    // TLC's Worker#doPostCondition reads an initial predecessor from its fingerprint with the search's generator.
+    const isInitialRead = isSuccessorUnwritten && last === 1;
     const postconditionObjects = steps.map(() => ({}));
-    const rebuiltPrefixOutput = !isRebuiltAgain
-      ? []
-      : isSuccessorUnwritten && last === 1
-        ? // TLC's Worker#doPostCondition reads an initial predecessor from its fingerprint with the search's generator.
-          [getViewOutput(steps[0].state, 1), getSeededInitialOutput()]
-        : [
-            getReseedOutput(seedPosition, seedObject),
-            ...runtime.runWithNewRandom(() => [
-              getSeededInitialOutput(),
-              ...steps.slice(1, prefixEnd).map(
-                (_step, position) =>
-                  findPositionAction(position + 1, {
-                    stateObject: postconditionObjects[position],
-                  }).lines,
-              ),
-              // TLCTrace#getTrace reseeds from the state its loop leaves current, which is the one printTrace left when the trace has one step.
-              prefixEnd > 1
-                ? getReseedOutput(prefixEnd - 2, postconditionObjects[prefixEnd - 2])
-                : getReseedOutput(seedPosition, seedObject),
-            ]),
-          ];
+    // TLC's ConcurrentTLCTrace#getTrace throws a NullPointerException at an initial state it misses, so Worker#doPostCondition rebuilds no step after it unless it read the state itself, and its ALIAS loop throws at the null state.
+    const rebuildPrefix = () => {
+      if (isInitialRead) {
+        const viewOutput = getViewOutput(steps[0].state, 1);
+        const initial = rebuildSeededInitialState();
+        return {
+          lines: [viewOutput, initial.lines],
+          isInitialMissed: isMissKept && !initial.result,
+        };
+      }
+      const reseedOutput = getReseedOutput(seedPosition, seedObject);
+      return runtime.runWithNewRandom(() => {
+        const initial = rebuildSeededInitialState();
+        if (isMissKept && !initial.result) {
+          return { lines: [reseedOutput, initial.lines], isInitialMissed: true };
+        }
+        return {
+          lines: [
+            reseedOutput,
+            initial.lines,
+            ...steps.slice(1, prefixEnd).map(
+              (_step, position) =>
+                findPositionAction(position + 1, {
+                  stateObject: postconditionObjects[position],
+                }).lines,
+            ),
+            // TLCTrace#getTrace reseeds from the state its loop leaves current, which is the one printTrace left when the trace has one step.
+            prefixEnd > 1
+              ? getReseedOutput(prefixEnd - 2, postconditionObjects[prefixEnd - 2])
+              : getReseedOutput(seedPosition, seedObject),
+          ],
+          isInitialMissed: false,
+        };
+      });
+    };
+    const rebuiltPrefix = isRebuiltAgain ? rebuildPrefix() : { lines: [], isInitialMissed: false };
+    const isInitialMissed = rebuiltPrefix.isInitialMissed;
     const rebuiltCurrent =
-      isRebuiltAgain && isSuccessorUnwritten && last > 1
+      isRebuiltAgain && isSuccessorUnwritten && last > 1 && !isInitialMissed
         ? findPositionAction(last - 1, { isHeld: true })
         : undefined;
-    const isMissKept = !context.hasPostconditions;
-    const rebuiltLast = isRebuiltAgain
-      ? findPositionAction(last, {
-          drawnFrom: known === 2 ? states[path[last - 1]] : undefined,
-          isHeld: true,
-          isMissKept,
-        })
-      : undefined;
+    const rebuiltLast =
+      isRebuiltAgain && (isInitialRead || !isInitialMissed)
+        ? findPositionAction(last, {
+            drawnFrom: known === 2 ? states[path[last - 1]] : undefined,
+            stateObject: postconditionObjects[last - 1],
+            isHeld: true,
+            isMissKept,
+          })
+        : undefined;
     const rebuiltOutput = [
-      ...rebuiltPrefixOutput,
+      ...rebuiltPrefix.lines,
       rebuiltCurrent?.lines ?? [],
       rebuiltLast?.lines ?? [],
     ].flat();
@@ -536,7 +553,9 @@ export const createTraceBuilder = (context: TraceContext) => {
       isMissKept && missedPosition !== undefined ? missedPosition - 1 : printed.length;
     // TLC's Worker#doPostCondition evaluates the alias of each state again after it rebuilds the trace.
     const postconditionAliases =
-      isRebuiltAgain && !traceFailure ? getAliases(true, postconditionAliasEnd) : [];
+      isRebuiltAgain && !traceFailure && !isInitialMissed
+        ? getAliases(true, postconditionAliasEnd)
+        : [];
     const prefixOutput = isLasso
       ? [
           initialOutput,
@@ -550,6 +569,30 @@ export const createTraceBuilder = (context: TraceContext) => {
       : rebuilt > 0
         ? [initialOutput, ...outputs.slice(1, rebuilt), prefix.seedOutput].flat()
         : [];
+    // TLC's setErrState clears the current state, and printTrace and Worker#doPostCondition make current each state they rebuild a step from or evaluate the ALIAS on.
+    if (
+      known > 0 &&
+      !is174 &&
+      !traceOptions.isCurrentKept &&
+      path.length > 0 &&
+      !traceFailure &&
+      missedPosition === undefined
+    ) {
+      const aliasEnd = postconditionAliases.length - 1;
+      runtime.keepStateObject(
+        states[path[path.length - 1]],
+        aliasEnd >= 0
+          ? { stateObject: postconditionAliasObjects[aliasEnd], state: steps[aliasEnd].state }
+          : isRebuiltAgain
+            ? {
+                stateObject: known === 2 ? states[path[last - 1]] : postconditionObjects[last - 1],
+                state: steps[last - 1].state,
+              }
+            : last === 0
+              ? undefined
+              : { stateObject: seedObject, state: steps[seedPosition].state },
+      );
+    }
     return {
       trace: printed.map((step, position) => {
         const action = stepActions[position].result.action;
@@ -712,7 +755,11 @@ export const createTraceBuilder = (context: TraceContext) => {
       ...(viewOutput.length > 0 && { aliasOutput: viewOutput }),
     };
     const alias = config.alias;
-    if (alias === undefined || traceOptions.isPrintedOnly) return { trace: [step], traceOutput };
+    if (alias === undefined || traceOptions.isPrintedOnly) {
+      // TLC's setErrState clears the current state, and printTrace makes none current for an initial state.
+      if (!is174) runtime.keepStateObject(state, undefined);
+      return { trace: [step], traceOutput };
+    }
     const aliased = getAliasState(alias, state, state, 1, () => [state]);
     context.tracedSteps.set(step, { state: step.state, action: undefined, alias: aliased.result });
     return { trace: [step], traceOutput: [...traceOutput, ...aliased.lines] };

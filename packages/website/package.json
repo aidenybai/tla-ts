@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm font && vp dev",
-    "build": "pnpm font && vp build",
+    "build": "pnpm font && NODE_OPTIONS=--max-old-space-size=8192 vp build",
     "preview": "vp preview",
     "typecheck": "tsc --noEmit",
     "font": "bun scripts/subset-fonts.ts",

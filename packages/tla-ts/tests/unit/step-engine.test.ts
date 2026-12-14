@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { constants, createContext, runInContext, runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
+import { createRuntime } from "../../src/runtime";
+import { getStandardOperators } from "../../src/standard-modules";
 import {
   createShape,
   findRecordKey,
@@ -15,6 +17,7 @@ import {
   lookup,
 } from "../../src/step-engine/heap";
 import {
+  applyFunction,
   combineFunctions,
   createFunction,
   createRecord,
@@ -22,6 +25,8 @@ import {
   getEntryContribution,
   getValueFingerprint,
   getValueHash,
+  stringToUnits,
+  TextUnits,
   updateFunction,
   type FunctionValue,
   type Value,
@@ -486,6 +491,44 @@ export const add = (n: 1 | 2) => {
     const native = await checkModel(getSource(2), "differential");
     expect(native.message).toContain("too many: 1,1 3 6");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("shares property buckets across steps", () => {
+  it("keeps writes on both sides of a bucket boundary local to each step", async () => {
+    const source = `const scores = { 0: 0, 99: 0, 100: 0, 199: 0, last: 0 };
+export const step = (next: 1 | 2) => {
+  if (scores[0] !== scores.last || scores[99] !== scores[100] ||
+      scores[100] !== scores.last || scores[199] !== 0) throw new Error("stale score");
+  scores[0] = next;
+  scores.last = next;
+  scores[99] = next;
+  scores[100] = next;
+};`;
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(native.distinct).toBeGreaterThan(2);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("keeps the earlier keys when a step deletes and reinserts a property", async () => {
+    const source = `const items = { 1: 0, 200: 1, left: 0, right: 1 };
+export const step = (remove: "left" | "right") => {
+  const keys = Object.keys(items).join();
+  if (keys !== "1,200,left,right" && keys !== "1,200,right,left") throw new Error(keys);
+  const value = items[remove];
+  delete items[remove];
+  delete items[200];
+  if (200 in items || remove in items || items[1] !== 0) throw new Error("delete");
+  items[200] = 1;
+  items[remove] = value;
+  if (items.left !== 0 || items.right !== 1 || Object.keys(items)[3] !== remove) throw new Error("value");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
 
@@ -1880,6 +1923,42 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("passes the right receiver, arguments and new target to builtins in JS.tla", () => {
+  const getSource = (capture: string) => `
+function read(text) {
+  const pattern = new RegExp("^(.*)$", "u");
+  const match = Reflect.apply(pattern.exec, pattern, [text]);
+  class Box extends String {}
+  const value = Reflect.construct(String, [text], Box);
+  if (!(value instanceof Box) || String.prototype.valueOf.call(value) !== text) {
+    throw new Error("wrong target");
+  }
+  return match[1];
+}
+if (read("a😀") !== ${JSON.stringify(capture)}) throw new Error("wrong capture");
+`;
+
+  const checkStep = (source: string, mode: Mode) =>
+    checkModel(`export const step = (n: 0 | 1) => {\n${source}\nreturn n;\n};`, mode);
+
+  it("agrees with Node and JS.tla on calls and construction", async () => {
+    const source = getSource("a😀");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkStep(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkStep(source, "off")));
+  });
+
+  it("rejects a different capture", async () => {
+    const source = getSource("a");
+    expect(() => runInNewContext(source)).toThrow("wrong capture");
+    const native = await checkStep(source, "differential");
+    expect(native.message).toContain("wrong capture");
+    expect(getCounts(native)).toEqual(getCounts(await checkStep(source, "off")));
+  });
+});
+
 describe("constructs builtins natively", () => {
   const getSource = (expected: number) =>
     `const counts = new Map<string, number>();
@@ -2029,6 +2108,78 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(1), "differential");
     expect(native.message).toContain("wrong: base 1 2");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
+  });
+});
+
+describe("enumerates own properties in the step engine", () => {
+  const checkProperties = async (source: string) => {
+    expect(() => runInNewContext(`"use strict";\n${source}`)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+    return native;
+  };
+
+  it("lists indices before names and symbols, even across property buckets", async () => {
+    const native = await checkProperties(`
+      const first = Symbol();
+      const last = Symbol();
+      const table = { z: 1, [first]: 9, 103: 3, "02": 4, 2: 2, [last]: 8, a: 5 };
+      delete table.z;
+      table.z = 6;
+      const all = Reflect.ownKeys(table);
+      if (all[5] !== first || all[6] !== last || all.length !== 7) throw Error("symbols");
+      if (Object.getOwnPropertySymbols(table)[0] !== first) throw Error("first");
+      if (Object.keys(table).join() !== "2,103,02,a,z") throw Error("keys");
+      if (Object.values(table).join() !== "2,3,4,5,6") throw Error("values");
+      const rows = Object.entries(table);
+      if (rows.length !== 5 || rows[1][0] !== "103" || rows[1][1] !== 3) throw Error("entries");
+    `);
+    expect(getCrossed(native, ["ObjectBuiltin", "ReflectBuiltin"])).toEqual([]);
+  });
+
+  it("captures the keys once and reads each descriptor when its turn comes", async () => {
+    await checkProperties(`
+      const values = {
+        get start() {
+          delete this.a;
+          this.added = 4;
+          Object.defineProperty(this, "b", { enumerable: true });
+          return 1;
+        },
+        a: 2
+      };
+      Object.defineProperty(values, "b", { configurable: true, value: 3 });
+      if (Object.keys(values).join() !== "start,a") throw Error("keys read a getter");
+      if (Object.values(values).join() !== "1,3") throw Error("values");
+    `);
+  });
+
+  it("skips holes and inherited indices but includes length in an array's names", async () => {
+    const native = await checkProperties(`
+      const list = [];
+      list[10001] = 1;
+      list[3] = 2;
+      list.label = 3;
+      Array.prototype[8] = 4;
+      if (Object.getOwnPropertyNames(list).join() !== "3,10001,length,label") throw Error("names");
+      if (Object.keys(list).join() !== "3,10001,label") throw Error("keys");
+      if (Object.values(list).join() !== "2,1,3") throw Error("values");
+    `);
+    expect(getCrossed(native, ["ObjectBuiltin"])).toEqual([]);
+  });
+
+  it("calls a setter on assignment and creates a data property on spread", async () => {
+    await checkProperties(`
+      let total = 0;
+      const key = Symbol();
+      const source = { 5: 4, [key]: 7 };
+      const target = { set 5(n) { total += n; } };
+      Object.assign(target, source);
+      const copy = { set 5(n) { total += n; }, ...source };
+      if (total !== 4 || target[5] !== undefined || copy[5] !== 4) throw Error("write");
+      if (copy[key] !== 7 || target[key] !== 7) throw Error("symbol");
+    `);
   });
 });
 
@@ -3138,6 +3289,92 @@ export const step = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("fills an array in the step engine", () => {
+  it("fills holes with the same value between relative indices", async () => {
+    const source = `export const step = (value: 0 | 1) => {
+  const item = { value };
+  const items = new Array(5);
+  const result = items.fill(item, -4.9, -1);
+  item.value = 1;
+  if (result !== items || 0 in items || 4 in items ||
+      !Object.hasOwn(items, 2) || items[1] !== item || items[2] !== item || items[3].value !== 1) throw new Error("fill");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(getCrossed(native, ["ArrayBuiltin", "FillFrom", "RelationalRightThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("defines each filled element independently", async () => {
+    const source = `export const step = () => {
+  const items = new Array(5);
+  items.fill(3);
+  Object.defineProperty(items, "1", { enumerable: false });
+  Object.defineProperty(items, "2", { configurable: false });
+  items.fill(9);
+  items[0] = 7;
+  delete items[3];
+  if (items[0] !== 7 || items[1] !== 9 || items[2] !== 9 || items[4] !== 9 ||
+      Object.keys(items).join() !== "0,2,4" || 3 in items || !Object.hasOwn(items, 4) ||
+      Object.getOwnPropertyDescriptor(items, 2).configurable) throw new Error("descriptors");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("calls an inherited setter before checking a later hole", async () => {
+    const source = `export const step = () => {
+  const items = new Array(3);
+  let seen = 0;
+  Object.setPrototypeOf(items, { set 1(value) {
+    seen = value;
+    Object.preventExtensions(this);
+  } });
+  let failed = false;
+  try { Array.prototype.fill.call(items, 4); }
+  catch (error) { failed = error instanceof TypeError; }
+  if (!failed || seen !== 4 || items[0] !== 4 || !(1 in items) ||
+      Object.hasOwn(items, 1) || 2 in items) throw new Error("inherited setter");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toBeUndefined();
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("uses the original length when a setter shortens the array", async () => {
+    const source = `export const step = () => {
+  const items = [0, 1, 2, 3];
+  let seen = 0;
+  Object.defineProperty(items, "1", { set(value) {
+    seen += items[0] + value;
+    items.length = 2;
+  } });
+  items.fill(5);
+  if (seen !== 10 || items.length !== 4 || items[2] !== 5 || items[3] !== 5) throw new Error("order");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("keeps earlier writes when a later index is read-only", async () => {
+    const source = `export const step = () => {
+  const items = [0, 1, 2];
+  Object.defineProperty(items, "1", { writable: false });
+  try {
+    items.fill(4);
+  } catch (error) {
+    if (error instanceof TypeError) throw new Error("after fill: " + items);
+  }
+};`;
+    const native = await checkModel(source, "differential");
+    expect(native.message).toContain("after fill: 4,1,2");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("sorts a short array natively", () => {
   const getSource = (most: number) =>
     `export const step = (n: 0 | 1 | 2) => {
@@ -4140,6 +4377,71 @@ export const tick = () => {
     const native = await checkModel(getSource(2), "default");
     expect(native.message).toContain("too far: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("transfers a long string's code units as a tuple", () => {
+  it("reads a surrogate pair one code unit at a time without expanding the tuple", () => {
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+    expect(applyFunction(units, 1026)).toBe(0xde00);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+
+    const changed = updateFunction(units, [1025], 0, () => 98);
+    expect(applyFunction(changed, 1025)).toBe(98);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+  });
+
+  const getSequences = () =>
+    getStandardOperators("Sequences", () => undefined, createRuntime(false), {
+      readFile: undefined,
+      writeFile: undefined,
+      makeDirectory: undefined,
+    });
+
+  it("reads the length and tail of a long tuple without expanding the source", () => {
+    const operators = getSequences();
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    const length = operators?.find((operator) => operator.name === "Len");
+    const tail = operators?.find((operator) => operator.name === "Tail");
+    expect(length?.evaluate([units])).toBe(1026);
+    const rest = tail?.evaluate([units]);
+    expect(rest).toBeInstanceOf(TextUnits);
+    expect(rest).toHaveProperty("text", `${"a".repeat(1023)}😀`);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+  });
+
+  it("stores a short SubSeq as a plain tuple without expanding the source", () => {
+    const operators = getSequences();
+    const subSeq = operators?.find((operator) => operator.name === "SubSeq");
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(subSeq?.evaluate([units, 1, 1])).toEqual(stringToUnits("a"));
+    expect(subSeq?.evaluate([units, 1, 1024])).toEqual(stringToUnits("a".repeat(1024)));
+    expect(subSeq?.evaluate([units, 1025, 1026])).toEqual(stringToUnits("😀"));
+    expect(subSeq?.evaluate([units, 1026, 1025])).toEqual(stringToUnits(""));
+    const last = subSeq?.evaluate([units, 1026, 1026]);
+    expect(last).not.toBeInstanceOf(TextUnits);
+    expect(last).toEqual(stringToUnits("\ude00"));
+    expect(subSeq?.evaluate([units, 1, 1025])).toBeInstanceOf(TextUnits);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+  });
+
+  it("preserves its domain and lone surrogates when a worker clones it", () => {
+    const text = "a😀\ud800".repeat(1024);
+    const tuple = stringToUnits(text);
+    const copy = structuredClone(tuple);
+    expect(copy.functionClass).toBe("tuple");
+    expect([...copy.domain]).toEqual(
+      Array.from({ length: text.length }, (_value, index) => index + 1),
+    );
+    expect(copy.range).toEqual(
+      Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)),
+    );
+    expect(getValueFingerprint(tuple)).toBe(getValueFingerprint(copy));
+    expect(getValueHash(tuple)).toBe(getValueHash(copy));
   });
 });
 

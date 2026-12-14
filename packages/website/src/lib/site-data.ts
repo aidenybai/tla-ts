@@ -56,7 +56,29 @@ interface ListBlock {
   items: string[];
 }
 
-export type ContentBlock = HeadingBlock | ParagraphBlock | CodeBlock | TableBlock | ListBlock;
+interface DiffLine {
+  kind: "addition" | "deletion" | "context";
+  number: number;
+  tokens: Token[];
+}
+
+export interface DiffHunk {
+  lines: DiffLine[];
+}
+
+interface DiffBlock {
+  kind: "diff";
+  path: string;
+  hunks: DiffHunk[];
+}
+
+export type ContentBlock =
+  | HeadingBlock
+  | ParagraphBlock
+  | CodeBlock
+  | TableBlock
+  | ListBlock
+  | DiffBlock;
 
 export interface ContentSection {
   title: string;
@@ -68,4 +90,12 @@ export interface Chapter {
   summary: string;
   blocks: ContentBlock[];
   sections: ContentSection[];
+}
+
+export interface BugListing {
+  slug: string;
+  project: string;
+  summary: string;
+  additions: number;
+  deletions: number;
 }

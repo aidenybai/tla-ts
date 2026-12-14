@@ -1,6 +1,9 @@
 import { defineConfig } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
 
+const TYPESCRIPT = "@typescript/typescript6";
+const TYPESCRIPT_LOADER = "typescript6.js";
+
 const licenseBanner = `/**
  * @license tla-ts
  *
@@ -11,7 +14,7 @@ const licenseBanner = `/**
  */`;
 
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
+  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
 
 export default defineConfig({
   pack: {
@@ -29,6 +32,27 @@ export default defineConfig({
     },
     format: ["esm", "cjs"],
     hash: false,
+    inputOptions: (options, format) => {
+      if (format !== "es") return;
+      options.plugins = [
+        {
+          name: "load-typescript",
+          // Node scans TypeScript's entire CommonJS bundle for named exports on an ESM import.
+          resolveId: (specifier, importer) =>
+            specifier === TYPESCRIPT && !importer?.endsWith(".d.ts")
+              ? { id: `./${TYPESCRIPT_LOADER}`, external: true }
+              : undefined,
+          generateBundle() {
+            this.emitFile({
+              type: "asset",
+              fileName: TYPESCRIPT_LOADER,
+              source: `${licenseBanner}\nexport default process.getBuiltinModule("node:module").createRequire(import.meta.url)("${TYPESCRIPT}");\n`,
+            });
+          },
+        },
+        options.plugins,
+      ];
+    },
     minify: process.env.NODE_ENV === "production" && { codegen: { asciiOnly: true } },
     outDir: "./dist",
     platform: "neutral",

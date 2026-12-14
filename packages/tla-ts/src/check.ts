@@ -374,8 +374,8 @@ export interface EvaluationFailure {
   exitCode: number;
   /** The expressions TLC was evaluating, outermost first, when its replay finds them. */
   callStack: Expression[] | undefined;
-  /** Whether TLC prints the call stack before the error, as it does for a failed liveness check. */
-  isCallStackFirst?: boolean;
+  /** The expressions a failed liveness check was evaluating, which TLC prints before the error. */
+  liveCallStack?: Expression[];
   /** The FingerprintException the replay raises, which TLC reports after the trace in place of a call stack there. */
   fingerprint?: FingerprintFailure;
   /** How TLC reports failing again as it prints the trace, since it can't fingerprint the state. */
@@ -1294,7 +1294,9 @@ const searchStates = (
       ? new TlaStackOverflowError()
       : failed instanceof TlaOutOfMemoryError
         ? setExitCode(new TlaEvaluationError(failed.message, failed), EXIT_STATUS.error)
-        : failed instanceof TlaBoundValueError && failureOptions.replayError
+        : failed instanceof TlaBoundValueError &&
+            failureOptions.phase !== "liveness" &&
+            failureOptions.replayError
           ? failureOptions.replayError
           : failed;
     if (!(error instanceof TlaEvaluationError)) throw error;
@@ -1312,7 +1314,7 @@ const searchStates = (
             : undefined,
         exitCode: getFailureExitCode(error, failureOptions, is174),
         callStack: failureOptions.callStack,
-        ...(failureOptions.phase === "liveness" && { isCallStackFirst: true }),
+        ...(failureOptions.liveCallStack && { liveCallStack: failureOptions.liveCallStack }),
         ...(failureOptions.fingerprint && { fingerprint: failureOptions.fingerprint }),
         ...(failureOptions.traceFailure && { traceFailure: failureOptions.traceFailure }),
       }),
@@ -2104,7 +2106,7 @@ const searchStates = (
           modules: [...loadedModules],
           classes: [...loadedClasses],
         },
-        values.objects,
+        values.seeds,
         states,
         depths,
         index,
@@ -2334,15 +2336,21 @@ const searchStates = (
       );
     }
     // Deviation from TLC: ModelChecker#doNextFailed prints no message for the FingerprintException that TupleValue#equals throws when Worker#doNextCheckLiveness compares a subscript, where tla-ts reports the comparison's error.
-    const callStack = getLiveCallStack(index, liveSuccessors);
+    const liveCallStack = getLiveCallStack(index, liveSuccessors);
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
     current.isExpanding = true;
     const replayed = captureOutput(() => replayNext(index));
     current.isExpanding = false;
-    const fingerprint = replayed.result?.fingerprint;
+    const replayFailure = replayed.result;
+    const fingerprint = replayFailure?.fingerprint;
     return createFailureResult(error, withTrailingOutput(behavior, replayed.lines), {
-      ...(!fingerprint && { outDegrees: getFailureOutDegrees() }),
-      callStack,
+      ...(!replayFailure && { outDegrees: getFailureOutDegrees() }),
+      ...(replayFailure &&
+        !fingerprint && {
+          callStack: replayFailure.callStack,
+          replayError: replayFailure.replayError,
+        }),
+      liveCallStack,
       phase: "liveness",
       fingerprint,
     });

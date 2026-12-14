@@ -53,10 +53,22 @@ export interface EncodedStates {
   count: number;
 }
 
+export interface Seeds {
+  objects: readonly object[];
+  numbers: ReadonlyMap<object, number>;
+}
+
+export interface ObjectBase {
+  seeds: Seeds;
+  objects: readonly object[];
+  numbers: ReadonlyMap<object, number>;
+}
+
 export interface StateEncoder {
-  encode: (state: Value[], base?: ReadonlyMap<object, number>) => boolean;
+  encode: (state: Value[], base?: ObjectBase) => boolean;
   encodeEach: (values: readonly Value[]) => number[];
   getObjects: () => object[];
+  getSeeds: () => Seeds;
   finish: () => EncodedStates;
 }
 
@@ -70,7 +82,7 @@ export const createStateEncoder = (): StateEncoder => {
   const stringIndexes = new Map<string, number>();
   let objects = new Map<object, number>();
   let objectList: object[] = [];
-  let base: ReadonlyMap<object, number> | undefined;
+  let base: ObjectBase | undefined;
   const pushWord = (word: number) => {
     if (length === words.length) {
       const grown = new Int32Array(words.length * 2);
@@ -87,7 +99,7 @@ export const createStateEncoder = (): StateEncoder => {
     strings.push(value);
   };
   const pushObject = (object: object, write: () => boolean) => {
-    const based = base?.get(object);
+    const based = base?.seeds.numbers.get(object) ?? base?.numbers.get(object);
     if (based !== undefined) {
       pushWord(BASE_TAG);
       pushWord(based);
@@ -282,6 +294,7 @@ export const createStateEncoder = (): StateEncoder => {
       return kept;
     },
     getObjects: () => objectList,
+    getSeeds: () => ({ objects: objectList, numbers: objects }),
     finish: () => ({ words: words.slice(0, length), strings, count }),
   };
 };
@@ -293,11 +306,7 @@ const isObjectValue = (object: object): object is ObjectValue =>
 
 export const createStateDecoder =
   (width: number) =>
-  (
-    encoded: EncodedStates,
-    base: readonly object[] = [],
-    objectLists: object[][] = [],
-  ): Value[][] => {
+  (encoded: EncodedStates, base?: ObjectBase, objectLists: object[][] = []): Value[][] => {
     const words = encoded.words;
     const strings = encoded.strings;
     let cursor = 0;
@@ -308,7 +317,14 @@ export const createStateDecoder =
     ): Read => {
       const tag = words[cursor];
       if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const object = tag === BASE_TAG ? base[words[cursor + 1]] : objects[words[cursor + 1]];
+        const number = words[cursor + 1];
+        const seeded = base?.seeds.objects.length ?? 0;
+        const object =
+          tag === REFERENCE_TAG
+            ? objects[number]
+            : number < seeded
+              ? base?.seeds.objects[number]
+              : base?.objects[number - seeded];
         cursor += 2;
         if (object === undefined) {
           throw new TlaError("A state written against a base was read without it.");
