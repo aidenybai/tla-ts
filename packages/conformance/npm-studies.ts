@@ -256481,4 +256481,141 @@ diff --git a/encodings/sbcs-data.js b/encodings/sbcs-data.js
  }
 `,
   },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data-generated.js",
+    line: 1,
+    project: "iconv-lite",
+    slug: "iconv-lite-x-user-defined",
+    title: "x-user-defined was not a recognized encoding",
+    summary:
+      "`decode` threw `Encoding not recognized: 'x-user-defined'`, a single-byte encoding the WHATWG standard defines.",
+    example:
+      "Decoding the byte 0x80 with x-user-defined failed, while the encoding maps it to the private-use code point U+F780.",
+    cause:
+      "The single-byte data had no table for the encoding. The fix adds the 128-character table that maps 0x80 through 0xFF to U+F780 through U+F7FF.",
+    action: "checkUserDefined()",
+    observation: "decodesUserDefined",
+    actual: false,
+    expected: true,
+    invariant: "keepsUserDefined",
+    property:
+      "`checkUserDefined` decodes the byte 0x80 and records the code point. `keepsUserDefined` requires U+F780.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesUserDefined = FALSE
+
+State 2: <checkUserDefined>
+/\ tested = TRUE
+/\ decodesUserDefined = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesUserDefined = false;
+
+export const checkUserDefined = () => {
+  tested = true;
+  decodesUserDefined = outputs.codepoint === "U+F780";
+};
+
+export const keepsUserDefined = () => !tested || decodesUserDefined;`,
+    record: `import iconv from "./package/lib/index.js";
+
+let text = null;
+try {
+  text = iconv.decode(Buffer.from([0x80]), "x-user-defined");
+} catch {
+  text = null;
+}
+console.log(
+  JSON.stringify({
+    codepoint: text === null ? null : "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data-generated.js b/encodings/sbcs-data-generated.js
+--- a/encodings/sbcs-data-generated.js
++++ b/encodings/sbcs-data-generated.js
+@@ -435,6 +435,10 @@
+   "hproman8": {
+     "type": "_sbcs",
+     "chars": " ÀÂÈÊËÎÏ´ˋˆ¨˜ÙÛ₤¯Ýý°ÇçÑñ¡¿¤£¥§ƒ¢âêôûáéóúàèòùäëöüÅîØÆåíøæÄìÖÜÉïßÔÁÃãÐðÍÌÓÒÕõŠšÚŸÿÞþ·µ¶¾—¼½ªº«■»±�"
++  },
++  "xuserdefined": {
++    "type": "_sbcs",
++    "chars": ""
+   },
+   "macintosh": {
+     "type": "_sbcs",
+`,
+  },
+  {
+    name: "iconv-lite",
+    version: "0.7.3",
+    file: "encodings/sbcs-data.js",
+    line: 178,
+    project: "iconv-lite",
+    slug: "iconv-lite-x-mac-roman",
+    title: "x-mac-roman was not a recognized label",
+    summary:
+      "`decode` threw `Encoding not recognized: 'x-mac-roman'`, a WHATWG label for the macintosh encoding.",
+    example:
+      "Decoding the byte 0x80 with the label x-mac-roman failed, while the macintosh encoding maps it to the Latin capital A with diaeresis.",
+    cause:
+      "The label table had `mac` and `csmacintosh` but not the normalized label `xmacroman`. The fix adds the missing alias.",
+    action: "checkMacRoman()",
+    observation: "decodesMacRoman",
+    actual: false,
+    expected: true,
+    invariant: "keepsMacRoman",
+    property:
+      "`checkMacRoman` decodes the byte 0x80 and records the code point. `keepsMacRoman` requires U+00C4.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesMacRoman = FALSE
+
+State 2: <checkMacRoman>
+/\ tested = TRUE
+/\ decodesMacRoman = FALSE`,
+    states: 2,
+    dependencies: ["safer-buffer"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesMacRoman = false;
+
+export const checkMacRoman = () => {
+  tested = true;
+  decodesMacRoman = outputs.codepoint === "U+00C4";
+};
+
+export const keepsMacRoman = () => !tested || decodesMacRoman;`,
+    record: `import iconv from "./package/lib/index.js";
+
+let text = null;
+try {
+  text = iconv.decode(Buffer.from([0x80]), "x-mac-roman");
+} catch {
+  text = null;
+}
+console.log(
+  JSON.stringify({
+    codepoint: text === null ? null : "U+" + text.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  }),
+);`,
+    patch: `diff --git a/encodings/sbcs-data.js b/encodings/sbcs-data.js
+--- a/encodings/sbcs-data.js
++++ b/encodings/sbcs-data.js
+@@ -175,6 +175,7 @@
+   xroman8: "hproman8",
+   ibm1051: "hproman8",
+\x20
++  xmacroman: "macintosh",
+   mac: "macintosh",
+   csmacintosh: "macintosh"
+ }
+`,
+  },
 ];
