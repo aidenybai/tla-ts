@@ -302,7 +302,9 @@ const readChapter = (slug: string, directory: URL) => {
   return groups;
 };
 
-const getBugListing = (bug: Pick<BugListing, "slug" | "project">): BugListing => {
+const getBugListing = (
+  bug: Pick<BugListing, "slug" | "project"> & Partial<Pick<BugListing, "downloads" | "stars">>,
+): BugListing => {
   const chapter = readChapter(bug.slug, BUGS_URL);
   const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
     (block) => block.groups?.language === "diff",
@@ -311,6 +313,9 @@ const getBugListing = (bug: Pick<BugListing, "slug" | "project">): BugListing =>
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
+    downloads: bug.downloads ?? 0,
+    stars: bug.stars ?? 0,
+    title: chapter.title,
     summary: chapter.summary,
     additions: hunks.reduce((count, hunk) => count + hunk.additionLines, 0),
     deletions: hunks.reduce((count, hunk) => count + hunk.deletionLines, 0),
@@ -375,13 +380,18 @@ const bugs = (): Plugin => {
     async load(id) {
       if (id === `\0${BUGS_MODULE}`) {
         const listings = Array.from(NPM_BUGS, (entry) =>
-          getBugListing({ slug: entry[0], project: entry[1].project }),
+          getBugListing({
+            slug: entry[0],
+            project: entry[1].project,
+            downloads: entry[1].downloads,
+            stars: entry[1].stars,
+          }),
         );
         const chapters = BUG_SLUGS.map(
           (slug) =>
             `${JSON.stringify(slug)}: () => import(${JSON.stringify(BUG_CHAPTER + slug)}).then((loaded) => loaded.default)`,
         );
-        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugChapters = {${chapters.join(",")}};`;
+        return `export const npmBugs = ${JSON.stringify(listings)};\nexport const bugSections = {${chapters.join(",")}};`;
       }
       if (!id.startsWith(`\0${BUG_CHAPTER}`)) return undefined;
       const slug = id.slice(BUG_CHAPTER.length + 1);
@@ -392,7 +402,7 @@ const bugs = (): Plugin => {
         BUGS_URL,
         FUZZ_SLUGS.has(slug) ? plainHighlight : await highlighter,
       );
-      return `export default ${JSON.stringify({ title: chapter.title, sections: chapter.sections })};`;
+      return `export default ${JSON.stringify(chapter.sections)};`;
     },
   };
 };

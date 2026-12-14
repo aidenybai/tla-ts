@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import type { DiffHunk } from "@/lib/site-data";
+import { type DiffHunk, getDiffSummary } from "@/lib/site-data";
 import { CodeLine, LineNumber } from "./code-line";
 
 const SIGNS = { addition: "+", deletion: "−", context: " " };
@@ -32,9 +32,7 @@ const DiffHeader = (props: HeaderProps) => {
           <span className="text-success">+{additions}</span>{" "}
           <span className="text-destructive">−{deletions}</span>
         </span>
-        <span className="sr-only">
-          {additions} lines added, {deletions} removed
-        </span>
+        <span className="sr-only">{getDiffSummary(additions, deletions)}</span>
       </span>
     </div>
   );

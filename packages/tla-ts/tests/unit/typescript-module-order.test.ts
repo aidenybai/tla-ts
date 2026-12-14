@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { TlaTypeScriptError } from "../../src/errors";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
 import {
   checkModuleKeys,
@@ -72,15 +73,28 @@ describe("order a program's modules the same way in every program", () => {
       "tla-ts can't tell the modules /src/cart.ts and /src/tax.ts apart, as both hash to the module key 0a1b2c3d",
     );
   });
+
+  it("stops where two module keys give one module id", () => {
+    expect(() =>
+      checkModuleKeys(
+        new Map([
+          ["/src/cart.ts", "0000001a"],
+          ["/src/tax.ts", "00hr8lym"],
+        ]),
+      ),
+    ).toThrow(
+      "tla-ts can't tell the modules /src/cart.ts and /src/tax.ts apart, as both get the module id 65582",
+    );
+  });
+});
+
+let runtime: ReturnType<typeof prepareRuntime>;
+
+beforeAll(() => {
+  runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
 });
 
 describe("name a module's definitions the same way in every program", () => {
-  let runtime: ReturnType<typeof prepareRuntime>;
-
-  beforeAll(() => {
-    runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
-  });
-
   const files = new Map([
     [
       "tax.ts",
@@ -114,5 +128,25 @@ describe("name a module's definitions the same way in every program", () => {
     );
     expect(names.size).toBe(2);
     expect(new Map([...grown].filter((entry) => names.has(entry[0])))).toEqual(names);
+  });
+});
+
+describe("stop a program whose modules get one module id", () => {
+  it("names both modules and the id they share", () => {
+    const source =
+      'import { a } from "./m95688.js";\nimport { b } from "./m103273.js";\nconsole.log(a + b);\n';
+    const programSystem = createMemorySystem(
+      new Map([
+        ["m95688.js", "export const a = 1;\n"],
+        ["m103273.js", "export const b = 2;\n"],
+      ]),
+      { fileName: "main.js", source },
+    );
+    const compile = () =>
+      compileToJsTla(source, "main.js", runtime, { isModule: true, system: programSystem });
+    expect(compile).toThrow(TlaTypeScriptError);
+    expect(compile).toThrow(
+      "tla-ts can't tell the modules /m95688.js and /m103273.js apart, as both get the module id 61454602",
+    );
   });
 });
