@@ -77,6 +77,7 @@ const MAX_FILTERED_GET_CGR_ARGS = 6;
 class Interpreter {
   private registers: Enode[] = [];
   private bindings: Enode[] = [];
+  private cgrArgs: Enode[] = [];
   private backtrackStack: BacktrackPoint[] = [];
   private top = 0;
   private maxGeneration = 0;
@@ -133,11 +134,22 @@ class Interpreter {
 
   private isCgr(instr: Instruction<Enode>) {
     const numArgs = instr.numArgs;
-    const args = instr.regs.map((reg) => this.registers[reg].root);
+    const regs = instr.regs;
+    const argCount = regs.length;
+    const args = this.cgrArgs;
+    args.length = argCount;
+    for (let index = 0; index < argCount; index++) args[index] = this.registers[regs[index]].root;
     const first = this.registers[instr.reg];
     for (const node of getClass(first)) {
       if (node.decl !== instr.label || (numArgs > 2 && node.numArgs !== numArgs)) continue;
-      if (args.every((arg, index) => node.getArg(index).root === arg)) {
+      let isMatch = true;
+      for (let index = 0; index < argCount; index++) {
+        if (node.getArg(index).root !== args[index]) {
+          isMatch = false;
+          break;
+        }
+      }
+      if (isMatch) {
         this.updateMaxGeneration(node);
         return true;
       }
@@ -418,15 +430,25 @@ class Interpreter {
           pc = instr.next;
           break;
         case OP_GET_CGR: {
-          const args = instr.regs.map((reg) => registers[reg]);
-          if (
-            instr.numArgs <= MAX_FILTERED_GET_CGR_ARGS &&
-            args.some(
-              (arg) =>
-                (arg.root.plbls & instr.lblLow) === 0 && (arg.root.plblsHigh & instr.lblHigh) === 0,
-            )
-          )
-            break;
+          const regs = instr.regs;
+          const argCount = regs.length;
+          const args = this.cgrArgs;
+          args.length = argCount;
+          let isMissingLabel = false;
+          const isFiltered = instr.numArgs <= MAX_FILTERED_GET_CGR_ARGS;
+          for (let index = 0; index < argCount; index++) {
+            const arg = registers[regs[index]];
+            args[index] = arg;
+            if (
+              isFiltered &&
+              (arg.root.plbls & instr.lblLow) === 0 &&
+              (arg.root.plblsHigh & instr.lblHigh) === 0
+            ) {
+              isMissingLabel = true;
+              break;
+            }
+          }
+          if (isMissingLabel) break;
           const found = egraph.findCongruent(instr.label, args);
           if (found === undefined || !found.isRelevant) break;
           this.updateMaxGeneration(found);
@@ -538,8 +560,12 @@ export class Mam implements LabelHasher<Enode> {
   private toMatchHead = 0;
   private newPatterns: MultiPattern[] = [];
   private newPatternsHead = 0;
-  private pc = new Map<number, PathTree>();
-  private pp = new Map<number, (PathTree | null)[]>();
+  private pc: (PathTree | undefined)[] | null = null;
+  private pcRowLow: Int32Array | null = null;
+  private pcRowHigh: Int32Array | null = null;
+  private pp: ((PathTree | null)[] | undefined)[] | null = null;
+  private ppRowLow: Int32Array | null = null;
+  private ppRowHigh: Int32Array | null = null;
   private plbls = new Set<number>();
   private clbls = new Set<number>();
   private root: Enode | null = null;
@@ -720,14 +746,38 @@ export class Mam implements LabelHasher<Enode> {
   }
 
   private updatePc(firstHash: number, secondHash: number, path: Path, mp: MultiPattern) {
-    const key = firstHash * 64 + secondHash;
-    const existing = this.pc.get(key);
+    let pc = this.pc;
+    let pcRowLow = this.pcRowLow;
+    let pcRowHigh = this.pcRowHigh;
+    if (pc === null || pcRowLow === null || pcRowHigh === null) {
+      pc = Array.from({ length: 4096 });
+      pcRowLow = new Int32Array(64);
+      pcRowHigh = new Int32Array(64);
+      this.pc = pc;
+      this.pcRowLow = pcRowLow;
+      this.pcRowHigh = pcRowHigh;
+    }
+    const key = (firstHash << 6) | secondHash;
+    const existing = pc[key];
     if (existing !== undefined) {
       this.insertPath(existing, path, mp);
       return;
     }
-    this.pc.set(key, this.mkPathTree(path, mp));
-    this.pushTrail(() => this.pc.delete(key));
+    pc[key] = this.mkPathTree(path, mp);
+    const bit = 1 << secondHash;
+    if (secondHash < 32) {
+      pcRowLow[firstHash] |= bit;
+      this.pushTrail(() => {
+        pc[key] = undefined;
+        pcRowLow[firstHash] &= ~bit;
+      });
+    } else {
+      pcRowHigh[firstHash] |= bit;
+      this.pushTrail(() => {
+        pc[key] = undefined;
+        pcRowHigh[firstHash] &= ~bit;
+      });
+    }
   }
 
   private updatePp(
@@ -737,9 +787,20 @@ export class Mam implements LabelHasher<Enode> {
     inputSecond: Path,
     mp: MultiPattern,
   ) {
+    let pp = this.pp;
+    let ppRowLow = this.ppRowLow;
+    let ppRowHigh = this.ppRowHigh;
+    if (pp === null || ppRowLow === null || ppRowHigh === null) {
+      pp = Array.from({ length: 4096 });
+      ppRowLow = new Int32Array(64);
+      ppRowHigh = new Int32Array(64);
+      this.pp = pp;
+      this.ppRowLow = ppRowLow;
+      this.ppRowHigh = ppRowHigh;
+    }
     if (inputFirstHash === inputSecondHash) {
-      const key = inputFirstHash * 65;
-      const entry = this.pp.get(key);
+      const key = (inputFirstHash << 6) | inputFirstHash;
+      const entry = pp[key];
       if (entry !== undefined) {
         this.insertPath(getPresent(entry[0]), inputFirst, mp);
         if (!isEqualPath(inputFirst, inputSecond))
@@ -747,8 +808,21 @@ export class Mam implements LabelHasher<Enode> {
         return;
       }
       const tree = this.mkPathTree(inputFirst, mp);
-      this.pp.set(key, [tree, null]);
-      this.pushTrail(() => this.pp.delete(key));
+      pp[key] = [tree, null];
+      const bit = 1 << inputFirstHash;
+      if (inputFirstHash < 32) {
+        ppRowLow[inputFirstHash] |= bit;
+        this.pushTrail(() => {
+          pp[key] = undefined;
+          ppRowLow[inputFirstHash] &= ~bit;
+        });
+      } else {
+        ppRowHigh[inputFirstHash] |= bit;
+        this.pushTrail(() => {
+          pp[key] = undefined;
+          ppRowHigh[inputFirstHash] &= ~bit;
+        });
+      }
       this.insertPath(tree, inputSecond, mp);
       return;
     }
@@ -757,15 +831,27 @@ export class Mam implements LabelHasher<Enode> {
     const secondHash = isSwapped ? inputFirstHash : inputSecondHash;
     const first = isSwapped ? inputSecond : inputFirst;
     const second = isSwapped ? inputFirst : inputSecond;
-    const key = firstHash * 64 + secondHash;
-    const entry = this.pp.get(key);
+    const key = (firstHash << 6) | secondHash;
+    const entry = pp[key];
     if (entry !== undefined) {
       this.insertPath(getPresent(entry[0]), first, mp);
       this.insertPath(getPresent(entry[1]), second, mp);
       return;
     }
-    this.pp.set(key, [this.mkPathTree(first, mp), this.mkPathTree(second, mp)]);
-    this.pushTrail(() => this.pp.delete(key));
+    pp[key] = [this.mkPathTree(first, mp), this.mkPathTree(second, mp)];
+    const secondBit = 1 << secondHash;
+    const firstBit = 1 << firstHash;
+    if (secondHash < 32) ppRowLow[firstHash] |= secondBit;
+    else ppRowHigh[firstHash] |= secondBit;
+    if (firstHash < 32) ppRowLow[secondHash] |= firstBit;
+    else ppRowHigh[secondHash] |= firstBit;
+    this.pushTrail(() => {
+      pp[key] = undefined;
+      if (secondHash < 32) ppRowLow[firstHash] &= ~secondBit;
+      else ppRowHigh[firstHash] &= ~secondBit;
+      if (firstHash < 32) ppRowLow[secondHash] &= ~firstBit;
+      else ppRowHigh[secondHash] &= ~firstBit;
+    });
   }
 
   private updateFilters(
@@ -949,39 +1035,101 @@ export class Mam implements LabelHasher<Enode> {
     }
   }
 
+  private processPcRow(r1: Enode, r2: Enode, parentHash: number) {
+    if (!this.manager.limit.inc()) return false;
+    const pc = this.pc;
+    const pcRowLow = this.pcRowLow;
+    const pcRowHigh = this.pcRowHigh;
+    if (pc === null || pcRowLow === null || pcRowHigh === null) return true;
+    const base = parentHash << 6;
+    let childLow = r2.lbls & pcRowLow[parentHash];
+    while (childLow !== 0) {
+      const bit = childLow & -childLow;
+      this.collectParents(r1, pc[base | (31 - Math.clz32(bit))]);
+      childLow ^= bit;
+    }
+    let childHigh = r2.lblsHigh & pcRowHigh[parentHash];
+    while (childHigh !== 0) {
+      const bit = childHigh & -childHigh;
+      this.collectParents(r1, pc[base | (63 - Math.clz32(bit))]);
+      childHigh ^= bit;
+    }
+    return true;
+  }
+
   private processPc(r1: Enode, r2: Enode) {
-    if ((r1.plbls === 0 && r1.plblsHigh === 0) || (r2.lbls === 0 && r2.lblsHigh === 0)) return;
-    for (let parentHash = 0; parentHash < 64; parentHash++) {
-      if (!hasHash(r1.plbls, r1.plblsHigh, parentHash)) continue;
-      if (!this.manager.limit.inc()) return;
-      for (let childHash = 0; childHash < 64; childHash++)
-        if (hasHash(r2.lbls, r2.lblsHigh, childHash))
-          this.collectParents(r1, this.pc.get(parentHash * 64 + childHash));
+    let parentLow = r1.plbls;
+    let parentHigh = r1.plblsHigh;
+    if ((parentLow === 0 && parentHigh === 0) || (r2.lbls === 0 && r2.lblsHigh === 0)) return;
+    while (parentLow !== 0) {
+      const bit = parentLow & -parentLow;
+      if (!this.processPcRow(r1, r2, 31 - Math.clz32(bit))) return;
+      parentLow ^= bit;
+    }
+    while (parentHigh !== 0) {
+      const bit = parentHigh & -parentHigh;
+      if (!this.processPcRow(r1, r2, 63 - Math.clz32(bit))) return;
+      parentHigh ^= bit;
     }
   }
 
+  private processPpPair(
+    pp: ((PathTree | null)[] | undefined)[],
+    r1: Enode,
+    r2: Enode,
+    firstHash: number,
+    secondHash: number,
+  ) {
+    const isSwapped = firstHash > secondHash;
+    const lowHash = isSwapped ? secondHash : firstHash;
+    const highHash = isSwapped ? firstHash : secondHash;
+    const lowRoot = isSwapped ? r2 : r1;
+    const highRoot = isSwapped ? r1 : r2;
+    const entry = pp[(lowHash << 6) | highHash];
+    if (entry === undefined) return;
+    if (lowHash === highHash) {
+      if (lowRoot.parents.length <= highRoot.parents.length)
+        this.collectParents(lowRoot, entry[0]);
+      else this.collectParents(highRoot, entry[0]);
+    } else if (lowRoot.parents.length <= highRoot.parents.length)
+      this.collectParents(lowRoot, entry[0]);
+    else this.collectParents(highRoot, entry[1]);
+  }
+
+  private processPpRow(r1: Enode, r2: Enode, firstHash: number) {
+    if (!this.manager.limit.inc()) return false;
+    const pp = this.pp;
+    const ppRowLow = this.ppRowLow;
+    const ppRowHigh = this.ppRowHigh;
+    if (pp === null || ppRowLow === null || ppRowHigh === null) return true;
+    let secondLow = r2.plbls & ppRowLow[firstHash];
+    while (secondLow !== 0) {
+      const bit = secondLow & -secondLow;
+      this.processPpPair(pp, r1, r2, firstHash, 31 - Math.clz32(bit));
+      secondLow ^= bit;
+    }
+    let secondHigh = r2.plblsHigh & ppRowHigh[firstHash];
+    while (secondHigh !== 0) {
+      const bit = secondHigh & -secondHigh;
+      this.processPpPair(pp, r1, r2, firstHash, 63 - Math.clz32(bit));
+      secondHigh ^= bit;
+    }
+    return true;
+  }
+
   private processPp(r1: Enode, r2: Enode) {
-    if ((r1.plbls === 0 && r1.plblsHigh === 0) || (r2.plbls === 0 && r2.plblsHigh === 0)) return;
-    for (let firstHash = 0; firstHash < 64; firstHash++) {
-      if (!hasHash(r1.plbls, r1.plblsHigh, firstHash)) continue;
-      if (!this.manager.limit.inc()) return;
-      for (let secondHash = 0; secondHash < 64; secondHash++) {
-        if (!hasHash(r2.plbls, r2.plblsHigh, secondHash)) continue;
-        const isSwapped = firstHash > secondHash;
-        const lowHash = isSwapped ? secondHash : firstHash;
-        const highHash = isSwapped ? firstHash : secondHash;
-        const lowRoot = isSwapped ? r2 : r1;
-        const highRoot = isSwapped ? r1 : r2;
-        const entry = this.pp.get(lowHash * 64 + highHash);
-        if (entry === undefined) continue;
-        if (lowHash === highHash) {
-          if (lowRoot.parents.length <= highRoot.parents.length)
-            this.collectParents(lowRoot, entry[0]);
-          else this.collectParents(highRoot, entry[0]);
-        } else if (lowRoot.parents.length <= highRoot.parents.length)
-          this.collectParents(lowRoot, entry[0]);
-        else this.collectParents(highRoot, entry[1]);
-      }
+    let firstLow = r1.plbls;
+    let firstHigh = r1.plblsHigh;
+    if ((firstLow === 0 && firstHigh === 0) || (r2.plbls === 0 && r2.plblsHigh === 0)) return;
+    while (firstLow !== 0) {
+      const bit = firstLow & -firstLow;
+      if (!this.processPpRow(r1, r2, 31 - Math.clz32(bit))) return;
+      firstLow ^= bit;
+    }
+    while (firstHigh !== 0) {
+      const bit = firstHigh & -firstHigh;
+      if (!this.processPpRow(r1, r2, 63 - Math.clz32(bit))) return;
+      firstHigh ^= bit;
     }
   }
 
@@ -993,22 +1141,30 @@ export class Mam implements LabelHasher<Enode> {
     this.processPp(other, root);
     this.other = null;
     this.root = null;
-    const lbls = root.lbls;
-    const lblsHigh = root.lblsHigh;
-    const plbls = root.plbls;
-    const plblsHigh = root.plblsHigh;
-    this.pushTrail(() => {
-      root.lbls = lbls;
-      root.lblsHigh = lblsHigh;
-    });
-    this.pushTrail(() => {
-      root.plbls = plbls;
-      root.plblsHigh = plblsHigh;
-    });
-    root.lbls |= other.lbls;
-    root.lblsHigh |= other.lblsHigh;
-    root.plbls |= other.plbls;
-    root.plblsHigh |= other.plblsHigh;
+    const nextLbls = root.lbls | other.lbls;
+    const nextLblsHigh = root.lblsHigh | other.lblsHigh;
+    if (nextLbls !== root.lbls || nextLblsHigh !== root.lblsHigh) {
+      const lbls = root.lbls;
+      const lblsHigh = root.lblsHigh;
+      this.pushTrail(() => {
+        root.lbls = lbls;
+        root.lblsHigh = lblsHigh;
+      });
+      root.lbls = nextLbls;
+      root.lblsHigh = nextLblsHigh;
+    }
+    const nextPlbls = root.plbls | other.plbls;
+    const nextPlblsHigh = root.plblsHigh | other.plblsHigh;
+    if (nextPlbls !== root.plbls || nextPlblsHigh !== root.plblsHigh) {
+      const plbls = root.plbls;
+      const plblsHigh = root.plblsHigh;
+      this.pushTrail(() => {
+        root.plbls = plbls;
+        root.plblsHigh = plblsHigh;
+      });
+      root.plbls = nextPlbls;
+      root.plblsHigh = nextPlblsHigh;
+    }
   }
 
   propagate() {
