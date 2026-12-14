@@ -48,6 +48,7 @@ import {
   getLazyArgument,
   getOperatorCode,
   getStartupValue,
+  hasStartupValue,
   getCalledBody,
   createCaseConditionError,
   createCaseExhaustedError,
@@ -580,7 +581,7 @@ const walkHead = (
         global?.kind === "Value" ||
         (global?.kind === "Definition" &&
           getCalledBody(expression, global.definition.body, environment) === undefined &&
-          getStartupValue(global.definition, environment) !== undefined)
+          hasStartupValue(global.definition, environment))
       );
     }
     case "Record":

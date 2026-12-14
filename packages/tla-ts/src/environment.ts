@@ -2610,7 +2610,7 @@ export const createEnvironment = (
     facts,
     narrowDefinitions,
     startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
-    deferredStartup: new Set(),
+    deferredStartup: new Map(),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,

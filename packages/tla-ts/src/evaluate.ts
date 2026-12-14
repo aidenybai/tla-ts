@@ -32,6 +32,7 @@ import {
   TlaSetBoundError,
   TlaUnassignedError,
   TlaWarningAsError,
+  TlaWithheldValueError,
   formatRange,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
@@ -242,6 +243,8 @@ const createCodeSite = (expression: Expression): CodeSite => ({
 // LazyValue#getCachedValue ignores TLC's KeepLazy, Init and Const flags.
 export type EvalControl = "Clear" | "Enabled" | "Primed";
 
+export type StartupDeferral = "deferred" | "withheld";
+
 export interface Thunk {
   kind: "Thunk";
   expression: Expression;
@@ -336,7 +339,7 @@ export interface Environment {
   narrowDefinitions: ReadonlySet<Definition>;
   startupValues: (Value | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
-  deferredStartup: Set<Definition>;
+  deferredStartup: Map<Definition, StartupDeferral>;
   startupErrors: (TlaAssertionError | undefined)[];
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
@@ -1395,7 +1398,11 @@ export const getStartupValue = (definition: Definition, environment: Environment
   const definitionId = environment.facts.ids.get(definition);
   if (definitionId === undefined) return undefined;
   const value = environment.startupValues[definitionId];
-  if (value !== undefined || !environment.deferredStartup.delete(definition)) return value;
+  if (value !== undefined) return value;
+  const deferral = environment.deferredStartup.get(definition);
+  if (deferral === undefined) return value;
+  if (deferral === "withheld") throw new TlaWithheldValueError(definition.name);
+  environment.deferredStartup.delete(definition);
   try {
     evaluateAtStartup(definition, definitionId, environment);
   } catch (error) {
@@ -1452,6 +1459,14 @@ export const getLookupValue = (definition: Definition, environment: Environment)
   getStartupValue(definition, environment) ??
   (definition.kind === "Operator" ? getBodyLiteral(definition.body, environment) : undefined);
 
+export const hasStartupValue = (definition: Definition, environment: Environment) =>
+  environment.deferredStartup.get(definition) === "withheld" ||
+  getStartupValue(definition, environment) !== undefined;
+
+export const hasLookupValue = (definition: Definition, environment: Environment) =>
+  hasStartupValue(definition, environment) ||
+  (definition.kind === "Operator" && getBodyLiteral(definition.body, environment) !== undefined);
+
 export interface StartupSubstitute {
   key: string;
   target: string;
@@ -1501,6 +1516,7 @@ const evaluateAtStartup = (
 const getPendingSubstitute = (substitute: StartupSubstitute, environment: Environment) => {
   const definitionId = environment.facts.ids.get(substitute.definition);
   return definitionId !== undefined &&
+    environment.deferredStartup.get(substitute.definition) !== "withheld" &&
     (environment.startupValues[definitionId] === undefined ||
       isReevaluationShown(substitute.definition, environment))
     ? definitionId
@@ -1513,6 +1529,7 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
   if (!isEvaluatedAtStartup(definition, environment)) return undefined;
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
+    environment.deferredStartup.get(definition) !== "withheld" &&
     (environment.startupValues[definitionId] === undefined ||
       (entry.isOverride && isReevaluationShown(definition, environment)))
     ? definitionId
@@ -1595,7 +1612,7 @@ export const evaluateStartupDefinitions = (
         !entry.isOverride &&
         (environment.deferredStartup.has(definition) || isDeferred(definition))
       ) {
-        environment.deferredStartup.add(definition);
+        environment.deferredStartup.set(definition, "deferred");
         continue;
       }
       try {
@@ -2609,7 +2626,7 @@ export const isImpure = (environment: Environment) =>
   );
 
 const isReplayed = (definition: Definition, environment: Environment) =>
-  getStartupValue(definition, environment) === undefined;
+  !hasStartupValue(definition, environment);
 
 export const hasReplayedDefinition = (environment: Environment) =>
   environment.facts

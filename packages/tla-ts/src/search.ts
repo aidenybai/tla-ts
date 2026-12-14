@@ -59,6 +59,7 @@ import {
   evaluateStartupDefinitions,
   type StartupEnumerator,
   getStartupValue,
+  hasStartupValue,
   hasReplayedConstant,
   hasReplayedDefinition,
   hasReplayedStartupValue,
@@ -412,7 +413,7 @@ const getConjuncts = (expression: Expression, environment: Environment): Express
     const isUnfolded =
       definition?.kind === "Operator" &&
       definition.params.length === 0 &&
-      getStartupValue(definition, environment) === undefined;
+      !hasStartupValue(definition, environment);
     if (isUnfolded) return getConjuncts(definition.body, environment);
   }
   return [expression];
@@ -1842,7 +1843,7 @@ export const createSearch = (
         ? isImpure(environment)
         : [...environment.facts.ids.keys()].some(
             (definition) =>
-              getStartupValue(definition, environment) !== undefined &&
+              hasStartupValue(definition, environment) &&
               isImpureDefinition(definition, environment),
           ) ||
             isExpressionImpure(
@@ -2117,8 +2118,7 @@ export const createSearch = (
             return `TLC requires post condition not to take any argument, but one was given: ${name}`;
           }
           const isConstant =
-            !hasBodyValue(definition, environment) &&
-            getStartupValue(definition, environment) !== undefined;
+            !hasBodyValue(definition, environment) && hasStartupValue(definition, environment);
           return isConstant ? `The post condition ${name} cannot be a constant.` : undefined;
         })
         .find((message) => message !== undefined);

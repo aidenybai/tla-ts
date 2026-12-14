@@ -39,7 +39,7 @@ import {
   getBodyLiteral,
   getChargedBounds,
   getLazyFunction,
-  getLookupValue,
+  hasLookupValue,
   getMissingArgumentDescriber,
   getElementAt,
   getElementCount,
@@ -775,7 +775,7 @@ const visitDefined = (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
       !replay.environment.variableIndex.has(expression.name) &&
-      !(definition && getLookupValue(definition, replay.environment) !== undefined)
+      !(definition && hasLookupValue(definition, replay.environment))
     ) {
       return visit(replay, operator.body, items, operator.scope, partial, node);
     }
