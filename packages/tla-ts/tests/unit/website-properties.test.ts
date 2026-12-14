@@ -1,5 +1,5 @@
 import { gen, property } from "@anomaly/tear/pbt";
-import { describe, expect } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
 import { fillRoot } from "../../../website/src/lib/page-html";

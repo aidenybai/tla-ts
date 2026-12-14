@@ -3,6 +3,7 @@ import type { Bound, Definition, Expression } from "../../ast";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
+import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
 import {
   findUnnamedCommonJsExport,
@@ -2149,7 +2150,7 @@ const planModel = (
   }
   const convertingCalls = new Map<string, string>();
   const callTables = new Map<string, string>();
-  const exportTables = new Map<string, number>();
+  const exportTables = new ExportTables();
   const defineCalls = (name: string, bounds: Bound[], isSkippable: boolean) => {
     const defineTable = (domain: string, call: string) =>
       define(
@@ -2176,7 +2177,9 @@ const planModel = (
           (operatorName) =>
             `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args)`,
         );
-        return defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
+        const calls = defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
+        exportTables.addReader(converting, "call", calls);
+        return calls;
       }
       const converted = innerConverters.map((converter, index) =>
         index === 0 ? "e1 == a[1]" : `e${index + 1} == ${converter}(e${index}.s, a[${index + 1}])`,
@@ -2193,6 +2196,7 @@ const planModel = (
           ? [`${table}[v]`]
           : bounds.map((_bound, index) => (index === 0 ? `${table}[v[1]]` : `v[${index + 1}]`));
       const calls = defineTable(domains, `ApplyTo(${check}, <<${values.join(", ")}>>)`);
+      exportTables.addReader(table, "argument", calls);
       if (isShared) convertingCalls.set(key, calls);
       return calls;
     }

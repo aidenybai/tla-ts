@@ -1406,6 +1406,44 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("checks each export with the array lengths that fit its argument lists", () => {
+    const getModel = (offset: number) =>
+      `type Rows<A> = readonly (readonly A[])[];\nexport const height = <A>(rows: Rows<A>) => {\n  if (rows.length === ${2 + offset}) throw new Error("height " + rows.length);\n  return rows.length;\n};\nexport const total = <A>(first: Rows<A>, second: Rows<A>, third: Rows<A>) => {\n  const size = first.length + second.length + third.length;\n  if (size === ${3 + offset}) throw new Error("total " + size);\n  return size;\n};\n`;
+    const runInNode = (directory: string, call: string) =>
+      spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", `import { height, total } from "./rows.ts"; ${call}`],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it("agrees with Node at both limits", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rows.ts"), getModel(1));
+      expect(
+        runInNode(directory, "console.log(height([[0], [1]]), total([[0]], [[0]], [[0]]));").stdout,
+      ).toBe("2 3\n");
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls height with A := {0, 1}; arrays up to length 2",
+      );
+      expect(result.stdout).toContain("tla-ts calls total with A := {0}; arrays up to length 1");
+    });
+
+    it("reports both throws that Node reaches at those limits", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rows.ts"), getModel(0));
+      expect(runInNode(directory, "height([[0], [1]]);").stderr).toContain("Error: height 2");
+      expect(runInNode(directory, "total([[0]], [[0]], [[0]]);").stderr).toContain(
+        "Error: total 3",
+      );
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"height throws: height 2"');
+      expect(result.stdout).toContain('"total throws: total 3"');
+    });
+  });
+
   describe("calls an export with a value that the module's constructor makes", () => {
     const getModel = (limit: number) =>
       `export interface Cents {\n  readonly amount: number;\n  pipe(): unknown;\n}\nexport const make = (amount: number): Cents => {\n  if (amount < 0) throw new RangeError("negative " + amount);\n  return { amount, pipe: () => amount };\n};\nexport const fromBig = (amount: bigint): Cents => make(Number(amount));\nexport const half = (self: Cents): number => {\n  if (self.amount % 2 === 1 && self.amount > ${limit}) throw new Error("odd " + self.amount);\n  return self.amount / 2;\n};\n`;
