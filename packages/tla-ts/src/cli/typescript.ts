@@ -212,7 +212,7 @@ const WELL_KNOWN_PROTOTYPES = [
 ];
 
 interface NodeFile {
-  number: number;
+  id: number;
   url: string;
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
@@ -332,14 +332,14 @@ NodeErrorSource(s, v) ==
   IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
-  IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
-     \/ FileLines[w.positions[1][1]] = Empty \/ w.positions[1][2] \notin DOMAIN FileLines[w.positions[1][1]]
-     \/ FileLines[w.positions[1][1]][w.positions[1][2]] = Empty THEN Empty ELSE
-  LET f == w.positions[1][1]
-      n == w.positions[1][2]
+  IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines
+     \/ FileLines[PositionFile(w.positions[1])] = Empty \/ w.positions[1][3] \notin DOMAIN FileLines[PositionFile(w.positions[1])]
+     \/ FileLines[PositionFile(w.positions[1])][w.positions[1][3]] = Empty THEN Empty ELSE
+  LET f == PositionFile(w.positions[1])
+      n == w.positions[1][3]
       line == FileLines[f][n]
       pad == FilePads[f][n]
-      column == w.positions[1][3]
+      column == w.positions[1][4]
       isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
@@ -375,15 +375,8 @@ const getJsTlaScriptSteps = (
       ? `<<${pad.join(", ")}>>`
       : "Empty";
   };
-  const numbered = new Map(files.map((file) => [file.number, file]));
   const getByFile = (text: (file: NodeFile) => string) =>
-    `<<${Array.from(
-      { length: [...numbered.keys()].reduce((most, number) => Math.max(most, number), 0) },
-      (_value, index) => {
-        const file = numbered.get(index + 1);
-        return file === undefined ? "Empty" : text(file);
-      },
-    ).join(", ")}>>`;
+    getFunction(files.map((file) => `${file.id} :> ${text(file)}`));
   const getByLine = (file: NodeFile, text: (line: string) => string) =>
     `<<${Array.from(
       { length: [...file.lines.keys()].reduce((most, number) => Math.max(most, number), 0) },
@@ -394,7 +387,7 @@ const getJsTlaScriptSteps = (
     ).join(", ")}>>`;
   return `VARIABLE programDone
 ThrowSiteLocation(site) ==
-  CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
+  CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.id}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
 FileUrls == ${getByFile((file) => getUnitsOf(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
@@ -454,7 +447,7 @@ NodeMissingRequireText(s, v, where, location) ==
   ELSE LET data == <<where.request>> \\o where.paths
        IN IF \\E i \\in DOMAIN data : ~IsNodeText(data[i]) \\/ NodeIncludes(data[i], <<10>>)
           THEN ${stop}
-          ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[2]) \\o ":" \\o ToString(where.site[3])
+          ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[3]) \\o ":" \\o ToString(where.site[4])
                \\o JoinRequireFields(data) \\o (IF location = Empty THEN "" ELSE "\\n\\n" \\o location)`)}`
     : ""
 }
@@ -547,7 +540,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
-  const getNodeFile = (file: ProgramFile, index: number): NodeFile[] => {
+  const getNodeFile = (file: ProgramFile, index: number, id: number): NodeFile[] => {
     const isEntry = index === 0;
     if (
       !isEntry &&
@@ -578,7 +571,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     const getFileLocation = getLocationIn(fileUrl, fileLines, parsed);
     return [
       {
-        number: index + 1,
+        id,
         url: fileUrl,
         lines: new Map(
           fileLines.flatMap((line, position) =>
@@ -626,9 +619,9 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
       : compileToJsTla(source, path, runtime, {
           isModule: true,
           model: {
-            steps: (files) =>
+            steps: (files, fileIds) =>
               getJsTlaScriptSteps(
-                files.flatMap(getNodeFile),
+                files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
                 unsettledText,
                 files.some((file) => (file.missingRequires?.size ?? 0) > 0),
               ),
