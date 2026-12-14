@@ -276,6 +276,29 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["\\E g \\in UNION (1..4) : x' = g"],
+    ["x' = CHOOSE g \\in UNION (1..4) : TRUE"],
+    ["x' = 1 /\\ \\A g \\in UNION (1..4) : TRUE"],
+  ])(
+    "fingerprints a UNION over an interval whose first element is no set in %s, as TLC's UnionValue#elements does",
+    async (next) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.exitCode,
+        result.failure?.fingerprint?.reason,
+        result.failure?.fingerprint?.sources.map((source) => source.kind),
+      ]).toEqual([
+        75,
+        "Attempted to enumerate UNION(s), but some element of s is nonenumerable.",
+        ["Apply"],
+      ]);
+    },
+  );
+
   it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
     const result = await check({
       source:
