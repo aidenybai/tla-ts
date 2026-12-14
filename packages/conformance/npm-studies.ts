@@ -12980,4 +12980,83 @@ export const acceptsPartialRange = () => !tested || accepted;`,
    const op = m ? m[1] : '=';
 `,
   },
+  {
+    name: "compare-versions",
+    version: "6.1.1",
+    bundle: "node",
+    entry: "src/index.ts",
+    slug: "compare-versions-partial-comparator",
+    file: "src/satisfies.ts",
+    line: 36,
+    project: "compare-versions",
+    title: "A partial version after a comparator was compared exactly",
+    summary: '`satisfies("1.2.3", "<=1.2")` returned false, and `>1.2` returned true.',
+    example:
+      "npm reads `<=1.2` as every version up to 1.2.x and `>1.2` as the versions from 1.3.0 on. The library compared the number after the operator exactly, so `<=1.2` excluded 1.2.3 and `>1.2` included it. A gate written as `<=1.2` rejected a valid release, and one written as `>1.2` accepted a version the range excludes.",
+    cause:
+      "The fix expands a partial version after a comparator into the interval it covers before comparing.",
+    action: "checkPartialComparator()",
+    observation: "accepted",
+    actual: false,
+    expected: true,
+    invariant: "acceptsPartialComparator",
+    property:
+      "The model asks `satisfies` whether 1.2.3 is at most `1.2` and records the answer. `acceptsPartialComparator` requires the partial comparator to admit the version.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = FALSE
+
+State 2: <checkPartialComparator>
+/\ tested = TRUE
+/\ accepted = FALSE`,
+    states: 2,
+    model: `import { satisfies } from "./module.js";
+
+let tested = false;
+let accepted = false;
+
+export const checkPartialComparator = () => {
+  tested = true;
+  accepted = satisfies("1.2.3", "<=1.2") === true;
+};
+
+export const acceptsPartialComparator = () => !tested || accepted;`,
+    patch: `diff --git a/src/satisfies.ts b/src/satisfies.ts
+--- a/src/satisfies.ts
++++ b/src/satisfies.ts
+@@ -32,6 +32,32 @@
+       .every((r) => satisfies(version, r));
+   }
+\x20
++  // npm reads a partial version in a comparator as the interval it covers
++  const partial = range.match(/^([<>=]*)\\s*v?(\\d+)(?:\\.(\\d+|[x*]))?(?:\\.(\\d+|[x*]))?$/i);
++  if (partial) {
++    const comparison = partial[1] || '=';
++    const major = partial[2];
++    const minor = partial[3];
++    const patch = partial[4];
++    const hasMinor = minor !== undefined && !/[x*]/i.test(minor);
++    const hasPatch = patch !== undefined && !/[x*]/i.test(patch);
++    if (!hasPatch) {
++      if (!hasMinor) {
++        if (comparison === '=') return satisfies(version, \`>=\${major}.0.0 <\${Number(major) + 1}.0.0\`);
++        if (comparison === '>') return satisfies(version, \`>=\${Number(major) + 1}.0.0\`);
++        if (comparison === '>=') return satisfies(version, \`>=\${major}.0.0\`);
++        if (comparison === '<') return satisfies(version, \`<\${major}.0.0\`);
++        if (comparison === '<=') return satisfies(version, \`<\${Number(major) + 1}.0.0\`);
++      } else {
++        if (comparison === '=') return satisfies(version, \`>=\${major}.\${minor}.0 <\${major}.\${Number(minor) + 1}.0\`);
++        if (comparison === '>') return satisfies(version, \`>=\${major}.\${Number(minor) + 1}.0\`);
++        if (comparison === '>=') return satisfies(version, \`>=\${major}.\${minor}.0\`);
++        if (comparison === '<') return satisfies(version, \`<\${major}.\${minor}.0\`);
++        if (comparison === '<=') return satisfies(version, \`<\${major}.\${Number(minor) + 1}.0\`);
++      }
++    }
++  }
++
+   // if no range operator then "="
+   const m = range.match(/^([<>=~^]+)/);
+   const op = m ? m[1] : '=';
+`,
+  },
 ];
