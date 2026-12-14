@@ -23541,4 +23541,73 @@ console.log(
          return false
 `,
   },
+  {
+    name: "uuid",
+    version: "14.0.3",
+    bundle: "node",
+    entry: "src/index.ts",
+    file: "src/regex.ts",
+    line: 1,
+    project: "uuid",
+    title: "validate rejected a well-formed UUID of the Microsoft variant",
+    summary:
+      '`uuid.validate("a987fbc9-4bed-3078-cf07-9141ba07c9f3")` returned false, and `parse` threw.',
+    example:
+      "The text is the standard 8-4-4-4-12 hexadecimal form with version 3. Its variant field is `110`, the Microsoft GUID variant that RFC 4122 defines and RFC 9562 reserves, not the `10x` variant of RFC 9562 itself. The shared pattern demands `[89ab]` in the variant nibble, so every Microsoft-variant UUID is reported invalid and cannot be parsed, inspected or round-tripped.",
+    cause:
+      "The fix accepts any hexadecimal variant nibble while still requiring a known version digit.",
+    action: "checkMicrosoftVariant()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "keepsMicrosoftVariant",
+    property:
+      "Node validates the UUID, parses and strings it back, and reads its version. The model checks all three, and `keepsMicrosoftVariant` requires the UUID to be accepted and round-tripped.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkMicrosoftVariant>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkMicrosoftVariant = () => {
+  tested = true;
+  matches = outputs.valid && outputs.version === 3 && outputs.roundTrip === outputs.text;
+};
+
+export const keepsMicrosoftVariant = () => !tested || matches;`,
+    record: `import { validate, parse, stringify, version } from "./module.js";
+
+const text = "a987fbc9-4bed-3078-cf07-9141ba07c9f3";
+let roundTrip = null;
+let versionNumber = null;
+try {
+  roundTrip = stringify(parse(text));
+  versionNumber = version(text);
+} catch {
+  roundTrip = null;
+  versionNumber = null;
+}
+console.log(
+  JSON.stringify({
+    valid: validate(text),
+    roundTrip,
+    version: versionNumber,
+    text,
+  }),
+);`,
+    patch: `diff --git a/src/regex.ts b/src/regex.ts
+--- a/src/regex.ts
++++ b/src/regex.ts
+@@ -1 +1 @@
+-export default /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
++export default /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[0-9a-f][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
+`,
+  },
 ];
