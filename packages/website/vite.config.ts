@@ -379,7 +379,12 @@ const bugs = (): Plugin => {
     async load(id) {
       if (id === `\0${BUGS_MODULE}`) {
         const listings = Array.from(NPM_BUGS, (entry) =>
-          getBugListing({ slug: entry[0], project: entry[1].project }),
+          getBugListing({
+            slug: entry[0],
+            project: entry[1].project,
+            downloads: entry[1].downloads,
+            stars: entry[1].stars,
+          }),
         );
         const chapters = BUG_SLUGS.map(
           (slug) =>
