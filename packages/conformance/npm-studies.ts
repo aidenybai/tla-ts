@@ -12091,4 +12091,56 @@ index a964561..c9e417e 100644
        return handler(o, cloneProto)
 `,
   },
+  {
+    name: "es-toolkit",
+    version: "1.54.0",
+    slug: "es-toolkit-symbol-words",
+    file: "src/string/words.ts",
+    line: 17,
+    project: "es-toolkit",
+    title: "words dropped a symbol-only string",
+    summary: '`words("✓")` returned an empty array, so `kebabCase("✓")` returned an empty string.',
+    example:
+      "`words` matches letters, digits and emoji, and it treats everything else as a separator. A check mark is a symbol with no letters, so no pattern matched it and the whole string disappeared. A label like `✓` became empty in every case conversion.",
+    cause: "The fix adds other symbols (`\\p{So}`) to the split pattern.",
+    action: "splitSymbol()",
+    observation: "keepsWord",
+    actual: false,
+    expected: true,
+    invariant: "keepsSymbolWord",
+    property:
+      "The model splits a check mark into words and records whether the result holds it. `keepsSymbolWord` requires the symbol to survive as a word.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsWord = TRUE
+
+State 2: <splitSymbol>
+/\ tested = TRUE
+/\ keepsWord = FALSE`,
+    states: 2,
+    model: `import { words } from "./package/src/string/words.ts";
+
+let tested = false;
+let keepsWord = true;
+
+export const splitSymbol = () => {
+  tested = true;
+  keepsWord = words("✓").length === 1;
+};
+
+export const keepsSymbolWord = () => !tested || keepsWord;`,
+    patch: `diff --git a/src/string/words.ts b/src/string/words.ts
+--- a/src/string/words.ts
++++ b/src/string/words.ts
+@@ -16,7 +16,7 @@
+  * // matches: ['camel', 'Case', 'HTTP', 'Request', '🚀']
+  */
+ export const CASE_SPLIT_PATTERN =
+-  /\\p{Lu}?\\p{Ll}+|[0-9]+|\\p{Lu}+(?!\\p{Ll})|\\p{Emoji_Presentation}|\\p{Extended_Pictographic}|\\p{L}+/gu;
++  /\\p{Lu}?\\p{Ll}+|[0-9]+|\\p{Lu}+(?!\\p{Ll})|\\p{Emoji_Presentation}|\\p{Extended_Pictographic}|\\p{So}+|\\p{L}+/gu;
+\x20
+ /**
+  * Splits \`string\` into an array of its words, treating spaces and punctuation marks as separators.
+`,
+  },
 ];
