@@ -1375,6 +1375,16 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (operator === "!==" && !isHostValue(left) && !isHostValue(result)) {
         return !isStrictlyEqual(left, result);
       }
+      if ((operator === "==" || operator === "!=") && !isHostValue(left) && !isHostValue(result)) {
+        const isNullishLeft = left === null || left === undefined;
+        const isNullishRight = result === null || result === undefined;
+        if (isNullishLeft && isNullishRight) return operator === "==";
+        if (isNullishLeft || isNullishRight) return operator === "!=";
+        if (typeof left === typeof result) {
+          const isEqual = isStrictlyEqual(left, result);
+          return operator === "==" ? isEqual : !isEqual;
+        }
+      }
       return crossing("EqualityRightThen", ["n", "raw", "result"], [left, operator, result]);
     },
   );
@@ -4154,6 +4164,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (mode !== "strict" && mode !== "lexical")
         throw new TlaStepEngineFallback("a sloppy function's this");
       const constants = registers.constants;
+      const isStrictThis = mode === "strict";
       const environment = heap().allocEnvironment(
         "function",
         closure,
@@ -4161,17 +4172,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         [
           "function",
           closure,
-          constants.undefinedValue,
-          mode === "lexical" ? "lexical" : "uninitialized",
+          isStrictThis ? toTla(thisValue) : constants.undefinedValue,
+          isStrictThis ? "initialized" : "lexical",
           toTla(func),
           constants.undefinedValue,
         ],
       );
       context = new NCtx(environment, environment, priv, func, null);
-      if (mode === "strict") {
-        heap().setEnvironmentField(environment, "this", toTla(thisValue));
-        heap().setEnvironmentField(environment, "thisStatus", "initialized");
-      }
     }
     const result = runCode(
       natives,
