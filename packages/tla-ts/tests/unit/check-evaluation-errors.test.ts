@@ -4139,6 +4139,27 @@ describe("evaluation errors match TLC", () => {
     expect([result.status, result.violation?.message]).toEqual(["assumption-violation", message]);
   });
 
+  it.each([
+    ["(TRUE \\X {1}) # m", "assumption-violation", "Shouldn't call isEmpty() on value TRUE"],
+    [
+      "({1} \\cup TRUE) = m",
+      "assumption-violation",
+      "Attempted to enumerate S \\cup T when S:\n{1}\nand T:\nTRUE\nare not both enumerable",
+    ],
+    [
+      "SUBSET (1..40) # m",
+      "assumption-violation",
+      "Overflow when computing the number of elements in:\nSUBSET (1..40)",
+    ],
+    ["({1} \\X {2}) # m", "success", undefined],
+  ])(
+    "enumerates the set in %s before it compares it with a model value, as TLC's convertAndCache does",
+    async (assumption, status, message) => {
+      const result = await checkModule(`CONSTANT m\nASSUME ${assumption}`, "CONSTANT m = m");
+      expect([result.status, result.violation?.message]).toEqual([status, message]);
+    },
+  );
+
   it("compares a function of a set of integers with model value keys like TLC", async () => {
     const result = await checkModule(
       "CONSTANTS C, D\nASSUME [i \\in {1, 2} |-> i] # (C :> 1) @@ (D :> 2)",
