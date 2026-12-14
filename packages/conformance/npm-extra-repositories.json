@@ -213,5 +213,10 @@
     "name": "next",
     "repository": "https://github.com/vercel/next.js.git",
     "commit": "22ab07987c4de8e903097dd651c3a8ee99816a2a"
+  },
+  {
+    "name": "typescript",
+    "repository": "https://github.com/microsoft/TypeScript.git",
+    "commit": "9cb19ed126c7a88004cb64ef52b2ecbf26f56b42"
   }
 ]

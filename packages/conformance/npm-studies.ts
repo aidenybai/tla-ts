@@ -9954,4 +9954,153 @@ index 715df7c..f8b6c38 100644
  /**
 `,
   },
+  {
+    name: "typescript",
+    version: "7.1.0",
+    file: "packages/typescript/src/api/path.ts",
+    line: 190,
+    project: "TypeScript",
+    title: "Removing a trailing separator turned the root into an empty path",
+    summary:
+      "`removeTrailingDirectorySeparator('/')` returned `''`, so the volume root became a relative empty path.",
+    example:
+      "The helper removed the only separator of a root. A caller that strips a trailing separator from `/` or `c:/` then resolves a child against an empty path, which points at the working directory instead of the volume root.",
+    cause: "The fix keeps the separator when the path is only a root.",
+    action: "stripSeparator(true)",
+    observation: "kept",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoot",
+    property:
+      "`stripSeparator` strips a trailing separator from an ordinary directory and from a root. `keepsRoot` requires the root length to survive both calls.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ isRoot = FALSE
+/\ kept = TRUE
+
+State 2: <stripSeparator(TRUE)>
+/\ isRoot = TRUE
+/\ kept = FALSE`,
+    states: 2,
+    bundle: "node",
+    model: `import { getRootLength, removeTrailingDirectorySeparator } from "./module.js";
+
+let isRoot = false;
+let kept = true;
+
+export const stripSeparator = (root: boolean) => {
+  isRoot = root;
+  const path = root ? "/" : "/a/";
+  kept = getRootLength(removeTrailingDirectorySeparator(path)) === getRootLength(path);
+};
+
+export const keepsRoot = () => !isRoot || kept;`,
+    patch: `diff --git a/packages/typescript/src/api/path.ts b/packages/typescript/src/api/path.ts
+index a1c7ea7..509b2d5 100644
+--- a/packages/typescript/src/api/path.ts
++++ b/packages/typescript/src/api/path.ts
+@@ -188,7 +188,7 @@ export function hasTrailingDirectorySeparator(path: string): boolean {
+  * Removes a trailing directory separator from a path, if it does not already have one.
+  */
+ export function removeTrailingDirectorySeparator(path: string): string {
+-    if (hasTrailingDirectorySeparator(path)) {
++    if (path.length > getRootLength(path) && hasTrailingDirectorySeparator(path)) {
+         return path.substr(0, path.length - 1);
+     }
+     return path;
+`,
+  },
+  {
+    name: "proper-lockfile",
+    version: "4.1.2",
+    file: "lib/lockfile.js",
+    line: 292,
+    project: "proper-lockfile",
+    title: "A release deleted a lock that another process owned",
+    summary:
+      "After another process replaced the lock, `release()` removed the new lock anyway.",
+    example:
+      "Process A holds a lock. A stale check lets process B remove the lock and create its own. A then calls release, which deletes B's lock directory without checking ownership. A third process can acquire the lock while B still holds it, so mutual exclusion fails.",
+    cause:
+      "The fix checks that the lockfile still has the mtime recorded at acquisition before removing it, and rejects with `ENOTACQUIRED` otherwise.",
+    action: "release()",
+    observation: "survives",
+    actual: false,
+    expected: true,
+    invariant: "keepsForeignLock",
+    dependencies: ["graceful-fs@4.2.11", "retry@0.12.0", "signal-exit@3.0.7"],
+    property:
+      "Node acquires a lock, replaces its directory with a new one, and calls release. The model reads whether the new lock survived, and `keepsForeignLock` requires it to remain.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ survives = TRUE
+
+State 2: <release>
+/\ tested = TRUE
+/\ survives = FALSE`,
+    states: 2,
+    record: `import { mkdtempSync, writeFileSync, rmSync, mkdirSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import lockfile from "./package/index.js";
+
+const directory = mkdtempSync(join(tmpdir(), "lock-study-"));
+const target = join(directory, "file.txt");
+writeFileSync(target, "x");
+const lockPath = \`\${target}.lock\`;
+
+const release = await lockfile.lock(target, { retries: 0, update: 1000, stale: 2000 });
+rmSync(lockPath, { recursive: true, force: true });
+await new Promise((resolve) => setTimeout(resolve, 50));
+mkdirSync(lockPath);
+
+let released = false;
+let code = "";
+try {
+  await release();
+  released = true;
+} catch (error: any) {
+  code = String(error.code);
+}
+const survives = existsSync(lockPath);
+rmSync(directory, { recursive: true, force: true });
+console.log(JSON.stringify({ released, survives, code }));`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let survives = true;
+
+export const release = () => {
+  tested = true;
+  survives = outputs.survives;
+};
+
+export const keepsForeignLock = () => !tested || survives;`,
+    patch: `diff --git a/lib/lockfile.js b/lib/lockfile.js
+index 97b6637..11b5a9f 100644
+--- a/lib/lockfile.js
++++ b/lib/lockfile.js
+@@ -289,7 +289,20 @@ function unlock(file, options, callback) {
+         lock.released = true; // Signal the lock has been released
+         delete locks[file]; // Delete from locks
+\x20
+-        removeLock(file, options, callback);
++        options.fs.stat(lock.lockfilePath, (statErr, stat) => {
++            if (statErr) {
++                if (statErr.code === 'ENOENT') {
++                    return callback();
++                }
++                return callback(statErr);
++            }
++
++            if (lock.mtime.getTime() !== stat.mtime.getTime()) {
++                return callback(Object.assign(new Error('Lock is not owned by you'), { code: 'ENOTACQUIRED' }));
++            }
++
++            removeLock(file, options, callback);
++        });
+     });
+ }
+\x20
+`,
+  },
 ];
