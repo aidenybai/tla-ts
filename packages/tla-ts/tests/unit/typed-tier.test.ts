@@ -512,6 +512,12 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("checks a spec under -continue on the typed tier when nothing fails, with TLC's counts", async () => {
+    expect(
+      await checkOnTier({ ...readFixture(FIXTURES, "MixedKeyMaps"), isContinued: true }),
+    ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
+  });
+
   it.each([
     [
       "MismatchedFilter",

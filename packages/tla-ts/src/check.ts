@@ -1864,7 +1864,6 @@ const searchStates = (
   const typedChecks =
     !(config.checkDeadlock && isStepless) &&
     !sequential.isTypedTierSkipped &&
-    !options.isContinued &&
     options.dump === undefined &&
     isTierBounded &&
     isTypedSearchable &&
@@ -1909,7 +1908,13 @@ const searchStates = (
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
       },
     });
-  const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
+  const typed =
+    typedSearch instanceof TlaError ||
+    (options.isContinued &&
+      typedSearch &&
+      (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
+      ? undefined
+      : typedSearch;
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
