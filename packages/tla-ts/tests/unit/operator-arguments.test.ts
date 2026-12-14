@@ -273,6 +273,20 @@ describe("an action with operators for arguments splits as TLC's Tool#getActions
     ]);
   });
 
+  it("applies a LAMBDA that reads a variable as SANY's * levels constant, where TLC's OpLambdaValue holds no state", () => {
+    const run = runSpec(["-noGenerateSpecTE"], "OperatorScaled", [
+      [
+        "OperatorScaled.tla",
+        "---- MODULE OperatorScaled ----\nEXTENDS Naturals\nVARIABLE x\nStep(F(_)) == x < 3 /\\ x' = F(x)\nInit == x = 0\nNext == Step(LAMBDA n : n * x + 1)\n====\n",
+      ],
+      ["OperatorScaled.cfg", "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n"],
+    ]);
+    expect([
+      run.status,
+      run.lines.filter((line) => line.includes("distinct states found")),
+    ]).toEqual([0, ["4 states generated, 4 distinct states found, 0 states left on queue."]]);
+  });
+
   it("names an operator an instance imports by the instance, as SANY names its OpDefNode", () => {
     const run = runSpec(["-noGenerateSpecTE", "-config", "Instanced.cfg"], "Outer");
     const step = "<I!Step(<Operator I!Twice>) line 4, col 1 to line 4, col 31 of module Outer>";

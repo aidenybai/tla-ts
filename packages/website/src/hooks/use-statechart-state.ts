@@ -111,6 +111,8 @@ export interface StatechartOptions {
   card?: ChartCard;
   /** Zooms out until the whole path to the failing state shows, and dims the rest. */
   isBugFramed?: boolean;
+  /** Keeps the whole trace visible when the reader rotates a phone. */
+  shouldFitOnResize?: boolean;
 }
 
 export const useStatechartState = (options: StatechartOptions) => {
@@ -369,7 +371,10 @@ export const useStatechartState = (options: StatechartOptions) => {
   const handleFrame = useEffectEvent(() => {
     if (isBugFramed) frameBug();
   });
-  const handleResize = useEffectEvent(() => applyView({ isSmooth: false }));
+  const handleResize = useEffectEvent(() => {
+    if (options.shouldFitOnResize) return fitView(0, { isSmooth: false });
+    applyView({ isSmooth: false });
+  });
   const handleWheel = useEffectEvent((event: WheelEvent) => {
     event.preventDefault();
     const isWheel =

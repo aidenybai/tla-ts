@@ -4,14 +4,15 @@ import { Hero } from "@/components/hero";
 import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
-import { BlogLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
+import { BlogLink, DocsLink, ExamplesLink, ProjectLinks } from "@/components/project-links";
 import { Content } from "@/components/content";
+import { DocsIndex } from "@/components/docs-index";
 import { Footer } from "@/components/footer";
-import { CaseStudies } from "@/components/found-bugs";
+import { FoundBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
-import { reference } from "virtual:site-data";
+import { bugsHead, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
 const Page = () => (
@@ -50,11 +51,16 @@ const Page = () => (
         </Section.Root>
         <Install />
         <Section.Root>
-          <Section.Title>Case studies</Section.Title>
-          <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
-          <CaseStudies />
+          <Section.Title>{bugsHead.title}</Section.Title>
+          <p className="text-pretty">{bugsHead.summary}</p>
+          <FoundBugs />
         </Section.Root>
         <Content sections={reference} />
+        <Section.Root>
+          <Section.Title>Docs</Section.Title>
+          <DocsIndex />
+          <DocsLink />
+        </Section.Root>
         <Section.Root>
           <Section.Title>About</Section.Title>
           <p className="text-pretty">

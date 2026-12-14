@@ -122,7 +122,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     return strings.length - 1;
   };
   const getShapeId = (keys: string[]) => {
-    const key = keys.join("\u0000");
+    const key = JSON.stringify(keys);
     const known = shapeIds.get(key);
     if (known !== undefined) return known;
     shapeIds.set(key, shapes.length);
@@ -138,12 +138,14 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
         stream.push(value ? TRUE : FALSE);
         return;
       case "number":
+        if (!Number.isFinite(value) || Object.is(value, -0)) {
+          throw new TlaGraphError(
+            `A graph can't hold the number ${Object.is(value, -0) ? "-0" : value}`,
+          );
+        }
         if (Number.isInteger(value) && value >= 0 && value < SMALL_END - SMALL_START) {
           stream.push(value + SMALL_START);
           return;
-        }
-        if (!Number.isFinite(value) || Object.is(value, -0)) {
-          throw new TlaGraphError(`A graph can't hold the number ${value}`);
         }
         stream.push(NUMBER, numbers.push(value) - 1);
         return;
@@ -313,9 +315,9 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
   const [strings, shapes, numbers, segmentStarts = [], deferredShapes = []] = encoded.tables;
   const isDeferredShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) isDeferredShape[shape] = 1;
-  const revivedKeys = reviver?.keys.join("\n");
+  const revivedKeys = JSON.stringify(reviver?.keys);
   const isRevivedShape = Uint8Array.from(shapes, (keys, shape) =>
-    keys.join("\n") === revivedKeys && isDeferredShape[shape] === 0 ? 1 : 0,
+    JSON.stringify(keys) === revivedKeys && isDeferredShape[shape] === 0 ? 1 : 0,
   );
   const getRead = (value: unknown) =>
     value instanceof Revived ? reviver?.revive(value.object) : value;

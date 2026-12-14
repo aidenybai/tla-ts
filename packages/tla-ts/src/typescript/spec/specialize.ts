@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
+import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
@@ -43,6 +44,7 @@ import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
 import { getOriginalText } from "./javascript-syntax";
 import {
+  type AgentEntry,
   type EvalEntry,
   type EvalSources,
   type FunctionEntry,
@@ -126,7 +128,10 @@ interface SpecializedProgram {
   definitions: CodeDefinition[];
   definitionFiles: number[];
   evals: { entries: EvalEntry[]; functions: FunctionEntry[] } | undefined;
+  agents: AgentEntry[];
   regions: ProgramRegion[];
+  loopNames: string[];
+  bases: string[];
   words: Set<string>;
   identifiers: Set<string>;
   isAsync: boolean;
@@ -602,15 +607,18 @@ const getDispatch = (
   low: number,
   high: number,
   getArm: (id: number) => Operand,
+  getArmId: (index: number) => number,
 ): Operand => {
   if (low === high) return getArm(low);
   const middle = Math.floor((low + high) / 2);
   return ifThen(
-    apply("<=", [id, numeral(middle)]),
-    getDispatch(id, low, middle, getArm),
-    getDispatch(id, middle + 1, high, getArm),
+    apply("<=", [id, numeral(getArmId(middle))]),
+    getDispatch(id, low, middle, getArm, getArmId),
+    getDispatch(id, middle + 1, high, getArm, getArmId),
   );
 };
+
+const getIndex = (index: number) => index;
 
 const isPassed = (object: ts.ObjectLiteralExpression) =>
   (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
@@ -1000,6 +1008,7 @@ interface SpecializeOptions {
 
 export const specialize = (
   files: readonly ProgramFile[],
+  moduleKeys: readonly string[],
   evals: EvalSources,
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
@@ -1025,11 +1034,28 @@ export const specialize = (
     ...evals.functions.flatMap((source) =>
       source.kind === "parsed" ? [source.node.getSourceFile()] : [],
     ),
+    ...evals.agents.flatMap((source) => (source.kind === "parsed" ? [source.sourceFile] : [])),
   ];
   const sourceFiles = [...files.map((file) => file.sourceFile), ...evalFiles];
   for (const sourceFile of sourceFiles) countNames(sourceFile);
   const isProcessNode = isHostProcess(files);
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
+  if (evalFiles.length >= MODULE_ID_BASE) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't number ${evalFiles.length} eval sources, as module ids start at ${MODULE_ID_BASE}`,
+    );
+  }
+  const fileIds = [
+    ...moduleKeys.map(getModuleId),
+    ...evalFiles.map((_sourceFile, index) => index + 1),
+  ];
+  const sourceRanks = fileIds
+    .map((_id, index) => index)
+    .toSorted((left, right) => fileIds[left] - fileIds[right]);
+  const getFileId = (sourceFile: ts.SourceFile) => {
+    const file = fileNumbers.get(sourceFile) ?? 0;
+    return file === 0 ? 0 : fileIds[file - 1];
+  };
   const fileStarts = new Map(
     sourceFiles.map((sourceFile, index) => [
       sourceFile,
@@ -1072,13 +1098,27 @@ export const specialize = (
   const words = new Set<string>();
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
-  const codes: { id: number; file: number; definition?: CodeNode }[] = [];
+  const codes: {
+    id: number;
+    file: number;
+    number: number;
+    suffix: string;
+    definition?: CodeNode;
+  }[] = [];
   const emptyFunctionCodes: number[] = [];
   const bodies: Code[] = [];
+  const bodyOrigins: { id: number; file: number; number: number }[] = [];
   let isAsync = false;
-  const loops: { id: number; file: number; body?: CodeNode }[] = [];
-  let count = 0;
-  let templateSites = 0;
+  const loops: { id: number; file: number; number: number; suffix: string; body?: CodeNode }[] = [];
+  const counts = new Int32Array(files.length + 1);
+  const codeCounts = new Int32Array(files.length + 1);
+  const loopCounts = new Int32Array(files.length + 1);
+  const bodyCounts = new Int32Array(files.length + 1);
+  const getSuffix = (file: number, number: number) =>
+    file === 0 ? `${number}` : `${moduleKeys[file - 1]}_${number}`;
+  const templates: { id: number; file: number; number: number }[] = [];
+  const templateCounts = new Int32Array(files.length + 1);
+  const siteFiles = new Uint8Array(files.length + 1);
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
   const inRegion = <Compiled>(node: ts.Node, compile: () => Compiled): Compiled => {
@@ -1094,15 +1134,52 @@ export const specialize = (
     isInRegion = false;
     const added = [
       ...definitions.slice(first.definition).map(getDefinitionName),
-      ...codes.slice(first.code).map((code) => `Code${code.id}`),
-      ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
+      ...codes.slice(first.code).map((code) => `Code${code.suffix}`),
+      ...loops.slice(first.loop).map((loop) => `Loop${loop.suffix}`),
     ];
     if (added.length > 0) regions.push({ names, definitions: added });
     return compiled;
   };
   let moduleNames: ReadonlySet<string> = new Set();
 
-  const getSite = (node: ts.Node) => (fileStarts.get(node.getSourceFile()) ?? 0) + node.getStart();
+  const getBasedNumber = (kind: string, file: number, id: number, number: number) =>
+    file === 0 ? numeral(id) : apply("+", [`${kind}Base${moduleKeys[file - 1]}`, numeral(number)]);
+
+  const defineBasedId = (kind: string, file: number, id: number, number: number) => {
+    if (file === 0) return numeral(id);
+    const name = `${kind}Id${getSuffix(file, number)}`;
+    addDefinition(defineOperator(name, [], getBasedNumber(kind, file, id, number)), file);
+    return name;
+  };
+
+  const getBaseLines = (
+    kind: string,
+    entries: readonly { id: number; file: number; number: number }[],
+  ) => {
+    const bases = new Map<number, number>();
+    for (const entry of entries) {
+      if (entry.file !== 0 && !bases.has(entry.file))
+        bases.set(entry.file, entry.id - entry.number);
+    }
+    return [...bases].map((base) => `${kind}Base${moduleKeys[base[0] - 1]} == ${base[1]}`);
+  };
+
+  const addBody = (body: Code) => {
+    bodies.push(body);
+    bodyCounts[currentFile] += 1;
+    bodyOrigins.push({ id: bodies.length, file: currentFile, number: bodyCounts[currentFile] });
+    return bodyOrigins[bodyOrigins.length - 1];
+  };
+
+  const getSite = (node: ts.Node) => {
+    const sourceFile = node.getSourceFile();
+    const file = fileNumbers.get(sourceFile) ?? 0;
+    if (file === 0 || file > files.length) {
+      return numeral((fileStarts.get(sourceFile) ?? 0) + node.getStart());
+    }
+    siteFiles[file] = 1;
+    return apply("+", [`SiteBase${moduleKeys[file - 1]}`, numeral(node.getStart())]);
+  };
 
   const getCallSite = (
     node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
@@ -1120,7 +1197,8 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    const numbers = [file, position.line + 1, position.character + 1 - wrapper];
+    const id = fileIds[file - 1];
+    const numbers = [id >> 16, id & 0xffff, position.line + 1, position.character + 1 - wrapper];
     return numbers.every((number) => number >= 0 && number <= 0xffff)
       ? codeUnits(String.fromCharCode(...numbers))
       : tuple(numbers.map(numeral));
@@ -1156,7 +1234,7 @@ export const specialize = (
       throw new TlaTypeScriptError("tla-ts can't find the source text of this code", node);
     }
     return tuple([
-      numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+      numeral(getFileId(node.getSourceFile())),
       numeral(segment.at + range.start - segment.start + 1),
       numeral(segment.at + range.end - segment.start),
     ]);
@@ -1173,10 +1251,10 @@ export const specialize = (
   ) => {
     addDefinition(
       defineOperator(
-        `CodeRecord${id}`,
+        `CodeRecord${codes[id - 1].suffix}`,
         [],
         recordOf([
-          ["id", numeral(id)],
+          ["id", getBasedNumber("Code", codes[id - 1].file, id, codes[id - 1].number)],
           ["strict", getBool(isStrict)],
           ["kind", string(flavor)],
           ["length", numeral(length)],
@@ -1186,7 +1264,7 @@ export const specialize = (
         ]),
       ),
     );
-    return `CodeRecord${id}`;
+    return `CodeRecord${codes[id - 1].suffix}`;
   };
 
   const getNaming = (node: ts.Node, kind: string, literal: LiteralName) => {
@@ -1255,8 +1333,8 @@ export const specialize = (
     definitionFiles.push(file);
   };
   const define = (prefix: string, parameters: string[], body: Operand) => {
-    count += 1;
-    const name = `${prefix}${count}`;
+    counts[currentFile] += 1;
+    const name = `${prefix}${getSuffix(currentFile, counts[currentFile])}`;
     addDefinition(defineOperator(name, parameters, onLine(toCode(body), 2)));
     return name;
   };
@@ -1578,7 +1656,9 @@ export const specialize = (
             options("r.s", "ctx"),
             apply("HostImportCall", [
               "o.s",
-              numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+              numeral(
+                isEvalCode(node) ? fileIds[files.length - 1] : getFileId(node.getSourceFile()),
+              ),
               apply("Val", ["r"]),
               apply("Val", ["o"]),
             ]),
@@ -2519,7 +2599,13 @@ export const specialize = (
       const end = text.endsWith("${") ? text.length - 2 : text.length - 1;
       return codeUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
     });
-    templateSites += 1;
+    templateCounts[currentFile] += 1;
+    templates.push({
+      id: templates.length + 1,
+      file: currentFile,
+      number: templateCounts[currentFile],
+    });
+    const site = templates[templates.length - 1];
     const args = argumentList(
       ts.isNoSubstitutionTemplateLiteral(template)
         ? []
@@ -2540,7 +2626,7 @@ export const specialize = (
               "f.s",
               tuple([
                 isEvalCode(node) ? apply("TemplateParse", ["f.s", "ctx.lex"]) : numeral(0),
-                numeral(templateSites),
+                getBasedNumber("Template", site.file, site.id, site.number),
               ]),
               recordOf([
                 ["TemplateCookedList", tuple(cooked)],
@@ -2944,7 +3030,9 @@ export const specialize = (
 
   const fieldCode = (node: ts.PropertyDeclaration, initializer: ts.Expression) => {
     const id = codes.length + 1;
-    codes.push({ id, file: currentFile });
+    codeCounts[currentFile] += 1;
+    const suffix = getSuffix(currentFile, codeCounts[currentFile]);
+    codes.push({ id, file: currentFile, number: codeCounts[currentFile], suffix });
     const evaluation = named(
       initializer,
       { isStrict: true, isAsyncGenerator: false },
@@ -2953,8 +3041,10 @@ export const specialize = (
     codes[id - 1] = {
       id,
       file: codes[id - 1].file,
+      number: codes[id - 1].number,
+      suffix,
       definition: defineOperator(
-        `Code${id}`,
+        `Code${suffix}`,
         ["s", "f", "ctx", "args"],
         onLine(
           checked(
@@ -3193,7 +3283,9 @@ export const specialize = (
       locals,
     };
     const id = codes.length + 1;
-    codes.push({ id, file: currentFile });
+    codeCounts[currentFile] += 1;
+    const suffix = getSuffix(currentFile, codeCounts[currentFile]);
+    codes.push({ id, file: currentFile, number: codeCounts[currentFile], suffix });
     const isPlain =
       isSimple &&
       !hasDuplicates &&
@@ -3420,11 +3512,7 @@ export const specialize = (
                   [pathTo("hoisted")],
                   apply("\\cup", [
                     exceptAt(),
-                    setOf(
-                      hoisted.map((declaration) =>
-                        tuple(["varEnv", numeral(getSite(declaration))]),
-                      ),
-                    ),
+                    setOf(hoisted.map((declaration) => tuple(["varEnv", getSite(declaration)]))),
                   ]),
                 ],
               ]),
@@ -3483,10 +3571,12 @@ export const specialize = (
     const isUnnamed =
       key !== undefined && (occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key);
     const isGenerator = flavor === "generator" || flavor === "asyncGenerator";
-    if (isGenerator && !isUnnamed) {
-      bodies.push(statementList(statements, scope));
-    }
-    const bodyNumber = bodies.length;
+    const bodyOrigin =
+      isGenerator && !isUnnamed ? addBody(statementList(statements, scope)) : undefined;
+    const bodyCode =
+      bodyOrigin === undefined
+        ? numeral(bodies.length)
+        : defineBasedId("Body", bodyOrigin.file, bodyOrigin.id, bodyOrigin.number);
     const getEvaluation = (state: string, context: string): CodeNode =>
       isGenerator
         ? checked(
@@ -3496,7 +3586,7 @@ export const specialize = (
               "f",
               string(flavor === "generator" ? "GeneratorPrototype" : "AsyncGeneratorPrototype"),
               string(flavor),
-              apply("GeneratorSlots", [context, recordOf([["code", numeral(bodyNumber)]])]),
+              apply("GeneratorSlots", [context, recordOf([["code", bodyCode]])]),
             ]),
             apply("Abrupt", ["g.s", getCompletion("return", apply("Val", ["g"]), "Empty")]),
           )
@@ -3574,16 +3664,18 @@ export const specialize = (
           : getSteps();
     const parameterList = ["s", "f", "ctx", "args"];
     if (slotCount > 0 && !isUnnamed) {
-      addDefinition(defineOperator(`Body${id}`, parameterList, onLine(run, 2)));
+      addDefinition(defineOperator(`Body${suffix}`, parameterList, onLine(run, 2)));
     }
     if (flavor === "async" && !isUnnamed) {
-      addDefinition(defineOperator(`AsyncBody${id}`, parameterList, onLine(run, 2)));
+      addDefinition(defineOperator(`AsyncBody${suffix}`, parameterList, onLine(run, 2)));
     }
     codes[id - 1] = {
       id,
       file: codes[id - 1].file,
+      number: codes[id - 1].number,
+      suffix,
       definition: defineOperator(
-        `Code${id}`,
+        `Code${suffix}`,
         parameterList,
         onLine(
           flavor === "async" && !isUnnamed
@@ -3600,7 +3692,7 @@ export const specialize = (
                     "started",
                     apply("AsyncFunctionStep", [
                       apply("Val", ["cap"]),
-                      apply(`AsyncBody${id}`, ["cap.s", "f", "ctx", "args"]),
+                      apply(`AsyncBody${suffix}`, ["cap.s", "f", "ctx", "args"]),
                     ]),
                   ]),
                 ],
@@ -3615,7 +3707,7 @@ export const specialize = (
                     defineOperator(
                       "r",
                       [],
-                      apply(`Body${id}`, [
+                      apply(`Body${suffix}`, [
                         except("s", [[[pathTo("frame")], getFrame()]]),
                         "f",
                         "ctx",
@@ -4091,10 +4183,7 @@ export const specialize = (
       if (scope.isStrict) return (state) => apply("Ok", [state, "Empty"]);
       return (state, context) =>
         ifThen(
-          apply("\\in", [
-            tuple([dot(context, "var"), numeral(getSite(node))]),
-            dot(state, "hoisted"),
-          ]),
+          apply("\\in", [tuple([dot(context, "var"), getSite(node)]), dot(state, "hoisted")]),
           apply("HoistedFunctionEvaluation", [
             state,
             context,
@@ -4179,7 +4268,7 @@ export const specialize = (
     }
     if (ts.isThrowStatement(node)) {
       const thrown = value(node.expression, scope);
-      const site = [fileNumbers.get(node.getSourceFile()) ?? 0, throwIndexes.get(node) ?? 0];
+      const site = [getFileId(node.getSourceFile()), throwIndexes.get(node) ?? 0];
       return (state, context) =>
         apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
     }
@@ -4444,11 +4533,18 @@ export const specialize = (
     labels: string[],
   ): Code => {
     const id = loops.length + 1;
-    loops.push({ id, file: currentFile });
+    loopCounts[currentFile] += 1;
+    loops.push({
+      id,
+      file: currentFile,
+      number: loopCounts[currentFile],
+      suffix: getSuffix(currentFile, loopCounts[currentFile]),
+    });
+    const loopId = defineBasedId("Loop", currentFile, id, loopCounts[currentFile]);
     const getLabels = () => setOf(labels.map(codeUnits));
     const getLoop = (lets: Operand) =>
       recordOf([
-        ["id", numeral(id)],
+        ["id", loopId],
         ["labels", getLabels()],
         ["lets", lets],
       ]);
@@ -4623,7 +4719,14 @@ export const specialize = (
     const isAwait = ts.isForOfStatement(node) && node.awaitModifier !== undefined;
     if (isAwait) isAsync = true;
     const id = loops.length + 1;
-    loops.push({ id, file: currentFile });
+    loopCounts[currentFile] += 1;
+    loops.push({
+      id,
+      file: currentFile,
+      number: loopCounts[currentFile],
+      suffix: getSuffix(currentFile, loopCounts[currentFile]),
+    });
+    const loopId = defineBasedId("Loop", currentFile, id, loopCounts[currentFile]);
     const initializer = node.initializer;
     const body = statement(node.statement, scope, []);
     let bind: CodeNode;
@@ -4796,7 +4899,7 @@ export const specialize = (
         apply("ForInOfHeadThen", [
           "ctx",
           recordOf([
-            ["id", numeral(id)],
+            ["id", loopId],
             ["labels", setOf(labels.map(codeUnits))],
             ["lets", tuple([])],
             ["it", "Empty"],
@@ -4980,7 +5083,9 @@ export const specialize = (
         !varScoped.functions.some((declaration) => declaration.name?.text === name),
     );
     const steps: Step[] = [
-      letStep(["env", "s.globalEnv"]),
+      functions.length === 0
+        ? letStep(["env", "s.globalEnv"])
+        : letStep(["env", "s.globalEnv"], ["ctx", apply("ScriptContext", ["s"])]),
       (rest) =>
         ifThen(
           exists(
@@ -5035,7 +5140,7 @@ export const specialize = (
               hoisted.map((declaration) =>
                 recordOf([
                   ["name", codeUnits(declaration.name?.text ?? "*default*")],
-                  ["site", numeral(getSite(declaration))],
+                  ["site", getSite(declaration)],
                 ]),
               ),
             ),
@@ -5062,7 +5167,7 @@ export const specialize = (
       const declaration = functions[index];
 
       const instantiate = instantiateFunction(declaration, scope);
-      const instantiated = instantiate(state, apply("ScriptContext", ["s"]));
+      const instantiated = instantiate(state, "ctx");
       steps.push(letStep([`g${index + 1}`, instantiated]), (rest) =>
         checked(
           `h${index + 1}`,
@@ -5193,7 +5298,7 @@ export const specialize = (
                     "BindingIdentifier",
                     recordOf([["name", codeUnits(declaration.name?.text ?? "*default*")]]),
                   ],
-                  ["site", numeral(getSite(declaration))],
+                  ["site", getSite(declaration)],
                 ]),
               ),
             ),
@@ -5286,7 +5391,14 @@ export const specialize = (
     file.targets.size === 0
       ? tuple([])
       : [...file.targets]
-          .map((target) => parenthesized(apply(":>", [codeUnits(target[0]), numeral(target[1])])))
+          .map((target) =>
+            parenthesized(
+              apply(":>", [
+                codeUnits(target[0]),
+                numeral(target[1] === 0 ? 0 : fileIds[target[1] - 1]),
+              ]),
+            ),
+          )
           .reduce((left, right) => apply("@@", [left, right]));
   const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(codeUnits));
   const getFailures = (file: ProgramFile) => {
@@ -5536,7 +5648,7 @@ export const specialize = (
         apply("Ok", [instantiateDeclarations(declared, "s2", "ctx", "env"), "Empty"]),
       ),
     );
-    bodies.push(statementList(statements, scope));
+    const bodyOrigin = addBody(statementList(statements, scope));
     const seen = new Set<string>();
     const dedupedRequests = requests.filter((request) => {
       const isNew = !seen.has(request.text);
@@ -5545,13 +5657,18 @@ export const specialize = (
     });
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("module")],
-          ["facade", numeral(file.facade ?? 0)],
-          ["body", recordOf([["code", numeral(bodies.length)]])],
+          ["facade", numeral(file.facade === undefined ? 0 : fileIds[file.facade - 1])],
+          [
+            "body",
+            recordOf([
+              ["code", getBasedNumber("Body", bodyOrigin.file, bodyOrigin.id, bodyOrigin.number)],
+            ]),
+          ],
           ["hasTopLevelAwait", getBool(hasTopLevelAwait(file.sourceFile))],
           ["imports", tuple(imports)],
           ["exports", tuple(exports)],
@@ -5581,10 +5698,10 @@ export const specialize = (
     const addNode = (code: Operand) =>
       addDefinition(
         defineOperator(
-          `ModuleNode${number}`,
+          `ModuleNode${moduleKeys[number - 1]}`,
           [],
           recordOf([
-            ["file", numeral(number)],
+            ["file", numeral(fileIds[number - 1])],
             ["kind", string("commonjs")],
             ["code", code],
             ["filename", codeUnits(file.path)],
@@ -5631,10 +5748,10 @@ export const specialize = (
   if (entry.kind === "script" && files.length > 1) {
     addDefinition(
       defineOperator(
-        "ModuleNode1",
+        `ModuleNode${moduleKeys[0]}`,
         [],
         recordOf([
-          ["file", numeral(1)],
+          ["file", numeral(fileIds[0])],
           ["kind", string("script")],
           ["targets", getTargets(entry)],
           ["names", getNames(entry)],
@@ -5647,10 +5764,10 @@ export const specialize = (
   const jsonCode = (file: ProgramFile, number: number) => {
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("json")],
           ["isValid", getBool(file.json !== undefined)],
           ["text", codeUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
@@ -5663,10 +5780,10 @@ export const specialize = (
   const rejectedCode = (number: number) => {
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("rejected")],
         ]),
       ),
@@ -5692,10 +5809,10 @@ export const specialize = (
     );
     addDefinition(
       defineOperator(
-        `ModuleNode${number}`,
+        `ModuleNode${moduleKeys[number - 1]}`,
         [],
         recordOf([
-          ["file", numeral(number)],
+          ["file", numeral(fileIds[number - 1])],
           ["kind", string("host")],
           ["code", code],
         ]),
@@ -5720,14 +5837,19 @@ export const specialize = (
   currentFile = 0;
   const program =
     entry.kind === "module"
-      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(1)])])
+      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(fileIds[0])])])
       : entry.kind === "commonjs"
-        ? apply("RequireFile", ["s", numeral(1), numeral(0)])
+        ? apply("RequireFile", ["s", numeral(fileIds[0]), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
   const evalEntries = evals.sources.map((source): EvalEntry =>
     source.kind !== "parsed"
       ? source
       : { kind: "compiled", key: source.key, ...evalCode(source.sourceFile, source.key.isStrict) },
+  );
+  const agentEntries = evals.agents.map((source): AgentEntry =>
+    source.kind !== "parsed"
+      ? source
+      : { kind: "compiled", source: source.source, name: script(source.sourceFile) },
   );
   const functionEntries = evals.functions.map((source): FunctionEntry =>
     source.kind !== "parsed"
@@ -5754,6 +5876,7 @@ export const specialize = (
     innerCount: number,
     getArm: (id: number) => Operand,
     message: string,
+    getArmId: (index: number) => number,
   ) =>
     addDefinition(
       defineOperator(
@@ -5761,7 +5884,9 @@ export const specialize = (
         params,
         onLine(
           toCode(
-            innerCount === 0 ? getUnreachable(message) : getDispatch(id, 1, innerCount, getArm),
+            innerCount === 0
+              ? getUnreachable(message)
+              : getDispatch(id, 1, innerCount, getArm, getArmId),
           ),
           2,
         ),
@@ -5774,14 +5899,16 @@ export const specialize = (
     instantiations.length,
     (code) => instantiations[code - 1]("s", "ctx"),
     "tla-ts can't instantiate a function the program doesn't declare",
+    getIndex,
   );
   defineDispatch(
     "CallCode",
     ["s", "f", "ctx", "args", "id"],
     "id",
     codes.length,
-    (code) => apply(`Code${code}`, ["s", "f", "ctx", "args"]),
+    (code) => apply(`Code${codes[code - 1].suffix}`, ["s", "f", "ctx", "args"]),
     "tla-ts can't call a function the program doesn't define",
+    getIndex,
   );
   defineDispatch(
     "RunBody",
@@ -5790,6 +5917,7 @@ export const specialize = (
     bodies.length,
     (number) => bodies[number - 1]("s", "ctx"),
     "tla-ts can't run a generator the program doesn't define",
+    getIndex,
   );
   for (const code of codes) {
     if (code.definition !== undefined) addDefinition(code.definition, code.file);
@@ -5799,37 +5927,42 @@ export const specialize = (
     ["s", "ctx", "loop", "v"],
     "loop.id",
     loops.length,
-    (id) => apply(`Loop${id}`, ["s", "ctx", "loop", "v"]),
+    (id) => apply(`Loop${loops[id - 1].suffix}`, ["s", "ctx", "loop", "v"]),
     "tla-ts can't run a loop the program doesn't have",
+    getIndex,
   );
   for (const current of loops) {
     if (current.body !== undefined) {
       addDefinition(
-        defineOperator(`Loop${current.id}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
+        defineOperator(`Loop${current.suffix}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
         current.file,
       );
     }
   }
+  const fileRanks = sourceRanks.filter((index) => index < files.length);
+  const getRankId = (rank: number) => fileIds[fileRanks[rank - 1]];
   defineDispatch(
     "ModuleNode",
     ["id"],
     "id",
     files.length === 1 && entry.kind === "script" ? 0 : files.length,
-    (number) => `ModuleNode${number}`,
+    (rank) => `ModuleNode${moduleKeys[fileRanks[rank - 1]]}`,
     "tla-ts can't load a module the program doesn't have",
+    getRankId,
   );
   defineDispatch(
     "ModuleDeclarations",
     ["s", "ctx", "node"],
     "node.file",
     moduleDeclarations.length,
-    (number) => {
-      const declarations = moduleDeclarations[number - 1];
+    (rank) => {
+      const declarations = moduleDeclarations[fileRanks[rank - 1]];
       return declarations === undefined
         ? getUnreachable("tla-ts can't link a module the program doesn't have")
         : apply(declarations, ["s", "ctx"]);
     },
     "",
+    getRankId,
   );
   addDefinition(defineOperator("Program", ["s"], program));
   addDefinition(
@@ -5846,13 +5979,31 @@ export const specialize = (
         .join(""),
     ),
   );
+  const getSourceTextName = (position: number) =>
+    position < files.length ? `SourceText${moduleKeys[position]}` : `SourceText${position + 1}`;
   const getSourcePosition = (offset: string) =>
     apply("+", [subscript("t", [numeral(2)]), apply("-", [offset, numeral(1)])]);
   const sourceDefinitions = [
     ...sources.map((source, position) =>
-      defineOperator(`SourceText${position + 1}`, [], string(source.value)),
+      defineOperator(getSourceTextName(position), [], string(source.value)),
     ),
     defineOperator("SourcePatches", [], tuple(sources.map((source) => getPatches(source.patches)))),
+    defineOperator(
+      "SourceIndex",
+      ["id"],
+      onLine(
+        toCode(
+          getDispatch(
+            "id",
+            1,
+            sourceRanks.length,
+            (rank) => numeral(sourceRanks[rank - 1] + 1),
+            (rank) => fileIds[sourceRanks[rank - 1]],
+          ),
+        ),
+        2,
+      ),
+    ),
     defineOperator(
       "SourceUnits",
       ["t"],
@@ -5866,8 +6017,8 @@ export const specialize = (
                 apply("StringUnits", [
                   apply("SubSeq", [
                     subscript(
-                      tuple(sources.map((_value, position) => `SourceText${position + 1}`)),
-                      [subscript("t", [numeral(1)])],
+                      tuple(sources.map((_value, position) => getSourceTextName(position))),
+                      [apply("SourceIndex", [subscript("t", [numeral(1)])])],
                     ),
                     subscript("t", [numeral(2)]),
                     subscript("t", [numeral(3)]),
@@ -5875,7 +6026,13 @@ export const specialize = (
                 ]),
               ),
               onLine(
-                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [numeral(1)])])),
+                defineOperator(
+                  "p",
+                  [],
+                  subscript("SourcePatches", [
+                    apply("SourceIndex", [subscript("t", [numeral(1)])]),
+                  ]),
+                ),
                 6,
               ),
             ],
@@ -5905,7 +6062,20 @@ export const specialize = (
       ...definitionFiles,
     ],
     evals: evals.hasCalls ? { entries: evalEntries, functions: functionEntries } : undefined,
+    agents: agentEntries,
     regions,
+    loopNames: loops.map((innerLoop) => `Loop${innerLoop.suffix}`),
+    bases: [
+      ...getBaseLines("Code", codes),
+      ...getBaseLines("Loop", loops),
+      ...getBaseLines("Body", bodyOrigins),
+      ...getBaseLines("Template", templates),
+      ...files.flatMap((file, index) =>
+        siteFiles[index + 1] === 1
+          ? [`SiteBase${moduleKeys[index]} == ${fileStarts.get(file.sourceFile) ?? 0}`]
+          : [],
+      ),
+    ],
     words,
     identifiers,
     isAsync,

@@ -14,7 +14,11 @@ import { RunIcon } from "./run-icon";
 import { SearchCell } from "./search-cell";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
+
+const VIEWS = ["typescript", "tla", "statechart"] as const;
+export type ModelView = (typeof VIEWS)[number];
 
 const NO_MARKS: Mark[] = [];
 const NO_COLORS = {};
@@ -182,9 +186,28 @@ interface HeaderProps {
 }
 
 const CodeHeader = (props: HeaderProps) => (
-  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b bg-card py-2 pr-2.5 pl-4 text-sm">
+  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] bg-card py-2 pr-2.5 pl-4 text-sm">
     {props.children}
   </div>
+);
+
+interface ViewsProps {
+  view: ModelView;
+  setView: (view: ModelView) => void;
+}
+
+const CodeViews = (props: ViewsProps) => (
+  <ToggleGroup.Root
+    label="View"
+    variant="pill"
+    value={props.view}
+    onValueChange={(value) => props.setView(VIEWS.find((view) => view === value) ?? "typescript")}
+    className="mr-1 -ml-1.5 max-sm:justify-self-start"
+  >
+    <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
+    <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
+    <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
+  </ToggleGroup.Root>
 );
 
 interface ActionsProps {
@@ -255,6 +278,7 @@ export const Code = {
   Root: CodeRoot,
   Content: CodeContent,
   Header: CodeHeader,
+  Views: CodeViews,
   Actions: CodeActions,
   Run: CodeRun,
   Copy: CodeCopy,

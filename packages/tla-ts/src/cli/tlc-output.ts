@@ -566,10 +566,9 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
   const printCallStack = () => {
     const fingerprint = failure.fingerprint;
     if (fingerprint) {
-      const callStack = failure.isCallStackFirst ? undefined : failure.callStack;
       const trace =
-        callStack?.length && printer.version !== "1.7.4"
-          ? formatCallStack(callStack)
+        failure.callStack?.length && printer.version !== "1.7.4"
+          ? formatCallStack(failure.callStack)
           : formatFingerprintTrace(fingerprint.sources);
       print(
         MESSAGE_CODE.fingerprintFailed,
@@ -578,13 +577,9 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
       );
       return;
     }
-    if (failure.callStack && !failure.isCallStackFirst) {
-      printNestedExpressions(printer, failure.callStack);
-    }
+    if (failure.callStack) printNestedExpressions(printer, failure.callStack);
   };
-  if (failure.isCallStackFirst && failure.callStack) {
-    printNestedExpressions(printer, failure.callStack);
-  }
+  if (failure.liveCallStack) printNestedExpressions(printer, failure.liveCallStack);
   const initialState =
     failure.initialState &&
     `While working on the initial state:\n${formatErrorState(failure.initialState)}`;
@@ -721,6 +716,7 @@ export const printSimulation = (
           printTraceState(printer, output.levels[index], step, output.printedStates[index]);
         }
       }
+      printTraceOutput(printer, output.trailingOutput);
       if (output.printFailure !== undefined) {
         print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, output.printFailure);
       }

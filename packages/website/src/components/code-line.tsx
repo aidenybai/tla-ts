@@ -94,6 +94,7 @@ const CodeWords = memo((props: CodeWordsProps) => {
         }}
         className={cn(
           "inline-block rounded-xs leading-[1.35] text-(--token-light) dark:text-(--token-dark)",
+          props.isJoined && "max-w-full wrap-anywhere",
           isScrub &&
             "cursor-ew-resize touch-none underline decoration-faint decoration-dotted underline-offset-[3px] outline-none select-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint focus-visible:outline-solid",
         )}
