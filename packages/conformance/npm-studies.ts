@@ -259467,4 +259467,72 @@ index 5b5f8cf..893efe0 100644
      // shortcut. no need to expand.
 `,
   },
+  {
+    name: "glob-parent",
+    version: "5.1.1",
+    file: "index.js",
+    line: 9,
+    project: "glob-parent",
+    slug: "glob-parent-enclosure-redos",
+    title: "a brace followed by two thousand slashes took a second and a half",
+    summary:
+      "`globParent` tested its input against `/\\{[\\s\\S]*[\\/]*.*[\\}]$/`, so a brace that is never closed cost quadratic time in the number of slashes (CVE-2020-28469).",
+    example:
+      "the input `{` followed by 2,000 `/` characters has no closing brace. The expression's middle `.*[\\/]*.*` retried every split of the slashes at every starting position, which took about 1.6 seconds; at 5,000 slashes the same call took 23 seconds and the library's own regression test calls it out as the timeout case.",
+    cause:
+      "the pattern contained two greedy wildcards around an optional slash run, which multiplies the backtracking. The fix drops the `[\\/]*` group, so the scan stops at the first non-matching character and the call returns in under a millisecond, which is what upstream 5.1.2 does.",
+    action: "readParent()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record asks for the parent of `{` followed by 2,000 slashes, times the call and requires it under 100 ms while an ordinary glob still resolves to `a`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ normal = TRUE
+
+State 2: <readParent>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    dependencies: ["is-glob@4.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let normal = true;
+
+export const readParent = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  normal = outputs.normal === "a";
+};
+
+export const avoidsBacktracking = () => !tested || (fast && normal);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const globParent = require("./package/index.js");
+
+const start = performance.now();
+const parent = globParent("{" + "/".repeat(2000));
+const elapsed = performance.now() - start;
+const normal = globParent("a/*/b");
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), normal }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 789dbbf..45f1cb9 100644
+--- a/index.js
++++ b/index.js
+@@ -8,3 +8,3 @@ var slash = '/';
+ var backslash = /\\\\/g;
+-var enclosure = /[\\{\\[].*[\\/]*.*[\\}\\]]$/;
++var enclosure = /[\\{\\[].*[\\}\\]]$/;
+ var globby = /(^|[^\\\\])([\\{\\[]|\\([^\\)]+$)/;
+`,
+  },
 ];

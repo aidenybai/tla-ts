@@ -413,5 +413,10 @@
     "name": "minimatch-old",
     "repository": "https://github.com/isaacs/minimatch.git",
     "commit": "e46989a323d5f0aa4781eff5e2e6e7aafa223321"
+  },
+  {
+    "name": "glob-parent",
+    "repository": "https://github.com/gulpjs/glob-parent.git",
+    "commit": "9b6e8747ddf664c9b1a36fbd2a23e43a35b8a52f"
   }
 ]
