@@ -517,6 +517,48 @@ const checkDepthFirstLines = (definitions: string, config: string, isContinued: 
   return [exitCode, lines];
 };
 
+it("checks all entries when the parent shares a view with a different state", () => {
+  expect(
+    checkDepthFirstLines(
+      "Init == x = <<0, 0>>\nNext == IF x[1] = 0 THEN (UNCHANGED x \\/ x' = <<1, 0>> \\/ x' = <<1, 3>>) ELSE x' = [x EXCEPT ![1] = 2]\nView == x[1]\nInv == x \\in [1..2 -> 0..2]",
+      "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+      false,
+    ),
+  ).toEqual([
+    12,
+    [
+      "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+      "Starting level 2: 1 states generated, 1 distinct states found.",
+      "Starting level 3: 4 states generated, 2 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "x = <<0, 0>>\n",
+      "x = <<1, 3>>\n",
+      "x = <<2, 3>>\n",
+      "8 states generated, 3 distinct states found.",
+    ],
+  ]);
+});
+
+it("checks an unchanged string after expanding a parent with the same fingerprint", () => {
+  const states: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals\nVARIABLES p, x\nInit == p = 0 /\\ x = "A"\nNext == IF p = 0 THEN (UNCHANGED <<p, x>> \\/ (p\' = 1 /\\ x\' = "A") \\/ (p\' = 1 /\\ x\' = "Ł")) ELSE (p\' = 2 /\\ UNCHANGED x)\nInv == x = "A"\n====',
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    maxDepth: 5,
+    onOutput: (output) => {
+      if (output.kind === "behavior") states.push(...output.states);
+    },
+  });
+  expect(exitCode).toBe(12);
+  expect(states).toEqual([
+    '/\\ p = 0\n/\\ x = "A"\n',
+    '/\\ p = 1\n/\\ x = "Ł"\n',
+    '/\\ p = 2\n/\\ x = "Ł"\n',
+  ]);
+});
+
 it("checks a successor of a state that breaks an invariant under -continue, as TLC's DFIDModelChecker#doNext does", () => {
   const messages: string[] = [];
   const exitCode = checkDepthFirst({

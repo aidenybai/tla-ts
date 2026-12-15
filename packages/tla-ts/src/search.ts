@@ -233,6 +233,8 @@ interface CoveredCheck {
   node: number;
 }
 
+type InvariantParent = Value[] | "unchecked" | undefined;
+
 interface StateCheck extends NamedExpression {
   variables: number[] | undefined;
   membership: Membership | undefined;
@@ -957,9 +959,8 @@ export interface Search {
         liveness: Solution[] | undefined;
       }
     | undefined;
-  findViolatedInvariant: (state: Value[], parent?: Value[]) => StateCheck | undefined;
+  findViolatedInvariant: (state: Value[], parent?: InvariantParent) => StateCheck | undefined;
   forEachViolatedInvariant: (state: Value[], onViolated: (invariant: StateCheck) => void) => void;
-  markViolating: (state: Value[]) => void;
   checkReplayedInitialState: (
     state: Value[],
     tracing: Environment,
@@ -1669,7 +1670,7 @@ export const createSearch = (
           );
     });
   const violatingStates = new WeakSet<Value[]>();
-  const getInvariantError = (error: unknown, name: string, parent: Value[] | undefined) =>
+  const getInvariantError = (error: unknown, name: string, parent: InvariantParent) =>
     parent
       ? withHeadline(
           setExitCode(error, EXIT_STATUS.safetyEvaluationFailure),
@@ -1677,8 +1678,9 @@ export const createSearch = (
           `Evaluating invariant ${name} failed.`,
         )
       : error;
-  const isViolated = (invariant: StateCheck, state: Value[], parent: Value[] | undefined) => {
-    const checkedParent = parent && !violatingStates.has(parent) ? parent : undefined;
+  const isViolated = (invariant: StateCheck, state: Value[], parent: InvariantParent) => {
+    const checkedParent =
+      parent && parent !== "unchecked" && !violatingStates.has(parent) ? parent : undefined;
     if (isUnchangedFor(invariant, state, checkedParent)) return false;
     try {
       const context = getContext(environment, state, undefined, invariant.scope);
@@ -1694,11 +1696,7 @@ export const createSearch = (
       throw getInvariantError(error, invariant.name, parent);
     }
   };
-  const isPredicateViolated = (
-    predicate: StateCheck,
-    state: Value[],
-    parent: Value[] | undefined,
-  ) => {
+  const isPredicateViolated = (predicate: StateCheck, state: Value[], parent: InvariantParent) => {
     const covered = coveredInvariantChecks.get(predicate.predicate);
     if (coverage && covered) {
       try {
@@ -1976,9 +1974,6 @@ export const createSearch = (
           : invariantPredicates.find((predicate) => isPredicateViolated(predicate, state, parent));
       if (violated) violatingStates.add(state);
       return violated;
-    },
-    markViolating: (state) => {
-      violatingStates.add(state);
     },
     forEachViolatedInvariant: (state, onViolated) => {
       for (const predicate of invariantPredicates) {
