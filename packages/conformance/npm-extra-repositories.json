@@ -1073,5 +1073,15 @@
     "name": "preact-ssr-old",
     "repository": "https://github.com/preactjs/preact-render-to-string.git",
     "commit": "8db784e102fc79fe115f2fba37308bca08f41fb1"
+  },
+  {
+    "name": "pgproto-datarow-old",
+    "repository": "https://github.com/brianc/node-postgres.git",
+    "commit": "0980cefebe0ae461da8883703be049fe13ca96cf"
+  },
+  {
+    "name": "redis-map-old",
+    "repository": "https://github.com/redis/node-redis.git",
+    "commit": "522bf7a9851651e877e932107106326587433756"
   }
 ]

@@ -272514,4 +272514,369 @@ index 93d0882..bf57c01 100644
  	} else if (children != null && children !== false && children !== true) {
 `,
   },
+  {
+    name: "pgproto-datarow-old",
+    version: "1.16.1",
+    file: "packages/pg-protocol/src/buffer-reader.ts",
+    line: 39,
+    project: "pg-protocol",
+    slug: "pg-protocol-datarow-overrun",
+    title: "a data row field that overruns its message is filled with the next message's bytes",
+    summary:
+      "the inbound parser treats a field's declared length as if the whole socket buffer were the message, so a server or pooler that declares more bytes than it sent makes pg return a value stitched together from the message that follows. The query still succeeds and no error is raised, so the corrupted value reaches application code as ordinary data; a happy-eyeballs proxy or a buggy pooler is enough to trigger it. No CVE covers 1.16.1.",
+    example:
+      "the record feeds the parser an honest data row and one that declares ten bytes but carries two, each followed by a CommandComplete and ReadyForQuery. On 1.16.1 the dishonest row arrives with its value stitched from the following message; with the record's patch the parser reports an error instead, and the honest row keeps its null and text values.",
+    cause:
+      "the reader tracks only an offset into the accumulated buffer and never learns where the current message ends, so its string, byte and buffer reads silently cross the boundary, and the frame length is used only to find the next message. The patch passes each message's end to the reader and rejects a read that would cross it, delivering the failure as a protocol error the caller already handles.",
+    action: "WriteDataRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noTruncatedRow",
+    property:
+      "the record parses an honest message sequence and one whose field overruns its message, and `noTruncatedRow` requires the second to be reported as an error while the first keeps its values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WriteDataRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/pg-protocol/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WriteDataRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noTruncatedRow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { parse } from "./module.js";
+
+const makeMessage = (code, body) => {
+  const message = Buffer.alloc(5 + body.length);
+  message[0] = code;
+  message.writeUInt32BE(body.length + 4, 1);
+  body.copy(message, 5);
+  return message;
+};
+
+const makeDataRow = (fields) => {
+  const parts = [Buffer.alloc(2)];
+  parts[0].writeInt16BE(fields.length, 0);
+  for (const field of fields) {
+    const length = Buffer.alloc(4);
+    length.writeInt32BE(field.declared, 0);
+    parts.push(length, field.bytes);
+  }
+  return makeMessage(0x44, Buffer.concat(parts));
+};
+
+const makeCommandComplete = (tag) =>
+  makeMessage(0x43, Buffer.concat([Buffer.from(tag, "latin1"), Buffer.from([0])]));
+
+const makeReadyForQuery = (status) => makeMessage(0x5a, Buffer.from([status]));
+
+const decode = (wire) => {
+  const handlers = {};
+  const messages = [];
+  const stream = {
+    on(event, handler) {
+      handlers[event] = handler;
+      return stream;
+    },
+  };
+  parse(stream, (message) => messages.push(message));
+  handlers.data(wire);
+  return messages;
+};
+
+const honest = decode(
+  Buffer.concat([
+    makeDataRow([
+      { declared: -1, bytes: Buffer.alloc(0) },
+      { declared: 5, bytes: Buffer.from("hello") },
+    ]),
+    makeCommandComplete("SELECT 1"),
+    makeReadyForQuery(0x49),
+  ]),
+);
+
+const controls =
+  honest.length === 3 &&
+  honest[0].name === "dataRow" &&
+  honest[0].fields[0] === null &&
+  honest[0].fields[1] === "hello" &&
+  honest[1].name === "commandComplete" &&
+  honest[1].text === "SELECT 1" &&
+  honest[2].name === "readyForQuery" &&
+  honest[2].status === "I";
+
+const lying = decode(
+  Buffer.concat([
+    makeDataRow([{ declared: 10, bytes: Buffer.from("hi") }]),
+    makeCommandComplete("SELECT 1"),
+    makeReadyForQuery(0x49),
+  ]),
+);
+
+const corrupted = lying[0].name === "dataRow" && lying[0].fields[0] !== "hi";
+const reported = lying[0].name === "error" && lying[0].fields === undefined;
+
+console.log(JSON.stringify({ leaked: corrupted, fixed: reported, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/pg-protocol/src/buffer-reader.ts b/packages/pg-protocol/src/buffer-reader.ts
+index 42a4a23f..a7f25edf 100644
+--- a/packages/pg-protocol/src/buffer-reader.ts
++++ b/packages/pg-protocol/src/buffer-reader.ts
+@@ -2,2 +2,3 @@ export class BufferReader {
+   private buffer: Buffer = Buffer.allocUnsafe(0)
++  private messageEnd: number = 0
+ 
+@@ -8,5 +9,13 @@ export class BufferReader {
+ 
+-  public setBuffer(offset: number, buffer: Buffer): void {
++  public setBuffer(offset: number, buffer: Buffer, messageEnd: number = buffer.length): void {
+     this.offset = offset
+     this.buffer = buffer
++    this.messageEnd = messageEnd
++  }
++
++  private requireBytes(count: number): number {
++    if (count < 0 || this.offset + count > this.messageEnd) {
++      throw new Error(\`cannot read \${count} bytes at offset \${this.offset}: the message ends at \${this.messageEnd}\`)
++    }
++    return this.offset
+   }
+@@ -14,3 +23,3 @@ export class BufferReader {
+   public int16(): number {
+-    const result = this.buffer.readInt16BE(this.offset)
++    const result = this.buffer.readInt16BE(this.requireBytes(2))
+     this.offset += 2
+@@ -20,3 +29,3 @@ export class BufferReader {
+   public byte(): number {
+-    const result = this.buffer[this.offset]
++    const result = this.buffer[this.requireBytes(1)]
+     this.offset++
+@@ -26,3 +35,3 @@ export class BufferReader {
+   public int32(): number {
+-    const result = this.buffer.readInt32BE(this.offset)
++    const result = this.buffer.readInt32BE(this.requireBytes(4))
+     this.offset += 4
+@@ -32,3 +41,3 @@ export class BufferReader {
+   public uint32(): number {
+-    const result = this.buffer.readUInt32BE(this.offset)
++    const result = this.buffer.readUInt32BE(this.requireBytes(4))
+     this.offset += 4
+@@ -38,3 +47,3 @@ export class BufferReader {
+   public string(length: number): string {
+-    const result = this.buffer.toString(this.encoding, this.offset, this.offset + length)
++    const result = this.buffer.toString(this.encoding, this.requireBytes(length), this.offset + length)
+     this.offset += length
+@@ -45,7 +54,8 @@ export class BufferReader {
+     const start = this.offset
+-    let end = start
+-    // eslint-disable-next-line no-empty
+-    while (this.buffer[end++]) {}
+-    this.offset = end
+-    return this.buffer.toString(this.encoding, start, end - 1)
++    const end = this.buffer.indexOf(0, start)
++    if (end === -1 || end >= this.messageEnd) {
++      throw new Error(\`no null terminator after offset \${start}: the message ends at \${this.messageEnd}\`)
++    }
++    this.offset = end + 1
++    return this.buffer.toString(this.encoding, start, end)
+   }
+@@ -53,3 +63,3 @@ export class BufferReader {
+   public bytes(length: number): Buffer {
+-    const result = this.buffer.slice(this.offset, this.offset + length)
++    const result = this.buffer.slice(this.requireBytes(length), this.offset + length)
+     this.offset += length
+diff --git a/packages/pg-protocol/src/parser.ts b/packages/pg-protocol/src/parser.ts
+index df48ca4a..00e64886 100644
+--- a/packages/pg-protocol/src/parser.ts
++++ b/packages/pg-protocol/src/parser.ts
+@@ -85,2 +85,3 @@ export class Parser {
+   private mode: Mode
++  private isSkippingUntilReadyForQuery = false
+ 
+@@ -104,4 +105,6 @@ export class Parser {
+       if (fullMessageLength + offset <= bufferFullLength) {
+-        const message = this.handlePacket(offset + HEADER_LENGTH, code, length, this.buffer)
+-        callback(message)
++        const message = this.readMessage(offset, code, length)
++        if (message) {
++          callback(message)
++        }
+         offset += fullMessageLength
+@@ -123,2 +126,21 @@ export class Parser {
+ 
++  private readMessage(offset: number, code: number, length: number): BackendMessage | undefined {
++    let message: BackendMessage
++    try {
++      message = this.handlePacket(offset + HEADER_LENGTH, code, length, this.buffer)
++    } catch (err) {
++      // a message we cannot parse ends the current exchange: report it and drop
++      // what follows until the backend resynchronises
++      this.isSkippingUntilReadyForQuery = true
++      return new DatabaseError((err as Error).message, length, 'error')
++    }
++    if (this.isSkippingUntilReadyForQuery) {
++      if (code !== MessageCodes.ReadyForQuery) {
++        return undefined
++      }
++      this.isSkippingUntilReadyForQuery = false
++    }
++    return message
++  }
++
+   private mergeBuffer(buffer: Buffer): void {
+@@ -160,3 +182,3 @@ export class Parser {
+     // NOTE: This undesirably retains the buffer in \`this.reader\` if the \`parse*Message\` calls below throw. However, those should only throw in the case of a protocol error, which normally results in the reader being discarded.
+-    reader.setBuffer(offset, bytes)
++    reader.setBuffer(offset, bytes, offset - LEN_LENGTH + length)
+ 
+`,
+  },
+  {
+    name: "redis-map-old",
+    version: "6.4.0",
+    file: "packages/client/lib/RESP/decoder.ts",
+    line: 1122,
+    project: "@redis/client",
+    slug: "redis-resp3-proto-field",
+    title: "a map reply drops a field named __proto__ and adopts its value as the prototype",
+    summary:
+      "the RESP3 decoder answers a map with a plain object and assigns each key with a bare property write, so a key named `__proto__` calls the inherited setter instead of creating a field: the field disappears, and when its value is itself a map the reply object adopts that map as its prototype, so its members answer every property lookup on the result. A hash field named `__proto__` holding `{isAdmin: true}` makes `reply.isAdmin` true without being a field at all. No CVE covers 6.4.0.",
+    example:
+      "the record decodes a map whose first key is `__proto__` and whose value is a map holding `isAdmin`, then a map with three ordinary keys. On 6.4.0 the first reply has no own `__proto__`, answers `isAdmin` through its prototype and serialises without it; with the record's patch it keeps both own keys and its prototype is untouched, while the ordinary map is unchanged.",
+    cause:
+      "three assignment sites in the map decoder write into a plain `{}` directly, and the same package already guards this case in its cache copy path. The patch routes the three writes through a helper that defines an own property for `__proto__` and assigns normally otherwise.",
+    action: "WriteMapReply()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLostProtoKey",
+    property:
+      "the record decodes a map with a `__proto__` key and one with three ordinary keys, and `noLostProtoKey` requires the first to keep both own keys with an untouched prototype while the second keeps its three values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WriteMapReply>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/client/lib/RESP/decoder.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WriteMapReply = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLostProtoKey = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { Decoder } from "./module.js";
+
+const decode = (wire) => {
+  const replies = [];
+  const decoder = new Decoder({
+    onReply: (reply) => replies.push(reply),
+    onErrorReply: (error) => replies.push(error),
+    onPush: (push) => replies.push(push),
+    getTypeMapping: () => ({}),
+  });
+  decoder.write(Buffer.from(wire, "utf8"));
+  return replies[0];
+};
+
+const hostile = decode(
+  "%2\\r\\n$9\\r\\n__proto__\\r\\n%1\\r\\n$7\\r\\nisAdmin\\r\\n#t\\r\\n$1\\r\\na\\r\\n$1\\r\\n2\\r\\n",
+);
+
+const control = decode(
+  "%3\\r\\n$1\\r\\na\\r\\n$1\\r\\n1\\r\\n$11\\r\\nconstructor\\r\\n$1\\r\\n2\\r\\n$8\\r\\ntoString\\r\\n$1\\r\\n3\\r\\n",
+);
+
+const controls =
+  control !== null &&
+  typeof control === "object" &&
+  Object.getPrototypeOf(control) === Object.prototype &&
+  Object.keys(control).length === 3 &&
+  control.a === "1" &&
+  control.constructor === "2" &&
+  Object.getOwnPropertyDescriptor(control, "toString").value === "3";
+
+const lostKey = !Object.hasOwn(hostile, "__proto__");
+const phantomField = hostile.isAdmin === true && !Object.hasOwn(hostile, "isAdmin");
+
+console.log(JSON.stringify({ leaked: lostKey || phantomField, fixed: !lostKey && !phantomField, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/client/lib/RESP/decoder.ts b/packages/client/lib/RESP/decoder.ts
+index 1d06735b5ce..8fa25f93b27 100644
+--- a/packages/client/lib/RESP/decoder.ts
++++ b/packages/client/lib/RESP/decoder.ts
+@@ -72,2 +72,16 @@ function noop() {}
+ 
++// assigning to \`__proto__\` runs the inherited setter and drops the field instead of creating it
++function setOwnField(object: Record<string, any>, key: string, value: any) {
++  if (key === '__proto__') {
++    Object.defineProperty(object, key, {
++      value,
++      writable: true,
++      enumerable: true,
++      configurable: true
++    });
++  } else {
++    object[key] = value;
++  }
++}
++
+ // this was written with performance in mind, so it's not very readable... sorry :(
+@@ -1121,3 +1135,3 @@ export class Decoder {
+ 
+-      object[key] = value;
++      setOwnField(object, key, value);
+       --remaining;
+@@ -1163,3 +1177,3 @@ export class Decoder {
+ 
+-    object[key] = value;
++    setOwnField(object, key, value);
+ 
+@@ -1181,3 +1195,3 @@ export class Decoder {
+ 
+-    object[key] = value;
++    setOwnField(object, key, value);
+ 
+`,
+  },
 ];
