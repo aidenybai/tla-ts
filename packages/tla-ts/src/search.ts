@@ -1507,6 +1507,7 @@ export const createSearch = (
       coveredInvariants[index],
     ]),
   );
+  // Deviation from TLC: CostModelCreator casts the Action it stored on an action constraint to an OpDefNode, so naming one operator as both kinds of constraint crashes TLC under -coverage.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
   const coveredConstraintChecks = new Map(
