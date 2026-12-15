@@ -251474,4 +251474,78 @@ index c8032e9..7193884 100644
        const type = Object.prototype.toString.call(recipient[key1])
 `,
   },
+  {
+    name: "jws",
+    version: "3.2.2",
+    file: "lib/verify-stream.js",
+    line: 52,
+    project: "jws",
+    slug: "jws-malformed-token-typeerror",
+    title: "a token with two segments crashed the verifier",
+    summary:
+      "`jws.verify` raised a `TypeError` for a token without a signature segment instead of reporting the token as invalid, because `undefined` reached the HMAC check.",
+    example:
+      "`signatureFromJWS` returns the third segment of a token, which is `undefined` for a value such as `aaa.bbb`. The verifier passed that straight to the HMAC comparison, which asks the runtime for a buffer from a string and throws. A verifier on a request path therefore turned a malformed header into an exception instead of a failed check.",
+    cause:
+      "The signature was read without checking that the token had one. The fix returns false when the third segment is missing, so a malformed token fails verification the same way a bad signature does, and a well-formed token still verifies.",
+    action: "verifyMalformed()",
+    observation: "typeError",
+    actual: true,
+    expected: false,
+    invariant: "rejectsMalformed",
+    property:
+      "The record verifies the two-segment token `aaa.bbb` and a properly signed token. `rejectsMalformed` requires the malformed one not to raise a `TypeError` and the signed one to still verify.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ typeError = TRUE
+/\ valid = TRUE
+
+State 2: <verifyMalformed>
+/\ tested = TRUE
+/\ typeError = TRUE
+/\ valid = TRUE`,
+    states: 2,
+    dependencies: ["jwa@1.4.2", "safe-buffer@5.2.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let typeError = true;
+let valid = true;
+
+export const verifyMalformed = () => {
+  tested = true;
+  typeError = outputs.typeError === true;
+  valid = outputs.valid === true;
+};
+
+export const rejectsMalformed = () => !tested || (!typeError && valid);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const jws = require("./package/index.js");
+
+const secret = "secret";
+const token = jws.sign({ header: { alg: "HS256" }, payload: "hello", secret });
+const outcome = (input) => {
+  try {
+    return jws.verify(input, "HS256", secret);
+  } catch (error) {
+    return error.constructor.name;
+  }
+};
+
+console.log(JSON.stringify({ typeError: outcome("aaa.bbb") === "TypeError", valid: outcome(token) === true }));
+`,
+    patch: `diff --git a/lib/verify-stream.js b/lib/verify-stream.js
+index 39f7c73..066a474 100644
+--- a/lib/verify-stream.js
++++ b/lib/verify-stream.js
+@@ -51,2 +51,5 @@ function jwsVerify(jwsSig, algorithm, secretOrKey) {
+   var signature = signatureFromJWS(jwsSig);
++  if(typeof signature !== 'string') {
++    return false;
++  }
+   var securedInput = securedInputFromJWS(jwsSig);
+`,
+  },
 ];

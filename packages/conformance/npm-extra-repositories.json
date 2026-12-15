@@ -338,5 +338,10 @@
     "name": "flat-unflatten",
     "repository": "https://github.com/hughsk/flat.git",
     "commit": "38239cce29330b715d3e31aa96115641bfcc22bd"
+  },
+  {
+    "name": "jws",
+    "repository": "https://github.com/brianloveswords/node-jws.git",
+    "commit": "7d4a0717a74edc59c3154a8f11d701af376060f6"
   }
 ]
