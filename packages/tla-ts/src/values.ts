@@ -713,7 +713,6 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
   }
   const leftRange = left.range;
   const rightRange = right.range;
-  if (leftRange === rightRange) return 0;
   for (let index = 0; index < leftRange.length; index++) {
     const leftValue = leftRange[index];
     const rightValue = rightRange[index];
@@ -740,7 +739,6 @@ const compareSets = (left: SetValue, right: SetValue) => {
   const rightElements = right.elements;
   if (leftElements.length !== rightElements.length)
     return leftElements.length - rightElements.length;
-  if (leftElements === rightElements) return 0;
   for (let index = 0; index < leftElements.length; index++) {
     const comparison = compareValues(leftElements[index], rightElements[index]);
     if (comparison !== 0) return comparison;
@@ -756,7 +754,6 @@ const areSetsEqual = (left: SetValue, right: SetValue) => {
   const leftElements = left.elements;
   const rightElements = right.elements;
   if (leftElements.length !== rightElements.length) return false;
-  if (leftElements === rightElements) return true;
   for (let index = 0; index < leftElements.length; index++) {
     const leftElement = leftElements[index];
     const rightElement = rightElements[index];

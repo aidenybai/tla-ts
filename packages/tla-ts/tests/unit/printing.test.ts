@@ -568,6 +568,48 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts a record in a function's domain when two copies of the domain are compared, as TLC's SetEnumValue#equals and #compareTo compare every element", async () => {
+    const body = [
+      "yy == 0",
+      "zz == 0",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT(f \\in [DOMAIN f -> {0, 1}]) /\\ PrintT(ToString(K))",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT(DOMAIN f = DOMAIN f) /\\ PrintT(ToString(K))",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT({DOMAIN f, DOMAIN f} = {}) /\\ PrintT(ToString(K))",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT(f) /\\ PrintT(ToString(K))",
+    ].join("\n");
+    expect((await checkPrinting(body)).printed).toEqual([
+      "TRUE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "TRUE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "FALSE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "([yy |-> [zz |-> 0, yy |-> 2]] :> 0)",
+      '"[yy |-> [zz |-> 0, yy |-> 2]]"',
+    ]);
+  });
+
+  it("sorts a record in a function's range when TLCEval's copy of the function is compared with it, as TLC compares every value", async () => {
+    const body = [
+      "yy == 0",
+      "zz == 0",
+      "ASSUME LET r == [yy |-> [zz |-> 0, yy |-> 2]] IN PrintT(TLCEval(r) = r) /\\ PrintT(ToString(r))",
+      "ASSUME LET r == <<[zz |-> 0, yy |-> 2]>> IN PrintT(TLCEval(r) = r) /\\ PrintT(ToString(r))",
+      "ASSUME LET r == <<[zz |-> 0, yy |-> 2]>> IN PrintT({TLCEval(r), r} = {}) /\\ PrintT(ToString(r))",
+      "ASSUME LET r == <<[zz |-> 0, yy |-> 2]>> IN PrintT(TLCEval(r)) /\\ PrintT(ToString(r))",
+    ].join("\n");
+    expect((await checkPrinting(body)).printed).toEqual([
+      "TRUE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "TRUE",
+      '"<<[yy |-> 2, zz |-> 0]>>"',
+      "FALSE",
+      '"<<[yy |-> 2, zz |-> 0]>>"',
+      "<<[yy |-> 2, zz |-> 0]>>",
+      '"<<[zz |-> 0, yy |-> 2]>>"',
+    ]);
+  });
+
   it("searches a set literal by halves once ToString prints it, as TLC's SetEnumValue#toString sorts the set in place", async () => {
     const output = await checkPrinting(
       "ASSUME LET S == {1, 1} IN PrintT(ToString(<<S>>)) /\\ PrintT([za |-> 1] \\in S)",
