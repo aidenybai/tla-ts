@@ -1651,6 +1651,10 @@ const matchArgument = (
     resolveExpression(innerArgument, scope, unit);
     return false;
   }
+  if (innerArgument.kind === "ExceptAt") {
+    reportAt(unit, innerArgument.location.range, "Unknown operator: `@'.");
+    return false;
+  }
   if (innerArgument.kind !== "Identifier" && innerArgument.kind !== "OperatorReference") {
     reportAt(
       unit,
