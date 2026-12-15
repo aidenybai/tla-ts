@@ -11,7 +11,11 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["unflatten-prototype-pollution", "security"],
   ["marked-disallowed-raw-html", "security"],
   ["ip-v4-octet-range", "security"],
+  ["path-to-regexp", "security"],
+  ["js-yaml-deep-load-overflow", "security"],
   ["nanoid", "performance"],
   ["readable-stream", "performance"],
   ["fast-toml-quoted-key-escapes", "performance"],
+  ["memoizee", "performance"],
+  ["valtio", "performance"],
 ]);
