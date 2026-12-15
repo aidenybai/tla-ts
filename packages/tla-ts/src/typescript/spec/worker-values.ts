@@ -1,5 +1,5 @@
 import { getDefinitionExpressions, type Definition, type Expression } from "../../ast";
-import { getReferencedDefinitions } from "../../dependencies";
+import { getReferencedDefinitions, shareNumbers } from "../../dependencies";
 import type { Environment, StartupDeferral } from "../../evaluate";
 import { ENGINE_VALUE_NAMES } from "../../step-engine/engine";
 import type { PreparedModule } from "../../tlc/order";
@@ -47,41 +47,41 @@ export const encodeWorkerValues = (
   environment: Environment,
   reached: ReadonlySet<Definition>,
 ) => {
-  const entries = preparedModules.flatMap((prepared, moduleIndex) =>
-    prepared.module.definitions.flatMap(
-      (definition, definitionIndex): { key: [number, number]; value: Value }[] => {
-        const id = environment.facts.ids.get(definition);
-        const value = id === undefined ? undefined : environment.startupValues[id];
-        return value === undefined || !reached.has(definition)
-          ? []
-          : [{ key: [moduleIndex, definitionIndex], value }];
-      },
-    ),
-  );
+  const keys: WorkerValues["valued"] = [];
+  const startup: Value[] = [];
+  for (let moduleIndex = 0; moduleIndex < preparedModules.length; moduleIndex++) {
+    const definitions = preparedModules[moduleIndex].module.definitions;
+    for (let index = 0; index < definitions.length; index++) {
+      const definition = definitions[index];
+      const id = environment.facts.ids.get(definition);
+      const value = id === undefined ? undefined : environment.startupValues[id];
+      if (value === undefined || !reached.has(definition)) continue;
+      keys.push([moduleIndex, index]);
+      startup.push(value);
+    }
+  }
   const encoder = createStateEncoder();
-  const kept = encoder.encodeEach(entries.map((entry) => entry.value));
+  const kept = encoder.encodeEach(startup);
   const encoded = encoder.finish();
-  const words = new Int32Array(new SharedArrayBuffer(encoded.words.byteLength));
-  words.set(encoded.words);
+  const words = shareNumbers(Int32Array, encoded.words);
   const values: WorkerValues = {
-    valued: kept.map((index) => entries[index].key),
+    valued: kept.map((index) => keys[index]),
     values: { words, strings: encoded.strings, count: encoded.count },
-    deferred: preparedModules.flatMap((prepared, moduleIndex) =>
-      prepared.module.definitions.flatMap(
-        (definition, definitionIndex): [number, number, StartupDeferral][] => {
-          const id = environment.facts.ids.get(definition);
-          const deferral =
-            environment.deferredStartup.get(definition) ??
-            (id !== undefined &&
-            environment.startupValues[id] !== undefined &&
-            !reached.has(definition)
-              ? "withheld"
-              : undefined);
-          return deferral === undefined ? [] : [[moduleIndex, definitionIndex, deferral]];
-        },
-      ),
-    ),
+    deferred: [],
   };
+  for (let moduleIndex = 0; moduleIndex < preparedModules.length; moduleIndex++) {
+    const definitions = preparedModules[moduleIndex].module.definitions;
+    for (let index = 0; index < definitions.length; index++) {
+      const definition = definitions[index];
+      const id = environment.facts.ids.get(definition);
+      const deferral =
+        environment.deferredStartup.get(definition) ??
+        (id !== undefined && environment.startupValues[id] !== undefined && !reached.has(definition)
+          ? "withheld"
+          : undefined);
+      if (deferral !== undefined) values.deferred.push([moduleIndex, index, deferral]);
+    }
+  }
   return { values, seeds: encoder.getSeeds() };
 };
 
