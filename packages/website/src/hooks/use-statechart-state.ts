@@ -161,19 +161,16 @@ export const useStatechartState = (options: StatechartOptions) => {
     [layout, moved],
   );
   const links = useMemo(() => {
-    const cards = cells.map(getCardBox);
-    const taken = layout.links.flatMap((link): Box[] =>
-      moved.has(link.fromIndex) || moved.has(link.toIndex)
-        ? []
-        : [
-            {
-              left: link.labelX - link.labelWidth / 2,
-              right: link.labelX + link.labelWidth / 2,
-              top: link.labelY - LABEL_HEIGHT_PX / 2,
-              bottom: link.labelY + LABEL_HEIGHT_PX / 2,
-            },
-          ],
-    );
+    const taken = cells.map(getCardBox);
+    for (const link of layout.links) {
+      if (moved.has(link.fromIndex) || moved.has(link.toIndex)) continue;
+      taken.push({
+        left: link.labelX - link.labelWidth / 2,
+        right: link.labelX + link.labelWidth / 2,
+        top: link.labelY - LABEL_HEIGHT_PX / 2,
+        bottom: link.labelY + LABEL_HEIGHT_PX / 2,
+      });
+    }
     return layout.links.map((link) => {
       if (!moved.has(link.fromIndex) && !moved.has(link.toIndex)) return link;
       const upper = cells[link.fromIndex];
@@ -188,7 +185,7 @@ export const useStatechartState = (options: StatechartOptions) => {
         isSide: link.isSide,
       };
       const shape = getCurve(ends);
-      const box = getLabelBox(shape.points, link.labelWidth, cards, taken, [], []);
+      const box = getLabelBox(shape.points, link.labelWidth, taken, [], []);
       taken.push(box);
       return {
         ...link,

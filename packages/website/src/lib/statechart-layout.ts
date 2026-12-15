@@ -213,22 +213,22 @@ const isOverlapping = (first: Box, second: Box) =>
 export const getLabelBox = (
   points: Point[],
   width: number,
-  cards: Box[],
-  labels: Box[],
+  taken: Box[],
   frames: Box[],
   others: Point[][],
 ) => {
+  const shifts = [
+    [0, 0],
+    [width / 2 + 8, 0],
+    [-width / 2 - 8, 0],
+    [0, -LABEL_HEIGHT_PX],
+    [0, LABEL_HEIGHT_PX],
+    [width / 2 + 8, -LABEL_HEIGHT_PX],
+    [-width / 2 - 8, LABEL_HEIGHT_PX],
+  ];
   const spots = LABEL_STOPS.flatMap((stop) => {
     const point = points[Math.round(stop * (points.length - 1))];
-    return [
-      [0, 0],
-      [width / 2 + 8, 0],
-      [-width / 2 - 8, 0],
-      [0, -LABEL_HEIGHT_PX],
-      [0, LABEL_HEIGHT_PX],
-      [width / 2 + 8, -LABEL_HEIGHT_PX],
-      [-width / 2 - 8, LABEL_HEIGHT_PX],
-    ].map((shift): Box => ({
+    return shifts.map((shift): Box => ({
       left: point.x + shift[0] - width / 2,
       right: point.x + shift[0] + width / 2,
       top: point.y + shift[1] - LABEL_HEIGHT_PX / 2,
@@ -241,28 +241,34 @@ export const getLabelBox = (
     top: Math.min(...spots.map((spot) => spot.top)),
     bottom: Math.max(...spots.map((spot) => spot.bottom)),
   };
-  const nearCards = cards.filter((box) => isOverlapping(reach, box));
-  const nearLabels = labels.filter((box) => isOverlapping(reach, box));
+  const obstacles = taken.filter((box) => isOverlapping(reach, box));
   const nearFrames = frames.filter((box) => isOverlapping(reach, box));
-  const costs = spots.map(
-    (spot, index) =>
-      index +
-      (index % 7 === 0 ? 0 : 45) +
-      1000 * nearCards.filter((box) => isOverlapping(spot, box)).length +
-      1000 * nearLabels.filter((box) => isOverlapping(spot, box)).length +
-      400 * nearFrames.filter((box) => isOverlapping(spot, box)).length +
-      60 *
-        others.filter((other) =>
-          other.some(
-            (point) =>
-              point.x > spot.left - 3 &&
-              point.x < spot.right + 3 &&
-              point.y > spot.top - 2 &&
-              point.y < spot.bottom + 2,
-          ),
-        ).length,
-  );
-  return spots[costs.indexOf(Math.min(...costs))];
+  let best = spots[0];
+  let bestCost = Infinity;
+  for (let index = 0; index < spots.length && index < bestCost; index++) {
+    const spot = spots[index];
+    let cost = index + (index % shifts.length === 0 ? 0 : 45);
+    for (const box of obstacles) if (isOverlapping(spot, box)) cost += 1000;
+    for (const box of nearFrames) if (isOverlapping(spot, box)) cost += 400;
+    for (const other of others) {
+      if (other === points) continue;
+      if (
+        other.some(
+          (point) =>
+            point.x > spot.left - 3 &&
+            point.x < spot.right + 3 &&
+            point.y > spot.top - 2 &&
+            point.y < spot.bottom + 2,
+        )
+      )
+        cost += 60;
+    }
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = spot;
+    }
+  }
+  return best;
 };
 
 export const getChartLayout = (
@@ -442,13 +448,16 @@ export const getChartLayout = (
       );
     }
   }
-  const lanes = filled.flat();
+  let left = Infinity;
+  let right = -Infinity;
   let rowTop = 0;
   for (const row of filled) {
     let crossing = 0;
     for (const cell of row) {
       cell.top = rowTop + (cardHeight - cell.height) / 2;
       crossing += cell.below.length + cell.sideCount;
+      left = Math.min(left, cell.x - cell.width / 2);
+      right = Math.max(right, cell.x + cell.width / 2);
     }
     rowTop =
       rowTop +
@@ -530,7 +539,7 @@ export const getChartLayout = (
     return { curve, fromDx, toDx, laneSpots, shape: getCurve(ends) };
   });
 
-  const cardBoxes = cells.map((cell): Box => ({
+  const taken = cells.map((cell): Box => ({
     left: cell.x - cell.width / 2 - 6,
     right: cell.x + cell.width / 2 + 6,
     top: cell.top - 6,
@@ -543,37 +552,21 @@ export const getChartLayout = (
     bottom: frame.top,
   }));
   const labelBoxes = new Map<Curve, Box>();
-  const placedLabels: Box[] = [];
+  const paths =
+    routes.length > MOST_CROSSING_CHECKS ? [] : routes.map((route) => route.shape.points);
   for (const route of routes.toSorted(
     (first, second) => Number(second.curve.isOnBugPath) - Number(first.curve.isOnBugPath),
   )) {
     const width = getWidth(getStepText(route.curve), SMALL_PX) + 10;
-    const box = getLabelBox(
-      route.shape.points,
-      width,
-      cardBoxes,
-      placedLabels,
-      frameBoxes,
-      routes.length > MOST_CROSSING_CHECKS
-        ? []
-        : routes.flatMap((other) => (other === route ? [] : [other.shape.points])),
-    );
+    const box = getLabelBox(route.shape.points, width, taken, frameBoxes, paths);
     labelBoxes.set(route.curve, box);
-    placedLabels.push(box);
+    taken.push(box);
+    left = Math.min(left, box.left);
+    right = Math.max(right, box.right);
   }
 
-  const left =
-    Math.min(
-      ...lanes.map((cell) => cell.x - cell.width / 2),
-      ...placedLabels.map((box) => box.left),
-    ) - MARGIN_PX;
-  const right =
-    Math.max(
-      ...lanes.map((cell) => cell.x + cell.width / 2),
-      ...placedLabels.map((box) => box.right),
-    ) + MARGIN_PX;
-  const top = -MARGIN_PX - 24;
-  const bottom = Math.max(...cells.map((cell) => cell.top + cell.height)) + MARGIN_PX;
+  let bottom = -Infinity;
+  for (const cell of cells) bottom = Math.max(bottom, cell.top + cell.height);
 
   return {
     cells: cells.map((cell): PlacedCell => ({
@@ -605,9 +598,9 @@ export const getChartLayout = (
     }),
     frames,
     legend,
-    left,
-    right,
-    top,
-    bottom,
+    left: left - MARGIN_PX,
+    right: right + MARGIN_PX,
+    top: -MARGIN_PX - 24,
+    bottom: bottom + MARGIN_PX,
   };
 };
