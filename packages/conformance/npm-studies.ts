@@ -251636,4 +251636,90 @@ index aaede5a..f78d78d 100644
    return decodeURIComponent(escape(str));
 `,
   },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/util.js",
+    line: 1657,
+    project: "node-forge",
+    slug: "node-forge-encode-utf8-lone-surrogate",
+    title: "a lone surrogate made the encoder throw instead of encoding U+FFFD",
+    summary:
+      "`forge.util.encodeUtf8` raised `URIError: URI malformed` for a string with an unpaired surrogate, where UTF-8 encoders substitute U+FFFD, so one malformed character stopped the encoding of everything around it.",
+    example:
+      "The encoder was `unescape(encodeURIComponent(str))`, and `encodeURIComponent` rejects an unpaired surrogate. Any string carrying such a code unit, which JSON from a JavaScript peer can contain, failed to encode even when the rest of it was ordinary text, so a digest or signature over it could not be computed.",
+    cause:
+      "`encodeURIComponent` is strict about surrogate pairs. The fix encodes through `TextEncoder`, which substitutes U+FFFD for a lone surrogate, and keeps the old path for environments without it.",
+    action: "encodeLoneSurrogate()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "replacesLoneSurrogate",
+    property:
+      "The record encodes a lone surrogate, a string with one embedded, and the text `h\u00e9`. `replacesLoneSurrogate` requires no exception, the lone surrogate encoded as U+FFFD, and ordinary text unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ lone = FALSE
+/\ standard = TRUE
+
+State 2: <encodeLoneSurrogate>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ lone = FALSE
+/\ standard = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let lone = false;
+let standard = true;
+
+export const encodeLoneSurrogate = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  lone = outputs.lone === true;
+  standard = outputs.standard === true;
+};
+
+export const replacesLoneSurrogate = () => !tested || (!threw && lone && standard);`,
+    record: `import { createRequire } from "node:module";
+import { TextEncoder } from "node:util";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const encode = (text) => {
+  try {
+    return forge.util.bytesToHex(forge.util.encodeUtf8(text));
+  } catch {
+    return null;
+  }
+};
+
+const threw = encode("\\uD800") === null;
+const lone = encode("a\\uD800b") === "61efbfbd62";
+const standard = encode("h\\u00e9") === Buffer.from(new TextEncoder().encode("h\\u00e9")).toString("hex");
+
+console.log(JSON.stringify({ threw, lone, standard }));
+`,
+
+    patch: `diff --git a/lib/util.js b/lib/util.js
+index aaede5a..092cb06 100644
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -1657,2 +1657,10 @@ util.decode64 = function(input) {
+ util.encodeUtf8 = function(str) {
++  if(typeof TextEncoder !== 'undefined') {
++    var utf8 = new TextEncoder().encode(str);
++    var encoded = '';
++    for(var i = 0; i < utf8.length; ++i) {
++      encoded += String.fromCharCode(utf8[i]);
++    }
++    return encoded;
++  }
+   return unescape(encodeURIComponent(str));
+`,
+  },
 ];
