@@ -11,7 +11,6 @@ import {
 } from "react";
 import {
   getCurve,
-  getCurvePoints,
   getLabelBox,
   LABEL_HEIGHT_PX,
   type Box,
@@ -188,8 +187,8 @@ export const useStatechartState = (options: StatechartOptions) => {
         lanes: link.lanes,
         isSide: link.isSide,
       };
-      const shape = getCurve(ends, link.place);
-      const box = getLabelBox(getCurvePoints(ends), link.labelWidth, cards, taken, [], []);
+      const shape = getCurve(ends);
+      const box = getLabelBox(shape.points, link.labelWidth, cards, taken, [], []);
       taken.push(box);
       return {
         ...link,

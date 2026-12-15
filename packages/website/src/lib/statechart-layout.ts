@@ -32,7 +32,6 @@ export interface PlacedLink {
   toIndex: number;
   isUp: boolean;
   isSide: boolean;
-  place: string;
   fromDx: number;
   toDx: number;
   lanes: number[];
@@ -154,14 +153,13 @@ export interface CurveEnds {
   isSide: boolean;
 }
 
-export const getCurve = (ends: CurveEnds, place: string) => {
+export const getCurve = (ends: CurveEnds) => {
   if (ends.isSide) {
     const dip = Math.max(ends.upBottom, ends.lowTop) + 56;
     return {
       line: `M${ends.upX},${ends.upBottom}C${ends.upX},${dip} ${ends.lowX},${dip} ${ends.lowX},${ends.lowTop + 7}`,
       head: `M${ends.lowX - 4.5},${ends.lowTop + 7}h9l-4.5,-7z`,
-      labelX: (ends.upX + ends.lowX) / 2,
-      labelY: dip - 10,
+      points: [{ x: (ends.upX + ends.lowX) / 2, y: Math.max(ends.upBottom, ends.lowTop) + 46 }],
     };
   }
   const upY = ends.upBottom + (ends.isUp ? 7 : 0);
@@ -169,39 +167,35 @@ export const getCurve = (ends: CurveEnds, place: string) => {
   let line = `M${ends.upX},${upY}`;
   let lastX = ends.upX;
   let lastY = upY;
+  const points: Point[] = [];
+  const addSamples = (toX: number, toY: number, bend: number) => {
+    for (let step = 0; step <= CURVE_STEPS; step++) {
+      const along = step / CURVE_STEPS;
+      const rest = 1 - along;
+      points.push({
+        x: lastX * (rest ** 3 + 3 * rest ** 2 * along) + toX * (3 * rest * along ** 2 + along ** 3),
+        y: lastY * rest ** 3 + bend * 3 * rest * along + toY * along ** 3,
+      });
+    }
+  };
   for (let index = 0; index < ends.lanes.length; index += 3) {
     const bend = (lastY + ends.lanes[index + 1]) / 2;
     line += `C${lastX},${bend} ${ends.lanes[index]},${bend} ${ends.lanes[index]},${ends.lanes[index + 1]}V${ends.lanes[index + 2]}`;
+    addSamples(ends.lanes[index], ends.lanes[index + 1], bend);
     lastX = ends.lanes[index];
+    for (let laneY = ends.lanes[index + 1]; laneY < ends.lanes[index + 2]; laneY += 12) {
+      points.push({ x: lastX, y: laneY });
+    }
     lastY = ends.lanes[index + 2];
   }
   const middle = (lastY + lowY) / 2;
-  const spot = ends.lanes.length > 0 ? "lane" : place;
-  const along = ends.isUp ? 0.34 : 0.66;
-  const rest = 1 - along;
+  addSamples(ends.lowX, lowY, middle);
   return {
     line: `${line}C${lastX},${middle} ${ends.lowX},${middle} ${ends.lowX},${lowY}`,
     head: ends.isUp
       ? `M${ends.upX - 4.5},${upY}h9l-4.5,-7z`
       : `M${ends.lowX - 4.5},${lowY}h9l-4.5,7z`,
-    labelX:
-      spot === "lane"
-        ? ends.lanes[0]
-        : spot === "along"
-          ? ends.upX * (rest ** 3 + 3 * rest ** 2 * along) +
-            ends.lowX * (3 * rest * along ** 2 + along ** 3) +
-            (ends.isUp ? 8 : -8)
-          : (spot === "head") === ends.isUp
-            ? ends.upX
-            : ends.lowX,
-    labelY:
-      spot === "lane"
-        ? (ends.lanes[1] + ends.lanes[2]) / 2
-        : spot === "along"
-          ? upY * rest ** 3 + middle * 3 * rest * along + lowY * along ** 3
-          : (spot === "head") === ends.isUp
-            ? upY + 8 + LABEL_HEIGHT_PX / 2
-            : lowY - 8 - LABEL_HEIGHT_PX / 2,
+    points,
   };
 };
 
@@ -213,36 +207,6 @@ const isOverlapping = (first: Box, second: Box) =>
   second.left < first.right &&
   first.top < second.bottom &&
   second.top < first.bottom;
-
-export const getCurvePoints = (ends: CurveEnds) => {
-  if (ends.isSide)
-    return [{ x: (ends.upX + ends.lowX) / 2, y: Math.max(ends.upBottom, ends.lowTop) + 46 }];
-  const points: Point[] = [];
-  let lastX = ends.upX;
-  let lastY = ends.upBottom + (ends.isUp ? 7 : 0);
-  const addCurve = (toX: number, toY: number) => {
-    const bend = (lastY + toY) / 2;
-    for (let step = 0; step <= CURVE_STEPS; step++) {
-      const along = step / CURVE_STEPS;
-      const rest = 1 - along;
-      points.push({
-        x: lastX * (rest ** 3 + 3 * rest ** 2 * along) + toX * (3 * rest * along ** 2 + along ** 3),
-        y: lastY * rest ** 3 + bend * 3 * rest * along + toY * along ** 3,
-      });
-    }
-    lastX = toX;
-    lastY = toY;
-  };
-  for (let index = 0; index < ends.lanes.length; index += 3) {
-    addCurve(ends.lanes[index], ends.lanes[index + 1]);
-    for (let laneY = ends.lanes[index + 1]; laneY < ends.lanes[index + 2]; laneY += 12) {
-      points.push({ x: ends.lanes[index], y: laneY });
-    }
-    lastY = ends.lanes[index + 2];
-  }
-  addCurve(ends.lowX, ends.lowTop - (ends.isUp ? 0 : 7));
-  return points;
-};
 
 export const getLabelBox = (
   points: Point[],
@@ -540,9 +504,6 @@ export const getChartLayout = (
   const routes = curves.map((curve) => {
     const below = belowByCell.get(curve.upper) ?? [];
     const above = aboveByCell.get(curve.lower) ?? [];
-    const headCount = curve.isUp ? below.length : above.length;
-    const tailCount = curve.isUp ? above.length : below.length;
-    const place = headCount === 1 ? "head" : tailCount === 1 ? "tail" : "along";
     const fromDx = getOffset(
       curve.upper,
       below,
@@ -566,9 +527,7 @@ export const getChartLayout = (
       lanes: laneSpots,
       isSide: curve.isSide,
     };
-    const shape = getCurve(ends, place);
-    const points = getCurvePoints(ends);
-    return { curve, place, fromDx, toDx, laneSpots, shape, points };
+    return { curve, fromDx, toDx, laneSpots, shape: getCurve(ends) };
   });
 
   const cardBoxes = cells.map((cell): Box => ({
@@ -590,14 +549,14 @@ export const getChartLayout = (
   )) {
     const width = getWidth(getStepText(route.curve), SMALL_PX) + 10;
     const box = getLabelBox(
-      route.points,
+      route.shape.points,
       width,
       cardBoxes,
       placedLabels,
       frameBoxes,
       routes.length > MOST_CROSSING_CHECKS
         ? []
-        : routes.flatMap((other) => (other === route ? [] : [other.points])),
+        : routes.flatMap((other) => (other === route ? [] : [other.shape.points])),
     );
     labelBoxes.set(route.curve, box);
     placedLabels.push(box);
@@ -632,7 +591,6 @@ export const getChartLayout = (
         toIndex: route.curve.lower.index,
         isUp: route.curve.isUp,
         isSide: route.curve.isSide,
-        place: route.place,
         fromDx: route.fromDx,
         toDx: route.toDx,
         lanes: route.laneSpots,
