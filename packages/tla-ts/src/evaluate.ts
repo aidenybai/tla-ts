@@ -419,25 +419,28 @@ const getChildValue = (callStack: CallStack, child: Expression) => {
   return undefined;
 };
 
-const getReceiver = (expression: Expression, callStack: CallStack) => {
+const getReceiver = (expression: Expression, callStack: CallStack, scope: Scope | undefined) => {
   if (expression.kind === "FunctionApplication") {
     const applied = getChildValue(callStack, expression.function);
     return applied !== undefined && isFunctionValue(applied) ? expression.function : undefined;
   }
   if (expression.kind === "Except") return expression.function;
   if (expression.kind !== "Apply" || expression.args.length !== 2) return undefined;
-  if (["=", "#", "\\"].includes(expression.operator)) return expression.args[0];
-  if (expression.operator === "\\subseteq") {
+  const binding = lookupScope(scope, expression.operator);
+  const operator =
+    binding?.kind === "Operator" && binding.operator.kind === "Builtin"
+      ? binding.operator.name
+      : expression.operator;
+  if (["=", "#", "\\"].includes(operator)) return expression.args[0];
+  if (operator === "\\subseteq") {
     const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isTlcEnumerable(left) ? expression.args[0] : undefined;
   }
-  if (expression.operator === "\\cap" || expression.operator === "\\cup") {
+  if (operator === "\\cap" || operator === "\\cup") {
     const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isReducibleSet(left) ? expression.args[0] : expression.args[1];
   }
-  return expression.operator === "\\in" || expression.operator === "\\notin"
-    ? expression.args[1]
-    : undefined;
+  return operator === "\\in" || operator === "\\notin" ? expression.args[1] : undefined;
 };
 
 export interface Context {
@@ -2832,7 +2835,9 @@ const traceEvaluator =
       const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
       if (error instanceof Error) callStack.failures.set(error, expression);
       const receiver =
-        error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack);
+        error instanceof TlaWarningAsError
+          ? undefined
+          : getReceiver(expression, callStack, context.scope);
       const isChildFailure =
         getChildren(expression).some((child) => child === failed) ||
         (expression.kind === "FunctionApplication" &&
