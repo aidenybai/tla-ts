@@ -6146,6 +6146,22 @@ const getLazyFunctionCopies = (value: LazyFunctionValue) => {
   return copies;
 };
 
+export const rebaseLazyFunction = (
+  value: LazyFunctionValue,
+  rebind: (base: LazyFunctionValue) => LazyFunctionValue | undefined,
+) => {
+  const copies = getLazyFunctionCopies(value);
+  const rebound = rebind(copies.length === 0 ? value : copies[copies.length - 1].original);
+  if (rebound === undefined) return undefined;
+  let current = rebound;
+  for (let index = copies.length - 1; index >= 0; index--) {
+    const copy = copies[index];
+    current = copyLazyFunction(current, copy.path, copy.depth, copy.newValue);
+    current.enumerated = copy.enumerated;
+  }
+  return current;
+};
+
 // TLC evaluates the body at every key of an EXCEPT copy, then applies its EXCEPTs.
 const getCopiedRange = (copy: LazyFunctionCopy, domain: Value[]) => {
   const copies = getLazyFunctionCopies(copy);

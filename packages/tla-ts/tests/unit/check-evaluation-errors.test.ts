@@ -1211,6 +1211,21 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["G", "[G EXCEPT ![<<2, 2>>] = 7]"])(
+    "traces the body of the lazy function %s built at startup, as TLC's CallStackTool#eval rebinds each FcnLambdaValue",
+    async (definition) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE n\nG == [<<x, y>> \\in (0 .. 4) \\X (0 .. 4) |-> IF x < y THEN x + Nat ELSE x]\nGap == ${definition}\nInit == n = 0\nNext == n' = Gap[<<0, 1>>]\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+      });
+      expect([...new Set(ranges)]).toEqual(["7:9-26", "7:14-26", "4:45-72", "4:59-65"]);
+    },
+  );
+
   it.each(["WF", "SF"])(
     "starts the call stack of the ENABLED an instanced %s checks at its action, as TLC's Liveness does",
     async (fairness) => {
