@@ -25,6 +25,7 @@ import {
 } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
+import { getDeferredBodyCheck } from "../../lazy-body";
 import {
   assembleRuntime,
   createLibrary,
@@ -497,8 +498,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       viewTables: prepared.viewTables,
     })),
   };
-  const definitions = new Set<object>(modules.flatMap((prepared) => prepared.module.definitions));
-  return encodeGraph(graph, (holder, key) => key === "body" && definitions.has(holder));
+  return encodeGraph(graph, getDeferredBodyCheck(modules));
 };
 
 class DecodedMap<Key, Entry> extends Map<Key, Entry> {
