@@ -275856,4 +275856,178 @@ index 6567ce6..44b4e2d 100644
    }
 `,
   },
+  {
+    name: "express-subdomain-old",
+    version: "5.3.0",
+    file: "lib/request.js",
+    line: 389,
+    project: "express",
+    slug: "express-subdomains-ipv6",
+    title: "a bracketed ipv6 host is split into subdomains by its dots",
+    summary:
+      "the subdomain getter passes the bracketed hostname to the address test, which rejects brackets, so every ipv6 literal takes the dot splitting branch: `Host: [::ffff:1.2.3.4]` yields subdomains such as `2` and `[::ffff:1` instead of an empty list, and an app that resolves a tenant from the first subdomain answers with a fragment of an ip address. The host header is entirely caller controlled, so a request for the address of the site itself can be routed as though it named a tenant. No CVE covers 5.3.0.",
+    example:
+      "the record serves an app that answers with the main branch or a tenant name taken from the subdomains, then sends five host headers. On 5.3.0 the bracketed address answers a tenant; with the record's patch it answers the main branch, and the two domain names, the dotted name and the two name based hosts keep their answers.",
+    cause:
+      "the getter tests the hostname with the brackets still attached, and the address test returns zero for a bracketed literal, so the host falls through to the dot split, which cuts one address into list entries and then drops two of them. The patch tests the address inside the brackets.",
+    action: "RouteBySubdomain()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSplitAddress",
+    property:
+      "the record serves five host headers and `noSplitAddress` requires the bracketed address to answer the main branch while the two domain names and the two name based hosts keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RouteBySubdomain>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "accepts@2.0.0",
+      "body-parser@2.4.0",
+      "bytes@3.1.2",
+      "call-bind-apply-helpers@1.0.2",
+      "call-bound@1.0.4",
+      "content-disposition@2.0.1",
+      "content-type@2.1.0",
+      "cookie@0.7.2",
+      "cookie-signature@1.2.2",
+      "debug@4.4.3",
+      "depd@2.0.0",
+      "dunder-proto@1.0.1",
+      "ee-first@1.1.1",
+      "encodeurl@2.0.3",
+      "es-define-property@1.0.1",
+      "es-errors@1.3.0",
+      "es-object-atoms@1.1.2",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "finalhandler@2.1.1",
+      "forwarded@0.2.0",
+      "fresh@2.0.0",
+      "function-bind@1.1.2",
+      "get-intrinsic@1.3.0",
+      "get-proto@1.0.1",
+      "gopd@1.2.0",
+      "has-symbols@1.1.0",
+      "hasown@2.0.4",
+      "http-errors@2.0.1",
+      "iconv-lite@0.7.3",
+      "inherits@2.0.4",
+      "ipaddr.js@1.9.1",
+      "is-promise@4.0.0",
+      "math-intrinsics@1.1.0",
+      "media-typer@1.1.1",
+      "merge-descriptors@2.0.0",
+      "mime-db@1.54.0",
+      "mime-types@3.0.2",
+      "ms@2.1.3",
+      "negotiator@1.1.0",
+      "object-inspect@1.14.0",
+      "on-finished@2.4.2",
+      "once@1.4.0",
+      "parseurl@1.3.3",
+      "path-to-regexp@8.4.2",
+      "proxy-addr@2.0.8",
+      "qs@6.17.1",
+      "range-parser@1.3.0",
+      "raw-body@3.0.2",
+      "router@2.3.0",
+      "safer-buffer@2.1.2",
+      "send@1.2.1",
+      "serve-static@2.2.1",
+      "setprototypeof@1.2.0",
+      "side-channel@1.1.1",
+      "side-channel-list@1.0.1",
+      "side-channel-map@1.0.1",
+      "side-channel-weakmap@1.0.2",
+      "statuses@2.0.2",
+      "toidentifier@1.0.1",
+      "type-is@2.1.0",
+      "unpipe@1.0.0",
+      "vary@1.1.2",
+      "wrappy@1.0.2",
+    ],
+
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RouteBySubdomain = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSplitAddress = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+
+const loaded = await import("./module.js");
+const express = loaded.default ?? loaded;
+
+const app = express();
+
+app.get("/", (req, res) => {
+  const subdomains = req.subdomains;
+  const branch = subdomains.length === 0 ? "main" : "tenant:" + subdomains[subdomains.length - 1];
+  res.end(branch);
+});
+
+const server = http.createServer(app);
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const port = server.address().port;
+
+const branchFor = (host) =>
+  new Promise((resolve) => {
+    const request = http.request({ port, path: "/", headers: { Host: host } }, (response) => {
+      let body = "";
+      response.on("data", (chunk) => (body += chunk));
+      response.on("end", () => resolve(body));
+    });
+    request.on("error", () => resolve("error"));
+    request.end();
+  });
+
+const literal = await branchFor("[::ffff:1.2.3.4]");
+const dotted = await branchFor("a.b.example.com");
+const single = await branchFor("sub.example.com");
+const v4 = await branchFor("127.0.0.1");
+const apex = await branchFor("example.com");
+
+server.close();
+
+const controls =
+  dotted === "tenant:a" && single === "tenant:sub" && v4 === "main" && apex === "main";
+
+console.log(JSON.stringify({ leaked: literal !== "main", fixed: literal === "main", controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/request.js b/lib/request.js
+index c0506334..641f39ff 100644
+--- a/lib/request.js
++++ b/lib/request.js
+@@ -388,3 +388,6 @@ defineGetter(req, 'subdomains', function subdomains() {
+   var offset = this.app.get('subdomain offset');
+-  var subdomains = !isIP(hostname)
++  var address = hostname[0] === '[' && hostname[hostname.length - 1] === ']'
++    ? hostname.slice(1, -1)
++    : hostname;
++  var subdomains = !isIP(address)
+     ? hostname.split('.').reverse()
+`,
+  },
 ];
