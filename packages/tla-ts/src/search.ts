@@ -50,6 +50,7 @@ import {
   TlaConfigError,
   TlaEvaluationError,
   TlaModuleError,
+  TlaTooManyStatesError,
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -110,7 +111,11 @@ import {
   type CheckerRuntime,
   type ExportChecks,
 } from "./runtime";
-import { createIncompleteSuccessorError, type SuccessorGenerator } from "./successors";
+import {
+  createIncompleteSuccessorError,
+  forEachInitialState,
+  type SuccessorGenerator,
+} from "./successors";
 import {
   getSpecDescription,
   getSpecificationValue,
@@ -133,7 +138,7 @@ import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { Natives } from "./js-tla-native";
 import type { SuccessorWorkerLauncher } from "./successor-workers";
 import type { ParsedSource } from "./sany/parse";
-import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
+import { getPrimedRanges, replayInitialStates, walkSuccessors } from "./tlc/replay";
 import { getTlcFingerprint, getTlcFingerprints, setFingerprintPolynomial } from "./tlc/fingerprint";
 import { writeTraceSpec } from "./tlc/trace-spec";
 import type { TlcVersion } from "./tlc/version";
@@ -144,6 +149,7 @@ import {
   formatValue,
   freezeStringOrder,
   getModelValues,
+  getSetBound,
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
@@ -1317,6 +1323,35 @@ export const addActionCoverage = (
   // TLC's Spec#getPrimedLocs walks the next-state relation, not its split actions, so it skips the body of a RECURSIVE operator that an action applies.
   buildCoverage(coverage, environment, getPrimedRanges(description.nextRelations, environment));
   return { inits, actions };
+};
+
+export const collectInitialStates = (
+  spec: Specification,
+  environment: Environment,
+  coveredInits: CoveredAction[] | undefined,
+): State[] => {
+  const generated: State[] = [];
+  const addGenerated = (state: State) => {
+    if (generated.length === getSetBound()) throw new TlaTooManyStatesError();
+    generated.push(state);
+    return false;
+  };
+  const init = spec.init;
+  if (coveredInits) {
+    replayInitialStates(coveredInits, environment, addGenerated, (partial) =>
+      addGenerated([...partial]),
+    );
+  } else if (init) {
+    forEachInitialState(
+      init,
+      environment,
+      addGenerated,
+      spec.scope,
+      spec.initPredicates,
+      addGenerated,
+    );
+  }
+  return generated;
 };
 
 export const walkCoveredSuccessors = (

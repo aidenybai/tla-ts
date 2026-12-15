@@ -13,11 +13,17 @@ import {
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
 } from "./errors";
-import { createTracingEnvironment, getUnassignedVariables, type State } from "./evaluate";
+import {
+  createTracingEnvironment,
+  getUnassignedVariables,
+  isComplete,
+  type State,
+} from "./evaluate";
 import { EXIT_STATUS, getMessageExitStatus, withLivenessExitCode } from "./exit-codes";
 import { createLivenessChecker } from "./liveness-checker";
 import {
   addActionCoverage,
+  collectInitialStates,
   getIncompleteSuccessorMessage,
   prepareSearch,
   reportAssumptionViolation,
@@ -25,12 +31,7 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { createLivenessDump, createStateWriter } from "./state-graph";
-import {
-  findMatchingSuccessor,
-  forEachInitialState,
-  forEachSuccessor,
-  type Successor,
-} from "./successors";
+import { findMatchingSuccessor, forEachSuccessor, type Successor } from "./successors";
 import {
   formatNestedMessage,
   formatTlcDate,
@@ -42,7 +43,7 @@ import {
 } from "./tlc/messages";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom } from "./tlc/random";
-import { replayInitialStates, replaySuccessors, walkSuccessors } from "./tlc/replay";
+import { replaySuccessors, walkSuccessors } from "./tlc/replay";
 import { getOptimisticProbability, getActualProbability } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
@@ -305,30 +306,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const initialEntries: StateEntry[] = [];
   let errorState: Value[] | undefined;
   const computeInitialStates = (): number => {
-    const generated: (Value | undefined)[][] = [];
-    const addGenerated = (state: (Value | undefined)[]) => {
-      if (generated.length === getSetBound()) throw new TlaTooManyStatesError();
-      generated.push(state);
-      return false;
-    };
-    const init = search.spec.init;
-    if (covered) {
-      replayInitialStates(covered.inits, environment, addGenerated, (partial) =>
-        addGenerated([...partial]),
-      );
-    } else if (init) {
-      forEachInitialState(
-        init,
-        environment,
-        addGenerated,
-        search.spec.scope,
-        search.spec.initPredicates,
-        addGenerated,
-      );
-    }
+    const generated = collectInitialStates(search.spec, environment, covered?.inits);
     generatedCount = generated.length;
     for (const state of generated) {
-      if (!state.every((value) => value !== undefined)) {
+      if (!isComplete(state)) {
         message(
           MESSAGE_CODE.initialStateIncomplete,
           `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,

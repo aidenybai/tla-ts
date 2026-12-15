@@ -31,6 +31,7 @@ import { createLivenessChecks } from "./liveness-checker";
 import { getNamedRegisters } from "./runtime";
 import {
   addActionCoverage,
+  collectInitialStates,
   createOutputCapture,
   getIncompleteSuccessorMessage,
   prepareSearch,
@@ -42,7 +43,7 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { getActionLabel, toActionValue, type SpecAction } from "./spec-description";
-import { forEachInitialState, forEachSuccessor, type Successor } from "./successors";
+import { forEachSuccessor, type Successor } from "./successors";
 import {
   formatInnerMessage,
   formatNestedMessage,
@@ -58,7 +59,6 @@ import {
 } from "./tlc/messages";
 import { getActionFlowGraph, type ActionStatistics } from "./tlc/action-graph";
 import { createJavaRandom, nextPrime, type JavaRandom } from "./tlc/random";
-import { replayInitialStates } from "./tlc/replay";
 import { getRegisterFunction } from "./tlc/tlc-operators";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
@@ -548,7 +548,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     createCounterExample(runtime, [toRecord(node.state)], [], undefined);
 
   const initialStates: TraceNode[] = [];
-  const generated: (Value | undefined)[][] = [];
   const reportInitialException = (error: unknown, state: Value[] | undefined) => {
     const failure = toEvaluationError(error);
     // Simulator#simulate catches only Exception around the initial states, so TLC#process reports a StackOverflowError alone.
@@ -575,27 +574,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     printSummary();
     return getMessageExitStatus(MESSAGE_CODE.initialState);
   };
-  const init = search.spec.init;
-  const addGenerated = (state: (Value | undefined)[]) => {
-    if (generated.length === getSetBound()) throw new TlaTooManyStatesError();
-    generated.push(state);
-    return false;
-  };
+  let generated: State[];
   try {
-    if (covered) {
-      replayInitialStates(covered.inits, environment, addGenerated, (partial) =>
-        addGenerated([...partial]),
-      );
-    } else if (init) {
-      forEachInitialState(
-        init,
-        environment,
-        addGenerated,
-        search.spec.scope,
-        search.spec.initPredicates,
-        addGenerated,
-      );
-    }
+    generated = collectInitialStates(search.spec, environment, covered?.inits);
   } catch (error) {
     return reportInitialException(error, undefined);
   }

@@ -39,6 +39,19 @@ it("generates every successor of an action past an incomplete one, as TLC's Tool
   });
 });
 
+it.each([undefined, 1])(
+  "reports the first incomplete initial state with coverage %s",
+  (coverage) => {
+    const outputs = searchDepthFirst("Init == x \\in {3, 4}\nNext == x' = x /\\ y' = y", coverage);
+    const messages = outputs.flatMap((output) =>
+      output.kind === "message" ? [output.message] : [],
+    );
+    expect(messages).toEqual([
+      "State is not completely specified by the initial predicate:\n/\\ x = 3\n/\\ y = null\n",
+    ]);
+  },
+);
+
 it("collects the initial states in a StateVec that -maxSetSize bounds, as TLC's DFIDModelChecker does", () => {
   const outputs: DepthFirstOutput[] = [];
   const exitCode = checkDepthFirst({
