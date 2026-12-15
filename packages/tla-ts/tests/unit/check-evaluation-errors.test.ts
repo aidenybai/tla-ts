@@ -4446,6 +4446,40 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      '{"a", "b"}',
+      'Attempted to check equality of string "a" with non-string:\n0',
+      "Line 7, column 10 to line 7, column 19 in M",
+    ],
+    [
+      "0 \\cup 3",
+      "Attempted to check if the value:\n0\nis an element of the integer 0",
+      "Line 7, column 10 to line 7, column 17 in M",
+    ],
+  ])(
+    "evaluates the body of %s that a configuration substitutes for a constant on each reference, as TLC's Tool#lookup does",
+    async (body, message, source) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT Other\nVARIABLE count\nInit == count = 0\nNext == count < 2 /\\ count' = count + 1\nSmall == ${body}\nInv == count \\in Other\n====`,
+        config: "CONSTANT Other <- Small\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint?.reason,
+        formatCallStackLines(result),
+      ]).toEqual([
+        message,
+        message,
+        [
+          "Line 5, column 9 to line 5, column 17 in M",
+          "Line 8, column 8 to line 8, column 22 in M",
+          source,
+        ],
+      ]);
+    },
+  );
+
   it.each(['"a" \\in Nat', "1 \\in STRING", "{} \\in 1..4", "FALSE \\in Int"])(
     "rejects %s",
     async (membership) => {
