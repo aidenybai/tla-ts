@@ -146,7 +146,6 @@ import { createInstanceChecker, type KeyedDeclaration } from "./substitution-lev
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
-  isReevaluationShown,
   type LetOwners,
   type LocalFacts,
   type PreparedFacts,
@@ -194,7 +193,6 @@ interface EnvironmentOptions {
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
-  isCovered?: boolean;
 }
 
 export interface RuntimeInvariant {
@@ -2691,10 +2689,10 @@ export const createEnvironment = (
         : [];
     }),
   );
-  // HACK: a copy has no startup value, so each reference evaluates the substitute's body.
-  for (const key of substitutions.keys()) {
+  // TLC's Tool#lookup evaluates the body of a substituted name's OpDefNode on each reference, so each substitute here is a copy without a startup value.
+  for (const [key, target] of substitutions) {
     const definition = getSubstitute(key);
-    if (definition && (options.isCovered || isReevaluationShown(definition, environment))) {
+    if (definition && !environment.constants.has(target)) {
       environment.reevaluatedSubstitutes.set(key, { ...definition });
     }
   }

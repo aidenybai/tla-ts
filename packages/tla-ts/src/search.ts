@@ -1174,7 +1174,6 @@ export const createCheckEnvironment = (
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
-    isCovered: options.coverage !== undefined,
   });
   return { order, specification };
 };
