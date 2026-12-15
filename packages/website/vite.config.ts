@@ -298,13 +298,12 @@ const FEATURED_FILES = new Set(
 const LISTED_NPM_BUGS = [
   ...Map.groupBy(
     [...NPM_BUGS].filter((entry) => !entry[1].isFixed),
-    (entry) => (entry[1].proof ? entry[0] : `${entry[1].project}:${entry[1].file}`),
+    (entry) =>
+      entry[1].proof || BUG_CATEGORIES.has(entry[0])
+        ? entry[0]
+        : `${entry[1].project}:${entry[1].file}`,
   ),
-].flatMap((group) =>
-  FEATURED_FILES.has(group[0])
-    ? []
-    : [group[1].find((entry) => BUG_CATEGORIES.has(entry[0])) ?? group[1][0]],
-);
+].flatMap((group) => (FEATURED_FILES.has(group[0]) ? [] : [group[1][0]]));
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
 const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
 
