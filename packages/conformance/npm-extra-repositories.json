@@ -678,5 +678,10 @@
     "name": "ipaddr-mapped-old",
     "repository": "https://github.com/whitequark/ipaddr.js.git",
     "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
+  },
+  {
+    "name": "cookie-samesite-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "a437ef03993af559900010f62c294647589c29db"
   }
 ]

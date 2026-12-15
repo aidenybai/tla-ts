@@ -263762,4 +263762,79 @@ index f821948..76add74 100644
                          return rangeName;
 `,
   },
+  {
+    name: "cookie-samesite-old",
+    version: "2.0.2",
+    file: "src/index.ts",
+    line: 383,
+    project: "cookie",
+    slug: "cookie-samesite-none-secure",
+    title: "SameSite=None is serialized without the Secure attribute browsers require",
+    summary:
+      "`stringifySetCookie({ name, value, sameSite: 'none' })` emits `SameSite=None` with no `Secure`, a combination browsers reject and drop, so a cross-site session cookie serialized this way is silently discarded; the library never enforces the pairing. No CVE covers the current release.",
+    example:
+      "the record serializes three cookies: `sameSite: 'none'` without `secure`, the same with `secure: true`, and `lax`/`strict`. In 2.0.2 the first yields `a=b; SameSite=None` with no Secure; with the record's patch it yields `a=b; Secure; SameSite=None`, the explicit `secure` case is unchanged, and `lax`/`strict` still omit Secure.",
+    cause:
+      "the serialization switch appends `SameSite=None` without considering the `secure` flag, although RFC 6265bis requires Secure for None and every major browser enforces it. The patch adds `Secure` for that case unless it is already present, leaving the other policies untouched.",
+    action: "stringify()",
+    observation: "omitted",
+    actual: true,
+    expected: false,
+    invariant: "marksSecure",
+    property:
+      "the record serializes None with and without Secure and the two other policies, and `marksSecure` requires the None cookie to carry Secure while the explicit and non-None cases keep their exact output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ omitted = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <stringify>
+/\ tested = TRUE
+/\ omitted = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let omitted = true;
+let fixed = false;
+let controls = true;
+
+export const stringify = () => {
+  tested = true;
+  omitted = outputs.omitted === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const marksSecure = () => !tested || (!omitted && fixed && controls);`,
+    record: `const { stringifySetCookie } = await import("./module.js");
+
+const noneWithoutSecure = stringifySetCookie({ name: "a", value: "b", sameSite: "none" });
+const omitted = !noneWithoutSecure.includes("Secure");
+const fixed = noneWithoutSecure.includes("Secure") && noneWithoutSecure.includes("SameSite=None");
+const controls =
+  stringifySetCookie({ name: "a", value: "b", sameSite: "none", secure: true }) ===
+    "a=b; Secure; SameSite=None" &&
+  stringifySetCookie({ name: "a", value: "b", sameSite: "lax" }) === "a=b; SameSite=Lax" &&
+  stringifySetCookie({ name: "a", value: "b", sameSite: "strict" }) === "a=b; SameSite=Strict";
+
+console.log(JSON.stringify({ omitted, fixed, controls }));
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..b23bdf1 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -382,2 +382,5 @@ export function stringifySetCookie(
+       case "none":
++        if (!cookie.secure) {
++          str += "; Secure";
++        }
+         str += "; SameSite=None";
+`,
+  },
 ];
