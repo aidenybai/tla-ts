@@ -323,5 +323,10 @@
     "name": "set-value",
     "repository": "https://github.com/jonschlinkert/set-value.git",
     "commit": "ede8cbe0aab4877518e60edc80ca5401768e9f74"
+  },
+  {
+    "name": "node-forge",
+    "repository": "https://github.com/digitalbazaar/forge.git",
+    "commit": "2162bfca12ef16de04a99d8bfa208eabcdf177be"
   }
 ]

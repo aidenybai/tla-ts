@@ -251191,4 +251191,107 @@ console.log(JSON.stringify({ matches: text === "دېكابىر" }));
    ] as const,
 `,
   },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/asn1.js",
+    line: 448,
+    project: "node-forge",
+    slug: "node-forge-der-trailing-bytes",
+    title: "a signature with bytes after its DigestInfo was accepted",
+    summary:
+      "`node-forge` returned true for an RSASSA-PKCS1-v1_5 signature whose decrypted block carried 64 bytes after the DigestInfo, which the padding rules forbid, while OpenSSL rejected the same signature.",
+    example:
+      "Verification decodes the PKCS#1 v1.5 block and parses the DigestInfo with `asn1.fromDer`. The parser stopped after the sequence and did not report the bytes that remained in its buffer, so the check compared the digest it found and ignored the rest of the block. A block padded to the modulus size with extra bytes therefore passed.",
+    cause:
+      "`asn1.fromDer` returned a value whether or not it consumed the whole buffer. The fix makes it throw when bytes remain, which is the strict parsing that upstream 1.3.0 added for CVE-2022-24772.",
+    action: "verifySignature()",
+    observation: "accepted",
+    actual: true,
+    expected: false,
+    invariant: "rejectsTrailingBytes",
+    property:
+      "The record builds a PKCS#1 v1.5 block with 64 bytes after the DigestInfo, raises it with the private key and asks node-forge to verify it. `rejectsTrailingBytes` requires the malformed signature to be refused while a signature made with the private key still verifies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = TRUE
+/\ valid = TRUE
+
+State 2: <verifySignature>
+/\ tested = TRUE
+/\ accepted = TRUE
+/\ valid = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = true;
+let valid = true;
+
+export const verifySignature = () => {
+  tested = true;
+  accepted = outputs.accepted === true;
+  valid = outputs.valid === true;
+};
+
+export const rejectsTrailingBytes = () => !tested || (!accepted && valid);`,
+    record: `import { createRequire } from "node:module";
+import { createHash, constants, generateKeyPairSync, privateDecrypt, sign, verify } from "node:crypto";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const size = privateKey.asymmetricKeyDetails.modulusLength / 8;
+const message = Buffer.from("hello");
+const digest = createHash("sha256").update(message).digest();
+const digestInfo = Buffer.concat([Buffer.from("3031300d060960864801650304020105000420", "hex"), digest]);
+const junk = Buffer.alloc(64, 0xaa);
+const block = Buffer.concat([digestInfo, junk]);
+const padding = Buffer.alloc(size - 3 - block.length, 0xff);
+const encoded = Buffer.concat([Buffer.from([0x00, 0x01]), padding, Buffer.from([0x00]), block]);
+const malformed = privateDecrypt({ key: privateKey, padding: constants.RSA_NO_PADDING }, encoded);
+const wellFormed = sign("sha256", message, privateKey);
+
+const pem = publicKey.export({ type: "spki", format: "pem" });
+const forgeKey = forge.pki.publicKeyFromPem(pem);
+const md = forge.md.sha256.create();
+md.update("hello", "utf8");
+const accepts = (signature) => {
+  try {
+    return forgeKey.verify(md.digest().bytes(), signature.toString("binary"));
+  } catch {
+    return false;
+  }
+};
+
+console.log(
+  JSON.stringify({
+    accepted: accepts(malformed),
+    valid: accepts(wellFormed),
+    openssl: verify("sha256", message, publicKey, malformed),
+  }),
+);
+`,
+    patch: `diff --git a/lib/asn1.js b/lib/asn1.js
+index e0fea0e..cf9e938 100644
+--- a/lib/asn1.js
++++ b/lib/asn1.js
+@@ -441,2 +441,5 @@ asn1.fromDer = function(bytes, options) {
+   }
++  if(!('parseAllBytes' in options)) {
++    options.parseAllBytes = true;
++  }
+ 
+@@ -447,3 +450,7 @@ asn1.fromDer = function(bytes, options) {
+ 
+-  return _fromDer(bytes, bytes.length(), 0, options);
++  var value = _fromDer(bytes, bytes.length(), 0, options);
++  if(options.parseAllBytes && bytes.length() !== 0) {
++    throw new Error('Unparsed DER bytes remain after ASN.1 parsing.');
++  }
++  return value;
+ };
+`,
+  },
 ];
