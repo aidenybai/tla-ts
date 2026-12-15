@@ -99,6 +99,7 @@ import { withRangeEnd } from "../source-location";
 interface ReplayAction {
   expression: Expression;
   scope: Scope | undefined;
+  node?: number;
 }
 
 interface ActionItem {
@@ -1466,7 +1467,7 @@ export const replayEnabled = (
 };
 
 export const replayInitialStates = (
-  inits: (ReplayAction & { node?: number })[],
+  inits: ReplayAction[],
   environment: Environment,
   onState: (state: Value[]) => void,
   onIncomplete?: (state: State) => boolean,
@@ -1482,22 +1483,19 @@ export const replayInitialStates = (
   visit(replay, first.expression, rest, first.scope, getEmptyState(environment), first.node ?? -1);
 };
 
-export const replaySuccessors = <Action extends ReplayAction & { node?: number }>(
-  actions: Action[],
+export const isLiteralAction = (action: ReplayAction) => LITERAL_KINDS.has(action.expression.kind);
+
+export const getReplayedSuccessors = (
+  action: ReplayAction,
   state: Value[],
   environment: Environment,
-  onState: (state: Value[], action: Action, node: number) => void,
-) => {
-  if (actions.some((action) => LITERAL_KINDS.has(action.expression.kind))) return;
+): Value[][] => {
+  const successors: Value[][] = [];
+  const node = action.node ?? -1;
+  walkSuccessors(action, node, state, environment, (next) => successors.push(next));
   const coverage = environment.coverage;
-  for (const action of actions) {
-    const successors: Value[][] = [];
-    const node = action.node ?? -1;
-    walkSuccessors(action, node, state, environment, (next) => successors.push(next));
-    if (coverage && node !== -1) coverage.primary[node] += successors.length;
-    for (let index = 0; index < successors.length; index++)
-      onState(successors[index], action, node);
-  }
+  if (coverage && node !== -1) coverage.primary[node] += successors.length;
+  return successors;
 };
 
 export const walkSuccessors = (

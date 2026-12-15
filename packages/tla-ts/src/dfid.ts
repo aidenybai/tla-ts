@@ -43,7 +43,7 @@ import {
 } from "./tlc/messages";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom } from "./tlc/random";
-import { replaySuccessors, walkSuccessors } from "./tlc/replay";
+import { getReplayedSuccessors, isLiteralAction, walkSuccessors } from "./tlc/replay";
 import { getOptimisticProbability, getActualProbability } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
@@ -663,33 +663,31 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     let isViolated = false;
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
-        const successors: Value[][] = [];
-        replaySuccessors([action], entry.state, tracing, (successor) => successors.push(successor));
+        if (isLiteralAction(action)) return true;
+        const successors = getReplayedSuccessors(action, entry.state, tracing);
         generatedCount += successors.length;
-        return successors.every(
-          (successor) =>
-            successor.every((value) => value !== undefined) &&
-            search.checkReplayedSuccessor(
-              entry.state,
-              successor,
-              tracing,
-              () => {
-                const fingerprint = runtime.getFingerprint(successor);
-                const isNew = setStatus(fingerprint, 0) === 0;
-                if (source) {
-                  stateWriter?.writeUnlabeledSuccessor(
-                    source,
-                    search.getGraphState(successor, fingerprint, level + 1),
-                    !isNew,
-                  );
-                }
-                return isNew;
-              },
-              () => {
-                isViolated = true;
-                return false;
-              },
-            ),
+        return successors.every((successor) =>
+          search.checkReplayedSuccessor(
+            entry.state,
+            successor,
+            tracing,
+            () => {
+              const fingerprint = runtime.getFingerprint(successor);
+              const isNew = setStatus(fingerprint, 0) === 0;
+              if (source) {
+                stateWriter?.writeUnlabeledSuccessor(
+                  source,
+                  search.getGraphState(successor, fingerprint, level + 1),
+                  !isNew,
+                );
+              }
+              return isNew;
+            },
+            () => {
+              isViolated = true;
+              return false;
+            },
+          ),
         );
       });
       // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.

@@ -137,7 +137,12 @@ import {
   type FailureMessage,
 } from "./tlc/messages";
 import { createTautologyError } from "./liveness";
-import { replayInitialStates, replaySuccessors, walkSuccessors } from "./tlc/replay";
+import {
+  getReplayedSuccessors,
+  isLiteralAction,
+  replayInitialStates,
+  walkSuccessors,
+} from "./tlc/replay";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
@@ -1017,14 +1022,17 @@ const searchStates = (
           search.properties.liveness.length > 0
             ? createReplayedSuccessorSet(tracing.callStack, search.getTlcOrder())
             : undefined;
-        replaySuccessors(
-          coverage ? coverageActions : nextActions,
-          state,
-          tracing,
-          (next, action, node) => {
+        const actions = coverage ? coverageActions : nextActions;
+        if (actions.some(isLiteralAction)) return;
+        for (let actionIndex = 0; actionIndex < actions.length; actionIndex++) {
+          const action = actions[actionIndex];
+          const successors = getReplayedSuccessors(action, state, tracing);
+          for (let position = 0; position < successors.length; position++) {
+            const next = successors[position];
             const addFingerprint = () => {
               const replayed = addReplayed(next);
-              if (coverage && replayed.isUnseen) coverage.secondary[node]++;
+              if (coverage && replayed.isUnseen)
+                coverage.secondary[coverageActions[actionIndex].node]++;
               if (sourceState) {
                 stateWriter?.writeSuccessor(
                   sourceState,
@@ -1058,8 +1066,8 @@ const searchStates = (
             );
             if (!isGoingOn) throw STOP_REPLAY;
             runtime.queueSize += runtime.distinctStates - distinctStates;
-          },
-        );
+          }
+        }
       }),
     );
   const tlcFingerprints: number[] = [];
