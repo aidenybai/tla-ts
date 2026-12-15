@@ -405,6 +405,10 @@ const proveWithBackends = async (
       (run.results.get(fingerprint) ?? new Map()).set(attempt.method.prover, attempt),
     );
   };
+  const recordEncodingFailure = (method: Method, error: TlaProverError) => {
+    record({ kind: "unencoded", method, reason: error.message });
+    failures.push({ reason: `${method.prover} failed: ${error.message}`, isDecided: true });
+  };
   const skip = (method: Method, reason: string) => {
     attempts.push({ kind: "skipped", method, reason });
     failures.push({ reason, isDecided: false });
@@ -506,66 +510,33 @@ const proveWithBackends = async (
     try {
       const encoder = ENCODERS[method.prover];
       const timeLimitMs = Math.max(method.timeLimitMs, BACKEND_WAIT_MS);
+      let decision: Decision | undefined;
+      let text: string | undefined;
       if (method.prover === "zenon" && run.isInProcess && run.settings.onInput === undefined) {
         const directShipped = getShipped();
-        const directResult = (() => {
-          try {
-            return { decision: decideZenonDirect(directShipped, { timeLimitMs, signal }) };
-          } catch (error: unknown) {
-            return { error };
-          }
-        })();
-        if ("error" in directResult) {
-          if (directResult.error instanceof TlaProverError) {
-            record({ kind: "unencoded", method, reason: directResult.error.message });
-            failures.push({
-              reason: `${method.prover} failed: ${directResult.error.message}`,
-              isDecided: true,
-            });
-            continue;
-          }
-          throw directResult.error;
-        }
-        if (directResult.decision !== undefined) {
-          const decision = directResult.decision;
-          const isProved = decision.verdict === "unsat";
-          record({
-            kind: "decided",
-            method,
-            verdict: decision.verdict,
-            timeUsedMs: decision.timeUsedMs,
-            ...(isProved
-              ? {
-                  proof: run.isProofOmitted
-                    ? ""
-                    : (encoder.getProof?.(
-                        method,
-                        encodeZenon(obligation.id, directShipped),
-                        decision,
-                      ) ?? ""),
-                }
-              : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
-            ...(decision.errorOutput !== undefined && { errorOutput: decision.errorOutput }),
-          });
-          if (isProved) return getProvedReport(method.prover);
-          failures.push({
-            reason: `${method.prover} answered ${decision.verdict}`,
-            isDecided: true,
-          });
+        try {
+          decision = decideZenonDirect(directShipped, { timeLimitMs, signal });
+        } catch (error) {
+          if (!(error instanceof TlaProverError)) throw error;
+          recordEncodingFailure(method, error);
           continue;
         }
+        if (decision?.verdict === "unsat" && !run.isProofOmitted) {
+          text = encodeZenon(obligation.id, directShipped);
+        }
       }
-      const isCaseNumbered =
-        encoder.isCaseNumbered &&
-        (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
-          hasIncompleteCase(sequent.active));
-      const session = isCaseNumbered
-        ? await (numberedSession ??= getSession(run, index))
-        : { caseErrors: 0 };
-      const name = getTemporaryName();
-      const file = `${name}${encoder.suffix}`;
-      const chunks: string[] = [];
-      const encodingError = (() => {
+      if (decision === undefined) {
+        const isCaseNumbered =
+          encoder.isCaseNumbered &&
+          (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
+            hasIncompleteCase(sequent.active));
+        const session = isCaseNumbered
+          ? await (numberedSession ??= getSession(run, index))
+          : { caseErrors: 0 };
+        const name = getTemporaryName();
+        const file = `${name}${encoder.suffix}`;
+        const chunks: string[] = [];
+        let encodingError: unknown;
         try {
           encoder.encode({
             obligation,
@@ -580,26 +551,21 @@ const proveWithBackends = async (
               run.settings.onInput === undefined && run.settings.solveSmt === undefined,
             write: (text) => chunks.push(text),
           });
-          return undefined;
-        } catch (error: unknown) {
-          return error;
+        } catch (error) {
+          encodingError = error;
         }
-      })();
-      const text = chunks.join("");
-      run.settings.onInput?.(file, text);
-      if (encodingError instanceof TlaProverError) {
-        record({ kind: "unencoded", method, reason: encodingError.message });
-        failures.push({
-          reason: `${method.prover} failed: ${encodingError.message}`,
-          isDecided: true,
-        });
-        continue;
+        text = chunks.join("");
+        run.settings.onInput?.(file, text);
+        if (encodingError instanceof TlaProverError) {
+          recordEncodingFailure(method, encodingError);
+          continue;
+        }
+        if (encodingError !== undefined) throw encodingError;
+        decision =
+          method.prover === "smt" && run.settings.solveSmt
+            ? await run.settings.solveSmt(file, text, timeLimitMs)
+            : await run.decide(method.prover, text, { timeLimitMs, signal }, index);
       }
-      if (encodingError !== undefined) throw encodingError;
-      const decision =
-        method.prover === "smt" && run.settings.solveSmt
-          ? await run.settings.solveSmt(file, text, timeLimitMs)
-          : await run.decide(method.prover, text, { timeLimitMs, signal }, index);
       const isProved = decision.verdict === "unsat";
       record({
         kind: "decided",
@@ -607,7 +573,7 @@ const proveWithBackends = async (
         verdict: decision.verdict,
         timeUsedMs: decision.timeUsedMs,
         ...(isProved
-          ? { proof: encoder.getProof?.(method, text, decision) ?? "" }
+          ? { proof: text === undefined ? "" : (encoder.getProof?.(method, text, decision) ?? "") }
           : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
         ...(decision.errorOutput !== undefined && { errorOutput: decision.errorOutput }),
       });
