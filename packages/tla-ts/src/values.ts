@@ -104,6 +104,8 @@ interface ProductSetValue extends LazySet, CostedSet {
   hasFilter: boolean;
 }
 
+type CartesianProduct = FunctionSetValue | RecordSetValue | ProductSetValue;
+
 interface SequenceSetValue extends LazySet {
   kind: "SequenceSet";
   base: Value;
@@ -3311,6 +3313,15 @@ const describeUnenumerableComponent = (value: RecordSetValue | ProductSetValue, 
     ? `Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the \`${value.names[index]}' field:\n${prettyPrint(formatValue(value.sets[index]))}`
     : `Attempted to enumerate a set of the form s1 \\X s2 ... \\X sn,\nbut can't enumerate s${index}:\n${prettyPrint(formatValue(value.factors[index]))}`;
 
+const getProductComponent = (value: CartesianProduct, index: number) => {
+  if (value.kind === "FunctionSet") return value.range;
+  const set = value.kind === "RecordSet" ? value.sets[index] : value.factors[index];
+  if (isOverriddenSet(set)) {
+    throw createAttemptError(describeUnenumerableComponent, value, index);
+  }
+  return set;
+};
+
 const getComponentElements = (
   value: RecordSetValue | ProductSetValue,
   getElements: (set: Value) => Value[] | LazySubsets,
@@ -3320,10 +3331,7 @@ const getComponentElements = (
   const lists: (Value[] | LazySubsets)[] = [];
   let isPastBound = false;
   for (let index = 0; index < sets.length; index++) {
-    const set = sets[index];
-    if (isOverriddenSet(set)) {
-      throw createAttemptError(describeUnenumerableComponent, value, index);
-    }
+    const set = getProductComponent(value, index);
     markSortedSet(set);
     if (isBounded && isStreamedPastBound(set)) {
       isPastBound = true;
@@ -3521,7 +3529,7 @@ const getUnboundedElements = (value: Value): Value[] => {
 };
 
 const collectUnboundedSet = (
-  value: FunctionSetValue | RecordSetValue | ProductSetValue | FilteredSetValue,
+  value: CartesianProduct | FilteredSetValue,
   opened: OpenedStream | undefined,
   isSorted: boolean,
 ) => {
@@ -3895,7 +3903,7 @@ interface FilterStream {
 
 interface ProductStream {
   kind: "Product";
-  set: FunctionSetValue | RecordSetValue | ProductSetValue;
+  set: CartesianProduct;
   costModel: ValueCostModel | undefined;
   domain: Value[];
   parts: ElementStream[];
@@ -3969,7 +3977,7 @@ const isPredicated = (value: Value): boolean => {
   }
 };
 
-const isPredicatedProduct = (value: FunctionSetValue | RecordSetValue | ProductSetValue) =>
+const isPredicatedProduct = (value: CartesianProduct) =>
   value.hasFilter &&
   value.isCached !== true &&
   !value.enumerated &&
@@ -4101,10 +4109,23 @@ const getEnumeratedDomain = (domain: Value) => {
   return elements;
 };
 
+const openProductParts = (stream: ProductStream | ChargedProductStream) => {
+  const value = stream.set;
+  if (value.kind === "RecordSet") return value.sets.length;
+  if (value.kind === "ProductSet") return value.factors.length;
+  openOperandStream(value.domain, true);
+  if (isOverriddenSet(value.domain)) {
+    throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
+  }
+  stream.domain = getEnumeratedDomain(value.domain);
+  if ((stream.domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
+    throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
+  }
+  return stream.domain.length;
+};
+
 // TLC's elements() checks that the set has an element and reads the first element of each component, which nextElement continues.
-const openProductStream = (
-  value: FunctionSetValue | RecordSetValue | ProductSetValue,
-): ElementStream => {
+const openProductStream = (value: CartesianProduct): ElementStream => {
   if (!isVersion174 && isEmptySet(value)) return EMPTY_STREAM;
   const stream: ProductStream = {
     kind: "Product",
@@ -4115,27 +4136,9 @@ const openProductStream = (
     current: [],
     isDone: false,
   };
-  if (value.kind === "FunctionSet") {
-    openOperandStream(value.domain, true);
-    if (isOverriddenSet(value.domain)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
-    }
-    stream.domain = getEnumeratedDomain(value.domain);
-    if ((stream.domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
-    }
-  }
-  const sets =
-    value.kind === "FunctionSet"
-      ? stream.domain.map(() => value.range)
-      : value.kind === "RecordSet"
-        ? value.sets
-        : value.factors;
-  for (let index = 0; index < sets.length; index++) {
-    if (value.kind !== "FunctionSet" && isOverriddenSet(sets[index])) {
-      throw createAttemptError(describeUnenumerableComponent, value, index);
-    }
-    const part = openPart(sets[index]);
+  const count = openProductParts(stream);
+  for (let index = 0; index < count; index++) {
+    const part = openPart(getProductComponent(value, index));
     const element = getNextElement(part);
     if (element === undefined) return EMPTY_STREAM;
     stream.parts.push(part);
@@ -4377,7 +4380,7 @@ interface ChargedProductStream {
   kind: "ChargedProduct";
   node: number;
   costModel: ValueCostModel;
-  set: FunctionSetValue | RecordSetValue | ProductSetValue;
+  set: CartesianProduct;
   domain: Value[];
   parts: ChargedStream[];
   current: Value[];
@@ -4608,7 +4611,7 @@ const hasChargedEmptySet = (charges: ChargeTable, sets: Value[]) => {
 
 const openChargedProduct = (
   charges: ChargeTable,
-  value: FunctionSetValue | RecordSetValue | ProductSetValue,
+  value: CartesianProduct,
   node: number,
 ): ChargedStream => {
   if (!isVersion174 && isChargedEmpty(charges, value)) return EMPTY_CHARGED_STREAM;
@@ -4622,27 +4625,9 @@ const openChargedProduct = (
     current: [],
     isDone: false,
   };
-  if (value.kind === "FunctionSet") {
-    openOperandStream(value.domain, true);
-    if (isOverriddenSet(value.domain)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
-    }
-    stream.domain = getEnumeratedDomain(value.domain);
-    if ((stream.domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
-    }
-  }
-  const sets =
-    value.kind === "FunctionSet"
-      ? stream.domain.map(() => value.range)
-      : value.kind === "RecordSet"
-        ? value.sets
-        : value.factors;
-  for (let index = 0; index < sets.length; index++) {
-    if (value.kind !== "FunctionSet" && isOverriddenSet(sets[index])) {
-      throw createAttemptError(describeUnenumerableComponent, value, index);
-    }
-    const part = openChargedPart(charges, sets[index]);
+  const count = openProductParts(stream);
+  for (let index = 0; index < count; index++) {
+    const part = openChargedPart(charges, getProductComponent(value, index));
     const element = getNextChargedElement(charges, part);
     if (element === undefined) return EMPTY_CHARGED_STREAM;
     stream.parts.push(part);
@@ -4865,10 +4850,8 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
   return set.elements;
 };
 
-const getProductStream = (
-  value: FunctionSetValue | RecordSetValue | ProductSetValue,
-  opened: OpenedStream | undefined,
-) => (opened === undefined || opened.kind === "Cup" ? openProductStream(value) : opened);
+const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
+  opened === undefined || opened.kind === "Cup" ? openProductStream(value) : opened;
 
 const getPulledElements = (stream: ElementStream, isBounded: boolean) => {
   const elements: Value[] = [];
@@ -4933,9 +4916,7 @@ const openStream = (value: Value, isEager: boolean): OpenedStream | undefined =>
 };
 
 // TLC's elements() does this work up front, which shows only in frames or before S \cup T streams its other operand.
-const openCombinedStream = (
-  value: SubsetValue | FunctionSetValue | RecordSetValue | ProductSetValue,
-) => {
+const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
   switch (value.kind) {
     case "Subset": {
       const base = value.base;
@@ -4969,10 +4950,7 @@ const openCombinedStream = (
       if (value.enumerated || isEmptySet(value)) return;
       const sets = value.kind === "RecordSet" ? value.sets : value.factors;
       for (let index = 0; index < sets.length; index++) {
-        if (isOverriddenSet(sets[index])) {
-          throw createAttemptError(describeUnenumerableComponent, value, index);
-        }
-        openOperandStream(sets[index], true);
+        openOperandStream(getProductComponent(value, index), true);
       }
     }
   }
@@ -5387,7 +5365,7 @@ const getLazyDomainSize = (value: LazyFunctionValue, version?: TlcVersion) => {
 };
 
 const getCombinedCardinality = (
-  value: SubsetValue | FunctionSetValue | RecordSetValue | ProductSetValue,
+  value: SubsetValue | CartesianProduct,
   version: TlcVersion | undefined,
 ) => {
   switch (value.kind) {
