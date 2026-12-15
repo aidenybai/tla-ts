@@ -743,5 +743,10 @@
     "name": "htmlparser2-old",
     "repository": "https://github.com/fb55/htmlparser2.git",
     "commit": "c73fec0c0586647cd1269d2598e2ba4203d0207f"
+  },
+  {
+    "name": "yaml-quadratic-old",
+    "repository": "https://github.com/eemeli/yaml.git",
+    "commit": "1440ecd3d1bff41e4ac399f8f6839e810328bd16"
   }
 ]

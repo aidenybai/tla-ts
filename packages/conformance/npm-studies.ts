@@ -264911,4 +264911,170 @@ index 800ca0e..effcbbb 100644
          }
 `,
   },
+  {
+    name: "yaml-quadratic-old",
+    version: "2.9.1",
+    file: "src/compose/util-map-includes.ts",
+    line: 18,
+    project: "yaml",
+    slug: "yaml-quadratic-keys",
+    title: "parsing a mapping slows down quadratically with the number of keys",
+    summary:
+      "every mapping key is checked against all preceding keys with `items.some`, so a document with `n` keys costs `n * n / 2` comparisons even when no key repeats: 40,000 keys take about 5 seconds and 200,000 keys take about 12 minutes, while the same document parsed with `uniqueKeys: false` takes well under a second. Both documents are plain flat mappings under 2 MB. No CVE covers 2.9.1.",
+    example:
+      "the record parses a flat mapping of 40,000 keys and requires it to finish inside one second, then checks that the value is complete, that a repeated key still raises `DUPLICATE_KEY`, and that two `.nan` keys are still accepted. On 2.9.1 the parse takes about 5 seconds; with the record's patch it takes about 150 milliseconds and the other three checks are unchanged.",
+    cause:
+      "`mapIncludes` scans the pairs composed so far, and the duplicate-key answer only needs the set of keys already present, not a scan. The patch keeps that set: an identity set for the key nodes and a value set for scalar keys, both threaded through the block and flow collection resolvers. `NaN` is left out of the value set because the default comparison uses `===`, which no `NaN` satisfies, and a custom `uniqueKeys` function still falls back to the scan because it can mean anything.",
+    action: "parseDocument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "matchesBudget",
+    property:
+      "the record parses a flat 40,000-key mapping, checks its contents, and repeats the duplicate-key and `NaN`-key cases, and `matchesBudget` requires the parse to finish inside a second while the duplicate and `NaN` behaviour stays the same.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseDocument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseDocument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const matchesBudget = () => !tested || (!leaked && fixed && controls);`,
+    record: `const { parse } = await import("./module.js");
+
+const input = Array.from({ length: 40000 }, (_, index) => "k" + index + ": " + index).join("\\n");
+
+const start = Date.now();
+const value = parse(input);
+const elapsed = Date.now() - start;
+
+const slow = elapsed > 1000;
+const correct = Object.keys(value).length === 40000 && value.k39999 === 39999;
+
+const duplicate = (() => {
+  try {
+    parse("a: 1\\na: 2");
+    return "none";
+  } catch (error) {
+    return error.code ?? error.message;
+  }
+})();
+
+const nanKeys = (() => {
+  try {
+    parse(".nan: 1\\n.nan: 2");
+    return "ok";
+  } catch (error) {
+    return error.code ?? error.message;
+  }
+})();
+
+const leaked = slow;
+const fixed = !slow;
+const controls = correct && duplicate === "DUPLICATE_KEY" && nanKeys === "ok";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/src/compose/resolve-block-map.ts b/src/compose/resolve-block-map.ts
+index d01c7a6..8e30221 100644
+--- a/src/compose/resolve-block-map.ts
++++ b/src/compose/resolve-block-map.ts
+@@ -10,3 +10,3 @@ import { containsNewline } from './util-contains-newline.ts'
+ import { flowIndentCheck } from './util-flow-indent-check.ts'
+-import { mapIncludes } from './util-map-includes.ts'
++import { createKeyIndex, mapIncludes } from './util-map-includes.ts'
+ 
+@@ -26,2 +26,3 @@ export function resolveBlockMap(
+   let offset = bm.offset
++  const keyIndex = createKeyIndex()
+   let commentEnd: number | null = null
+@@ -79,3 +80,3 @@ export function resolveBlockMap(
+ 
+-    if (mapIncludes(ctx, map.items, keyNode))
++    if (mapIncludes(ctx, map.items, keyNode, keyIndex))
+       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
+diff --git a/src/compose/resolve-flow-collection.ts b/src/compose/resolve-flow-collection.ts
+index addd5a4..cda9490 100644
+--- a/src/compose/resolve-flow-collection.ts
++++ b/src/compose/resolve-flow-collection.ts
+@@ -12,3 +12,3 @@ import { resolveProps } from './resolve-props.ts'
+ import { containsNewline } from './util-contains-newline.ts'
+-import { mapIncludes } from './util-map-includes.ts'
++import { createKeyIndex, mapIncludes } from './util-map-includes.ts'
+ 
+@@ -32,2 +32,3 @@ export function resolveFlowCollection(
+   coll.flow = true
++  const keyIndex = createKeyIndex()
+   const atRoot = ctx.atRoot
+@@ -196,3 +197,3 @@ export function resolveFlowCollection(
+         const map = coll as YAMLMap.Parsed
+-        if (mapIncludes(ctx, map.items, keyNode))
++        if (mapIncludes(ctx, map.items, keyNode, keyIndex))
+           onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
+diff --git a/src/compose/util-map-includes.ts b/src/compose/util-map-includes.ts
+index 1b5f8ed..7e37065 100644
+--- a/src/compose/util-map-includes.ts
++++ b/src/compose/util-map-includes.ts
+@@ -5,2 +5,11 @@ import type { ComposeContext } from './compose-node.ts'
+ 
++export interface KeyIndex {
++  nodes: Set<ParsedNode>
++  values: Set<unknown>
++}
++
++export function createKeyIndex(): KeyIndex {
++  return { nodes: new Set(), values: new Set() }
++}
++
+ export function mapIncludes(
+@@ -8,3 +17,4 @@ export function mapIncludes(
+   items: Pair<ParsedNode>[],
+-  search: ParsedNode
++  search: ParsedNode,
++  index: KeyIndex
+ ) {
+@@ -12,8 +22,14 @@ export function mapIncludes(
+   if (uniqueKeys === false) return false
+-  const isEqual =
+-    typeof uniqueKeys === 'function'
+-      ? uniqueKeys
+-      : (a: ParsedNode, b: ParsedNode) =>
+-          a === b || (isScalar(a) && isScalar(b) && a.value === b.value)
+-  return items.some(pair => isEqual(pair.key, search))
++  if (typeof uniqueKeys === 'function')
++    return items.some(pair => uniqueKeys(pair.key, search))
++
++  if (index.nodes.has(search)) return true
++  index.nodes.add(search)
++  if (isScalar(search)) {
++    const { value } = search
++    if (value !== value) return false
++    if (index.values.has(value)) return true
++    index.values.add(value)
++  }
++  return false
+ }
+`,
+  },
 ];
