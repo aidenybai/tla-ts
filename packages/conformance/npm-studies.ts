@@ -264225,4 +264225,88 @@ index 9022443..c60f2f5 100644
    // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
 `,
   },
+  {
+    name: "isabs-old",
+    version: "5.0.0",
+    file: "index.js",
+    line: 32,
+    project: "is-absolute-url",
+    slug: "is-absolute-url-scheme-only",
+    title: "the current release calls a scheme with no host an absolute URL",
+    summary:
+      "`isAbsoluteUrl('http://')` and `isAbsoluteUrl('http://exa mple.com')` are true, although `new URL` rejects both, so a caller that trusts the answer and hands the string to `fetch` or `new URL` raises where the check promised a usable URL. No CVE covers it.",
+    example:
+      "the record asks the helper about `http://`, a URL with a space in the host, a valid absolute URL, an IPv6 authority, a relative path and a protocol-relative string. In 5.0.0 the first two are accepted; with the record's patch they are rejected, while the valid and relative answers are unchanged.",
+    cause:
+      "the function matches a protocol prefix with a regular expression and never parses the result, so a missing authority or an illegal host character passes. The patch parses http(s) candidates with `URL` and rejects those it throws on, leaving the protocol filter and the Windows-path case as they were.",
+    action: "isAbsoluteUrl()",
+    observation: "acceptsInvalid",
+    actual: true,
+    expected: false,
+    invariant: "checksParse",
+    property:
+      "the record tests two unparseable absolute-looking strings, two valid ones and two relative ones, and `checksParse` requires the invalid pair to be rejected while the other answers stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ acceptsInvalid = TRUE
+/\ rejectsInvalid = FALSE
+/\ valid = TRUE
+/\ relative = TRUE
+
+State 2: <isAbsoluteUrl>
+/\ tested = TRUE
+/\ acceptsInvalid = TRUE
+/\ rejectsInvalid = FALSE
+/\ valid = TRUE
+/\ relative = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let acceptsInvalid = true;
+let rejectsInvalid = false;
+let valid = true;
+let relative = true;
+
+export const isAbsoluteUrl = () => {
+  tested = true;
+  acceptsInvalid = outputs.acceptsInvalid === true;
+  rejectsInvalid = outputs.rejectsInvalid === true;
+  valid = outputs.valid === true;
+  relative = outputs.relative === true;
+};
+
+export const checksParse = () => !tested || (!acceptsInvalid && rejectsInvalid && valid && relative);`,
+    record: `const { default: isAbsoluteUrl } = await import("./module.js");
+
+const acceptsInvalid = isAbsoluteUrl("http://") && isAbsoluteUrl("http://exa mple.com");
+const rejectsInvalid = !isAbsoluteUrl("http://") && !isAbsoluteUrl("http://exa mple.com");
+const valid = isAbsoluteUrl("http://example.com/a?b#c") === true && isAbsoluteUrl("https://[::1]:8080/") === true;
+const relative = isAbsoluteUrl("/path") === false && isAbsoluteUrl("//evil.com") === false;
+
+console.log(JSON.stringify({ acceptsInvalid, rejectsInvalid, valid, relative }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 9b94a9b..c3c8e3c 100644
+--- a/index.js
++++ b/index.js
+@@ -32,3 +32,13 @@ export default function isAbsoluteUrl(url, options = {}) {
+ 	// When httpOnly is true, only allow HTTP(S) protocols
+-	return HTTP_PROTOCOLS_REGEX.test(url);
++	if (!HTTP_PROTOCOLS_REGEX.test(url)) {
++		return false;
++	}
++
++	try {
++		new URL(url);
++	} catch {
++		return false;
++	}
++
++	return true;
+ }
+`,
+  },
 ];

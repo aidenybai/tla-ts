@@ -703,5 +703,10 @@
     "name": "ip-expanded-old",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "isabs-old",
+    "repository": "https://github.com/sindresorhus/is-absolute-url.git",
+    "commit": "76c6aff8bd56c55977f37ec71a5d9562bd55ea64"
   }
 ]
