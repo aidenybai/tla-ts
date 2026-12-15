@@ -293338,4 +293338,369 @@ index 55bd86445..852cc41c3 100644
    }
 `,
   },
+  {
+    name: "jsdiff-name-old",
+    version: "9.0.0",
+    file: "src/patch/parse.ts",
+    line: 418,
+    project: "diff",
+    slug: "diff-edge-space-name",
+    title: "a file name with a leading or trailing space is lost when a patch is parsed",
+    summary:
+      "the patch reader trims the two header lines, so a patch for a file whose name begins or ends with a space parses back with a different name, and a caller that opens the path from the parsed header reads and writes a different file than the patch names. The library writes such a name unquoted, so its own output cannot be parsed back. No CVE covers 9.0.0.",
+    example:
+      "the record round trips four file names through a generated patch and applies one patch, then checks a plain name and a name with a tab. On 9.0.0 the names with an edge space come back trimmed; with the record's patch they survive, and the plain, spaced and tabbed names keep their text.",
+    cause:
+      "the reader strips the header line with a trim, which deletes spaces that belong to the name, and it splits on a tab that may sit inside the name. The patch skips the single separator space and removes only a carriage return.",
+    action: "RunNameRecord()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsFileName",
+    property:
+      "the record round trips six names and applies one patch, and `keepsFileName` requires the edge space names to survive while the plain, spaced and tabbed names keep their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RunNameRecord>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RunNameRecord = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsFileName = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { createPatch, parsePatch, applyPatch } = loaded;
+
+const roundTrips = (name) => {
+  const parsed = parsePatch(createPatch(name, "one\\n", "two\\n"));
+  return (
+    parsed.length === 1 && parsed[0].oldFileName === name && parsed[0].newFileName === name
+  );
+};
+
+const edgeSpaces = roundTrips(" lead.txt") && roundTrips("trail.txt ");
+
+const controls =
+  roundTrips("plain.txt") &&
+  roundTrips("a b.txt") &&
+  roundTrips("tab\\there.txt") &&
+  applyPatch("one\\n", createPatch("plain.txt", "one\\n", "two\\n")) === "two\\n";
+
+console.log(JSON.stringify({ leaked: !edgeSpaces, fixed: edgeSpaces, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/patch/parse.ts b/src/patch/parse.ts
+index d894f30..a3ace73 100755
+--- a/src/patch/parse.ts
++++ b/src/patch/parse.ts
+@@ -417,3 +417,3 @@ export function parsePatch(uniDiff: string): StructuredPatch[] {
+       const prefix = fileHeaderMatch[1],
+-            data = diffstr[i].substring(3).trim().split('\\t', 2),
++            data = diffstr[i].substring(4).replace(/\\r$/, '').split('\\t', 2),
+             header = (data[1] || '').trim();
+`,
+  },
+  {
+    name: "dmp-surrogate-old",
+    version: "1.0.5",
+    file: "index.js",
+    line: 2207,
+    project: "diff-match-patch",
+    slug: "diff-match-patch-surrogate",
+    title: "a patch between two emoji throws while it is being written as text",
+    summary:
+      "replacing one emoji with another makes the diff end its first common run between the two code units of the emoji, so the patch text holds a lone surrogate, and the encoder rejects it. Writing the patch as text then throws a uniform resource identifier error and the patch is lost, though writing text is the only way to store or send a patch. No CVE covers 1.0.5.",
+    example:
+      "the record makes a patch between two emoji and round trips it through text, then round trips four ordinary changes. On 1.0.5 the emoji patch never serialises; with the record's patch it does, and the four ordinary changes keep their text.",
+    cause:
+      "the common prefix and suffix search counts code units, so it can stop inside a surrogate pair, and the encoder refuses a lone surrogate. The patch writes an unpaired surrogate as a reversible escape and reads it back.",
+    action: "RunSurrogateRecord()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "roundTripsEmoji",
+    property:
+      "the record round trips five changes through patch text, and `roundTripsEmoji` requires the emoji change to survive while the four ordinary changes keep their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RunSurrogateRecord>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RunSurrogateRecord = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const roundTripsEmoji = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const DMP = loaded.default ?? loaded;
+
+const dmp = new DMP();
+
+const encodes = (source, target) => {
+  try {
+    return { ok: true, text: dmp.patch_toText(dmp.patch_make(source, target)) };
+  } catch (error) {
+    return { ok: false, error: String(error) };
+  }
+};
+
+const roundTrips = (source, target) => {
+  const encoded = encodes(source, target);
+  if (!encoded.ok) return false;
+  try {
+    const patches = dmp.patch_fromText(encoded.text);
+    const applied = dmp.patch_apply(patches, source);
+    return applied[1].every(Boolean) && applied[0] === target;
+  } catch (error) {
+    return false;
+  }
+};
+
+const emoji = roundTrips("\\u{1F600}", "\\u{1F601}");
+const controls =
+  roundTrips("hello world", "hello there") &&
+  roundTrips("x\\u{1F600}", "x\\u{1F600}\\u{1F600}") &&
+  roundTrips("\\u{1F600}\\u{1F600}", "\\u{1F600}") &&
+  roundTrips("a\\nb\\nc\\n", "a\\nB\\nc\\n");
+
+console.log(JSON.stringify({ leaked: !emoji, fixed: emoji, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 4d5542c..1725fa4 100644
+--- a/index.js
++++ b/index.js
+@@ -1340,2 +1340,51 @@ diff_match_patch.prototype.diff_levenshtein = function(diffs) {
+  */
++/**
++ * Encode text for a patch or delta, writing an unpaired surrogate as a
++ * reversible %u escape so that encodeURI never sees half a code point.
++ * @param {string} text Text to encode.
++ * @return {string} Encoded text.
++ */
++function diff_encodeURI_(text) {
++  var result = '';
++  for (var i = 0; i < text.length; i++) {
++    var code = text.charCodeAt(i);
++    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < text.length &&
++        text.charCodeAt(i + 1) >= 0xDC00 &&
++        text.charCodeAt(i + 1) <= 0xDFFF) {
++      result += encodeURI(text.substring(i, i + 2));
++      i++;
++    } else if (code >= 0xD800 && code <= 0xDFFF) {
++      var hex = code.toString(16).toUpperCase();
++      while (hex.length < 4) { hex = '0' + hex; }
++      result += '%u' + hex;
++    } else {
++      result += encodeURI(text.charAt(i));
++    }
++  }
++  return result;
++};
++
++
++/**
++ * Decode text written by diff_encodeURI_, turning %u escapes back into code units.
++ * @param {string} text Text to decode.
++ * @return {string} Decoded text.
++ */
++function diff_decodeURI_(text) {
++  var result = '';
++  var index = 0;
++  while (index < text.length) {
++    var marker = text.indexOf('%u', index);
++    if (marker === -1) {
++      result += decodeURI(text.substring(index));
++      break;
++    }
++    result += decodeURI(text.substring(index, marker));
++    result += String.fromCharCode(parseInt(text.substring(marker + 2, marker + 6), 16));
++    index = marker + 6;
++  }
++  return result;
++};
++
++
+ diff_match_patch.prototype.diff_toDelta = function(diffs) {
+@@ -1345,3 +1394,3 @@ diff_match_patch.prototype.diff_toDelta = function(diffs) {
+       case DIFF_INSERT:
+-        text[x] = '+' + encodeURI(diffs[x][1]);
++        text[x] = '+' + diff_encodeURI_(diffs[x][1]);
+         break;
+@@ -1380,3 +1429,3 @@ diff_match_patch.prototype.diff_fromDelta = function(text1, delta) {
+           diffs[diffsLength++] =
+-              new diff_match_patch.Diff(DIFF_INSERT, decodeURI(param));
++              new diff_match_patch.Diff(DIFF_INSERT, diff_decodeURI_(param));
+         } catch (ex) {
+@@ -2121,3 +2170,3 @@ diff_match_patch.prototype.patch_fromText = function(textline) {
+       try {
+-        var line = decodeURI(text[textPointer].substring(1));
++        var line = diff_decodeURI_(text[textPointer].substring(1));
+       } catch (ex) {
+@@ -2206,3 +2255,3 @@ diff_match_patch.patch_obj.prototype.toString = function() {
+     }
+-    text[x + 1] = op + encodeURI(this.diffs[x][1]) + '\\n';
++    text[x + 1] = op + diff_encodeURI_(this.diffs[x][1]) + '\\n';
+   }
+`,
+  },
+  {
+    name: "fuse-inverse-old",
+    version: "7.5.0",
+    file: "src/core/index.ts",
+    line: 494,
+    project: "fuse.js",
+    slug: "fuse-inverse-blank-key",
+    title: "a record with a blank field is dropped from every exclusion search",
+    summary:
+      "with extended search enabled, a record whose value for a searched key is missing or empty never matches a negated pattern, though the record plainly lacks the term, while the same record matches a positive pattern normally. An exclusion filter therefore loses every record that has an empty field, because the core counts a key without an indexed value as a failed key once a negated term is present. No CVE covers 7.5.0.",
+    example:
+      "the record searches one document with a missing field and one with an empty field using a negated pattern, then runs three positive and negative controls. On 7.5.0 both negated searches return nothing; with the record's patch both return the document, and the three controls keep their counts.",
+    cause:
+      "the record gate counts a key that produced no match as a failure, and a key the index did not keep produces no match, even though an absent value has no text that could fail a negated term. The patch lets the searcher report a pattern made only of inverse terms and skips the failure for an empty value in that case.",
+    action: "RunInverseRecord()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsNegatedMatch",
+    property:
+      "the record runs five searches, and `keepsNegatedMatch` requires the missing and empty field documents to match the negated pattern while the three positive and negative controls keep their counts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RunInverseRecord>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/entry.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RunInverseRecord = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsNegatedMatch = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Fuse = loaded.default ?? loaded;
+
+const hits = (doc, pattern) => {
+  const fuse = new Fuse([doc], { keys: ["title", "author"], useExtendedSearch: true });
+  return fuse.search(pattern).length;
+};
+
+const missingField = hits({ title: "hello" }, "!ruby") === 1;
+const emptyField = hits({ title: "hello", author: "" }, "!ruby") === 1;
+
+const controls =
+  hits({ title: "hello", author: "john" }, "hello") === 1 &&
+  hits({ title: "a ruby b", author: "john" }, "!ruby") === 0 &&
+  hits({ title: "hello", author: "john" }, "!ruby") === 1;
+
+console.log(JSON.stringify({ leaked: !(missingField && emptyField), fixed: missingField && emptyField, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/core/index.ts b/src/core/index.ts
+index c19adfe..80866b9 100644
+--- a/src/core/index.ts
++++ b/src/core/index.ts
+@@ -481,5 +481,6 @@ export default class Fuse<T> {
+       keys.forEach((key, keyIndex) => {
++        const value = item[keyIndex]
+         const keyMatches = this._findMatches({
+           key,
+-          value: item[keyIndex],
++          value,
+           searcher
+@@ -492,3 +493,8 @@ export default class Fuse<T> {
+           }
+-        } else {
++        } else if (
++          !(
++            searcher.matchesAbsentValue &&
++            (value === undefined || value === "" || (Array.isArray(value) && !value.length))
++          )
++        ) {
+           anyKeyFailed = true
+diff --git a/src/search/extended/index.ts b/src/search/extended/index.ts
+index 8a9d7e7..25aa969 100644
+--- a/src/search/extended/index.ts
++++ b/src/search/extended/index.ts
+@@ -22,2 +22,3 @@ export default class ExtendedSearch {
+   query: Matcher[][] | null
++  matchesAbsentValue: boolean
+   options: ExtendedSearchOptions
+@@ -56,2 +57,7 @@ export default class ExtendedSearch {
+     this.query = parseQuery(this.pattern, this.options)
++    this.matchesAbsentValue =
++      this.query.length > 0 &&
++      this.query.every(
++        (group) => group.length > 0 && group.every((matcher) => isInverse(matcher.type))
++      )
+   }
+diff --git a/src/types.ts b/src/types.ts
+index 81f4f02..f128d35 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -26,2 +26,3 @@ export interface Searcher {
+   searchIn(text: string): SearchResult
++  matchesAbsentValue?: boolean
+ }
+`,
+  },
 ];

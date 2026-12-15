@@ -1903,5 +1903,20 @@
     "name": "fastpng-adam7-old",
     "repository": "https://github.com/image-js/fast-png.git",
     "commit": "27478a456c70494ca1a54d3537c355344f8ffef1"
+  },
+  {
+    "name": "jsdiff-name-old",
+    "repository": "https://github.com/kpdecker/jsdiff.git",
+    "commit": "ed13aca03aa25735fafc0645d1185e7a1c68fd8c"
+  },
+  {
+    "name": "dmp-surrogate-old",
+    "repository": "https://github.com/JackuB/diff-match-patch.git",
+    "commit": "b51e1044a688503d3c299a7b14a6eaf9d59c75d3"
+  },
+  {
+    "name": "fuse-inverse-old",
+    "repository": "https://github.com/krisk/Fuse.git",
+    "commit": "45bac9fe2e71fe8c680c861a35a8b226c4ae6d5a"
   }
 ]
