@@ -259204,4 +259204,248 @@ console.log(JSON.stringify({ accepted }));`,
    'en-MW': /^(\\+?265|0)(((77|88|31|99|98|21)\\d{7})|(((111)|1)\\d{6})|(32000\\d{4}))$/,
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 13,
+    project: "validator.js",
+    slug: "validator-mobile-kw-country-code",
+    title: "a Kuwaiti number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `965` for Kuwait, so the eight-digit national form of a mobile number was rejected.",
+    example:
+      "The pattern for the locale made the country code mandatory, so a number written the way it is dialled at home did not pass. The fix makes the code optional; the numbers that already carried it stay accepted and the wrong prefixes stay rejected.",
+    cause:
+      "The locale pattern began with a mandatory country code, leaving no alternative for the national form. The fix makes that prefix optional.",
+    action: "checkKuwaitiNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsKuwaitiNumber",
+    property:
+      "`checkKuwaitiNumber` checks the number and records the answer. `keepsKuwaitiNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkKuwaitiNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkKuwaitiNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsKuwaitiNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("50012345", "ar-KW");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -10,7 +10,7 @@
+   'ar-EG': /^((\\+?20)|0)?1[0125]\\d{8}$/,
+   'ar-IQ': /^(\\+?964|0)?7[0-9]\\d{8}$/,
+   'ar-JO': /^(\\+?962|0)?7[789]\\d{7}$/,
+-  'ar-KW': /^(\\+?965)([569]\\d{7}|41\\d{6})$/,
++  'ar-KW': /^(\\+?965)?([569]\\d{7}|41\\d{6})$/,
+   'ar-LY': /^((\\+?218)|0)?(9[1-6]\\d{7}|[1-8]\\d{7,9})$/,
+   'ar-MA': /^(?:(?:\\+|00)212|0)[5-7]\\d{8}$/,
+   'ar-OM': /^((\\+|00)968)?([79][1-9])\\d{6}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 22,
+    project: "validator.js",
+    slug: "validator-mobile-az-prefix-range",
+    title: "an Azerbaijani mobile prefix was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the Azerbaijani mobile codes 10, 50, 51, 55, 70, 77 and 99 but not 40, so `0401234567` was rejected.",
+    example:
+      "The alternation of mobile codes left out the range `40` that Azerbaijani numbers use. The fix adds it; a number without the `0` code still fails.",
+    cause:
+      "The locale pattern spelled out the mobile codes and one of them was missing, so numbers from that range never matched. The fix adds the code.",
+    action: "checkAzerbaijaniNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAzerbaijaniNumber",
+    property:
+      "`checkAzerbaijaniNumber` checks the number and records the answer. `keepsAzerbaijaniNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAzerbaijaniNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAzerbaijaniNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAzerbaijaniNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0401234567", "az-AZ");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -19,7 +19,7 @@
+   'ar-SD': /^((\\+?249)|0)?(9[012369]|1[012])\\d{7}$/,
+   'ar-SY': /^(!?(\\+?963)|0)?9\\d{8}$/,
+   'ar-TN': /^(\\+?216)?[2459]\\d{7}$/,
+-  'az-AZ': /^(\\+994|0)(10|5[015]|7[07]|99)\\d{7}$/,
++  'az-AZ': /^(\\+994|0)(10|5[015]|7[07]|99|40)\\d{7}$/,
+   'ar-QA': /^(\\+?974|0)?([3567]\\d{7})$/,
+   'bs-BA': /^((((\\+|00)3876)|06))((([0-3]|[5-6])\\d{6})|(4\\d{7}))$/,
+   'be-BY': /^(\\+?375)?(24|25|29|33|44)\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 34,
+    project: "validator.js",
+    slug: "validator-mobile-lu-digit-typo",
+    title: "a Luxembourgish mobile number with any second digit was rejected",
+    summary:
+      "`isMobilePhone` required the third digit of a Luxembourgish mobile number to be `1`, so `628123456` was rejected.",
+    example:
+      "The pattern read `(6d1)`, which is six, any digit, and a literal one, where the digit after `6` was meant to be a wildcard as well. Luxembourg's mobile codes include 621, 628, 661, 668, 691 and 698. The fix replaces the literal with a digit class.",
+    cause:
+      "A wildcard in the locale pattern was written as the literal digit `1`, so only numbers whose third digit was `1` matched. The fix restores the digit class.",
+    action: "checkLuxembourgishNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLuxembourgishNumber",
+    property:
+      "`checkLuxembourgishNumber` checks the number and records the answer. `keepsLuxembourgishNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLuxembourgishNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLuxembourgishNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLuxembourgishNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("628123456", "de-LU");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -31,7 +31,7 @@
+   'de-DE': /^((\\+49|0)1)(5[0-25-9]\\d|6([23]|0\\d?)|7([0-57-9]|6\\d))\\d{7,9}$/,
+   'de-AT': /^(\\+43|0)\\d{1,4}\\d{3,12}$/,
+   'de-CH': /^(\\+41|0)([1-9])\\d{1,9}$/,
+-  'de-LU': /^(\\+352)?((6\\d1)\\d{6})$/,
++  'de-LU': /^(\\+352)?((6\\d\\d)\\d{6})$/,
+   'dv-MV': /^(\\+?960)?(7[2-9]|9[1-9])\\d{5}$/,
+   'el-GR': /^(\\+?30|0)?6(8[5-9]|9(?![26])[0-9])\\d{7}$/,
+   'el-CY': /^(\\+?357?)?(9(9|7|6|5|4)\\d{6})$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 38,
+    project: "validator.js",
+    slug: "validator-mobile-ai-national-form",
+    title: "an Anguillan number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required the North American country code for Anguilla, so the ten-digit national form `2642351234` was rejected.",
+    example:
+      "The pattern began with a mandatory `(+?1|0)`, so only prefixed numbers passed. The fix makes it optional; a wrong area code still fails.",
+    cause:
+      "The locale pattern treated the international form as the only one, so the national writing of an Anguillan number never matched. The fix makes the prefix optional.",
+    action: "checkAnguillanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAnguillanNumber",
+    property:
+      "`checkAnguillanNumber` checks the number and records the answer. `keepsAnguillanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAnguillanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAnguillanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAnguillanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("2642351234", "en-AI");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -35,7 +35,7 @@
+   'dv-MV': /^(\\+?960)?(7[2-9]|9[1-9])\\d{5}$/,
+   'el-GR': /^(\\+?30|0)?6(8[5-9]|9(?![26])[0-9])\\d{7}$/,
+   'el-CY': /^(\\+?357?)?(9(9|7|6|5|4)\\d{6})$/,
+-  'en-AI': /^(\\+?1|0)264(?:2(35|92)|4(?:6[1-2]|76|97)|5(?:3[6-9]|8[1-4])|7(?:2(4|9)|72))\\d{4}$/,
++  'en-AI': /^(?:\\+?1|0)?264(?:2(35|92)|4(?:6[1-2]|76|97)|5(?:3[6-9]|8[1-4])|7(?:2(4|9)|72))\\d{4}$/,
+   'en-AU': /^(\\+?61|0)4\\d{8}$/,
+   'en-AG': /^(?:\\+1|1)268(?:464|7(?:1[3-9]|[28]\\d|3[0246]|64|7[0-689]))\\d{4}$/,
+   'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
+`,
+  },
 ];
