@@ -251722,4 +251722,72 @@ index aaede5a..092cb06 100644
    return unescape(encodeURIComponent(str));
 `,
   },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/oids.js",
+    line: 50,
+    project: "node-forge",
+    slug: "node-forge-missing-sha224-oids",
+    title: "three SHA-2 digest identifiers were missing from the OID table",
+    summary:
+      "`forge.pki.oids` had no name for the `sha224`, `sha512-224` and `sha512-256` digest identifiers, so a caller mapping a signature or DigestInfo algorithm to a name got `undefined`.",
+    example:
+      "`pki.oids` maps each dotted object identifier to the name forge uses for it. The SHA-2 family stopped at `sha512`, so the three later identifiers fell through to `undefined`, and code that reports or checks a certificate's digest algorithm had no name to compare against.",
+    cause:
+      "The table listed `md2`-era and early SHA-2 identifiers only. The fix adds the three missing identifiers with the names upstream 1.3.0 uses, and leaves every existing entry as it was.",
+    action: "lookupDigestOids()",
+    observation: "missing",
+    actual: 3,
+    expected: 0,
+    invariant: "namesEveryDigest",
+    property:
+      "The record looks up the three SHA-2 identifiers and one identifier that was already present. `namesEveryDigest` requires every lookup to return a name while `sha256` still resolves.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ missing = 3
+/\ known = TRUE
+
+State 2: <lookupDigestOids>
+/\ tested = TRUE
+/\ missing = 3
+/\ known = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let missing = 3;
+let known = true;
+
+export const lookupDigestOids = () => {
+  tested = true;
+  missing = outputs.missing;
+  known = outputs.known === true;
+};
+
+export const namesEveryDigest = () => !tested || (missing === 0 && known);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const names = ["2.16.840.1.101.3.4.2.4", "2.16.840.1.101.3.4.2.5", "2.16.840.1.101.3.4.2.6"].map(
+  (oid) => forge.pki.oids[oid],
+);
+const known = forge.pki.oids["2.16.840.1.101.3.4.2.1"] === "sha256";
+
+console.log(JSON.stringify({ missing: names.filter((name) => name === undefined).length, known }));
+`,
+    patch: `diff --git a/lib/oids.js b/lib/oids.js
+index 0ca96e9..34800a0 100644
+--- a/lib/oids.js
++++ b/lib/oids.js
+@@ -49,2 +49,5 @@ _IN('2.16.840.1.101.3.4.2.2', 'sha384');
+ _IN('2.16.840.1.101.3.4.2.3', 'sha512');
++_IN('2.16.840.1.101.3.4.2.4', 'sha224');
++_IN('2.16.840.1.101.3.4.2.5', 'sha512-224');
++_IN('2.16.840.1.101.3.4.2.6', 'sha512-256');
+ _IN('1.2.840.113549.2.5', 'md5');
+`,
+  },
 ];
