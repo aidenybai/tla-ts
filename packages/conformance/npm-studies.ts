@@ -259448,4 +259448,248 @@ console.log(JSON.stringify({ accepted }));`,
    'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 77,
+    project: "validator.js",
+    slug: "validator-mobile-ar-national-form",
+    title: "an Argentine mobile number in national form was rejected",
+    summary:
+      "`isMobilePhone` knew only the international `+54 9` form for Argentina, so `0111523456789`, the way the number is dialled at home, was rejected.",
+    example:
+      "The pattern started at `+?549`, the international mobile prefix, and never described the national writing, where the trunk prefix `0`, the area code and the `15` mobile prefix come first. The fix adds that alternative.",
+    cause:
+      "The locale pattern described one of the two ways an Argentine mobile number is written. The fix keeps the international branch and adds the national one with its `0` trunk and `15` prefix.",
+    action: "checkArgentineNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsArgentineNumber",
+    property:
+      "`checkArgentineNumber` checks the number and records the answer. `keepsArgentineNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkArgentineNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkArgentineNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsArgentineNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0111523456789", "es-AR");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -74,7 +74,7 @@
+   'en-ZM': /^(\\+?26)?0[79][567]\\d{7}$/,
+   'en-ZW': /^(\\+263)[0-9]{9}$/,
+   'en-BW': /^(\\+?267)?(7[1-8]{1})\\d{6}$/,
+-  'es-AR': /^\\+?549(11|[2368]\\d)\\d{8}$/,
++  'es-AR': /^(?:\\+?549(11|[2368]\\d)\\d{8}|0(11|[2368]\\d)15\\d{8})$/,
+   'es-BO': /^(\\+?591)?(6|7)\\d{7}$/,
+   'es-CO': /^(\\+?57)?3(0(0|1|2|4|5)|1\\d|2[0-4]|5(0|1))\\d{7}$/,
+   'es-CL': /^(\\+?56|0)[2-9]\\d{1}\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 82,
+    project: "validator.js",
+    slug: "validator-mobile-cu-trunk-prefix",
+    title: "a Cuban mobile number with the trunk prefix 0 was rejected",
+    summary:
+      "`isMobilePhone` accepted `+53` and `0053` for Cuba but not the trunk prefix `0`, so `051234567` did not pass.",
+    example:
+      "The optional prefix alternation listed the international forms and left out the `0` that Cuban numbers carry when dialled nationally. The fix adds it to the alternation.",
+    cause:
+      "The locale pattern listed two of the three prefixes the same number can carry. The fix adds the trunk prefix to them.",
+    action: "checkCubanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCubanNumber",
+    property:
+      "`checkCubanNumber` checks the number and records the answer. `keepsCubanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCubanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCubanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCubanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("051234567", "es-CU");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -79,7 +79,7 @@
+   'es-CO': /^(\\+?57)?3(0(0|1|2|4|5)|1\\d|2[0-4]|5(0|1))\\d{7}$/,
+   'es-CL': /^(\\+?56|0)[2-9]\\d{1}\\d{7}$/,
+   'es-CR': /^(\\+506)?[2-8]\\d{7}$/,
+-  'es-CU': /^(\\+53|0053)?5\\d{7}$/,
++  'es-CU': /^(\\+53|0053|0)?5\\d{7}$/,
+   'es-DO': /^(\\+?1)?8[024]9\\d{7}$/,
+   'es-HN': /^(\\+?504)?[9|8|3|2]\\d{7}$/,
+   'es-EC': /^(\\+?593|0)([2-7]|9[2-9])\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 87,
+    project: "validator.js",
+    slug: "validator-mobile-gt-prefix-class",
+    title: "a Guatemalan mobile prefix was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the Guatemalan leading digits 2, 6 and 7 but not 5, so the mobile number `51234567` was rejected.",
+    example:
+      "The character class of leading digits left out `5`, which Guatemalan mobiles use, so every number from that range failed. The fix adds the digit.",
+    cause:
+      "The locale pattern picked the allowed first digits by hand and one of them was absent. The fix adds the digit to the class.",
+    action: "checkGuatemalanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGuatemalanNumber",
+    property:
+      "`checkGuatemalanNumber` checks the number and records the answer. `keepsGuatemalanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGuatemalanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGuatemalanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGuatemalanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("51234567", "es-GT");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -84,7 +84,7 @@
+   'es-HN': /^(\\+?504)?[9|8|3|2]\\d{7}$/,
+   'es-EC': /^(\\+?593|0)([2-7]|9[2-9])\\d{7}$/,
+   'es-ES': /^(\\+?34)?[6|7]\\d{8}$/,
+-  'es-GT': /^(\\+?502)?[2|6|7]\\d{7}$/,
++  'es-GT': /^(\\+?502)?[2|5|6|7]\\d{7}$/,
+   'es-PE': /^(\\+?51)?9\\d{8}$/,
+   'es-MX': /^(\\+?52)?(1|01)?\\d{10,11}$/,
+   'es-NI': /^(\\+?505)\\d{7,8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 91,
+    project: "validator.js",
+    slug: "validator-mobile-pa-national-form",
+    title: "a Panamanian number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `507` for Panama, so the eight-digit national form `61234567` was rejected.",
+    example:
+      "The pattern began with a mandatory country code, so only numbers written with it passed. The fix makes it optional while keeping the seven-or-eight-digit length check.",
+    cause:
+      "The locale pattern treated the international form as the only one, so the national writing of a Panamanian number never matched. The fix makes the prefix optional.",
+    action: "checkPanamanianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsPanamanianNumber",
+    property:
+      "`checkPanamanianNumber` checks the number and records the answer. `keepsPanamanianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkPanamanianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkPanamanianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsPanamanianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("61234567", "es-PA");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -88,7 +88,7 @@
+   'es-PE': /^(\\+?51)?9\\d{8}$/,
+   'es-MX': /^(\\+?52)?(1|01)?\\d{10,11}$/,
+   'es-NI': /^(\\+?505)\\d{7,8}$/,
+-  'es-PA': /^(\\+?507)\\d{7,8}$/,
++  'es-PA': /^(\\+?507)?\\d{7,8}$/,
+   'es-PY': /^(\\+?595|0)9[9876]\\d{7}$/,
+   'es-SV': /^(\\+?503)?[67]\\d{7}$/,
+   'es-UY': /^(\\+598|0)9[1-9][\\d]{6}$/,
+`,
+  },
 ];
