@@ -259622,4 +259622,71 @@ index d9e866d..2fdbb3f 100644
      }
 `,
   },
+  {
+    name: "moment-old",
+    version: "2.29.3",
+    file: "moment.js",
+    line: 2457,
+    project: "moment",
+    slug: "moment-rfc2822-comment-redos",
+    title: "fifty thousand open parentheses took most of a second to preprocess",
+    summary:
+      "every string that reaches the RFC 2822 path is first stripped of comments by `/\\([^)]*\\)|[\\n\\t]/g`, and with 50,000 `(` and no `)` that scan is quadratic: 2.29.3 takes about 900 ms (CVE-2022-31129).",
+    example:
+      "the preprocessing removes parenthesised comments before the date is matched. For each opening parenthesis the expression consumed the rest of the string looking for a closing one, so a string of 50,000 `(` restarted the scan at every character; at 100,000 it took 3.5 seconds.",
+    cause:
+      "the comment body could contain another `(`, so the engine had to retry. The fix excludes parentheses from the body (`[^()]*`), which stops the scan at the next `(`, and the whole preprocessing becomes linear, as upstream 2.29.4 has it.",
+    action: "parseString()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record parses a string of 50,000 opening parentheses, times the call and requires it under 100 ms while a normal ISO date still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ valid = TRUE
+
+State 2: <parseString>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ valid = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let valid = true;
+
+export const parseString = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  valid = outputs.valid === true;
+};
+
+export const avoidsBacktracking = () => !tested || (fast && valid);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const moment = require("./package/moment.js");
+
+const start = performance.now();
+moment("(".repeat(50000));
+const elapsed = performance.now() - start;
+const valid = moment("2019-01-01T00:00:00Z").isValid();
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), valid }));
+`,
+    patch: `diff --git a/moment.js b/moment.js
+index 52db0384..4f13fce3 100644
+--- a/moment.js
++++ b/moment.js
+@@ -2456,3 +2456,3 @@
+         return s
+-            .replace(/\\([^)]*\\)|[\\n\\t]/g, ' ')
++            .replace(/\\([^()]*\\)|[\\n\\t]/g, ' ')
+             .replace(/(\\s\\s+)/g, ' ')
+`,
+  },
 ];

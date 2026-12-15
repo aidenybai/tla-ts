@@ -423,5 +423,10 @@
     "name": "semver-old",
     "repository": "https://github.com/npm/node-semver.git",
     "commit": "aa016a67162c195938f7873ea29a73dac47ff9ba"
+  },
+  {
+    "name": "moment-old",
+    "repository": "https://github.com/moment/moment.git",
+    "commit": "57c90622e402c929504cc6d6f3de4ebe2a9ffc73"
   }
 ]
