@@ -381,7 +381,7 @@ export const decodeGraph = (
     const keys = shapes[shape];
     const maker = new Function(
       "read",
-      `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
+      `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read(false)`).join(", ")}};`,
     );
     makers[shape] = maker;
     return maker;
@@ -393,7 +393,7 @@ export const decodeGraph = (
     const init = keys
       .map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: undefined`)
       .join(", ");
-    const assigns = keys.map((key) => `o[${JSON.stringify(key)}] = read();`).join(" ");
+    const assigns = keys.map((key) => `o[${JSON.stringify(key)}] = read(false);`).join(" ");
     const maker = new Function(
       "read",
       "local",
@@ -456,7 +456,18 @@ export const decodeGraph = (
   };
   const read = (): unknown => readValue(false);
   const readValue = (isShared: boolean): unknown => {
-    const tag = next();
+    let tag: number;
+    if (streamBytes !== undefined) {
+      const digit = DIGIT_VALUES[streamBytes[position++]];
+      if (digit < 32) {
+        tag = digit;
+      } else {
+        position--;
+        tag = next();
+      }
+    } else {
+      tag = next();
+    }
     if (tag >= SMALL_START) return tag - SMALL_START;
     switch (tag) {
       case UNDEFINED:
@@ -573,12 +584,12 @@ export const decodeGraph = (
         if (reviver !== undefined && isRevivedShape[shape] === 1) {
           const slot = local.length;
           if (isShared) local.push(undefined);
-          const object = getMaker(shape)(read);
+          const object = getMaker(shape)(readValue);
           if (isShared) local[slot] = new Revived(object);
           return reviver.revive(object);
         }
         if (isDeferredShape[shape] === 0) {
-          return isShared ? getSharedMaker(shape)(read, local) : getMaker(shape)(read);
+          return isShared ? getSharedMaker(shape)(readValue, local) : getMaker(shape)(readValue);
         }
         const keys = shapes[shape];
         const object: Record<string, unknown> = { ...getTemplate(shape) };
