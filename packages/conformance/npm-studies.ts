@@ -269782,4 +269782,318 @@ index 4988676..0bbb669 100644
  
 `,
   },
+  {
+    name: "http-proxy-hop-old",
+    version: "1.18.1",
+    file: "lib/http-proxy/common.js",
+    line: 43,
+    project: "http-proxy",
+    slug: "http-proxy-hop-by-hop",
+    title: "a proxy forwards hop-by-hop headers and the proxy credential to the origin",
+    summary:
+      "http-proxy copies every client header into the upstream request, including fields that apply to one connection only. A client that sends `Proxy-Authorization` and names a field in its `Connection` header has both delivered to the origin, so the proxy credential and connection-scoped fields cross the trust boundary the proxy exists to enforce; with a keep-alive agent the client's raw framing declaration is forwarded too. No CVE covers 1.18.1.",
+    example:
+      "the record sends two requests through a proxy to a local origin: one lists `X-Internal-Token` in `Connection` and carries `Proxy-Authorization`, the other does not mention it. On 1.18.1 the first origin request carries both headers; with the record's patch neither arrives, the plainly listed header still does, and the second request is unchanged.",
+    cause:
+      "the outgoing headers are built by extending a copy of the client's headers with nothing removed, and only `connection` is ever overwritten. The patch deletes the fixed hop-by-hop fields and every name the request's `Connection` header lists, for each request that is not an upgrade, so WebSocket passes keep `Connection: Upgrade` and `Upgrade`.",
+    action: "ForwardRequest()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "stripsHopByHopHeaders",
+    property:
+      "the record sends a request whose Connection header names a token plus a proxy credential, and an ordinary request, and `stripsHopByHopHeaders` requires the named field and the credential to stay off the first origin request while the second keeps its header.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ForwardRequest>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["eventemitter3@4.0.0", "follow-redirects@1.9.0", "requires-port@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ForwardRequest = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const stripsHopByHopHeaders = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import httpProxy from "./module.js";
+
+const seen = [];
+const upstream = http.createServer((request, response) => {
+  seen.push({ url: request.url, headers: request.headers });
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end("ok");
+});
+const proxy = httpProxy.createProxyServer({});
+let target;
+const proxyServer = http.createServer((request, response) =>
+  proxy.web(request, response, { target }),
+);
+
+const listen = (server) =>
+  new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+const upstreamPort = await listen(upstream);
+target = "http://127.0.0.1:" + upstreamPort;
+const proxyPort = await listen(proxyServer);
+
+const send = (path, headers) =>
+  new Promise((resolve, reject) => {
+    const request = http.request(
+      { host: "127.0.0.1", port: proxyPort, path, headers },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("end", () =>
+          resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString() }),
+        );
+      },
+    );
+    request.on("error", reject);
+    request.end();
+  });
+
+const listed = await send("/one", {
+  connection: "keep-alive, X-Internal-Token",
+  "x-internal-token": "s3cr3t",
+  "proxy-authorization": "Basic cHJveHk=",
+  "x-public": "yes",
+});
+const unlisted = await send("/two", {
+  connection: "keep-alive",
+  "x-internal-token": "s3cr3t",
+  "x-public": "yes",
+});
+
+proxyServer.close();
+upstream.close();
+
+const first = seen[0];
+const second = seen[1];
+const leaked =
+  first.headers["x-internal-token"] !== undefined ||
+  first.headers["proxy-authorization"] !== undefined;
+const fixed =
+  !leaked &&
+  first.headers["x-public"] === "yes" &&
+  second.headers["x-internal-token"] === "s3cr3t" &&
+  second.headers["x-public"] === "yes";
+const controls =
+  listed.status === 200 &&
+  listed.body === "ok" &&
+  unlisted.status === 200 &&
+  unlisted.body === "ok" &&
+  first.url === "/one" &&
+  second.url === "/two";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);`,
+    patch: `diff --git a/lib/http-proxy/common.js b/lib/http-proxy/common.js
+index 6513e81..f88b633 100644
+--- a/lib/http-proxy/common.js
++++ b/lib/http-proxy/common.js
+@@ -6,4 +6,29 @@ var common   = exports,
+ var upgradeHeader = /(^|,)\\s*upgrade\\s*($|,)/i,
++    hopByHopHeaders = /^(?:connection|keep-alive|proxy-authenticate|proxy-authorization|te|trailer|transfer-encoding|upgrade)$/i,
+     isSSL = /^https|wss/;
+ 
++/**
++ * Removes the headers that only apply to a single connection, plus every header
++ * that the request's Connection header names.
++ *
++ * @param {Object} Headers
++ *
++ * @api private
++ */
++common.removeHopByHopHeaders = function removeHopByHopHeaders(headers) {
++  var connection = headers.connection;
++
++  if (typeof connection === 'string') {
++    connection.split(',').forEach(function(token) {
++      delete headers[token.trim().toLowerCase()];
++    });
++  }
++
++  Object.keys(headers).forEach(function(name) {
++    if (hopByHopHeaders.test(name)) {
++      delete headers[name];
++    }
++  });
++};
++
+ /**
+@@ -48,2 +73,9 @@ common.setupOutgoing = function(outgoing, options, req, forward) {
+ 
++  var isUpgrade = typeof outgoing.headers.connection === 'string'
++    && upgradeHeader.test(outgoing.headers.connection);
++
++  if (!isUpgrade) {
++    common.removeHopByHopHeaders(outgoing.headers);
++  }
++
+   if (options.auth) {
+@@ -70,5 +102,3 @@ common.setupOutgoing = function(outgoing, options, req, forward) {
+     outgoing.headers = outgoing.headers || {};
+-    if (typeof outgoing.headers.connection !== 'string'
+-        || !upgradeHeader.test(outgoing.headers.connection)
+-       ) { outgoing.headers.connection = 'close'; }
++    if (!isUpgrade) { outgoing.headers.connection = 'close'; }
+   }
+`,
+  },
+  {
+    name: "http-proxy-chunked-old",
+    version: "1.18.1",
+    file: "lib/http-proxy/passes/web-incoming.js",
+    line: 37,
+    project: "http-proxy",
+    slug: "http-proxy-chunked-delete",
+    title: "a chunked delete body is replaced with an empty content-length",
+    summary:
+      "the delete-length pass sets `Content-Length: 0` and drops `Transfer-Encoding` for every DELETE or OPTIONS request that carries no length, so a body the client framed as chunked never reaches the origin. The origin reads an empty body and then takes the leftover chunk bytes as the start of the next message, answering 400, so the call fails and the body is lost. No CVE covers 1.18.1.",
+    example:
+      "the record sends a chunked DELETE with a body and a chunked POST with a body through a proxy to a local origin. On 1.18.1 the origin receives the DELETE with an empty body and an empty content-length, the client gets 400 and the body is gone; with the record's patch the origin receives the chunked framing and the body, the client gets 200, and the POST is unchanged.",
+    cause:
+      "the pass assumes a DELETE or OPTIONS without a length has no body, fills in `content-length: 0`, and deletes the chunked framing the client actually used, so the bytes streamed afterwards sit outside the frame it declared. The patch leaves any request that already carries `Transfer-Encoding` alone.",
+    action: "ForwardDelete()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsChunkedBody",
+    property:
+      "the record sends a chunked DELETE and a chunked POST through a proxy to a local origin, and `keepsChunkedBody` requires the DELETE body and its 200 reply to arrive while the POST keeps its body and status.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ForwardDelete>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["eventemitter3@4.0.0", "follow-redirects@1.9.0", "requires-port@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ForwardDelete = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsChunkedBody = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import httpProxy from "./module.js";
+
+const seen = [];
+const upstream = http.createServer((request, response) => {
+  const chunks = [];
+  request.on("data", (chunk) => chunks.push(chunk));
+  request.on("end", () => {
+    seen.push({
+      method: request.method,
+      url: request.url,
+      body: Buffer.concat(chunks).toString(),
+    });
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.end("ok");
+  });
+});
+const proxy = httpProxy.createProxyServer({});
+let target;
+const proxyServer = http.createServer((request, response) =>
+  proxy.web(request, response, { target }),
+);
+
+const listen = (server) =>
+  new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+const upstreamPort = await listen(upstream);
+target = "http://127.0.0.1:" + upstreamPort;
+const proxyPort = await listen(proxyServer);
+
+const send = (method, path, body, headers) =>
+  new Promise((resolve, reject) => {
+    const request = http.request(
+      { host: "127.0.0.1", port: proxyPort, path, method, headers },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("end", () =>
+          resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString() }),
+        );
+      },
+    );
+    request.on("error", reject);
+    if (body === undefined) request.end();
+    else {
+      request.write(body.slice(0, 4));
+      request.end(body.slice(4));
+    }
+  });
+
+const dropped = await send("DELETE", "/collection", "item-42", {
+  "transfer-encoding": "chunked",
+});
+const kept = await send("POST", "/collection", "item-43");
+
+proxyServer.close();
+upstream.close();
+
+const deleted = seen.find((entry) => entry.method === "DELETE");
+const posted = seen.find((entry) => entry.method === "POST");
+const leaked = deleted.body !== "item-42";
+const fixed =
+  !leaked && dropped.status === 200 && dropped.body === "ok" && posted.body === "item-43";
+const controls =
+  kept.status === 200 &&
+  kept.body === "ok" &&
+  posted.body === "item-43" &&
+  deleted.url === "/collection" &&
+  posted.url === "/collection";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);`,
+    patch: `diff --git a/lib/http-proxy/passes/web-incoming.js b/lib/http-proxy/passes/web-incoming.js
+index 7ae7355..41b419c 100644
+--- a/lib/http-proxy/passes/web-incoming.js
++++ b/lib/http-proxy/passes/web-incoming.js
+@@ -35,5 +35,5 @@ module.exports = {
+     if((req.method === 'DELETE' || req.method === 'OPTIONS')
+-       && !req.headers['content-length']) {
++       && !req.headers['content-length']
++       && !req.headers['transfer-encoding']) {
+       req.headers['content-length'] = '0';
+-      delete req.headers['transfer-encoding'];
+     }
+`,
+  },
 ];

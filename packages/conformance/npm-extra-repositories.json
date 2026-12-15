@@ -973,5 +973,15 @@
     "name": "knex-pg-array-old",
     "repository": "https://github.com/knex/knex.git",
     "commit": "e25d54bcb707714a17f5a5744eba5c4246bb4d1d"
+  },
+  {
+    "name": "http-proxy-hop-old",
+    "repository": "https://github.com/http-party/node-http-proxy.git",
+    "commit": "9b96cd725127a024dabebec6c7ea8c807272223d"
+  },
+  {
+    "name": "http-proxy-chunked-old",
+    "repository": "https://github.com/http-party/node-http-proxy.git",
+    "commit": "9b96cd725127a024dabebec6c7ea8c807272223d"
   }
 ]
