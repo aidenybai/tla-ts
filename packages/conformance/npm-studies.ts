@@ -263114,4 +263114,109 @@ index 4c24a9f..3486833 100644
        // A \`]\` in a later alternative could close this class.
 `,
   },
+  {
+    name: "ip-hex-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 85,
+    project: "ip",
+    slug: "ip-hex-review",
+    title: "the current release throws on a hexadecimal address its own classifier accepts",
+    summary:
+      "`isPrivate('0xA.0.0.1')` reports the address private as `10.0.0.1`, while `toBuffer('0xA.0.0.1')` throws `Invalid ip address` because the IPv4 format expression accepts digits only; the same string is an address to one function and garbage to another. No CVE covers it.",
+    example:
+      "the record sends `0xA.0.0.1` through `toBuffer` and `isPrivate`, then checks the octal spelling and a dotted address. In 2.0.1 the converter throws while the classifier answers true; with the record's patch the converter yields `10.0.0.1`, the octal `010` yields `8.0.0.1` as the classifier already assumed, and `127.0.0.1` round-trips.",
+    cause:
+      "the IPv4 format expression matches decimal digits only, so hexadecimal octets fail the branch before parsing, and the converter parses octets as decimal regardless. The patch accepts hexadecimal in the format expression and parses hex, octal and decimal octets consistently with `normalizeToLong`.",
+    action: "toBuffer()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "parsesHex",
+    property:
+      "the record converts a hexadecimal address and the octal spelling and compares them with the classifier, and `parsesHex` requires the converter to accept what the classifier accepts while ordinary addresses still round-trip.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ consistent = FALSE
+/\ octalAgrees = TRUE
+/\ control = TRUE
+
+State 2: <toBuffer>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ consistent = FALSE
+/\ octalAgrees = FALSE
+/\ control = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let consistent = false;
+let octalAgrees = true;
+let control = true;
+
+export const toBuffer = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  consistent = outputs.consistent === true;
+  octalAgrees = outputs.octalAgrees === true;
+  control = outputs.control === true;
+};
+
+export const parsesHex = () => !tested || (!leaked && consistent && octalAgrees && control);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let threw = false;
+try {
+  ip.toBuffer("0xA.0.0.1");
+} catch (error) {
+  threw = true;
+}
+let consistent = false;
+try {
+  consistent = ip.toString(ip.toBuffer("0xA.0.0.1")) === "10.0.0.1" && ip.isPrivate("0xA.0.0.1") === true;
+} catch (error) {
+  consistent = false;
+}
+const leaked = threw;
+
+const octalAgrees = ip.toString(ip.toBuffer("010.0.0.1")) === "8.0.0.1";
+const control = ip.toString(ip.toBuffer("127.0.0.1")) === "127.0.0.1";
+
+console.log(JSON.stringify({ leaked, consistent, octalAgrees, control }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..4c16c66 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -4,2 +4,12 @@ const os = require('os');
+ 
++function parseOctet(part) {
++  const value = /^0x/i.test(part) ? parseInt(part, 16)
++    : /^0[0-7]+$/.test(part) ? parseInt(part, 8)
++    : parseInt(part, 10);
++  if (!(value >= 0 && value <= 255)) {
++    throw new Error(\`Invalid ip address octet: \${part}\`);
++  }
++  return value;
++}
++
+ ip.toBuffer = function (ip, buff, offset) {
+@@ -12,3 +22,3 @@ ip.toBuffer = function (ip, buff, offset) {
+     ip.split(/\\./g).map((byte) => {
+-      result[offset++] = parseInt(byte, 10) & 0xff;
++      result[offset++] = parseOctet(byte);
+     });
+@@ -84,3 +94,3 @@ ip.toString = function (buff, offset, length) {
+ 
+-const ipv4Regex = /^(\\d{1,3}\\.){3,3}\\d{1,3}$/;
++const ipv4Regex = /^(?:(?:0x[0-9a-f]{1,2})|(?:\\d{1,3}))(?:\\.(?:(?:0x[0-9a-f]{1,2})|(?:\\d{1,3}))){3}$/i;
+ const ipv6Regex = /^(::)?(((\\d{1,3}\\.){3}(\\d{1,3}){1})?([0-9a-f]){0,4}:{0,2}){1,8}(::)?$/i;
+`,
+  },
 ];
