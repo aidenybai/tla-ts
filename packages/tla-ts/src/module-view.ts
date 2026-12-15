@@ -28,7 +28,7 @@ const withBody = (definition: Definition, body: Expression): Definition =>
 // Characters and operators whose presence in a definition changes how TLC fingerprints strings.
 const WIDE_TOKEN = /[\u0100-\uffff]|^(?:nd)?JsonDeserialize$/;
 
-const getReadNames = (text: string) => [...(text.match(/\b[A-Z]\w*\b/g) ?? [])];
+const getReadNames = (text: string) => text.match(/\b[A-Z]\w*\b/g) ?? [];
 
 const getUnitNames = (unit: ModuleUnit) =>
   unit.kind === "Definition"
@@ -50,10 +50,7 @@ const getModuleView = (module: Module, isKept: (location: SourceLocation) => boo
   units: module.units.filter((unit) => isKept(getModuleUnitLocation(unit))),
 });
 
-const getNameIds = (nameIds: ReadonlyMap<string, number>, names: string[]) =>
-  Int32Array.from(new Set(names.flatMap((name) => nameIds.get(name) ?? [])));
-
-const packIntArrays = (lists: readonly (readonly number[] | Int32Array)[]) => {
+const packIntArrays = (lists: readonly number[][]) => {
   const offsets = new Int32Array(lists.length + 1);
   let total = 0;
   for (let index = 0; index < lists.length; index++) {
@@ -151,51 +148,72 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const isCleanStart = (line: number) =>
     moduleLines[line].slice(0, firstColumns[line] - 1).trim() === "";
   const unitStartNames = new Map<number, string[]>([[0, []]]);
+  let lastStart = 0;
   const addUnitStart = (line: number, names: string[]) => {
-    const start = isCleanStart(line) ? line : Math.max(...unitStartNames.keys());
-    unitStartNames.set(start, [...(unitStartNames.get(start) ?? []), ...names]);
+    const start = isCleanStart(line) ? line : lastStart;
+    lastStart = Math.max(lastStart, start);
+    const existing = unitStartNames.get(start);
+    if (existing === undefined) {
+      unitStartNames.set(start, names);
+      return;
+    }
+    for (const name of names) existing.push(name);
   };
   for (const unit of prepared.module.units)
     addUnitStart(getModuleUnitLocation(unit).line - 1, getUnitNames(unit));
   addUnitStart(prepared.tokens[prepared.tokens.length - 1].line - 1, []);
-  const unitStarts = [...unitStartNames.keys()].sort((left, right) => left - right);
-  const moduleUnits = unitStarts.map((start, position) => {
-    const lines = moduleLines.slice(start, unitStarts[position + 1]);
-    return {
-      lines,
-      names: unitStartNames.get(start) ?? [],
-      reads: lines[0].startsWith("RECURSIVE ") ? [] : getReadNames(lines.join("\n")),
-    };
-  });
+  const units = [...unitStartNames].sort((left, right) => left[0] - right[0]);
+  const unitStarts = Int32Array.from(units, (entry) => entry[0]);
+  const unitNames = units.map((entry) => entry[1]);
   const nameIds = new Map<string, number>();
-  for (const unit of moduleUnits) {
-    for (const name of unit.names) nameIds.set(name, nameIds.get(name) ?? nameIds.size);
-  }
-  const nameUnits = Array.from({ length: nameIds.size }, (): number[] => []);
-  for (let position = 0; position < moduleUnits.length; position++) {
-    const unit = moduleUnits[position];
-    {
-      for (const name of unit.names) nameUnits[nameIds.get(name) ?? 0].push(position);
+  const nameUnits: number[][] = [];
+  for (let position = 0; position < unitNames.length; position++) {
+    for (const name of unitNames[position]) {
+      const id = nameIds.get(name);
+      if (id === undefined) {
+        nameIds.set(name, nameUnits.length);
+        nameUnits.push([position]);
+      } else nameUnits[id].push(position);
     }
   }
-  const unitNameIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.names));
-  const unitReadIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.reads));
-  const rootReadIds = getNameIds(
-    nameIds,
-    moduleUnits.filter((unit) => unit.names.length === 0).flatMap((unit) => unit.reads),
-  );
+  const seen = new Uint8Array(nameIds.size);
+  const getNameIds = (names: string[]) => {
+    const ids: number[] = [];
+    for (const name of names) {
+      const id = nameIds.get(name);
+      if (id === undefined || seen[id] === 1) continue;
+      seen[id] = 1;
+      ids.push(id);
+    }
+    for (const id of ids) seen[id] = 0;
+    return ids;
+  };
+  const unitNameIds = unitNames.map(getNameIds);
+  const unitReadIds: number[][] = [];
+  unitReadIds.length = unitStarts.length;
+  const rootReadIds: number[] = [];
+  const isRootRead = new Uint8Array(nameIds.size);
   const lineUnits = new Int32Array(moduleLines.length);
+  const unitTokenStarts = new Int32Array(unitStarts.length + 1);
+  let tokenIndex = 0;
   for (let position = 0; position < unitStarts.length; position++) {
     const start = unitStarts[position];
-    lineUnits.fill(position, start, start + moduleUnits[position].lines.length);
-  }
-  const unitTokenStarts = new Int32Array(moduleUnits.length + 1);
-  for (let index = 0, unit = 0; index <= prepared.tokens.length; index++) {
-    const line =
-      index < prepared.tokens.length ? prepared.tokens[index].line - 1 : moduleLines.length;
-    while (unit < moduleUnits.length && line >= unitStarts[unit] + moduleUnits[unit].lines.length) {
-      unitTokenStarts[++unit] = index;
+    const end = unitStarts[position + 1] ?? moduleLines.length;
+    lineUnits.fill(position, start, end);
+    const reads = moduleLines[start].startsWith("RECURSIVE ")
+      ? []
+      : getNameIds(getReadNames(moduleLines.slice(start, end).join("\n")));
+    unitReadIds[position] = reads;
+    if (unitNames[position].length === 0) {
+      for (const id of reads) {
+        if (isRootRead[id] === 1) continue;
+        isRootRead[id] = 1;
+        rootReadIds.push(id);
+      }
     }
+    while (tokenIndex < prepared.tokens.length && prepared.tokens[tokenIndex].line <= end)
+      tokenIndex++;
+    unitTokenStarts[position + 1] = tokenIndex;
   }
   const values = prepared.values ?? new Map();
   // The texts each unit adds to TLC's order of strings, each once in the order it first comes.
@@ -203,7 +221,7 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const unitTextsInOrder =
     values.size > 0 && prepared.texts !== undefined
       ? undefined
-      : moduleUnits.map((_unit, unit) => {
+      : unitNames.map((_names, unit) => {
           const tokens = prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
           return {
             parsed: [...new Set(getParsedTexts(tokens))],
@@ -215,9 +233,9 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   const definitions = new Map(
     prepared.module.definitions.map((definition) => [definition.name, definition]),
   );
-  const isStoodIn = Uint8Array.from(moduleUnits, (unit, position) =>
-    unit.names.length > 0 &&
-    unit.names.every((name) => {
+  const isStoodIn = Uint8Array.from(unitNames, (names, position) =>
+    names.length > 0 &&
+    names.every((name) => {
       const definition = definitions.get(name);
       return (
         definition?.kind === "Operator" && definition.params.length === 0 && values.has(definition)
@@ -230,9 +248,7 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
       : 0,
   );
   for (let unit = 0; unit < isStoodIn.length; unit++) {
-    const isUnitStoodIn = isStoodIn[unit];
-
-    if (isUnitStoodIn === 1) unitReadIds[unit] = new Int32Array(0);
+    if (isStoodIn[unit] === 1) unitReadIds[unit] = [];
   }
   const packedNameUnits = packIntArrays(nameUnits);
   const packedUnitNames = packIntArrays(unitNameIds);
@@ -245,9 +261,9 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
     unitNameData: packedUnitNames.data,
     unitReadOffsets: packedUnitReads.offsets,
     unitReadData: packedUnitReads.data,
-    rootReadIds,
+    rootReadIds: Int32Array.from(rootReadIds),
     lineUnits,
-    unitStarts: Int32Array.from(unitStarts),
+    unitStarts,
     ...(unitTextsInOrder === undefined ? {} : { unitTextsInOrder }),
     unitTokenStarts,
     isStoodIn,
