@@ -445,13 +445,15 @@ export const isEnabledUnlikeSteps = (expression: Expression, environment: Enviro
     locals: Map<string, Definition>,
     seen: Set<Definition>,
   ): void => {
-    const index =
-      inner.kind === "Apply" && isAssignmentOperator(inner.operator)
-        ? getAssignableIndex(inner.args[0], environment, false)
-        : undefined;
+    const isAssignment = inner.kind === "Apply" && isAssignmentOperator(inner.operator);
+    const index = isAssignment ? getAssignableIndex(inner.args[0], environment, false) : undefined;
     if (index !== undefined) {
       assigned.add(index);
       return;
+    }
+    const isUnresolvedAssignment = isAssignment && isPossiblyAssignable(inner.args[0], false);
+    if (isUnresolvedAssignment) {
+      for (const variableIndex of environment.variableIndex.values()) assigned.add(variableIndex);
     }
     const called = getCalled(inner, locals);
     if (called && !seen.has(called)) {
@@ -464,13 +466,17 @@ export const isEnabledUnlikeSteps = (expression: Expression, environment: Enviro
     }
   };
   addAssigned(expression, new Map(), new Set());
-  // TLC's Tool#enabledUnchanged warns about the first changed variable in its own order, which can differ from the step's.
-  const isWarningUnlike = (unchanged: Expression) =>
-    getUnchangedVariables(unchanged, environment)?.find((variable) => assigned.has(variable.index))
-      ?.expression !==
-    getUnchangedVariables(unchanged, environment, true)?.find((variable) =>
+  const getAssignedUnchanged = (unchanged: Expression, isEnabled: boolean) =>
+    getUnchangedVariables(unchanged, environment, isEnabled)?.filter((variable) =>
       assigned.has(variable.index),
-    )?.expression;
+    ) ?? [];
+  // TLC's Tool#enabledUnchanged warns about the first changed variable in its own order, which can differ from the step's.
+  const isWarningUnlike = (unchanged: Expression) => {
+    const enabledOrder = getAssignedUnchanged(unchanged, true);
+    return getAssignedUnchanged(unchanged, false).some(
+      (variable, position) => variable.expression !== enabledOrder[position]?.expression,
+    );
+  };
   const visited = new Set<Definition>();
   const isUnlike = (inner: Expression, locals: Map<string, Definition>): boolean => {
     const unchanged =
