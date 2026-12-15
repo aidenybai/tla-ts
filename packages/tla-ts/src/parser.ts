@@ -1676,18 +1676,19 @@ export const parse = (
     const location = getLocation(token);
     if (token.text === "/\\" || token.text === "\\/") {
       const kind = token.text === "/\\" ? "And" : "Or";
-      return left.kind === kind && isChained
-        ? {
-            ...left,
-            operands: [...left.operands, right],
-            prefixEnds: [...(left.prefixEnds ?? []), prefixEnd],
-          }
-        : { kind, operands: [left, right], prefixEnds: [prefixEnd], location };
+      if (isChained && left.kind === kind) {
+        left.operands.push(right);
+        (left.prefixEnds ??= []).push(prefixEnd);
+        return left;
+      }
+      return { kind, operands: [left, right], prefixEnds: [prefixEnd], location };
     }
     if (token.text === "\\X") {
-      return left.kind === "Product" && isChained
-        ? { ...left, factors: [...left.factors, right] }
-        : { kind: "Product", factors: [left, right], location };
+      if (isChained && left.kind === "Product") {
+        left.factors.push(right);
+        return left;
+      }
+      return { kind: "Product", factors: [left, right], location };
     }
     return {
       kind: "Apply",
