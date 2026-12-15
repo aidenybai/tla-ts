@@ -67,8 +67,10 @@ import {
   getFingerprintTables,
   getExtension,
   getPairExtension,
+  getQuadExtension,
   getRecordHeaderExtension,
   getRecordHeaderValueExtension,
+  getRecordTwoFieldExtension,
   getZeroRunTables,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
@@ -1147,6 +1149,22 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   };
   const getAtomCode = (atom: string) =>
     `${atom} *= 3; ${getExtensionCode(atomInfo, `A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
+  const isInlineableRecord = (resolved: Type): resolved is RecType => {
+    if (resolved.kind !== "Rec" || isRecursive(resolved) || resolved.shapes.length > 4) {
+      return false;
+    }
+    for (let shapeIndex = 0; shapeIndex < resolved.shapes.length; shapeIndex++) {
+      const shape = resolved.shapes[shapeIndex];
+      if (shape.length > 4) return false;
+      for (let fieldIndex = 0; fieldIndex < shape.length; fieldIndex++) {
+        const fieldName = shape[fieldIndex];
+        if (fieldName === NULL_FIELD) continue;
+        const kind = resolveType(getFieldType(resolved, fieldName)).kind;
+        if (kind !== "Str" && kind !== "Bool" && kind !== "Int") return false;
+      }
+    }
+    return true;
+  };
   const getCode = (type: Type, plain: string): string => {
     const resolved = resolveType(type);
     const name = `p${count++}`;
@@ -1158,6 +1176,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     if (resolved.kind === "Mix") {
       return `{ let ${name} = ${plain}; if (${name} < ${ATOM_BASE}) { ${code.integer(name)} } else { ${name} -= ${ATOM_BASE}; ${getAtomCode(name)} } }`;
+    }
+    if (isInlineableRecord(resolved)) {
+      const inlineBody = getCompositeCode(resolved, name);
+      if (inlineBody !== undefined) return `{ const ${name} = ${plain}; ${inlineBody} }`;
     }
     // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
     const outer = count;
@@ -1210,6 +1232,78 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     if (resolved.kind === "Fn") {
       const rangeType = resolveType(resolved.range);
+      if (
+        rangeType.kind === "Str" &&
+        plains.values.length > 0 &&
+        plains.values.length <= 32 &&
+        resolved.domain.length >= 2 &&
+        Math.floor(resolved.domain.length / 2) * plains.values.length * plains.values.length <= 4096
+      ) {
+        const atomCount = plains.values.length;
+        const pairCount = Math.floor(resolved.domain.length / 2);
+        const pairStride = atomCount * atomCount * 3;
+        const paired = new Int32Array(pairCount * pairStride);
+        let offset = 0;
+        for (let pairIndex = 0; pairIndex < pairCount; pairIndex++) {
+          const firstKey = resolved.domain[pairIndex * 2];
+          const secondKey = resolved.domain[pairIndex * 2 + 1];
+          for (let firstAtom = 0; firstAtom < atomCount; firstAtom++) {
+            const firstValue = plains.values[firstAtom];
+            for (let secondAtom = 0; secondAtom < atomCount; secondAtom++) {
+              const quad = getQuadExtension(
+                firstKey,
+                firstValue,
+                secondKey,
+                plains.values[secondAtom],
+              );
+              paired[offset] = quad[0];
+              paired[offset + 1] = quad[1];
+              paired[offset + 2] = quad[2];
+              offset += 3;
+            }
+          }
+        }
+        const pairDomain = domains.push(paired) - 1;
+        const pairInfo = inspectExtensions(paired);
+        const pairRun =
+          pairInfo.isUniformLength && pairInfo.hasRuns
+            ? `const z${name} = Z[${pairInfo.firstLength}];`
+            : "";
+        const pairEntry = getExtensionCode(
+          pairInfo,
+          `d${name}[o${name}]`,
+          `d${name}[o${name} + 1]`,
+          `d${name}[o${name} + 2]`,
+          `z${name}`,
+        );
+        const pairEnd = pairCount * 2;
+        let tailCode = "";
+        if (pairEnd < resolved.domain.length) {
+          const lastKey = resolved.domain[pairEnd];
+          const lastTable = new Int32Array(atomCount * 3);
+          for (let atomIndex = 0; atomIndex < atomCount; atomIndex++) {
+            const pair = getPairExtension(lastKey, plains.values[atomIndex]);
+            lastTable[atomIndex * 3] = pair[0];
+            lastTable[atomIndex * 3 + 1] = pair[1];
+            lastTable[atomIndex * 3 + 2] = pair[2];
+          }
+          const lastDomain = domains.push(lastTable) - 1;
+          const lastInfo = inspectExtensions(lastTable);
+          const lastRun =
+            lastInfo.isUniformLength && lastInfo.hasRuns
+              ? `const zt${name} = Z[${lastInfo.firstLength}];`
+              : "";
+          const lastEntry = getExtensionCode(
+            lastInfo,
+            `dt${name}[ot${name}]`,
+            `dt${name}[ot${name} + 1]`,
+            `dt${name}[ot${name} + 2]`,
+            `zt${name}`,
+          );
+          tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${name}[${pairEnd}]; ${lastEntry} }`;
+        }
+        return `const d${name} = D[${pairDomain}]; ${pairRun} ${code.function(String(resolved.domain.length))} for (let i${name} = 0, b${name} = 0; i${name} < ${pairEnd}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } ${tailCode}`;
+      }
       if (
         rangeType.kind === "Str" &&
         plains.values.length > 0 &&
@@ -1295,6 +1389,85 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         if (shape.isNull)
           return `{ let n${name} = ${name}[${offset}]; ${getAtomCode(`n${name}`)} }`;
         if (shape.order.length === 0) return code.function("0");
+        if (shape.order.length === 2) {
+          const firstType = resolveType(shape.types[0]);
+          const secondType = resolveType(shape.types[1]);
+          const firstValueCode = `${name}[${shape.order[0] + offset}]`;
+          const secondValueCode = `${name}[${shape.order[1] + offset}]`;
+          if (
+            firstType.kind === "Str" &&
+            secondType.kind === "Str" &&
+            plains.values.length > 0 &&
+            plains.values.length <= 64
+          ) {
+            const atomCount = plains.values.length;
+            const combined = new Int32Array(atomCount * atomCount * 3);
+            let tableOffset = 0;
+            for (let firstAtom = 0; firstAtom < atomCount; firstAtom++) {
+              const firstValue = plains.values[firstAtom];
+              for (let secondAtom = 0; secondAtom < atomCount; secondAtom++) {
+                const pair = getRecordTwoFieldExtension(
+                  2,
+                  shape.names[0],
+                  firstValue,
+                  shape.names[1],
+                  plains.values[secondAtom],
+                );
+                combined[tableOffset] = pair[0];
+                combined[tableOffset + 1] = pair[1];
+                combined[tableOffset + 2] = pair[2];
+                tableOffset += 3;
+              }
+            }
+            const table = domains.push(combined) - 1;
+            const info = inspectExtensions(combined);
+            const entry = getExtensionCode(
+              info,
+              `t${name}[o${name}]`,
+              `t${name}[o${name} + 1]`,
+              `t${name}[o${name} + 2]`,
+            );
+            return `{ const t${name} = D[${table}]; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
+          }
+          if (
+            ((firstType.kind === "Str" && secondType.kind === "Bool") ||
+              (firstType.kind === "Bool" && secondType.kind === "Str")) &&
+            plains.values.length > 0 &&
+            plains.values.length <= 512
+          ) {
+            const isFirstStr = firstType.kind === "Str";
+            const atomCount = plains.values.length;
+            const combined = new Int32Array(atomCount * 6);
+            let tableOffset = 0;
+            for (let atomIndex = 0; atomIndex < atomCount; atomIndex++) {
+              const atomValue = plains.values[atomIndex];
+              const falsePair = isFirstStr
+                ? getRecordTwoFieldExtension(2, shape.names[0], atomValue, shape.names[1], false)
+                : getRecordTwoFieldExtension(2, shape.names[0], false, shape.names[1], atomValue);
+              const truePair = isFirstStr
+                ? getRecordTwoFieldExtension(2, shape.names[0], atomValue, shape.names[1], true)
+                : getRecordTwoFieldExtension(2, shape.names[0], true, shape.names[1], atomValue);
+              combined[tableOffset] = falsePair[0];
+              combined[tableOffset + 1] = falsePair[1];
+              combined[tableOffset + 2] = falsePair[2];
+              combined[tableOffset + 3] = truePair[0];
+              combined[tableOffset + 4] = truePair[1];
+              combined[tableOffset + 5] = truePair[2];
+              tableOffset += 6;
+            }
+            const table = domains.push(combined) - 1;
+            const info = inspectExtensions(combined);
+            const entry = getExtensionCode(
+              info,
+              `t${name}[o${name}]`,
+              `t${name}[o${name} + 1]`,
+              `t${name}[o${name} + 2]`,
+            );
+            const strCode = isFirstStr ? firstValueCode : secondValueCode;
+            const boolCode = isFirstStr ? secondValueCode : firstValueCode;
+            return `{ const t${name} = D[${table}]; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
+          }
+        }
         const fields = shape.order.map((field, index) => {
           const fieldType = resolveType(shape.types[index]);
           const valueCode = `${name}[${field + offset}]`;
@@ -2139,17 +2312,26 @@ const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
 interface LazyDefinition {
   name: string;
   value: Compiled;
+  isInline?: boolean;
 }
 
 const getDeclarations = (definitions: LazyDefinition[]) =>
   definitions
-    .map((item) => `let ${item.name}; const ${item.name}f = () => ${item.value.emit()};`)
+    .map((item) =>
+      item.isInline
+        ? `let ${item.name};`
+        : `let ${item.name}; const ${item.name}f = () => ${item.value.emit()};`,
+    )
     .join(" ");
 
 const getDeclarationHeader = (program: Program, definitions: LazyDefinition[]) => {
   if (definitions.length === 0) return "";
   const pass = getName(program, "o");
-  return `for (let ${definitions.map((item) => `${item.name}, ${item.name}f = () => ${item.value.emit()}`).join(", ")}, ${pass} = true; ${pass}; ${pass} = false) `;
+  return `for (let ${definitions
+    .map((item) =>
+      item.isInline ? item.name : `${item.name}, ${item.name}f = () => ${item.value.emit()}`,
+    )
+    .join(", ")}, ${pass} = true; ${pass}; ${pass} = false) `;
 };
 
 const isBuiltin = (program: Program, frame: Frame, operator: string, name: string) =>
@@ -3494,14 +3676,107 @@ const bindPattern = (
     scope,
   );
 
+const hasNonEmptyConstantBounds = (
+  program: Program,
+  bounds: readonly Bound[],
+  scope: TierScope,
+) =>
+  bounds.every((bound) => {
+    if (!isConstantExpression(program, bound.set, scope)) return false;
+    try {
+      return getSize(evaluateConstant(program, bound.set, scope)) > 0;
+    } catch {
+      return false;
+    }
+  });
+
 const compileQuantifier = (
   program: Program,
   expression: Expression & { kind: "Forall" | "Exists" },
   frame: Frame,
 ): Compiled => {
+  const isForall = expression.kind === "Forall";
+  if (
+    expression.bounds.length >= 2 &&
+    hasNonEmptyConstantBounds(program, expression.bounds.slice(1), frame.scope)
+  ) {
+    const firstBounds = compileBounds(program, [expression.bounds[0]], frame);
+    const restBounds = compileBounds(program, expression.bounds.slice(1), firstBounds.frame);
+    const innerLoop = restBounds.frame.loop;
+    const isOuterOnly = (candidate: Expression) =>
+      innerLoop !== undefined &&
+      isLoopInvariant(program, candidate, restBounds.frame.scope, innerLoop, new Set());
+    const bodyExpr = expression.body;
+    let hoisted:
+      | { guard: Expression; isNegatedGuard: boolean; rest: Expression; isNegatedRest: boolean }
+      | undefined;
+    if (isForall) {
+      if (
+        bodyExpr.kind === "Apply" &&
+        bodyExpr.args.length === 1 &&
+        (isBuiltin(program, restBounds.frame, bodyExpr.operator, "~") ||
+          isBuiltin(program, restBounds.frame, bodyExpr.operator, "\\lnot") ||
+          isBuiltin(program, restBounds.frame, bodyExpr.operator, "\\neg")) &&
+        bodyExpr.args[0].kind === "And" &&
+        bodyExpr.args[0].operands.length === 2 &&
+        isOuterOnly(bodyExpr.args[0].operands[0])
+      ) {
+        hoisted = {
+          guard: bodyExpr.args[0].operands[0],
+          isNegatedGuard: false,
+          rest: bodyExpr.args[0].operands[1],
+          isNegatedRest: true,
+        };
+      } else if (
+        bodyExpr.kind === "Apply" &&
+        bodyExpr.args.length === 2 &&
+        isBuiltin(program, restBounds.frame, bodyExpr.operator, "=>") &&
+        isOuterOnly(bodyExpr.args[0])
+      ) {
+        hoisted = {
+          guard: bodyExpr.args[0],
+          isNegatedGuard: false,
+          rest: bodyExpr.args[1],
+          isNegatedRest: false,
+        };
+      } else if (
+        bodyExpr.kind === "Or" &&
+        bodyExpr.operands.length === 2 &&
+        isOuterOnly(bodyExpr.operands[0])
+      ) {
+        hoisted = {
+          guard: bodyExpr.operands[0],
+          isNegatedGuard: true,
+          rest: bodyExpr.operands[1],
+          isNegatedRest: false,
+        };
+      }
+    } else if (
+      bodyExpr.kind === "And" &&
+      bodyExpr.operands.length === 2 &&
+      isOuterOnly(bodyExpr.operands[0])
+    ) {
+      hoisted = {
+        guard: bodyExpr.operands[0],
+        isNegatedGuard: false,
+        rest: bodyExpr.operands[1],
+        isNegatedRest: false,
+      };
+    }
+    if (hoisted !== undefined) {
+      const guard = expectBool(compileValue(program, hoisted.guard, firstBounds.frame));
+      const rest = expectBool(compileValue(program, hoisted.rest, restBounds.frame));
+      const isNegatedGuard = hoisted.isNegatedGuard;
+      const isCheckFailNegated = isForall ? !hoisted.isNegatedRest : hoisted.isNegatedRest;
+      return {
+        type: createBool(),
+        emit: () =>
+          `(() => { ${firstBounds.getHeaders()} { if (${isNegatedGuard ? "!" : ""}(${guard.emit()})) { ${restBounds.getHeaders()} { if (${isCheckFailNegated ? "!" : ""}(${rest.emit()})) return ${!isForall}; } } } return ${isForall}; })()`,
+      };
+    }
+  }
   const bounds = compileBounds(program, expression.bounds, frame);
   const body = expectBool(compileValue(program, expression.body, bounds.frame));
-  const isForall = expression.kind === "Forall";
   return {
     type: createBool(),
     emit: () =>
@@ -4687,6 +4962,16 @@ interface Step {
   isSparse: boolean;
 }
 
+const usesExceptAt = (expression: Expression): boolean => {
+  if (expression.kind === "ExceptAt") return true;
+  if (expression.kind === "Except") return usesExceptAt(expression.function);
+  const children = getChildren(expression);
+  for (let index = 0; index < children.length; index++) {
+    if (usesExceptAt(children[index])) return true;
+  }
+  return false;
+};
+
 const compileExcept = (
   program: Program,
   expression: Expression & { kind: "Except" },
@@ -4779,6 +5064,13 @@ const compileExcept = (
         const nextValue = getName(program, "e");
         const result = getName(program, "x");
         if (!located.isSparse) {
+          if (
+            !usesExceptAt(expression.updates[0].value) &&
+            !located.index.includes(source) &&
+            isInfallible(update.value)
+          ) {
+            return `H.setAt(${base.emit()}, ${located.index}, ${update.value.emit()})`;
+          }
           return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}.length) H.deopt(); const ${update.old} = ${source}[${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); ${result}[${index}] = ${nextValue}; return ${result}; })()`;
         }
         const values = getName(program, "y");
@@ -6814,8 +7106,8 @@ const compileStep = (
           }),
         );
         const name = getName(program, "l");
-        guardTarget.names.push({ name, value });
-        return { type: value.type, emit: () => getLazyCode(name) };
+        guardTarget.names.push({ name, value, isInline: true });
+        return { type: value.type, emit: () => `(${name} ??= (${value.emit()}))` };
       })()
     : expectBool(compileValue(program, expression, frame));
   const tail = compileStep(program, rest, primed, mode);
@@ -7473,6 +7765,13 @@ const HELPERS = {
   hashIntArray,
   hashBoolArray,
   hashIntMatrix,
+  setAt: <Item>(source: Item[], index: number, value: Item) => {
+    if (index < 0 || index >= source.length) throw DEOPT;
+    if (source[index] === value) return source;
+    const copy = source.slice();
+    copy[index] = value;
+    return copy;
+  },
   EMPTY: Object.freeze([]),
   subsets: (base: Plain[]) =>
     getSelections(base.length).map((selection) => getSubsetOf(base, selection)),
