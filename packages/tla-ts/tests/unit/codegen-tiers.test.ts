@@ -49,4 +49,27 @@ Next == x' = IF x < 5 THEN x + Cardinality({n \\in 0..3 : n > 2}) ELSE x
     expect([outcome.status, outcome.distinctStates]).toEqual(["success", 6]);
     expect(outcome.bodies.filter((body) => body.includes("filterPredicate"))).toHaveLength(1);
   });
+
+  it("interprets an expression that needs too many parameters", async () => {
+    const outcome = await getGeneratedBodies(`---- MODULE M ----
+EXTENDS Naturals
+VARIABLE x
+Init == x = 0
+Next == x' = IF x < 2 /\\ <<${Array(10_000).fill("x").join(", ")}>> # <<>> THEN x + 1 ELSE x
+====`);
+    expect([outcome.status, outcome.distinctStates]).toEqual(["success", 3]);
+    expect(outcome.bodies.length).toBe(0);
+  });
+
+  it("interprets an operator that needs too many parameters", async () => {
+    const outcome = await getGeneratedBodies(`---- MODULE M ----
+EXTENDS Naturals
+VARIABLE x
+Init == x = 0
+Step(y) == IF y < 2 /\\ <<${Array(10_000).fill("x").join(", ")}>> # <<>> THEN y + 1 ELSE y
+Next == x' = Step(x)
+====`);
+    expect([outcome.status, outcome.distinctStates]).toEqual(["success", 3]);
+    expect(outcome.bodies.length).toBe(0);
+  });
 });

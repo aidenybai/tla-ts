@@ -62,6 +62,7 @@ import {
   type Context,
   type Environment,
   type Evaluator,
+  type OperatorCode,
   type OperatorHead,
 } from "./evaluate";
 import {
@@ -1189,19 +1190,38 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
   }
 };
 
+const createGenerator = (environment: Environment): Generator => ({
+  environment,
+  references: [],
+  helpers: [],
+  counter: 0,
+  hasEmptied: false,
+  isUnsupported: false,
+  inlined: [],
+});
+
+const createGeneratedFunction = (
+  generator: Generator,
+  body: string,
+  signature?: string[],
+): OperatorCode["strict"] | undefined => {
+  const generatedHelpers = createGeneratedHelpers();
+  if (signature !== undefined && generator.isUnsupported) return undefined;
+  const helperNames = Object.keys(generatedHelpers);
+  if (helperNames.length + generator.references.length > MAX_PARAMETERS) return undefined;
+  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
+  const parameters =
+    signature === undefined ? "" : signature.map((parameter) => `, ${parameter}`).join("");
+  const source = `${generator.helpers.join("\n")}\nreturn (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
+  const factory = new Function(...helperNames, ...referenceNames, source);
+  return factory(...Object.values(generatedHelpers), ...generator.references);
+};
+
 const generateEvaluator = (
   expression: Expression,
   environment: Environment,
 ): Evaluator | undefined => {
-  const generator: Generator = {
-    environment,
-    references: [],
-    helpers: [],
-    counter: 0,
-    hasEmptied: false,
-    isUnsupported: false,
-    inlined: [],
-  };
+  const generator = createGenerator(environment);
   const frame: Frame = {
     context: "context",
     state: "state",
@@ -1214,14 +1234,7 @@ const generateEvaluator = (
   };
   const body = generateExpression(generator, expression, frame);
   if (body === "reference0(context)") return getEvaluator(expression, environment);
-  const generatedHelpers = createGeneratedHelpers();
-  if (Object.keys(generatedHelpers).length + generator.references.length > MAX_PARAMETERS) {
-    return undefined;
-  }
-  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
-  const source = `${generator.helpers.join("\n")}\nreturn (context) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; return ${body}; };`;
-  const factory = new Function(...Object.keys(generatedHelpers), ...referenceNames, source);
-  return factory(...Object.values(generatedHelpers), ...generator.references);
+  return createGeneratedFunction(generator, `return ${body};`);
 };
 
 const isEagerCodegen = globalThis.process?.env.TLA_TS_EAGER_CODEGEN !== undefined;
@@ -1411,18 +1424,10 @@ const generateTailStatement = (
 export const generateOperator = (
   closure: Closure,
   environment: Environment,
-): ((context: Context, ...args: (Value | ArgumentBinding)[]) => Value) | undefined => {
+): OperatorCode["strict"] | undefined => {
   if (!OPERATOR_KINDS.has(closure.body.kind)) return undefined;
   if (!environment.isCodeGenerationAllowed) return undefined;
-  const generator: Generator = {
-    environment,
-    references: [],
-    helpers: [],
-    counter: 0,
-    hasEmptied: false,
-    isUnsupported: false,
-    inlined: [],
-  };
+  const generator = createGenerator(environment);
   const parameters = closure.params.map((_param, index) => `binding${index}`);
   const reads = getOperatorHead(closure, environment).reads;
   const values = reads.map((read) => `value${read.index}`);
@@ -1466,15 +1471,5 @@ export const generateOperator = (
     ...values,
     ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),
   ];
-  const generatedHelpers = createGeneratedHelpers();
-  if (
-    generator.isUnsupported ||
-    Object.keys(generatedHelpers).length + generator.references.length > MAX_PARAMETERS
-  ) {
-    return undefined;
-  }
-  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
-  const source = `${generator.helpers.join("\n")}\nreturn (context${signature.map((parameter) => `, ${parameter}`).join("")}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
-  const factory = new Function(...Object.keys(generatedHelpers), ...referenceNames, source);
-  return factory(...Object.values(generatedHelpers), ...generator.references);
+  return createGeneratedFunction(generator, body, signature);
 };
