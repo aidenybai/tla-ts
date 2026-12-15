@@ -42,6 +42,7 @@ import {
   printCode,
   printCodeDefinition,
 } from "../../src/typescript/spec/code-tree";
+import { compactCode } from "../../src/typescript/spec/compile";
 import { getPatchedUnits, getPatches, joinInHalves } from "../../src/typescript/spec/units";
 
 const POSITIONS = new Set([
@@ -352,6 +353,16 @@ describe("the layout of a program's code", () => {
     expect(printCode(units)).toBe("<<233, 55296, 97>>");
     expect(store.kinds[tuple([numeral(1), onLine(numeral(2), 4)])]).toBe(CODE_KINDS.Tuple);
     expect(store.kinds[tuple([numeral(70000)])]).toBe(CODE_KINDS.Tuple);
+  });
+
+  it("keeps a decimal in a compacted tuple for TLC to reject", () => {
+    installCodeStore();
+    const code = defineOperator("Position", [], tuple([65, 66.5, 67, 68].map(numeral)));
+    const definitions = compactCode([{ name: "Position", arity: 0, code }], false);
+    const text = definitions.map((item) =>
+      item.definition.code === undefined ? item.definition.text : printStored(item.definition.code),
+    );
+    expect(text.join("\n")).toContain("<<65, 66.5, 67, 68>>");
   });
 
   it("places a node of a tree at another line than its text puts it", () => {

@@ -168,7 +168,7 @@ const getStringUnits = (units: readonly number[]) => {
 };
 
 const getUnitRuns = (units: readonly number[]) => {
-  if (units.length < 4096 || units.some((unit) => unit > 0xffff)) return undefined;
+  if (units.length < 4096) return undefined;
   const starts: number[] = [];
   const ends: number[] = [];
   let position = 0;
@@ -191,12 +191,10 @@ const getUnitRuns = (units: readonly number[]) => {
     : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
 };
 
-const getLongUnits = (units: readonly number[], sequence: string | undefined) => {
+const getLongUnits = (units: readonly number[]) => {
   if (units.length < 4096) return undefined;
   const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
-  return printCode(patched).length < (sequence ?? `<<${units.join(", ")}>>`).length
-    ? patched
-    : undefined;
+  return printCode(patched).length < `<<${units.join(", ")}>>`.length ? patched : undefined;
 };
 
 interface UnitsSequence {
@@ -207,7 +205,7 @@ interface UnitsSequence {
 const getSequenceNumbers = (sequence: UnitsSequence) =>
   sequence.isUnits
     ? Array.from({ length: sequence.key.length }, (_value, index) => sequence.key.charCodeAt(index))
-    : (sequence.key.match(/\d+/g) ?? []).map(Number);
+    : sequence.key.slice(2, -2).split(", ").map(Number);
 
 const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
   texts.every(isCodeUnitText)
@@ -234,14 +232,10 @@ const isInlined = (sequence: UnitsSequence, counts: SequenceCounts) =>
 
 const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
   const units = getSequenceNumbers(sequence);
-  return defineOperator(
-    unitsName,
-    [],
-    getStringUnits(units) ??
-      getUnitRuns(units) ??
-      getLongUnits(units, sequence.isUnits ? undefined : sequence.key) ??
-      tuple(units.map(numeral)),
-  );
+  const packed = sequence.isUnits
+    ? (getStringUnits(units) ?? getUnitRuns(units) ?? getLongUnits(units))
+    : undefined;
+  return defineOperator(unitsName, [], packed ?? tuple(units.map(numeral)));
 };
 
 const createUnitsNames = () => {
