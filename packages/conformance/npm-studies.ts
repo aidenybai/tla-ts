@@ -290071,4 +290071,890 @@ index 28f38a294..0bf9ac1f5 100644
    };
 `,
   },
+  {
+    name: "validator-hostregex-old",
+    version: "__VERSION__",
+    file: "src/lib/util/checkHost.js",
+    line: 8,
+    project: "validator",
+    slug: "validator-global-host-regex",
+    title: "a host denylist stops matching when the caller passes a global regular expression",
+    summary:
+      "the host check calls the test method on the caller's regular expression without resetting its position, so a pattern with the global flag matches once and then misses, then matches again. Both the url check and the email check use the helper, so with a global denylist a blocked host gets through on every second call, which makes the decision depend on how many checks ran before it. No CVE covers 13.15.35.",
+    example:
+      "the record checks the same blocked host three times through the url check and twice through the email check with one shared global denylist, then seven controls. On 13.15.35 the second call through each path admits the blocked host; with the record's patch every call rejects it, and the non global, string and allowlist controls keep their answers.",
+    cause:
+      "the test method starts at the position the previous call left on a global or sticky pattern. The patch resets that position before every test.",
+    action: "CheckHostRegex()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsBlockedHost",
+    property:
+      "the record makes twelve host decisions, and `keepsBlockedHost` requires every call with a global denylist to reject the blocked host while the non global, string and allowlist controls keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckHostRegex>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckHostRegex = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsBlockedHost = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const validator = loaded.default ?? loaded;
+
+const deniedHost = /evil\\.example/g;
+const first = validator.isURL("http://evil.example/a", { host_blacklist: [deniedHost] });
+const second = validator.isURL("http://evil.example/a", { host_blacklist: [deniedHost] });
+const third = validator.isURL("http://evil.example/a", { host_blacklist: [deniedHost] });
+
+const deniedEmail = /evil\\.example/g;
+const emailFirst = validator.isEmail("user@evil.example", { host_blacklist: [deniedEmail] });
+const emailSecond = validator.isEmail("user@evil.example", { host_blacklist: [deniedEmail] });
+
+const leaked =
+  first === false && second === true && third === false && emailFirst === false && emailSecond === true;
+const fixed =
+  first === false && second === false && third === false && emailFirst === false && emailSecond === false;
+
+const controls =
+  validator.isURL("http://evil.example/a", { host_blacklist: [/evil\\.example/] }) === false &&
+  validator.isURL("http://evil.example/a", { host_blacklist: [/evil\\.example/] }) === false &&
+  validator.isURL("http://good.example/a", { host_blacklist: [/evil\\.example/g] }) === true &&
+  validator.isURL("http://good.example/a", { host_blacklist: [/evil\\.example/g] }) === true &&
+  validator.isURL("http://evil.example/a", { host_blacklist: ["evil.example"] }) === false &&
+  validator.isURL("http://evil.example/a", { host_whitelist: [/evil\\.example/g] }) === true &&
+  validator.isURL("http://evil.example/a", { host_whitelist: [/evil\\.example/g] }) === true;
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/lib/util/checkHost.js b/src/lib/util/checkHost.js
+index ed1ddde..5f4f43d 100644
+--- a/src/lib/util/checkHost.js
++++ b/src/lib/util/checkHost.js
+@@ -7,5 +7,12 @@ export default function checkHost(host, matches) {
+     let match = matches[i];
+-    if (host === match || (isRegExp(match) && match.test(host))) {
++    if (host === match) {
+       return true;
+     }
++    if (isRegExp(match)) {
++      // \`test\` advances \`lastIndex\` on a global or sticky regex, so the same host would match on one call and miss on the next
++      match.lastIndex = 0;
++      if (match.test(host)) {
++        return true;
++      }
++    }
+   }
+`,
+  },
+  {
+    name: "qs-straybracket-old",
+    version: "6.17.2",
+    file: "lib/parse.js",
+    line: 261,
+    project: "qs",
+    slug: "qs-stray-bracket-equals",
+    title: "a query key is split at a closing bracket that opens nothing",
+    summary:
+      "the query parser ends a key at any closing bracket followed by an equals sign, even when that bracket closes no group, so a value that contains the two characters without encoding them moves the split into the value. A lookup of the key then finds nothing, while the same value percent encoded parses correctly, so one query string changes meaning depending on who encoded it. No CVE covers 6.17.2.",
+    example:
+      "the record parses a query whose value contains an unencoded closing bracket and equals sign, the same query with the bracket encoded, and six controls. On 6.17.2 the unencoded form produces a key with the value glued on; with the record's patch both forms give the same key and value, and the six controls keep their output.",
+    cause:
+      "the end of a key is chosen from the raw text holding the two characters, without asking whether a bracket group is open at that point. The patch only treats the pair as a key end when an opening bracket appears before it.",
+    action: "CheckQuerySplit()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsQueryKey",
+    property:
+      "the record parses eight query strings, and `keepsQueryKey` requires the unencoded and encoded forms to agree while the six ordinary forms keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckQuerySplit>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: [
+      "es-define-property@1.0.1",
+      "side-channel@1.1.1",
+      "call-bind-apply-helpers@1.0.2",
+      "call-bound@1.0.4",
+      "dunder-proto@1.0.1",
+      "es-errors@1.3.0",
+      "es-object-atoms@1.1.2",
+      "function-bind@1.1.2",
+      "get-intrinsic@1.3.0",
+      "get-proto@1.0.1",
+      "gopd@1.2.0",
+      "has-symbols@1.1.0",
+      "hasown@2.0.4",
+      "math-intrinsics@1.1.0",
+      "object-inspect@1.14.0",
+      "side-channel-list@1.0.1",
+      "side-channel-map@1.0.1",
+      "side-channel-weakmap@1.0.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckQuerySplit = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsQueryKey = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const qs = loaded.default ?? loaded;
+
+const raw = qs.parse("next=a]=b");
+const encoded = qs.parse("next=a%5D=b");
+
+const leaked = raw.next !== "a]=b" && Object.keys(raw).length === 1 && encoded.next === "a]=b";
+const fixed = raw.next === "a]=b" && Object.keys(raw).length === 1 && encoded.next === "a]=b";
+
+const controls =
+  JSON.stringify(qs.parse("a=1&b=2")) === JSON.stringify({ a: "1", b: "2" }) &&
+  JSON.stringify(qs.parse("a[>=]=23")) === JSON.stringify({ a: { ">=": "23" } }) &&
+  JSON.stringify(qs.parse("a[b]=c]=d")) === JSON.stringify({ a: { b: "c]=d" } }) &&
+  JSON.stringify(qs.parse("a[b]=c%5D=d")) === JSON.stringify({ a: { b: "c]=d" } }) &&
+  JSON.stringify(qs.parse("a[]=1&a[]=2")) === JSON.stringify({ a: ["1", "2"] }) &&
+  JSON.stringify(qs.parse("a=b%20c&d=e+f")) === JSON.stringify({ a: "b c", d: "e f" });
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index e3ca6a2..b1e755f 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -218,5 +218,6 @@ var parseValues = function parseQueryStringValues(str, options) {
+ 
+-    // only a literal \`]=\` still ends the key after the first \`=\`; splitting the raw string is deferred to the rare part that needs it
++    // only a literal \`]=\` that closes a bracket group still ends the key after the first \`=\`;
++    // splitting the raw string is deferred to the rare part that needs it
+     var rawParts;
+-    var hasLiteralBracketEquals = function (index) {
++    var hasOpenBracketBeforeClose = function (index) {
+         if (!rawParts) {
+@@ -224,3 +225,10 @@ var parseValues = function parseQueryStringValues(str, options) {
+         }
+-        return rawParts.length !== parts.length || rawParts[index].indexOf(']=') !== -1;
++        if (rawParts.length !== parts.length) {
++            return true;
++        }
++        var close = rawParts[index].indexOf(']=');
++        if (close === -1) {
++            return false;
++        }
++        return rawParts[index].lastIndexOf('[', close) !== -1 || /%5b/i.test(rawParts[index].slice(0, close));
+     };
+@@ -262,3 +270,3 @@ var parseValues = function parseQueryStringValues(str, options) {
+             || bracketEqualsPos + 1 === equalsPos
+-            || (part.lastIndexOf('[', equalsPos) === -1 && !hasLiteralBracketEquals(i))
++            || (part.lastIndexOf('[', equalsPos) === -1 && !hasOpenBracketBeforeClose(i))
+             ? equalsPos
+`,
+  },
+  {
+    name: "dayjs-earlyyear-old",
+    version: "1.11.23",
+    file: "src/index.js",
+    line: 77,
+    project: "dayjs",
+    slug: "dayjs-early-year",
+    title: "a year below one hundred is read as nineteen hundred",
+    summary:
+      "the parser hands the year of an ordinary date string to the date constructor, which adds nineteen hundred to any year below one hundred, so the year five becomes nineteen five and the last day of year ninety nine becomes the last day of nineteen ninety nine. Every other date library keeps the year, so an archived or scientific timestamp read through this one is stored nineteen centuries late. No CVE covers 1.11.23.",
+    example:
+      "the record parses four dates in years one to ninety nine and one timestamp in year ninety nine, then ten ordinary cases. On 1.11.23 each early date comes back nineteen hundred years later; with the record's patch they keep their year, and the later dates, a date object and two invalid strings keep their results.",
+    cause:
+      "the date constructor reads a year below one hundred as a year in the nineteen hundreds. The patch sets the full year from the string after construction, on both the local and the utc path.",
+    action: "ReadEarlyYear()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "readsEarlyYear",
+    property:
+      "the record parses fifteen strings, and `readsEarlyYear` requires the five early forms to keep their year while the ten ordinary cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadEarlyYear>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadEarlyYear = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const readsEarlyYear = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const dayjs = loaded.default ?? loaded;
+
+const isDay = (text, expected) => {
+  const value = dayjs(text);
+  return value.isValid() && value.format("YYYY-MM-DD") === expected;
+};
+
+const isMomentOfDay = (text, expected) => {
+  const value = dayjs(text);
+  return value.isValid() && value.format("YYYY-MM-DDTHH:mm") === expected;
+};
+
+const early = [
+  ["0001-01-01", "0001-01-01"],
+  ["0004-02-29", "0004-02-29"],
+  ["0005-01-01", "0005-01-01"],
+  ["0099-12-31", "0099-12-31"],
+];
+
+const leaked = early.some((row) => !isDay(row[0], row[1]));
+const fixed =
+  early.every((row) => isDay(row[0], row[1])) &&
+  isMomentOfDay("0099-06-15T13:45:00", "0099-06-15T13:45");
+
+const controls =
+  isDay("0100-03-01", "0100-03-01") &&
+  isDay("1000-01-01", "1000-01-01") &&
+  isDay("1999-12-31", "1999-12-31") &&
+  isDay("2024-02-29", "2024-02-29") &&
+  isMomentOfDay("2024-01-01T12:34:56", "2024-01-01T12:34") &&
+  isMomentOfDay("2024-12-31T23:59:59", "2024-12-31T23:59") &&
+  dayjs("2024-01-01").add(1, "day").format("YYYY-MM-DD") === "2024-01-02" &&
+  dayjs(new Date(2024, 0, 2, 3, 4)).format("YYYY-MM-DDTHH:mm") === "2024-01-02T03:04" &&
+  !dayjs("not a date").isValid() &&
+  !dayjs("2024-13-01T00:00:00Z").isValid();
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 061ade1..8237255 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -70,10 +70,15 @@ const parseDate = (cfg) => {
+     if (d) {
++      const y = +d[1]
+       const m = d[2] - 1 || 0
++      const D = d[3] || 1
+       const ms = (d[7] || '0').substring(0, 3)
++      let parsed
+       if (utc) {
+-        return new Date(Date.UTC(d[1], m, d[3]
+-          || 1, d[4] || 0, d[5] || 0, d[6] || 0, ms))
++        parsed = new Date(Date.UTC(d[1], m, D, d[4] || 0, d[5] || 0, d[6] || 0, ms))
++        if (y < 100) parsed.setUTCFullYear(y, m, D)
++        return parsed
+       }
+-      return new Date(d[1], m, d[3]
+-        || 1, d[4] || 0, d[5] || 0, d[6] || 0, ms)
++      parsed = new Date(d[1], m, D, d[4] || 0, d[5] || 0, d[6] || 0, ms)
++      if (y < 100) parsed.setFullYear(y, m, D)
++      return parsed
+     }
+`,
+  },
+  {
+    name: "dayjs-ordinal-old",
+    version: "1.11.23",
+    file: "src/index.js",
+    line: 69,
+    project: "dayjs",
+    slug: "dayjs-ordinal",
+    title: "an ordinal date is read as a month and a day",
+    summary:
+      "the parser has no form for a date written as a year and a day of the year, so a three digit day is read as a two digit month and a one digit day, and the date constructor rolls the oversized month into a later year. A feed that uses the ordinal form, as payroll and logistics feeds do, has its days stored months or years away, and a day past the end of a common year is accepted. No CVE covers 1.11.23.",
+    example:
+      "the record parses five ordinal dates and one ordinal timestamp, then eleven ordinary cases. On 1.11.23 the ordinal forms land on the wrong day; with the record's patch each lands on its day, a day past the end of the year is invalid, and the calendar, basic and timestamp cases keep their results.",
+    cause:
+      "the only date pattern reads four digits as a year and up to two as a month. The patch matches the ordinal form first, rejects a day past the length of the year, and counts from the first of January.",
+    action: "ReadOrdinalDate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "readsOrdinalDate",
+    property:
+      "the record parses sixteen strings, and `readsOrdinalDate` requires the six ordinal forms to land on their day while the eleven ordinary cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadOrdinalDate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadOrdinalDate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const readsOrdinalDate = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const dayjs = loaded.default ?? loaded;
+
+const isDay = (text, expected) => {
+  const value = dayjs(text);
+  return value.isValid() && value.format("YYYY-MM-DD") === expected;
+};
+
+const leaked =
+  !isDay("2024-001", "2024-01-01") ||
+  !isDay("2024-060", "2024-02-29") ||
+  !isDay("2024-366", "2024-12-31") ||
+  !isDay("1999-365", "1999-12-31") ||
+  dayjs("2023-366").isValid();
+
+const fixed =
+  isDay("2024-001", "2024-01-01") &&
+  isDay("2024-060", "2024-02-29") &&
+  isDay("2024-366", "2024-12-31") &&
+  isDay("1999-365", "1999-12-31") &&
+  isDay("2024001", "2024-01-01") &&
+  isDay("2024-060T08:30:00", "2024-02-29") &&
+  !dayjs("2023-366").isValid() &&
+  !dayjs("2024-000").isValid();
+
+const controls =
+  isDay("2024-01-01", "2024-01-01") &&
+  isDay("2024-02-29", "2024-02-29") &&
+  isDay("2024-12-31", "2024-12-31") &&
+  isDay("2024-01-01T12:00", "2024-01-01") &&
+  isDay("20240704", "2024-07-04") &&
+  isDay("2024-07-04", "2024-07-04") &&
+  dayjs("2024-12").format("YYYY-MM-DD") === "2024-12-01" &&
+  dayjs("2024").format("YYYY-MM-DD") === "2024-01-01" &&
+  +dayjs("2024-01-01T12:00:00Z") === Date.parse("2024-01-01T12:00:00Z") &&
+  !dayjs("not a date").isValid() &&
+  !dayjs("2024-13-01T00:00:00Z").isValid();
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/constant.js b/src/constant.js
+index 5254734..d88c496 100644
+--- a/src/constant.js
++++ b/src/constant.js
+@@ -29,2 +29,3 @@ export const INVALID_DATE_STRING = 'Invalid Date'
+ export const REGEX_PARSE = /^(\\d{4})[-/]?(\\d{1,2})?[-/]?(\\d{0,2})[Tt\\s]*(\\d{1,2})?:?(\\d{1,2})?:?(\\d{1,2})?[.:]?(\\d+)?$/
++export const REGEX_ORDINAL = /^(\\d{4})-?(\\d{3})(?:[Tt\\s](\\d{1,2})(?::?(\\d{1,2}))?(?::?(\\d{1,2}))?[.:]?(\\d+)?)?$/
+ export const REGEX_FORMAT = /\\[([^\\]]+)]|YYYY|YY|M{1,4}|D{1,2}|d{1,4}|H{1,2}|h{1,2}|a|A|m{1,2}|s{1,2}|Z{1,2}|SSS/g
+diff --git a/src/index.js b/src/index.js
+index 061ade1..c2227fe 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -68,2 +68,19 @@ const parseDate = (cfg) => {
+   if (typeof date === 'string' && !/Z$/i.test(date)) {
++    const od = date.match(C.REGEX_ORDINAL)
++    if (od) {
++      const year = +od[1]
++      const dayOfYear = +od[2]
++      const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
++      if (dayOfYear < 1 || dayOfYear > (isLeapYear ? 366 : 365)) return new Date(NaN)
++      const ordinalMs = (od[6] || '0').substring(0, 3)
++      let ordinal
++      if (utc) {
++        ordinal = new Date(Date.UTC(2000, 0, dayOfYear, od[3] || 0, od[4] || 0, od[5] || 0, ordinalMs))
++        ordinal.setUTCFullYear(year, 0, dayOfYear)
++        return ordinal
++      }
++      ordinal = new Date(2000, 0, dayOfYear, od[3] || 0, od[4] || 0, od[5] || 0, ordinalMs)
++      ordinal.setFullYear(year, 0, dayOfYear)
++      return ordinal
++    }
+     const d = date.match(C.REGEX_PARSE)
+`,
+  },
+  {
+    name: "datefns-fraction-old",
+    version: "4.4.0",
+    file: "pkgs/core/src/parseISO/index.ts",
+    line: 228,
+    project: "date-fns",
+    slug: "date-fns-iso-fraction",
+    title: "a timestamp with more than three fraction digits rounds up to the next second",
+    summary:
+      "the iso parser keeps every digit of the fractional second, multiplies by a thousand and adds the result to a timestamp near the magnitude of the current epoch, where the addition rounds up to the next whole millisecond. A timestamp that ends the year with nine nines therefore becomes the first millisecond of the next year, and the same value with a numeric offset gains a whole second, while the platform date parser keeps it. No CVE covers 4.4.0.",
+    example:
+      "the record parses five timestamps with long fractions, then eleven ordinary cases, and compares each result with the platform date parser. On 4.4.0 the long fractions round up; with the record's patch each matches the platform parser, and the short fractions, the twenty four hour form and the invalid strings keep their results.",
+    cause:
+      "a fractional number of milliseconds is added to an integer timestamp, and the sum rounds to a whole millisecond. The patch keeps only the first three fraction digits before the multiplication.",
+    action: "ParseIsoFraction()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsFraction",
+    property:
+      "the record parses sixteen timestamps and compares each with the platform parser, and `keepsFraction` requires the five long fractions to agree while the eleven ordinary cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseIsoFraction>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "pkgs/core/src/parseISO/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseIsoFraction = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsFraction = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { parseISO } = loaded;
+
+const sameInstant = (text) => {
+  const value = parseISO(text);
+  return !Number.isNaN(value.getTime()) && value.getTime() === Date.parse(text);
+};
+
+const fractional = [
+  "2024-12-31T23:59:59.999999999Z",
+  "2024-01-01T00:00:00.999999999+00:00",
+  "2024-01-01T00:00:00.9+00:00",
+  "2024-01-01T00:00:00.9995Z",
+  "2024-03-01T10:00:00.123456-05:00",
+];
+
+const leaked = fractional.some((text) => !sameInstant(text));
+const fixed = fractional.every((text) => sameInstant(text));
+
+const local = (text) => {
+  const value = parseISO(text);
+  return [value.getFullYear(), value.getMonth(), value.getDate(), value.getHours()].join("-");
+};
+
+const controls =
+  sameInstant("2024-01-01T00:00:00.123456789Z") &&
+  sameInstant("2024-01-01T00:00:00.5Z") &&
+  sameInstant("2024-01-01T00:00:00Z") &&
+  sameInstant("2024-01-01T12:34:56+05:30") &&
+  sameInstant("2024-06-30T23:59:59.999Z") &&
+  sameInstant("2024-01-01T24:00") &&
+  local("2024-01-01") === "2024-0-1-0" &&
+  local("2024-366") === "2024-11-31-0" &&
+  local("2024-07-04T18:30:00") === "2024-6-4-18" &&
+  Number.isNaN(parseISO("2023-02-29").getTime()) &&
+  Number.isNaN(parseISO("not a date").getTime());
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/pkgs/core/src/parseISO/index.ts b/pkgs/core/src/parseISO/index.ts
+index 6e1471197..b9797935f 100644
+--- a/pkgs/core/src/parseISO/index.ts
++++ b/pkgs/core/src/parseISO/index.ts
+@@ -227,3 +227,5 @@ function parseTime(timeString: string): number {
+   const minutes = parseTimeUnit(captures[2]);
+-  const seconds = parseTimeUnit(captures[3]);
++  const seconds = parseTimeUnit(
++    captures[3] && captures[3].replace(/([.,]\\d{3})\\d+$/, "$1"),
++  );
+ 
+`,
+  },
+  {
+    name: "picomatch-class-old",
+    version: "4.0.7",
+    file: "lib/parse.js",
+    line: 751,
+    project: "picomatch",
+    slug: "picomatch-bracket-negation",
+    title: "a negated bracket class is rendered as text so the glob matches the name it excludes",
+    summary:
+      "a negated bracket class never reaches the regular expression engine as a negation, because the class text holds no expression metacharacter, so it is rendered as the alt[r]ernation of the escaped text and the raw class. A pattern that excludes one letter therefore matches that letter and rejects every other, and the usual prefix that excludes a leading dot matches no ordinary file name. No CVE covers 4.0.7.",
+    example:
+      "the record matches one excluded name, one allowed name, a file name against a dot excluding pattern and a nested pattern, then eight controls. On 4.0.7 the excluded name matches and the allowed name does not; with the record's patch all four flip, and the positive class, the range, the lone negation and the globstar keep their answers.",
+    cause:
+      "the negation is rewritten only when the caller sets the posix option, so the raw class survives into the rendering path, which tests the class text for metacharacters and finds none. The patch rewrites the negation for every negated class except the lone form and the literal form.",
+    action: "MatchNegatedClass()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "excludesExcludedName",
+    property:
+      "the record makes twelve matches, and `excludesExcludedName` requires the excluded name to be rejected and the allowed names to match while the eight class and globstar controls keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MatchNegatedClass>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MatchNegatedClass = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const excludesExcludedName = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const picomatch = loaded.default ?? loaded;
+const match = (path, pattern) => picomatch.isMatch(path, pattern);
+
+const leaked =
+  match("a", "[!a]") === true ||
+  match("x", "[!a]") === false ||
+  match("index.js", "[!.]*.js") === false;
+
+const fixed =
+  match("a", "[!a]") === false &&
+  match("x", "[!a]") === true &&
+  match("index.js", "[!.]*.js") === true &&
+  match(".hidden", "[!.]*") === false &&
+  match("ba", "[!a][!b]") === true;
+
+const controls =
+  match("a", "[^a]") === false &&
+  match("b", "[^a]") === true &&
+  match("a", "[abc]") === true &&
+  match("d", "[abc]") === false &&
+  match("b", "[a-c]") === true &&
+  match("!", "[!]") === true &&
+  match("src/a/b.js", "**/*.js") === true &&
+  match("src/a/b.txt", "**/*.js") === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 2920751..0cad9a8 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -750,4 +750,7 @@ const parse = (input, options) => {
+ 
+-      if (opts.posix === true && value === '!' && prev.value === '[') {
+-        value = '^';
++      if (value === '!' && prev.value === '[' && opts.literalBrackets !== true) {
++        const isLoneNegation = peek() === ']' && !remaining().slice(1).includes(']');
++        if (!isLoneNegation) {
++          value = '^';
++        }
+       }
+`,
+  },
+  {
+    name: "picomatch-extglob-old",
+    version: "4.0.7",
+    file: "lib/parse.js",
+    line: 1028,
+    project: "picomatch",
+    slug: "picomatch-extglob-tail",
+    title: "a question mark after an extglob group becomes a quantifier and the wildcard is lost",
+    summary:
+      "every question mark that follows a closing parenthesis is handled by the branch meant for regular expression groups, so the character is appended as a bare quantifier and the group silently becomes optional. A pattern that pairs an extglob group with a following wildcard then accepts names it should reject and rejects the name it should accept. No CVE covers 4.0.7.",
+    example:
+      "the record matches a four character name and a three character name against a group followed by a wildcard, and the same for a question group, a star group and an alternation, then eight controls. On 4.0.7 the group is optional and the wildcard is gone; with the record's patch the four character names match, and the escaped question mark, plus group, negated group and plain wildcard keep their answers.",
+    cause:
+      "the question mark branch treats the closing parenthesis of an extglob group like the close of a regular expression group and emits the character as a quantifier. The patch asks whether the group that just closed was written as an extglob and only takes that branch for other parentheses.",
+    action: "MatchExtglobTail()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsWildcardAfterGroup",
+    property:
+      "the record makes sixteen matches, and `keepsWildcardAfterGroup` requires the four extglob forms to be followed by one wildcard while the eight escaping and wildcard controls keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MatchExtglobTail>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MatchExtglobTail = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsWildcardAfterGroup = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const picomatch = loaded.default ?? loaded;
+const match = (path, pattern) => picomatch.isMatch(path, pattern);
+
+const leaked =
+  match("abbc", "a@(b)?c") === false ||
+  match("ac", "a@(b)?c") === true ||
+  match("b", "?(a)?b") === true ||
+  match("xazy", "x@(a|b)?y") === false;
+
+const fixed =
+  match("abbc", "a@(b)?c") === true &&
+  match("ac", "a@(b)?c") === false &&
+  match("abc", "a@(b)?c") === false &&
+  match("b", "?(a)?b") === false &&
+  match("xb", "?(a)?b") === true &&
+  match("abc", "a*(b)?c") === true &&
+  match("ac", "a*(b)?c") === false &&
+  match("xazy", "x@(a|b)?y") === true;
+
+const controls =
+  match("cbz", "c!(?)z") === true &&
+  match("abc", "a+(b)c") === true &&
+  match("ac", "a+(b)c") === false &&
+  match("aXb", "a?b") === true &&
+  match("ab", "a?b") === false &&
+  match("child", "!(foo)") === true &&
+  match("foo", "!(foo)") === false &&
+  match("src/a/b.js", "**/*.js") === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 2920751..4a6f674 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -1016,2 +1016,23 @@ const parse = (input, options) => {
+ 
++    /**
++     * Whether the group that just closed was written as an extglob
++     */
++    const isExtglobGroup = () => {
++      if (prev.extglob === true && prev.value === ')') return true;
++      let depth = 0;
++      for (let index = tokens.length - 1; index >= 0; index--) {
++        const token = tokens[index];
++        if (token.type !== 'paren') continue;
++        if (token.value === ')') {
++          depth++;
++          continue;
++        }
++        depth--;
++        if (depth === 0) {
++          return token.extglob === true || (token.prev !== undefined && token.prev.extglob === true);
++        }
++      }
++      return false;
++    };
++
+     /**
+@@ -1027,3 +1048,3 @@ const parse = (input, options) => {
+ 
+-      if (prev && prev.type === 'paren') {
++      if (prev && prev.type === 'paren' && isExtglobGroup() !== true) {
+         const next = peek();
+`,
+  },
+  {
+    name: "semver-prerelease-old",
+    version: "7.8.6",
+    file: "internal/identifiers.js",
+    line: 13,
+    project: "semver",
+    slug: "semver-prerelease-number",
+    title: "a huge numeric prerelease identifier is compared as a double so two versions tie",
+    summary:
+      "a numeric prerelease identifier that is not below the safe integer limit is kept as a digit string, and the comparison then converts both sides to a double, so identifiers above that limit lose their low digits and different versions compare equal. An audit that asks whether an installed prerelease is below the fixed version reads a vulnerable version as already fixed, and the sorting and maximum functions return the lower version. No CVE covers 7.8.6.",
+    example:
+      "the record compares two prereleases whose numeric identifiers exceed the safe integer limit through six functions, then seven controls. On 7.8.6 the comparison ties and the range test fails; with the record's patch the order is exact, and the ordinary prerelease order, the caret and tilde ranges and the loose leading zero equality keep their answers.",
+    cause:
+      "the parser numberifies only the identifiers it can hold exactly, so a longer identifier reaches the comparison as a string and is converted to the same double as its neighbour. The patch compares two numeric identifiers as digit strings, by length after stripping leading zeros and then by text.",
+    action: "ComparePrerelease()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "ordersByValue",
+    property:
+      "the record compares the pair through six functions and runs seven controls, and `ordersByValue` requires the exact order everywhere while the ordinary ranges and equality keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ComparePrerelease>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ComparePrerelease = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const ordersByValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const semver = loaded.default ?? loaded;
+
+const vulnerable = "1.0.0-alpha.99999999999999999999";
+const patched = "1.0.0-alpha.100000000000000000000";
+
+const leaked =
+  semver.compare(vulnerable, patched) === 0 ||
+  semver.lt(vulnerable, patched) === false ||
+  semver.satisfies(vulnerable, "<" + patched) === false ||
+  semver.maxSatisfying([patched, vulnerable], ">1.0.0-alpha.1") === vulnerable;
+
+const fixed =
+  semver.compare(vulnerable, patched) === -1 &&
+  semver.lt(vulnerable, patched) === true &&
+  semver.gt(patched, vulnerable) === true &&
+  semver.satisfies(vulnerable, "<" + patched) === true &&
+  semver.maxSatisfying([patched, vulnerable], ">1.0.0-alpha.1") === patched &&
+  semver.sort([patched, vulnerable])[0] === vulnerable &&
+  semver.compare("1.0.0-alpha.9007199254740993", "1.0.0-alpha.9007199254740992") === 1;
+
+const controls =
+  semver.lt("1.0.0-alpha.2", "1.0.0-alpha.10") === true &&
+  semver.lt("1.0.0-alpha", "1.0.0") === true &&
+  semver.satisfies("1.2.3", "^1.0.0") === true &&
+  semver.satisfies("2.0.0", "^1.0.0") === false &&
+  semver.compare("1.0.0-alpha.01", "1.0.0-alpha.1", { loose: true }) === 0 &&
+  semver.eq("1.0.0-alpha.5", "1.0.0-alpha.5") === true &&
+  semver.maxSatisfying(["1.0.0", "1.2.0", "2.0.0"], "~1.0.0") === "1.0.0";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/internal/identifiers.js b/internal/identifiers.js
+index d053472..ab18fde 100644
+--- a/internal/identifiers.js
++++ b/internal/identifiers.js
+@@ -12,4 +12,8 @@ const compareIdentifiers = (a, b) => {
+   if (anum && bnum) {
+-    a = +a
+-    b = +b
++    const aDigits = String(a).replace(/^0+/, '')
++    const bDigits = String(b).replace(/^0+/, '')
++    if (aDigits.length !== bDigits.length) {
++      return aDigits.length < bDigits.length ? -1 : 1
++    }
++    return aDigits === bDigits ? 0 : aDigits < bDigits ? -1 : 1
+   }
+`,
+  },
 ];

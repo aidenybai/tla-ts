@@ -1773,5 +1773,45 @@
     "name": "graphql-oneof-old",
     "repository": "https://github.com/graphql/graphql-js.git",
     "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "validator-hostregex-old",
+    "repository": "https://github.com/validatorjs/validator.js.git",
+    "commit": "7a8079709cd4cb27b2a1846e6f6508d68c9d928f"
+  },
+  {
+    "name": "qs-straybracket-old",
+    "repository": "https://github.com/ljharb/qs.git",
+    "commit": "4250edaae73315825c221b700f372ec7f086855e"
+  },
+  {
+    "name": "dayjs-earlyyear-old",
+    "repository": "https://github.com/iamkun/dayjs.git",
+    "commit": "4549b8d03307891143e8a50d39fcdab1f16f77cf"
+  },
+  {
+    "name": "dayjs-ordinal-old",
+    "repository": "https://github.com/iamkun/dayjs.git",
+    "commit": "4549b8d03307891143e8a50d39fcdab1f16f77cf"
+  },
+  {
+    "name": "datefns-fraction-old",
+    "repository": "https://github.com/date-fns/date-fns.git",
+    "commit": "cd53d2538cfa318404eff7ade6449b49bf34562e"
+  },
+  {
+    "name": "picomatch-class-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "picomatch-extglob-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "semver-prerelease-old",
+    "repository": "https://github.com/npm/node-semver.git",
+    "commit": "b37b033b585ad5e575afeccadb426ea41bc6cea4"
   }
 ]
