@@ -1,7 +1,6 @@
 import { TlaIsabelleError } from "../../../errors";
 import {
-  emptyTable,
-  fastIndexnameOrd,
+  emptyIndexTable,
   lookupTable,
   updateTable,
   hasKey,
@@ -13,7 +12,7 @@ import { eqTyp, mkType, type Typ } from "./term";
 
 export type TyEnv = Table<IndexKey, Typ>;
 
-export const emptyTyEnv: TyEnv = emptyTable(fastIndexnameOrd);
+export const emptyTyEnv: TyEnv = emptyIndexTable();
 
 export const devar = (tyenv: TyEnv, type: Typ): Typ => {
   let current = type;

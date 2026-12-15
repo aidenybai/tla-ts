@@ -465,6 +465,24 @@ describe("name resolution matches SANY", () => {
     });
   });
 
+  it.each(["2147483647", "4294967296"])(
+    "reports the nonexistent operand of the argument selector %s, where SANY's Integer.parseInt throws past 2147483647",
+    async (number) => {
+      await expect(
+        check({ source: `---- MODULE M ----\nOp == {1, 2}\nX == Op!${number}\n====`, config: "" }),
+      ).rejects.toMatchObject({
+        sany: {
+          errors: [
+            {
+              location: `line 3, col 9 to line 3, col ${8 + number.length} of module M`,
+              message: `Nonexistent operand specified by \`argument selector ${number}'.`,
+            },
+          ],
+        },
+      });
+    },
+  );
+
   const theorem = (steps: string[]) => `THEOREM T == TRUE\n${steps.join("\n")}\n<1> QED`;
 
   it.each([
