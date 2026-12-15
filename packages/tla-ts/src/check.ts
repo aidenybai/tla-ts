@@ -1633,6 +1633,7 @@ const searchStates = (
     const isStateInModel = search.satisfiesConstraints(successor.state, state);
     if (isStateInModel) search.trackStatePossible(successor.state);
     const isInModel = isStateInModel && search.satisfiesActionConstraints(state, successor.state);
+    if (isInModel && isCanonicalizedFirst) canonicalizeState(successor.state);
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
     const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
@@ -1664,7 +1665,6 @@ const searchStates = (
     runtime.generatedStates++;
     current.candidate = successor.state;
     current.candidateLevel = depths[index] + 1;
-    if (isCanonicalizedFirst) canonicalizeState(successor.state);
     if (action && liveness?.isTakingSteps) liveness.takeStep(state, successor.state, action);
     const found = lookUpSuccessor(state, successor);
     if (sourceState && found.isInModel) {
