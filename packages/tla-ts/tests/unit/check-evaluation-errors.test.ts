@@ -4446,6 +4446,40 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      '{"a", "b"}',
+      'Attempted to check equality of string "a" with non-string:\n0',
+      "Line 7, column 10 to line 7, column 19 in M",
+    ],
+    [
+      "0 \\cup 3",
+      "Attempted to check if the value:\n0\nis an element of the integer 0",
+      "Line 7, column 10 to line 7, column 17 in M",
+    ],
+  ])(
+    "evaluates the body of %s that a configuration substitutes for a constant on each reference, as TLC's Tool#lookup does",
+    async (body, message, source) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT Other\nVARIABLE count\nInit == count = 0\nNext == count < 2 /\\ count' = count + 1\nSmall == ${body}\nInv == count \\in Other\n====`,
+        config: "CONSTANT Other <- Small\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint?.reason,
+        formatCallStackLines(result),
+      ]).toEqual([
+        message,
+        message,
+        [
+          "Line 5, column 9 to line 5, column 17 in M",
+          "Line 8, column 8 to line 8, column 22 in M",
+          source,
+        ],
+      ]);
+    },
+  );
+
   it.each(['"a" \\in Nat', "1 \\in STRING", "{} \\in 1..4", "FALSE \\in Int"])(
     "rejects %s",
     async (membership) => {
@@ -6051,6 +6085,47 @@ describe("evaluation errors match TLC", () => {
         `In computing initial states, TLC expected a boolean expression,\nbut instead found line 2, col 10 to line 2, col 10 of module M.\n${range} of module M`,
         75,
       ]);
+    },
+  );
+
+  it("reports a variable that the root module declares again as the declaration of the module it extends, which SANY keeps", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Inner\nVARIABLES x, flag\nInit == x = 0 /\\ flag\nNext == UNCHANGED <<x, flag>>\n====",
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLES x, flag\n===="
+          : undefined,
+    });
+    expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found line 3, col 14 to line 3, col 17 of module Inner.\nline 4, col 18 to line 4, col 21 of module M",
+      75,
+    ]);
+  });
+
+  it.each([
+    [
+      "x = 0 /\\ \\A i \\in {1, 2, 3} : IF i = 1 THEN y = 0 ELSE {i}",
+      "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {3}.\nline 4, col 39 to line 4, col 66 of module M\n@!@!@ENDMSG 2247 @!@!@",
+    ],
+    [
+      "y = 0 /\\ {y} /\\ x = 0",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 18 to line 4, col 20 of module M",
+    ],
+    [
+      "y = 0 /\\ x = 0 /\\ {y}",
+      "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 27 to line 4, col 29 of module M\n@!@!@ENDMSG 2247 @!@!@",
+    ],
+  ])(
+    "frames the non-boolean initial predicate %s in -tool mode only where TLC evaluates it with every variable assigned",
+    async (init, toolMessage) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == ${init}\nNext == UNCHANGED <<x, y>>\n====`,
+        config: "INIT Init\nNEXT Next",
+        isTool: true,
+      });
+      expect(result.failure?.toolMessage).toBe(toolMessage);
     },
   );
 

@@ -1068,5 +1068,155 @@
     "name": "needle-truncated-old",
     "repository": "https://github.com/tomas/needle.git",
     "commit": "14d65660734d5ec880e5ecfac801454ba22eb0c1"
+  },
+  {
+    "name": "preact-ssr-old",
+    "repository": "https://github.com/preactjs/preact-render-to-string.git",
+    "commit": "8db784e102fc79fe115f2fba37308bca08f41fb1"
+  },
+  {
+    "name": "pgproto-datarow-old",
+    "repository": "https://github.com/brianc/node-postgres.git",
+    "commit": "0980cefebe0ae461da8883703be049fe13ca96cf"
+  },
+  {
+    "name": "redis-map-old",
+    "repository": "https://github.com/redis/node-redis.git",
+    "commit": "522bf7a9851651e877e932107106326587433756"
+  },
+  {
+    "name": "svelte-attr-old",
+    "repository": "https://github.com/sveltejs/svelte.git",
+    "commit": "9aa1a82c3c3264611b8fa366ebd593a0d113cb93"
+  },
+  {
+    "name": "buffer-write-old",
+    "repository": "https://github.com/feross/buffer.git",
+    "commit": "088fd9709e95f96b1f64d1c55ed3c50a19c73e9f"
+  },
+  {
+    "name": "clitable3-cut-old",
+    "repository": "https://github.com/cli-table/cli-table3.git",
+    "commit": "9577efd51114e61fb035b7cc493adf0c0dc7921b"
+  },
+  {
+    "name": "picomatch-range-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "gql-float-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "gql-oneof-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "vue-ssr-raw-old",
+    "repository": "https://github.com/vuejs/core.git",
+    "commit": "4d464dc86a2861b6bc2aff36c3a5850ccb2d3f7c"
+  },
+  {
+    "name": "vue-attr-name-old",
+    "repository": "https://github.com/vuejs/core.git",
+    "commit": "4d464dc86a2861b6bc2aff36c3a5850ccb2d3f7c"
+  },
+  {
+    "name": "yargs-choices-old",
+    "repository": "https://github.com/yargs/yargs.git",
+    "commit": "91f8e293285dc4b9932d6004a998de9734e67cd7"
+  },
+  {
+    "name": "wrapansi-width-old",
+    "repository": "https://github.com/chalk/wrap-ansi.git",
+    "commit": "4e44ec236852ac3ca28a554dbc3b5fc396346f1d"
+  },
+  {
+    "name": "validator-isurl-old",
+    "repository": "https://github.com/validatorjs/validator.js.git",
+    "commit": "7a8079709cd4cb27b2a1846e6f6508d68c9d928f"
+  },
+  {
+    "name": "qs-bracket-old",
+    "repository": "https://github.com/ljharb/qs.git",
+    "commit": "4250edaae73315825c221b700f372ec7f086855e"
+  },
+  {
+    "name": "nodeforge-bmp-old",
+    "repository": "https://github.com/digitalbazaar/forge.git",
+    "commit": "714763a1215bf36413ce87088fbae0d2824fcc1b"
+  },
+  {
+    "name": "asn1js-int-old",
+    "repository": "https://github.com/indutny/asn1.js.git",
+    "commit": "a26f54f42df8d084b81748a6c5a97023e83b0e90"
+  },
+  {
+    "name": "hpj-chunk-old",
+    "repository": "https://github.com/creationix/http-parser-js.git",
+    "commit": "ed2a08c59f221e6d1d0fec664df28e8adac5e0bd"
+  },
+  {
+    "name": "hpj-header-old",
+    "repository": "https://github.com/creationix/http-parser-js.git",
+    "commit": "ed2a08c59f221e6d1d0fec664df28e8adac5e0bd"
+  },
+  {
+    "name": "tarstream-size-old",
+    "repository": "https://github.com/mafintosh/tar-stream.git",
+    "commit": "9ac0eb519365346a94dbbe9fc275b0c19d4a89e5"
+  },
+  {
+    "name": "tarstream-name-old",
+    "repository": "https://github.com/mafintosh/tar-stream.git",
+    "commit": "9ac0eb519365346a94dbbe9fc275b0c19d4a89e5"
+  },
+  {
+    "name": "ipaddr-octal-old",
+    "repository": "https://github.com/whitequark/ipaddr.js.git",
+    "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
+  },
+  {
+    "name": "csvcast-hex-old",
+    "repository": "https://github.com/adaltas/node-csv.git",
+    "commit": "594c6469c4a7376c1048d13c47859c2f91674206"
+  },
+  {
+    "name": "send-comma-etag-old",
+    "repository": "https://github.com/pillarjs/send.git",
+    "commit": "096a6148bea0b82ca974fe0016e6eac280869249"
+  },
+  {
+    "name": "negotiator-dupqa-old",
+    "repository": "https://github.com/jshttp/negotiator.git",
+    "commit": "14b0a7b88e7e7bb1cae38681195951bff29ca2fd"
+  },
+  {
+    "name": "linkify-host-old",
+    "repository": "https://github.com/markdown-it/linkify-it.git",
+    "commit": "70b3a9977c6927b5207a1360a81c8b1b1ea42b30"
+  },
+  {
+    "name": "mdit-refs-old",
+    "repository": "https://github.com/markdown-it/markdown-it.git",
+    "commit": "bafa1c281bc6c58700c7df5d06a0c7fdb0bb05e0"
+  },
+  {
+    "name": "express-subdomain-old",
+    "repository": "https://github.com/expressjs/express.git",
+    "commit": "cf6722bf89a86905281d9160b6482e08166b5ef0"
+  },
+  {
+    "name": "nf-chained-old",
+    "repository": "https://github.com/node-fetch/node-fetch.git",
+    "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f"
+  },
+  {
+    "name": "nf-request-redirect-old",
+    "repository": "https://github.com/node-fetch/node-fetch.git",
+    "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f"
   }
 ]

@@ -42,8 +42,9 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { getActionLabel, toActionValue, type SpecAction } from "./spec-description";
-import { forEachInitialState, forEachSuccessor, type Successor } from "./successors";
+import { forEachSuccessor, type Successor } from "./successors";
 import {
+  formatErrorMessage,
   formatInnerMessage,
   formatNestedMessage,
   formatTlcDate,
@@ -560,7 +561,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       reportMessage(
         MESSAGE_CODE.general,
         `${getUnexpectedPrefix(failure)}${failure.message}`,
-        `${getUnexpectedPrefix(failure)}${formatNestedMessage(failure.message, true)}`,
+        `${getUnexpectedPrefix(failure)}${formatErrorMessage(failure)}`,
       );
       printSummary();
       return EXIT_STATUS.error;
@@ -575,27 +576,18 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     printSummary();
     return getMessageExitStatus(MESSAGE_CODE.initialState);
   };
-  const init = search.spec.init;
   const addGenerated = (state: (Value | undefined)[]) => {
     if (generated.length === getSetBound()) throw new TlaTooManyStatesError();
     generated.push(state);
     return false;
   };
   try {
-    if (covered) {
-      replayInitialStates(covered.inits, environment, addGenerated, (partial) =>
-        addGenerated([...partial]),
-      );
-    } else if (init) {
-      forEachInitialState(
-        init,
-        environment,
-        addGenerated,
-        search.spec.scope,
-        search.spec.initPredicates,
-        addGenerated,
-      );
-    }
+    replayInitialStates(
+      covered ? covered.inits : description.inits,
+      environment,
+      addGenerated,
+      (partial) => addGenerated([...partial]),
+    );
   } catch (error) {
     return reportInitialException(error, undefined);
   }
