@@ -239,6 +239,26 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["UNCHANGED <<>> /\\ x = 0", ["success", undefined]],
+    [
+      "x = 0 /\\ UNCHANGED x",
+      [
+        "error",
+        "In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 28 to line 3, col 28 of module M",
+      ],
+    ],
+  ])(
+    "evaluates %s in Init as a predicate with no next state, as TLC's Tool#getInitStates does",
+    async (init, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLE x\nInit == ${init}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
   it("prints UNION {Nat} in the message of a failed Len, where TLC's UnionValue#toString fails to enumerate it", async () => {
     const result = await checkModule("ASSUME Len(UNION {Nat, Nat}) = 0");
     expect(result.violation?.message).toBe(
