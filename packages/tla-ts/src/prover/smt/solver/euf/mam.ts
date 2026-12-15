@@ -750,7 +750,8 @@ export class Mam implements LabelHasher<Enode> {
     let pcRowLow = this.pcRowLow;
     let pcRowHigh = this.pcRowHigh;
     if (pc === null || pcRowLow === null || pcRowHigh === null) {
-      pc = Array.from({ length: 4096 });
+      pc = [];
+      pc.length = 4096;
       pcRowLow = new Int32Array(64);
       pcRowHigh = new Int32Array(64);
       this.pc = pc;
@@ -791,7 +792,8 @@ export class Mam implements LabelHasher<Enode> {
     let ppRowLow = this.ppRowLow;
     let ppRowHigh = this.ppRowHigh;
     if (pp === null || ppRowLow === null || ppRowHigh === null) {
-      pp = Array.from({ length: 4096 });
+      pp = [];
+      pp.length = 4096;
       ppRowLow = new Int32Array(64);
       ppRowHigh = new Int32Array(64);
       this.pp = pp;

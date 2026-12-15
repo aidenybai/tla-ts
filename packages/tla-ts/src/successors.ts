@@ -24,6 +24,8 @@ import {
   expectBooleanBody,
   forEachBinding,
   forEachBoundElement,
+  getBoundElements,
+  getBoundScopes,
   getBodyLiteral,
   getCalledBody,
   getLazyFunction,
@@ -1444,35 +1446,41 @@ const compileAction = (
           onComplete(partial, action);
           return;
         }
-        const boundScopes: (Scope | undefined)[] = [];
-        forEachBinding(expression.bounds, getContext(run, scope, partial), (boundScope) => {
-          boundScopes.push(boundScope);
-          return false;
-        });
-        const scopes = [...boundScopes.slice(0, 1), ...boundScopes.slice(1).reverse()];
+        const bindings = getBoundScopes(
+          expression.bounds,
+          getBoundElements(expression.bounds, getContext(run, scope, partial)),
+          scope,
+        );
+        const getBoundScope = (index: number) =>
+          bindings.getScopeAt(index === 0 ? 0 : bindings.count - index);
         if (isBoundToValues) {
-          const isSatisfied = scopes.every((boundScope) =>
-            holdsElement(run, boundScope, partial, action),
-          );
-          if (isSatisfied) onComplete(partial, action);
+          for (let index = 0; index < bindings.count; index++) {
+            if (!holdsElement(run, getBoundScope(index), partial, action)) return;
+          }
+          onComplete(partial, action);
           return;
         }
         const visit = (index: number, nextPartial: State, nextAction: string | undefined): void => {
-          if (index === scopes.length) {
+          if (index === bindings.count) {
             onComplete(nextPartial, nextAction);
             return;
           }
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
-            const isSatisfied = scopes
-              .slice(index)
-              .every((boundScope) =>
-                holds(run, expression.body, getContext(run, boundScope, nextPartial)),
-              );
-            if (isSatisfied) onComplete(nextPartial, nextAction);
+            for (let rest = index; rest < bindings.count; rest++) {
+              const restContext = getContext(run, getBoundScope(rest), nextPartial);
+              const value = evaluate(expression.body, restContext);
+              if (!holdsValue(run, expression.body, value, false)) return;
+            }
+            onComplete(nextPartial, nextAction);
             return;
           }
-          body(run, scopes[index], nextPartial, nextAction, true, (afterPartial, afterAction) =>
-            visit(index + 1, afterPartial, afterAction),
+          body(
+            run,
+            getBoundScope(index),
+            nextPartial,
+            nextAction,
+            true,
+            (afterPartial, afterAction) => visit(index + 1, afterPartial, afterAction),
           );
         };
         visit(0, partial, action);

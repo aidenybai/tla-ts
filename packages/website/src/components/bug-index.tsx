@@ -2,7 +2,7 @@ import { IconChevronSm, IconSearch } from "@pierre/icons";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { BugName, FixLink, ProjectLogo } from "@/components/found-bugs";
+import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -214,6 +214,7 @@ const BugIndexList = () => {
                   <span className="min-w-0 text-faint tabular-nums sm:flex-1">
                     {row.count.toLocaleString("en-US")} bugs
                   </span>
+                  <ProjectStats bug={row.bug} className="max-sm:hidden" />
                   <Chevron isOpen={row.isOpen} />
                 </button>
               )}
@@ -230,6 +231,7 @@ const BugIndexList = () => {
                   <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
                     {row.bug.title}
                   </span>
+                  {row.isNamed && <ProjectStats bug={row.bug} className="max-sm:hidden" />}
                   <FixLink bug={row.bug} />
                 </>
               )}

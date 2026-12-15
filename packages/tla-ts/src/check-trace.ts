@@ -122,6 +122,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   const getFingerprintState = search.getFingerprintState;
   const toRecord = search.toRecord;
 
+  // Deviation from TLC: StatePrinter fingerprints each state it prints, so an ALIAS that binds a variable to a value such as 1 \ 0 that fails to fingerprint crashes TLC's trace.
   const getAliasState = (
     alias: string,
     state: State,

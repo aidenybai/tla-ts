@@ -9,8 +9,6 @@ import {
   getParamFresh,
   getScopeAt,
   isBuiltinApply,
-  mapAccumulate,
-  type Bound,
   type Builtin,
   type Expr,
   type Hyp,
@@ -128,361 +126,378 @@ export const LEVEL_NUMBERS: Record<Level, number> = {
   Unknown: 0,
 };
 
-const mergeParams = (first: Set<string>, second: Set<string>): Set<string> => {
-  if (first.size === 0) return second;
-  if (second.size === 0 || first === second) return first;
-  const merged = new Set(first);
-  for (const name of second) merged.add(name);
-  return merged;
-};
-
-const combineTwo = (first: LevelInfo, second: LevelInfo): LevelInfo => {
-  const level = first.level > second.level ? first.level : second.level;
-  if (first.params.size === 0 && second.params.size === 0) return getInfo(level);
-  const params = mergeParams(first.params, second.params);
-  if (params === first.params && level === first.level && first.weights.length === 0) return first;
-  if (params === second.params && level === second.level && second.weights.length === 0) {
-    return second;
-  }
-  return { level, weights: EMPTY_WEIGHTS, params };
-};
-
-const combineExprLevels = (scope: Scope | undefined, items: readonly Expr[]): LevelInfo => {
-  let level = 0;
-  let single: Set<string> | undefined;
-  let merged: Set<string> | undefined;
-  for (let index = 0; index < items.length; index++) {
-    const info = getLevelInfo(scope, items[index]);
-    if (info.level > level) level = info.level;
-    const params = info.params;
-    if (params.size === 0) continue;
-    if (merged !== undefined) {
-      for (const name of params) merged.add(name);
-    } else if (single === undefined) {
-      single = params;
-    } else if (single !== params) {
-      merged = new Set(single);
-      for (const name of params) merged.add(name);
-    }
-  }
-  const params = merged ?? single;
-  if (params === undefined) return getInfo(level);
-  return { level, weights: EMPTY_WEIGHTS, params };
-};
-
-const combineFieldLevels = (
-  scope: Scope | undefined,
-  fields: readonly { value: Expr }[],
-): LevelInfo => {
-  let level = 0;
-  let single: Set<string> | undefined;
-  let merged: Set<string> | undefined;
-  for (let index = 0; index < fields.length; index++) {
-    const info = getLevelInfo(scope, fields[index].value);
-    if (info.level > level) level = info.level;
-    const params = info.params;
-    if (params.size === 0) continue;
-    if (merged !== undefined) {
-      for (const name of params) merged.add(name);
-    } else if (single === undefined) {
-      single = params;
-    } else if (single !== params) {
-      merged = new Set(single);
-      for (const name of params) merged.add(name);
-    }
-  }
-  const params = merged ?? single;
-  if (params === undefined) return getInfo(level);
-  return { level, weights: EMPTY_WEIGHTS, params };
-};
-
-const computeHypLevel = (scope: Scope): LevelInfo => {
+const getHypLevel = (scope: Scope): LevelInfo => {
+  if (scope.hypLevel !== undefined) return scope.hypLevel;
   const hyp = scope.hyp;
+  let info: LevelInfo;
   switch (hyp.kind) {
     case "Flex":
-      return getInfo(1);
+      info = getInfo(1);
+      break;
     case "Fresh":
-      return {
-        level: LEVEL_NUMBERS[hyp.level],
-        weights: getInfo(LEVEL_NUMBERS[hyp.level], hyp.shape).weights,
-        params: new Set([hyp.name]),
-      };
+      info = getInfo(LEVEL_NUMBERS[hyp.level], hyp.shape);
+      break;
     case "Defn": {
       const definition = hyp.definition;
       if (definition.kind !== "Operator" && definition.kind !== "Bpragma") {
         throw new TlapmBugError();
       }
-      return getLevelInfo(scope.rest, definition.body);
+      info = getLevelInfo(scope.rest, definition.body);
+      break;
     }
     case "Fact":
-      return getLevelInfo(scope.rest, hyp.expression);
+      info = getInfo(getLevelOnly(scope.rest, hyp.expression, undefined));
+      break;
   }
+  scope.hypLevel = info;
+  return info;
 };
 
-const getHypLevel = (scope: Scope): LevelInfo => {
-  scope.hypLevel ??= computeHypLevel(scope);
-  return scope.hypLevel;
-};
-
-const getBoundsLevel = (scope: Scope | undefined, bounds: Bound[], body: Expr) => {
-  let innerScope = scope;
-  let result: LevelInfo | undefined;
-  for (let index = 0; index < bounds.length; index++) {
-    const bound = bounds[index];
-    if (bound.domain.kind === "Domain") {
-      const domainInfo = getLevelInfo(scope, bound.domain.expression);
-      result = result === undefined ? domainInfo : combineTwo(result, domainInfo);
-    }
-    innerScope = adjoin(innerScope, getBoundFresh(bound));
-  }
-  const bodyInfo = getLevelInfo(innerScope, body);
-  return result === undefined ? bodyInfo : combineTwo(bodyInfo, result);
-};
-
-const applyOperatorExprs = (
+const getLevelOnly = (
   scope: Scope | undefined,
-  operator: LevelInfo,
-  args: readonly Expr[],
-  from: Expr,
-): LevelInfo => {
-  const weights = operator.weights;
-  if (weights.length !== args.length) {
-    throw new TlaProofError("Invalid number of arguments", {
-      failure: "Expr.Levels: ARITY",
-      locus: from.location,
-    });
-  }
-  let level = operator.level;
-  let single: Set<string> | undefined = operator.params.size > 0 ? operator.params : undefined;
-  let merged: Set<string> | undefined;
-  for (let index = 0; index < args.length; index++) {
-    const argument = getLevelInfo(scope, args[index]);
-    if (!weights[index]) continue;
-    if (argument.level > level) level = argument.level;
-    const params = argument.params;
-    if (params.size === 0) continue;
-    if (merged !== undefined) {
-      for (const name of params) merged.add(name);
-    } else if (single === undefined) {
-      single = params;
-    } else if (single !== params) {
-      merged = new Set(single);
-      for (const name of params) merged.add(name);
-    }
-  }
-  const params = merged ?? single;
-  if (params === undefined) return getInfo(level);
-  return { level, weights: EMPTY_WEIGHTS, params };
-};
-
-export const getContextLevel = (scope: Scope | undefined, hyps: Hyp[]) => {
-  const [inner, levels] = mapAccumulate(scope, hyps, (current, hyp) => {
-    const next = adjoin(current, hyp);
-    return [next, getHypLevel(next).level];
-  });
-  return { scope: inner, level: Math.max(0, ...levels) };
-};
-
-export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelInfo => {
+  expression: Expr,
+  paramsOut: Set<string> | undefined,
+): number => {
   switch (expression.kind) {
     case "Ix": {
       const hypScope = getScopeAt(scope, expression.index - 1);
       if (!hypScope) throw new TlapmBugError();
-      return getHypLevel(hypScope);
+      if (paramsOut !== undefined && hypScope.hyp.kind === "Fresh") {
+        paramsOut.add(hypScope.hyp.name);
+      }
+      const info = getHypLevel(hypScope);
+      if (paramsOut !== undefined && info.params.size > 0) {
+        for (const name of info.params) paramsOut.add(name);
+      }
+      return info.level;
     }
     case "Internal": {
       const entry = BUILTIN_LEVELS[expression.builtin];
       if (!entry) throw new TlapmBugError();
-      return getInfo(entry[0], entry[1]);
+      return entry[0];
     }
     case "Opaque":
     case "String":
     case "Num":
-      return getInfo(0);
+      return 0;
     case "Lambda": {
-      const body = getLevelInfo(
-        adjoinAll(scope, expression.params.map(getParamFresh)),
-        expression.body,
-      );
-      if (body.params.size === 0) {
-        return {
-          level: body.level,
-          weights: Array.from({ length: expression.params.length }, () => false),
-          params: EMPTY_PARAMS,
-        };
+      const info = getLevelInfo(scope, expression);
+      if (paramsOut !== undefined && info.params.size > 0) {
+        for (const name of info.params) paramsOut.add(name);
       }
-      const names = new Set(expression.params.map((param) => param.name));
-      let remaining: Set<string> | undefined;
-      for (const name of body.params) {
-        if (!names.has(name)) {
-          if (remaining === undefined) remaining = new Set();
-          remaining.add(name);
-        }
-      }
-      return {
-        level: body.level,
-        weights: expression.params.map((param) => body.params.has(param.name)),
-        params: remaining ?? EMPTY_PARAMS,
-      };
+      return info.level;
     }
     case "Apply": {
       const operator = expression.operator;
+      const args = expression.args;
       if (isBuiltinApply(operator, "Prime") && operator.args.length === 1) {
-        return getLevelInfo(scope, { ...expression, operator: operator.args[0] });
+        return getLevelOnly(scope, { ...expression, operator: operator.args[0] }, paramsOut);
       }
       if (operator.kind === "Opaque") {
-        return applyOperatorExprs(
-          scope,
-          getInfo(0, expression.args.length),
-          expression.args,
-          expression,
-        );
+        let level = 0;
+        for (let index = 0; index < args.length; index++) {
+          const argLevel = getLevelOnly(scope, args[index], paramsOut);
+          if (argLevel > level) level = argLevel;
+        }
+        return level;
       }
-      if (operator.kind === "Internal" && expression.args.length === 1) {
-        const argument = expression.args[0];
-        switch (operator.builtin) {
-          case "Prime":
-          case "StrongPrime":
-            if (getLevelInfo(scope, argument).level > 1) throw new TlapmBugError();
-            return getInfo(2, 1);
-          case "ENABLED": {
-            const info = getLevelInfo(scope, argument);
-            if (info.level > 2) throw new TlapmBugError();
-            return info.params.size === 0
-              ? getInfo(1)
-              : { level: 1, weights: EMPTY_WEIGHTS, params: info.params };
+      if (operator.kind === "Internal") {
+        const builtin = operator.builtin;
+        if (args.length === 1) {
+          const argument = args[0];
+          if (builtin === "Prime" || builtin === "StrongPrime") {
+            if (getLevelOnly(scope, argument, undefined) > 1) throw new TlapmBugError();
+            return 2;
           }
-          case "UNCHANGED": {
-            const info = getLevelInfo(scope, argument);
-            if (info.level > 1) throw new TlapmBugError();
-            return info.params.size === 0
-              ? getInfo(2)
-              : { level: 2, weights: EMPTY_WEIGHTS, params: info.params };
+          if (builtin === "ENABLED") {
+            if (getLevelOnly(scope, argument, paramsOut) > 2) throw new TlapmBugError();
+            return 1;
+          }
+          if (builtin === "UNCHANGED") {
+            if (getLevelOnly(scope, argument, paramsOut) > 1) throw new TlapmBugError();
+            return 2;
           }
         }
-      }
-      if (operator.kind === "Internal" && operator.builtin === "Cdot") {
-        for (let index = 0; index < expression.args.length; index++) {
-          getLevelInfo(scope, expression.args[index]);
+        if (builtin === "Cdot") {
+          for (let index = 0; index < args.length; index++) {
+            getLevelOnly(scope, args[index], undefined);
+          }
+          return 2;
         }
-        return getInfo(2);
-      }
-      if (operator.kind === "Internal" && operator.builtin === "Leadsto") {
-        for (let index = 0; index < expression.args.length; index++) {
-          getLevelInfo(scope, expression.args[index]);
+        if (builtin === "Leadsto") {
+          for (let index = 0; index < args.length; index++) {
+            getLevelOnly(scope, args[index], undefined);
+          }
+          return 3;
         }
-        return getInfo(3, 2);
+        const entry = BUILTIN_LEVELS[builtin];
+        if (!entry) throw new TlapmBugError();
+        if (entry[1] !== args.length) {
+          throw new TlaProofError("Invalid number of arguments", {
+            failure: "Expr.Levels: ARITY",
+            locus: expression.location,
+          });
+        }
+        let level = entry[0];
+        for (let index = 0; index < args.length; index++) {
+          const argLevel = getLevelOnly(scope, args[index], paramsOut);
+          if (argLevel > level) level = argLevel;
+        }
+        return level;
       }
-      return applyOperatorExprs(scope, getLevelInfo(scope, operator), expression.args, expression);
+      const opInfo =
+        operator.kind === "Ix"
+          ? (() => {
+              const hypScope = getScopeAt(scope, operator.index - 1);
+              if (!hypScope) throw new TlapmBugError();
+              if (paramsOut !== undefined && hypScope.hyp.kind === "Fresh") {
+                paramsOut.add(hypScope.hyp.name);
+              }
+              return getHypLevel(hypScope);
+            })()
+          : getLevelInfo(scope, operator);
+      const weights = opInfo.weights;
+      if (weights.length !== args.length) {
+        throw new TlaProofError("Invalid number of arguments", {
+          failure: "Expr.Levels: ARITY",
+          locus: expression.location,
+        });
+      }
+      let level = opInfo.level;
+      if (paramsOut !== undefined && opInfo.params.size > 0) {
+        for (const name of opInfo.params) paramsOut.add(name);
+      }
+      for (let index = 0; index < args.length; index++) {
+        const argLevel = getLevelOnly(scope, args[index], weights[index] ? paramsOut : undefined);
+        if (weights[index] && argLevel > level) level = argLevel;
+      }
+      return level;
     }
     case "Sequent": {
       const context = getContextLevel(scope, expression.sequent.context);
-      return getInfo(
-        Math.max(context.level, getLevelInfo(context.scope, expression.sequent.active).level),
-      );
+      const activeLevel = getLevelOnly(context.scope, expression.sequent.active, undefined);
+      return activeLevel > context.level ? activeLevel : context.level;
     }
     case "With":
     case "Dot":
     case "Parens":
-      return getLevelInfo(scope, expression.expression);
+      return getLevelOnly(scope, expression.expression, paramsOut);
     case "Let":
-      return getLevelInfo(
+      return getLevelOnly(
         adjoinAll(scope, expression.definitions.map(getLocalDefn)),
         expression.body,
+        paramsOut,
       );
-    case "If":
-      return combineTwo(
-        combineTwo(
-          getLevelInfo(scope, expression.condition),
-          getLevelInfo(scope, expression.consequent),
-        ),
-        getLevelInfo(scope, expression.alternative),
-      );
-    case "List":
-      return combineExprLevels(scope, expression.items);
+    case "If": {
+      const c = getLevelOnly(scope, expression.condition, paramsOut);
+      const t = getLevelOnly(scope, expression.consequent, paramsOut);
+      const e = getLevelOnly(scope, expression.alternative, paramsOut);
+      return c > t ? (c > e ? c : e) : t > e ? t : e;
+    }
+    case "List": {
+      let level = 0;
+      const items = expression.items;
+      for (let index = 0; index < items.length; index++) {
+        const itemLevel = getLevelOnly(scope, items[index], paramsOut);
+        if (itemLevel > level) level = itemLevel;
+      }
+      return level;
+    }
     case "Quant":
-    case "Fcn":
-      return getBoundsLevel(scope, expression.bounds, expression.body);
-    case "SetOf":
-      return getBoundsLevel(scope, expression.bounds, expression.element);
+    case "Fcn": {
+      let innerScope = scope;
+      let level = 0;
+      const bounds = expression.bounds;
+      for (let index = 0; index < bounds.length; index++) {
+        const bound = bounds[index];
+        if (bound.domain.kind === "Domain") {
+          const d = getLevelOnly(scope, bound.domain.expression, paramsOut);
+          if (d > level) level = d;
+        }
+        innerScope = adjoin(innerScope, getBoundFresh(bound));
+      }
+      const b = getLevelOnly(innerScope, expression.body, paramsOut);
+      return b > level ? b : level;
+    }
+    case "SetOf": {
+      let innerScope = scope;
+      let level = 0;
+      const bounds = expression.bounds;
+      for (let index = 0; index < bounds.length; index++) {
+        const bound = bounds[index];
+        if (bound.domain.kind === "Domain") {
+          const d = getLevelOnly(scope, bound.domain.expression, paramsOut);
+          if (d > level) level = d;
+        }
+        innerScope = adjoin(innerScope, getBoundFresh(bound));
+      }
+      const e = getLevelOnly(innerScope, expression.element, paramsOut);
+      return e > level ? e : level;
+    }
     case "Tquant":
-      getLevelInfo(
+      getLevelOnly(
         adjoinAll(
           scope,
           expression.names.map((name) => ({ kind: "Flex", name })),
         ),
         expression.body,
+        undefined,
       );
-      return getInfo(3);
+      return 3;
     case "Choose":
     case "SetSt": {
-      const domainLevel = expression.domain && getLevelInfo(scope, expression.domain);
+      const d = expression.domain ? getLevelOnly(scope, expression.domain, paramsOut) : 0;
       const hyp = expression.domain
         ? getBoundedFresh(expression.name, expression.domain)
         : getFresh(expression.name, "Constant");
-      const bodyLevel = getLevelInfo(adjoin(scope, hyp), expression.body);
-      return domainLevel ? combineTwo(bodyLevel, domainLevel) : bodyLevel;
+      const b = getLevelOnly(adjoin(scope, hyp), expression.body, paramsOut);
+      return b > d ? b : d;
     }
     case "SetEnum":
-    case "Tuple":
-      return combineExprLevels(scope, expression.elements);
-    case "Product":
-      return combineExprLevels(scope, expression.factors);
-    case "FcnApp": {
-      let result = getLevelInfo(scope, expression.function);
-      for (let index = 0; index < expression.args.length; index++) {
-        result = combineTwo(result, getLevelInfo(scope, expression.args[index]));
+    case "Tuple": {
+      let level = 0;
+      const elements = expression.elements;
+      for (let index = 0; index < elements.length; index++) {
+        const el = getLevelOnly(scope, elements[index], paramsOut);
+        if (el > level) level = el;
       }
-      return result;
+      return level;
     }
-    case "Arrow":
-      return combineTwo(
-        getLevelInfo(scope, expression.domain),
-        getLevelInfo(scope, expression.range),
-      );
+    case "Product": {
+      let level = 0;
+      const factors = expression.factors;
+      for (let index = 0; index < factors.length; index++) {
+        const fl = getLevelOnly(scope, factors[index], paramsOut);
+        if (fl > level) level = fl;
+      }
+      return level;
+    }
+    case "FcnApp": {
+      let level = getLevelOnly(scope, expression.function, paramsOut);
+      const args = expression.args;
+      for (let index = 0; index < args.length; index++) {
+        const al = getLevelOnly(scope, args[index], paramsOut);
+        if (al > level) level = al;
+      }
+      return level;
+    }
+    case "Arrow": {
+      const d = getLevelOnly(scope, expression.domain, paramsOut);
+      const r = getLevelOnly(scope, expression.range, paramsOut);
+      return d > r ? d : r;
+    }
     case "Rect":
-    case "Record":
-      return combineFieldLevels(scope, expression.fields);
+    case "Record": {
+      let level = 0;
+      const fields = expression.fields;
+      for (let index = 0; index < fields.length; index++) {
+        const fl = getLevelOnly(scope, fields[index].value, paramsOut);
+        if (fl > level) level = fl;
+      }
+      return level;
+    }
     case "Except": {
-      let result = getLevelInfo(scope, expression.function);
-      for (let specIndex = 0; specIndex < expression.specs.length; specIndex++) {
-        const spec = expression.specs[specIndex];
+      let level = getLevelOnly(scope, expression.function, paramsOut);
+      const specs = expression.specs;
+      for (let specIndex = 0; specIndex < specs.length; specIndex++) {
+        const spec = specs[specIndex];
         for (let pointIndex = 0; pointIndex < spec.trail.length; pointIndex++) {
           const point = spec.trail[pointIndex];
           if (point.kind === "Apply") {
-            result = combineTwo(result, getLevelInfo(scope, point.expression));
+            const pl = getLevelOnly(scope, point.expression, paramsOut);
+            if (pl > level) level = pl;
           }
         }
-        result = combineTwo(result, getLevelInfo(scope, spec.value));
+        const vl = getLevelOnly(scope, spec.value, paramsOut);
+        if (vl > level) level = vl;
       }
-      return result;
+      return level;
     }
     case "Sub": {
-      const combined = combineTwo(
-        getLevelInfo(scope, expression.action),
-        getLevelInfo(scope, expression.subscript),
-      );
-      return combined.params.size === 0
-        ? getInfo(2)
-        : { level: 2, weights: EMPTY_WEIGHTS, params: combined.params };
+      getLevelOnly(scope, expression.action, paramsOut);
+      getLevelOnly(scope, expression.subscript, paramsOut);
+      return 2;
     }
     case "Tsub":
     case "Fair":
-      getLevelInfo(scope, expression.action);
-      getLevelInfo(scope, expression.subscript);
-      return getInfo(3);
+      getLevelOnly(scope, expression.action, undefined);
+      getLevelOnly(scope, expression.subscript, undefined);
+      return 3;
     case "Case": {
-      let result = getInfo(0);
-      for (let index = 0; index < expression.arms.length; index++) {
-        const arm = expression.arms[index];
-        result = combineTwo(result, getLevelInfo(scope, arm.condition));
-        result = combineTwo(result, getLevelInfo(scope, arm.body));
+      let level = 0;
+      const arms = expression.arms;
+      for (let index = 0; index < arms.length; index++) {
+        const arm = arms[index];
+        const cl = getLevelOnly(scope, arm.condition, paramsOut);
+        if (cl > level) level = cl;
+        const bl = getLevelOnly(scope, arm.body, paramsOut);
+        if (bl > level) level = bl;
       }
-      if (expression.other) result = combineTwo(result, getLevelInfo(scope, expression.other));
-      return result;
+      if (expression.other) {
+        const ol = getLevelOnly(scope, expression.other, paramsOut);
+        if (ol > level) level = ol;
+      }
+      return level;
     }
     case "Bang":
     case "At":
       throw new TlapmBugError();
   }
+};
+
+export const checkHypLevel = (scope: Scope): number => getHypLevel(scope).level;
+
+export const getExprLevel = (scope: Scope | undefined, expression: Expr): number =>
+  getLevelOnly(scope, expression, undefined);
+
+export const getContextLevel = (scope: Scope | undefined, hyps: Hyp[]) => {
+  let current = scope;
+  let maxLevel = 0;
+  for (let index = 0; index < hyps.length; index++) {
+    current = adjoin(current, hyps[index]);
+    const level = getHypLevel(current).level;
+    if (level > maxLevel) maxLevel = level;
+  }
+  return { scope: current, level: maxLevel };
+};
+
+export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelInfo => {
+  if (expression.kind === "Lambda") {
+    const params = expression.params;
+    const bodyParams = new Set<string>();
+    const level = getLevelOnly(
+      adjoinAll(scope, params.map(getParamFresh)),
+      expression.body,
+      bodyParams,
+    );
+    if (bodyParams.size === 0) {
+      return {
+        level,
+        weights: Array.from({ length: params.length }, () => false),
+        params: EMPTY_PARAMS,
+      };
+    }
+    const weights: boolean[] = [];
+    for (let index = 0; index < params.length; index++) {
+      const name = params[index].name;
+      weights.push(bodyParams.has(name));
+      bodyParams.delete(name);
+    }
+    return {
+      level,
+      weights,
+      params: bodyParams.size === 0 ? EMPTY_PARAMS : bodyParams,
+    };
+  }
+  if (expression.kind === "Ix") {
+    const hypScope = getScopeAt(scope, expression.index - 1);
+    if (!hypScope) throw new TlapmBugError();
+    return getHypLevel(hypScope);
+  }
+  if (expression.kind === "Internal") {
+    const entry = BUILTIN_LEVELS[expression.builtin];
+    if (!entry) throw new TlapmBugError();
+    return getInfo(entry[0], entry[1]);
+  }
+  return getInfo(getLevelOnly(scope, expression, undefined));
 };

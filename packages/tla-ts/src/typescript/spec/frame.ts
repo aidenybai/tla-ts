@@ -200,8 +200,8 @@ interface DomainFrame extends DomainDepths {
   constructingDepth: number;
   effectStart: number;
   reads: Map<ts.Type, Substitution | undefined>;
-  keys: Set<ExpansionKey>;
-  targets: Set<ts.Symbol>;
+  keys: Set<number>;
+  targets: Set<number>;
   isOuter: boolean;
 }
 
@@ -223,10 +223,25 @@ interface DomainRow extends DomainDepths {
   effects: DomainEffect[];
   firstName: number;
   endName: number;
-  reads: Map<ts.Type, ts.Type | undefined>;
-  keys: ReadonlySet<ExpansionKey>;
-  targets: ReadonlySet<ts.Symbol | undefined>;
+  readTypes: ts.Type[];
+  readSubstitutions: (ts.Type | undefined)[];
+  keysStart: number;
+  targetsStart: number;
+  targetsEnd: number;
 }
+
+const hasId = (ids: Int32Array, start: number, end: number, id: number) => {
+  let low = start;
+  let high = end - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const found = ids[middle];
+    if (found === id) return true;
+    if (found < id) low = middle + 1;
+    else high = middle - 1;
+  }
+  return false;
+};
 
 interface DomainRowNode {
   rows: DomainRow[];
@@ -1439,6 +1454,25 @@ export const frameModel = (
     readIds.set(read, readIds.size);
     return readIds.size - 1;
   };
+  const keyIds = new Map<ExpansionKey, number>();
+  const getKeyId = (key: ExpansionKey) => {
+    const known = keyIds.get(key);
+    if (known !== undefined) return known;
+    keyIds.set(key, keyIds.size);
+    return keyIds.size - 1;
+  };
+  let rowIds = new Int32Array(1024);
+  let rowIdsLength = 0;
+  const appendIds = (ids: Set<number>) => {
+    if (rowIdsLength + ids.size > rowIds.length) {
+      const grown = new Int32Array(Math.max(rowIds.length * 2, rowIdsLength + ids.size));
+      grown.set(rowIds);
+      rowIds = grown;
+    }
+    const start = rowIdsLength;
+    for (const id of ids) rowIds[rowIdsLength++] = id;
+    rowIds.subarray(start, rowIdsLength).sort();
+  };
   let domainOrder = 0;
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
@@ -1830,9 +1864,12 @@ export const frameModel = (
     }, new Map());
   };
   const constructing: ts.Type[] = [];
+  const constructingTargetIds: number[] = [];
   let isRunAllowed = true;
   const expanding: ts.Type[] = [];
   const expandingKeys: ExpansionKey[] = [];
+  const expandingKeyIds: number[] = [];
+  const expandingTargetIds: number[] = [];
   const expandingByKey = new Map<ExpansionKey, ts.Type[]>();
   const getExpansionKey = (type: ts.Type) =>
     type.flags & ts.TypeFlags.TypeParameter
@@ -1843,6 +1880,8 @@ export const frameModel = (
   const enterExpansion = (key: ExpansionKey, type: ts.Type) => {
     expanding.push(type);
     expandingKeys.push(key);
+    expandingKeyIds.push(getKeyId(key));
+    expandingTargetIds.push(getKeyId(getTarget(type)));
     const same = expandingByKey.get(key) ?? [];
     if (same.length === 0) expandingByKey.set(key, same);
     same.push(type);
@@ -1851,6 +1890,8 @@ export const frameModel = (
   const leaveExpansion = (key: ExpansionKey, same: ts.Type[]) => {
     expanding.pop();
     expandingKeys.pop();
+    expandingKeyIds.pop();
+    expandingTargetIds.pop();
     same.pop();
     if (same.length === 0) expandingByKey.delete(key);
   };
@@ -1888,7 +1929,7 @@ export const frameModel = (
       frame.mostConstructing = Math.max(frame.mostConstructing, depth);
     }
     if (symbol === undefined) return;
-    frame.targets.add(symbol);
+    frame.targets.add(getKeyId(symbol));
     markOuterFrames(
       expanding.findIndex((inner) => getTarget(inner) === symbol),
       constructing.findIndex((inner) => getTarget(inner) === symbol),
@@ -1903,7 +1944,7 @@ export const frameModel = (
     } else {
       frame.mostExpanding = Math.max(frame.mostExpanding, depth);
     }
-    frame.keys.add(key);
+    frame.keys.add(getKeyId(key));
     markOuterFrames(expandingKeys.indexOf(key), -1);
   };
   const constructors = new Map<string, Constructor>();
@@ -2021,6 +2062,7 @@ export const frameModel = (
           );
           const effectStart = domainEffects.length;
           constructing.push(type);
+          constructingTargetIds.push(getKeyId(getTarget(type)));
           const key = getExpansionKey(type);
           const same = enterExpansion(key, type);
           const domains = findDomains(
@@ -2030,6 +2072,7 @@ export const frameModel = (
           );
           leaveExpansion(key, same);
           constructing.pop();
+          constructingTargetIds.pop();
           const largeMask = getRungMask(calledMask, (index) => {
             const called = domains[index];
             return (
@@ -2189,16 +2232,22 @@ export const frameModel = (
     };
   };
   const isValidRow = (row: DomainRow) => {
-    for (const read of row.reads) {
-      if (substitutions.get(read[0])?.type !== read[1]) return false;
+    const readTypes = row.readTypes;
+    for (let index = 0; index < readTypes.length; index++) {
+      if (substitutions.get(readTypes[index])?.type !== row.readSubstitutions[index]) return false;
     }
     for (let index = 0; index < expanding.length; index++) {
-      if (row.keys.has(expandingKeys[index]) || row.targets.has(getTarget(expanding[index]))) {
+      if (
+        hasId(rowIds, row.keysStart, row.targetsStart, expandingKeyIds[index]) ||
+        hasId(rowIds, row.targetsStart, row.targetsEnd, expandingTargetIds[index])
+      ) {
         return false;
       }
     }
-    for (const outer of constructing) {
-      if (row.targets.has(getTarget(outer))) return false;
+    for (let index = 0; index < constructing.length; index++) {
+      if (hasId(rowIds, row.targetsStart, row.targetsEnd, constructingTargetIds[index])) {
+        return false;
+      }
     }
     return (
       expanding.length + row.mostExpanding < MOST_NESTED_TYPES &&
@@ -2267,10 +2316,14 @@ export const frameModel = (
       addReads(
         parent,
         domainFrames.length - 1,
-        [...row.reads.keys()].map((read) => [read, substitutions.get(read)] as const),
+        row.readTypes.map((read) => [read, substitutions.get(read)] as const),
       );
-      for (const key of row.keys) parent.keys.add(key);
-      for (const target of row.targets) if (target !== undefined) parent.targets.add(target);
+      for (let index = row.keysStart; index < row.targetsStart; index++) {
+        parent.keys.add(rowIds[index]);
+      }
+      for (let index = row.targetsStart; index < row.targetsEnd; index++) {
+        parent.targets.add(rowIds[index]);
+      }
       addDepths(parent, row, expanding.length, constructing.length);
     }
     const offset = boundPrefixes.length - row.firstName;
@@ -2362,15 +2415,21 @@ export const frameModel = (
         }
         effects.push(effect);
       }
+      const keysStart = rowIdsLength;
+      appendIds(frame.keys);
+      const targetsStart = rowIdsLength;
+      appendIds(frame.targets);
       const stored: DomainRow = {
         order: domainOrder++,
         found,
         effects,
         firstName,
         endName: boundPrefixes.length,
-        reads: new Map([...frame.reads].map((read) => [read[0], read[1]?.type] as const)),
-        keys: frame.keys,
-        targets: frame.targets,
+        readTypes: [...frame.reads.keys()],
+        readSubstitutions: Array.from(frame.reads.values(), (read) => read?.type),
+        keysStart,
+        targetsStart,
+        targetsEnd: rowIdsLength,
         mostExpanding: frame.mostExpanding - expandingDepth,
         leastExpandingCut: frame.leastExpandingCut - expandingDepth,
         mostConstructing: frame.mostConstructing - constructingDepth,
