@@ -389,6 +389,7 @@ const PRINTED_NEWLINE: ProofErrorEnds = { printed: "\n", set: "" };
 const NEWLINES: ProofErrorEnds = { printed: "\n", set: "\n" };
 
 const createProofError = (
+  next: Token,
   message: string,
   span: Span,
   ends: ProofErrorEnds,
@@ -398,7 +399,7 @@ const createProofError = (
     reason: `${message}${ends.set}`,
     line: span.start.line,
     column: span.start.column,
-    isEnd: false,
+    isEnd: next.kind === "End",
     proof: { stop: span.stop, exception, printed: `${message}${ends.printed}` },
   });
 
@@ -2679,6 +2680,7 @@ export const parse = (
     const item = items[index];
     if (!item) {
       throw createProofError(
+        peekRaw(),
         `Unexpected end of (sub)proof at level ${level} before QED step`,
         levelSpan,
         NEWLINES,
@@ -2686,6 +2688,7 @@ export const parse = (
     }
     if (item.kind === "Leaf") {
       throw createProofError(
+        peekRaw(),
         `Expecting a proof step but found a${LEAF_NAMES[item.proof.kind]} leaf proof`,
         item.span,
         NEWLINES,
@@ -2693,6 +2696,7 @@ export const parse = (
     }
     if (!isFirst && item.isProof) {
       throw createProofError(
+        peekRaw(),
         "PROOF keyword found in step that does not begin subproof",
         item.span,
         PRINTED_NEWLINE,
@@ -2700,7 +2704,12 @@ export const parse = (
     }
     const implicit = item.token.text[1];
     if (implicit === "+" && !isFirst) {
-      throw createProofError("<+> used but no subproof expected", item.span, PRINTED_NEWLINE);
+      throw createProofError(
+        peekRaw(),
+        "<+> used but no subproof expected",
+        item.span,
+        PRINTED_NEWLINE,
+      );
     }
     const stepLevel =
       implicit === "*"
@@ -2755,6 +2764,7 @@ export const parse = (
     const extra = items[nested.next];
     if (extra) {
       throw createProofError(
+        peekRaw(),
         "extra step(s) after finished proof",
         extra.span,
         NO_NEWLINES,

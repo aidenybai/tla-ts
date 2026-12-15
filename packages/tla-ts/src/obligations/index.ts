@@ -6,6 +6,7 @@ import {
   getErrorSetting,
   getLocusPosition,
   getLocusPrefix,
+  getLocusText,
   warnError,
   type Locus,
   type Warn,
@@ -98,36 +99,25 @@ const loadMule = (
   if (!MODULE_HEADER.test(input.source)) throw new TlaProofError("No tokens in file");
   const source = input.source.replace(/\r\n?/g, "\n");
   const parsed = parseSource(source);
-  const proofFailure = Array.isArray(parsed) ? parsed[0].proof : undefined;
-  if (Array.isArray(parsed) && proofFailure) {
-    const locus = {
-      file: input.file,
-      startLine: parsed[0].line,
-      startColumn: parsed[0].column,
-      endLine: proofFailure.stop.line,
-      endColumn: proofFailure.stop.column,
-    };
-    onWarning(getErrorNote(locus, proofFailure.printed));
-    onWarning(getErrorSetting(locus, parsed[0].reason));
-    throw new TlaProofError(parsed[0].reason, { failure: proofFailure.exception });
-  }
   if (Array.isArray(parsed)) {
     for (const failure of parsed) {
-      const text = `File ${JSON.stringify(input.file)}, line ${failure.line}, character ${failure.column}\n${failure.reason}`;
+      const proof = failure.proof;
+      const locus = {
+        file: input.file,
+        startLine: failure.line,
+        startColumn: failure.column,
+        endLine: proof?.stop.line ?? failure.line,
+        endColumn: proof?.stop.column ?? failure.column + 1,
+      };
+      if (proof) {
+        onWarning(getErrorNote(locus, proof.printed));
+        onWarning(getErrorSetting(locus, failure.reason));
+        throw new TlaProofError(failure.reason, { failure: proof.exception });
+      }
+      const text = `${getLocusText(locus)}\n${failure.reason}`;
       onWarning({ text, channel: "stderr" });
       onWarning({ text: `${text}\n`, channel: "toolboxOnly" });
-      onWarning(
-        getErrorSetting(
-          {
-            file: input.file,
-            startLine: failure.line,
-            startColumn: failure.column,
-            endLine: failure.line,
-            endColumn: failure.column + 1,
-          },
-          `${failure.reason}\n`,
-        ),
-      );
+      onWarning(getErrorSetting(locus, `${failure.reason}\n`));
     }
     const message = `Could not parse ${JSON.stringify(input.file)} successfully.`;
     onWarning({ text: `${errorPrefix}Error: ${message}`, channel: "stderr" });

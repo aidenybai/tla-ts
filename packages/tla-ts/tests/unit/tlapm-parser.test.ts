@@ -37,6 +37,27 @@ THEOREM \\A x \\in Nat : x + 0 = x
 ====
 `;
 
+describe("tlapm reads a proof up to the next declaration", () => {
+  it.each([
+    [
+      "    \tOBVIOUS\n<1> QED BY <1>1",
+      'File "./Test.tla", line 4, character 5\nUnexpected TAB character. TLAPS does not handle TAB characters in source files.\n',
+    ],
+    ["VARIABLE x\t", ""],
+  ])("reports the tab only if the proof reaches it in %j", (suffix, warning) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nTHEOREM TRUE\n<1>1. TRUE\n${suffix}\n====\n`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      `${warning}File "./Test.tla", line 3, character 11:\nError: Unexpected end of (sub)proof at level 1 before QED step\n\n tlapm ending abnormally with Failure("Proof.Parser")\n\n`,
+    );
+  });
+});
+
 describe("tlapm reads a postfix operator applied as a nonfix one", () => {
   it("applies ', ^+, ^* and ^# to the argument in parentheses", () => {
     const directory = writeModule(
