@@ -12,6 +12,22 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
   const check174 = (name: string) =>
     cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
 
+  it("prints a depth-first invariant trace with the same state messages as a runtime error", () => {
+    const result = cli.runCliWith("tool-output", [
+      "-cp",
+      JAR_174,
+      ...tlcArgs,
+      "-dfid",
+      "6",
+      "-difftrace",
+      "Steps.tla",
+    ]);
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain(
+      "@!@!@STARTMSG 2216:4 @!@!@\n2:\nx = 1\n\n@!@!@ENDMSG 2216 @!@!@\n",
+    );
+  });
+
   it("reports the depth and outdegree after an invariant violation, labels actions without their parameters, and doesn't warn about a constant invariant", () => {
     const result = check174("Climb");
     expect(result.status).toBe(12);

@@ -458,7 +458,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       ...(successor ? [successor] : []),
     ];
     const records = states.map(toRecord);
-    const isInvariant = code === MESSAGE_CODE.invariantViolatedBehavior;
+    const isInvariant =
+      options.version !== "1.7.4" && code === MESSAGE_CODE.invariantViolatedBehavior;
     output({
       kind: "behavior",
       states: records.map((record, index) =>
