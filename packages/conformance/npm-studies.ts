@@ -295043,4 +295043,100 @@ index 96309aa..28bd271 100644
          fullpath = p;
 `,
   },
+  {
+    name: "rxjs-buffer-zero-old",
+    version: "7.8.2",
+    file: "src/internal/operators/bufferCount.ts",
+    line: 60,
+    project: "rxjs",
+    slug: "rxjs-buffer-count-zero",
+    title: "a buffer size or start interval of zero discards the whole stream",
+    summary:
+      "a buffer size of zero and a start interval of zero subscribe to the source, open no buffer, emit nothing and complete, so every value is discarded with no error. A batch size computed as zero therefore empties the pipeline without a signal, while a negative size is just as silently accepted. No CVE covers 7.8.2.",
+    example:
+      "the record buffers three values with a zero size, a zero start interval and a negative size, then with three ordinary shapes. On 7.8.2 the zero forms emit nothing; with the record's patch they raise the out of range error, and the ordinary shapes keep their batches.",
+    cause:
+      "a buffer opens when the count remainder of the start interval is zero, and a zero start makes that remainder not a number, so no buffer ever opens. The patch rejects a size or start interval that is not positive.",
+    action: "bufferBatch()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "handlesZeroCount",
+    property:
+      "the record buffers six streams, and `handlesZeroCount` requires the zero and negative forms to raise the out of range error while the three ordinary shapes keep their batches.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <bufferBatch>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const bufferBatch = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const handlesZeroCount = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { bufferCount, of } = loaded;
+
+const run = (build) => {
+  const buffers = [];
+  let didComplete = false;
+  try {
+    build().subscribe({ next: (buffer) => { buffers.push(buffer); }, complete: () => { didComplete = true; } });
+  } catch (error) {
+    return error.name;
+  }
+  return didComplete ? JSON.stringify(buffers) : "pending";
+};
+
+const zeroSize = run(() => of(1, 2, 3).pipe(bufferCount(0)));
+const zeroEvery = run(() => of(1, 2, 3).pipe(bufferCount(2, 0)));
+const negativeSize = run(() => of(1, 2, 3).pipe(bufferCount(-1)));
+const plain = run(() => of(1, 2, 3).pipe(bufferCount(2)));
+const overlap = run(() => of(1, 2, 3).pipe(bufferCount(2, 1)));
+const spaced = run(() => of(1, 2, 3).pipe(bufferCount(3, 2)));
+
+const leaked = zeroSize === "[]" && zeroEvery === "[]";
+const fixed = zeroSize === "ArgumentOutOfRangeError" && zeroEvery === "ArgumentOutOfRangeError" && negativeSize === "ArgumentOutOfRangeError";
+const controls = plain === "[[1,2],[3]]" && overlap === "[[1,2],[2,3],[3]]" && spaced === "[[1,2,3],[3]]";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/internal/operators/bufferCount.ts b/src/internal/operators/bufferCount.ts
+index 1d82d2c21..25583cfa0 100644
+--- a/src/internal/operators/bufferCount.ts
++++ b/src/internal/operators/bufferCount.ts
+@@ -4,2 +4,3 @@ import { createOperatorSubscriber } from './OperatorSubscriber';
+ import { arrRemove } from '../util/arrRemove';
++import { ArgumentOutOfRangeError } from '../util/ArgumentOutOfRangeError';
+ 
+@@ -57,2 +58,6 @@ import { arrRemove } from '../util/arrRemove';
+ export function bufferCount<T>(bufferSize: number, startBufferEvery: number | null = null): OperatorFunction<T, T[]> {
++  if (!(bufferSize > 0) || (startBufferEvery !== null && !(startBufferEvery > 0))) {
++    throw new ArgumentOutOfRangeError();
++  }
++
+   // If no \`startBufferEvery\` value was supplied, then we're
+`,
+  },
 ];
