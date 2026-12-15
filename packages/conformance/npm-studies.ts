@@ -270934,4 +270934,249 @@ index 4a19b3d..e8f3564 100644
    password += minor >= "a" ? "\\x00" : "";
 `,
   },
+  {
+    name: "esess-cookie-old",
+    version: "1.19.0",
+    file: "index.js",
+    line: 161,
+    project: "express-session",
+    slug: "express-session-auto-cookie",
+    title:
+      "a per-request cookie function disables the cookie entirely when secure or sameSite is auto",
+    summary:
+      "with the documented per-request cookie function and `secure: 'auto'` or `sameSite: 'auto'`, a session that is modified and saved never receives a `Set-Cookie` header: over plain HTTP the unresolved `'auto'` string is truthy so the cookie is withheld, and over HTTPS serialising `SameSite=auto` throws inside the send path and the header is dropped. Every request then starts a new session, so a login silently never persists. No CVE covers 1.19.0.",
+    example:
+      "the record runs a login-style handler under three configurations: a cookie function returning `secure: 'auto'` and `sameSite: 'auto'`, the same attributes as a static object, and a cookie function with only `httpOnly`. On 1.19.0 the dynamic version sends no cookie at all; with the record's patch it sends the same `SameSite=Lax; Path=/; HttpOnly` cookie as the static form, and the plain dynamic form is unchanged.",
+    cause:
+      "the resolved per-request options are used to build the cookie but the `'auto'` handling then reads the raw option object, where both properties are `undefined` when a function was configured, so the literal strings survive onto the cookie. The patch keeps the resolved object and tests it, which is the value the cookie was built from.",
+    action: "ProbeSessionCookie()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSessionLoss",
+    property:
+      "the record saves a session under a per-request cookie function with auto attributes, the same attributes as a static object, and a plain per-request function, and `noSessionLoss` requires all three to send a cookie.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ProbeSessionCookie>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "cookie-signature@1.0.7",
+      "cookie@0.7.2",
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "ms@2.0.0",
+      "on-headers@1.1.0",
+      "parseurl@1.3.3",
+      "random-bytes@1.0.0",
+      "safe-buffer@5.2.1",
+      "uid-safe@2.1.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ProbeSessionCookie = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSessionLoss = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import session from "./module.js";
+import http from "node:http";
+
+const probe = (cookieOption) =>
+  new Promise((resolve, reject) => {
+    const middleware = session({
+      secret: "k",
+      resave: false,
+      saveUninitialized: false,
+      cookie: cookieOption,
+    });
+    const server = http.createServer((req, res) => {
+      middleware(req, res, (error) => {
+        if (error) {
+          res.statusCode = 500;
+          res.end("error");
+          return;
+        }
+        req.session.user = "alice";
+        res.end("ok");
+      });
+    });
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const request = http.get(
+        { host: "127.0.0.1", port: server.address().port, path: "/" },
+        (res) => {
+          res.resume();
+          res.on("end", () => {
+            const didSetCookie = !!res.headers["set-cookie"];
+            server.close(() => resolve(didSetCookie));
+          });
+        },
+      );
+      request.on("error", (error) => server.close(() => reject(error)));
+    });
+  });
+
+const dynamicAuto = await probe(() => ({ secure: "auto", sameSite: "auto" }));
+const staticAuto = await probe({ secure: "auto", sameSite: "auto" });
+const dynamicPlain = await probe(() => ({ httpOnly: true }));
+
+const leaked = !dynamicAuto;
+const fixed = dynamicAuto;
+const controls = staticAuto && dynamicPlain;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 1a50931..566d8fd 100644
+--- a/index.js
++++ b/index.js
+@@ -160,3 +160,4 @@ function session(options) {
+     req.session = new Session(req);
+-    req.session.cookie = new Cookie(typeof cookieOptions === 'function' ? cookieOptions(req) : cookieOptions);
++    var resolvedOptions = (typeof cookieOptions === 'function' ? cookieOptions(req) : cookieOptions) || {};
++    req.session.cookie = new Cookie(resolvedOptions);
+ 
+@@ -164,3 +165,3 @@ function session(options) {
+ 
+-    if (cookieOptions.secure === 'auto') {
++    if (resolvedOptions.secure === 'auto') {
+       req.session.cookie.secure = isSecure;
+@@ -168,3 +169,3 @@ function session(options) {
+ 
+-    if (cookieOptions.sameSite === 'auto') {
++    if (resolvedOptions.sameSite === 'auto') {
+       req.session.cookie.sameSite = isSecure ? 'none' : 'lax';
+`,
+  },
+  {
+    name: "jwt-audience-old",
+    version: "9.0.3",
+    file: "verify.js",
+    line: 200,
+    project: "jsonwebtoken",
+    slug: "jsonwebtoken-audience-regex",
+    title: "a regexp audience check accepts any claim that merely contains the pattern",
+    summary:
+      "when `audience` is a regular expression, a documented form, `verify` runs an unanchored search over the token's `aud` claim, so a token minted for `evil-api.myapp.com.attacker.com` passes an audience check of `/api\\.myapp\\.com/`. A token issued for another service of the same issuer therefore authenticates against this one, while the exact-string form of the same check rejects it. No CVE covers 9.0.3, and all four jsonwebtoken advisories stop at 8.5.1.",
+    example:
+      "the record verifies three tokens against one audience pattern: a claim that contains the pattern inside a longer host, the exact claim, and an unrelated claim, then checks the same forged token against the exact string. On 9.0.3 the containing claim is accepted; with the record's patch it is rejected, the exact claim still passes, the unrelated one still fails and the string form still rejects.",
+    cause:
+      "the regular expression branch calls `test` on the caller's pattern, which searches the whole claim instead of comparing it, so the caller's pattern is never anchored and a prefix or suffix in the claim is ignored. The patch tests the claim against the pattern wrapped in an anchor and a non-capturing group, and refuses a claim that is not a string.",
+    action: "VerifyAudience()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noAudienceLeak",
+    property:
+      "the record verifies a claim containing the pattern, the exact claim and an unrelated claim, then the containing claim against the exact string, and `noAudienceLeak` requires only the exact claim to pass the pattern while the string form keeps its answer.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <VerifyAudience>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "buffer-equal-constant-time@1.0.1",
+      "ecdsa-sig-formatter@1.0.11",
+      "jwa@2.0.1",
+      "jws@4.0.1",
+      "lodash.includes@4.3.0",
+      "lodash.isboolean@3.0.3",
+      "lodash.isinteger@4.0.4",
+      "lodash.isnumber@3.0.3",
+      "lodash.isplainobject@4.0.6",
+      "lodash.isstring@4.0.1",
+      "lodash.once@4.1.1",
+      "ms@2.1.3",
+      "safe-buffer@5.2.1",
+      "semver@7.8.6",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const VerifyAudience = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noAudienceLeak = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import jwt from "./module.js";
+
+const secret = "test-secret-test-secret-test-secret";
+
+const isAccepted = (token, options) => {
+  try {
+    jwt.verify(token, secret, options);
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+const forgedAudience = jwt.sign({ aud: "evil-api.myapp.com.attacker.com" }, secret);
+const expectedAudience = jwt.sign({ aud: "api.myapp.com" }, secret);
+const otherAudience = jwt.sign({ aud: "other.example" }, secret);
+
+const forgedAccepted = isAccepted(forgedAudience, { audience: /api\\.myapp\\.com/ });
+const expectedAccepted = isAccepted(expectedAudience, { audience: /api\\.myapp\\.com/ });
+const otherRejected = !isAccepted(otherAudience, { audience: /api\\.myapp\\.com/ });
+const forgedRejectedByExactString = !isAccepted(forgedAudience, { audience: "api.myapp.com" });
+
+const leaked = forgedAccepted;
+const fixed = !forgedAccepted;
+const controls = expectedAccepted && otherRejected && forgedRejectedByExactString;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/verify.js b/verify.js
+index cdbfdc4..bdc4bc4 100644
+--- a/verify.js
++++ b/verify.js
+@@ -199,3 +199,6 @@ module.exports = function (jwtString, secretOrPublicKey, options, callback) {
+         return audiences.some(function (audience) {
+-          return audience instanceof RegExp ? audience.test(targetAudience) : audience === targetAudience;
++          if (audience instanceof RegExp) {
++            return typeof targetAudience === 'string' && new RegExp('^(?:' + audience.source + ')$', audience.flags).test(targetAudience);
++          }
++          return audience === targetAudience;
+         });
+`,
+  },
 ];

@@ -1018,5 +1018,15 @@
     "name": "bcryptjs-rounds-old",
     "repository": "https://github.com/dcodeIO/bcrypt.js.git",
     "commit": "1211e9a2213e0b3ee232a204b3ce899beebce31a"
+  },
+  {
+    "name": "esess-cookie-old",
+    "repository": "https://github.com/expressjs/session.git",
+    "commit": "c10b2a383841766899f6dcf53c8aff8c7fd3d2e7"
+  },
+  {
+    "name": "jwt-audience-old",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
   }
 ]
