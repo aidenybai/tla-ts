@@ -274322,4 +274322,204 @@ index e3ca6a2..e6ea283 100644
  
 `,
   },
+  {
+    name: "nodeforge-bmp-old",
+    version: "1.4.5",
+    file: "lib/asn1.js",
+    line: 649,
+    project: "node-forge",
+    slug: "node-forge-bmpstring-odd-length",
+    title: "an odd length bmp string takes an octet from the element that follows",
+    summary:
+      "the der parser reads a bmp string two octets at a time but bounds each read by the enclosing structure's remaining bytes instead of the string's own length, so a bmp string with an odd declared length absorbs the first octet of the next element and decodes to the wrong characters, and the elements after it are then read from shifted offsets. Every entry point that parses der or pem is affected, including certificate loading and chain verification. No CVE covers 1.4.5.",
+    example:
+      "the record parses a sequence holding a three octet bmp string followed by a boolean and a null, then two well formed messages. On 1.4.5 the second character is read from the boolean's tag octet; with the record's patch the odd length is rejected with a message naming the string, and the well formed messages keep their values.",
+    cause:
+      "the bmp string branch loops over the declared length but checks each read against the bytes left in the parent, so the last iteration of an odd length reads one octet past the value and the enclosing loop then stops one octet early. The patch rejects a length that is not a multiple of two, or rounds it down when the caller is not strict.",
+    action: "ParseBmpString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noCorruptValue",
+    property:
+      "the record parses an odd length bmp string and two well formed messages, and `noCorruptValue` requires the odd one to be reported while the well formed ones keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseBmpString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-forge.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseBmpString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noCorruptValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const forge = loaded.default ?? loaded;
+
+const parse = (der) =>
+  forge.asn1.fromDer(forge.util.createBuffer(forge.util.hexToBytes(der.replace(/ /g, ""))));
+
+let leaked = false;
+let fixed = false;
+let controls = false;
+
+try {
+  const first = parse("30 0A 1E 03 00 41 42 02 01 00 05 00").value[0];
+  leaked =
+    first.value.charCodeAt(0) === 0x41 && first.value.charCodeAt(1) === 0x4202;
+} catch (error) {
+  leaked = false;
+}
+
+try {
+  parse("30 0A 1E 03 00 41 42 02 01 00 05 00");
+  fixed = false;
+} catch (error) {
+  fixed = String(error.message).indexOf("BMPString") !== -1;
+}
+
+try {
+  const good = parse("30 07 1E 02 00 41 02 01 01");
+  const wide = parse("30 06 1E 04 00 41 00 42");
+  controls =
+    good.value[0].value === String.fromCharCode(0x41) &&
+    good.value[1].value === String.fromCharCode(0x01) &&
+    wide.value[0].value === String.fromCharCode(0x41, 0x42);
+} catch (error) {
+  controls = false;
+}
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/asn1.js b/lib/asn1.js
+index cc54599..24507a3 100644
+--- a/lib/asn1.js
++++ b/lib/asn1.js
+@@ -647,2 +647,11 @@ function _fromDer(bytes, remaining, depth, options) {
+     if(type === asn1.Type.BMPSTRING) {
++      // X.690 8.23.6: the contents are a whole number of 16-bit units, so the
++      // two octets read per unit must stay inside the declared length
++      if(length & 1) {
++        if(options.strict) {
++          throw new Error(
++            'BMPString length is not a multiple of 2: ' + length);
++        }
++        --length;
++      }
+       value = '';
+`,
+  },
+  {
+    name: "asn1js-int-old",
+    version: "5.4.1",
+    file: "lib/asn1/decoders/der.js",
+    line: 256,
+    project: "asn1.js",
+    slug: "asn1js-negative-integer",
+    title: "every der integer is decoded as unsigned, so minus one is reported as 255",
+    summary:
+      "the der decoder builds each integer from its content octets as an unsigned big number and never reads the two's complement sign, so `FF` becomes 255 instead of -1 and `80` becomes 128 instead of -128. Distinct encodings collapse onto the same value, and any sign test or comparison against a negative number sees an integer that openssl, go and java do not agree with. No CVE covers 5.4.1.",
+    example:
+      "the record decodes two negative integers and four non-negative ones. On 5.4.1 the negative values come back as their unsigned magnitudes; with the record's patch they are negative, and the non-negative values keep their numbers.",
+    cause:
+      "the decoder hands the raw content octets to an unsigned big number, so the high bit of the first octet, which marks a negative value, is dropped and no sign is applied, while the sibling encoder does consult that bit. The patch subtracts two to the width of the contents when the high bit is set.",
+    action: "DecodeInteger()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "signPreserved",
+    property:
+      "the record decodes two negative integers and four non-negative ones, and `signPreserved` requires the negative values to keep their sign while the non-negative values keep their numbers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeInteger>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-asn1.mjs",
+    dependencies: [
+      "bn.js@4.12.5",
+      "inherits@2.0.4",
+      "minimalistic-assert@1.0.1",
+      "safer-buffer@2.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeInteger = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const signPreserved = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const asn1 = loaded.default ?? loaded;
+
+const decodeInt = (der) => {
+  const Integer = asn1.define("Integer", function () {
+    this.int();
+  });
+  return Integer.decode(Buffer.from(der.replace(/ /g, ""), "hex"), "der").toNumber();
+};
+
+const leaked = decodeInt("02 01 FF") === 255 && decodeInt("02 01 80") === 128;
+const fixed = decodeInt("02 01 FF") === -1 && decodeInt("02 01 80") === -128;
+
+const controls =
+  decodeInt("02 01 7F") === 127 &&
+  decodeInt("02 02 00 80") === 128 &&
+  decodeInt("02 03 01 00 00") === 65536 &&
+  decodeInt("02 01 00") === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/asn1/decoders/der.js b/lib/asn1/decoders/der.js
+index c5b0515..d5cc850 100644
+--- a/lib/asn1/decoders/der.js
++++ b/lib/asn1/decoders/der.js
+@@ -256,2 +256,6 @@ DERNode.prototype._decodeInt = function decodeInt(buffer, values) {
+   let res = new bignum(raw);
++  // X.690 8.3.2: the contents are a two's complement integer, so a high bit in
++  // the first octet marks a negative value
++  if (raw.length !== 0 && (raw[0] & 0x80) !== 0)
++    res = res.sub(new bignum(1).ushln(raw.length * 8));
+ 
+`,
+  },
 ];

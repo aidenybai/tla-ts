@@ -1143,5 +1143,15 @@
     "name": "qs-bracket-old",
     "repository": "https://github.com/ljharb/qs.git",
     "commit": "4250edaae73315825c221b700f372ec7f086855e"
+  },
+  {
+    "name": "nodeforge-bmp-old",
+    "repository": "https://github.com/digitalbazaar/forge.git",
+    "commit": "714763a1215bf36413ce87088fbae0d2824fcc1b"
+  },
+  {
+    "name": "asn1js-int-old",
+    "repository": "https://github.com/indutny/asn1.js.git",
+    "commit": "a26f54f42df8d084b81748a6c5a97023e83b0e90"
   }
 ]
