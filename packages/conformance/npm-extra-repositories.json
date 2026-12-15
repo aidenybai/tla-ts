@@ -388,5 +388,10 @@
     "name": "assign-deep",
     "repository": "https://github.com/jonschlinkert/assign-deep.git",
     "commit": "edab79f1fe37bb8f78f4d7a4fe205c66885acee3"
+  },
+  {
+    "name": "jquery-old",
+    "repository": "https://github.com/jquery/jquery.git",
+    "commit": "75f7e963708b60f37a42b777f35825d33c4f8e7a"
   }
 ]

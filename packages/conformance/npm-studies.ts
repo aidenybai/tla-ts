@@ -258849,4 +258849,81 @@ index f298e3f..4e46431 100644
          }
 `,
   },
+  {
+    name: "jquery-old",
+    version: "3.4.1",
+    file: "dist/jquery.js",
+    line: 5978,
+    project: "jquery",
+    slug: "jquery-html-prefilter-self-closing",
+    title: "a self-closing tag was split into two, changing the tree the browser builds",
+    summary:
+      "`$('<div>').html('<p/><span>x</span>')` produced `<p></p><span>x</span>` because `htmlPrefilter` rewrote `<p/>` into `<p></p>` before the browser parsed it (CVE-2020-11022).",
+    example:
+      "the prefilter replaced every self-closing tag with an explicit open and close tag. In HTML a self-closing flag on a non-void element is ignored, so the browser would have nested the span inside the paragraph; jQuery's rewrite closed the paragraph first, and the DOM it built differed from the one the same string produces when the browser parses it directly.",
+    cause:
+      "the rewrite was done to keep old parsers happy and became a security problem when HTML came from a string. The fix makes the prefilter return the input unchanged, which is what upstream 3.5.0 does, and leaves the browser to read the tag.",
+    action: "buildHtml()",
+    observation: "split",
+    actual: true,
+    expected: false,
+    invariant: "keepsTheTree",
+    property:
+      "the record builds a div from `<p/><span>x</span>` and from `<p>1</p>` with jsdom and records the resulting HTML. `keepsTheTree` requires the self-closing tag to nest as the browser would while a plain paragraph is unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ split = TRUE
+/\ plain = TRUE
+
+State 2: <buildHtml>
+/\ tested = TRUE
+/\ split = TRUE
+/\ plain = TRUE`,
+    states: 2,
+    dependencies: ["jsdom@24.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let split = true;
+let plain = true;
+
+export const buildHtml = () => {
+  tested = true;
+  split = outputs.split === true;
+  plain = outputs.plain === true;
+};
+
+export const keepsTheTree = () => !tested || (!split && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { JSDOM } = require("jsdom");
+
+const window = new JSDOM("<!doctype html><html><body></body></html>").window;
+globalThis.window = window;
+globalThis.document = window.document;
+const jquery = require("./package/dist/jquery.js");
+
+const parse = (html) => jquery("<div>").html(html).html();
+const splitTag = parse("<p/><span>x</span>");
+const plain = parse("<p>1</p>");
+
+console.log(
+  JSON.stringify({
+    split: splitTag === "<p></p><span>x</span>",
+    plain: plain === "<p>1</p>",
+  }),
+);
+`,
+    patch: `diff --git a/dist/jquery.js b/dist/jquery.js
+index 773ad95..2a49129 100644
+--- a/dist/jquery.js
++++ b/dist/jquery.js
+@@ -5978,3 +5978,3 @@ jQuery.extend( {
+ 	htmlPrefilter: function( html ) {
+-		return html.replace( rxhtmlTag, "<$1></$2>" );
++		return html;
+ 	},
+`,
+  },
 ];
