@@ -303,5 +303,10 @@
     "name": "tr46",
     "repository": "https://github.com/jsdom/tr46.git",
     "commit": "bd303c13dc7ebc716c232f03cb80c79071e7a7f7"
+  },
+  {
+    "name": "unflatten",
+    "repository": "https://github.com/vigour-io/unflatten.git",
+    "commit": "90ff41bc6542eb2147d0bc7cac08eda004f8a0c2"
   }
 ]
