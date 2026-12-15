@@ -3867,6 +3867,13 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it("sizes an interval RandomElement draws from as TLC's IntervalValue#randomElement does", async () => {
+    const result = await checkModule("ASSUME RandomElement(0..2147483647) >= 0");
+    expect(result.violation?.message).toBe(
+      "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.RandomElement(tlc2.value.impl.Value),\nbut it produced the following error:\nSize of interval value exceeds the maximum representable size (32bits): 0..2147483647.",
+    );
+  });
+
   it("wraps a failure inside an operator that another operator's Java method calls", async () => {
     const result = await checkModule(
       "ASSUME SelectSeq(<<1>>, LAMBDA e : Cardinality(SUBSET (1..31)) > e) = <<>>",
