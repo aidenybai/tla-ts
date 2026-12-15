@@ -265726,4 +265726,94 @@ index 28314f36..b352a7d8 100644
      pedantic: false,
 `,
   },
+  {
+    name: "xml2js-charkey-old",
+    version: "0.6.2",
+    file: "lib/parser.js",
+    line: 195,
+    project: "xml2js",
+    slug: "xml2js-charkey-collision",
+    title: "an element named underscore makes the parser throw a TypeError",
+    summary:
+      "`parseString('<r><_>2</_><ok>1</ok></r>')` fails with `TypeError: obj[charkey].match is not a function`. `_` is a legal XML name and is also the default key for character data, so the closing-tag handler finds an element array where it expects text and calls a string method on it. The error names an internal variable rather than the document. No CVE covers 0.6.2.",
+    example:
+      "the record parses a document whose children are `_` and `ok`, a plain element and a text-only element. On 0.6.2 the first fails with the `match` TypeError; with the record's patch it parses, the `_` element keeps its value and `ok` is unchanged, and the plain and text-only documents are untouched.",
+    cause:
+      "the closing-tag handler reads `obj[charkey]` and calls `match`, `trim` and `replace` on it without checking that the slot holds a string, although the CDATA test two lines above already checks its type. The patch treats the slot as character data only when it is a string, so an element that occupies the key is left as the element.",
+    action: "parseElement()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsUnderscore",
+    property:
+      "the record parses a document with an element named `_`, a plain element and a text-only element, and `keepsUnderscore` requires the element to survive with its value while the other two documents parse as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseElement>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    dependencies: ["sax@1.6.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseElement = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsUnderscore = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parseString } = require("./package/lib/parser.js");
+
+const parse = (xml) =>
+  new Promise((resolve) =>
+    parseString(xml, (error, result) =>
+      resolve(error ? "threw: " + error.message : result),
+    ),
+  );
+
+const underscore = await parse("<r><_>2</_><ok>1</ok></r>");
+const plain = await parse("<r><ok>1</ok></r>");
+const text = await parse("<r>t</r>");
+
+const leaked = typeof underscore === "string";
+const fixed =
+  !leaked &&
+  Array.isArray(underscore.r._) &&
+  underscore.r._.includes("2") &&
+  JSON.stringify(underscore.r.ok) === '["1"]';
+const controls = JSON.stringify(plain.r.ok) === '["1"]' && text.r === "t";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/parser.js b/lib/parser.js
+index 7fa2fc5..6c9d242 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -194,6 +194,6 @@
+           s = stack[stack.length - 1];
+-          if (obj[charkey].match(/^\\s*$/) && !cdata) {
++          if (typeof obj[charkey] === "string" && obj[charkey].match(/^\\s*$/) && !cdata) {
+             emptyStr = obj[charkey];
+             delete obj[charkey];
+-          } else {
++          } else if (typeof obj[charkey] === "string") {
+             if (_this.options.trim) {
+`,
+  },
 ];
