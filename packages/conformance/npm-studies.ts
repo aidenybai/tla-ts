@@ -279643,4 +279643,778 @@ index b65d94c..6a4a3b3 100644
  
 `,
   },
+  {
+    name: "mongoose-emptyor-old",
+    version: "9.13.6",
+    file: "lib/cast.js",
+    line: 93,
+    project: "mongoose",
+    slug: "mongoose-empty-or",
+    title: "an empty or filter is dropped and matches every document",
+    summary:
+      "any logical operator whose array is empty is deleted when the query is cast, so a filter built as an empty or list becomes an empty object. In the database an empty or is vacuously false and matches nothing, so the query silently widens to the whole collection: an allowlist built from a list of ids that happens to be empty returns every document. No CVE covers 9.13.6.",
+    example:
+      "the record casts seven filters and reads the filter that would be sent. On 9.13.6 the empty or is deleted while the empty and and nor are deleted too, which is harmless; with the record's patch the empty or survives while the other cases keep their results, including an or emptied by strict casting.",
+    cause:
+      "the branch that removes a condition emptied by casting also removes an operator that was empty before casting, which is a no-op for the operators that are vacuously true but inverts the one that is vacuously false. The patch keeps an explicitly empty or and still deletes one that casting emptied.",
+    action: "RecordEmptyOr()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsEmptyOr",
+    property:
+      "the record casts an empty or, an empty and, an empty nor and three populated filters, and `keepsEmptyOr` requires the empty or to survive while the other six keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordEmptyOr>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: [
+      "kareem@3.4.1",
+      "mongodb@7.9.1",
+      "mpath@0.9.0",
+      "mquery@6.0.1",
+      "ms@2.1.3",
+      "sift@17.1.4",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordEmptyOr = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsEmptyOr = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const mongoose = loaded.default ?? loaded;
+
+const M = mongoose.model("RecordModel", new mongoose.Schema({ a: Number }));
+
+function sent(raw, options) {
+  const query = M.find(raw);
+  if (options) query.setOptions(options);
+  query._castConditions();
+  return JSON.stringify(query.getFilter());
+}
+
+const leaked = sent({ $or: [] }) === "{}";
+
+const fixed = sent({ $or: [] }) === '{"$or":[]}';
+
+const controls =
+  sent({ $or: [{ a: 1 }] }) === '{"$or":[{"a":1}]}' &&
+  sent({ $and: [] }) === "{}" &&
+  sent({ $nor: [] }) === "{}" &&
+  sent({ $or: [{ notInSchema: { $lt: 5 } }] }, { strictQuery: true }) === "{}" &&
+  sent({ $or: [{ a: 1 }, { notInSchema: 1 }] }, { strictQuery: true }) === '{"$or":[{"a":1}]}' &&
+  sent({ a: 1 }) === '{"a":1}';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/cast.js b/lib/cast.js
+index ccc1137e1..5080d4401 100644
+--- a/lib/cast.js
++++ b/lib/cast.js
+@@ -73,2 +73,3 @@ module.exports = function cast(schema, obj, options, context) {
+       }
++      const isExplicitlyEmptyOr = path === '$or' && val.length === 0;
+       for (let k = val.length - 1; k >= 0; k--) {
+@@ -91,4 +92,4 @@ module.exports = function cast(schema, obj, options, context) {
+ 
+-      // delete empty: {$or: []} -> {}
+-      if (val.length === 0) {
++      // an empty $and or $nor is vacuously true, an empty $or is vacuously false
++      if (val.length === 0 && !isExplicitlyEmptyOr) {
+         delete obj[path];
+`,
+  },
+  {
+    name: "mongodb-level-old",
+    version: "7.10.0",
+    file: "src/read_concern.ts",
+    line: 36,
+    project: "mongodb",
+    slug: "mongodb-read-concern-level-key",
+    title: "a read concern level named like an object prototype member never reaches the server",
+    summary:
+      "the read concern resolves the level it was given through a plain object literal, so a level that names a member of the object prototype becomes that member instead of a string. A level called `constructor` serialises to an empty document and the command carries an empty read concern, so the consistency the caller asked for is never applied and the server uses its default, with no error. No CVE covers 7.10.0.",
+    example:
+      "the record builds a read concern from five documented levels and from three names that exist on the prototype, then reads the level and its serialised form. On 7.10.0 the prototype names are not strings; with the record's patch they are kept as given, and the documented and unknown levels keep their values.",
+    cause:
+      "the level is looked up on a plain object, so a name supplied by the prototype answers the lookup, while real levels map to themselves and never expose the difference. The patch tests for an own property before using the table, so any other string is passed through.",
+    action: "RecordReadConcernLevel()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsLevelString",
+    property:
+      "the record builds a read concern from five documented levels, three prototype names and an unknown level, and `keepsLevelString` requires the prototype names to stay strings while the documented and unknown levels keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordReadConcernLevel>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/read_concern.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordReadConcernLevel = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsLevelString = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { ReadConcern, ReadConcernLevel } = loaded;
+
+const LEVELS = ["local", "available", "majority", "linearizable", "snapshot"];
+
+function levelOf(level) {
+  return new ReadConcern(level).level;
+}
+
+function serialized(level) {
+  return JSON.stringify(new ReadConcern(level).toJSON());
+}
+
+const leaked = typeof levelOf("constructor") !== "string";
+
+const fixed =
+  levelOf("constructor") === "constructor" &&
+  serialized("constructor") === '{"level":"constructor"}' &&
+  levelOf("toString") === "toString" &&
+  levelOf("__proto__") === "__proto__";
+
+const controls =
+  LEVELS.every(
+    (level) => levelOf(level) === level && serialized(level) === '{"level":"' + level + '"}',
+  ) &&
+  Object.keys(ReadConcernLevel).length === LEVELS.length &&
+  levelOf("snapshot2") === "snapshot2" &&
+  ReadConcern.fromOptions({ readConcern: "majority" }).level === "majority" &&
+  ReadConcern.fromOptions({ readConcern: { level: "linearizable" } }).level ===
+    "linearizable" &&
+  ReadConcern.fromOptions() === undefined;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/read_concern.ts b/src/read_concern.ts
+index 1118c377f..be96e3fef 100644
+--- a/src/read_concern.ts
++++ b/src/read_concern.ts
+@@ -35,3 +35,3 @@ export class ReadConcern {
+      */
+-    this.level = ReadConcernLevel[level] ?? level;
++    this.level = Object.hasOwn(ReadConcernLevel, level) ? ReadConcernLevel[level] : level;
+   }
+`,
+  },
+  {
+    name: "terser-export-old",
+    version: "5.51.4",
+    file: "lib/parse.js",
+    line: 3337,
+    project: "terser",
+    slug: "terser-export-star-reserved",
+    title: "a reserved word as an export namespace name is rejected",
+    summary:
+      "the module syntax allows any identifier name after `export * as`, so `export * as default from` is valid module code, and the minifier throws a name or string expected error on it and aborts the whole build. Published packages ship exactly that line, so minifying them fails outright, and every reserved word except a few fails too. No CVE covers 5.51.4.",
+    example:
+      "the record minifies one module with a reserved namespace name and three control modules. On 5.51.4 the reserved name throws; with the record's patch it minifies and keeps its name, and the plain namespace, the star re-export and a string containing a closing script tag keep their output.",
+    cause:
+      "the name after the keyword is read with a helper that accepts only a plain name or a string token, while reserved words are lexed as keywords, atoms or operators, so every one of them is rejected. The patch accepts the identifier name forms and reads the name through the property name parser.",
+    action: "MinifyExportStarDefault()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "acceptsReservedNamespace",
+    property:
+      "the record minifies a reserved namespace and three control modules, and `acceptsReservedNamespace` requires the reserved name to minify while the other three keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MinifyExportStarDefault>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "main.js",
+    dependencies: [
+      "acorn@8.15.0",
+      "@jridgewell/source-map@0.3.5",
+      "source-map-support@0.5.21",
+      "commander@2.20.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MinifyExportStarDefault = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const acceptsReservedNamespace = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { minify } = loaded;
+
+const TARGET = 'export * as default from "./x.js";';
+const CONTROL_NAMESPACE = 'export * as ns from "./x.js";';
+const CONTROL_STAR = 'export * from "./x.js";';
+const CONTROL_STRING = 'console.log("</script>");';
+
+async function attempt(source) {
+  try {
+    const result = await minify(source, { module: true });
+    return { threw: false, code: String(result.code) };
+  } catch (error) {
+    return { threw: true, code: "" };
+  }
+}
+
+const target = await attempt(TARGET);
+const namespace = await attempt(CONTROL_NAMESPACE);
+const star = await attempt(CONTROL_STAR);
+const string = await attempt(CONTROL_STRING);
+
+const leaked = target.threw;
+const fixed = !target.threw && /^export\\s*\\*\\s*as\\s+default\\s+from/.test(target.code);
+const controls =
+  !namespace.threw &&
+  /^export\\s*\\*\\s*as\\s+ns\\s+from/.test(namespace.code) &&
+  !star.threw &&
+  /^export\\s*\\*\\s*from/.test(star.code) &&
+  !string.threw &&
+  string.code.indexOf("<\\\\/script>") !== -1;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index e8475d01..4a4fa17e 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -3335,20 +3335,17 @@ function parse($TEXT, options) {
+     function as_symbol_or_string(type) {
+-        if (!is("name")) {
+-            if (!is("string")) {
+-                croak("Name or string expected");
+-            }
+-            var tok = S.token;
+-            var ret = new type({
+-                start : tok,
+-                end   : tok,
+-                name : tok.value,
+-                quote : tok.quote
+-            });
+-            next();
+-            return ret;
+-        }
+-        var sym = _make_symbol(type);
+-        _verify_symbol(sym);
+-        next();
+-        return sym;
++        var tok = S.token;
++        if (tok.type !== "string"
++            && tok.type !== "name"
++            && tok.type !== "atom"
++            && tok.type !== "keyword"
++            && !(tok.type === "operator" && OPERATORS.has(tok.value))) {
++            croak("Name or string expected");
++        }
++        var name = as_property_name();
++        return new type({
++            start : tok,
++            end   : tok,
++            name : name,
++            quote : tok.quote
++        });
+     }
+`,
+  },
+  {
+    name: "escodegen-export-old",
+    version: "2.1.0",
+    file: "escodegen.js",
+    line: 1280,
+    project: "escodegen",
+    slug: "escodegen-export-star-namespace",
+    title: "the namespace name is dropped from an export star declaration",
+    summary:
+      "the generator prints an export all declaration without looking at the exported name, so `export * as ns from` is emitted as `export * from` and the namespace binding disappears: every name of the target module is re-exported instead. No error is raised, so a tool that instruments or rewrites modules silently changes the public api, and an import of the namespace becomes undefined at runtime. No CVE covers 2.1.0.",
+    example:
+      "the record generates one module with a namespace export and three control modules, then checks the emitted text. On 2.1.0 the namespace name is missing; with the record's patch it is emitted, and the star re-export, the renamed export and a string escape keep their output.",
+    cause:
+      "the declaration is built from a fixed list of pieces written before module namespace exports existed, and the exported name is never read, so it is discarded rather than emitted between the star and the from keyword. The patch emits the name when it is present.",
+    action: "GenerateExportStarNamespace()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsNamespace",
+    property:
+      "the record generates a namespace export and three control modules, and `keepsNamespace` requires the namespace name to be emitted while the other three keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <GenerateExportStarNamespace>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "escodegen.js",
+    dependencies: ["acorn@8.19.2", "estraverse@5.3.0", "esutils@2.0.3", "source-map@0.6.1"],
+
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const GenerateExportStarNamespace = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsNamespace = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const escodegen = loaded.default ?? loaded;
+const acorn = await import("acorn");
+
+const TARGET = 'export * as ns from "./x.js";';
+const CONTROL_STAR = 'export * from "./x.js";';
+const CONTROL_NAMED = 'export { a as ns } from "./x.js";';
+const CONTROL_STRING = 'var t = "a\\\\u2028b";';
+
+function emit(source) {
+  const ast = acorn.parse(source, { ecmaVersion: "latest", sourceType: "module" });
+  return escodegen.generate(ast);
+}
+
+const target = emit(TARGET);
+const star = emit(CONTROL_STAR);
+const named = emit(CONTROL_NAMED);
+const string = emit(CONTROL_STRING);
+
+const leaked = !/\\*\\s*as\\s+ns/.test(target);
+const fixed = /\\*\\s*as\\s+ns\\s+from/.test(target);
+const controls =
+  /^export \\* from '\\.\\/x\\.js';$/.test(star) &&
+  /a as ns/.test(named) &&
+  string.indexOf("\\\\u2028") !== -1;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/escodegen.js b/escodegen.js
+index 82417cd..87fcac9 100644
+--- a/escodegen.js
++++ b/escodegen.js
+@@ -1280,6 +1280,14 @@
+         ExportAllDeclaration: function (stmt, flags) {
+-            // export * FromClause ;
+-            return [
+-                'export' + space,
+-                '*' + space,
++            // export * [as ModuleExportName] FromClause ;
++            var result = [ 'export' + space ];
++            if (stmt.exported) {
++                result = join(result, [
++                    '*' + space + 'as' + space,
++                    this.generateExpression(stmt.exported, Precedence.Sequence, E_TTT),
++                    space
++                ]);
++            } else {
++                result = join(result, '*' + space);
++            }
++            return join(result, [
+                 'from' + space,
+@@ -1288,3 +1296,3 @@
+                 this.semicolon(flags)
+-            ];
++            ]);
+         },
+`,
+  },
+  {
+    name: "expvalid-mapped-old",
+    version: "7.3.2",
+    file: "src/validation-result.ts",
+    line: 60,
+    project: "express-validator",
+    slug: "express-validator-mapped-proto-key",
+    title: "the error map drops the error of a field named like an object prototype member",
+    summary:
+      "the mapped result and the first error view build their entry only when the accumulator does not already answer for that key, and the accumulator is a plain object, so a field named constructor, toString or __proto__ is treated as present and its error is dropped. A route that rejects a request when the mapped result is empty therefore accepts an invalid value for that field, while the plain error list in the same response reports it. No CVE covers 7.3.2.",
+    example:
+      "the record validates a constructor field with a bad value, the same field with a good value and an email field with a bad value, then reads the error views. On 7.3.2 the constructor error is missing from the map and from the first error view but present in the full list; with the record's patch both views report it, and the email and good value cases keep their answers.",
+    cause:
+      "the accumulator is a plain object and the guard reads the inherited property, so a key the prototype provides is skipped, and writing the prototype key itself would set the prototype rather than add an entry. The patch creates the accumulator without a prototype and tests for an own property.",
+    action: "MappedErrors()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "reportsEveryField",
+    property:
+      "the record validates a constructor field and an email field, and `reportsEveryField` requires the constructor failure to appear in both views while the email failure and a valid value keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MappedErrors>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    compile: { entry: "src/index.ts", outDir: "lib" },
+    entry: "lib/index.js",
+    dependencies: ["lodash@4.18.1", "validator@13.15.23"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MappedErrors = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const reportsEveryField = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { body, validationResult } = loaded.default ?? loaded;
+
+const run = async (field, value) => {
+  const request = { body: {} };
+  request.body[field] = value;
+  await body(field).isInt().run(request);
+  const result = validationResult(request);
+  return {
+    mapped: Object.keys(result.mapped()),
+    onlyFirst: result.array({ onlyFirstError: true }).map((error) => error.path),
+    all: result.array().map((error) => error.path),
+    empty: result.isEmpty(),
+  };
+};
+
+const bad = await run("constructor", "abc");
+const good = await run("constructor", "42");
+const plain = await run("email", "abc");
+
+const leaked =
+  bad.empty === false &&
+  bad.all.includes("constructor") &&
+  bad.mapped.includes("constructor") === false;
+const fixed =
+  bad.mapped.includes("constructor") &&
+  bad.onlyFirst.includes("constructor") &&
+  bad.empty === false;
+const controls =
+  plain.mapped.includes("email") &&
+  plain.empty === false &&
+  good.empty === true &&
+  good.mapped.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/validation-result.ts b/src/validation-result.ts
+index 135b591..9f7b5db 100644
+--- a/src/validation-result.ts
++++ b/src/validation-result.ts
+@@ -59,3 +59,3 @@ export class Result<T = any> {
+       const key = error.type === 'field' ? error.path : \`_\${error.type}\`;
+-      if (!mapping[key]) {
++      if (!Object.prototype.hasOwnProperty.call(mapping, key)) {
+         mapping[key] = this.formatter(error);
+@@ -64,3 +64,3 @@ export class Result<T = any> {
+       return mapping;
+-    }, {} as Record<string, T>);
++    }, Object.create(null) as Record<string, T>);
+   }
+`,
+  },
+  {
+    name: "mysql-latin1-old",
+    version: "2.18.1",
+    file: "lib/protocol/Parser.js",
+    line: 25,
+    project: "mysql",
+    slug: "mysql-latin1-results",
+    title: "result strings are decoded as utf-8 whatever the connection charset is",
+    summary:
+      "the connection charset is negotiated with the server, so a latin1 session receives latin1 bytes, but the row parser always decodes with utf-8 and every non ascii byte becomes the replacement character. The substitution is irreversible: a value ending in an accented letter comes back as four characters ending in the replacement character, and writing it back stores the wrong text. Column names are decoded the same way, so identifiers are corrupted too. No CVE covers 2.18.1.",
+    example:
+      "the record parses a latin1 row, an ascii row and a utf-8 row through the row packet parser with their matching column charsets. On 2.18.1 the latin1 value is replaced; with the record's patch it decodes to the accented text, and the charset number, the ascii value and the utf-8 value keep their results.",
+    cause:
+      "the parser hard codes utf-8 and never reads the charset number the connection negotiated, so bytes outside ascii that are not valid utf-8 become the replacement character. The patch chooses latin1 for the collation numbers that name it and keeps utf-8 otherwise.",
+    action: "RunObservation()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsLatin1Bytes",
+    property:
+      "the record parses three rows with their column charsets, and `keepsLatin1Bytes` requires the latin1 row to decode to its own text while the charset number, ascii and utf-8 rows keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RunObservation>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-mysql.js",
+    dependencies: ["bignumber.js@9.0.0", "safe-buffer@5.1.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RunObservation = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsLatin1Bytes = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { run } = loaded;
+
+const result = run();
+const CAFE = "caf\\u00e9";
+const REPLACED = "caf\\ufffd";
+
+const leaked = result.latin1Value === REPLACED && result.latin1Value.length === 4;
+const fixed = result.latin1Value === CAFE;
+const controls =
+  result.latin1CharsetNumber === 8 &&
+  result.latin1Ascii === "bar" &&
+  result.utf8Value === CAFE &&
+  result.utf8Value.length === 4;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/protocol/Parser.js b/lib/protocol/Parser.js
+index e72555f..f2d253b 100644
+--- a/lib/protocol/Parser.js
++++ b/lib/protocol/Parser.js
+@@ -8,2 +8,4 @@ var MUL_32BIT            = Math.pow(2, 32);
+ var PACKET_HEADER_LENGTH = 4;
++// latin1 collation numbers: Node decodes these bytes without another dependency
++var LATIN1_CHARSET_NUMBERS = [5, 8, 15, 31, 34, 47, 48, 49, 94];
+ 
+@@ -24,3 +26,5 @@ function Parser(options) {
+   this._nextPacketNumber  = 0;
+-  this._encoding          = 'utf-8';
++  this._encoding          = (options.config && LATIN1_CHARSET_NUMBERS.indexOf(options.config.charsetNumber) !== -1)
++    ? 'latin1'
++    : 'utf-8';
+   this._paused            = false;
+`,
+  },
+  {
+    name: "mariadb-date-old",
+    version: "3.5.5",
+    file: "lib/io/packet.js",
+    line: 349,
+    project: "mariadb",
+    slug: "mariadb-old-dates",
+    title:
+      "dates in years one to ninety nine are decoded as nineteen oh one to nineteen ninety nine",
+    summary:
+      "a date or datetime whose year is between one and ninety nine is returned as the same day in nineteen hundred and one to nineteen ninety nine, because every decoder builds the value with the date constructor, which maps a two digit year onto the twentieth century. The value is wrong by nineteen hundred years and looks like a real date, so a row dated double oh ninety nine is indistinguishable from one dated nineteen ninety nine after the read. Text and binary protocols both return the shifted year. No CVE covers 3.5.5.",
+    example:
+      "the record decodes a text date, a binary date and a binary datetime in year ninety nine, plus a recent date and an ancient one. On 3.5.5 the old dates come back in nineteen ninety nine; with the record's patch they keep their year, and the recent and ancient dates keep theirs.",
+    cause:
+      "each decoder hands the parts to the date constructor, which maps a year below one hundred onto nineteen hundred plus the year, and the fast path that guards one decoder only moves the fault to its string fallback. The patch builds an epoch date and sets the parts explicitly, which keeps the year the server sent.",
+    action: "RunObservation()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsSmallYear",
+    property:
+      "the record decodes five dates, and `keepsSmallYear` requires the three old values to keep their year while the recent and ancient dates keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RunObservation>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-mariadb.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RunObservation = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsSmallYear = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { run } = loaded;
+
+const result = run();
+const w = (date) => date.getFullYear() + "-" + (date.getMonth() + 1) + "-" + date.getDate();
+
+const leaked =
+  w(result.oldText) === "1999-6-15" &&
+  w(result.oldBinary) === "1999-6-15" &&
+  w(result.oldBinaryDateTime) === "1999-6-15" &&
+  result.oldBinaryDateTime.getHours() === 10;
+
+const fixed =
+  w(result.oldText) === "99-6-15" &&
+  w(result.oldBinary) === "99-6-15" &&
+  w(result.oldBinaryDateTime) === "99-6-15" &&
+  result.oldBinaryDateTime.getHours() === 10 &&
+  w(result.ancientText) === "1-1-1";
+
+const controls =
+  w(result.recentText) === "1999-6-15" &&
+  result.oldText instanceof Date &&
+  result.oldText.getHours() === 0 &&
+  result.recentText.getHours() === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/io/packet.js b/lib/io/packet.js
+index 77594bc..a5b4825 100644
+--- a/lib/io/packet.js
++++ b/lib/io/packet.js
+@@ -348,3 +348,3 @@ class Packet {
+         if (year === 0 && month === 0 && day === 0) return null;
+-        return new Date(year, month - 1, day);
++        return dateFromParts(year, month, day, 0, 0, 0, 0);
+       }
+@@ -372,3 +372,3 @@ class Packet {
+ 
+-    return new Date(res[0], res[1] - 1, res[2]);
++    return dateFromParts(res[0], res[1], res[2], 0, 0, 0, 0);
+   }
+@@ -394,3 +394,3 @@ class Packet {
+     //handle zero-date as null
+-    return new Date(year, month, day);
++    return dateFromParts(year, month + 1, day, 0, 0, 0, 0);
+   }
+@@ -439,6 +439,5 @@ class Packet {
+       if (valid) {
+-        // year < 100, day that doesn't exist in the month, or any non-digit byte (resulting in
+-        // NaN) are left to string parsing.
++        // day that doesn't exist in the month, or any non-digit byte (resulting in NaN) are left
++        // to string parsing.
+         if (
+-          year >= 100 &&
+           month >= 1 &&
+@@ -451,3 +450,3 @@ class Packet {
+         ) {
+-          return new Date(year, month - 1, day, hour, min, sec, ms);
++          return dateFromParts(year, month, day, hour, min, sec, ms);
+         }
+@@ -493,3 +492,3 @@ class Packet {
+     if (year === 0 && month === 0 && day === 0 && hour === 0 && min === 0 && sec === 0 && microSec === 0) return null;
+-    return new Date(year, month - 1, day, hour, min, sec, microSec / 1000);
++    return dateFromParts(year, month, day, hour, min, sec, microSec / 1000);
+   }
+@@ -683,2 +682,13 @@ const daysInMonth = (year, month) =>
+ 
++/**
++ * Date from local parts. The Date constructor maps a year of 0 to 99 onto 1900 + year, so the
++ * parts are set explicitly to keep the year the server sent.
++ */
++const dateFromParts = (year, month, day, hour, min, sec, ms) => {
++  const date = new Date(0);
++  date.setFullYear(year, month - 1, day);
++  date.setHours(hour, min, sec, ms);
++  return date;
++};
++
+ /**
+`,
+  },
 ];

@@ -1348,5 +1348,40 @@
     "name": "koabp-extend-old",
     "repository": "https://github.com/koajs/bodyparser.git",
     "commit": "7e1ded3339adf1ad5d5402481d6f55fcdf0723dc"
+  },
+  {
+    "name": "mongoose-emptyor-old",
+    "repository": "https://github.com/Automattic/mongoose.git",
+    "commit": "afe43c422f9fd707ebeb02faf25b989c9d7ef02f"
+  },
+  {
+    "name": "mongodb-level-old",
+    "repository": "https://github.com/mongodb/node-mongodb-native.git",
+    "commit": "e2e8944a8efaa0293bc28e3e58d21a2878c45053"
+  },
+  {
+    "name": "terser-export-old",
+    "repository": "https://github.com/terser/terser.git",
+    "commit": "bd270d079070403e398df8a3b6652de0ed4dcc20"
+  },
+  {
+    "name": "escodegen-export-old",
+    "repository": "https://github.com/estools/escodegen.git",
+    "commit": "899cfdf5dc99de324fb6f1087aa9bab4d4bc2f00"
+  },
+  {
+    "name": "expvalid-mapped-old",
+    "repository": "https://github.com/express-validator/express-validator.git",
+    "commit": "7d06bc38579a77f32aaf10cff73584b9b0e737a0"
+  },
+  {
+    "name": "mysql-latin1-old",
+    "repository": "https://github.com/mysqljs/mysql.git",
+    "commit": "32a0293e6d7dbb6132d89ddf261dcd17bb50c080"
+  },
+  {
+    "name": "mariadb-date-old",
+    "repository": "https://github.com/mariadb-corporation/mariadb-connector-nodejs.git",
+    "commit": "a9bf77d18c5fa398181169418102fda153e23dcf"
   }
 ]
