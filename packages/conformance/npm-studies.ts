@@ -281472,4 +281472,370 @@ index 72df7301..816dc197 100644
      }
 `,
   },
+  {
+    name: "shellquote-hash-old",
+    version: "1.12.0",
+    file: "parse.js",
+    line: 293,
+    project: "shell-quote",
+    slug: "shell-quote-hash-arg",
+    title: "a hash inside a word ends the command line early",
+    summary:
+      "the parser ends an argument at any unquoted hash and turns the rest of the line into a comment, so every word after the hash disappears. A caller that splits a command string and spawns the words runs the child with the cut argument replaced by a comment object and without the arguments that followed, and a url fragment or a format pattern holding a hash is enough to trigger it. No CVE covers 1.12.0.",
+    example:
+      "the record parses a command whose middle argument holds a fragment, then six ordinary lines. On 1.12.0 the argument and everything after it are lost; with the record's patch the fragment stays in its word and the six lines keep their parse.",
+    cause:
+      "the comment rule fires at every hash that is not quoted, wherever it sits in the word, while a hash begins a comment only where a word begins, which for the token being read is index zero. The patch reads the hash only there and drops the branch that returned the partial word list.",
+    action: "ParseHashWord()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "hashInWordDoesNotComment",
+    property:
+      "the record parses a word holding a hash and six ordinary lines, and `hashInWordDoesNotComment` requires the word to keep its hash while the six lines keep their parse.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseHashWord>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-shellquote.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseHashWord = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const hashInWordDoesNotComment = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const target = process.argv[2] ?? "./module.js";
+const loaded = await import(target);
+const parse = loaded.parse;
+
+const show = (entries) => JSON.stringify(entries);
+
+const got = show(parse("curl http://host/p#section --silent"));
+
+const leaked = got === '["curl","http://host/p",{"comment":"section --silent"}]';
+const fixed = got === '["curl","http://host/p#section","--silent"]';
+
+const controls =
+  show(parse("echo hi # note")) === '["echo","hi",{"comment":" note"}]' &&
+  show(parse("#only")) === '[{"comment":"only"}]' &&
+  show(parse("echo a\\\\#b")) === '["echo","a#b"]' &&
+  show(parse('echo "a#b"')) === '["echo","a#b"]' &&
+  show(parse("echo a b")) === '["echo","a","b"]' &&
+  show(parse("echo a;#b")) === '["echo","a",{"op":";"},{"comment":"b"}]';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/parse.js b/parse.js
+index 4723f40..22cb6f8 100644
+--- a/parse.js
++++ b/parse.js
+@@ -292,8 +292,5 @@ function parseInternal(string, env, opts) {
+ 				return /** @type {ControlOperator} */ ({ op: s });
+-			} else if (hash.test(c)) {
++			} else if (hash.test(c) && i === 0) {
+ 				commented = true;
+ 				var commentObj = { comment: string.slice(match.index + i + 1) };
+-				if (out.length) {
+-					return /** @type {const} */ ([out, commentObj]);
+-				}
+ 				return /** @type {const} */ ([commentObj]);
+`,
+  },
+  {
+    name: "shellquote-glob-old",
+    version: "1.12.0",
+    file: "parse.js",
+    line: 264,
+    project: "shell-quote",
+    slug: "shell-quote-escaped-glob",
+    title: "an escaped glob character is reported as a glob",
+    summary:
+      "the parser marks a word as a glob even when every glob character in it is escaped, so an argument written as a literal star is returned as a glob object and a caller that expands globs replaces it with every matching file, while a caller that spawns the array passes a comment-like object in its place. The same fault breaks a round trip through the library's own quoting helper, which escapes the character to stop globbing. No CVE covers 1.12.0.",
+    example:
+      "the record parses a command whose last argument is an escaped star, then six controls. On 1.12.0 the escaped star is a glob object; with the record's patch it stays the literal text, and the unescaped globs, the escaped double star, the quoted stars and the plain words keep their parse.",
+    cause:
+      "the glob flag is read from the raw character before the escape branch runs, so a star or question mark made literal by a backslash still sets the flag. The patch skips the flag when the character is escaped.",
+    action: "ParseEscapedGlob()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "escapedGlobStaysLiteral",
+    property:
+      "the record parses an escaped star and six controls, and `escapedGlobStaysLiteral` requires the escaped star to stay literal while the globs, quoted stars and plain words keep their parse.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseEscapedGlob>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-shellquote.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseEscapedGlob = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const escapedGlobStaysLiteral = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const target = process.argv[2] ?? "./module.js";
+const loaded = await import(target);
+const parse = loaded.parse;
+
+const show = (entries) => JSON.stringify(entries);
+
+const got = show(parse("grep -r x \\\\*.js"));
+
+const leaked = got === '["grep","-r","x",{"op":"glob","pattern":"*.js"}]';
+const fixed = got === '["grep","-r","x","*.js"]';
+
+const controls =
+  show(parse("ls *.js")) === '["ls",{"op":"glob","pattern":"*.js"}]' &&
+  show(parse("ls a?b")) === '["ls",{"op":"glob","pattern":"a?b"}]' &&
+  show(parse("a\\\\**b")) === '[{"op":"glob","pattern":"a**b"}]' &&
+  show(parse("ls '*.js'")) === '["ls","*.js"]' &&
+  show(parse('ls "*.js"')) === '["ls","*.js"]' &&
+  show(parse("ls a b")) === '["ls","a","b"]';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/parse.js b/parse.js
+index 22cb6f8..b41729c 100644
+--- a/parse.js
++++ b/parse.js
+@@ -263,3 +263,3 @@ function parseInternal(string, env, opts) {
+ 			}
+-			isGlob = isGlob || (!quote && (c === '*' || c === '?'));
++			isGlob = isGlob || (!quote && !esc && (c === '*' || c === '?'));
+ 			if (esc) {
+`,
+  },
+  {
+    name: "csvstr-linefeed-old",
+    version: "6.9.0",
+    file: "packages/csv-stringify/lib/api/normalize_options.js",
+    line: 249,
+    project: "csv-stringify",
+    slug: "csv-stringify-linefeed-quoting",
+    title: "passing a record delimiter stops a line feed from being quoted",
+    summary:
+      "when the caller sets a record delimiter the writer stops quoting a field for a line feed or a carriage return of its own, so a reader ends the record inside the field and the rest of the row moves into the next record. A caller who asks for windows endings because that is what a spreadsheet expects gets silently broken rows, and a lone carriage return in the same file fails the same way. No CVE covers 6.9.0.",
+    example:
+      "the record writes a field holding a line feed and one holding a carriage return with windows endings and with four other settings. On 6.9.0 both fields go unquoted; with the record's patch they are quoted, and the default, mac, custom and plain fields keep their output.",
+    cause:
+      "the default of the option that adds the extra line break checks is set from whether the caller passed a record delimiter at all, so every named delimiter turns the checks off, and the writer then quotes only against the whole delimiter. The patch keeps the checks when the delimiter contains a line break.",
+    action: "StringifyRecords()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "quotesLineFeed",
+    property:
+      "the record writes a line feed and a carriage return under five options, and `quotesLineFeed` requires both to be quoted under windows endings while the other settings keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <StringifyRecords>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/csv-stringify/lib/sync.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const StringifyRecords = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const quotesLineFeed = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { stringify } = loaded;
+
+const lineFeed = stringify([["a\\nb", "c"]], { record_delimiter: "windows" });
+const carriageReturn = stringify([["a\\rb", "c"]], { record_delimiter: "windows" });
+const leaked = lineFeed === "a\\nb,c\\r\\n" && carriageReturn === "a\\rb,c\\r\\n";
+const fixed = lineFeed === '"a\\nb",c\\r\\n' && carriageReturn === '"a\\rb",c\\r\\n';
+const controls =
+  stringify([["a\\nb", "c"]]) === '"a\\nb",c\\n' &&
+  stringify([["a\\rb", "c"]], { record_delimiter: "mac" }) === '"a\\rb",c\\r' &&
+  stringify([["a\\rb", "c"]], { record_delimiter: "::" }) === "a\\rb,c::" &&
+  stringify([["a b", "c"]], { record_delimiter: "windows" }) === "a b,c\\r\\n";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/csv-stringify/lib/api/normalize_options.js b/packages/csv-stringify/lib/api/normalize_options.js
+index 32e63033..56ff16d4 100644
+--- a/packages/csv-stringify/lib/api/normalize_options.js
++++ b/packages/csv-stringify/lib/api/normalize_options.js
+@@ -248,3 +248,8 @@ const normalize_options = function (opts) {
+   ) {
+-    options.quote_record_delimiter = !options.record_delimiter;
++    options.quote_record_delimiter =
++      !options.record_delimiter ||
++      options.record_delimiter === "unix" ||
++      options.record_delimiter === "mac" ||
++      options.record_delimiter === "windows" ||
++      /[\\r\\n]/.test(\`\${options.record_delimiter}\`);
+   } else if (typeof options.quote_record_delimiter !== "boolean") {
+`,
+  },
+  {
+    name: "fastcsv-escape-old",
+    version: "6.1.0",
+    file: "packages/format/src/formatter/FieldFormatter.ts",
+    line: 60,
+    project: "fast-csv",
+    slug: "fast-csv-escape-quote",
+    title: "a field holding a quote cannot be read back when an escape is set",
+    summary:
+      "the writer escapes a quote by prefixing the escape character and then doubles every escape character in the field, which doubles the escape it just inserted, so the field ends early for any reader. A database export written with a backslash escape gives rows that the matching parser rejects with an invalid closing quote, and every column after that field is lost or shifted. No CVE covers 6.1.0.",
+    example:
+      "the record writes a field holding a quote with a backslash escape, reads it back with the matching parser, and repeats for a default escape, a field holding only a backslash and a plain field. On 6.1.0 the quoted field fails to parse; with the record's patch it round trips, and the other three keep their output.",
+    cause:
+      "the quote replacement and the escape doubling run in an order that doubles the escape inserted before a quote, while the sibling writer runs the two steps the other way round and survives a round trip. The patch doubles the existing escapes first and then adds the escape before each quote.",
+    action: "FormatRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "escapesQuote",
+    property:
+      "the record round trips four fields through the matching parser, and `escapesQuote` requires the quoted field to survive while the default escape, the backslash field and the plain field keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <FormatRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/format/src/index.ts",
+    dependencies: ["@fast-csv/parse@6.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const FormatRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const escapesQuote = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { writeToString } = loaded;
+const { parseString } = await import("@fast-csv/parse");
+
+const read = (csv, escape) =>
+  new Promise((resolve, reject) => {
+    const rows = [];
+    const stream = parseString(csv, { escape });
+    stream.on("data", (row) => rows.push(row));
+    stream.on("error", reject);
+    stream.on("end", () => resolve(rows));
+  });
+
+const attempt = async (value, options) => {
+  const csv = await writeToString([[value, "c"]], options);
+  try {
+    return await read(csv, options.escape ?? '"');
+  } catch (error) {
+    return null;
+  }
+};
+
+const isPair = (rows, value) =>
+  rows !== null && rows.length === 1 && rows[0][0] === value && rows[0][1] === "c";
+
+const quoted = await attempt('a"b', { escape: "\\\\" });
+const leaked = quoted === null;
+const fixed = isPair(quoted, 'a"b');
+const controls =
+  isPair(await attempt('a"b', {}), 'a"b') &&
+  isPair(await attempt("a\\\\b", { escape: "\\\\" }), "a\\\\b") &&
+  (await writeToString([["ab", "c"]], { escape: "\\\\" })) === "ab,c";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/format/src/formatter/FieldFormatter.ts b/packages/format/src/formatter/FieldFormatter.ts
+index 91fd7ad..952336f 100644
+--- a/packages/format/src/formatter/FieldFormatter.ts
++++ b/packages/format/src/formatter/FieldFormatter.ts
+@@ -57,2 +57,7 @@ export class FieldFormatter<I extends Row, O extends Row> {
+         let mustQuote = false;
++        if (escape !== quote && preparedField.indexOf(escape) !== -1) {
++            const escapeRegexp = new RegExp(escapeRegExp(escape), 'g');
++            preparedField = preparedField.replace(escapeRegexp, \`\${escape}\${escape}\`);
++            mustQuote = true;
++        }
+         if (quote !== '') {
+@@ -63,7 +68,2 @@ export class FieldFormatter<I extends Row, O extends Row> {
+         }
+-        if (escape !== quote && preparedField.indexOf(escape) !== -1) {
+-            const escapeRegexp = new RegExp(escapeRegExp(escape), 'g');
+-            preparedField = preparedField.replace(escapeRegexp, \`\${escape}\${escape}\`);
+-            mustQuote = true;
+-        }
+         if (mustQuote) {
+`,
+  },
 ];

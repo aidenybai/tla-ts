@@ -1418,5 +1418,25 @@
     "name": "socketio-mw-old",
     "repository": "https://github.com/socketio/socket.io.git",
     "commit": "c239eb5d8945cee40a696a26e4aca00016f9565f"
+  },
+  {
+    "name": "shellquote-hash-old",
+    "repository": "https://github.com/ljharb/shell-quote.git",
+    "commit": "6ecb8aa618ba6dc6c3b087fce6d7660320d2adeb"
+  },
+  {
+    "name": "shellquote-glob-old",
+    "repository": "https://github.com/ljharb/shell-quote.git",
+    "commit": "6ecb8aa618ba6dc6c3b087fce6d7660320d2adeb"
+  },
+  {
+    "name": "csvstr-linefeed-old",
+    "repository": "https://github.com/adaltas/node-csv.git",
+    "commit": "594c6469c4a7376c1048d13c47859c2f91674206"
+  },
+  {
+    "name": "fastcsv-escape-old",
+    "repository": "https://github.com/C2FO/fast-csv.git",
+    "commit": "49e5d2277e3eda3e4054c2cbf6f8bd54788cc147"
   }
 ]
