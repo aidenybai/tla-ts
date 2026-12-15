@@ -469,6 +469,43 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      '[c : {"a", "b"}, a : b]',
+      [
+        "line 5, col 48 to line 5, col 74 of module M",
+        "line 6, col 20 to line 6, col 42 of module M",
+        "line 5, col 48 to line 5, col 74 of module M",
+      ],
+    ],
+    [
+      '[c : {"a", "b"}, a : {b}]',
+      [
+        "line 5, col 48 to line 5, col 74 of module M",
+        "line 6, col 20 to line 6, col 44 of module M",
+        "line 6, col 41 to line 6, col 43 of module M",
+        "line 5, col 48 to line 5, col 74 of module M",
+      ],
+    ],
+    [
+      '{r \\in [c : {"a", "b"}, a : b] : TRUE}',
+      [
+        "line 5, col 48 to line 5, col 74 of module M",
+        "line 6, col 27 to line 6, col 49 of module M",
+        "line 5, col 48 to line 5, col 74 of module M",
+      ],
+    ],
+  ])(
+    "reports b again when b \\subseteq %s fails inside the set b, as TLC's catches on each value method do",
+    async (set, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE b\nInit == b = {}\nNext == \\E c \\in {"a", "b"}, a \\in 0..2 : b' = b \\cup {[c |-> c, a |-> a]}\nInv == b \\subseteq ${set}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
       "<<>>",
       "57",
       ["Line 4, column 26 to line 4, column 29 in M"],

@@ -2796,11 +2796,7 @@ const traceEvaluator =
       const received = receiver && !isChildFailure ? getChildValue(callStack, receiver) : undefined;
       callStack.childExpressions.length = childStart;
       callStack.childValues.length = childStart;
-      freezeCallStack(
-        callStack,
-        [received, ...sets.slice(depth).filter((set) => set !== received)],
-        error,
-      );
+      freezeCallStack(callStack, [received, ...sets.slice(depth)], error);
       throw error;
     } finally {
       if (!callStack.isFrozen) callStack.expressions.pop();
@@ -2843,8 +2839,10 @@ export const freezeCallStack = (
 };
 
 // Deviation from TLC: CallStackTool#setSource writes the source onto a shared value, such as a cached IntValue or BoolValue.TRUE, so TLC names the source of one 3 for every 3.
+// TLC's FingerprintException#getNewHead adds a frame each time a value method catches, so a set that a method of another value re-enters repeats.
 export const getValueSources = (callStack: CallStack, values: (Value | undefined)[]) =>
-  [...new Set(values)].flatMap((item) => {
+  values.flatMap((item, index) => {
+    if (index > 0 && values[index - 1] === item) return [];
     const source = typeof item === "object" ? callStack.sources.get(item) : undefined;
     return source ? [source] : [];
   });
