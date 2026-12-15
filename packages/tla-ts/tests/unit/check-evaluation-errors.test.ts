@@ -4602,6 +4602,21 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("reports the allocation failure when the permutations cannot fit in a value array", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ PrintT(Cardinality(Permutations(1..12)))\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+      `${UNEXPECTED_EXCEPTION}${getJavaError(
+        "value.impl.Value tlc2.module.TLC.Permutations(tlc2.value.impl.Value)",
+        "Java heap space",
+      )}`,
+      ["error", ["0"], [1, 1, 0, 1], 75],
+    ]);
+  });
+
   it.each([
     "[a : 1..2147483647, b : 1..10]",
     "(1..2147483647) \\X (1..3)",

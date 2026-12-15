@@ -1,4 +1,4 @@
-import { TlaAssertionError, TlaModuleError } from "../errors";
+import { TlaAssertionError, TlaModuleError, TlaOutOfMemoryError } from "../errors";
 import type { Builtin, Context } from "../evaluate";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import {
@@ -36,6 +36,7 @@ import {
   getFunctionClass,
   getSequenceElements,
   isFunctionValue,
+  MAXIMUM_ARRAY_LENGTH,
   normalizeDeeply,
   setCostModel,
   toFiniteFunction,
@@ -269,6 +270,11 @@ export const createTlcOperators = (
       "Permutations",
       "a finite set",
     );
+    let count = 1;
+    for (let size = 2; size <= elements.length; size++) {
+      count *= size;
+      if (count > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+    }
     const domain = Array.from(elements);
     const functions = getPermutations(domain).map((range) => createSortedFunction(domain, range));
     return domain.length === 0
