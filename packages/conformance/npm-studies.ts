@@ -263585,4 +263585,88 @@ index 9022443..d428b49 100644
    // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
 `,
   },
+  {
+    name: "ip-prefix-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 106,
+    project: "ip",
+    slug: "ip-negative-prefix",
+    title: "a negative prefix length silently builds an eight-bit mask",
+    summary:
+      "`fromPrefixLen(-1)` returns `255.0.0.0` instead of failing, because the loop uses the prefix as a shift amount and JavaScript masks the count; a configuration typo of `-1` therefore produces a /8 mask, widening a network from one host to sixteen million. No CVE covers it.",
+    example:
+      "the record builds masks from `-1`, `8`, `32` and `0`. In 2.0.1 the negative prefix yields `255.0.0.0` silently; with the record's patch it throws `Invalid prefix length`, while the valid prefixes keep their masks.",
+    cause:
+      "the prefix is used directly as a bit count and never validated, so a negative value shifts by a wrapped amount and happens to produce a /8 mask. The patch rejects non-integers and negatives before the family switch; out-of-range values above 32 still select IPv6 as documented.",
+    action: "fromPrefixLen()",
+    observation: "silent",
+    actual: true,
+    expected: false,
+    invariant: "rejectsNegative",
+    property:
+      "the record calls the helper with a negative and three valid prefixes, and `rejectsNegative` requires the negative to raise while every valid mask is unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ silent = TRUE
+/\ rejected = FALSE
+/\ controls = TRUE
+
+State 2: <fromPrefixLen>
+/\ tested = TRUE
+/\ silent = TRUE
+/\ rejected = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let silent = true;
+let rejected = false;
+let controls = true;
+
+export const fromPrefixLen = () => {
+  tested = true;
+  silent = outputs.silent === true;
+  rejected = outputs.rejected === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsNegative = () => !tested || (!silent && rejected && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let silent = false;
+try {
+  silent = ip.fromPrefixLen(-1) === "255.0.0.0";
+} catch (error) {
+  silent = false;
+}
+let rejected = false;
+try {
+  ip.fromPrefixLen(-1);
+} catch (error) {
+  rejected = true;
+}
+const controls =
+  ip.fromPrefixLen(8) === "255.0.0.0" &&
+  ip.fromPrefixLen(32) === "255.255.255.255" &&
+  ip.fromPrefixLen(0) === "0.0.0.0";
+
+console.log(JSON.stringify({ silent, rejected, controls }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..fe10c6d 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -106,2 +106,5 @@ function _normalizeFamily(family) {
+ ip.fromPrefixLen = function (prefixlen, family) {
++  if (!Number.isInteger(prefixlen) || prefixlen < 0) {
++    throw new Error(\`Invalid prefix length: \${prefixlen}\`);
++  }
+   if (prefixlen > 32) {
+`,
+  },
 ];
