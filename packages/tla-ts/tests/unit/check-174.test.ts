@@ -314,6 +314,31 @@ describe("check matches TLC 1.7.4", () => {
     },
   );
 
+  it.each([
+    ["m # {x}", "success", [2, 3, 2, 2]],
+    ["IF x=0 THEN TRUE ELSE (1 \\div 0) = 1", "error", [2, 4, 2, 4, 2]],
+  ])(
+    "keeps a deferred filter out of its caller's coverage for %s",
+    async (predicate, status, counts) => {
+      const result = await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Naturals, TLC",
+          "VARIABLE x",
+          `Make(S) == [i \\in {0} |-> {m \\in S : ${predicate}}]`,
+          "Init == x = 0",
+          "Next == x < 2 /\\ PrintT(ToString(Make(SUBSET {x}))) /\\ x' = x+1",
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        version: "1.7.4",
+      });
+      expect(result.status).toBe(status);
+      expect(result.coverage?.relations[1].expressions.map((row) => row.count)).toEqual(counts);
+    },
+  );
+
   it("doesn't explain a set it can't enumerate", async () => {
     const result = await check174("Init == x = 0\nNext == \\E n \\in Nat : x' = n");
     expect(result.failure?.message).toContain(

@@ -4242,12 +4242,14 @@ export const getLazyFilter = (
     node: number,
   ): RebindableFilteredSet => {
     const test = (element: Value, isMember: boolean) => {
-      const value = evaluator(
-        withScope(
-          context,
-          bindPattern(context.scope, pattern, element, describeNonTupleFilterElement),
-        ),
+      const bound = withScope(
+        context,
+        bindPattern(context.scope, pattern, element, describeNonTupleFilterElement),
       );
+      const value =
+        node < 0 && context.environment.coverage
+          ? evaluateUnreported(context.environment.coverage, evaluator, bound)
+          : evaluator(bound);
       if (typeof value !== "boolean") {
         throw new TlaEvaluationError(
           `${isMember ? "The evaluation of predicate" : "Evaluating predicate"} ${predicateNode} yielded non-Boolean value.`,
@@ -4257,15 +4259,7 @@ export const getLazyFilter = (
     };
     const rebind = (tracing: Environment) => {
       const traced = getEvaluator(expression.predicate, tracing);
-      const tracedCoverage = tracing.coverage;
-      return createFiltered(
-        base,
-        { ...context, environment: tracing },
-        tracedCoverage && node < 0
-          ? (tracedContext) => evaluateUnreported(tracedCoverage, traced, tracedContext)
-          : traced,
-        node,
-      );
+      return createFiltered(base, { ...context, environment: tracing }, traced, node);
     };
     if (!coverage || node < 0) {
       if (isTestObserved) {
