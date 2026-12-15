@@ -69,6 +69,7 @@ import {
   getConfigNameDefinition,
   getDefinition,
   getLookupValue,
+  getZeroArityBody,
   isImpure,
   type Builtin,
   type Context,
@@ -250,14 +251,11 @@ interface Membership {
   set: Expression;
 }
 
-interface ActionProperty {
-  name: string;
+interface ActionProperty extends NamedExpression {
   box: Expression;
-  checked: Expression;
   action: Expression;
   subscript: Expression;
   unchanged: Expression;
-  scope: Scope | undefined;
 }
 
 interface Specification {
@@ -418,13 +416,10 @@ export const reportStartup = (
 const getConjuncts = (expression: Expression, environment: Environment): Expression[] => {
   if (expression.kind === "And")
     return expression.operands.flatMap((operand) => getConjuncts(operand, environment));
-  if (expression.kind === "Identifier" && !environment.constants.has(expression.name)) {
-    const definition = getDefinition(expression.name, environment);
-    const isUnfolded =
-      definition?.kind === "Operator" &&
-      definition.params.length === 0 &&
-      !hasStartupValue(definition, environment);
-    if (isUnfolded) return getConjuncts(definition.body, environment);
+  if (expression.kind === "Identifier") {
+    const definition = getZeroArityBody(expression.name, environment);
+    if (definition && !hasStartupValue(definition, environment))
+      return getConjuncts(definition.body, environment);
   }
   return [expression];
 };
@@ -714,7 +709,7 @@ const getProperties = (
         properties.actionProperties.push({
           name: partName,
           box,
-          checked: withFrames(box),
+          expression: withFrames(box),
           action: withExpandedSubstitutions(item.substitutions, box.action, [], environment),
           subscript: box.subscript,
           unchanged: withExpandedSubstitutions(
@@ -855,30 +850,23 @@ const getMembership = (
     : undefined;
 };
 
-const getPredicate = (expression: Expression, environment: Environment) => {
-  if (
-    expression.kind !== "Identifier" ||
-    expression.location.range ||
-    environment.constants.has(expression.name)
-  ) {
-    return expression;
-  }
-  const definition = getDefinition(expression.name, environment);
-  return definition?.kind === "Operator" && definition.params.length === 0
-    ? definition.body
+const getPredicate = (expression: Expression, environment: Environment) =>
+  expression.kind === "Identifier" && !expression.location.range
+    ? (getZeroArityBody(expression.name, environment)?.body ?? expression)
     : expression;
-};
 
 const getStateChecks = (named: NamedExpression[], environment: Environment): StateCheck[] =>
   named.map((item) => {
     const predicate = getPredicate(item.expression, environment);
-    const isInnerImpure =
-      item.scope === undefined && getReadVariables(predicate, environment) === undefined;
+    const reads = item.scope === undefined ? getReadVariables(predicate, environment) : undefined;
+    const isInnerImpure = item.scope === undefined && reads === undefined;
     // TLC evaluates an invariant whole, so one that prints isn't split into conjuncts.
     const expressions = isInnerImpure ? [predicate] : getConjuncts(item.expression, environment);
     const conjuncts = expressions.map((expression) => {
       const variables =
-        item.scope === undefined ? getReadVariables(expression, environment) : undefined;
+        item.scope !== undefined || expression === predicate
+          ? reads
+          : getReadVariables(expression, environment);
       return {
         expression,
         variables,
@@ -1490,9 +1478,13 @@ export const createSearch = (
     environment,
   );
   const coverage = environment.coverage;
-  const getCoveredChecks = (kind: CoverageKind, items: NamedExpression[], isDefined = true) =>
-    items.flatMap((item): CoveredCheck[] => {
-      if (!coverage) return [];
+  const getCoveredChecks = (
+    kind: CoverageKind,
+    items: NamedExpression[],
+    isDefined = true,
+  ): CoveredCheck[] => {
+    if (!coverage) return [];
+    return items.map((item) => {
       const expression = isDefined ? getPredicate(item.expression, environment) : item.expression;
       const rootKey = isDefined ? getRootKey(item.name, environment) : undefined;
       // Action#getDeclaration locates a name an unnamed INSTANCE brings in at the INSTANCE, where SANY builds the root module's OpDefNode.
@@ -1510,8 +1502,9 @@ export const createSearch = (
           )
         : getCoverageLabel(isDefined ? item.name : undefined, expression, environment);
       const node = addCoverageRelation(coverage, kind, label, expression, item.scope);
-      return [{ expression, scope: item.scope, node }];
+      return { expression, scope: item.scope, node };
     });
+  };
   const coveredInvariants = [
     ...getCoveredChecks("invariant", configInvariants),
     ...getCoveredChecks("invariant", properties.invariants, false),
@@ -1520,11 +1513,7 @@ export const createSearch = (
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
   const coveredInitialPredicates = getCoveredChecks("implied", properties.initialPredicates, false);
-  const coveredActionProperties = getCoveredChecks(
-    "implied",
-    properties.actionProperties.map((property) => ({ ...property, expression: property.checked })),
-    false,
-  );
+  const coveredActionProperties = getCoveredChecks("implied", properties.actionProperties, false);
   const evaluateCovered = (
     covered: Coverage,
     check: CoveredCheck,
@@ -2006,7 +1995,7 @@ export const createSearch = (
         (candidate, index) =>
           !holdsReplayed(
             coveredActionProperties[index],
-            candidate.checked,
+            candidate.expression,
             getContext(tracing, state, next, candidate.scope),
           ),
       );
