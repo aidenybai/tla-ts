@@ -3224,6 +3224,22 @@ ASSUME TLCFP(a) = -887695703
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([22, 16, 4]);
   });
 
+  it.each(["f[1]", "Bound"])(
+    "rechecks unchanged entries when %s shrinks the allowed range",
+    async (limit) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nInit == f = <<2, 2>>\nNext == f' = [f EXCEPT ![1] = 1]\nBound == f[1]\nTypeOK == f \\in [1..2 -> 0..${limit}]\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT TypeOK",
+      });
+      expect(result.violation?.name).toBe("TypeOK");
+      expect(result.violation?.trace.map((step) => formatValue(step.state.f))).toEqual([
+        "<<2, 2>>",
+        "<<1, 2>>",
+      ]);
+      expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([2, 2, 2]);
+    },
+  );
+
   it("labels each step with the action TLC splits the next-state relation into", async () => {
     const getLabels = async (definitions: string, config = "INIT Init\nNEXT Next") => {
       const result = await check({

@@ -842,8 +842,10 @@ const getMembership = (
     return undefined;
   const element = expression.args[0];
   if (element.kind !== "Identifier" || isLocallyResolved(element)) return undefined;
-  return environment.variableIndex.get(element.name) === variables[0]
-    ? { variable: variables[0], set: expression.args[1] }
+  const set = expression.args[1];
+  if (environment.variableIndex.get(element.name) !== variables[0]) return undefined;
+  return getReadVariables(set, environment)?.length === 0
+    ? { variable: variables[0], set }
     : undefined;
 };
 
