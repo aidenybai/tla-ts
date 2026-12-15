@@ -269574,4 +269574,212 @@ console.log(JSON.stringify({ leaked, fixed, controls }));`,
    for (let i = 0; i < str.length; i++) {
 `,
   },
+  {
+    name: "knex-mssql-old",
+    version: "3.3.0",
+    file: "lib/dialects/mssql/index.js",
+    line: 137,
+    project: "knex",
+    slug: "knex-mssql-identifier-strip",
+    title: "a sql server identifier loses its brackets, so a name with one queries another column",
+    summary:
+      "knex quotes a SQL Server identifier by wrapping it in brackets and deleting every bracket inside it, so the name the caller wrote is not the name the server receives: `select('a]b')` becomes `select [ab]`, the same statement `select('ab')` produces. A column whose name contains a right bracket is silently read as a different column, and two different names collapse onto one query. No CVE covers 3.3.0.",
+    example:
+      "the record builds select statements for `a]b`, `ab` and five ordinary names, then checks the other dialects. On 3.3.0 `a]b` and `ab` produce the same statement; with the record's patch `a]b` is quoted as `[a]]b]`, the ordinary names are unchanged, and the mysql and postgres quoting stays as it was.",
+    cause:
+      "the mssql wrapper escapes by deletion, removing brackets instead of doubling the closing one, while T-SQL ends a bracketed identifier only at a right bracket that is not doubled - the rule `QUOTENAME` implements. The patch doubles the closing bracket, which keeps the name and still cannot break out; the mysql and postgres dialects in the same tree already double their own quote character.",
+    action: "WrapMssqlIdentifier()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noIdentifierRenaming",
+    property:
+      "the record quotes a name containing a right bracket, a name without one and five ordinary names, and `noIdentifierRenaming` requires two different names to produce two different statements while every ordinary name keeps its output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WrapMssqlIdentifier>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: [
+      "better-sqlite3@10.1.0",
+      "colorette@2.0.19",
+      "commander@10.0.1",
+      "debug@4.3.4",
+      "escalade@3.2.0",
+      "get-package-type@0.1.0",
+      "interpret@2.2.0",
+      "lodash@4.18.1",
+      "mariadb@3.5.5",
+      "mysql@2.18.1",
+      "mysql2@3.27.0",
+      "oracledb@6.10.0",
+      "pg-connection-string@2.6.2",
+      "pg@8.23.1",
+      "rechoir@0.8.0",
+      "resolve-from@5.0.0",
+      "sqlite3@5.1.7",
+      "tarn@3.1.2",
+      "tedious@18.6.2",
+      "tildify@2.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WrapMssqlIdentifier = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noIdentifierRenaming = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import knexFactory from "./module.js";
+
+const mssql = (identifier) =>
+  knexFactory({ client: "mssql" })("t").select(identifier).toSQL().sql;
+const tick = String.fromCharCode(96);
+
+const leaked = mssql("a]b") === mssql("ab");
+const fixed =
+  mssql("a]b") === "select [a]]b] from [t]" && mssql("ab") === "select [ab] from [t]";
+const controls =
+  mssql("col") === "select [col] from [t]" &&
+  mssql("a.b") === "select [a].[b] from [t]" &&
+  mssql("a b") === "select [a b] from [t]" &&
+  mssql("a\\"b") === 'select [a"b] from [t]' &&
+  mssql("*") === "select * from [t]" &&
+  knexFactory({ client: "mysql2" })("t").select("a" + tick + "b").toSQL().sql ===
+    "select " + tick + "a" + tick + tick + "b" + tick + " from " + tick + "t" + tick &&
+  knexFactory({ client: "pg" })("t").select('a"b').toSQL().sql ===
+    'select "a""b" from "t"';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/lib/dialects/mssql/index.js b/lib/dialects/mssql/index.js
+index c7e32ec..3a3fe92 100644
+--- a/lib/dialects/mssql/index.js
++++ b/lib/dialects/mssql/index.js
+@@ -136,3 +136,3 @@ class Client_MSSQL extends Client {
+ 
+-    return \`[\${value.replace(/[[\\]]+/g, '')}]\`;
++    return \`[\${value.replace(/]/g, ']]')}]\`;
+   }
+`,
+  },
+  {
+    name: "knex-pg-array-old",
+    version: "3.3.0",
+    file: "lib/dialects/postgres/index.js",
+    line: 71,
+    project: "knex",
+    slug: "knex-pg-array-index-truncation",
+    title: "knex drops every array subscript after the first from a postgres identifier",
+    summary:
+      "knex separates a PostgreSQL identifier from its array accessors with a regular expression that is not anchored at the end, so only the first subscript survives and the rest of the name is discarded: `select('a[0][1]')` becomes `select \"a\"[0]`, the same statement as `select('a[0]')`, and `a[0]x[1]` loses both its `x` and its second subscript. A query reads a whole sub-array where one element was asked for, and two different names produce one statement. No CVE covers 3.3.0.",
+    example:
+      "the record builds select statements for `a[0][1]`, `a[0]` and five ordinary names, then checks the other dialects. On 3.3.0 the two subscripted names produce the same statement; with the record's patch `a[0][1]` keeps both accessors, single accessors, digit-free brackets and the other dialects are unchanged.",
+    cause:
+      "the matcher captures the name and one accessor with no end anchor, and the identifier is rebuilt from those two captures alone, so anything after the first `[digits]` group falls outside both and is dropped. The patch anchors a repeated accessor group at the end, which keeps every accessor and leaves ordinary names untouched.",
+    action: "WrapPgIdentifier()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "identifierPreserved",
+    property:
+      "the record quotes a name with two accessors, one with a single accessor and five ordinary names, and `identifierPreserved` requires the two accessors to survive while every other name keeps its output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WrapPgIdentifier>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: [
+      "better-sqlite3@10.1.0",
+      "colorette@2.0.19",
+      "commander@10.0.1",
+      "debug@4.3.4",
+      "escalade@3.2.0",
+      "get-package-type@0.1.0",
+      "interpret@2.2.0",
+      "lodash@4.18.1",
+      "mariadb@3.5.5",
+      "mysql@2.18.1",
+      "mysql2@3.27.0",
+      "oracledb@6.10.0",
+      "pg-connection-string@2.6.2",
+      "pg@8.23.1",
+      "rechoir@0.8.0",
+      "resolve-from@5.0.0",
+      "sqlite3@5.1.7",
+      "tarn@3.1.2",
+      "tedious@18.6.2",
+      "tildify@2.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WrapPgIdentifier = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const identifierPreserved = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import knexFactory from "./module.js";
+
+const pg = (identifier) =>
+  knexFactory({ client: "pg" })("t").select(identifier).toSQL().sql;
+
+const leaked = pg("a[0][1]") === pg("a[0]");
+const fixed =
+  pg("a[0][1]") === 'select "a"[0][1] from "t"' &&
+  pg("a[0]") === 'select "a"[0] from "t"';
+const controls =
+  pg("arr") === 'select "arr" from "t"' &&
+  pg('a"b[1]') === 'select "a""b"[1] from "t"' &&
+  pg("*") === "select * from \\"t\\"" &&
+  pg("a[01]") === 'select "a"[01] from "t"' &&
+  pg("a[b]") === 'select "a[b]" from "t"' &&
+  knexFactory({ client: "mssql" })("t").select("a.b").toSQL().sql ===
+    "select [a].[b] from [t]";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/lib/dialects/postgres/index.js b/lib/dialects/postgres/index.js
+index 4988676..0bbb669 100644
+--- a/lib/dialects/postgres/index.js
++++ b/lib/dialects/postgres/index.js
+@@ -70,3 +70,3 @@ class Client_PG extends Client {
+     let arrayAccessor = '';
+-    const arrayAccessorMatch = value.match(/(.*?)(\\[[0-9]+\\])/);
++    const arrayAccessorMatch = value.match(/(.*?)((?:\\[[0-9]+\\])+)$/);
+ 
+`,
+  },
 ];

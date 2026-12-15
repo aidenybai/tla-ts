@@ -963,5 +963,15 @@
     "name": "pg-literal-old",
     "repository": "https://github.com/brianc/node-postgres.git",
     "commit": "0980cefebe0ae461da8883703be049fe13ca96cf"
+  },
+  {
+    "name": "knex-mssql-old",
+    "repository": "https://github.com/knex/knex.git",
+    "commit": "e25d54bcb707714a17f5a5744eba5c4246bb4d1d"
+  },
+  {
+    "name": "knex-pg-array-old",
+    "repository": "https://github.com/knex/knex.git",
+    "commit": "e25d54bcb707714a17f5a5744eba5c4246bb4d1d"
   }
 ]
