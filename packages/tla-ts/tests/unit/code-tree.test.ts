@@ -35,6 +35,7 @@ import {
   withInnerLines,
 } from "../../src/typescript/spec/code-store";
 import {
+  type CodeDefinition,
   getStoredCodeLength,
   layOutModule,
   layOutStoredModule,
@@ -59,6 +60,11 @@ const POSITIONS = new Set([
 
 const getTree = (definition: CodeNode) => materializeDefinition(getCodeStore(), definition);
 const printStored = (definition: CodeNode) => printCodeDefinition(getTree(definition));
+
+const printCompacted = (definitions: CodeDefinition[]) =>
+  compactCode(definitions, false).map((item) =>
+    item.definition.code === undefined ? item.definition.text : printStored(item.definition.code),
+  );
 
 const getSyntax = (definition: Definition) =>
   JSON.parse(JSON.stringify(definition, (key, value) => (POSITIONS.has(key) ? undefined : value)));
@@ -358,11 +364,46 @@ describe("the layout of a program's code", () => {
   it("keeps a decimal in a compacted tuple for TLC to reject", () => {
     installCodeStore();
     const code = defineOperator("Position", [], tuple([65, 66.5, 67, 68].map(numeral)));
-    const definitions = compactCode([{ name: "Position", arity: 0, code }], false);
-    const text = definitions.map((item) =>
-      item.definition.code === undefined ? item.definition.text : printStored(item.definition.code),
-    );
+    const text = printCompacted([{ name: "Position", arity: 0, code }]);
     expect(text.join("\n")).toContain("<<65, 66.5, 67, 68>>");
+  });
+
+  it("inlines a short tuple used once in a tree even when source text names it", () => {
+    for (const isTextFirst of [true, false]) {
+      installCodeStore();
+      const source = { name: "Raw", arity: 0, text: "Raw == <<65>>" };
+      const code = defineOperator("Use", [], apply("F", [codeUnits("A")]));
+      const tree = { name: "Use", arity: 0, code };
+      const text = printCompacted(isTextFirst ? [source, tree] : [tree, source]);
+      expect(text).toEqual([
+        'Units1 == StringUnits("A")',
+        ...(isTextFirst
+          ? ["Raw == Units1", "Use == F(<<65>>)"]
+          : ["Use == F(<<65>>)", "Raw == Units1"]),
+      ]);
+    }
+  });
+
+  it("counts both references to the same short tuple", () => {
+    installCodeStore();
+    const units = codeUnits("A");
+    const code = defineOperator("Use", [], apply("F", [units, units]));
+    expect(printCompacted([{ name: "Use", arity: 0, code }])).toEqual([
+      'Units1 == StringUnits("A")',
+      "Use == F(Units1, Units1)",
+    ]);
+  });
+
+  it("starts a new run where code points take two UTF-16 units", () => {
+    installCodeStore();
+    const text = Array.from({ length: 4096 }, (_value, index) =>
+      String.fromCodePoint(65534 + index),
+    ).join("");
+    const code = defineOperator("Use", [], apply("F", [codeUnits(text)]));
+    expect(printCompacted([{ name: "Use", arity: 0, code }])).toEqual([
+      "Units1 == CodeUnitsOfRuns(<<65534, 65536>>, <<2, 8190>>)",
+      "Use == F(Units1)",
+    ]);
   });
 
   it("places a node of a tree at another line than its text puts it", () => {

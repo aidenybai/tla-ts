@@ -28,8 +28,12 @@ export const CHARACTERS = new Map([
   ),
 ]);
 
-export const isTlaString = (text: string) =>
-  [...text].every((character) => CHARACTERS.has(character.charCodeAt(0)));
+export const isTlaString = (text: string) => {
+  for (let index = 0; index < text.length; index++) {
+    if (!CHARACTERS.has(text.charCodeAt(index))) return false;
+  }
+  return true;
+};
 
 export const getSourceString = (text: string) => {
   const patches: number[][] = [];

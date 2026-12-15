@@ -162,13 +162,7 @@ const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
 const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
 const CHARACTERS_PER_NODE = 5;
 
-const getStringUnits = (units: readonly number[]) => {
-  const text = units.map((unit) => String.fromCharCode(unit)).join("");
-  return isTlaString(text) ? apply("StringUnits", [string(text)]) : undefined;
-};
-
 const getUnitRuns = (units: readonly number[]) => {
-  if (units.length < 4096) return undefined;
   const starts: number[] = [];
   const ends: number[] = [];
   let position = 0;
@@ -182,83 +176,88 @@ const getUnitRuns = (units: readonly number[]) => {
     if (codePoint === previous + 1 && codePoint !== 0x10000) ends[ends.length - 1] = position;
     else {
       starts.push(codePoint);
+      if (starts.length * 16 > units.length) return undefined;
       ends.push(position);
     }
     previous = codePoint;
   }
-  return starts.length * 16 > units.length
-    ? undefined
-    : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
-};
-
-const getLongUnits = (units: readonly number[]) => {
-  if (units.length < 4096) return undefined;
-  const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
-  return printCode(patched).length < `<<${units.join(", ")}>>`.length ? patched : undefined;
+  return apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
 };
 
 interface UnitsSequence {
+  kind: "units" | "numbers";
   key: string;
-  isUnits: boolean;
+  length: number;
+  uses: number;
 }
 
-const getSequenceNumbers = (sequence: UnitsSequence) =>
-  sequence.isUnits
-    ? Array.from({ length: sequence.key.length }, (_value, index) => sequence.key.charCodeAt(index))
-    : sequence.key.slice(2, -2).split(", ").map(Number);
-
-const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
-  texts.every(isCodeUnitText)
-    ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
-    : { key: `<<${texts.join(", ")}>>`, isUnits: false };
+const getSequenceBody = (sequence: UnitsSequence) => {
+  const value = sequence.key;
+  if (sequence.kind === "numbers") {
+    return tuple(
+      value
+        .slice(2, -2)
+        .split(", ")
+        .map((text) => numeral(Number(text))),
+    );
+  }
+  if (isTlaString(value)) return apply("StringUnits", [string(value)]);
+  const units = Array.from({ length: value.length }, (_value, index) => value.charCodeAt(index));
+  if (units.length >= 4096) {
+    const runs = getUnitRuns(units);
+    if (runs !== undefined) return runs;
+    const patched = getPatchedUnits(value);
+    if (printCode(patched).length < `<<${units.join(", ")}>>`.length) return patched;
+  }
+  return tuple(units.map(numeral));
+};
 
 const MAX_INLINE_UNITS = 3;
 
-interface SequenceCounts {
-  units: Map<string, number>;
-  numbers: Map<string, number>;
-}
-
-const createSequenceCounts = (): SequenceCounts => ({ units: new Map(), numbers: new Map() });
-
-const countSequence = (counts: SequenceCounts, sequence: UnitsSequence) => {
-  const byKey = sequence.isUnits ? counts.units : counts.numbers;
-  byKey.set(sequence.key, (byKey.get(sequence.key) ?? 0) + 1);
-};
-
-const isInlined = (sequence: UnitsSequence, counts: SequenceCounts) =>
-  (sequence.isUnits ? sequence.key.length : getSequenceNumbers(sequence).length) <=
-    MAX_INLINE_UNITS && (sequence.isUnits ? counts.units : counts.numbers).get(sequence.key) === 1;
-
-const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
-  const units = getSequenceNumbers(sequence);
-  const packed = sequence.isUnits
-    ? (getStringUnits(units) ?? getUnitRuns(units) ?? getLongUnits(units))
-    : undefined;
-  return defineOperator(unitsName, [], packed ?? tuple(units.map(numeral)));
-};
+const isInlined = (sequence: UnitsSequence) =>
+  sequence.uses === 1 && sequence.length <= MAX_INLINE_UNITS;
 
 const createUnitsNames = () => {
-  const byUnits = new Map<string, string>();
-  const byText = new Map<string, string>();
-  const sequences: { name: string; sequence: UnitsSequence }[] = [];
-  const getName = (sequence: UnitsSequence) => {
-    const names = sequence.isUnits ? byUnits : byText;
-    const known = names.get(sequence.key);
+  const sequences = {
+    units: new Map<string, UnitsSequence>(),
+    numbers: new Map<string, UnitsSequence>(),
+  };
+  const names = new Map<UnitsSequence, string>();
+  const getSequence = (input: string | readonly string[]) => {
+    const value =
+      typeof input !== "string" && input.every(isCodeUnitText)
+        ? input.map((text) => String.fromCharCode(Number(text))).join("")
+        : input;
+    const kind = typeof value === "string" ? "units" : "numbers";
+    const key = typeof value === "string" ? value : `<<${value.join(", ")}>>`;
+    const known = sequences[kind].get(key);
     if (known !== undefined) return known;
-    const name = `Units${sequences.length + 1}`;
-    names.set(sequence.key, name);
-    sequences.push({ name, sequence });
+    const sequence: UnitsSequence = { kind, key, length: value.length, uses: 0 };
+    sequences[kind].set(key, sequence);
+    return sequence;
+  };
+  const getName = (sequence: UnitsSequence) => {
+    const known = names.get(sequence);
+    if (known !== undefined) return known;
+    const name = `Units${names.size + 1}`;
+    names.set(sequence, name);
     return name;
   };
   const renameText = (text: string) =>
     text.replace(/<<[\d, ]+>>/g, (sequence) => {
       const parts = sequence.slice(2, -2).split(", ");
-      return parts.every((part) => /^\d+$/.test(part))
-        ? getName(getUnitsSequence(parts))
-        : sequence;
+      return parts.every((part) => /^\d+$/.test(part)) ? getName(getSequence(parts)) : sequence;
     });
-  return { sequences, getName, renameText };
+  const getDefinitions = (build: (name: string, code: CodeNode) => NamedDefinition) => {
+    const definitions: NamedDefinition[] = [];
+    definitions.length = names.size;
+    let index = 0;
+    for (const [sequence, name] of names) {
+      definitions[index++] = build(name, defineOperator(name, [], getSequenceBody(sequence)));
+    }
+    return definitions;
+  };
+  return { getSequence, getName, renameText, getDefinitions };
 };
 
 const foldNode = (expression: Expression): Expression => {
@@ -283,11 +282,6 @@ const foldNode = (expression: Expression): Expression => {
 };
 
 const HOOK_NAMES = new RegExp(`\\b(?:${[...HOOKS.keys()].join("|")})\\b`, "g");
-
-const isUnits = (expression: Expression) =>
-  expression.kind === "Tuple" &&
-  expression.elements.length > 0 &&
-  expression.elements.every((element) => element.kind === "Number");
 
 interface NamedDefinition {
   definition: CodeDefinition;
@@ -383,29 +377,32 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
     return { name, arity: definition.arity, tree };
   });
   const unitsNames = createUnitsNames();
-  const getTreeSequence = (expression: Expression & { kind: "Tuple" }) =>
-    getUnitsSequence(
-      expression.elements.map((element) =>
-        element.kind === "Number" ? (element.text ?? String(element.value)) : "",
-      ),
+  const getTreeSequence = (expression: Expression) => {
+    if (
+      expression.kind !== "Tuple" ||
+      expression.elements.length === 0 ||
+      !expression.elements.every((element) => element.kind === "Number")
+    )
+      return undefined;
+    return unitsNames.getSequence(
+      expression.elements.map((element) => element.text ?? String(element.value)),
     );
+  };
   const keptDefinitions = folded.filter((definition) => !merged.has(definition.name));
-  const sequenceCounts = createSequenceCounts();
   for (const definition of keptDefinitions) {
     if (definition.tree === undefined) continue;
     walkCode(definition.tree.body, (expression) => {
-      if (isUnits(expression) && expression.kind === "Tuple") {
-        countSequence(sequenceCounts, getTreeSequence(expression));
-      }
+      const sequence = getTreeSequence(expression);
+      if (sequence !== undefined) sequence.uses++;
       return expression;
     });
   }
-  const renameUnits = (expression: Expression) =>
-    isUnits(expression) &&
-    expression.kind === "Tuple" &&
-    !isInlined(getTreeSequence(expression), sequenceCounts)
-      ? materializeCode(getCodeStore(), ref(unitsNames.getName(getTreeSequence(expression))))
+  const renameUnits = (expression: Expression) => {
+    const sequence = getTreeSequence(expression);
+    return sequence !== undefined && !isInlined(sequence)
+      ? materializeCode(getCodeStore(), ref(unitsNames.getName(sequence)))
       : renameNode(expression);
+  };
   const kept = keptDefinitions.map((definition) => {
     const tree = definition.tree;
     if (tree !== undefined) {
@@ -419,12 +416,9 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
     });
   });
   return [
-    ...unitsNames.sequences.map((entry) => {
-      const tree = materializeDefinition(
-        getCodeStore(),
-        getStoredUnitsDefinition(entry.name, entry.sequence),
-      );
-      const named = getTreeWords({ name: entry.name, arity: 0, tree });
+    ...unitsNames.getDefinitions((name, code) => {
+      const tree = materializeDefinition(getCodeStore(), code);
+      const named = getTreeWords({ name, arity: 0, tree });
       walkCode(tree.body, keepNode, visitWord(named));
       return named;
     }),
@@ -554,16 +548,8 @@ export const compactCode = (
     return result;
   });
   const unitsNames = createUnitsNames();
-  const getStoredSequence = (node: CodeNode): UnitsSequence =>
-    store.kinds[node] === CODE_KINDS.Units
-      ? { key: store.getName(node), isUnits: true }
-      : getUnitsSequence(
-          Array.from({ length: store.counts[node] }, (_value, position) =>
-            store.getName(store.getOperand(node, position)),
-          ),
-        );
-  const sequenceCounts = createSequenceCounts();
   const sequences: UnitsSequence[] = [];
+  sequences.length = sequenceNodes.length;
   for (let index = 0; index < folded.length; index++) {
     if (merged.has(folded[index].name)) continue;
     for (
@@ -571,9 +557,16 @@ export const compactCode = (
       position < sequenceEnds[index];
       position++
     ) {
-      const sequence = getStoredSequence(sequenceNodes[position]);
+      const node = sequenceNodes[position];
+      const sequence = unitsNames.getSequence(
+        store.kinds[node] === CODE_KINDS.Units
+          ? store.getName(node)
+          : Array.from({ length: store.counts[node] }, (_value, offset) =>
+              store.getName(store.getOperand(node, offset)),
+            ),
+      );
       sequences[position] = sequence;
-      countSequence(sequenceCounts, sequence);
+      sequence.uses++;
     }
   }
   const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
@@ -601,7 +594,7 @@ export const compactCode = (
           return renameNode(node);
         const sequence = sequences[position];
         position++;
-        if (!isInlined(sequence, sequenceCounts)) nameSequence(node, sequence);
+        if (!isInlined(sequence)) nameSequence(node, sequence);
         return node;
       },
       visitWord(words),
@@ -609,9 +602,8 @@ export const compactCode = (
     return [words];
   });
   return [
-    ...unitsNames.sequences.map((entry) => {
-      const code = getStoredUnitsDefinition(entry.name, entry.sequence);
-      const words = getStoredWords(store, { name: entry.name, arity: 0, code });
+    ...unitsNames.getDefinitions((name, code) => {
+      const words = getStoredWords(store, { name, arity: 0, code });
       walkStoredBody(store, code, keepStoredNode, visitWord(words));
       return words;
     }),
