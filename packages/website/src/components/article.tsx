@@ -42,16 +42,21 @@ const ArticleNavigation = (props: PartProps) => (
   </aside>
 );
 
-const ArticleHome = () => (
+interface BackProps {
+  href: string;
+  children: string;
+}
+
+const ArticleBack = (props: BackProps) => (
   <a
-    href="/"
+    href={props.href}
     className={cn(
       NAVIGATION_LINK_CLASS_NAME,
       "-my-3 flex items-center gap-1 self-start py-3 lg:leading-8",
     )}
   >
     <IconChevronSm className="size-3.5 shrink-0 rotate-90" />
-    Home
+    {props.children}
   </a>
 );
 
@@ -322,7 +327,7 @@ const ArticleAside = (props: PartProps) => (
 export const Article = {
   Root: ArticleRoot,
   Navigation: ArticleNavigation,
-  Home: ArticleHome,
+  Back: ArticleBack,
   Contents: ArticleContents,
   ContentsLink: ArticleContentsLink,
   Title: ArticleTitle,

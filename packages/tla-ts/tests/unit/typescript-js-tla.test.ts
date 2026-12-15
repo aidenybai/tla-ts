@@ -1433,6 +1433,43 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("skips only positions that a RegExp anchor rules out", () => {
+    const getSource = (later: number) => String.raw`
+      if (/^a|^b/.test("ca") || /^a|b/.exec("cb").index !== ${later}) {
+        throw new Error("alternative");
+      }
+      if (/(^a)?b/.exec("cb").index !== 1 || /(?!^a)a/.exec("aa").index !== 1 || /(?=^a)a/.test("ba")) {
+        throw new Error("optional or negated anchor");
+      }
+      if (/^a/m.exec("b\na").index !== 2 || /(?m:^a)/.exec("b\na").index !== 2 ||
+          /a+?$/m.exec("aa\na")[0] !== "aa") {
+        throw new Error("multiline");
+      }
+      if (/^a{1,2}$/.test("aaa") || /^(a+)(?:$|b)/.exec("aab")[1] !== "aa") {
+        throw new Error("end anchor");
+      }
+      if (/(?<=^(a+))b/.exec("aaab")[1] !== "aaa" || /(?<=^a+)b/.test("caab")) {
+        throw new Error("lookbehind");
+      }
+      const pattern = /^(a+?)$/dg;
+      const match = pattern.exec("aaa");
+      if (match[1] !== "aaa" || match.indices[1].join("-") !== "0-3" || pattern.lastIndex !== 3 ||
+          pattern.exec("aaa") !== null || pattern.lastIndex !== 0) {
+        throw new Error("lazy capture");
+      }
+    `;
+
+    it("agrees with Node on alternatives, assertions, captures and lastIndex", async () => {
+      expect(() => runInNewContext(getSource(1))).not.toThrow();
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+    });
+
+    it("rejects an alternative at the wrong index", async () => {
+      expect(() => runInNewContext(getSource(0))).toThrow("alternative");
+      expect((await checkScript(getSource(0))).message).toContain(THREW);
+    });
+  });
+
   describe("substitutes a replacement's captures, and stops at one longer than tla-ts holds", () => {
     const getSource = (expected: string) => `
       const x = "ab".repeat(1 << 15);
@@ -1452,6 +1489,38 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect(
         (await checkScript('"ab".repeat(1 << 15).replace(/(.+)/, "$1".repeat(65));')).message,
       ).toContain("tla-ts can't");
+    });
+  });
+
+  describe("matches runs of Unicode properties in either direction", () => {
+    const getSource = (expected: string) => String.raw`
+      const input = "\udc00😀A𐐀b9\ud800";
+      const letters = /\p{Letter}+/gu;
+      const match = letters.exec(input);
+      const result = [
+        match?.index,
+        match?.[0],
+        letters.lastIndex,
+        /\P{Letter}+/u.exec(input)?.[0].length,
+        /\p{Letter}{1,2}/u.exec(input)?.[0],
+        /(?<=\p{Letter}+)9/u.test(input),
+        /\p{Letter}+b/u.exec(input)?.[0],
+        /\p{ASCII}+/iuy.test("K"),
+        /\p{Letter}+/v.test("😀"),
+      ].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "3|A𐐀b|7|3|A𐐀|true|A𐐀b|true|false";
+
+    it("agrees with Node on offsets, bounds, backtracking and complements", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects a lastIndex counted in code points", async () => {
+      const wrong = getSource(expected.replace("|7|", "|5|"));
+      expect(() => runInNewContext(wrong)).toThrow(expected);
+      expect((await checkScript(wrong)).message).toContain(THREW);
     });
   });
 

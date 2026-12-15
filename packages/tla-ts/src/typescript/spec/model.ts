@@ -32,6 +32,7 @@ import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getDomDefinitions, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
+import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
 
@@ -643,6 +644,20 @@ const planModel = (
       exportCounts: today.exportCounts,
     };
   }
+  const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
+  const getStrippedSpan = (node: ts.Node) => {
+    if (stripped.length !== text.length) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't find where Node's stripping leaves the code it rewrites",
+        node,
+      );
+    }
+    return { start: node.getStart(), end: node.end };
+  };
+  const getStrippedText = (node: ts.Node) => {
+    const span = getStrippedSpan(node);
+    return stripped.slice(span.start, span.end);
+  };
   const isModule =
     file.statements.some(
       (statement) =>
@@ -1452,7 +1467,7 @@ const planModel = (
     visit(set);
     const parameters = definition.parameters.filter((name) => read.has(name));
     const name = `$tlaTsGuard${appended.length}`;
-    appended.push(`const ${name} = (${parameters.join(", ")}) => ${set.getText()};`);
+    appended.push(`const ${name} = (${parameters.join(", ")}) => ${getStrippedText(set)};`);
     entries.add(name);
     return { name, parameters, native: native?.getExpressionOperator(set, parameters) };
   };
@@ -2117,7 +2132,6 @@ const planModel = (
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
-  const thrown: string[] = [];
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
   const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
@@ -2264,7 +2278,6 @@ const planModel = (
         (operatorName) =>
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
-      thrown.push(outcome);
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const shownName = getShownName(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
@@ -2280,15 +2293,16 @@ const planModel = (
           ? printed
           : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
       );
+      exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
     }
   }
   const returned =
-    thrown.length === 0
+    exportTables.reports.length === 0
       ? undefined
       : define(
           "Returned",
           (operatorName) =>
-            `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
+            `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
   const defineStepCheck = (name: string) => {
@@ -2538,12 +2552,13 @@ const planModel = (
             {
               start: statement.getStart(),
               end: statement.getEnd(),
-              text: statement.getText().replace(/\S/g, " "),
+              text: getStrippedText(statement).replace(/\S/g, " "),
             },
           ]
         : ts.canHaveModifiers(statement)
           ? (ts.getModifiers(statement) ?? []).flatMap((modifier) =>
-              modifier.kind === ts.SyntaxKind.ExportKeyword
+              modifier.kind === ts.SyntaxKind.ExportKeyword &&
+              getStrippedText(modifier) === "export"
                 ? [
                     {
                       start: modifier.getStart(),
@@ -2567,9 +2582,8 @@ const planModel = (
         throw new TlaTypeScriptError(`tla-ts can't find the declaration of ${choice.name}`);
       }
       return {
-        start: declaration.getStart(),
-        end: declaration.getEnd(),
-        text: `${bindings.get(choice.name) ?? choice.name} = (globalThis as { ${INITIAL}?: unknown[] }).${INITIAL}?.[${index}]`,
+        ...getStrippedSpan(declaration),
+        text: `${bindings.get(choice.name) ?? choice.name} = globalThis.${INITIAL}?.[${index}]`,
       };
     })
     .concat(exports)
@@ -2577,20 +2591,18 @@ const planModel = (
       starts.map((start) => ({
         start: start.statement.getStart(),
         end: start.statement.getEnd(),
-        text: `const ${start.name} = () => !(${start.condition.getText()});`,
+        text: `const ${start.name} = () => !(${getStrippedText(start.condition)});`,
       })),
     )
     .sort((left, right) => right.start - left.start)
     .reduce(
       (changed, change) => changed.slice(0, change.start) + change.text + changed.slice(change.end),
-      text,
+      stripped,
     );
   const augmented = [
     replaced,
     ...appended,
-    ...(choose.length === 0 || lowered !== undefined
-      ? []
-      : [`delete (globalThis as { ${INITIAL}?: unknown }).${INITIAL};`]),
+    ...(choose.length === 0 || lowered !== undefined ? [] : [`delete globalThis.${INITIAL};`]),
     "",
   ].join("\n");
   const endlessEvents = getFreeName("EndlessEvents");

@@ -6,14 +6,7 @@ import {
   variantName,
   type NameContext,
 } from "./name";
-import {
-  emptyTable,
-  fastIndexnameOrd,
-  tableEntries,
-  updateTable,
-  lookupTable,
-  type IndexKey,
-} from "./table";
+import { emptyIndexTable, tableEntries, updateTable, lookupTable } from "./table";
 import { TlaIsabelleError } from "../../../errors";
 import { allConst, destEquals, isProtected, mkEquals, mkImplies, mkTerm, protect } from "./logic";
 import type { Limits } from "./interrupt";
@@ -197,10 +190,10 @@ export const zeroVarIndexes = (thm: Thm): Thm => {
         term,
         table,
       ),
-    emptyTable<IndexKey, Typ>(fastIndexnameOrd),
+    emptyIndexTable<Typ>(),
   );
   let used = emptyNameContext;
-  let tyenv: TyEnv = emptyTable(fastIndexnameOrd);
+  let tyenv: TyEnv = emptyIndexTable();
   for (const [key, type] of tableEntries(tvars)) {
     const [name, next] = variantBound(key.name, used);
     used = next;
@@ -217,7 +210,7 @@ export const zeroVarIndexes = (thm: Thm): Thm => {
         term,
         table,
       ),
-    emptyTable<IndexKey, Var>(fastIndexnameOrd),
+    emptyIndexTable<Var>(),
   );
   used = emptyNameContext;
   const insts: Instantiation[] = [];

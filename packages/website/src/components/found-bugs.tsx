@@ -1,9 +1,8 @@
+import { IconDownload, IconStar } from "@pierre/icons";
 import { cn } from "cn";
 import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
-import { Link } from "@/components/ui/link";
-import { Table } from "@/components/ui/table";
 import { type BugListing, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
@@ -144,7 +143,7 @@ const LOGOS = new Map<string, Logo>([
   ["ms", { viewBox: "0 0 24 24", path: "M12 1.61 24 22.39H0Z" }],
 ]);
 
-const ProjectLogo = (props: LogoProps) => {
+export const ProjectLogo = (props: LogoProps) => {
   const logo = LOGOS.get(props.bug.slug) ?? LOGOS.get(props.bug.project.toLowerCase()) ?? NPM_LOGO;
   return (
     <svg
@@ -161,15 +160,47 @@ interface BugProps {
   bug: BugListing;
 }
 
-const FixLink = (props: BugProps) => (
+export const FixLink = (props: BugProps) => (
   <a
     href={getBugPatchRoute(props.bug.slug)}
     aria-label={`${props.bug.project} proposed patch, ${getDiffSummary(props.bug.additions, props.bug.deletions)}. ${props.bug.title}`}
-    className="rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+    className="relative z-10 rounded-xs font-mono text-xs/5 whitespace-nowrap tabular-nums underline-offset-4 pointer-coarse:-my-4 pointer-coarse:py-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
   >
     <span className="text-success">+{props.bug.additions}</span>{" "}
     <span className="text-destructive">−{props.bug.deletions}</span>
   </a>
+);
+
+const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+interface ProjectStatsProps {
+  bug: BugListing;
+  className?: string;
+}
+
+export const ProjectStats = (props: ProjectStatsProps) => (
+  <span
+    className={cn(
+      "flex shrink-0 items-center gap-2.5 text-xs text-faint tabular-nums",
+      props.className,
+    )}
+  >
+    {props.bug.stars > 0 && (
+      <span className="flex items-center gap-1" title="GitHub stars">
+        <IconStar className="size-3" />
+        {COUNT_FORMAT.format(props.bug.stars)}
+      </span>
+    )}
+    {props.bug.downloads > 0 && (
+      <span className="flex items-center gap-1" title="npm downloads per week">
+        <IconDownload className="size-3" />
+        {COUNT_FORMAT.format(props.bug.downloads)}
+      </span>
+    )}
+  </span>
 );
 
 export const BugSource = (props: BugProps) => (
@@ -178,55 +209,50 @@ export const BugSource = (props: BugProps) => (
       <ProjectLogo bug={props.bug} className="h-4 w-6" />
       {props.bug.project}
     </span>
-    <Link href={getBugPatchRoute(props.bug.slug)}>Proposed patch</Link>
+    <ProjectStats bug={props.bug} />
     <FixLink bug={props.bug} />
   </p>
 );
 
-interface FoundBugsProps {
-  bugs?: BugListing[];
+export const BugName = (props: BugProps) => (
+  <span className="flex min-w-0 items-center gap-2 text-foreground">
+    <ProjectLogo bug={props.bug} className="h-3.5 w-5" />
+    <a
+      href={`${BUGS_ROUTE}/${props.bug.slug}`}
+      aria-label={`${props.bug.project} case study. ${props.bug.title}`}
+      className="truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint"
+    >
+      {props.bug.project}
+    </a>
+  </span>
+);
+
+interface BugCardsProps {
+  bugs: BugListing[];
 }
 
-export const FoundBugs = (props: FoundBugsProps) => {
-  const bugs = props.bugs ?? featuredBugs;
-  return (
-    <>
-      <Table.Root>
-        <Table.Head>
-          <Table.HeadCell>Project</Table.HeadCell>
-          <Table.HeadCell>Bug</Table.HeadCell>
-          <Table.HeadCell className="text-right">Fix</Table.HeadCell>
-        </Table.Head>
-        <Table.Body>
-          {bugs.map((bug) => (
-            <Table.Row key={bug.slug}>
-              <Table.Cell className="sm:whitespace-nowrap">
-                <span className="flex items-center gap-2">
-                  <ProjectLogo bug={bug} className="h-3.5 w-5 text-foreground" />
-                  <Link
-                    href={`${BUGS_ROUTE}/${bug.slug}`}
-                    label={`${bug.project} case study. ${bug.title}`}
-                  >
-                    {bug.project}
-                  </Link>
-                </span>
-              </Table.Cell>
-              <Table.Cell
-                className={
-                  props.bugs &&
-                  "[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal"
-                }
-              >
-                <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
-              </Table.Cell>
-              <Table.Cell label="Fix" className="text-right max-sm:order-1 max-sm:text-left">
-                <FixLink bug={bug} />
-              </Table.Cell>
-            </Table.Row>
-          ))}
-        </Table.Body>
-      </Table.Root>
-      {!props.bugs && npmBugCount > 0 && <BugsLink count={npmBugCount} />}
-    </>
-  );
-};
+export const BugCards = (props: BugCardsProps) => (
+  <ul className="overflow-hidden rounded-[0.875rem] border text-sm">
+    {props.bugs.map((bug) => (
+      <li
+        key={bug.slug}
+        className="relative flex flex-col gap-1 border-b px-4 py-3 wrap-anywhere last:border-b-0 hover:bg-muted/50"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <BugName bug={bug} />
+          <FixLink bug={bug} />
+        </div>
+        <div className="[&_code]:box-decoration-clone [&_code]:wrap-anywhere [&_code]:whitespace-normal">
+          <ContentBlocks blocks={[{ kind: "paragraph", text: bug.summary }]} />
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
+export const FoundBugs = () => (
+  <>
+    <BugCards bugs={featuredBugs} />
+    {npmBugCount > 0 && <BugsLink count={npmBugCount} />}
+  </>
+);

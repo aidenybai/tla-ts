@@ -57,7 +57,7 @@ export const getFunctionSetNodes = (literal: Literal): Item[] | undefined => {
       const notDomain = exprs.enot(domainFormula);
       const notMaps = exprs.enot(maps);
       const priority: Priority =
-        fcn.kind === "app" && FUNCTION_CONSTRUCTORS.includes(fcn.symbol)
+        fcn.kind === "app" && FUNCTION_CONSTRUCTORS.has(fcn.symbol)
           ? "arity"
           : { instance: notMaps };
       const shortcut = isApp(fcn, "TLA.except", 3)

@@ -6,7 +6,7 @@ interface BugReplay {
   trace: TraceStep[];
 }
 
-export const getBugReplay = (slug: string, log: string): BugReplay => {
+export const getBugReplay = (slug: string, log: string, proof?: string): BugReplay => {
   const [header, ...states] = log.split("\n\n");
   const invariant = /^Error: Invariant (\w+) is violated\.$/.exec(header)?.[1];
   if (!invariant || states.length < 2)
@@ -41,6 +41,7 @@ export const getBugReplay = (slug: string, log: string): BugReplay => {
       return `${variable.name}${index === 0 ? "" : "'"} = ${value}`;
     });
   });
+  if (proof) return { tla: proof, trace };
   const tla = [
     "---- MODULE BugTrace ----",
     "EXTENDS Integers",

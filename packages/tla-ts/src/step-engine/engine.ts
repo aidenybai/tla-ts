@@ -47,6 +47,14 @@ export interface Constants {
   keys: Map<string, Value>;
 }
 
+export const ENGINE_VALUE_NAMES = [
+  "Undefined@ESRuntime",
+  "Null@ESRuntime",
+  "NoPrivateEnvironment@ESRuntime",
+  "True@ESRuntime",
+  "False@ESRuntime",
+] as const;
+
 export const createConstants = (environment: Environment, getValue: (name: string) => Value) => {
   const empty = environment.constants.get("Empty@ESRuntime");
   const absent = environment.constants.get("Absent@ESRuntime");
@@ -58,12 +66,14 @@ export const createConstants = (environment: Environment, getValue: (name: strin
   ) {
     throw new TlaStepEngineFallback("a runtime whose Empty or Absent isn't a model value");
   }
+  const [undefinedValue, nullValue, noPrivateEnvironment, trueValue, falseValue] =
+    ENGINE_VALUE_NAMES.map(getValue);
   return {
-    undefinedValue: getValue("Undefined@ESRuntime"),
-    nullValue: getValue("Null@ESRuntime"),
-    noPrivateEnvironment: getValue("NoPrivateEnvironment@ESRuntime"),
-    trueValue: getValue("True@ESRuntime"),
-    falseValue: getValue("False@ESRuntime"),
+    undefinedValue,
+    nullValue,
+    noPrivateEnvironment,
+    trueValue,
+    falseValue,
     empty,
     absent,
     emptyTuple: createTuple([]),

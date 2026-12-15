@@ -224,6 +224,25 @@ runRule(
 );
 
 runRule(
+  "no-optional-closures",
+  [
+    "const has = (frames, names) => { if (frames === undefined) return false; return frames.some((frame) => names.has(frame)); };",
+    "const has = (frames) => frames?.some((frame) => frame.isLocal);",
+    "const create = (names) => (frames) => frames?.some((frame) => names.has(frame));",
+    "frames?.some((frame) => names.has(frame));",
+  ],
+  {
+    "const has = (frames, names) => frames?.some((frame) => names.has(frame));": ["closure"],
+    "const has = (table, key, names) => table.get(key)?.every((frame) => names.has(frame));": [
+      "closure",
+    ],
+    "const has = (table, names) => table?.frames.find(function (frame) { return names.has(frame); });":
+      ["closure"],
+    "const has = (frames, names) => frames.some?.((frame) => names.has(frame));": ["closure"],
+  },
+);
+
+runRule(
   "no-passthrough-functions",
   [
     "const read = (path) => parse(path, true);",

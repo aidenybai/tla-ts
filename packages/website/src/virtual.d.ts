@@ -16,10 +16,6 @@ declare module "virtual:docs" {
 
 declare module "virtual:bugs" {
   export const npmBugs: import("@/lib/site-data").BugListing[];
-  export const bugSections: Record<
-    string,
-    () => Promise<import("@/lib/site-data").ContentSection[]>
-  >;
 }
 
 declare module "virtual:initial-compilation" {

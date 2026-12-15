@@ -1,12 +1,14 @@
 import { TlaZenonError } from "../../errors";
+import type { Sequent } from "../../obligations/expression";
 import type { DecideOptions, Decision } from "../verdict";
 import { checkProof } from "./check/check";
+import { encodeZenonPhrases } from "./encode";
 import { createRelations } from "./eqrel";
-import { createExpressions } from "./expr";
+import { createExpressions, type Expressions } from "./expr";
 import { createIndex } from "./index-table";
 import { getLimitFailure } from "./limits";
 import { printIsar } from "./isar";
-import { parseZenon } from "./parse";
+import { parseZenon, type Phrase } from "./parse";
 import { separate } from "./phrase";
 import type { Proof } from "./proof";
 import { search, type SearchFailure } from "./search";
@@ -22,10 +24,8 @@ interface ZenonRun {
   formulasCreated: number;
 }
 
-export const runZenon = (text: string, options: DecideOptions): ZenonRun => {
+const runZenonParsed = (exprs: Expressions, parsed: Phrase[], options: DecideOptions): ZenonRun => {
   const limits = { deadline: Date.now() + options.timeLimitMs, signal: options.signal };
-  const exprs = createExpressions();
-  const parsed = parseZenon(exprs, text);
   const phrases = [...getBuiltInDefinitions(exprs), ...parsed];
   const separated = separate(PREDEFINED_SYMBOLS, phrases);
   const relations = createRelations(exprs);
@@ -85,14 +85,30 @@ export const runZenon = (text: string, options: DecideOptions): ZenonRun => {
   };
 };
 
+export const runZenon = (text: string, options: DecideOptions): ZenonRun => {
+  const exprs = createExpressions();
+  return runZenonParsed(exprs, parseZenon(exprs, text), options);
+};
+
 const FAILURE_ERRORS = new Map<ZenonRun["failure"], string>([
   ["exhausted", "Zenon error: exhausted search space without finding a proof\n"],
   ["memory limit", "Zenon error: could not find a proof within the memory size limit\n"],
 ]);
 
-export const decideZenon = (text: string, options: DecideOptions): Omit<Decision, "timeUsedMs"> => {
-  const run = runZenon(text, options);
-  return run.isar === undefined
+const toZenonDecision = (run: ZenonRun): Omit<Decision, "timeUsedMs"> =>
+  run.isar === undefined
     ? { verdict: "unknown", errorOutput: FAILURE_ERRORS.get(run.failure) }
     : { verdict: "unsat", output: run.isar };
+
+export const decideZenon = (text: string, options: DecideOptions): Omit<Decision, "timeUsedMs"> =>
+  toZenonDecision(runZenon(text, options));
+
+export const decideZenonSequent = (
+  sequent: Sequent,
+  options: DecideOptions,
+): Omit<Decision, "timeUsedMs"> | undefined => {
+  const exprs = createExpressions();
+  const parsed = encodeZenonPhrases(exprs, sequent);
+  if (parsed === undefined) return undefined;
+  return toZenonDecision(runZenonParsed(exprs, parsed, options));
 };

@@ -41,6 +41,9 @@ for (const study of studies) {
       if (isPatched) execFileSync("git", ["apply", "-"], { cwd: source, input: study.patch });
       if (study.name === "fast-deep-equal")
         execFileSync(process.execPath, ["build.js"], { cwd: source });
+      if (study.name === "tr46")
+        for (const script of ["generate-mapping-table.mjs", "generate-regexes.mjs"])
+          execFileSync(process.execPath, [join("scripts", script)], { cwd: source });
       if (study.name === "jstat") execFileSync("make", ["jstat.js"], { cwd: source });
       if (study.name === "polished")
         execFileSync(
