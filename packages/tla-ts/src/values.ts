@@ -3374,9 +3374,7 @@ const enumerateSetOperation = (value: SetOperationValue, opened: OpenedStream | 
   if (value.operator === "\\" && !isTlcEnumerable(value.left)) {
     throw createAttemptError(describeUnenumerableDifference, value);
   }
-  if (value.operator === "\\cup") {
-    return toFiniteSet(createEnumeratedSet(listUnionLikeTlc(value, opened))).elements;
-  }
+  if (value.operator === "\\cup") return enumerateUnion(value, opened);
   const isLeftEnumerated = value.operator === "\\" || isTlcEnumerable(value.left);
   const enumerated = isLeftEnumerated ? value.left : value.right;
   const other = isLeftEnumerated ? value.right : value.left;
@@ -3702,26 +3700,8 @@ const enumerateSet = (
       });
       return toFiniteSet(createEnumeratedSet(kept)).elements;
     }
-    case "Union": {
-      const elements: Value[] = [];
-      const add = (element: Value) => {
-        addBoundedElement(elements, element);
-        return false;
-      };
-      for (const [index, set] of (opened
-        ? getOpenedUnionSets(value, opened)
-        : getUnionSets(value, getUnionBase)
-      ).entries()) {
-        const unionSet = getUnionSet(set, index, value);
-        if (isBeyondSetBound(unionSet)) throw new TlaSetBoundError(getSetBoundMessage());
-        someOpenedElement(
-          unionSet,
-          opened && index === 0 && isEnumeratedSet(value.base) ? opened : openSetStream(unionSet),
-          add,
-        );
-      }
-      return toFiniteSet(createEnumeratedSet(elements)).elements;
-    }
+    case "Union":
+      return enumerateUnion(value, opened);
     case "SetOperation":
       return enumerateSetOperation(value, opened);
     case "InfiniteSet":
@@ -4999,23 +4979,35 @@ const openSetStream = (value: Value) =>
 const describeUnenumerableCup = (union: SetOperationValue) =>
   `Attempted to enumerate S \\cup T when S:\n${prettyPrint(formatValue(union.left))}\nand T:\n${prettyPrint(formatValue(union.right))}\nare not both enumerable`;
 
-const listUnionLikeTlc = (union: SetOperationValue, opened: OpenedStream | undefined) => {
-  if (!isTlcEnumerable(union.left) || !isTlcEnumerable(union.right)) {
-    throw createAttemptError(describeUnenumerableCup, union);
-  }
-  const cup = opened?.kind === "Cup" ? opened : undefined;
-  const left = cup ? cup.left : openOperandStream(union.left, true);
-  const right = cup ? cup.right : openOperandStream(union.right, true);
-  if (isBeyondSetBound(union.left)) throw new TlaSetBoundError(getSetBoundMessage());
+const enumerateUnion = (
+  union: SetOperationValue | UnionValue,
+  opened: OpenedStream | undefined,
+) => {
   const elements: Value[] = [];
   const add = (element: Value) => {
     addBoundedElement(elements, element);
     return false;
   };
-  someOpenedElement(union.left, left, add);
-  if (isBeyondSetBound(union.right)) throw new TlaSetBoundError(getSetBoundMessage());
-  someOpenedElement(union.right, right, add);
-  return elements;
+  const capacity = getMaximumSetSize();
+  if (union.kind === "Union") {
+    const sets = opened ? getOpenedUnionSets(union, opened) : getUnionSets(union, getUnionBase);
+    for (let index = 0; index < sets.length; index++) {
+      const set = getUnionSet(sets[index], index, union);
+      const part =
+        opened && index === 0 && isEnumeratedSet(union.base) ? opened : openSetStream(set);
+      someOpenedElement(set, part, add, capacity - elements.length);
+    }
+  } else {
+    if (!isTlcEnumerable(union.left) || !isTlcEnumerable(union.right)) {
+      throw createAttemptError(describeUnenumerableCup, union);
+    }
+    const cup = opened?.kind === "Cup" ? opened : undefined;
+    const left = cup ? cup.left : openOperandStream(union.left, true);
+    const right = cup ? cup.right : openOperandStream(union.right, true);
+    someOpenedElement(union.left, left, add, capacity);
+    someOpenedElement(union.right, right, add, capacity - elements.length);
+  }
+  return toFiniteSet(createEnumeratedSet(elements)).elements;
 };
 
 // TLC's toSetEnum keeps nothing, so a filter whose pass observes something runs it again on the next pass.
@@ -5061,15 +5053,6 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
   if (!isRepeated) value.enumerated = set;
   return set.elements;
 };
-
-const someOpenedElement = (
-  value: Value,
-  opened: OpenedStream | undefined,
-  visit: (element: Value) => boolean,
-) =>
-  typeof value !== "object" || isCachedSet(value)
-    ? toFiniteSet(value).elements.some(visit)
-    : someElementOfStream(value, visit, opened);
 
 // TLC frames a set as its elements() opens the stream, but not as it streams it.
 export const someStreamedElement = (value: Value, visit: (element: Value) => boolean): boolean =>
@@ -5135,11 +5118,16 @@ const getOpenedUnionSets = (value: UnionValue, opened: OpenedStream | undefined)
     isEnumeratedSet(base) ? getUnionBase(base) : getOpenedElements(base, opened),
   );
 
-const someElementOfStream = (
-  value: ObjectValue,
-  visit: (element: Value) => boolean,
+const someOpenedElement = (
+  value: Value,
   opened: OpenedStream | undefined,
+  visit: (element: Value) => boolean,
+  remaining?: number,
 ): boolean => {
+  if (remaining !== undefined && isBeyondSetBound(value))
+    throw new TlaSetBoundError(getSetBoundMessage());
+  if (typeof value !== "object" || isCachedSet(value))
+    return toFiniteSet(value).elements.some(visit);
   markSortedSet(value);
   if (value.kind === "Union") {
     return getOpenedUnionSets(value, opened).some((set, index) => {
@@ -5181,12 +5169,11 @@ const someElementOfStream = (
         : somePulledElement(openProductStream(value), visit);
     }
   }
-  if (
-    value.kind === "Subset" &&
-    value.enumerated === undefined &&
-    getSubsetBaseSize(value) > MAXIMUM_BUILT_SUBSET_BASE
-  ) {
-    return someSubset(getSubsetBase(value), visit, value.cost?.node);
+  if (value.kind === "Subset" && value.enumerated === undefined) {
+    const size = getSubsetBaseSize(value);
+    if (size > MAXIMUM_BUILT_SUBSET_BASE || (remaining !== undefined && 2 ** size > remaining)) {
+      return someSubset(getSubsetBase(value), visit, value.cost?.node);
+    }
   }
   if (value.kind !== "SetOperation") return getUnboundedElements(value).some(visit);
   if (value.operator === "\\cup") {
