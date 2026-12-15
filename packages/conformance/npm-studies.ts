@@ -262343,4 +262343,93 @@ index 9022443..62c5551 100644
    return /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})/
 `,
   },
+  {
+    name: "ip-mapped-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 307,
+    project: "ip",
+    slug: "ip-mapped-hex-loopback",
+    title: "the current release reports an IPv4-mapped loopback written in hex as public",
+    summary:
+      "`isPrivate` and `isLoopback` match the dotted spelling `::ffff:127.0.0.1` but not the equivalent hexadecimal `::ffff:7f00:1` or `::ffff:a00:1`, so the latest `ip` release reports loopback and RFC 1918 addresses as public when a URL uses the mapped form. No CVE covers it.",
+    example:
+      "the record asks `ip@2.0.1` about mapped addresses: `::ffff:7f00:1` is neither private nor loopback, and `::ffff:a00:1` is not private, while `::ffff:127.0.0.1` and `::1` are handled. Browsers and `net` connect `http://[::ffff:7f00:1]/` to 127.0.0.1, so an SSRF guard built on `isPrivate` lets it through. With the record's patch, which converts a mapped hex pair to IPv4 before the checks, both are classified correctly and `::ffff:808:808` stays public.",
+    cause:
+      "the checks compare the textual form against dotted patterns, and the mapped-hex form has no dots. The patch adds `normalizeMapped`, converting `::ffff:hhhh:hhhh` through `fromLong`, and applies it at the top of `isPrivate` and `isLoopback`.",
+    action: "isPrivate()",
+    observation: "mappedLoopback",
+    actual: false,
+    expected: true,
+    invariant: "seesMapped",
+    property:
+      "the record checks the mapped loopback and mapped 10/8 address, a mapped public address, and the dotted forms; `seesMapped` requires the mapped addresses to be classified and the public and dotted controls to stay unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ mappedLoopback = FALSE
+/\ mappedPrivate = FALSE
+/\ publicAddress = TRUE
+/\ dotted = TRUE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ mappedLoopback = FALSE
+/\ mappedPrivate = FALSE
+/\ publicAddress = TRUE
+/\ dotted = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let mappedLoopback = false;
+let mappedPrivate = false;
+let publicAddress = true;
+let dotted = true;
+
+export const isPrivate = () => {
+  tested = true;
+  mappedLoopback = outputs.mappedLoopback === true;
+  mappedPrivate = outputs.mappedPrivate === true;
+  publicAddress = outputs.publicAddress === true;
+  dotted = outputs.dotted === true;
+};
+
+export const seesMapped = () => !tested || (mappedLoopback && mappedPrivate && publicAddress && dotted);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+const mappedLoopback = ip.isPrivate("::ffff:7f00:1") === true && ip.isLoopback("::ffff:7f00:1") === true;
+const mappedPrivate = ip.isPrivate("::ffff:a00:1") === true;
+const publicAddress = ip.isPrivate("::ffff:808:808") === false;
+const dotted = ip.isPrivate("::ffff:127.0.0.1") === true && ip.isPrivate("::1") === true;
+
+console.log(JSON.stringify({ mappedLoopback, mappedPrivate, publicAddress, dotted }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..2c91646 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -307,3 +307,14 @@ ip.isEqual = function (a, b) {
+ 
++ip.normalizeMapped = function (addr) {
++  const match = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(addr);
++  if (!match) {
++    return addr;
++  }
++  const high = parseInt(match[1], 16);
++  const low = parseInt(match[2], 16);
++  return ip.fromLong(((high << 16) | low) >>> 0);
++};
++
+ ip.isPrivate = function (addr) {
++  addr = ip.normalizeMapped(addr);
+   // check loopback addresses first
+@@ -340,2 +351,3 @@ ip.isPublic = function (addr) {
+ ip.isLoopback = function (addr) {
++  addr = ip.normalizeMapped(addr);
+   // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
+`,
+  },
 ];
