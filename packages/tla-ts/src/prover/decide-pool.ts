@@ -1,5 +1,5 @@
 import { TlaProverError } from "../errors";
-import { spawnWorker, type WorkerHandle } from "../worker";
+import { spawnWorkers } from "../worker";
 import type { Backend, DecideOptions, Decision } from "./verdict";
 
 export interface DecideRequest {
@@ -28,10 +28,8 @@ export interface DecidePool {
 }
 
 export const createDecidePool = async (workerCount: number): Promise<DecidePool> => {
-  const workers: WorkerHandle[] = [];
   const queue: PendingDecision[] = [];
   const running = new Map<number, PendingDecision>();
-  const idle: number[] = [];
   let failure: { reason: unknown } | undefined;
   const dispatch = () => {
     while (idle.length > 0 && queue.length > 0) {
@@ -60,18 +58,15 @@ export const createDecidePool = async (workerCount: number): Promise<DecidePool>
     running.clear();
     for (const worker of workers) worker.terminate();
   };
-  workers.push(
-    ...(await Promise.all(
-      Array.from({ length: workerCount }, (_value, index) =>
-        spawnWorker(
-          new URL("./prove-worker.js", import.meta.url),
-          (response: DecideResponse) => onResponse(index, response),
-          terminate,
-        ),
-      ),
-    )),
+  const workers = await spawnWorkers(
+    new URL("./prove-worker.js", import.meta.url),
+    Array.from(
+      { length: workerCount },
+      (_value, index) => (response: DecideResponse) => onResponse(index, response),
+    ),
+    terminate,
   );
-  idle.push(...workers.keys());
+  const idle = [...workers.keys()];
   return {
     decide: (prover, text, options, priority) =>
       new Promise((resolve, reject) => {

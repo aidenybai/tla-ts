@@ -36,7 +36,7 @@ import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
-import { spawnWorker } from "./worker";
+import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
 export const WORKER_INT_STRIDE = 32;
@@ -395,12 +395,10 @@ const checkWithWorkers = async (
   const requests = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
   const remaining = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
   const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
-  const workers = await Promise.all(
-    Array.from({ length: workerCount }, () =>
-      spawnWorker(new URL("./parallel-worker.js", import.meta.url), onMessage, () =>
-        onMessage({ type: "abort" }),
-      ),
-    ),
+  const workers = await spawnWorkers(
+    new URL("./parallel-worker.js", import.meta.url),
+    frontiers.map(() => onMessage),
+    () => onMessage({ type: "abort" }),
   );
   const reportProgress = () => {
     let generated = 0;

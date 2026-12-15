@@ -1,0 +1,47 @@
+import { once } from "node:events";
+import { join } from "node:path";
+import { scheduler } from "node:timers/promises";
+import { setEnvironmentData, type Worker } from "node:worker_threads";
+import { expect, it, onTestFinished } from "vite-plus/test";
+
+const DIST = join(import.meta.dirname, "../../dist/index.js");
+const tlaTs: typeof import("../../src") = await import(DIST);
+
+const watchWorkers = () => {
+  const workers: Worker[] = [];
+  const collect = (worker: Worker) => {
+    workers.push(worker);
+  };
+  process.on("worker", collect);
+  onTestFinished(async () => {
+    process.off("worker", collect);
+    await Promise.all(workers.map((worker) => worker.terminate()));
+  });
+  return async (count: number) => {
+    await scheduler.yield();
+    expect(workers).toHaveLength(count);
+    for (const worker of workers) {
+      if (worker.threadId !== -1) await once(worker, "exit");
+    }
+  };
+};
+
+it("stops the first prover worker if the next worker cannot start", async () => {
+  const waitForExit = watchWorkers();
+  const failure = new Error("second worker");
+  let copies = 0;
+  setEnvironmentData(import.meta.url, {
+    get value() {
+      if (++copies === 2) throw failure;
+      return copies;
+    },
+  });
+  try {
+    await expect(
+      tlaTs.prove({ source: "---- MODULE M ----\nTHEOREM TRUE OBVIOUS\n====", workers: 2 }),
+    ).rejects.toBe(failure);
+  } finally {
+    setEnvironmentData(import.meta.url, undefined);
+  }
+  await waitForExit(1);
+});
