@@ -812,8 +812,17 @@ const PREPARED_FILE = "js-tla-runtime.json";
 const STREAMS_FILE = "js-tla-runtime.streams";
 const OOB_TEXT_MIN_LENGTH = 4096;
 
-interface WrittenPreparedHost extends PreparedHost {
-  binaryLayout: [offset: number, length: number][];
+type ByteRange = [offset: number, length: number];
+
+interface WrittenPreparedHost extends Omit<PreparedHost, "graph" | "extensions"> {
+  graph: Pick<EncodedGraph, "tables">;
+  extensions: Pick<EncodedGraph, "tables">;
+  binaryLayout: [
+    graph: ByteRange,
+    graphBytes: ByteRange,
+    extensions: ByteRange,
+    extensionBytes: ByteRange,
+  ];
   textSlices: [stringIndex: number, offset: number, length: number][];
 }
 
@@ -822,43 +831,41 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
   const path = process.getBuiltinModule("node:path");
   const chunks: Uint8Array[] = [];
   let cursor = 0;
-  const pushChunk = (bytes: Uint8Array, align4: boolean): [number, number] => {
-    if (align4 && (cursor & 3) !== 0) {
-      const pad = 4 - (cursor & 3);
-      chunks.push(new Uint8Array(pad));
-      cursor += pad;
-    }
+  const pushChunk = (bytes: Uint8Array): ByteRange => {
     const start = cursor;
     chunks.push(bytes);
     cursor += bytes.byteLength;
     return [start, bytes.byteLength];
   };
-  const decodeBase64 = (text: string | undefined): Uint8Array =>
-    text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
-  const binaryLayout: [number, number][] = [
-    pushChunk(Buffer.from(prepared.graph.stream, "latin1"), false),
-    pushChunk(decodeBase64(prepared.graph.bytes), true),
-    pushChunk(Buffer.from(prepared.extensions.stream, "latin1"), false),
-    pushChunk(decodeBase64(prepared.extensions.bytes), true),
+  const pushAlignedBytes = (text: string | undefined) => {
+    const bytes =
+      text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
+    if ((cursor & 3) !== 0) {
+      const pad = 4 - (cursor & 3);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
+    return pushChunk(bytes);
+  };
+  const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
+    pushChunk(Buffer.from(prepared.graph.stream, "latin1")),
+    pushAlignedBytes(prepared.graph.bytes),
+    pushChunk(Buffer.from(prepared.extensions.stream, "latin1")),
+    pushAlignedBytes(prepared.extensions.bytes),
   ];
   const graphStrings = prepared.graph.tables[0].slice();
-  const textSlices: [number, number, number][] = [];
+  const textSlices: WrittenPreparedHost["textSlices"] = [];
   for (let index = 0; index < graphStrings.length; index++) {
     const value = graphStrings[index];
     if (value.length >= OOB_TEXT_MIN_LENGTH) {
-      const [offset, length] = pushChunk(Buffer.from(value, "utf8"), false);
+      const [offset, length] = pushChunk(Buffer.from(value, "utf8"));
       const sliceIndex = textSlices.length;
       textSlices.push([index, offset, length]);
       graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
     }
   }
-  const graphTables: EncodedGraph["tables"] = [
-    graphStrings,
-    prepared.graph.tables[1],
-    prepared.graph.tables[2],
-    ...(prepared.graph.tables[3] !== undefined ? [prepared.graph.tables[3]] : []),
-    ...(prepared.graph.tables[4] !== undefined ? [prepared.graph.tables[4]] : []),
-  ] as EncodedGraph["tables"];
+  const graphTables: EncodedGraph["tables"] = [...prepared.graph.tables];
+  graphTables[0] = graphStrings;
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
@@ -867,13 +874,13 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
       extensions: { tables: prepared.extensions.tables },
       binaryLayout,
       textSlices,
-    }),
+    } satisfies WrittenPreparedHost),
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
 };
 
 const readPreparedHost = (
-  forDifferential = false,
+  isDifferential: boolean,
 ): { prepared: PreparedHost; oobTexts: (() => string)[] } | undefined => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
@@ -891,8 +898,8 @@ const readPreparedHost = (
     const view = buffer.subarray(offset, offset + length);
     return (view.byteOffset & 3) === 0 ? view : Uint8Array.from(view);
   };
-  if (forDifferential) {
-    const graphStrings = written.graph.tables[0].slice();
+  if (isDifferential) {
+    const graphStrings = written.graph.tables[0];
     for (const [stringIndex, offset, length] of textSlices) {
       graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
     }
@@ -911,7 +918,7 @@ const readPreparedHost = (
       prepared: {
         ...rest,
         graph: {
-          tables: [graphStrings, ...written.graph.tables.slice(1)] as EncodedGraph["tables"],
+          tables: written.graph.tables,
           stream: readLatin1(0),
           ...(graphBytes === undefined ? {} : { bytes: graphBytes }),
         },
