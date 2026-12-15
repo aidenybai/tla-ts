@@ -6,6 +6,7 @@ import {
   isRelation,
   isMeta,
   preunify,
+  type BinderExpr,
   type Expr,
   type NegatedRelationExpr,
   type NotExpr,
@@ -13,9 +14,18 @@ import {
   type Expressions,
   getStringValue,
 } from "./expr";
-import { getHead } from "./index-table";
-import { insertNode, type Priority, type Queue, insertAll, makeNode } from "./node";
-import { makeRelationRule, makeRule } from "./proof";
+import {
+  EMPTY_NODE_BRANCHES,
+  EMPTY_NODE_EXPRS,
+  insertAll,
+  insertNode,
+  LAZY_GOOD_RULE,
+  type Node,
+  type Priority,
+  type Queue,
+  makeNode,
+} from "./node";
+import { makeRelationRule, makeRule, type Rule } from "./proof";
 import type { SearchContext, SearchRule } from "./rules";
 
 const makeInequalities = (exprs: Expressions, left: Expr[], right: Expr[]) => {
@@ -27,6 +37,46 @@ const makeInequalities = (exprs: Expressions, left: Expr[], right: Expr[]) => {
   return result;
 };
 
+class LazyInstanceNode implements Node {
+  conclusions: Expr[];
+  rule: Rule;
+  priority: Priority;
+  goalness: number;
+  branches: Expr[][] = EMPTY_NODE_BRANCHES;
+  branchCount = 1;
+  words = 22;
+  readonly exprs: Expressions;
+  readonly quantified: BinderExpr;
+  readonly term: Expr;
+  readonly isEx: boolean;
+
+  constructor(
+    exprs: Expressions,
+    conclusions: Expr[],
+    rule: Rule,
+    quantified: BinderExpr,
+    term: Expr,
+    goalness: number,
+    isEx: boolean,
+  ) {
+    this.exprs = exprs;
+    this.conclusions = conclusions;
+    this.rule = rule;
+    this.priority = { instance: quantified };
+    this.goalness = goalness;
+    this.quantified = quantified;
+    this.term = term;
+    this.isEx = isEx;
+  }
+
+  materialize(node: Node): void {
+    const self = node as LazyInstanceNode;
+    const body = self.isEx ? self.exprs.enot(self.quantified.args[1]) : self.quantified.args[1];
+    self.branches = [[self.exprs.substituteOne(self.quantified.args[0], self.term, body)]];
+    self.materialize = undefined as unknown as (node: Node) => void;
+  }
+}
+
 const makeInstance = (
   exprs: Expressions,
   queue: Queue,
@@ -35,26 +85,32 @@ const makeInstance = (
   goalness: number,
 ): Queue => {
   if (quantified.kind === "all") {
-    const instance = exprs.substitute([[quantified.args[0], term]], quantified.args[1]);
     return insertNode(
       queue,
-      makeNode(
+      new LazyInstanceNode(
+        exprs,
         [quantified],
         makeRule("all", [quantified, term]),
-        { instance: quantified },
+        quantified,
+        term,
         goalness,
-        [[instance]],
+        false,
       ),
     );
   }
   if (quantified.kind === "ex") {
-    const instance = exprs.substitute([[quantified.args[0], term]], exprs.enot(quantified.args[1]));
     const negated = exprs.enot(quantified);
     return insertNode(
       queue,
-      makeNode([negated], makeRule("not_ex", [negated, term]), { instance: quantified }, goalness, [
-        [instance],
-      ]),
+      new LazyInstanceNode(
+        exprs,
+        [negated],
+        makeRule("not_ex", [negated, term]),
+        quantified,
+        term,
+        goalness,
+        true,
+      ),
     );
   }
   if (quantified.kind === "app") return queue;
@@ -87,6 +143,58 @@ const isGoodMatch = (left: Expr, right: Expr): boolean => {
   }
 };
 
+class LazyNotEquivNode implements Node {
+  conclusions: Expr[] = EMPTY_NODE_EXPRS;
+  rule = LAZY_GOOD_RULE;
+  priority: Priority;
+  goalness: number;
+  branches: Expr[][] = EMPTY_NODE_BRANCHES;
+  branchCount: number;
+  words: number;
+  readonly exprs: Expressions;
+  readonly isSymmetric: boolean;
+  readonly atom: Expr;
+  readonly negation: NotExpr;
+
+  constructor(
+    exprs: Expressions,
+    isSymmetric: boolean,
+    atom: Expr,
+    negation: NotExpr,
+    priority: Priority,
+    goalness: number,
+    branchCount: number,
+  ) {
+    this.exprs = exprs;
+    this.isSymmetric = isSymmetric;
+    this.atom = atom;
+    this.negation = negation;
+    this.priority = priority;
+    this.goalness = goalness;
+    this.branchCount = branchCount;
+    // 3 + 6 + 3*2 + 1 + 2 + (isObj ? 2 : 0) + 1 + branchCount + 3*branchCount
+    this.words = 19 + (typeof priority === "object" ? 2 : 0) + 4 * branchCount;
+  }
+
+  materialize(node: Node): void {
+    const self = node as LazyNotEquivNode;
+    const atom = self.atom;
+    const negation = self.negation;
+    const args: Expr[] = atom.args;
+    const negatedArgs: Expr[] = negation.args[0].args;
+    self.conclusions = [atom, negation];
+    self.rule = self.isSymmetric
+      ? makeRelationRule("p_not_p_sym", atom.symbol, [atom, negation])
+      : makeRule("p_not_p", [atom, negation]);
+    self.branches = makeInequalities(
+      self.exprs,
+      self.isSymmetric ? [args[1], args[0]] : args,
+      negatedArgs,
+    );
+    self.materialize = undefined as unknown as (node: Node) => void;
+  }
+}
+
 const createNotEquivNode = (
   exprs: Expressions,
   isSymmetric: boolean,
@@ -94,7 +202,7 @@ const createNotEquivNode = (
   posGoalness: number,
   negation: NotExpr,
   negGoalness: number,
-) => {
+): Node | undefined => {
   const negated = negation.args[0];
   const args: Expr[] = atom.args;
   const negatedArgs: Expr[] = negated.args;
@@ -126,14 +234,14 @@ const createNotEquivNode = (
       ? "arity_eq"
       : "arity"
     : { instance: atom };
-  return makeNode(
-    [atom, negation],
-    isSymmetric
-      ? makeRelationRule("p_not_p_sym", atom.symbol, [atom, negation])
-      : makeRule("p_not_p", [atom, negation]),
+  return new LazyNotEquivNode(
+    exprs,
+    isSymmetric,
+    atom,
+    negation,
     priority,
     posGoalness < negGoalness ? posGoalness : negGoalness,
-    makeInequalities(exprs, isSymmetric ? [args[1], args[0]] : args, negatedArgs),
+    args.length,
   );
 };
 
@@ -212,9 +320,9 @@ export const addReflexivity: SearchRule = (context, state, formula, goalness) =>
 export const addPreunification: SearchRule = (context, state, formula, goalness) => {
   const matches =
     formula.kind === "not" && formula.args[0].kind === "app"
-      ? context.index.getPositive(formula.args[0].symbol)
+      ? context.index.getPositiveById(formula.args[0].symbolId)
       : formula.kind === "app"
-        ? context.index.getNegative(formula.symbol)
+        ? context.index.getNegativeById(formula.symbolId)
         : undefined;
   if (matches === undefined) return false;
   let current = state.queue;
@@ -259,6 +367,65 @@ export const addCongruence: SearchRule = (context, state, formula, goalness) => 
   return false;
 };
 
+class LazyTransNode implements Node {
+  conclusions: Expr[] = EMPTY_NODE_EXPRS;
+  rule = LAZY_GOOD_RULE;
+  priority: Priority;
+  goalness: number;
+  branches: Expr[][] = EMPTY_NODE_BRANCHES;
+  branchCount = 2;
+  // 3 + 6 + 3*2 + 1 + 2 + 0 + 1 + 2 + 3*2 + 3*2 = 33
+  words = 33;
+  readonly exprs: Expressions;
+  readonly isSymmetric: boolean;
+  readonly atom: RelationExpr;
+  readonly negation: NegatedRelationExpr;
+
+  constructor(
+    exprs: Expressions,
+    isSymmetric: boolean,
+    atom: RelationExpr,
+    negation: NegatedRelationExpr,
+    goalness: number,
+  ) {
+    this.exprs = exprs;
+    this.isSymmetric = isSymmetric;
+    this.atom = atom;
+    this.negation = negation;
+    this.priority = atom.symbolId === EQ_ID ? "arity_eq" : "arity";
+    this.goalness = goalness;
+  }
+
+  materialize(node: Node): void {
+    const self = node as LazyTransNode;
+    const exprs = self.exprs;
+    const atom = self.atom;
+    const negation = self.negation;
+    const negated = negation.args[0];
+    const relation = atom.symbol;
+    const relationId = atom.symbolId;
+    const left = atom.args[0];
+    const right = atom.args[1];
+    const negatedLeft = negated.args[0];
+    const negatedRight = negated.args[1];
+    const term0 = self.isSymmetric ? negatedRight : negatedLeft;
+    const term3 = self.isSymmetric ? negatedLeft : negatedRight;
+    const isEq = relationId === EQ_ID;
+    const firstNeq = exprs.eneq(term0, left);
+    const secondNeq = exprs.eneq(right, term3);
+    self.conclusions = [atom, negation];
+    self.rule = makeRule(self.isSymmetric ? "trans_sym" : "trans", [atom, negation]);
+    self.branches = [
+      [firstNeq, isEq ? firstNeq : exprs.enot(exprs.eapp2ById(relation, relationId, term0, left))],
+      [
+        secondNeq,
+        isEq ? secondNeq : exprs.enot(exprs.eapp2ById(relation, relationId, right, term3)),
+      ],
+    ];
+    self.materialize = undefined as unknown as (node: Node) => void;
+  }
+}
+
 const makeTransNode = (
   exprs: Expressions,
   isSymmetric: boolean,
@@ -266,33 +433,80 @@ const makeTransNode = (
   posGoalness: number,
   negation: NegatedRelationExpr,
   negGoalness: number,
-) => {
-  const negated = negation.args[0];
-  const relation = atom.symbol;
-  const relationId = atom.symbolId;
-  const left = atom.args[0];
-  const right = atom.args[1];
-  const negatedLeft = negated.args[0];
-  const negatedRight = negated.args[1];
-  const term0 = isSymmetric ? negatedRight : negatedLeft;
-  const term3 = isSymmetric ? negatedLeft : negatedRight;
-  const isEq = relationId === EQ_ID;
-  const firstNeq = exprs.eneq(term0, left);
-  const secondNeq = exprs.eneq(right, term3);
-  return makeNode(
-    [atom, negation],
-    makeRule(isSymmetric ? "trans_sym" : "trans", [atom, negation]),
-    isEq ? "arity_eq" : "arity",
+): Node =>
+  new LazyTransNode(
+    exprs,
+    isSymmetric,
+    atom,
+    negation,
     posGoalness < negGoalness ? posGoalness : negGoalness,
-    [
-      [firstNeq, isEq ? firstNeq : exprs.enot(exprs.eapp2ById(relation, relationId, term0, left))],
-      [
-        secondNeq,
-        isEq ? secondNeq : exprs.enot(exprs.eapp2ById(relation, relationId, right, term3)),
-      ],
-    ],
   );
-};
+
+class LazyTransEqualityNode implements Node {
+  conclusions: Expr[] = EMPTY_NODE_EXPRS;
+  rule = LAZY_GOOD_RULE;
+  priority: Priority;
+  goalness: number;
+  branches: Expr[][] = EMPTY_NODE_BRANCHES;
+  branchCount = 3;
+  // 3 + 6 + 3*2 + 1 + 3 + 0 + 1 + 3 + 3*(2+2+2) = 41
+  words = 41;
+  readonly context: SearchContext;
+  readonly isSymmetric: boolean;
+  readonly equality: RelationExpr;
+  readonly negation: NegatedRelationExpr;
+
+  constructor(
+    context: SearchContext,
+    isSymmetric: boolean,
+    equality: RelationExpr,
+    negation: NegatedRelationExpr,
+    goalness: number,
+  ) {
+    this.context = context;
+    this.isSymmetric = isSymmetric;
+    this.equality = equality;
+    this.negation = negation;
+    this.priority = negation.args[0].symbolId === EQ_ID ? "arity_eq" : "arity";
+    this.goalness = goalness;
+  }
+
+  materialize(node: Node): void {
+    const self = node as LazyTransEqualityNode;
+    const context = self.context;
+    const exprs = context.exprs;
+    const equality = self.equality;
+    const negation = self.negation;
+    const left = equality.args[0];
+    const right = equality.args[1];
+    const negated = negation.args[0];
+    const relation = negated.symbol;
+    const relationId = negated.symbolId;
+    const isEq = relationId === EQ_ID;
+    const negatedLeft = negated.args[0];
+    const negatedRight = negated.args[1];
+    const isRelationSymmetric = isEq || context.relations.isSymmetric(relation);
+    const term0 = self.isSymmetric && isRelationSymmetric ? negatedRight : negatedLeft;
+    const term1 = self.isSymmetric && !isRelationSymmetric ? right : left;
+    const term2 = self.isSymmetric && !isRelationSymmetric ? left : right;
+    const term3 = self.isSymmetric && isRelationSymmetric ? negatedLeft : negatedRight;
+    const first = exprs.enot(exprs.eapp2ById(relation, relationId, term0, term1));
+    const second = exprs.enot(exprs.eapp2ById(relation, relationId, term2, term3));
+    const name = self.isSymmetric
+      ? isRelationSymmetric
+        ? "trans_eq_sym"
+        : "trans_eq2"
+      : "trans_eq";
+    self.conclusions = [equality, negation];
+    self.rule = makeRule(name, [left, right, negation]);
+    self.branches = [
+      [isEq ? first : exprs.eneq(term0, term1), first],
+      [first, second],
+      [isEq ? second : exprs.eneq(term2, term3), second],
+    ];
+    self.materialize = undefined as unknown as (node: Node) => void;
+  }
+}
 
 const makeTransEqualityNode = (
   context: SearchContext,
@@ -301,36 +515,14 @@ const makeTransEqualityNode = (
   eqGoalness: number,
   negation: NegatedRelationExpr,
   negGoalness: number,
-) => {
-  const exprs = context.exprs;
-  const left = equality.args[0];
-  const right = equality.args[1];
-  const negated = negation.args[0];
-  const relation = negated.symbol;
-  const relationId = negated.symbolId;
-  const isEq = relationId === EQ_ID;
-  const negatedLeft = negated.args[0];
-  const negatedRight = negated.args[1];
-  const isRelationSymmetric = isEq || context.relations.isSymmetric(relation);
-  const term0 = isSymmetric && isRelationSymmetric ? negatedRight : negatedLeft;
-  const term1 = isSymmetric && !isRelationSymmetric ? right : left;
-  const term2 = isSymmetric && !isRelationSymmetric ? left : right;
-  const term3 = isSymmetric && isRelationSymmetric ? negatedLeft : negatedRight;
-  const first = exprs.enot(exprs.eapp2ById(relation, relationId, term0, term1));
-  const second = exprs.enot(exprs.eapp2ById(relation, relationId, term2, term3));
-  const name = isSymmetric ? (isRelationSymmetric ? "trans_eq_sym" : "trans_eq2") : "trans_eq";
-  return makeNode(
-    [equality, negation],
-    makeRule(name, [left, right, negation]),
-    isEq ? "arity_eq" : "arity",
+): Node =>
+  new LazyTransEqualityNode(
+    context,
+    isSymmetric,
+    equality,
+    negation,
     eqGoalness < negGoalness ? eqGoalness : negGoalness,
-    [
-      [isEq ? first : exprs.eneq(term0, term1), first],
-      [first, second],
-      [isEq ? second : exprs.eneq(term2, term3), second],
-    ],
   );
-};
 
 export const addTransitivity: SearchRule = (context, state, formula, goalness) => {
   const exprs = context.exprs;
@@ -340,9 +532,9 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
     const left = formula.args[0];
     const right = formula.args[1];
     if (left.kind === "meta" && right.kind === "meta") {
-      const negatives = index.getNegative("=");
+      const negatives = index.getNegativeById(EQ_ID);
       if (negatives === undefined || negatives.length === 0) return false;
-      const nodes: ReturnType<typeof makeNode>[] = [];
+      const nodes: Node[] = [];
       for (let position = negatives.length - 1; position >= 0; position--) {
         const match = negatives[position];
         if (isNegatedRelation(match)) {
@@ -362,13 +554,13 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
       return false;
     }
     if (!index.addTrans(formula)) return false;
-    const leftHead = getHead(left);
-    const rightHead = getHead(right);
-    if (leftHead === undefined || rightHead === undefined) return false;
-    const leftLeft = index.getAllNegTransLeftRaw(leftHead);
-    const leftRight = index.getAllNegTransLeftRaw(rightHead);
-    const rightLeft = index.getAllNegTransRightRaw(leftHead);
-    const rightRight = index.getAllNegTransRightRaw(rightHead);
+    const leftHead = index.getHeadIdOfExpr(left);
+    const rightHead = index.getHeadIdOfExpr(right);
+    if (leftHead === -1 || rightHead === -1) return false;
+    const leftLeft = index.getAllNegTransLeftById(leftHead);
+    const leftRight = index.getAllNegTransLeftById(rightHead);
+    const rightLeft = index.getAllNegTransRightById(leftHead);
+    const rightRight = index.getAllNegTransRightById(rightHead);
     if (
       (leftLeft === undefined || leftLeft.length === 0) &&
       (leftRight === undefined || leftRight.length === 0) &&
@@ -377,7 +569,7 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
     ) {
       return false;
     }
-    const nodes: ReturnType<typeof makeNode>[] = [];
+    const nodes: Node[] = [];
     if (leftLeft !== undefined) {
       for (let position = leftLeft.length - 1; position >= 0; position--) {
         const match = leftLeft[position];
@@ -416,14 +608,15 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
   if (isRelation(formula) && relations.isTransitive(formula.symbol)) {
     if (!index.addTrans(formula)) return false;
     const relation = formula.symbol;
-    const leftHead = getHead(formula.args[0]);
-    const rightHead = getHead(formula.args[1]);
-    if (leftHead === undefined || rightHead === undefined) return false;
+    const relationId = formula.symbolId;
+    const leftHead = index.getHeadIdOfExpr(formula.args[0]);
+    const rightHead = index.getHeadIdOfExpr(formula.args[1]);
+    if (leftHead === -1 || rightHead === -1) return false;
     const isSymmetric = relations.isSymmetric(relation);
-    const leftLeft = index.getNegTransLeftRaw(relation, leftHead);
-    const leftRight = isSymmetric ? index.getNegTransLeftRaw(relation, rightHead) : undefined;
-    const rightLeft = isSymmetric ? index.getNegTransRightRaw(relation, leftHead) : undefined;
-    const rightRight = index.getNegTransRightRaw(relation, rightHead);
+    const leftLeft = index.getNegTransLeftById(relationId, leftHead);
+    const leftRight = isSymmetric ? index.getNegTransLeftById(relationId, rightHead) : undefined;
+    const rightLeft = isSymmetric ? index.getNegTransRightById(relationId, leftHead) : undefined;
+    const rightRight = index.getNegTransRightById(relationId, rightHead);
     if (
       (leftLeft === undefined || leftLeft.length === 0) &&
       (leftRight === undefined || leftRight.length === 0) &&
@@ -432,7 +625,7 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
     ) {
       return false;
     }
-    const nodes: ReturnType<typeof makeNode>[] = [];
+    const nodes: Node[] = [];
     if (leftLeft !== undefined) {
       for (let position = leftLeft.length - 1; position >= 0; position--) {
         const match = leftLeft[position];
@@ -464,14 +657,15 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
   const atom = formula.args[0];
   if (!relations.isTransitive(atom.symbol)) return false;
   const relation = atom.symbol;
+  const relationId = atom.symbolId;
   index.addNegTrans(formula);
-  const leftHead = getHead(atom.args[0]);
-  const rightHead = getHead(atom.args[1]);
-  if (leftHead === undefined || rightHead === undefined) return false;
+  const leftHead = index.getHeadIdOfExpr(atom.args[0]);
+  const rightHead = index.getHeadIdOfExpr(atom.args[1]);
+  if (leftHead === -1 || rightHead === -1) return false;
   const isSymmetric = relations.isSymmetric(relation);
-  const nodes: ReturnType<typeof makeNode>[] = [];
-  if (atom.symbolId !== EQ_ID) {
-    const eqRightRight = index.getTransRightRaw("=", rightHead);
+  const nodes: Node[] = [];
+  if (relationId !== EQ_ID) {
+    const eqRightRight = index.getTransRightById(EQ_ID, rightHead);
     if (eqRightRight !== undefined) {
       for (let position = 0; position < eqRightRight.length; position++) {
         const match = eqRightRight[position];
@@ -480,7 +674,7 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
         );
       }
     }
-    const eqLeftRight = index.getTransLeftRaw("=", rightHead);
+    const eqLeftRight = index.getTransLeftById(EQ_ID, rightHead);
     if (eqLeftRight !== undefined) {
       for (let position = 0; position < eqLeftRight.length; position++) {
         const match = eqLeftRight[position];
@@ -489,7 +683,7 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
         );
       }
     }
-    const eqRightLeft = index.getTransRightRaw("=", leftHead);
+    const eqRightLeft = index.getTransRightById(EQ_ID, leftHead);
     if (eqRightLeft !== undefined) {
       for (let position = 0; position < eqRightLeft.length; position++) {
         const match = eqRightLeft[position];
@@ -498,7 +692,7 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
         );
       }
     }
-    const eqLeftLeft = index.getTransLeftRaw("=", leftHead);
+    const eqLeftLeft = index.getTransLeftById(EQ_ID, leftHead);
     if (eqLeftLeft !== undefined) {
       for (let position = 0; position < eqLeftLeft.length; position++) {
         const match = eqLeftLeft[position];
@@ -508,7 +702,7 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
       }
     }
   }
-  const relLeftLeft = index.getTransLeftRaw(relation, leftHead);
+  const relLeftLeft = index.getTransLeftById(relationId, leftHead);
   if (relLeftLeft !== undefined) {
     for (let position = relLeftLeft.length - 1; position >= 0; position--) {
       const match = relLeftLeft[position];
@@ -516,14 +710,14 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
     }
   }
   if (isSymmetric) {
-    const relRightLeft = index.getTransRightRaw(relation, leftHead);
+    const relRightLeft = index.getTransRightById(relationId, leftHead);
     if (relRightLeft !== undefined) {
       for (let position = relRightLeft.length - 1; position >= 0; position--) {
         const match = relRightLeft[position];
         nodes.push(makeTransNode(exprs, true, match, index.getGoalness(match), formula, goalness));
       }
     }
-    const relLeftRight = index.getTransLeftRaw(relation, rightHead);
+    const relLeftRight = index.getTransLeftById(relationId, rightHead);
     if (relLeftRight !== undefined) {
       for (let position = relLeftRight.length - 1; position >= 0; position--) {
         const match = relLeftRight[position];
@@ -531,7 +725,7 @@ export const addTransitivity: SearchRule = (context, state, formula, goalness) =
       }
     }
   }
-  const relRightRight = index.getTransRightRaw(relation, rightHead);
+  const relRightRight = index.getTransRightById(relationId, rightHead);
   if (relRightRight !== undefined) {
     for (let position = relRightRight.length - 1; position >= 0; position--) {
       const match = relRightRight[position];
@@ -549,9 +743,9 @@ export const addSymmetricMatches: SearchRule = (context, state, formula, goalnes
   const index = context.index;
   const exprs = context.exprs;
   if (formula.kind === "not") {
-    const matches = index.getPositive(atom.symbol);
+    const matches = index.getPositiveById(atom.symbolId);
     if (matches === undefined || matches.length === 0) return false;
-    const nodes: ReturnType<typeof makeNode>[] = [];
+    const nodes: Node[] = [];
     for (let position = matches.length - 1; position >= 0; position--) {
       const match = matches[position];
       const node = createNotEquivNode(
@@ -567,9 +761,9 @@ export const addSymmetricMatches: SearchRule = (context, state, formula, goalnes
     if (nodes.length > 0) state.queue = insertAll(state.queue, nodes);
     return false;
   }
-  const matches = index.getNegative(atom.symbol);
+  const matches = index.getNegativeById(atom.symbolId);
   if (matches === undefined || matches.length === 0) return false;
-  const nodes: ReturnType<typeof makeNode>[] = [];
+  const nodes: Node[] = [];
   for (let position = matches.length - 1; position >= 0; position--) {
     const match = matches[position];
     const node = createNotEquivNode(
@@ -592,9 +786,9 @@ export const addMatches: SearchRule = (context, state, formula, goalness) => {
   const index = context.index;
   const exprs = context.exprs;
   if (formula.kind === "not") {
-    const matches = index.getPositive(atom.symbol);
+    const matches = index.getPositiveById(atom.symbolId);
     if (matches === undefined || matches.length === 0) return true;
-    const nodes: ReturnType<typeof makeNode>[] = [];
+    const nodes: Node[] = [];
     for (let position = matches.length - 1; position >= 0; position--) {
       const match = matches[position];
       const node = createNotEquivNode(
@@ -610,9 +804,9 @@ export const addMatches: SearchRule = (context, state, formula, goalness) => {
     if (nodes.length > 0) state.queue = insertAll(state.queue, nodes);
     return true;
   }
-  const matches = index.getNegative(atom.symbol);
+  const matches = index.getNegativeById(atom.symbolId);
   if (matches === undefined || matches.length === 0) return true;
-  const nodes: ReturnType<typeof makeNode>[] = [];
+  const nodes: Node[] = [];
   for (let position = matches.length - 1; position >= 0; position--) {
     const match = matches[position];
     const node = createNotEquivNode(

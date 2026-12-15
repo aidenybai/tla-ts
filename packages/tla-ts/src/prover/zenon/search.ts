@@ -1,5 +1,14 @@
 import { TlaZenonError } from "../../errors";
-import { difference, isApp, isDisjoint, isMeta, isRelation, union, type Expr } from "./expr";
+import {
+  difference,
+  IN_ID,
+  isApp,
+  isDisjoint,
+  isMeta,
+  isRelation,
+  union,
+  type Expr,
+} from "./expr";
 import { getLimitFailure, type Limits } from "./limits";
 import { EMPTY_QUEUE, getQueueHead, removeNode, type Node, type Queue } from "./node";
 import { stableSort } from "./ocaml";
@@ -25,7 +34,9 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
     if (
       isTrivial(context, formula) ||
       (formula.kind === "not" &&
-        isApp(formula.args[0], "TLA.in", 2) &&
+        formula.args[0].kind === "app" &&
+        formula.args[0].symbolId === IN_ID &&
+        formula.args[0].args.length === 2 &&
         formula.args[0].args[1].kind === "var" &&
         formula.args[0].args[1].symbol === "TLA.emptyset")
     )
@@ -33,7 +44,7 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
     if (index.isMember(formula) || kept.includes(formula)) continue;
     const atom = formula.kind === "not" ? formula.args[0] : formula;
     if (isRelation(atom) && relations.isSymmetric(atom.symbol)) {
-      const swapped = exprs.eapp2(atom.symbol, atom.args[1], atom.args[0]);
+      const swapped = exprs.eapp2ById(atom.symbol, atom.symbolId, atom.args[1], atom.args[0]);
       const reversed = formula.kind === "not" ? exprs.enot(swapped) : swapped;
       if (!index.isMember(reversed) && !kept.includes(reversed)) kept.push(formula);
       continue;
@@ -265,7 +276,9 @@ export const search = (
       const removed = removeNode(queue);
       if (removed === undefined) return "exhausted";
       queue = removed[1];
-      const branches = removed[0].branches;
+      const popped = removed[0];
+      if (popped.materialize !== undefined) popped.materialize(popped);
+      const branches = popped.branches;
       const reduced: Expr[][] = [];
       let isDead = false;
       for (let branchIndex = 0; branchIndex < branches.length; branchIndex++) {
@@ -277,7 +290,7 @@ export const search = (
         reduced.push(reducedBranch);
       }
       if (isDead) continue;
-      const searchNode = { ...removed[0], branches: reduced };
+      const searchNode = { ...popped, branches: reduced };
       const result = advance(
         searchNode,
         queue,

@@ -26,14 +26,13 @@ import {
   getHyp,
 } from "../../obligations/expression";
 import { renderDoc } from "../../obligations/format";
-import { getLevelInfo } from "../../obligations/levels";
+import { checkHypLevel, getExprLevel } from "../../obligations/levels";
 import { printExpression } from "../../obligations/printer";
 import { getMd5 } from "./md5";
 
 type Rewrite = (scope: Scope | undefined, expression: Expr) => Expr;
 
-const getLevel = (scope: Scope | undefined, expression: Expr) =>
-  getLevelInfo(scope, expression).level;
+const getLevel = (scope: Scope | undefined, expression: Expr) => getExprLevel(scope, expression);
 
 const isBuiltin = (
   expression: Expr,
@@ -452,6 +451,12 @@ const coalesceModal: Rewrite = (scope, expression) => {
   throw new TlapmBugError();
 };
 
+const checkLevelsContext = createContextMap<Scope | undefined>(undefined, (scope, hyp) => {
+  const next = adjoin(scope, hyp);
+  checkHypLevel(next);
+  return [next, hyp];
+});
+
 const expandActionSequent = createSequentMap(expandAction, "all");
 
 const expandUnchangedSequent = createSequentMap(expandUnchanged, "all");
@@ -461,8 +466,9 @@ const commuteSequent = createSequentMap(commuteSymbols, "all");
 const coalesceSequent = createSequentMap(coalesceModal, "visible");
 
 export const processObligation = (sequent: Sequent): Sequent => {
-  getLevelInfo(undefined, { kind: "Sequent", sequent });
   const keys = sequent.context;
+  const checked = checkLevelsContext(keys);
+  getExprLevel(checked.state, sequent.active);
   const expanded = expandUnchangedSequent(keys, expandActionSequent(keys, sequent));
   const commuted = commuteSequent(keys, expanded);
   return coalesceSequent(keys, renameObligation(commuted, sequent));

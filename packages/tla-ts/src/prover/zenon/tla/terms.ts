@@ -1,12 +1,21 @@
 import { TlaZenonError } from "../../../errors";
-import { isApp, isRelation, type Expr, type Expressions, type RelationExpr } from "../expr";
+import {
+  EQ_ID,
+  FAPPLY_ID,
+  IN_ID,
+  isApp,
+  isRelation,
+  type Expr,
+  type Expressions,
+  type RelationExpr,
+} from "../expr";
 import type { Index } from "../index-table";
 import type { Node, Priority } from "../node";
 import { makeRule, type Rule } from "../proof";
 
 export type Item = Node | "stop";
 
-export const SET_CONSTRUCTORS = [
+export const SET_CONSTRUCTORS = new Set([
   "TLA.emptyset",
   "TLA.upair",
   "TLA.addElt",
@@ -30,28 +39,33 @@ export const SET_CONSTRUCTORS = [
   "arith.intrange",
   "TLA.Seq",
   "TLA.recordset",
-];
+]);
 
-export const FUNCTION_CONSTRUCTORS = ["TLA.Fcn", "TLA.except", "TLA.oneArg", "TLA.extend"];
+export const FUNCTION_CONSTRUCTORS = new Set([
+  "TLA.Fcn",
+  "TLA.except",
+  "TLA.oneArg",
+  "TLA.extend",
+]);
 
 export const isVariable = (expression: Expr, name: string) =>
   expression.kind === "var" && expression.symbol === name;
 
-export const isConstructor = (constructors: string[], expression: Expr) =>
-  (expression.kind === "var" || expression.kind === "app") &&
-  constructors.includes(expression.symbol);
+export const isConstructor = (constructors: ReadonlySet<string>, expression: Expr) =>
+  (expression.kind === "var" || expression.kind === "app") && constructors.has(expression.symbol);
 
 export const isNotEquiv = (expression: Expr) => isApp(expression, "$notequiv");
 
 const isString = (expression: Expr) => isApp(expression, "$string");
 
-export const equal = (exprs: Expressions, left: Expr, right: Expr) => exprs.eapp2("=", left, right);
+export const equal = (exprs: Expressions, left: Expr, right: Expr) =>
+  exprs.eapp2ById("=", EQ_ID, left, right);
 
 export const member = (exprs: Expressions, element: Expr, set: Expr) =>
-  exprs.eapp2("TLA.in", element, set);
+  exprs.eapp2ById("TLA.in", IN_ID, element, set);
 
 export const fapply = (exprs: Expressions, fcn: Expr, argument: Expr) =>
-  exprs.eapp2("TLA.fapply", fcn, argument);
+  exprs.eapp2ById("TLA.fapply", FAPPLY_ID, fcn, argument);
 
 export const domain = (exprs: Expressions, fcn: Expr) => exprs.eapp1("TLA.DOMAIN", fcn);
 

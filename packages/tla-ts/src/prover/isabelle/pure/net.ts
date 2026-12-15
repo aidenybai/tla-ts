@@ -2,7 +2,7 @@ import { boundName } from "./name";
 import {
   collectTableValuesDesc,
   emptyFastStringTable,
-  lookupTable,
+  lookupFastStringTable,
   updateTable,
   type Table,
 } from "./table";
@@ -73,7 +73,7 @@ export const insertNet = <Item>(
       ? expanded.comb
       : key.kind === "Var"
         ? expanded.var
-        : (lookupTable(expanded.atoms, key.name) ?? emptyNet);
+        : (lookupFastStringTable(expanded.atoms, key.name) ?? emptyNet);
   }, net);
   const items = leaf.kind === "Leaf" ? leaf.items : [];
   if (items.some((other) => isEqual(other, item))) return undefined;
@@ -126,12 +126,12 @@ const collectRands = <Item>(
     return;
   }
   if (term.kind === "Const" || term.kind === "Free") {
-    const child = lookupTable(net.atoms, term.name);
+    const child = lookupFastStringTable(net.atoms, term.name);
     if (child !== undefined) out.push(child);
     return;
   }
   if (term.kind === "Bound") {
-    const child = lookupTable(net.atoms, boundName(term.index));
+    const child = lookupFastStringTable(net.atoms, boundName(term.index));
     if (child !== undefined) out.push(child);
   }
 };
@@ -154,9 +154,12 @@ const collectMatching = <Item>(
   if (net.var !== emptyNet) out.push(net.var);
 };
 
-const extractLeafItems = <Item>(nets: readonly Net<Item>[]): Item[] => {
+const scratchMatched: Net<unknown>[] = [];
+const scratchWork: Net<unknown>[] = [];
+
+const extractLeafItemsFrom = <Item>(nets: readonly Net<Item>[], start: number): Item[] => {
   const items: Item[] = [];
-  for (let index = 0; index < nets.length; index += 1) {
+  for (let index = start; index < nets.length; index += 1) {
     const net = nets[index];
     if (net.kind === "Leaf") {
       const leafItems = net.items;
@@ -168,14 +171,30 @@ const extractLeafItems = <Item>(nets: readonly Net<Item>[]): Item[] => {
   return items;
 };
 
-export const matchTermNet = <Item>(net: Net<Item>, term: Term) => {
-  const matched: Net<Item>[] = [];
-  collectMatching(false, term, net, matched, []);
-  return extractLeafItems(matched);
+export const matchTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
+  const matched = scratchMatched as Net<Item>[];
+  const work = scratchWork as Net<Item>[];
+  const matchedBase = matched.length;
+  const workBase = work.length;
+  try {
+    collectMatching(false, term, net, matched, work);
+    return extractLeafItemsFrom(matched, matchedBase);
+  } finally {
+    matched.length = matchedBase;
+    work.length = workBase;
+  }
 };
 
-export const unifyTermNet = <Item>(net: Net<Item>, term: Term) => {
-  const matched: Net<Item>[] = [];
-  collectMatching(true, term, net, matched, []);
-  return extractLeafItems(matched);
+export const unifyTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
+  const matched = scratchMatched as Net<Item>[];
+  const work = scratchWork as Net<Item>[];
+  const matchedBase = matched.length;
+  const workBase = work.length;
+  try {
+    collectMatching(true, term, net, matched, work);
+    return extractLeafItemsFrom(matched, matchedBase);
+  } finally {
+    matched.length = matchedBase;
+    work.length = workBase;
+  }
 };

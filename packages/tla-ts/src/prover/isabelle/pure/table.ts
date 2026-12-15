@@ -177,6 +177,11 @@ const INDEXNAME_OPS: TableOps<IndexKey> = {
   insert: insertIndexname,
 };
 
+export const lookupFastStringTable = <Value>(
+  table: Table<string, Value>,
+  key: string,
+): Value | undefined => (table.root === undefined ? undefined : lookupFastString(table.root, key));
+
 const lookupFastString = <Value>(root: Node<string, Value>, key: string): Value | undefined => {
   let node = root;
   const keyLength = key.length;

@@ -499,6 +499,7 @@ const isPathMatchingExpr = (
 
 export const createExpressions = () => {
   const binders = new Map<number, PathLambdaHandle[]>();
+  const pendingByExact = new Map<number, PendingPathLambda[]>();
   const vars = new Map<string, VarExpr>();
   let notTrue: NotExpr | undefined;
   let notFalse: NotExpr | undefined;
@@ -1227,6 +1228,29 @@ export const createExpressions = () => {
 
   const registerPathLambda = (steps: readonly FrameStep[], holeIndex: number): PathLambdaHandle => {
     if (steps.length === 0 && identityLambda !== undefined) return identityLambda;
+    let exactHash = steps.length;
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      if (step.kind === "not") {
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ STRUCT_TAGS.not;
+      } else {
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.symbolId;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.position;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.args.length;
+        for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
+          if (argIndex !== step.position) {
+            exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.args[argIndex].id;
+          }
+        }
+      }
+    }
+    const exactBucket = pendingByExact.get(exactHash);
+    if (exactBucket !== undefined) {
+      for (let index = 0; index < exactBucket.length; index++) {
+        const existing = exactBucket[index];
+        if (isSameSteps(existing.steps, steps)) return existing.materialized ?? existing;
+      }
+    }
     let bodyStructHash = STRUCT_TAGS.var;
     let freeVarsMask = 0;
     for (let index = steps.length - 1; index >= 0; index--) {
@@ -1253,9 +1277,7 @@ export const createExpressions = () => {
     if (bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
         const existing = bucket[index];
-        if (existing.kind === "pending") {
-          if (isSameSteps(existing.steps, steps)) return existing;
-        } else if (
+        if (
           existing.kind === "lam" &&
           existing.symbol === "" &&
           isPathMatchingExpr(existing.args[0], existing.args[1], steps, 0)
@@ -1272,6 +1294,8 @@ export const createExpressions = () => {
       freeVarsMask,
       materialized: undefined,
     };
+    if (exactBucket === undefined) pendingByExact.set(exactHash, [pending]);
+    else exactBucket.push(pending);
     if (bucket === undefined) binders.set(bucketKey, [pending]);
     else bucket.push(pending);
     if (steps.length === 0) identityLambda = pending;
@@ -1309,6 +1333,7 @@ export const createExpressions = () => {
     reserveVar,
     materializeVar,
     substitute,
+    substituteOne,
     substituteSecondOrder,
     apply: (lambda: Expr, argument: Expr) => {
       if (lambda.kind !== "lam") throw new TlaZenonError("Zenon: higher-order application");
