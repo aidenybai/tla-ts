@@ -5544,6 +5544,37 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "Trace",
+      "spec",
+      "Spec == x = 0 /\\ Trace /\\ [][x' = x]_x",
+      "SPECIFICATION Spec",
+      "public static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+    [
+      "CounterExample",
+      "property",
+      "Spec == x = 0 /\\ [][x' = x]_x\nProp == []TRUE /\\ CounterExample",
+      "SPECIFICATION Spec\nPROPERTY Prop",
+      "public static tlc2.value.impl.Value tlc2.module.TLCExt.error(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+  ])(
+    "names the Java method a %s conjunct of a %s equals, though the operator reads the behavior",
+    async (conjunct, usage, definitions, config, signature) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLCExt\nVARIABLE x\n${definitions}\n====`,
+          config,
+        }),
+      ).rejects.toThrow(
+        new TlaConfigError(
+          `The operator ${conjunct}, which equals <Java Method: ${signature}>,\ncannot be used as a ${usage}`,
+        ),
+      );
+    },
+  );
+
   it("rejects constant conjuncts of the specification and properties that aren't TRUE", async () => {
     const checkSpec = (definitions: string, config: string) =>
       check({

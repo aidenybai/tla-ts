@@ -432,16 +432,23 @@ const isTrueValue = (
   environment: Environment,
   usage: string,
 ) => {
-  if (value === undefined) return false;
+  const builtin = getValueBuiltin(key, environment);
+  // TLC's SpecProcessor binds every Java override in defns, so a state-level one such as Trace has a value there too.
+  const description =
+    builtin?.signature !== undefined
+      ? formatBuiltin(builtin)
+      : value === undefined
+        ? undefined
+        : formatValue(value);
+  if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
   if (value === false) {
     throw new TlaConfigError(`The spec is trivially false because ${name} is false.`);
   }
   if (value !== true) {
-    const builtin = getValueBuiltin(key, environment);
     throw new TlaConfigError(
-      `The operator ${name}, which equals ${builtin?.signature === undefined ? formatValue(value) : formatBuiltin(builtin)},\ncannot be used as a ${usage}`,
+      `The operator ${name}, which equals ${description},\ncannot be used as a ${usage}`,
     );
   }
   return true;
