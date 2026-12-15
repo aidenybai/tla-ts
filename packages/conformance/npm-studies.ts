@@ -260457,4 +260457,103 @@ index 6f0c238..ecb05f7 100644
      }
 `,
   },
+  {
+    name: "xml2js-old",
+    version: "0.4.22",
+    file: "lib/parser.js",
+    line: 144,
+    project: "xml2js",
+    slug: "xml2js-proto-element",
+    title: "an element named __proto__ replaced its parent's prototype instead of being stored",
+    summary:
+      "the parser built each element with `obj[key] = value` on a plain object, so a document with a `<__proto__>` element set that key on the parent's prototype and the subtree disappeared from the result (CVE-2023-0842).",
+    example:
+      "parsing `<root><__proto__><admin>true</admin></__proto__><kept>1</kept></root>` gives a `root` whose own keys are only `kept`: the `<__proto__>` element is not a property, `JSON.stringify` drops it, and `root.__proto__` reads the prototype array instead of the element. The data that was in the document is reachable only through `Object.getPrototypeOf`.",
+    cause:
+      "`__proto__` exists on every plain object, so the parser's `key in obj` check thought the element already occurred and assigned an array to the accessor, which replaced the prototype. The fix creates every parsed object with `Object.create(null)`, which has no inherited `__proto__`, as upstream commit 581b19a and release 0.5.0 do.",
+    action: "parseString()",
+    observation: "ownKey",
+    actual: false,
+    expected: true,
+    invariant: "keepsElement",
+    property:
+      "the record parses the document above and `keepsElement` requires `__proto__` to be an own key, the serialized result to contain it, and the sibling `kept` element to survive.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ ownKey = FALSE
+/\ serialized = FALSE
+/\ kept = TRUE
+
+State 2: <parseString>
+/\ tested = TRUE
+/\ ownKey = FALSE
+/\ serialized = FALSE
+/\ kept = TRUE`,
+    states: 2,
+    dependencies: ["sax@1.2.4", "util.promisify@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let ownKey = false;
+let serialized = false;
+let kept = true;
+
+export const parseString = () => {
+  tested = true;
+  ownKey = outputs.ownKey === true;
+  serialized = outputs.serialized === true;
+  kept = outputs.kept === true;
+};
+
+export const keepsElement = () => !tested || (ownKey && serialized && kept);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parseString } = require("./package/lib/parser.js");
+
+const xml = "<root><__proto__><admin>true</admin></__proto__><kept>1</kept></root>";
+const parsed = await new Promise((resolve, reject) =>
+  parseString(xml, (error, result) => (error ? reject(error) : resolve(result))),
+);
+
+const root = parsed.root;
+console.log(
+  JSON.stringify({
+    ownKey: Object.prototype.hasOwnProperty.call(root, "__proto__"),
+    serialized: JSON.stringify(parsed).includes('"__proto__"'),
+    kept: root.kept[0] === "1",
+  }),
+);
+`,
+    patch: `diff --git a/lib/parser.js b/lib/parser.js
+index cbcc8f3..a87bde2 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -145,3 +145,3 @@
+           var key, newValue, obj, processedKey, ref;
+-          obj = {};
++          obj = Object.create(null);
+           obj[charkey] = "";
+@@ -152,3 +152,3 @@
+               if (!(attrkey in obj) && !_this.options.mergeAttrs) {
+-                obj[attrkey] = {};
++                obj[attrkey] = Object.create(null);
+               }
+@@ -226,3 +226,3 @@
+             if (!_this.options.preserveChildrenOrder) {
+-              node = {};
++              node = Object.create(null);
+               if (_this.options.attrkey in obj) {
+@@ -241,3 +241,3 @@
+               s[_this.options.childkey] = s[_this.options.childkey] || [];
+-              objClone = {};
++              objClone = Object.create(null);
+               for (key in obj) {
+@@ -258,3 +258,3 @@
+               old = obj;
+-              obj = {};
++              obj = Object.create(null);
+               obj[nodeName] = old;
+`,
+  },
 ];
