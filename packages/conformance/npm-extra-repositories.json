@@ -828,5 +828,10 @@
     "name": "xml2js-text-old",
     "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
     "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
+  },
+  {
+    "name": "cheerio-deep-old",
+    "repository": "https://github.com/cheeriojs/cheerio.git",
+    "commit": "e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc"
   }
 ]

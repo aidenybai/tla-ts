@@ -265914,4 +265914,252 @@ index 7fa2fc5..d46a6fa 100644
              if (_this.options.explicitChildren && _this.options.preserveChildrenOrder && _this.options.charsAsChildren && (_this.options.includeWhiteChars || text.replace(/\\\\n/g, '').trim() !== '')) {
 `,
   },
+  {
+    name: "cheerio-deep-old",
+    version: "1.2.0",
+    file: "src/parsers/parse5-adapter.ts",
+    line: 62,
+    project: "cheerio",
+    slug: "cheerio-deep-serialisation",
+    title: "serialising a deeply nested document overflows the stack",
+    summary:
+      "`load('<div>'.repeat(5000)).html()` throws `RangeError: Maximum call stack size exceeded`: cheerio renders HTML by handing each top-level node to parse5's serializer, which recurses once per level. The tree itself parses fine, so a document that loads cannot be written back, and the depth at which it fails depends on the caller's remaining stack. No CVE covers 1.2.0.",
+    example:
+      "the record serialises a document of 5,000 nested `div` elements, one document with a comment, a `br` and a script containing `<`, and one with an SVG child. On 1.2.0 the deep document throws `RangeError`; with the record's patch it produces all 5,000 elements, and the other two documents serialise byte for byte as before.",
+    cause:
+      "`renderWithParse5` calls parse5's `serializeOuter` for each node, and that serializer walks children by calling itself. The patch renders the same tree with an explicit stack: it pushes the remaining siblings and the closing tag, descends into the children, and appends the closing tag when the subtree is done, keeping parse5's rules for void elements, unescaped text, namespaced attributes and document types.",
+    action: "renderDocument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rendersDeepTree",
+    property:
+      "the record serialises a 5,000-level document and two ordinary documents, and `rendersDeepTree` requires every element to come back while the ordinary documents keep their exact previous output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <renderDocument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: [
+      "cheerio-select@2.1.0",
+      "dom-serializer@2.0.0",
+      "domhandler@5.0.3",
+      "domutils@3.2.2",
+      "encoding-sniffer@0.2.1",
+      "entities@6.0.0",
+      "htmlparser2@10.1.0",
+      "parse5@7.3.0",
+      "parse5-htmlparser2-tree-adapter@7.1.0",
+      "parse5-parser-stream@7.1.2",
+      "undici@7.19.0",
+      "whatwg-mimetype@4.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const renderDocument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rendersDeepTree = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { load } from "./module.js";
+
+const deepHtml = "<div>".repeat(5000);
+
+const errorFor = (fn) => {
+  try {
+    return fn();
+  } catch (error) {
+    return error.name;
+  }
+};
+
+const deep = errorFor(() => load(deepHtml).html());
+const raw = load("<div><p>a</p><!-- c --><br><script>if (a < b) x()</script></div>").html();
+const foreign = load('<svg><path d="M0 0"/></svg>').html();
+
+const leaked = deep === "RangeError";
+const fixed =
+  deep !== "RangeError" &&
+  deep.split("<div>").length - 1 === 5000 &&
+  deep.endsWith("</div>".repeat(5000) + "</body></html>");
+const controls =
+  raw === "<html><head></head><body><div><p>a</p><!-- c --><br><script>if (a < b) x()</script></div></body></html>" &&
+  foreign === '<html><head></head><body><svg><path d="M0 0"></path></svg></body></html>';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/package.json b/package.json
+index 5225195c..423c5439 100644
+--- a/package.json
++++ b/package.json
+@@ -126,2 +126,3 @@
+     "encoding-sniffer": "^0.2.1",
++    "entities": "^6.0.0",
+     "htmlparser2": "^10.1.0",
+diff --git a/src/parsers/parse5-adapter.ts b/src/parsers/parse5-adapter.ts
+index ca0d8615..49f61986 100644
+--- a/src/parsers/parse5-adapter.ts
++++ b/src/parsers/parse5-adapter.ts
+@@ -6,3 +6,4 @@ import {
+ } from 'domhandler';
+-import { parse as parseDocument, parseFragment, serializeOuter } from 'parse5';
++import { escapeAttribute, escapeText } from 'entities/escape';
++import { parse as parseDocument, parseFragment } from 'parse5';
+ import { adapter as htmlparser2Adapter } from 'parse5-htmlparser2-tree-adapter';
+@@ -36,3 +37,2 @@ export function parseWithParse5(
+ 
+-const renderOpts = { treeAdapter: htmlparser2Adapter };
+ 
+@@ -58,9 +58,128 @@ export function renderWithParse5(dom: AnyNode | ArrayLike<AnyNode>): string {
+ 
++  const adapter = htmlparser2Adapter;
+   let result = '';
+-  for (let index = 0; index < nodes.length; index += 1) {
+-    const node = nodes[index];
+-    result += serializeOuter(node, renderOpts);
++  let level: AnyNode[] = nodes as AnyNode[];
++  let index = 0;
++  const stack: { nodes: AnyNode[]; index: number; endTag: string }[] = [];
++
++  for (;;) {
++    if (index < level.length) {
++      const node = level[index];
++      index += 1;
++
++      if (adapter.isElementNode(node)) {
++        const tagName = adapter.getTagName(node);
++        result += \`<\${tagName}\${serializeAttributes(node)}>\`;
++        const isHtml = adapter.getNamespaceURI(node) === 'http://www.w3.org/1999/xhtml';
++
++        if (!(isHtml && VOID_ELEMENTS.has(tagName))) {
++          stack.push({ nodes: level, index, endTag: \`</\${tagName}>\` });
++          level =
++            adapter.getChildNodes(
++              isHtml && tagName === 'template'
++                ? adapter.getTemplateContent(node)
++                : node,
++            ) ?? [];
++          index = 0;
++        }
++      } else if (adapter.isTextNode(node)) {
++        const content = adapter.getTextNodeContent(node);
++        const parent = adapter.getParentNode(node);
++        const parentName =
++          parent &&
++          adapter.isElementNode(parent) &&
++          adapter.getTagName(parent);
++        result +=
++          parentName &&
++          adapter.getNamespaceURI(parent as never) ===
++            'http://www.w3.org/1999/xhtml' &&
++          UNESCAPED_TEXT.has(parentName)
++            ? content
++            : escapeText(content);
++      } else if (adapter.isCommentNode(node)) {
++        result += \`<!--\${adapter.getCommentNodeContent(node)}-->\`;
++      } else if (adapter.isDocumentTypeNode(node)) {
++        result += serializeDocumentType(node);
++      }
++    } else {
++      const frame = stack.pop();
++      if (!frame) return result;
++      result += frame.endTag;
++      level = frame.nodes;
++      index = frame.index;
++    }
+   }
++}
++
++const VOID_ELEMENTS = new Set([
++  'area',
++  'base',
++  'basefont',
++  'bgsound',
++  'br',
++  'col',
++  'embed',
++  'frame',
++  'hr',
++  'img',
++  'input',
++  'keygen',
++  'link',
++  'meta',
++  'param',
++  'source',
++  'track',
++  'wbr',
++]);
++
++const UNESCAPED_TEXT = new Set([
++  'style',
++  'script',
++  'xmp',
++  'iframe',
++  'noembed',
++  'noframes',
++  'plaintext',
++  'noscript',
++]);
++
++function serializeAttributes(node: AnyNode): string {
++  let attributes = '';
++  for (const attribute of htmlparser2Adapter.getAttrList(node)) {
++    attributes += ' ';
++    if (attribute.namespace) {
++      switch (attribute.namespace) {
++        case 'http://www.w3.org/XML/1998/namespace': {
++          attributes += \`xml:\${attribute.name}\`;
++          break;
++        }
++        case 'http://www.w3.org/2000/xmlns/': {
++          if (attribute.name !== 'xmlns') attributes += 'xmlns:';
++          attributes += attribute.name;
++          break;
++        }
++        case 'http://www.w3.org/1999/xlink': {
++          attributes += \`xlink:\${attribute.name}\`;
++          break;
++        }
++        default: {
++          attributes += \`\${attribute.prefix}:\${attribute.name}\`;
++        }
++      }
++    } else {
++      attributes += attribute.name;
++    }
++    attributes += \`="\${escapeAttribute(attribute.value)}"\`;
++  }
++  return attributes;
++}
+ 
+-  return result;
++function serializeDocumentType(node: AnyNode): string {
++  let documentType = \`<!DOCTYPE \${htmlparser2Adapter.getDocumentTypeNodeName(node)}\`;
++  const publicId = htmlparser2Adapter.getDocumentTypeNodePublicId(node);
++  const systemId = htmlparser2Adapter.getDocumentTypeNodeSystemId(node);
++  if (publicId) documentType += \` PUBLIC "\${publicId}"\`;
++  else if (systemId) documentType += ' SYSTEM';
++  if (systemId) documentType += \` "\${systemId}"\`;
++  return \`\${documentType}>\`;
+ }
+`,
+  },
 ];
