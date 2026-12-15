@@ -261917,4 +261917,239 @@ index 43ff19e..906069a 100644
  		// on two axes:
 `,
   },
+  {
+    name: "multer-fd-old",
+    version: "2.2.0",
+    file: "storage/disk.js",
+    line: 41,
+    project: "multer",
+    slug: "multer-abort-fd-leak",
+    title: "aborted uploads left their file descriptors open",
+    summary:
+      "on an aborted request the disk storage kept piping into a write stream nobody destroyed, so every interrupted upload left a file descriptor open; thirty aborts left thirty-two descriptors behind (CVE-2026-77037).",
+    example:
+      "the record opens a disk-storage upload, sends 30 requests that each write 64 KB of a declared 100 MB file and then destroys the socket, and counts the process descriptor table before and after. In 2.2.0 it grows from 14 to 46; in 2.3.0 it grows by 2. A small complete upload is still accepted in both.",
+    cause:
+      "`file.stream.pipe(outStream)` kept the write stream open after the request was gone, and `_removeFile` unlinked the path without waiting for the descriptor to close. The fix pipes with `stream.pipeline`, remembers the stream per file, destroys it on abort and unlinks only after `close`, as upstream commit eef7444 and release 2.3.0 do.",
+    action: "abortUploads()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "closesDescriptors",
+    property:
+      "the record aborts 30 uploads and then sends one small file, and `closesDescriptors` requires the descriptor count not to grow by ten or more while the small upload still succeeds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ works = TRUE
+
+State 2: <abortUploads>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ works = TRUE`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let works = true;
+
+export const abortUploads = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  works = outputs.works === true;
+};
+
+export const closesDescriptors = () => !tested || (!leaked && works);`,
+    record: `import http from "node:http";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const destination = mkdtempSync(join(tmpdir(), "multer-fd-study-"));
+const upload = multer({ storage: multer.diskStorage({ destination }) }).single("file");
+
+const countFds = () => {
+  const directory = process.platform === "linux" ? "/proc/self/fd" : "/dev/fd";
+  try {
+    return readdirSync(directory).length;
+  } catch {
+    return -1;
+  }
+};
+
+const server = http.createServer((request, response) => {
+  upload(request, response, (error) => {
+    response.statusCode = error ? 500 : 200;
+    response.end(error ? error.code : "ok");
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const boundary = "----fdb";
+const head = Buffer.from(
+  \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="big.bin"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n\`,
+);
+const chunk = Buffer.alloc(64 * 1024, 1);
+
+const abortOne = () =>
+  new Promise((resolve) => {
+    const client = http.request(
+      {
+        port: server.address().port,
+        method: "POST",
+        headers: {
+          "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+          "content-length": 100 * 1024 * 1024,
+        },
+      },
+      () => {},
+    );
+    client.on("error", () => resolve());
+    client.write(head);
+    client.write(chunk);
+    setTimeout(() => {
+      client.destroy();
+      resolve();
+    }, 10);
+  });
+
+const sendSmall = () =>
+  new Promise((resolve) => {
+    const small = Buffer.from(
+      \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="small.txt"\\r\\n\\r\\nhi\\r\\n--\${boundary}--\\r\\n\`,
+    );
+    const client = http.request(
+      {
+        port: server.address().port,
+        method: "POST",
+        headers: {
+          "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+          "content-length": small.length,
+        },
+      },
+      (response) => {
+        let payload = "";
+        response.on("data", (part) => (payload += part));
+        response.on("end", () => resolve(payload));
+      },
+    );
+    client.on("error", () => resolve("error"));
+    client.end(small);
+  });
+
+const before = countFds();
+for (let index = 0; index < 30; index++) await abortOne();
+await new Promise((resolve) => setTimeout(resolve, 100));
+const after = countFds();
+const works = (await sendSmall()) === "ok";
+server.closeAllConnections();
+server.close();
+
+console.log(JSON.stringify({ leaked: after - before >= 10, delta: after - before, works }));
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index 2c15f24..3a0e09e 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -166,6 +166,10 @@ function makeMiddleware (setup) {
+ 
++      function decrementPendingWrites () {
++        if (!pendingWritesIncremented) return
++        pendingWritesIncremented = false
++        pendingWrites.decrement()
++      }
++
+       fileStream.on('error', function (err) {
+-        if (pendingWritesIncremented) {
+-          pendingWrites.decrement()
+-        }
++        decrementPendingWrites()
+         abortWithError(err)
+@@ -232,3 +236,3 @@ function makeMiddleware (setup) {
+             uploadedFiles.push({ ...file, ...info })
+-            return pendingWrites.decrement()
++            return decrementPendingWrites()
+           }
+@@ -237,3 +241,3 @@ function makeMiddleware (setup) {
+             appender.removePlaceholder(placeholder)
+-            pendingWrites.decrement()
++            decrementPendingWrites()
+             return abortWithError(err)
+@@ -245,3 +249,3 @@ function makeMiddleware (setup) {
+           uploadedFiles.push(fileInfo)
+-          pendingWrites.decrement()
++          decrementPendingWrites()
+           indicateDone()
+diff --git a/lib/multer-error.js b/lib/multer-error.js
+index c2b8c45..f1960f2 100644
+--- a/lib/multer-error.js
++++ b/lib/multer-error.js
+@@ -11,3 +11,4 @@ var errorMessages = {
+   MISSING_FIELD_NAME: 'Field name missing',
+-  LIMIT_FIELD_NESTING: 'Field name nesting too deep'
++  LIMIT_FIELD_NESTING: 'Field name nesting too deep',
++  STREAM_DESTROYED: 'File stream was destroyed'
+ }
+diff --git a/storage/disk.js b/storage/disk.js
+index e47e16a..c5bb53f 100644
+--- a/storage/disk.js
++++ b/storage/disk.js
+@@ -4,2 +4,8 @@ var path = require('path')
+ var crypto = require('crypto')
++var pipeline = require('stream').pipeline
++var MulterError = require('../lib/multer-error')
++
++// Write streams still open for a file, so _removeFile can wait for the
++// descriptor to be closed before unlinking (Windows refuses to unlink open files).
++var openStreams = new WeakMap()
+ 
+@@ -37,3 +43,3 @@ DiskStorage.prototype._handleFile = function _handleFile (req, file, cb) {
+ 
+-      if (file.stream.destroyed) return
++      if (file.stream.destroyed) return cb(new MulterError('STREAM_DESTROYED'))
+ 
+@@ -42,6 +48,8 @@ DiskStorage.prototype._handleFile = function _handleFile (req, file, cb) {
+       file.path = finalPath
++      openStreams.set(file, outStream)
++      outStream.once('close', function () { openStreams.delete(file) })
++
++      pipeline(file.stream, outStream, function (err) {
++        if (err) return cb(err)
+ 
+-      file.stream.pipe(outStream)
+-      outStream.on('error', cb)
+-      outStream.on('finish', function () {
+         cb(null, {
+@@ -64,3 +72,22 @@ DiskStorage.prototype._removeFile = function _removeFile (req, file, cb) {
+ 
+-  fs.unlink(path, cb)
++  var outStream = openStreams.get(file)
++  if (!outStream) return fs.unlink(path, cb)
++
++  // Unlink only once the descriptor has been released. \`closed\` is set when
++  // the descriptor is closed on every supported Node.js version, whereas
++  // 'close' is not emitted after a write stream is destroyed with an error on
++  // Node.js < 14 (emitClose defaults to false there), so wait for 'close' or
++  // 'error', whichever comes first. destroy() is a no-op if the stream is
++  // already being torn down.
++  if (outStream.closed) return fs.unlink(path, cb)
++
++  function onReleased () {
++    outStream.removeListener('close', onReleased)
++    outStream.removeListener('error', onReleased)
++    fs.unlink(path, cb)
++  }
++
++  outStream.once('close', onReleased)
++  outStream.once('error', onReleased)
++  outStream.destroy()
+ }
+`,
+  },
 ];

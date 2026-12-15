@@ -518,5 +518,10 @@
     "name": "vm2-old",
     "repository": "https://github.com/patriksimek/vm2.git",
     "commit": "7e3954ea718be8d41e4ffb452d50e7468e9542ed"
+  },
+  {
+    "name": "multer-fd-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "2e2af08157c66cbbc76539ccbd8869097a0c8feb"
   }
 ]
