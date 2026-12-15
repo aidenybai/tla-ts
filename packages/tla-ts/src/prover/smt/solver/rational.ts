@@ -124,21 +124,79 @@ export const getMultInverse = (value: bigint, bits: number) => {
   return ((oldCoefficient % modulus) + modulus) % modulus;
 };
 
+const SMALL_LIMIT = 33554431;
+const SMALL_LIMIT_BIG = 33554431n;
+
+const getSmallGcd = (first: number, second: number) => {
+  let left = first < 0 ? -first : first;
+  let right = second < 0 ? -second : second;
+  while (right !== 0) {
+    const remainder = left % right;
+    left = right;
+    right = remainder;
+  }
+  return left;
+};
+
 export class Rational {
-  static readonly zero = new Rational(0n, 1n);
-  static readonly one = new Rational(1n, 1n);
-  static readonly minusOne = new Rational(-1n, 1n);
+  static readonly zero = new Rational(0, 1, 0n, 1n);
+  static readonly one = new Rational(1, 1, 1n, 1n);
+  static readonly minusOne = new Rational(-1, 1, -1n, 1n);
 
   private constructor(
-    readonly num: bigint,
-    readonly den: bigint,
+    private readonly smallNum: number,
+    private readonly smallDen: number,
+    private readonly bigNum: bigint,
+    private readonly bigDen: bigint,
   ) {}
 
+  get num(): bigint {
+    return this.smallDen !== 0 ? BigInt(this.smallNum) : this.bigNum;
+  }
+
+  get den(): bigint {
+    return this.smallDen !== 0 ? BigInt(this.smallDen) : this.bigDen;
+  }
+
+  private static fromSmallInt(value: number) {
+    if (value === 0) return Rational.zero;
+    if (value === 1) return Rational.one;
+    if (value === -1) return Rational.minusOne;
+    if (value >= -SMALL_LIMIT && value <= SMALL_LIMIT) return new Rational(value, 1, 0n, 1n);
+    return new Rational(0, 0, BigInt(value), 1n);
+  }
+
+  private static fromSmallPair(num: number, den: number) {
+    if (num === 0) return Rational.zero;
+    if (den === 1) return Rational.fromSmallInt(num);
+    if (num >= -SMALL_LIMIT && num <= SMALL_LIMIT && den <= SMALL_LIMIT)
+      return new Rational(num, den, 0n, 1n);
+    return new Rational(0, 0, BigInt(num), BigInt(den));
+  }
+
+  private static fromBigReduced(num: bigint, den: bigint) {
+    if (num === 0n) return Rational.zero;
+    if (den === 1n) {
+      if (num === 1n) return Rational.one;
+      if (num === -1n) return Rational.minusOne;
+      if (num >= -SMALL_LIMIT_BIG && num <= SMALL_LIMIT_BIG)
+        return new Rational(Number(num), 1, 0n, 1n);
+      return new Rational(0, 0, num, 1n);
+    }
+    if (num >= -SMALL_LIMIT_BIG && num <= SMALL_LIMIT_BIG && den <= SMALL_LIMIT_BIG)
+      return new Rational(Number(num), Number(den), 0n, 1n);
+    return new Rational(0, 0, num, den);
+  }
+
   static of(num: bigint, den = 1n) {
-    if (den === 1n) return new Rational(num, 1n);
+    if (den === 1n) return Rational.fromBigReduced(num, 1n);
+    if (num === 0n) return Rational.zero;
     const sign = den < 0n ? -1n : 1n;
     const divisor = getGcd(num, den);
-    return new Rational(getQuotient(sign * num, divisor), getQuotient(sign * den, divisor));
+    return Rational.fromBigReduced(
+      getQuotient(sign * num, divisor),
+      getQuotient(sign * den, divisor),
+    );
   }
 
   static fromDecimal(text: string) {
@@ -147,7 +205,7 @@ export class Rational {
   }
 
   static fromNumber(value: number) {
-    return new Rational(BigInt(value), 1n);
+    return Rational.fromSmallInt(value);
   }
 
   static fromDouble(value: number) {
@@ -162,76 +220,145 @@ export class Rational {
   }
 
   isZero() {
-    return this.num === 0n;
+    return this.smallDen !== 0 && this.smallNum === 0;
   }
 
   isInt() {
-    return this.den === 1n;
+    return this.smallDen === 1 || (this.smallDen === 0 && this.bigDen === 1n);
   }
 
   isPositive() {
-    return this.num > 0n;
+    return this.smallDen !== 0 ? this.smallNum > 0 : this.bigNum > 0n;
   }
 
   isNegative() {
-    return this.num < 0n;
+    return this.smallDen !== 0 ? this.smallNum < 0 : this.bigNum < 0n;
   }
 
   add(other: Rational) {
-    if (this.num === 0n) return other;
-    if (other.num === 0n) return this;
-    if (this.den === 1n && other.den === 1n) return new Rational(this.num + other.num, 1n);
+    if (this.isZero()) return other;
+    if (other.isZero()) return this;
+    if (this.smallDen === 1 && other.smallDen === 1)
+      return Rational.fromSmallInt(this.smallNum + other.smallNum);
+    if (this.smallDen !== 0 && other.smallDen !== 0) {
+      if (this.smallDen === other.smallDen) {
+        const num = this.smallNum + other.smallNum;
+        if (num === 0) return Rational.zero;
+        const divisor = getSmallGcd(num, this.smallDen);
+        return Rational.fromSmallPair(num / divisor, this.smallDen / divisor);
+      }
+      const num = this.smallNum * other.smallDen + other.smallNum * this.smallDen;
+      if (num === 0) return Rational.zero;
+      const den = this.smallDen * other.smallDen;
+      const divisor = getSmallGcd(num, den);
+      return Rational.fromSmallPair(num / divisor, den / divisor);
+    }
+    if (this.isInt() && other.isInt()) return Rational.fromBigReduced(this.num + other.num, 1n);
     return this.linArithOp(other, false);
   }
 
   sub(other: Rational) {
-    if (other.num === 0n) return this;
-    if (this.den === 1n && other.den === 1n) return new Rational(this.num - other.num, 1n);
+    if (other.isZero()) return this;
+    if (this === other) return Rational.zero;
+    if (this.isZero()) return other.neg();
+    if (this.smallDen === 1 && other.smallDen === 1)
+      return Rational.fromSmallInt(this.smallNum - other.smallNum);
+    if (this.smallDen !== 0 && other.smallDen !== 0) {
+      if (this.smallDen === other.smallDen) {
+        const num = this.smallNum - other.smallNum;
+        if (num === 0) return Rational.zero;
+        const divisor = getSmallGcd(num, this.smallDen);
+        return Rational.fromSmallPair(num / divisor, this.smallDen / divisor);
+      }
+      const num = this.smallNum * other.smallDen - other.smallNum * this.smallDen;
+      if (num === 0) return Rational.zero;
+      const den = this.smallDen * other.smallDen;
+      const divisor = getSmallGcd(num, den);
+      return Rational.fromSmallPair(num / divisor, den / divisor);
+    }
+    if (this.isInt() && other.isInt()) return Rational.fromBigReduced(this.num - other.num, 1n);
     return this.linArithOp(other, true);
   }
 
   private linArithOp(other: Rational, isSub: boolean) {
-    const gcd = getGcd(this.den, other.den);
+    const thisNum = this.num;
+    const thisDen = this.den;
+    const otherNum = other.num;
+    const otherDen = other.den;
+    const gcd = getGcd(thisDen, otherDen);
     if (gcd === 1n) {
-      const first = this.num * other.den;
-      const second = other.num * this.den;
-      return new Rational(isSub ? first - second : first + second, this.den * other.den);
+      const first = thisNum * otherDen;
+      const second = otherNum * thisDen;
+      return Rational.fromBigReduced(isSub ? first - second : first + second, thisDen * otherDen);
     }
-    const thisScale = getQuotient(this.den, gcd);
-    const first = this.num * getQuotient(other.den, gcd);
-    const second = other.num * thisScale;
+    const thisScale = getQuotient(thisDen, gcd);
+    const first = thisNum * getQuotient(otherDen, gcd);
+    const second = otherNum * thisScale;
     const num = isSub ? first - second : first + second;
     const divisor = getGcd(num, gcd);
-    const den = thisScale * other.den;
+    const den = thisScale * otherDen;
     return divisor === 1n
-      ? new Rational(num, den)
-      : new Rational(getQuotient(num, divisor), getQuotient(den, divisor));
+      ? Rational.fromBigReduced(num, den)
+      : Rational.fromBigReduced(getQuotient(num, divisor), getQuotient(den, divisor));
   }
 
   mul(other: Rational) {
-    if (this.den === 1n && other.den === 1n) return new Rational(this.num * other.num, 1n);
+    if (this.isZero() || other.isZero()) return Rational.zero;
+    if (this === Rational.one) return other;
+    if (other === Rational.one) return this;
+    if (this === Rational.minusOne) return other.neg();
+    if (other === Rational.minusOne) return this.neg();
+    if (this.smallDen === 1 && other.smallDen === 1)
+      return Rational.fromSmallInt(this.smallNum * other.smallNum);
+    if (this.smallDen !== 0 && other.smallDen !== 0) {
+      const num = this.smallNum * other.smallNum;
+      const den = this.smallDen * other.smallDen;
+      const divisor = getSmallGcd(num, den);
+      return Rational.fromSmallPair(num / divisor, den / divisor);
+    }
+    if (this.isInt() && other.isInt()) return Rational.fromBigReduced(this.num * other.num, 1n);
     return this.ratMul(other);
   }
 
   private ratMul(other: Rational) {
-    const denNumGcd = getGcd(this.den, other.num);
-    const numDenGcd = getGcd(this.num, other.den);
-    return new Rational(
-      getQuotient(this.num, numDenGcd) * getQuotient(other.num, denNumGcd),
-      getQuotient(other.den, numDenGcd) * getQuotient(this.den, denNumGcd),
+    const thisNum = this.num;
+    const thisDen = this.den;
+    const otherNum = other.num;
+    const otherDen = other.den;
+    const denNumGcd = getGcd(thisDen, otherNum);
+    const numDenGcd = getGcd(thisNum, otherDen);
+    return Rational.fromBigReduced(
+      getQuotient(thisNum, numDenGcd) * getQuotient(otherNum, denNumGcd),
+      getQuotient(otherDen, numDenGcd) * getQuotient(thisDen, denNumGcd),
     );
   }
 
   div(other: Rational) {
+    if (this.isZero()) return Rational.zero;
+    if (other === Rational.one) return this;
+    if (other === Rational.minusOne) return this.neg();
+    if (this === other) return Rational.one;
+    if (this.smallDen !== 0 && other.smallDen !== 0) {
+      let num = this.smallNum * other.smallDen;
+      let den = this.smallDen * other.smallNum;
+      if (den < 0) {
+        num = -num;
+        den = -den;
+      }
+      const divisor = getSmallGcd(num, den);
+      return Rational.fromSmallPair(num / divisor, den / divisor);
+    }
     return Rational.of(this.num * other.den, this.den * other.num);
   }
 
   neg() {
-    return new Rational(-this.num, this.den);
+    if (this.isZero()) return Rational.zero;
+    if (this.smallDen !== 0) return Rational.fromSmallPair(-this.smallNum, this.smallDen);
+    return Rational.fromBigReduced(-this.bigNum, this.bigDen);
   }
 
   abs() {
-    return this.num < 0n ? this.neg() : this;
+    return this.isNegative() ? this.neg() : this;
   }
 
   root(degree: number) {
@@ -251,43 +378,70 @@ export class Rational {
   }
 
   isBig() {
-    return isBigInt(this.num) || isBigInt(this.den);
+    return this.smallDen === 0 && (isBigInt(this.bigNum) || isBigInt(this.bigDen));
   }
 
   compare(other: Rational) {
+    if (this === other) return 0;
+    if (this.smallDen !== 0 && other.smallDen !== 0) {
+      const left = this.smallNum * other.smallDen;
+      const right = other.smallNum * this.smallDen;
+      return left < right ? -1 : left > right ? 1 : 0;
+    }
     const left = this.num * other.den;
     const right = other.num * this.den;
     return left < right ? -1 : left > right ? 1 : 0;
   }
 
   equals(other: Rational) {
-    return this.num === other.num && this.den === other.den;
+    if (this === other) return true;
+    if (this.smallDen !== 0 && other.smallDen !== 0)
+      return this.smallNum === other.smallNum && this.smallDen === other.smallDen;
+    if (this.smallDen !== 0 || other.smallDen !== 0) return false;
+    return this.bigNum === other.bigNum && this.bigDen === other.bigDen;
   }
 
   floor() {
-    if (this.den === 1n) return this;
-    const quotient = this.num / this.den;
-    return new Rational(this.num < 0n ? quotient - 1n : quotient, 1n);
+    if (this.smallDen === 1) return this;
+    if (this.smallDen !== 0) {
+      const quotient = Math.trunc(this.smallNum / this.smallDen);
+      return Rational.fromSmallInt(this.smallNum < 0 ? quotient - 1 : quotient);
+    }
+    if (this.bigDen === 1n) return this;
+    const quotient = this.bigNum / this.bigDen;
+    return Rational.fromBigReduced(this.bigNum < 0n ? quotient - 1n : quotient, 1n);
   }
 
   ceil() {
-    if (this.den === 1n) return this;
-    const quotient = this.num / this.den;
-    return new Rational(this.num < 0n ? quotient : quotient + 1n, 1n);
+    if (this.smallDen === 1) return this;
+    if (this.smallDen !== 0) {
+      const quotient = Math.trunc(this.smallNum / this.smallDen);
+      return Rational.fromSmallInt(this.smallNum < 0 ? quotient : quotient + 1);
+    }
+    if (this.bigDen === 1n) return this;
+    const quotient = this.bigNum / this.bigDen;
+    return Rational.fromBigReduced(this.bigNum < 0n ? quotient : quotient + 1n, 1n);
   }
 
   toDouble() {
-    return getDouble(this.num) / getDouble(this.den);
+    if (this.smallDen !== 0) return this.smallNum / this.smallDen;
+    return getDouble(this.bigNum) / getDouble(this.bigDen);
   }
 
   toString() {
-    return this.den === 1n ? `${this.num}` : `${this.num}/${this.den}`;
+    if (this.smallDen !== 0)
+      return this.smallDen === 1 ? `${this.smallNum}` : `${this.smallNum}/${this.smallDen}`;
+    return this.bigDen === 1n ? `${this.bigNum}` : `${this.bigNum}/${this.bigDen}`;
   }
 
   // V8 prints a bigint in hex in linear time, but in decimal in superlinear time.
   getKey() {
-    return this.den === 1n
-      ? this.num.toString(16)
-      : `${this.num.toString(16)}/${this.den.toString(16)}`;
+    if (this.smallDen !== 0)
+      return this.smallDen === 1
+        ? this.smallNum.toString(16)
+        : `${this.smallNum.toString(16)}/${this.smallDen.toString(16)}`;
+    return this.bigDen === 1n
+      ? this.bigNum.toString(16)
+      : `${this.bigNum.toString(16)}/${this.bigDen.toString(16)}`;
   }
 }

@@ -33,14 +33,20 @@ export const consAll = (expressions: Expr[], rest: Substitution) =>
   expressions.reduce((inner, expression) => consSubstitution(expression, inner), rest);
 
 export const bumpBy = (amount: number, substitution: Substitution): Substitution =>
-  substitution.kind === "Bump"
-    ? { kind: "Bump", amount: substitution.amount + amount, rest: substitution.rest }
-    : { kind: "Bump", amount, rest: substitution };
+  amount === 0 || (substitution.kind === "Shift" && substitution.amount === 0)
+    ? substitution
+    : substitution.kind === "Bump"
+      ? { kind: "Bump", amount: substitution.amount + amount, rest: substitution.rest }
+      : { kind: "Bump", amount, rest: substitution };
 
 const applyIndex = (substitution: Substitution, index: number, from: Expr): Expr => {
   switch (substitution.kind) {
-    case "Shift":
-      return placeAt({ kind: "Ix", index: substitution.amount + index }, from);
+    case "Shift": {
+      const shifted = substitution.amount + index;
+      return from.kind === "Ix" && from.index === shifted
+        ? from
+        : placeAt({ kind: "Ix", index: shifted }, from);
+    }
     case "Cons":
       return index === 1
         ? placeAt(stripProps(substitution.expression), from)
@@ -49,7 +55,9 @@ const applyIndex = (substitution: Substitution, index: number, from: Expr): Expr
       return substituteExpr(substitution.outer, applyIndex(substitution.inner, index, from));
     case "Bump":
       return index <= substitution.amount
-        ? placeAt({ kind: "Ix", index }, from)
+        ? from.kind === "Ix" && from.index === index
+          ? from
+          : placeAt({ kind: "Ix", index }, from)
         : substituteExpr(
             shift(substitution.amount),
             applyIndex(substitution.rest, index - substitution.amount, from),
@@ -57,8 +65,17 @@ const applyIndex = (substitution: Substitution, index: number, from: Expr): Expr
   }
 };
 
-export const substituteExprs = (substitution: Substitution, expressions: Expr[]) =>
-  expressions.map((expression) => substituteExpr(substitution, expression));
+export const substituteExprs = (substitution: Substitution, expressions: Expr[]) => {
+  let result: Expr[] | undefined;
+  for (let index = 0; index < expressions.length; index++) {
+    const mapped = substituteExpr(substitution, expressions[index]);
+    if (mapped !== expressions[index]) {
+      if (result === undefined) result = expressions.slice();
+      result[index] = mapped;
+    }
+  }
+  return result ?? expressions;
+};
 
 export const normalizeApply = (operator: Expr, args: Expr[]): ExprCore => {
   if (operator.kind === "Lambda") {
@@ -123,7 +140,6 @@ export const substituteSequent = (substitution: Substitution, sequent: Sequent):
 };
 
 export const substituteExpr = (substitution: Substitution, expression: Expr): Expr => {
-  const recurse = (inner: Expr) => substituteExpr(substitution, inner);
   switch (expression.kind) {
     case "Internal":
     case "Opaque":
@@ -133,123 +149,177 @@ export const substituteExpr = (substitution: Substitution, expression: Expr): Ex
       return expression;
     case "Ix":
       return applyIndex(substitution, expression.index, expression);
-    case "Apply":
-      return placeAt(
-        normalizeApply(
-          recurse(expression.operator),
-          substituteExprs(substitution, expression.args),
-        ),
-        expression,
-      );
-    case "Bang":
-      return {
-        ...expression,
-        expression: recurse(expression.expression),
-        selectors: expression.selectors.map((selector) => mapSelectorArgs(selector, recurse)),
-      };
-    case "Lambda":
-      return {
-        ...expression,
-        body: substituteExpr(bumpBy(expression.params.length, substitution), expression.body),
-      };
+    case "Apply": {
+      const operator = substituteExpr(substitution, expression.operator);
+      const args = substituteExprs(substitution, expression.args);
+      if (
+        operator === expression.operator &&
+        args === expression.args &&
+        operator.kind !== "Lambda" &&
+        operator.kind !== "Apply" &&
+        args.length > 0
+      ) {
+        return expression;
+      }
+      return placeAt(normalizeApply(operator, args), expression);
+    }
+    case "Bang": {
+      const inner = substituteExpr(substitution, expression.expression);
+      const selectors = expression.selectors;
+      let mappedSelectors: typeof selectors | undefined;
+      for (let index = 0; index < selectors.length; index++) {
+        const mapped = mapSelectorArgs(selectors[index], (argument) =>
+          substituteExpr(substitution, argument),
+        );
+        if (mapped !== selectors[index]) {
+          if (mappedSelectors === undefined) mappedSelectors = selectors.slice();
+          mappedSelectors[index] = mapped;
+        }
+      }
+      return inner === expression.expression && mappedSelectors === undefined
+        ? expression
+        : { ...expression, expression: inner, selectors: mappedSelectors ?? selectors };
+    }
+    case "Lambda": {
+      const body = substituteExpr(bumpBy(expression.params.length, substitution), expression.body);
+      return body === expression.body ? expression : { ...expression, body };
+    }
     case "Let": {
       const [inner, definitions] = mapAccumulate(
         substitution,
         expression.definitions,
         (current, definition) => [bumpBy(1, current), substituteDefn(current, definition)],
       );
-      return { ...expression, definitions, body: substituteExpr(inner, expression.body) };
+      const body = substituteExpr(inner, expression.body);
+      return { ...expression, definitions, body };
     }
     case "Sequent":
       return { ...expression, sequent: substituteSequent(substitution, expression.sequent) };
     case "With":
     case "Dot":
-    case "Parens":
-      return { ...expression, expression: recurse(expression.expression) };
-    case "If":
-      return {
-        ...expression,
-        condition: recurse(expression.condition),
-        consequent: recurse(expression.consequent),
-        alternative: recurse(expression.alternative),
-      };
-    case "List":
-      return { ...expression, items: substituteExprs(substitution, expression.items) };
+    case "Parens": {
+      const inner = substituteExpr(substitution, expression.expression);
+      return inner === expression.expression ? expression : { ...expression, expression: inner };
+    }
+    case "If": {
+      const condition = substituteExpr(substitution, expression.condition);
+      const consequent = substituteExpr(substitution, expression.consequent);
+      const alternative = substituteExpr(substitution, expression.alternative);
+      return condition === expression.condition &&
+        consequent === expression.consequent &&
+        alternative === expression.alternative
+        ? expression
+        : { ...expression, condition, consequent, alternative };
+    }
+    case "List": {
+      const items = substituteExprs(substitution, expression.items);
+      return items === expression.items ? expression : { ...expression, items };
+    }
     case "Quant":
     case "Fcn": {
       const [inner, bounds] = substituteBounds(substitution, expression.bounds);
-      return { ...expression, bounds, body: substituteExpr(inner, expression.body) };
+      const body = substituteExpr(inner, expression.body);
+      return bounds === expression.bounds && body === expression.body
+        ? expression
+        : { ...expression, bounds, body };
     }
-    case "Tquant":
-      return {
-        ...expression,
-        body: substituteExpr(bumpBy(expression.names.length, substitution), expression.body),
-      };
-    case "Choose":
-      return {
-        ...expression,
-        domain: expression.domain && recurse(expression.domain),
-        body: substituteExpr(bumpBy(1, substitution), expression.body),
-      };
-    case "SetSt":
-      return {
-        ...expression,
-        domain: recurse(expression.domain),
-        body: substituteExpr(bumpBy(1, substitution), expression.body),
-      };
+    case "Tquant": {
+      const body = substituteExpr(bumpBy(expression.names.length, substitution), expression.body);
+      return body === expression.body ? expression : { ...expression, body };
+    }
+    case "Choose": {
+      const domain = expression.domain && substituteExpr(substitution, expression.domain);
+      const body = substituteExpr(bumpBy(1, substitution), expression.body);
+      return domain === expression.domain && body === expression.body
+        ? expression
+        : { ...expression, domain, body };
+    }
+    case "SetSt": {
+      const domain = substituteExpr(substitution, expression.domain);
+      const body = substituteExpr(bumpBy(1, substitution), expression.body);
+      return domain === expression.domain && body === expression.body
+        ? expression
+        : { ...expression, domain, body };
+    }
     case "SetOf": {
       const [inner, bounds] = substituteBounds(substitution, expression.bounds);
-      return { ...expression, bounds, element: substituteExpr(inner, expression.element) };
+      const element = substituteExpr(inner, expression.element);
+      return bounds === expression.bounds && element === expression.element
+        ? expression
+        : { ...expression, bounds, element };
     }
     case "SetEnum":
-    case "Tuple":
-      return { ...expression, elements: substituteExprs(substitution, expression.elements) };
-    case "Arrow":
-      return {
-        ...expression,
-        domain: recurse(expression.domain),
-        range: recurse(expression.range),
-      };
-    case "FcnApp":
-      return {
-        ...expression,
-        function: recurse(expression.function),
-        args: substituteExprs(substitution, expression.args),
-      };
-    case "Product":
-      return { ...expression, factors: substituteExprs(substitution, expression.factors) };
+    case "Tuple": {
+      const elements = substituteExprs(substitution, expression.elements);
+      return elements === expression.elements ? expression : { ...expression, elements };
+    }
+    case "Arrow": {
+      const domain = substituteExpr(substitution, expression.domain);
+      const range = substituteExpr(substitution, expression.range);
+      return domain === expression.domain && range === expression.range
+        ? expression
+        : { ...expression, domain, range };
+    }
+    case "FcnApp": {
+      const target = substituteExpr(substitution, expression.function);
+      const args = substituteExprs(substitution, expression.args);
+      return target === expression.function && args === expression.args
+        ? expression
+        : { ...expression, function: target, args };
+    }
+    case "Product": {
+      const factors = substituteExprs(substitution, expression.factors);
+      return factors === expression.factors ? expression : { ...expression, factors };
+    }
     case "Rect":
-    case "Record":
-      return {
-        ...expression,
-        fields: expression.fields.map((field) => ({
-          name: field.name,
-          value: recurse(field.value),
-        })),
-      };
-    case "Except":
-      return {
-        ...expression,
-        function: recurse(expression.function),
-        specs: mapExceptSpecs(expression.specs, recurse),
-      };
+    case "Record": {
+      const fields = expression.fields;
+      let mappedFields: typeof fields | undefined;
+      for (let index = 0; index < fields.length; index++) {
+        const field = fields[index];
+        const value = substituteExpr(substitution, field.value);
+        if (value !== field.value) {
+          if (mappedFields === undefined) mappedFields = fields.slice();
+          mappedFields[index] = { name: field.name, value };
+        }
+      }
+      return mappedFields === undefined ? expression : { ...expression, fields: mappedFields };
+    }
+    case "Except": {
+      const target = substituteExpr(substitution, expression.function);
+      const specs = mapExceptSpecs(expression.specs, (inner) =>
+        substituteExpr(substitution, inner),
+      );
+      return target === expression.function && specs === expression.specs
+        ? expression
+        : { ...expression, function: target, specs };
+    }
     case "Sub":
     case "Tsub":
-    case "Fair":
-      return {
-        ...expression,
-        action: recurse(expression.action),
-        subscript: recurse(expression.subscript),
-      };
-    case "Case":
-      return {
-        ...expression,
-        arms: expression.arms.map((arm) => ({
-          condition: recurse(arm.condition),
-          body: recurse(arm.body),
-        })),
-        other: expression.other && recurse(expression.other),
-      };
+    case "Fair": {
+      const action = substituteExpr(substitution, expression.action);
+      const subscript = substituteExpr(substitution, expression.subscript);
+      return action === expression.action && subscript === expression.subscript
+        ? expression
+        : { ...expression, action, subscript };
+    }
+    case "Case": {
+      const arms = expression.arms;
+      let mappedArms: typeof arms | undefined;
+      for (let index = 0; index < arms.length; index++) {
+        const arm = arms[index];
+        const condition = substituteExpr(substitution, arm.condition);
+        const body = substituteExpr(substitution, arm.body);
+        if (condition !== arm.condition || body !== arm.body) {
+          if (mappedArms === undefined) mappedArms = arms.slice();
+          mappedArms[index] = { condition, body };
+        }
+      }
+      const other = expression.other && substituteExpr(substitution, expression.other);
+      return mappedArms === undefined && other === expression.other
+        ? expression
+        : { ...expression, arms: mappedArms ?? arms, other };
+    }
   }
 };
 

@@ -323,10 +323,12 @@ const getStepped = (
   if (getList(getFieldOf(time, FIELDS.taken)).length > 0) {
     throw new TlaStepEngineFallback("a check step that compares times the host's clock gives");
   }
-  heap.setField(
-    "time",
-    updateFunction(time, ["forced"], 0, () => forced),
-  );
+  if (getFieldOf(time, FIELDS.forced) !== forced) {
+    heap.setField(
+      "time",
+      updateFunction(time, ["forced"], 0, () => forced),
+    );
+  }
   if (result === ABRUPT) {
     if (kind !== "FaultStepOf" || heap.completion.type !== "throw") {
       throw new TlaStepEngineFallback("a check step that stops");
@@ -404,15 +406,14 @@ const runConvertedStep = (
       const time = heap.getField(FIELDS.time);
       forced = getFieldOf(time, FIELDS.forced);
       const empty = registers.constants.emptyTuple;
-      heap.setField(
-        "time",
-        updateFunction(
-          updateFunction(time, ["forced"], 0, () => empty),
-          ["taken"],
-          0,
-          () => empty,
-        ),
-      );
+      let nextTime = time;
+      if (forced !== empty) {
+        nextTime = updateFunction(nextTime, ["forced"], 0, () => empty);
+      }
+      if (getFieldOf(time, FIELDS.taken) !== empty) {
+        nextTime = updateFunction(nextTime, ["taken"], 0, () => empty);
+      }
+      if (nextTime !== time) heap.setField("time", nextTime);
       addCount(counts.entries, "ConvertedStep");
       return modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
     },

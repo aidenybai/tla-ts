@@ -134,8 +134,8 @@ export type Runner = (
 ) => void;
 
 type Conjunct = { expression: Expression } & (
-  | { kind: "Guard" }
-  | { kind: "Assign"; index: number; value: Expression }
+  | { kind: "Guard"; isAction: boolean }
+  | { kind: "Assign"; index: number; value: Expression; isAction: boolean }
   | { kind: "Unchanged"; variables: UnchangedVariable[]; enabledVariables: UnchangedVariable[] }
   | { kind: "Branch"; runner: Runner }
 );
@@ -460,6 +460,16 @@ export const hasLateBranches = (expression: Expression, environment: Environment
   return isLate(expression, new Map());
 };
 
+const isStateOnlyExpression = (
+  expression: Expression,
+  environment: Environment,
+  isInit: boolean,
+) => {
+  if (isInit || isActionLevel(expression, environment)) return false;
+  const readLocals = getReadLocals(expression, NO_NAMES);
+  return readLocals !== undefined && readLocals.length === 0;
+};
+
 const toConjunct = (
   expression: Expression,
   environment: Environment,
@@ -471,7 +481,13 @@ const toConjunct = (
   if (expression.kind === "Apply" && expression.operator === "=") {
     const index = getAssignableIndex(expression.args[0], environment, isInit);
     if (index !== undefined) {
-      return { kind: "Assign", expression, index, value: expression.args[1] };
+      return {
+        kind: "Assign",
+        expression,
+        index,
+        value: expression.args[1],
+        isAction: !isStateOnlyExpression(expression.args[1], environment, isInit),
+      };
     }
   }
   if (!isInit && expression.kind === "Unchanged") {
@@ -481,7 +497,13 @@ const toConjunct = (
       return { kind: "Unchanged", expression, variables, enabledVariables };
     }
   }
-  if (isGuard(expression, environment, isInit)) return { kind: "Guard", expression };
+  if (isGuard(expression, environment, isInit)) {
+    return {
+      kind: "Guard",
+      expression,
+      isAction: !isStateOnlyExpression(expression, environment, isInit),
+    };
+  }
   return { kind: "Branch", expression, runner: getRunner(expression, environment, isInit) };
 };
 
@@ -523,7 +545,9 @@ const compileConjunction = (
     onComplete: Continuation,
   ): void => {
     let current = partial;
+    let isOwned = false;
     let context: Context | undefined;
+    let stateOnlyContext: Context | undefined;
     const isShortcut = !isUnchangedElements && isAssignedShortcut(run);
     for (let index = start; index < conjuncts.length; index++) {
       if (index > 0 && isShortcut && isComplete(current)) {
@@ -551,17 +575,50 @@ const compileConjunction = (
       }
       const conjunct = conjuncts[index];
       if (conjunct.kind === "Guard") {
-        context ??= getContext(run, scope, current);
-        const value = evaluateCached(evaluators, index, conjunct.expression, context);
+        let evaluationContext: Context;
+        if (conjunct.isAction || run.isInit) {
+          context ??= getContext(run, scope, current);
+          isOwned = false;
+          evaluationContext = context;
+        } else {
+          stateOnlyContext ??= {
+            environment: run.environment,
+            scope,
+            state: run.current,
+            next: undefined,
+            isNaming: true,
+          };
+          evaluationContext = stateOnlyContext;
+        }
+        const value = evaluateCached(evaluators, index, conjunct.expression, evaluationContext);
         if (!holdsValue(run, conjunct.expression, value)) return;
         continue;
       }
       if (conjunct.kind === "Assign") {
-        context ??= getContext(run, scope, current);
-        const value = evaluateCached(evaluators, index, conjunct.value, context);
+        let evaluationContext: Context;
+        if (conjunct.isAction || run.isInit) {
+          context ??= getContext(run, scope, current);
+          isOwned = false;
+          evaluationContext = context;
+        } else {
+          stateOnlyContext ??= {
+            environment: run.environment,
+            scope,
+            state: run.current,
+            next: undefined,
+            isNaming: true,
+          };
+          evaluationContext = stateOnlyContext;
+        }
+        const value = evaluateCached(evaluators, index, conjunct.value, evaluationContext);
         const assigned = current[conjunct.index];
         if (assigned === undefined) {
-          current = assign(current, conjunct.index, value);
+          if (isOwned) {
+            current[conjunct.index] = value;
+          } else {
+            current = assign(current, conjunct.index, value);
+            isOwned = true;
+          }
           context = undefined;
         } else if (!isEqualLikeTlc(assigned, value)) {
           return;
@@ -571,7 +628,8 @@ const compileConjunction = (
       if (conjunct.kind === "Unchanged") {
         const state = run.current;
         if (!state) return;
-        let unchanged: State | undefined;
+        let unchanged: State | undefined = isOwned ? current : undefined;
+        let isChanged = false;
         for (const variable of run.isEnabled ? conjunct.enabledVariables : conjunct.variables) {
           const value =
             state[variable.index] ?? evaluate(variable.expression, getContext(run, scope, current));
@@ -579,13 +637,15 @@ const compileConjunction = (
           if (assigned === undefined) {
             unchanged ??= current.slice();
             unchanged[variable.index] = value;
+            isChanged = true;
           } else if (!isEqualLikeTlc(value, assigned)) {
             warnChangedUnchanged(run.environment, variable.index, variable.expression);
             return;
           }
         }
-        if (unchanged) {
+        if (isChanged && unchanged !== undefined) {
           current = unchanged;
+          isOwned = true;
           context = undefined;
         }
         continue;

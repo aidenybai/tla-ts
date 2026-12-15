@@ -777,6 +777,27 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("runs the step after a job outside the job, as Node does", () => {
+    const getSource = (operator: string) =>
+      `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
+
+    it("agrees with Node, whichever promise the last job settled", async () => {
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 2, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 2, 2]);
+    });
+
+    it("derefs a WeakRef whose target the module keeps after a step's job", async () => {
+      expectCounts(
+        await checkModel(
+          `export const target = { size: 1 };\nconst ref = new WeakRef(target);\nlet count = 0;\nexport const tick = () => {\n  if (count < 1) Promise.resolve().then(() => {\n    count += 1;\n  });\n};\nexport const look = () => {\n  if (ref.deref() !== target) throw new Error("collected");\n};\nexport const isSmall = () => count <= 1;\n`,
+        ),
+      ).toEqual(["deadlock", 2, 2]);
+    });
+  });
+
   describe("runs the jobs and tasks that a step queues before the next step, as Node does", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -959,6 +980,24 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await innerCheck("<=", "compared")).toEqual(["deadlock", 3, 3]);
     });
+  });
+
+  it("describes a reference the canonical walk dropped", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
+    const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;
+    const path = join(directory, "spec.cjs");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path, "canonical", [
+      "CanonicalStateOf(s, InitialState, HostFileIds)",
+      "CanonicalStateOf(s, InitialState, <<>>)",
+    ]);
+    rmSync(directory, { recursive: true, force: true });
+    expect([result.status, result.message]).toEqual([
+      "error",
+      expect.stringMatching(
+        /^A reference to a dropped node: object \d+ \(ordinary\), held by the state's required entry (\d+)\nrealm: \d+ objects, \d+ environments\nrequired: \1\nfile ids: \nnumbered: \d+ objects, \d+ environments\nwalk: full\npath to the holder: a root\npath to the node: none$/,
+      ),
+    ]);
   });
 
   describe("keeps an AsyncLocalStorage in the state", () => {
@@ -2848,7 +2887,14 @@ ASSUME \A t \in {"", "a", "ab\n", "Z~ \t", "\\\""} : StringUnits(t) = [i \in 1..
 ASSUME \A x \in SUBSET {"m1", "c1", "b"} : SetToSeq(x) = PlainSetToSeq(x)
 ASSUME \A x \in {{3, 1, -2}, 1..4} : SetToSeq(x) = PlainSetToSeq(x)
 ASSUME SetToSeq({{2}, {}, {1, 0}}) = PlainSetToSeq({{2}, {}, {1, 0}})
-ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>})`;
+ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>})
+RECURSIVE PlainKeyedValues(_, _)
+PlainKeyedValues(keys, values) == IF keys = <<>> THEN <<>> ELSE (Head(keys) :> Head(values)) @@ PlainKeyedValues(Tail(keys), Tail(values))
+PoolKeyLists == <<<<>>, <<<<97>>>>, <<<<98>>, <<97>>>>, <<<<97>>, <<98>>, <<97>>>>, <<<<99>>, <<>>, <<97, 98>>, <<98>>, <<99>>>>, <<"b", "a">>>>
+ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
+  \A values \in {[j \in 1..Len(keys) |-> PoolInt(j)], [j \in 1..Len(keys) + 1 |-> PoolBail]} :
+    /\ KeyedValues(keys, values) = PlainKeyedValues(keys, values)
+    /\ ToString(KeyedValues(keys, values)) = ToString(PlainKeyedValues(keys, values))`;
 
     it("agrees with the TLA+ on every argument of the pool", async () => {
       const result = await checkModel(source, "spec.ts", "operators", undefined, operators);
@@ -2863,6 +2909,20 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         "operators",
         ["[] OTHER -> PlainLBail\nPlainLIsIndex", '[] OTHER -> [type |-> "other"]\nPlainLIsIndex'],
         operators,
+      );
+      expect(result.status).toBe("assumption-violation");
+    });
+
+    it("tells a KeyedValues whose TLA+ keeps a key's last value", async () => {
+      const result = await checkModel(
+        source,
+        "spec.ts",
+        "operators",
+        undefined,
+        operators.replace(
+          "(Head(keys) :> Head(values)) @@ PlainKeyedValues(Tail(keys), Tail(values))",
+          "PlainKeyedValues(Tail(keys), Tail(values)) @@ (Head(keys) :> Head(values))",
+        ),
       );
       expect(result.status).toBe("assumption-violation");
     });

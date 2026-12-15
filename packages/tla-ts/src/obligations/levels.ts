@@ -19,11 +19,32 @@ import {
   type Scope,
 } from "./expression";
 
-const getInfo = (level: number, arity = 0): LevelInfo => ({
+const EMPTY_PARAMS = new Set<string>();
+const EMPTY_WEIGHTS: boolean[] = [];
+
+const makeStaticInfo = (level: number, arity: number): LevelInfo => ({
   level,
-  weights: Array.from({ length: arity }, () => true),
-  params: new Set(),
+  weights: arity === 0 ? EMPTY_WEIGHTS : Array.from({ length: arity }, () => true),
+  params: EMPTY_PARAMS,
 });
+
+const STATIC_INFOS: readonly (readonly LevelInfo[])[] = [
+  [makeStaticInfo(0, 0), makeStaticInfo(0, 1), makeStaticInfo(0, 2), makeStaticInfo(0, 3)],
+  [makeStaticInfo(1, 0), makeStaticInfo(1, 1), makeStaticInfo(1, 2), makeStaticInfo(1, 3)],
+  [makeStaticInfo(2, 0), makeStaticInfo(2, 1), makeStaticInfo(2, 2), makeStaticInfo(2, 3)],
+  [makeStaticInfo(3, 0), makeStaticInfo(3, 1), makeStaticInfo(3, 2), makeStaticInfo(3, 3)],
+];
+
+const getInfo = (level: number, arity = 0): LevelInfo => {
+  if (level >= 0 && level <= 3 && arity >= 0 && arity <= 3) {
+    return STATIC_INFOS[level][arity];
+  }
+  return {
+    level,
+    weights: arity === 0 ? EMPTY_WEIGHTS : Array.from({ length: arity }, () => true),
+    params: EMPTY_PARAMS,
+  };
+};
 
 const BUILTIN_LEVELS: Partial<Record<Builtin, [number, number]>> = {
   TRUE: [0, 0],
@@ -107,13 +128,47 @@ export const LEVEL_NUMBERS: Record<Level, number> = {
   Unknown: 0,
 };
 
-const getUnion = (sets: Set<string>[]) => new Set(sets.flatMap((set) => [...set]));
+const mergeParams = (first: Set<string>, second: Set<string>): Set<string> => {
+  if (first.size === 0) return second;
+  if (second.size === 0 || first === second) return first;
+  const merged = new Set(first);
+  for (const name of second) merged.add(name);
+  return merged;
+};
 
-const combineLevels = (infos: LevelInfo[]): LevelInfo => ({
-  level: Math.max(0, ...infos.map((info) => info.level)),
-  weights: [],
-  params: getUnion(infos.map((info) => info.params)),
-});
+const combineTwo = (first: LevelInfo, second: LevelInfo): LevelInfo => {
+  const level = first.level > second.level ? first.level : second.level;
+  if (first.params.size === 0 && second.params.size === 0) return getInfo(level);
+  const params = mergeParams(first.params, second.params);
+  if (params === first.params && level === first.level && first.weights.length === 0) return first;
+  if (params === second.params && level === second.level && second.weights.length === 0) {
+    return second;
+  }
+  return { level, weights: EMPTY_WEIGHTS, params };
+};
+
+const combineLevels = (infos: LevelInfo[]): LevelInfo => {
+  let level = 0;
+  let single: Set<string> | undefined;
+  let merged: Set<string> | undefined;
+  for (let index = 0; index < infos.length; index++) {
+    const info = infos[index];
+    if (info.level > level) level = info.level;
+    const params = info.params;
+    if (params.size === 0) continue;
+    if (merged !== undefined) {
+      for (const name of params) merged.add(name);
+    } else if (single === undefined) {
+      single = params;
+    } else if (single !== params) {
+      merged = new Set(single);
+      for (const name of params) merged.add(name);
+    }
+  }
+  const params = merged ?? single;
+  if (params === undefined) return getInfo(level);
+  return { level, weights: EMPTY_WEIGHTS, params };
+};
 
 const computeHypLevel = (scope: Scope): LevelInfo => {
   const hyp = scope.hyp;
@@ -121,7 +176,11 @@ const computeHypLevel = (scope: Scope): LevelInfo => {
     case "Flex":
       return getInfo(1);
     case "Fresh":
-      return { ...getInfo(LEVEL_NUMBERS[hyp.level], hyp.shape), params: new Set([hyp.name]) };
+      return {
+        level: LEVEL_NUMBERS[hyp.level],
+        weights: getInfo(LEVEL_NUMBERS[hyp.level], hyp.shape).weights,
+        params: new Set([hyp.name]),
+      };
     case "Defn": {
       const definition = hyp.definition;
       if (definition.kind !== "Operator" && definition.kind !== "Bpragma") {
@@ -140,28 +199,49 @@ const getHypLevel = (scope: Scope): LevelInfo => {
 };
 
 const getBoundsLevel = (scope: Scope | undefined, bounds: Bound[], body: Expr) => {
-  const domains = bounds.flatMap((bound) =>
-    bound.domain.kind === "Domain" ? [getLevelInfo(scope, bound.domain.expression)] : [],
-  );
-  return combineLevels([
-    getLevelInfo(adjoinAll(scope, bounds.map(getBoundFresh)), body),
-    ...domains,
-  ]);
+  let innerScope = scope;
+  let result: LevelInfo | undefined;
+  for (let index = 0; index < bounds.length; index++) {
+    const bound = bounds[index];
+    if (bound.domain.kind === "Domain") {
+      const domainInfo = getLevelInfo(scope, bound.domain.expression);
+      result = result === undefined ? domainInfo : combineTwo(result, domainInfo);
+    }
+    innerScope = adjoin(innerScope, getBoundFresh(bound));
+  }
+  const bodyInfo = getLevelInfo(innerScope, body);
+  return result === undefined ? bodyInfo : combineTwo(bodyInfo, result);
 };
 
 const applyOperator = (operator: LevelInfo, args: LevelInfo[], from: Expr): LevelInfo => {
-  if (operator.weights.length !== args.length) {
+  const weights = operator.weights;
+  if (weights.length !== args.length) {
     throw new TlaProofError("Invalid number of arguments", {
       failure: "Expr.Levels: ARITY",
       locus: from.location,
     });
   }
-  const weighted = args.filter((_arg, index) => operator.weights[index]);
-  return {
-    level: Math.max(operator.level, ...weighted.map((argument) => argument.level)),
-    weights: [],
-    params: getUnion([operator.params, ...weighted.map((argument) => argument.params)]),
-  };
+  let level = operator.level;
+  let single: Set<string> | undefined = operator.params.size > 0 ? operator.params : undefined;
+  let merged: Set<string> | undefined;
+  for (let index = 0; index < args.length; index++) {
+    if (!weights[index]) continue;
+    const argument = args[index];
+    if (argument.level > level) level = argument.level;
+    const params = argument.params;
+    if (params.size === 0) continue;
+    if (merged !== undefined) {
+      for (const name of params) merged.add(name);
+    } else if (single === undefined) {
+      single = params;
+    } else if (single !== params) {
+      merged = new Set(single);
+      for (const name of params) merged.add(name);
+    }
+  }
+  const params = merged ?? single;
+  if (params === undefined) return getInfo(level);
+  return { level, weights: EMPTY_WEIGHTS, params };
 };
 
 export const getContextLevel = (scope: Scope | undefined, hyps: Hyp[]) => {
@@ -194,11 +274,25 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
         adjoinAll(scope, expression.params.map(getParamFresh)),
         expression.body,
       );
+      if (body.params.size === 0) {
+        return {
+          level: body.level,
+          weights: Array.from({ length: expression.params.length }, () => false),
+          params: EMPTY_PARAMS,
+        };
+      }
       const names = new Set(expression.params.map((param) => param.name));
+      let remaining: Set<string> | undefined;
+      for (const name of body.params) {
+        if (!names.has(name)) {
+          if (remaining === undefined) remaining = new Set();
+          remaining.add(name);
+        }
+      }
       return {
         level: body.level,
         weights: expression.params.map((param) => body.params.has(param.name)),
-        params: new Set([...body.params].filter((name) => !names.has(name))),
+        params: remaining ?? EMPTY_PARAMS,
       };
     }
     case "Apply": {
@@ -223,12 +317,16 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
           case "ENABLED": {
             const info = recurse(argument);
             if (info.level > 2) throw new TlapmBugError();
-            return { level: 1, weights: [], params: info.params };
+            return info.params.size === 0
+              ? getInfo(1)
+              : { level: 1, weights: EMPTY_WEIGHTS, params: info.params };
           }
           case "UNCHANGED": {
             const info = recurse(argument);
             if (info.level > 1) throw new TlapmBugError();
-            return { level: 2, weights: [], params: info.params };
+            return info.params.size === 0
+              ? getInfo(2)
+              : { level: 2, weights: EMPTY_WEIGHTS, params: info.params };
           }
         }
       }
@@ -258,8 +356,9 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
         expression.body,
       );
     case "If":
-      return combineLevels(
-        [expression.condition, expression.consequent, expression.alternative].map(recurse),
+      return combineTwo(
+        combineTwo(recurse(expression.condition), recurse(expression.consequent)),
+        recurse(expression.alternative),
       );
     case "List":
       return combineLevels(expression.items.map(recurse));
@@ -283,38 +382,44 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
       const hyp = expression.domain
         ? getBoundedFresh(expression.name, expression.domain)
         : getFresh(expression.name, "Constant");
-      return combineLevels([
-        getLevelInfo(adjoin(scope, hyp), expression.body),
-        ...(domainLevel ? [domainLevel] : []),
-      ]);
+      const bodyLevel = getLevelInfo(adjoin(scope, hyp), expression.body);
+      return domainLevel ? combineTwo(bodyLevel, domainLevel) : bodyLevel;
     }
     case "SetEnum":
     case "Tuple":
       return combineLevels(expression.elements.map(recurse));
     case "Product":
       return combineLevels(expression.factors.map(recurse));
-    case "FcnApp":
-      return combineLevels([expression.function, ...expression.args].map(recurse));
+    case "FcnApp": {
+      let result = recurse(expression.function);
+      for (let index = 0; index < expression.args.length; index++) {
+        result = combineTwo(result, recurse(expression.args[index]));
+      }
+      return result;
+    }
     case "Arrow":
-      return combineLevels([recurse(expression.domain), recurse(expression.range)]);
+      return combineTwo(recurse(expression.domain), recurse(expression.range));
     case "Rect":
     case "Record":
       return combineLevels(expression.fields.map((field) => recurse(field.value)));
-    case "Except":
-      return combineLevels([
-        recurse(expression.function),
-        ...expression.specs.flatMap((spec) => [
-          ...spec.trail.flatMap((point) =>
-            point.kind === "Apply" ? [recurse(point.expression)] : [],
-          ),
-          recurse(spec.value),
-        ]),
-      ]);
-    case "Sub":
-      return {
-        ...combineLevels([recurse(expression.action), recurse(expression.subscript)]),
-        level: 2,
-      };
+    case "Except": {
+      let result = recurse(expression.function);
+      for (let specIndex = 0; specIndex < expression.specs.length; specIndex++) {
+        const spec = expression.specs[specIndex];
+        for (let pointIndex = 0; pointIndex < spec.trail.length; pointIndex++) {
+          const point = spec.trail[pointIndex];
+          if (point.kind === "Apply") result = combineTwo(result, recurse(point.expression));
+        }
+        result = combineTwo(result, recurse(spec.value));
+      }
+      return result;
+    }
+    case "Sub": {
+      const combined = combineTwo(recurse(expression.action), recurse(expression.subscript));
+      return combined.params.size === 0
+        ? getInfo(2)
+        : { level: 2, weights: EMPTY_WEIGHTS, params: combined.params };
+    }
     case "Tsub":
     case "Fair":
       recurse(expression.action);

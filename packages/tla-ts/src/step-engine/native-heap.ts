@@ -306,16 +306,22 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
     }
     if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy bucket");
     let bucketValue: Value = source;
-    const kept = entries.filter((entry) => lookup(source, entry[0]) !== undefined).length;
+    let kept = 0;
+    const added: [Value, Value][] = [];
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index];
+      const found = lookup(source, entry[0]);
+      if (found === undefined) added.push(entry);
+      else kept++;
+    }
     if (kept < source.domain.length) {
       bucketValue = entries.length === 0 ? registers.constants.emptyTuple : createFunction(entries);
     } else {
-      const added: [Value, Value][] = [];
-      for (const [keyValue, descriptor] of entries) {
-        const found = lookup(source, keyValue);
-        if (found === descriptor) continue;
-        if (found === undefined) added.push([keyValue, descriptor]);
-        else bucketValue = updateFunction(bucketValue, [keyValue], 0, () => descriptor);
+      for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index];
+        const found = lookup(source, entry[0]);
+        if (found !== undefined && found !== entry[1])
+          bucketValue = updateFunction(bucketValue, [entry[0]], 0, () => entry[1]);
       }
       if (added.length > 0)
         bucketValue = combineFunctions(createFunction(added), getFunction(bucketValue));
@@ -535,7 +541,7 @@ const buildEnvironment = (row: EnvironmentRow, builtShape: Shape): Value => {
   const outerIndex = row.names.indexOf("outer");
   values[outerIndex] = row.outer;
   if (row.hasBindings) {
-    let bindings = row.bindingsTla;
+    let bindings = row.bindingsTla === 0 ? registers.constants.emptyTuple : row.bindingsTla;
     const native = row.bindings;
     if (native !== undefined) {
       const entries: [Value, Value][] = [];
@@ -560,7 +566,9 @@ const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
     if (row.names[index] !== "kind" && row.names[index] !== "outer") items.push(row.values[index]);
   }
   const native = row.bindings;
-  if (row.hasBindings && native === undefined) items.push(row.bindingsTla);
+  if (row.hasBindings && native === undefined) {
+    items.push(row.bindingsTla === 0 ? registers.constants.emptyTuple : row.bindingsTla);
+  }
   if (row.hasBindings && native !== undefined) {
     for (const binding of native.values()) items.push(bindingToTla(binding));
     if (native.size === 0) items.push(registers.constants.emptyTuple);
@@ -709,6 +717,8 @@ export class NativeHeap {
   isEnvironmentShared: boolean[] = [];
   objectPageSeen: (Value | undefined)[] = [];
   environmentPageSeen: (Value | undefined)[] = [];
+  private intrinsicRealm: Value | undefined;
+  private intrinsicIds: Map<string, number> | undefined;
 
   constructor(state: FunctionValue) {
     this.state = state;
@@ -972,6 +982,27 @@ export class NativeHeap {
       }
     }
     return false;
+  }
+
+  getIntrinsic(name: string): NObj {
+    const realm = this.getField(FIELDS.realm);
+    if (realm !== this.intrinsicRealm) {
+      this.intrinsicRealm = realm;
+      if (typeof realm === "object" && realm.kind === "Function") {
+        const map = new Map<string, number>();
+        for (let index = 0; index < realm.domain.length; index++) {
+          const key = realm.domain[index];
+          const value = realm.range[index];
+          if (typeof key === "string" && typeof value === "number") map.set(key, value);
+        }
+        this.intrinsicIds = map;
+      } else {
+        this.intrinsicIds = undefined;
+      }
+    }
+    const id = this.intrinsicIds?.get(name);
+    if (id === undefined) throw new TlaStepEngineFallback(`an unknown intrinsic ${name}`);
+    return this.getRef(id);
   }
 
   getObjectRecord(id: number): Value {
@@ -1385,7 +1416,7 @@ export class NativeHeap {
     this.environmentValues[id] = values;
     this.bindingsTla[id] = 0;
     this.hasBindings[id] = true;
-    this.bindings[id] = new Map();
+    this.bindings[id] = undefined;
     this.bindingReads[id] = undefined;
     this.isEnvironmentShared[id] = false;
     this.isEnvironmentDirty[id] = true;

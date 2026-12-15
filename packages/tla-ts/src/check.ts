@@ -61,6 +61,7 @@ import {
   findFingerprintIndex,
   findStateIndex,
   fingerprintModelState,
+  getModelStateHash,
   getStateHash,
   isSameState,
   markSeenState,
@@ -1574,11 +1575,11 @@ const searchStates = (
     // TLC fingerprints only a state in the model, which sorts its records in place.
     if (isInModel) canonicalizeState(state);
     const fingerprintState = isInModel ? getFingerprintState(state) : state;
-    const hash = isInModel ? getStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       // Deviation from TLC: ModelChecker's DoInitFunctor sets every worker's _Possible counts, so with -workers N _Possible#counts counts an initial state's witness N times.
       search.trackStatePossible(state);
-      fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState);
     }
     const isSeen = isInModel && findStateIndex(seenStates, hash, fingerprintState) !== -1;
     if (isSeen) return undefined;
@@ -1623,10 +1624,10 @@ const searchStates = (
     if (isStateInModel) search.trackStatePossible(successor.state);
     const isInModel = isStateInModel && search.satisfiesActionConstraints(state, successor.state);
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
-    const hash = isInModel ? getStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       search.trackActionPossible(state, successor.state);
-      fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState);
     }
     const existing = isInModel ? findStateIndex(seenStates, hash, fingerprintState) : -1;
     return {

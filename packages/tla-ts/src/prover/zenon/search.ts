@@ -20,8 +20,8 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
   const index = context.index;
   const relations = context.relations;
   const kept: Expr[] = [];
-  const isKnown = (formula: Expr) => index.isMember(formula) || kept.includes(formula);
-  for (const formula of branch) {
+  for (let position = 0; position < branch.length; position++) {
+    const formula = branch[position];
     if (
       isTrivial(context, formula) ||
       (formula.kind === "not" &&
@@ -30,15 +30,17 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
         formula.args[0].args[1].symbol === "TLA.emptyset")
     )
       continue;
+    if (index.isMember(formula) || kept.includes(formula)) continue;
     const atom = formula.kind === "not" ? formula.args[0] : formula;
     if (isRelation(atom) && relations.isSymmetric(atom.symbol)) {
-      const swapped = exprs.eapp(atom.symbol, [atom.args[1], atom.args[0]]);
+      const swapped = exprs.eapp2(atom.symbol, atom.args[1], atom.args[0]);
       const reversed = formula.kind === "not" ? exprs.enot(swapped) : swapped;
-      if (!isKnown(formula) && !isKnown(reversed)) kept.unshift(formula);
+      if (!index.isMember(reversed) && !kept.includes(reversed)) kept.push(formula);
       continue;
     }
-    if (!isKnown(formula)) kept.unshift(formula);
+    kept.push(formula);
   }
+  if (kept.length > 1) kept.reverse();
   return kept;
 };
 
@@ -141,13 +143,22 @@ export const search = (
   const index = context.index;
   for (let position = 0; position < definitions.length; position++)
     index.addDefinition(definitions[position]);
-  const initial: [Expr, number][] = [];
-  for (const hypothesis of hypotheses)
-    if (!initial.some((entry) => entry[0] === hypothesis.formula))
-      initial.unshift([hypothesis.formula, hypothesis.goalness]);
+  const initialFormulas: Expr[] = [];
+  const initialGoalnesses: number[] = [];
+  for (let position = 0; position < hypotheses.length; position++) {
+    const hypothesis = hypotheses[position];
+    if (!initialFormulas.includes(hypothesis.formula)) {
+      initialFormulas.push(hypothesis.formula);
+      initialGoalnesses.push(hypothesis.goalness);
+    }
+  }
+  initialFormulas.reverse();
+  initialGoalnesses.reverse();
 
   const stack: Frame[] = [];
-  let forms = initial;
+  let forms: Expr[] = initialFormulas;
+  let formGoalnesses: number[] | undefined = initialGoalnesses;
+  let formGoalness = 0;
   let formIndex = 0;
   let queue = EMPTY_QUEUE;
 
@@ -192,7 +203,9 @@ export const search = (
           states: currentStates,
           current: open,
         });
-        forms = currentNode.branches[open].map((formula) => [formula, currentNode.goalness]);
+        forms = currentNode.branches[open];
+        formGoalnesses = undefined;
+        formGoalness = currentNode.goalness;
         formIndex = 0;
         queue = currentQueue;
         return undefined;
@@ -227,11 +240,12 @@ export const search = (
     if (limitFailure !== undefined) return limitFailure;
     if (getHeapWords(context, queue) > MAX_HEAP_WORDS) return "memory limit";
     if (formIndex < forms.length) {
-      const entry = forms[formIndex++];
-      const formula = entry[0];
+      const formula = forms[formIndex];
+      const goalness = formGoalnesses !== undefined ? formGoalnesses[formIndex] : formGoalness;
+      formIndex++;
       if (isTrivial(context, formula)) continue;
-      index.add(formula, entry[1]);
-      queue = addNodes(context, queue, formula, entry[1]);
+      index.add(formula, goalness);
+      queue = addNodes(context, queue, formula, goalness);
       continue;
     }
     const head = getQueueHead(queue);
@@ -251,8 +265,18 @@ export const search = (
       const removed = removeNode(queue);
       if (removed === undefined) return "exhausted";
       queue = removed[1];
-      const reduced = removed[0].branches.map((branch) => reduceBranch(context, branch));
-      if (reduced.some((branch) => branch.length === 0)) continue;
+      const branches = removed[0].branches;
+      const reduced: Expr[][] = [];
+      let isDead = false;
+      for (let branchIndex = 0; branchIndex < branches.length; branchIndex++) {
+        const reducedBranch = reduceBranch(context, branches[branchIndex]);
+        if (reducedBranch.length === 0) {
+          isDead = true;
+          break;
+        }
+        reduced.push(reducedBranch);
+      }
+      if (isDead) continue;
       const searchNode = { ...removed[0], branches: reduced };
       const result = advance(
         searchNode,

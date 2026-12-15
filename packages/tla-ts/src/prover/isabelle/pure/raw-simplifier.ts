@@ -4,7 +4,7 @@ import { symmetricThm } from "./drule";
 import { destEquals, isEquals, occs, stripImpConcl, stripImpPrems } from "./logic";
 import { emptyNet, insertNet, keyOfTerm, type Net } from "./net";
 import { isFirstOrder, isPattern, matches } from "./pattern";
-import { emptyTable, stringOrd, type Table } from "./table";
+import { emptyStringTable, type Table } from "./table";
 import { emptyTyEnv } from "./type";
 import {
   aconv,
@@ -86,8 +86,18 @@ export const congName = (term: Term): CongName | undefined =>
       ? { isConst: false, name: term.name }
       : undefined;
 
-export const varsOf = (term: Term): Var[] =>
-  foldVars((atom, result: Var[]) => [...result, atom], term, []);
+export const varsOf = (term: Term): Var[] => {
+  const vars: Var[] = [];
+  foldVars(
+    (atom, result) => {
+      result.push(atom);
+      return result;
+    },
+    term,
+    vars,
+  );
+  return vars;
+};
 
 export const hasVar = (vars: readonly Var[], variable: Var) =>
   vars.some(
@@ -266,7 +276,7 @@ export const rulesFromEntries = (thms: readonly Thm[]): Net<Rrule> =>
     return insertNet(() => false, keyOfTerm(rrule.elhs), rrule, net) ?? net;
   }, emptyNet);
 
-export const emptyCongs: Table<string, Thm> = emptyTable(stringOrd);
+export const emptyCongs: Table<string, Thm> = emptyStringTable();
 
 export const emptySimpset: Simpset = {
   rules: emptyNet,

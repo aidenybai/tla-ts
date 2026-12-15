@@ -260,6 +260,50 @@ export const getExtension = (value: Value) => {
   return extension;
 };
 
+export const getPairExtension = (first: Value, second: Value) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  const length = extendValue(first) + extendValue(second);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getRecordHeaderExtension = (fieldCount: number, firstFieldName: string) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendByte(FCN_RCD_VALUE);
+  extendInt(fieldCount);
+  const length = 5 + extendScalar(firstFieldName);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getRecordHeaderValueExtension = (
+  fieldCount: number,
+  firstFieldName: string,
+  firstValue: Value,
+) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendByte(FCN_RCD_VALUE);
+  extendInt(fieldCount);
+  const length = 5 + extendScalar(firstFieldName) + extendValue(firstValue);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
 const getByteCode = (byte: string) =>
   `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ L0[m]; h = (h >>> 8) ^ H0[m];`;
 const getWordCode = (word: string) =>
@@ -268,7 +312,15 @@ const getWordCode = (word: string) =>
 const getZeroRunCode = (table: string) =>
   `m = l; g = h; l = ${table}[m & 255] ^ ${table}[256 | ((m >>> 8) & 255)] ^ ${table}[512 | ((m >>> 16) & 255)] ^ ${table}[768 | (m >>> 24)] ^ ${table}[1024 | (g & 255)] ^ ${table}[1280 | ((g >>> 8) & 255)] ^ ${table}[1536 | ((g >>> 16) & 255)] ^ ${table}[1792 | (g >>> 24)]; h = ${table}[2048 | (m & 255)] ^ ${table}[2304 | ((m >>> 8) & 255)] ^ ${table}[2560 | ((m >>> 16) & 255)] ^ ${table}[2816 | (m >>> 24)] ^ ${table}[3072 | (g & 255)] ^ ${table}[3328 | ((g >>> 8) & 255)] ^ ${table}[3584 | ((g >>> 16) & 255)] ^ ${table}[3840 | (g >>> 24)];`;
 const getZeroBytesCode = (length: string) =>
-  `{ let r = ${length}; for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } }`;
+  `{ let r = ${length}; if (r === 5) { ${getFixedZeroBytesCode(5)} } else { for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } } }`;
+
+const getFixedZeroBytesCode = (length: number) => {
+  const parts: string[] = [];
+  let remaining = length;
+  for (; remaining >= 4; remaining -= 4) parts.push(getWordCode("0"));
+  for (; remaining > 0; remaining--) parts.push(getByteCode("0"));
+  return parts.join(" ");
+};
 
 export const FINGERPRINT_CODE = {
   integer: (value: string) => `${getByteCode(String(INT_VALUE))} ${getWordCode(value)}`,
@@ -278,8 +330,12 @@ export const FINGERPRINT_CODE = {
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
     `${getZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  scalarFixed: (length: number, scalarHigh: string, scalarLow: string) =>
+    `${getFixedZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
   scalarRun: (table: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = ${table}; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  scalarLookupRun: (length: string, scalarHigh: string, scalarLow: string) =>
+    `{ const z = Z[${length}]; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = Z[${length}]; if (z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
 };

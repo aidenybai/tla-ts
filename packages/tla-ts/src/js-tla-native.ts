@@ -26,6 +26,7 @@ import {
   applyFunction,
   combineFunctions,
   createFunction,
+  createKeyedFunction,
   createRecord,
   createSortedFunction,
   createSortedSet,
@@ -139,8 +140,7 @@ const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true
 const getProperty = (shapes: Shapes, object: Value, key: Value) => {
   const values = getField(object, FIELDS.vals);
   if (!isFunctionValue(values)) return undefined;
-  const index = values.domain.findIndex((inner) => valuesEqual(inner, key));
-  return index === -1 ? createBail(shapes) : values.range[index];
+  return getEntry(values, key) ?? createBail(shapes);
 };
 
 const setProperty = (object: Value, key: Value, value: Value) =>
@@ -332,6 +332,13 @@ const createJsTlaProgramOperators = (
         throwEvalGroup(`tla-ts can't run ${name}, which this program's spec leaves out of JS.tla`),
       ),
     ),
+    define("KeyedValues", 2, (args) => {
+      const keys = getTuple(args[0]);
+      const values = getTuple(args[1]);
+      return keys === undefined || values === undefined
+        ? undefined
+        : createKeyedFunction(keys, values);
+    }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
       return typeof set === "object" && set.kind === "Set" && isNormalizedSet(set)
@@ -488,7 +495,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (getType(args[0]) !== "lobject" || getType(args[2]) === undefined) return undefined;
       if (getType(args[2]) === "bail") return createBail(shapes);
       const values = getField(args[0], FIELDS.vals);
-      return isFunctionValue(values) && values.domain.some((key) => valuesEqual(key, args[1]))
+      return isFunctionValue(values) && hasKey(values, args[1])
         ? setProperty(args[0], args[1], args[2])
         : undefined;
     }),
@@ -500,9 +507,7 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
       if (type === "lobject" && getType(args[1]) === "string") {
         const key = getField(args[1], FIELDS.value);
         const values = getField(args[0], FIELDS.vals);
-        return key !== undefined &&
-          isFunctionValue(values) &&
-          values.domain.some((inner) => valuesEqual(inner, key))
+        return key !== undefined && isFunctionValue(values) && hasKey(values, key)
           ? setProperty(args[0], key, args[2])
           : undefined;
       }

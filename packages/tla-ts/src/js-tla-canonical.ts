@@ -920,7 +920,28 @@ const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Pa
 
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
-  for (const entry of functionValue.domain
+  const domain = functionValue.domain;
+  if (domain.length <= 1) {
+    if (domain.length === 1) positionRefs(functionValue, 0, realm, refs, path, bindingValueRefs);
+    return;
+  }
+  let isOrdered = true;
+  let previous = getList(domain[0]);
+  for (let position = 1; position < domain.length; position++) {
+    const current = getList(domain[position]);
+    if (compareUnits(previous, current) > 0) {
+      isOrdered = false;
+      break;
+    }
+    previous = current;
+  }
+  if (isOrdered) {
+    for (let position = 0; position < domain.length; position++) {
+      positionRefs(functionValue, position, realm, refs, path, bindingValueRefs);
+    }
+    return;
+  }
+  for (const entry of domain
     .map((name, position) => ({ units: getList(name), position }))
     .sort((left, right) => compareUnits(left.units, right.units)))
     positionRefs(functionValue, entry.position, realm, refs, path, bindingValueRefs);
@@ -1138,19 +1159,34 @@ const canonicalStateOf = (
     if (fromLog === undefined || from === undefined)
       return noteFallback("the start has no walk log");
     const fromObjs = get(from, FIELDS.objs);
+    const fromFunction = toFiniteFunction(from);
+    const stateFunction = toFiniteFunction(state);
     if (
       fromLog.realm.objects !== realm.objects ||
       fromLog.realm.environments !== realm.environments ||
-      toFiniteFunction(from).domain.length !== toFiniteFunction(state).domain.length
+      fromFunction.domain.length !== stateFunction.domain.length
     ) {
       return noteFallback("the realm or the fields differ");
     }
-    const stateFunction = toFiniteFunction(state);
-    const changedField = stateFunction.domain.find(
-      (field, index) =>
-        !STEP_FIELDS.has(String(field)) &&
-        !valuesEqual(stateFunction.range[index], applyFunction(from, field)),
-    );
+    let changedField: Value | undefined;
+    if (fromFunction.domain === stateFunction.domain) {
+      for (let index = 0; index < stateFunction.domain.length; index++) {
+        const field = stateFunction.domain[index];
+        if (STEP_FIELDS.has(String(field))) continue;
+        const left = stateFunction.range[index];
+        const right = fromFunction.range[index];
+        if (left !== right && !valuesEqual(left, right)) {
+          changedField = field;
+          break;
+        }
+      }
+    } else {
+      changedField = stateFunction.domain.find(
+        (field, index) =>
+          !STEP_FIELDS.has(String(field)) &&
+          !valuesEqual(stateFunction.range[index], applyFunction(from, field)),
+      );
+    }
     if (changedField !== undefined) return noteFallback(`the step changed ${String(changedField)}`);
     const written: number[] = [];
     const findWritten = (
@@ -1236,15 +1272,18 @@ const canonicalStateOf = (
   const objectBound = reused === undefined ? 0 : realm.objects + reused.log.objectCount;
   const environmentBound =
     reused === undefined ? 0 : realm.environments + reused.log.environmentCount;
-  const changed: number[] = [];
-  for (let position = 0; reused === undefined && position < initialPages.length; position++) {
-    const page = initialPages[position];
-    if (pages[position] === page) continue;
-    const high = Math.min((position + 1) * PAGE_SIZE, realm.objects);
-    for (let id = position * PAGE_SIZE + 1; id <= high; id++) {
-      if (!valuesEqual(getObject(id), getInitialObject(id))) changed.push(id);
+  const collectChanged = (into: number[]) => {
+    for (let position = 0; position < initialPages.length; position++) {
+      const page = initialPages[position];
+      if (pages[position] === page) continue;
+      const high = Math.min((position + 1) * PAGE_SIZE, realm.objects);
+      for (let id = position * PAGE_SIZE + 1; id <= high; id++) {
+        if (!valuesEqual(getObject(id), getInitialObject(id))) into.push(id);
+      }
     }
-  }
+  };
+  const changed: number[] = [];
+  if (reused === undefined) collectChanged(changed);
   const objectWalk = resetHeapWalk(OBJECT_WALK, getNumber(objs, FIELDS.size));
   const environmentWalk = resetHeapWalk(ENVIRONMENT_WALK, getNumber(envs, FIELDS.size));
   const order: number[] = [];
@@ -1353,6 +1392,33 @@ const canonicalStateOf = (
     walk.flags[number] = flags | (isInPlace ? IN_PLACE : 0);
     return isWeakMap;
   };
+  const collectRoots = (into: number[]) => {
+    const templates = toFiniteFunction(get(state, FIELDS.templates));
+    for (const entry of templates.domain
+      .map((key, position) => ({ key: Number(key), value: templates.range[position] }))
+      .sort((left, right) => left.key - right.key))
+      objectRef(entry.value, realm, into, rootPath);
+    const first = into.length;
+    for (const module of getList(get(state, FIELDS.modules)))
+      moduleRefs(module, realm, into, rootPath);
+    const end = into.length;
+    const requiredFiles = required.domain.map(Number);
+    for (const file of [
+      ...requiredFiles.filter((builtin) => builtin <= 0).sort((left, right) => left - right),
+      ...getList(files)
+        .map(Number)
+        .filter((id) => requiredFiles.includes(id)),
+    ])
+      objectRef(
+        get(required.range[requiredFiles.indexOf(file)], FIELDS.module),
+        realm,
+        into,
+        rootPath,
+      );
+    maybeRef(get(state, FIELDS.hostHandler), realm, into, rootPath);
+    maybeRef(get(state, FIELDS.hostImport), realm, into, rootPath);
+    return { first, end };
+  };
   const roots: number[] = [];
   let moduleRefsFirst = 0;
   let moduleRefsEnd = 0;
@@ -1365,30 +1431,9 @@ const canonicalStateOf = (
       objectWalk.nodes[id] = id;
       walkNode(id, id);
     }
-    const templates = toFiniteFunction(get(state, FIELDS.templates));
-    for (const entry of templates.domain
-      .map((key, position) => ({ key: Number(key), value: templates.range[position] }))
-      .sort((left, right) => left.key - right.key))
-      objectRef(entry.value, realm, roots, rootPath);
-    moduleRefsFirst = roots.length;
-    for (const module of getList(get(state, FIELDS.modules)))
-      moduleRefs(module, realm, roots, rootPath);
-    moduleRefsEnd = roots.length;
-    const requiredFiles = required.domain.map(Number);
-    for (const file of [
-      ...requiredFiles.filter((builtin) => builtin <= 0).sort((left, right) => left - right),
-      ...getList(files)
-        .map(Number)
-        .filter((id) => requiredFiles.includes(id)),
-    ])
-      objectRef(
-        get(required.range[requiredFiles.indexOf(file)], FIELDS.module),
-        realm,
-        roots,
-        rootPath,
-      );
-    maybeRef(get(state, FIELDS.hostHandler), realm, roots, rootPath);
-    maybeRef(get(state, FIELDS.hostImport), realm, roots, rootPath);
+    const moduleRange = collectRoots(roots);
+    moduleRefsFirst = moduleRange.first;
+    moduleRefsEnd = moduleRange.end;
     for (const item of roots) reach(item);
   } else {
     objectCount = reused.log.objectCount;
@@ -1471,9 +1516,86 @@ const canonicalStateOf = (
       walkReached();
     }
   }
+  let renamingNode = 0;
+  const describeDroppedNode = (node: number) => {
+    const objectsSize = getNumber(objs, FIELDS.size);
+    const environmentsSize = getNumber(envs, FIELDS.size);
+    const isInHeap = (target: number) =>
+      target > 0 ? target <= objectsSize : -target <= environmentsSize;
+    const describe = (target: number) =>
+      target < 0
+        ? `environment ${-target}`
+        : isInHeap(target)
+          ? `object ${target} (${getString(getObject(target), FIELDS.class)})`
+          : `object ${target}`;
+    const parents = new Map<number, number>();
+    const queue: number[] = [];
+    const visit = (target: number, parent: number) => {
+      if (parents.has(target)) return;
+      parents.set(target, parent);
+      queue.push(target);
+    };
+    for (let environment = 1; environment <= realm.environments; environment++) {
+      visit(-environment, 0);
+    }
+    const seeds: number[] = [];
+    collectChanged(seeds);
+    collectRoots(seeds);
+    for (const seed of seeds) visit(seed, 0);
+    const found: number[] = [];
+    for (let head = 0; head < queue.length; head++) {
+      const target = queue[head];
+      if (!isInHeap(target)) continue;
+      found.length = 0;
+      if (target > 0) objectRefs(getObject(target), realm, found, rootPath);
+      else environmentRefs(getEnvironment(-target), realm, found, rootPath);
+      for (const reached of found) visit(reached, target);
+    }
+    const held: number[] = [];
+    const isHeldBy = (collect: (refs: number[]) => void) => {
+      held.length = 0;
+      collect(held);
+      return held.includes(node);
+    };
+    const getStateHolder = () => {
+      const templates = toFiniteFunction(get(state, FIELDS.templates));
+      const template = templates.range.findIndex((value) =>
+        isHeldBy((refs) => objectRef(value, realm, refs, rootPath)),
+      );
+      if (template !== -1) return `the state's template ${String(templates.domain[template])}`;
+      const entry = required.range.findIndex((value) =>
+        isHeldBy((refs) => objectRef(get(value, FIELDS.module), realm, refs, rootPath)),
+      );
+      if (entry !== -1) return `the state's required entry ${String(required.domain[entry])}`;
+      const module = getList(get(state, FIELDS.modules)).findIndex((value) =>
+        isHeldBy((refs) => moduleRefs(value, realm, refs, rootPath)),
+      );
+      if (module !== -1) return `the state's module ${module + 1}`;
+      const field = [FIELDS.hostHandler, FIELDS.hostImport].find((name) =>
+        isHeldBy((refs) => maybeRef(get(state, name), realm, refs, rootPath)),
+      );
+      return field === undefined ? "a field of the state" : `the state's ${field.name}`;
+    };
+    const getPath = (target: number) => {
+      if (!parents.has(target)) return "none";
+      const steps: string[] = [];
+      for (let step = target; step !== 0; step = parents.get(step) ?? 0) steps.push(describe(step));
+      return steps.reverse().join(" > ");
+    };
+    return [
+      `A reference to a dropped node: ${describe(node)}, held by ${renamingNode === 0 ? getStateHolder() : describe(renamingNode)}`,
+      `realm: ${realm.objects} objects, ${realm.environments} environments`,
+      `required: ${required.domain.map(String).join(", ")}`,
+      `file ids: ${getList(files).map(String).join(", ")}`,
+      `numbered: ${objectCount} objects, ${environmentCount} environments`,
+      `walk: ${reused === undefined ? "full" : "reused"}`,
+      `path to the holder: ${renamingNode === 0 ? "a root" : getPath(renamingNode)}`,
+      `path to the node: ${getPath(node)}`,
+    ].join("\n");
+  };
   const getNew = (node: number) => {
     const number = node > 0 ? getObjectNumber(node) : getEnvironmentNumber(-node);
-    if (number === 0) throw new TlaEvaluationError("A reference to a dropped node");
+    if (number === 0) throw new TlaEvaluationError(describeDroppedNode(node));
     return number;
   };
   const renameValue = (value: Value): Value => {
@@ -1773,6 +1895,7 @@ const canonicalStateOf = (
     renameRecord: (inner: Value) => FunctionValue,
     slots: Slots,
   ) => {
+    renamingNode = node;
     const isInPlace = (node > 0 ? node : -node) === number;
     const slot = getSlot(node);
     const isEveryEdgeUnmoved = (flags & EDGES_UNMOVED) !== 0;
@@ -2003,6 +2126,7 @@ const canonicalStateOf = (
     }
     for (let index = 0; index < log.weakNodes.length; index++) {
       const number = log.weakNodes[index];
+      renamingNode = number;
       if (!isWeakUnmoved(getObject(number))) touchedObjectPages[(number - 1) >> PAGE_BITS] = 1;
     }
   }
@@ -2022,6 +2146,7 @@ const canonicalStateOf = (
     environmentBound,
     touchedEnvironmentPages,
   );
+  renamingNode = 0;
   let isEveryModuleRefKept = true;
   for (let index = moduleRefsFirst; isEveryModuleRefKept && index < moduleRefsEnd; index++) {
     const target = roots[index];

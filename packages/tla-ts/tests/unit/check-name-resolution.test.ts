@@ -465,6 +465,24 @@ describe("name resolution matches SANY", () => {
     });
   });
 
+  it.each(["2147483647", "4294967296"])(
+    "reports the nonexistent operand of the argument selector %s, where SANY's Integer.parseInt throws past 2147483647",
+    async (number) => {
+      await expect(
+        check({ source: `---- MODULE M ----\nOp == {1, 2}\nX == Op!${number}\n====`, config: "" }),
+      ).rejects.toMatchObject({
+        sany: {
+          errors: [
+            {
+              location: `line 3, col 9 to line 3, col ${8 + number.length} of module M`,
+              message: `Nonexistent operand specified by \`argument selector ${number}'.`,
+            },
+          ],
+        },
+      });
+    },
+  );
+
   const theorem = (steps: string[]) => `THEOREM T == TRUE\n${steps.join("\n")}\n<1> QED`;
 
   it.each([
@@ -3671,6 +3689,23 @@ describe("name resolution matches SANY", () => {
         {
           location: "line 2, col 29 to line 2, col 29 of module M",
           message: "Unknown operator: `n'.",
+        },
+      ],
+      [],
+    ],
+    [
+      "a substitution in an instance of a standard module",
+      "I == INSTANCE Naturals WITH X <- 1, Y <- 2",
+      [
+        {
+          location: "line 2, col 29 to line 2, col 29 of module M",
+          message:
+            "Identifier 'X' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
+        },
+        {
+          location: "line 2, col 37 to line 2, col 37 of module M",
+          message:
+            "Identifier 'Y' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
         },
       ],
       [],

@@ -263,5 +263,40 @@
     "name": "marked",
     "repository": "https://github.com/markedjs/marked.git",
     "commit": "6fed793743fcc52829378a229119983cc39b56a1"
+  },
+  {
+    "name": "iconv-lite",
+    "repository": "https://github.com/ashtuchkin/iconv-lite.git",
+    "commit": "43694e28291d3b0cb3a452c77be40c4fd3a4bd85"
+  },
+  {
+    "name": "smol-toml",
+    "repository": "https://github.com/squirrelchat/smol-toml.git",
+    "commit": "69aa050fef018b71799519bb2cbb54f158a0c5f9"
+  },
+  {
+    "name": "@ltd/j-toml",
+    "repository": "https://github.com/LongTengDao/j-toml.git",
+    "commit": "b843be0ede8d7857d0d33c5bcff3a33c245a2ec1"
+  },
+  {
+    "name": "fast-toml",
+    "repository": "https://github.com/Lepzulnag/fast-toml.git",
+    "commit": "c4df542b4e81a66798973c598d86f5eca0a06b8b"
+  },
+  {
+    "name": "html-entities",
+    "repository": "https://github.com/mdevils/html-entities.git",
+    "commit": "9ee63a120597292967f7d0d704d68d33950625ee"
+  },
+  {
+    "name": "unorm",
+    "repository": "https://github.com/walling/unorm.git",
+    "commit": "26c36c3ce6cd66d3c5bf7867736cb1f2b49fe6b1"
+  },
+  {
+    "name": "grapheme-splitter",
+    "repository": "https://github.com/orling/grapheme-splitter.git",
+    "commit": "0609d90dcbc93b42d8ceebb7aec0eda38b5d916d"
   }
 ]
