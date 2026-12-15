@@ -5,7 +5,7 @@ import type { PlainRecord } from "../plain-module";
 import {
   type Definition,
   type Expression,
-  getChildren,
+  forEachChild,
   type Instance,
   type Module,
   type SourceLocation,
@@ -612,8 +612,11 @@ const createModuleSet = (
 type ModuleSet = ReturnType<typeof createModuleSet>["getParsed"];
 
 const internExpressionStrings = (expression: Expression, intern: (text: string) => void): void => {
-  if (expression.kind === "String") intern(expression.value);
-  for (const child of getChildren(expression)) internExpressionStrings(child, intern);
+  const visit = (node: Expression): void => {
+    if (node.kind === "String") intern(node.value);
+    forEachChild(node, visit);
+  };
+  visit(expression);
 };
 
 const internStrings = (module: Module, intern: (text: string) => void) => {

@@ -11,7 +11,7 @@ import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, type Value } from "../../values";
 import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
-import { encodeGraph, lazyValue, type EncodedGraph } from "../../graph-codec";
+import { convertStreamToBinary, encodeGraph, lazyValue, type EncodedGraph } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
 import {
@@ -425,14 +425,16 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
   };
   const decodeBase64 = (text: string | undefined): Uint8Array =>
     text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
+  const graphBinary = convertStreamToBinary(prepared.graph.stream, prepared.graph.tables[3]);
+  const extBinary = convertStreamToBinary(prepared.extensions.stream, prepared.extensions.tables[3]);
   const binaryLayout: [number, number][] = [
-    pushChunk(Buffer.from(prepared.graph.stream, "latin1"), false),
+    pushChunk(graphBinary.bytes, false),
     pushChunk(decodeBase64(prepared.graph.bytes), true),
-    pushChunk(Buffer.from(prepared.extensions.stream, "latin1"), false),
+    pushChunk(extBinary.bytes, false),
     pushChunk(decodeBase64(prepared.extensions.bytes), true),
   ];
   const graphStrings = prepared.graph.tables[0].slice();
-  const textSlices: [number, number, number][] = [];
+  const textSlices: [stringIndex: number, offset: number, length: number][] = [];
   for (let index = 0; index < graphStrings.length; index++) {
     const value = graphStrings[index];
     if (value.length >= OOB_TEXT_MIN_LENGTH) {
@@ -446,16 +448,24 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     graphStrings,
     prepared.graph.tables[1],
     prepared.graph.tables[2],
-    ...(prepared.graph.tables[3] !== undefined ? [prepared.graph.tables[3]] : []),
+    ...(graphBinary.starts !== undefined ? [graphBinary.starts] : []),
     ...(prepared.graph.tables[4] !== undefined ? [prepared.graph.tables[4]] : []),
+  ] as EncodedGraph["tables"];
+  const extTables: EncodedGraph["tables"] = [
+    prepared.extensions.tables[0],
+    prepared.extensions.tables[1],
+    prepared.extensions.tables[2],
+    ...(extBinary.starts !== undefined ? [extBinary.starts] : []),
+    ...(prepared.extensions.tables[4] !== undefined ? [prepared.extensions.tables[4]] : []),
   ] as EncodedGraph["tables"];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
       ...prepared,
       graph: { tables: graphTables },
-      extensions: { tables: prepared.extensions.tables },
+      extensions: { tables: extTables },
       binaryLayout,
+      binaryStream: true,
       textSlices,
     }),
   );

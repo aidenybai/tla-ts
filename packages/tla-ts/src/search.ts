@@ -1,5 +1,5 @@
 import {
-  getChildren,
+  someChild,
   getOpDefBody,
   isLocallyResolved,
   type Assumption,
@@ -898,18 +898,19 @@ const isWideExpression = (
   environment: Environment,
   checked: Set<Expression>,
 ): boolean => {
-  if (expression.kind === "Selection") {
-    if (checked.has(expression.expression)) return false;
-    checked.add(expression.expression);
-  }
-  return (
-    (expression.kind === "String" && isWideString(expression.value)) ||
-    (expression.kind === "Apply" &&
-      isDeserializer(getBuiltinName(expression.operator, environment))) ||
-    (expression.kind === "Identifier" &&
-      isDeserializer(getBuiltinName(expression.name, environment))) ||
-    getChildren(expression).some((child) => isWideExpression(child, environment, checked))
-  );
+  const visit = (node: Expression): boolean => {
+    if (node.kind === "Selection") {
+      if (checked.has(node.expression)) return false;
+      checked.add(node.expression);
+    }
+    return (
+      (node.kind === "String" && isWideString(node.value)) ||
+      (node.kind === "Apply" && isDeserializer(getBuiltinName(node.operator, environment))) ||
+      (node.kind === "Identifier" && isDeserializer(getBuiltinName(node.name, environment))) ||
+      someChild(node, visit)
+    );
+  };
+  return visit(expression);
 };
 // TLC fingerprints a string by the low byte of each character, so it merges states whose strings differ only above U+00FF.
 const hasWideString = (config: ModelConfig, environment: Environment) => {

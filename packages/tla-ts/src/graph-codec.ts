@@ -44,8 +44,102 @@ export interface EncodedGraph {
   stream: string;
   bytes?: string;
   streamBytes?: Uint8Array;
+  isBinaryStream?: boolean;
   rawBytes?: Uint8Array;
 }
+
+export const convertStreamToBinary = (
+  stream: string,
+  segmentStarts?: number[],
+): { bytes: Uint8Array; starts: number[] | undefined } => {
+  const out = new Uint8Array(stream.length);
+  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
+  let startIndex = 0;
+  let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
+  let pos = 0;
+  let outPos = 0;
+  const len = stream.length;
+  while (pos < len) {
+    if (pos === nextStart && starts !== undefined && segmentStarts !== undefined) {
+      starts[startIndex++] = outPos;
+      nextStart = startIndex < segmentStarts.length ? segmentStarts[startIndex] : -1;
+    }
+    let digit = DIGIT_VALUES[stream.charCodeAt(pos++)];
+    let value: number;
+    if (digit < 32) {
+      value = digit;
+    } else {
+      value = digit & 31;
+      digit = DIGIT_VALUES[stream.charCodeAt(pos++)];
+      value |= (digit & 31) << 5;
+      if (digit >= 32) {
+        for (let scale = 1024; ; scale *= 32) {
+          digit = DIGIT_VALUES[stream.charCodeAt(pos++)];
+          value += (digit & 31) * scale;
+          if (digit < 32) break;
+        }
+      }
+    }
+    if (value < 128) {
+      out[outPos++] = value;
+    } else {
+      let rest = value;
+      while (rest >= 128) {
+        out[outPos++] = (rest & 127) | 128;
+        rest = Math.floor(rest / 128);
+      }
+      out[outPos++] = rest;
+    }
+  }
+  while (starts !== undefined && segmentStarts !== undefined && startIndex < segmentStarts.length) {
+    starts[startIndex++] = outPos;
+  }
+  return { bytes: out.subarray(0, outPos), starts };
+};
+
+export const convertBinaryToAsciiStream = (
+  bytes: Uint8Array,
+  segmentStarts?: number[],
+): { stream: string; starts: number[] | undefined } => {
+  const digits: string[] = [];
+  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
+  let startIndex = 0;
+  let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
+  let pos = 0;
+  const len = bytes.length;
+  while (pos < len) {
+    if (pos === nextStart && starts !== undefined && segmentStarts !== undefined) {
+      starts[startIndex++] = digits.length;
+      nextStart = startIndex < segmentStarts.length ? segmentStarts[startIndex] : -1;
+    }
+    const b = bytes[pos++];
+    let value: number;
+    if (b < 128) {
+      value = b;
+    } else {
+      value = b & 127;
+      let mult = 128;
+      for (;;) {
+        const byte = bytes[pos++];
+        if (byte < 128) {
+          value += byte * mult;
+          break;
+        }
+        value += (byte & 127) * mult;
+        mult *= 128;
+      }
+    }
+    for (let rest = value; ; rest = Math.floor(rest / 32)) {
+      const isLast = rest < 32;
+      digits.push(DIGITS[(rest % 32) + (isLast ? 0 : 32)]);
+      if (isLast) break;
+    }
+  }
+  while (starts !== undefined && segmentStarts !== undefined && startIndex < segmentStarts.length) {
+    starts[startIndex++] = digits.length;
+  }
+  return { stream: digits.join(""), starts };
+};
 
 export class LazyBox<Value> {
   readonly value: Value;
@@ -361,6 +455,7 @@ export const decodeGraph = (
   const segmentValues: unknown[] = Array.from({ length: segmentStarts.length });
   const isDecoded = new Uint8Array(segmentStarts.length);
   const streamBytes = encoded.streamBytes;
+  const isBinaryStream = encoded.isBinaryStream === true && streamBytes !== undefined;
   const digits = encoded.stream;
   const templates: (object | undefined)[] = [];
   const makers: (Function | undefined)[] = [];
@@ -418,8 +513,28 @@ export const decodeGraph = (
   const shared: unknown[] = [];
   let local: unknown[] = shared;
   let position = 0;
-  const next =
-    streamBytes !== undefined
+  let lastPosTable: PositionTable | undefined;
+  const checkPosTable = (value: unknown): PositionTable => {
+    if (value === lastPosTable && lastPosTable !== undefined) return lastPosTable;
+    if (!isPositionTable(value)) throw new TlaGraphError("A location has no position table");
+    lastPosTable = value;
+    return value;
+  };
+  const next = isBinaryStream
+    ? () => {
+        const b = streamBytes[position++];
+        if (b < 128) return b;
+        let value = b & 127;
+        const b1 = streamBytes[position++];
+        if (b1 < 128) return value | (b1 << 7);
+        value |= (b1 & 127) << 7;
+        for (let mult = 16384; ; mult *= 128) {
+          const byte = streamBytes[position++];
+          if (byte < 128) return value + byte * mult;
+          value += (byte & 127) * mult;
+        }
+      }
+    : streamBytes !== undefined
       ? () => {
           let digit = DIGIT_VALUES[streamBytes[position++]];
           if (digit < 32) return digit;
@@ -457,7 +572,15 @@ export const decodeGraph = (
   const read = (): unknown => readValue(false);
   const readValue = (isShared: boolean): unknown => {
     let tag: number;
-    if (streamBytes !== undefined) {
+    if (isBinaryStream) {
+      const b = streamBytes[position++];
+      if (b < 128) {
+        tag = b;
+      } else {
+        position--;
+        tag = next();
+      }
+    } else if (streamBytes !== undefined) {
       const digit = DIGIT_VALUES[streamBytes[position++]];
       if (digit < 32) {
         tag = digit;
@@ -480,16 +603,36 @@ export const decodeGraph = (
         return true;
       case NUMBER:
         return numbers[next()];
-      case STRING:
+      case STRING: {
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          if (b < 128) return strings[b];
+          position--;
+        }
         return strings[next()];
+      }
       case BIGINT:
         return BigInt(strings[next()]);
       case REFERENCE: {
-        const value = shared[next()];
+        let index: number;
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          index = b < 128 ? b : (position--, next());
+        } else {
+          index = next();
+        }
+        const value = shared[index];
         return reviver === undefined ? value : getRead(value);
       }
       case LOCAL: {
-        const value = local[next()];
+        let index: number;
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          index = b < 128 ? b : (position--, next());
+        } else {
+          index = next();
+        }
+        const value = local[index];
         return reviver === undefined ? value : getRead(value);
       }
       case DEFERRED:
@@ -559,8 +702,7 @@ export const decodeGraph = (
         if (isShared) slots.push(undefined);
         const line = readNumber();
         const column = readNumber();
-        const table = readValue(false);
-        if (!isPositionTable(table)) throw new TlaGraphError("A location has no position table");
+        const table = checkPosTable(readValue(false));
         const location = new TokenLocation(line, column, table);
         const startToken = readNumber() - 1;
         location.setRange(startToken, readNumber() - 1);
@@ -572,15 +714,20 @@ export const decodeGraph = (
         const slot = slots.length;
         if (isShared) slots.push(undefined);
         const module = String(readValue(false));
-        const table = readValue(false);
-        if (!isPositionTable(table)) throw new TlaGraphError("A range has no position table");
+        const table = checkPosTable(readValue(false));
         const startToken = readNumber();
         const range = new TokenRange(module, table, startToken, readNumber());
         if (isShared) slots[slot] = range;
         return range;
       }
       case OBJECT: {
-        const shape = next();
+        let shape: number;
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          shape = b < 128 ? b : (position--, next());
+        } else {
+          shape = next();
+        }
         if (reviver !== undefined && isRevivedShape[shape] === 1) {
           const slot = local.length;
           if (isShared) local.push(undefined);

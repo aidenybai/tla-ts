@@ -5,6 +5,7 @@ import type { PreparedModule } from "../../tlc/order";
 import { PLAIN_VALUE_REVIVER, type Value } from "../../values";
 import { noteLetOwners, type LetOwners, type PreparedFacts } from "../../dependencies";
 import {
+  convertBinaryToAsciiStream,
   decodeGraph,
   type EncodedGraph,
   type LazyBox,
@@ -66,6 +67,7 @@ export interface PreparedHost {
 
 export interface WrittenPreparedHost extends PreparedHost {
   binaryLayout: [offset: number, length: number][];
+  binaryStream?: boolean;
   textSlices: [stringIndex: number, offset: number, length: number][];
 }
 
@@ -541,28 +543,48 @@ export const readPreparedHost = (
     for (const [stringIndex, offset, length] of textSlices) {
       graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
     }
-    const readLatin1 = (index: number) => {
+    const readStream = (index: number, starts: number[] | undefined) => {
       const [offset, length] = layout[index];
-      return length === 0 ? "" : buffer.toString("latin1", offset, offset + length);
+      if (length === 0) return { stream: "", starts };
+      if (written.binaryStream === true) {
+        return convertBinaryToAsciiStream(buffer.subarray(offset, offset + length), starts);
+      }
+      return { stream: buffer.toString("latin1", offset, offset + length), starts };
     };
     const readBase64 = (index: number) => {
       const [offset, length] = layout[index];
       return length === 0 ? undefined : buffer.subarray(offset, offset + length).toString("base64");
     };
+    const graphDecoded = readStream(0, written.graph.tables[3]);
+    const extDecoded = readStream(2, written.extensions.tables[3]);
     const graphBytes = readBase64(1);
     const extBytes = readBase64(3);
-    const { binaryLayout: _b, textSlices: _t, ...rest } = written;
+    const { binaryLayout: _b, binaryStream: _bs, textSlices: _t, ...rest } = written;
+    const graphTables: EncodedGraph["tables"] = [
+      graphStrings,
+      written.graph.tables[1],
+      written.graph.tables[2],
+      ...(graphDecoded.starts !== undefined ? [graphDecoded.starts] : []),
+      ...(written.graph.tables[4] !== undefined ? [written.graph.tables[4]] : []),
+    ] as EncodedGraph["tables"];
+    const extTables: EncodedGraph["tables"] = [
+      written.extensions.tables[0],
+      written.extensions.tables[1],
+      written.extensions.tables[2],
+      ...(extDecoded.starts !== undefined ? [extDecoded.starts] : []),
+      ...(written.extensions.tables[4] !== undefined ? [written.extensions.tables[4]] : []),
+    ] as EncodedGraph["tables"];
     return {
       prepared: {
         ...rest,
         graph: {
-          tables: [graphStrings, ...written.graph.tables.slice(1)] as EncodedGraph["tables"],
-          stream: readLatin1(0),
+          tables: graphTables,
+          stream: graphDecoded.stream,
           ...(graphBytes === undefined ? {} : { bytes: graphBytes }),
         },
         extensions: {
-          tables: written.extensions.tables,
-          stream: readLatin1(2),
+          tables: extTables,
+          stream: extDecoded.stream,
           ...(extBytes === undefined ? {} : { bytes: extBytes }),
         },
       },
@@ -576,6 +598,7 @@ export const readPreparedHost = (
   );
   const [gStreamOff, gStreamLen] = layout[0];
   const [eStreamOff, eStreamLen] = layout[2];
+  const isBinaryStream = written.binaryStream === true;
   return {
     prepared: {
       ...written,
@@ -583,12 +606,14 @@ export const readPreparedHost = (
         tables: written.graph.tables,
         stream: "",
         streamBytes: buffer.subarray(gStreamOff, gStreamOff + gStreamLen),
+        isBinaryStream,
         rawBytes: sliceBytes(1),
       },
       extensions: {
         tables: written.extensions.tables,
         stream: "",
         streamBytes: buffer.subarray(eStreamOff, eStreamOff + eStreamLen),
+        isBinaryStream,
         rawBytes: sliceBytes(3),
       },
     },
