@@ -2578,6 +2578,32 @@ export const getSortedUnion = (left: SetValue, right: SetValue): SetValue => {
   return union;
 };
 
+// TLC insertion-sorts the keys and reports a repeated one at the position where it finds it.
+export const getRepeatedKey = (written: Value[]) => {
+  const keys = [...written];
+  for (let index = 1; index < keys.length; index++) {
+    const comparison = compareValues(keys[0], keys[index]);
+    if (comparison === 0) return keys[index];
+    if (comparison > 0) {
+      const first = keys[0];
+      keys[0] = keys[index];
+      keys[index] = first;
+    }
+  }
+  for (let index = 2; index < keys.length; index++) {
+    const key = keys[index];
+    let position = index;
+    let comparison = -1;
+    while (position > 0 && (comparison = compareValues(key, keys[position - 1])) < 0) {
+      keys[position] = keys[position - 1];
+      position--;
+    }
+    if (comparison === 0) return keys[index];
+    keys[position] = key;
+  }
+  return undefined;
+};
+
 export const createFunction = (pairs: [Value, Value][]): FunctionValue => {
   const sorted =
     pairs.length < 2 ? pairs : [...pairs].sort((left, right) => compareValues(left[0], right[0]));

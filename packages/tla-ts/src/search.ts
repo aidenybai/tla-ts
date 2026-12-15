@@ -118,7 +118,7 @@ import {
   type SpecAction,
   type SpecDescription,
 } from "./spec-description";
-import { getRepresentative, getSymmetryGroup, type Images } from "./symmetry";
+import { getRepresentative, getSymmetryGroup, isPermutation, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
 import {
   formatInnerMessage,
@@ -1914,7 +1914,7 @@ export const createSearch = (
               environment,
               "replayed",
             ));
-      return hasReplayedEffects
+      return hasReplayedEffects || symmetryGroup?.some((images) => !isPermutation(images))
         ? undefined
         : {
             init: spec.init,
