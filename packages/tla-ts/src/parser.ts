@@ -1103,13 +1103,20 @@ export const parse = (
     throw createUnexpected(`Unexpected ${describeToken(peek())}`);
   };
 
+  const parseOptionalList = <Item>(parseList: () => Item[]) => {
+    if (!isAt("(")) return undefined;
+    return isTlapm ? attempt(parseList) : parseList();
+  };
+
   let lastArgumentsRange: SourceRange | undefined;
 
   const parseArguments = () =>
     withBracketLayout(() => {
       const start = cursor;
       expect("(");
-      const args = parseSeparated(parseArgument);
+      const args = isTlapm
+        ? parseTlapmList(commit(parseArgument), parseArgument)
+        : parseSeparated(parseArgument);
       expect(")");
       lastArgumentsRange = getRange(start);
       return args;
@@ -1493,19 +1500,17 @@ export const parse = (
           location,
         };
       }
-      const hasArguments = isAt("(");
-      if (name === "@" && !hasArguments && !isSelectorAhead())
-        return { kind: "ExceptAt", location };
-      const args = hasArguments ? parseArguments() : [];
+      const args = parseOptionalList(parseArguments);
       if (!isSelectorAhead()) {
-        return hasArguments
+        if (name === "@" && !args) return { kind: "ExceptAt", location };
+        return args
           ? { kind: "Apply", operator: name, args, argumentsRange: lastArgumentsRange, location }
           : { kind: "Identifier", name, location };
       }
       return parseSelections(
         name,
-        args,
-        hasArguments ? lastArgumentsRange : undefined,
+        args ?? [],
+        args ? lastArgumentsRange : undefined,
         start,
         location,
       );
@@ -2032,7 +2037,7 @@ export const parse = (
     isTlapm ? parseTlapmExpression() : parseSanyExpression(minimumPrecedence);
 
   const parseParams = () => {
-    if (!accept("(")) return [];
+    advance();
     const params = parseDeclarations();
     expect(")");
     return params;
@@ -2068,7 +2073,7 @@ export const parse = (
       name,
       params,
       head: getRange(start, cursor - 2),
-      ...parseBody(),
+      ...(isTlapm ? commit(parseBody) : parseBody()),
       isLocal,
       isRecursive: isRecursiveName(name),
       location,
@@ -2108,14 +2113,14 @@ export const parse = (
         kind: "Function",
         name,
         bounds,
-        body: parseExpression(),
+        body: isTlapm ? commit(parseExpression) : parseExpression(),
         isLocal,
         isRecursive: isRecursiveName(name),
         location,
       };
     }
     const definitionStart = cursor;
-    const params = parseParams();
+    const params = parseOptionalList(parseParams) ?? [];
     expect("==");
     if (isAt("INSTANCE")) {
       const head = getRange(start, cursor - 2);
@@ -2491,6 +2496,18 @@ export const parse = (
     return peek(offset).kind === "Identifier" && isAt(terminator, offset + 1);
   };
 
+  const parseDefineStep = () => {
+    const token = peek();
+    const start = cursor;
+    accept("DEFINE");
+    recursiveScopes.push(new Set());
+    const definitions = [parseDefinition(false)];
+    while (isDefinitionStart()) definitions.push(parseDefinition(false));
+    recursiveScopes.pop();
+    const define: DefineStep = { kind: "Define", definitions, location: getLocation(token) };
+    return withRange(define, start);
+  };
+
   const parseStepBody = (): StepBody => {
     const token = peek();
     if (isAt("USE") || isAt("HIDE")) return parseUseOrHide();
@@ -2499,14 +2516,9 @@ export const parse = (
       return withRange(parseInstance(undefined, [], false, getLocation(token)), start);
     }
     if (isAt("DEFINE") || isDefinitionStart()) {
-      const start = cursor;
-      accept("DEFINE");
-      recursiveScopes.push(new Set());
-      const definitions = [parseDefinition(false)];
-      while (isDefinitionStart()) definitions.push(parseDefinition(false));
-      recursiveScopes.pop();
-      const define: DefineStep = { kind: "Define", definitions, location: getLocation(token) };
-      return withRange(define, start);
+      if (!isTlapm) return parseDefineStep();
+      const definition = attempt(() => withRestorePoint(parseDefineStep));
+      if (definition) return definition;
     }
     if (accept("HAVE")) return { kind: "Have", expression: parseExpression() };
     if (accept("TAKE")) {

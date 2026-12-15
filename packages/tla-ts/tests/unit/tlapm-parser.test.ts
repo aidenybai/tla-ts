@@ -72,6 +72,24 @@ describe("tlapm reads a proof up to the next declaration", () => {
   });
 });
 
+describe("tlapm reads optional operator parameters and arguments", () => {
+  it.each([
+    ["F(a: b) == TRUE\nTHEOREM TRUE OBVIOUS", "2, character 2\nUnexpected ("],
+    ["F == TRUE\nTHEOREM F(a: b) OBVIOUS", "3, character 10\nUnexpected ("],
+    ["F == TRUE\nTHEOREM F(a,) OBVIOUS", "3, character 10\nUnexpected ("],
+    ["F == TRUE\nTHEOREM F(_) OBVIOUS", "3, character 8\nUnexpected _"],
+    [
+      "THEOREM TRUE\n<1>1. DEFINE F(a: b) == TRUE\n<1> QED OBVIOUS",
+      "3, character 6\nrequired expressions(s) missing before 'keyword DEFINE'",
+    ],
+  ])("reports the failure after trying %j", (body, diagnostic) => {
+    const directory = writeModule("Test", `---- MODULE Test ----\n${body}\n====\n`);
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(`File "./Test.tla", line ${diagnostic}\n`);
+  });
+});
+
 describe("tlapm reads a postfix operator applied as a nonfix one", () => {
   it("applies ', ^+, ^* and ^# to the argument in parentheses", () => {
     const directory = writeModule(
