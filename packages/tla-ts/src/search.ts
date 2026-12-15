@@ -6,6 +6,7 @@ import {
   type Definition,
   type Expression,
   type Module,
+  type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
 import type { PlainRecord } from "./plain-module";
@@ -799,12 +800,16 @@ const getNamedExpressions = (
   );
 
 // SANY locates a parenthesized body at the expression inside the parentheses.
-const getBodyRange = (name: string, environment: Environment) => {
-  const definition = getDefinition(name, environment);
-  if (definition?.kind !== "Operator") return definition?.location.range;
-  return parenthesizedRanges.has(definition.body)
+const getOperatorBodyRange = (definition: OperatorDefinition) =>
+  parenthesizedRanges.has(definition.body)
     ? (definition.body.location.range ?? definition.bodyRange)
     : definition.bodyRange;
+
+const getBodyRange = (name: string, environment: Environment) => {
+  const definition = getDefinition(name, environment);
+  return definition?.kind === "Operator"
+    ? getOperatorBodyRange(definition)
+    : definition?.location.range;
 };
 
 const getPossiblePredicates = (names: string[], environment: Environment) => {
@@ -1052,7 +1057,7 @@ const getExpectedValue = (kind: string, expression: Expression, environment: Env
       ? getDefinition(expression.name, environment)
       : undefined;
   const body = definition ? getOpDefBody(definition) : expression;
-  const range = definition?.kind === "Operator" ? definition.bodyRange : undefined;
+  const range = definition?.kind === "Operator" ? getOperatorBodyRange(definition) : undefined;
   const location =
     range && body.kind !== "Number" ? formatRange(range) : describeNode(getActionPredicate(body));
   return `TLC expected a ${kind} value, but did not find one. ${location}`;
