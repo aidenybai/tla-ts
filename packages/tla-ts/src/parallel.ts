@@ -77,11 +77,12 @@ interface LevelMessage {
   fingerprints: BigInt64Array;
 }
 
-export type WorkerMessage =
-  | { type: "ready" }
-  | { type: "abort"; string?: string }
-  | { type: "paused" }
-  | LevelMessage;
+interface AbortMessage {
+  type: "abort";
+  string?: string;
+}
+
+export type WorkerMessage = { type: "ready" } | AbortMessage | { type: "paused" } | LevelMessage;
 
 export type CoordinatorMessage =
   | { type: "level" }
@@ -377,23 +378,22 @@ const checkWithWorkers = async (
   if (statistics.distinctStates === 0) return createSuccess();
   statistics.queuedStates = statistics.distinctStates;
 
-  const reports: WorkerMessage[] = [];
+  const levels: LevelMessage[] = [];
   let pendingCount: number;
-  let resolvePending: (reports: WorkerMessage[]) => void;
+  let resolvePending: (abort?: AbortMessage) => void;
   let rejectPending: (error: unknown) => void;
   const onMessage = (message: WorkerMessage) => {
-    reports.push(message);
-    if (message.type === "abort" || reports.length === pendingCount) {
-      resolvePending(reports.splice(0));
-    }
+    if (message.type === "abort") return resolvePending(message);
+    if (message.type === "level") levels.push(message);
+    if (--pendingCount === 0) resolvePending();
   };
-  const waitForReports = (expected: number) =>
-    new Promise<WorkerMessage[]>((resolve, reject) => {
-      pendingCount = expected;
+  const waitForReports = () =>
+    new Promise<AbortMessage | undefined>((resolve, reject) => {
+      pendingCount = workerCount - levels.length;
       resolvePending = resolve;
       rejectPending = reject;
     });
-  const ready = waitForReports(workerCount);
+  const ready = waitForReports();
   const requests = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
   const remaining = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
   const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
@@ -488,29 +488,19 @@ const checkWithWorkers = async (
       }
     }
   };
-  const getAbort = (messages: WorkerMessage[]) =>
-    messages.find((message) => message.type === "abort");
   const send = (message: CoordinatorMessage) => {
+    const replies = waitForReports();
     for (const worker of workers) worker.postMessage(message);
-  };
-  const collectLevels = async (messages: WorkerMessage[]): Promise<WorkerMessage[]> => {
-    const pausedCount = messages.filter((message) => message.type === "paused").length;
-    if (pausedCount === 0 || getAbort(messages)) return messages;
-    sharedFingerprints = growSharedFingerprints(sharedFingerprints);
-    const resumed = waitForReports(pausedCount);
-    send({ type: "resize", fingerprints: getSharedFingerprintBuffers(sharedFingerprints) });
-    const unpaused = messages.filter((message) => message.type !== "paused");
-    return [...unpaused, ...(await collectLevels(await resumed))];
+    return replies;
   };
   let progressTimer: ReturnType<typeof setTimeout> | undefined;
-  let abort: ReturnType<typeof getAbort>;
+  let abort: AbortMessage | undefined;
   try {
     // HACK: TLC's first progress report can fall before any worker finishes its level.
     if (options.onProgress) progressTimer = setTimeout(reportProgress, PERIODIC_START);
     startWorkers();
-    abort = getAbort(await ready);
+    abort = await ready;
     while (!abort) {
-      const levelReports = waitForReports(workerCount);
       for (let index = 0; index < workerCount; index++) {
         Atomics.store(requests, index * WORKER_INT_STRIDE, 0);
         const countOffset = index * WORKER_COUNT_STRIDE;
@@ -519,20 +509,28 @@ const checkWithWorkers = async (
         Atomics.store(counts, countOffset + 2, 0n);
         Atomics.store(counts, countOffset + 3, 0n);
       }
-      send({ type: "level" });
-      const messages = await collectLevels(await levelReports);
-      abort = getAbort(messages);
+      abort = await send({ type: "level" });
+      while (!abort && levels.length < workerCount) {
+        sharedFingerprints = growSharedFingerprints(sharedFingerprints);
+        abort = await send({
+          type: "resize",
+          fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
+        });
+      }
       if (abort) break;
-      const levels = messages.flatMap((message) => (message.type === "level" ? [message] : []));
-      const added = levels.reduce((sum, message) => sum + message.added, 0);
-      statistics.generatedStates += levels.reduce((sum, message) => sum + message.generated, 0);
-      statistics.distinctStates += added;
-      statistics.queuedStates = added;
+      let added = 0;
+      let generated = 0;
       for (const message of levels) {
-        for (const [degree, degreeCount] of message.outDegrees.entries())
-          statistics.outDegrees[degree] += degreeCount;
+        added += message.added;
+        generated += message.generated;
+        for (let degree = 0; degree < message.outDegrees.length; degree++)
+          statistics.outDegrees[degree] += message.outDegrees[degree];
         tlcFingerprints.push(message.fingerprints);
       }
+      levels.length = 0;
+      statistics.generatedStates += generated;
+      statistics.distinctStates += added;
+      statistics.queuedStates = added;
       if (added === 0) break;
       statistics.depth++;
     }
