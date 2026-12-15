@@ -62,6 +62,23 @@ it("gives npm studies and featured bugs distinct URLs", () => {
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
 });
 
+it("keeps the five published fuzz examples replayable at their original URLs", () => {
+  for (const slug of [
+    "klona-holes",
+    "lodash-holes",
+    "dequal-constructor",
+    "underscore-constructor",
+    "fast-equals-constructor",
+  ]) {
+    const log = NPM_BUGS.get(slug)?.body.split("```text\n")[1].split("\n```")[0];
+    const replay = getBugReplay(slug, log ?? "");
+    expect(replay.trace).toEqual([
+      { call: undefined, variables: ["tested = FALSE", "safe = TRUE"] },
+      { call: "check", variables: ["tested = TRUE", "safe = FALSE"] },
+    ]);
+  }
+});
+
 it("shows the same currency.js counterexample in TLA+ and the statechart", async () => {
   const log = NPM_BUGS.get("currency.js")?.body.split("```text\n")[1].split("\n```")[0];
   const replay = getBugReplay("currency.js", log ?? "");
