@@ -348,9 +348,9 @@ const EMPTY_VAR_REFS: readonly VarRef[] = [];
 
 export const varsInVars = (refs: readonly VarRef[]): readonly VarRef[] => {
   if (refs.length === 0) return EMPTY_VAR_REFS;
-  const stamp = ++varStamp;
   const added: VarRef[] = [];
-  collectVarsVars(refs, stamp, added);
+  collectVarsVars(refs, added);
+  for (let index = 0; index < added.length; index++) added[index].stamp = 0;
   added.reverse();
   return added;
 };

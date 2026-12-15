@@ -147,6 +147,7 @@ export interface CompiledSpec {
   // The smallest image of a state, in the order TLC compares states in.
   represent: (state: Plain[]) => Plain[];
   code: SpecCode;
+  workerSource?: string;
 }
 
 export interface TypedWorkerProgram {

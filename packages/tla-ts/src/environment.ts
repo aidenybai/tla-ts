@@ -409,7 +409,7 @@ export const createEnvironment = (
   const preparedLevels = new Map<string, OperatorLevels>();
   const lazyPreparedLevels = new Map<
     string,
-    [levels: (OperatorLevels | undefined)[], position: number]
+    [levels: readonly (OperatorLevels | undefined)[], position: number]
   >();
   const getOwnPreparedLevels = (key: string): OperatorLevels | undefined => {
     const cached = preparedLevels.get(key);

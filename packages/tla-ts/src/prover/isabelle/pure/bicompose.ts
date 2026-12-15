@@ -1,6 +1,6 @@
 import { TlaIsabelleError } from "../../../errors";
 import { normTerm, type Envir } from "./envir";
-import { allConst, isAllAbs, isImplies, mkImplies } from "./logic";
+import { allConst, isAllAbs, isImplies } from "./logic";
 import { unifyTypesEnvir } from "./pattern";
 import type { Thm } from "./thm";
 import { normType } from "./type";

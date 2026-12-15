@@ -22,21 +22,6 @@ const pushIndexed = <Value>(table: (Value[] | undefined)[], key: number, value: 
   else values.push(value);
 };
 
-const popIndexed = <Value>(table: (Value[] | undefined)[], key: number) => {
-  const values = table[key];
-  if (values !== undefined && values.length > 0) values.pop();
-};
-
-const getLatestFirstIndexed = <Value>(table: (Value[] | undefined)[], key: number) => {
-  const values = table[key];
-  if (values === undefined || values.length === 0) return [];
-  const count = values.length;
-  // eslint-disable-next-line unicorn/no-new-array
-  const reversed = new Array<Value>(count);
-  for (let index = 0; index < count; index++) reversed[index] = values[count - 1 - index];
-  return reversed;
-};
-
 const removeIndexedStatus = <Value>(
   table: (Value[] | undefined)[],
   key: number,
