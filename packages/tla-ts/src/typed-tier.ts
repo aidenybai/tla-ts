@@ -360,6 +360,7 @@ const MAXIMUM_INTEGER = 2147483647;
 const MINIMUM_INTEGER = -2147483648;
 const MAXIMUM_CONSTANT_SET = 100000;
 const MAXIMUM_TABLE = 1024;
+const MAXIMUM_OPENED_TUPLE = 1024;
 const MINIMUM_ZERO_RUN = 8;
 const MAXIMUM_ZERO_RUN = 64;
 
@@ -7053,7 +7054,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         position.value >= 1
           ? position.value
           : undefined;
-      if (index !== undefined && program.plains.isTupled) openTuple(tuple, index);
+      if (index !== undefined && index <= MAXIMUM_OPENED_TUPLE && program.plains.isTupled) {
+        openTuple(tuple, index);
+      }
       const positioned = resolveType(target.type);
       if (positioned.kind === "Tup" && index !== undefined && index <= positioned.elements.length) {
         const isPresent = () => {
