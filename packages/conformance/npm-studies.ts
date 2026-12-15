@@ -286762,4 +286762,180 @@ index a25c0a5..7270ed8 100644
    } else if (isGit.test(arg)) {
 `,
   },
+  {
+    name: "hcsmem-case-old",
+    version: "4.3.0",
+    file: "index.js",
+    line: 135,
+    project: "http-cache-semantics",
+    slug: "http-cache-semantics-directive-case",
+    title: "a response marked uncacheable is stored when the directive is capitalised",
+    summary:
+      "directive names are used as object keys without folding case, so a header that spells no-store, private or no-cache with capital letters reads as if it carried no directive at all. A shared cache keeps a body the origin marked private or no store, and a cache serves a no-cache copy without revalidating, so a shared proxy can hand one user another user's response. No CVE covers 4.3.0.",
+    example:
+      "the record builds four policies from a capitalised no store header and three lowercase ones, then asks each whether it may be stored. On 4.3.0 the capitalised one is storable; with the record's patch it is not, and the lowercase no store, private, no cache and max age headers keep their answers.",
+    cause:
+      "the parser stores each token under the spelling it arrived with, while every reader looks up the lowercase spelling, so a capitalised token lands under a key nobody reads. The patch folds the name when it is stored.",
+    action: "StoreDirective()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsUncacheableResponse",
+    property:
+      "the record builds four policies, and `keepsUncacheableResponse` requires the capitalised no store response to be rejected while the lowercase directives keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <StoreDirective>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const StoreDirective = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsUncacheableResponse = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const CachePolicy = loaded.default ?? loaded;
+
+const policyOf = (headers, options) =>
+  new CachePolicy(
+    { url: "/account", method: "GET", headers: { host: "example.com" } },
+    { status: 200, headers },
+    options,
+  );
+
+const capitalised = policyOf({ "cache-control": "No-Store" }, { shared: true });
+const leaked = capitalised.storable() === true;
+const fixed = capitalised.storable() === false;
+
+const controls =
+  policyOf({ "cache-control": "no-store" }, { shared: true }).storable() === false &&
+  policyOf({ "cache-control": "private" }, { shared: true }).storable() === false &&
+  policyOf({ "cache-control": "no-cache" }, { shared: true }).storable() === true &&
+  policyOf({ "cache-control": "max-age=60" }, { shared: true }).storable() === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 56c2602..c55a6f5 100644
+--- a/index.js
++++ b/index.js
+@@ -134,3 +134,3 @@ function parseCacheControl(header) {
+         const [k, v] = part.split(/=/, 2);
+-        cc[k.trim()] = v === undefined ? true : v.trim().replace(/^"|"$/g, '');
++        cc[k.trim().toLowerCase()] = v === undefined ? true : v.trim().replace(/^"|"$/g, '');
+     }
+`,
+  },
+  {
+    name: "lrucache-info-old",
+    version: "11.6.0",
+    file: "src/index.ts",
+    line: 2164,
+    project: "lru-cache",
+    slug: "lru-cache-info-start-clock",
+    title: "an entry restored from the info of another entry never expires",
+    summary:
+      "the info of an entry reports its start time on one clock, while writing an entry back reads that start time on another, so the restored entry looks decades younger than it is and its time to live is never reached. A server that persists the info of a key and restores it never refreshes that key and serves stale data indefinitely, while a plain entry and a dump round trip both expire correctly. No CVE covers 11.6.0.",
+    example:
+      "the record writes an entry, restores a second entry from the first entry's info, waits four times the time to live, then reads both and the controls. On 11.6.0 the restored entry is still served; with the record's patch it is gone and so is the original, and the plain expiry, the missing key and the dump round trip keep their results.",
+    cause:
+      "the info builder records the start on the wall clock, as the dump does, but only the loader converts a wall clock timestamp back to the internal clock, so the restored start is compared against the internal clock and reads as a huge negative age. The patch records the start on the internal clock, which pairs with the remaining time to keep the same expiry.",
+    action: "RestoreFromInfo()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "expiresRestoredEntry",
+    property:
+      "the record restores one entry from the info of another and checks four ordinary behaviours, and `expiresRestoredEntry` requires the restored entry to expire while the ordinary behaviours keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RestoreFromInfo>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RestoreFromInfo = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const expiresRestoredEntry = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { LRUCache } = loaded;
+
+const cache = new LRUCache({ max: 10, ttl: 100 });
+cache.set("key", "a");
+cache.set("restored", "b", cache.info("key"));
+
+await new Promise((resolve) => setTimeout(resolve, 400));
+
+const leaked = cache.get("restored") === "b";
+const fixed = cache.get("restored") === undefined && cache.get("key") === undefined;
+
+const plain = new LRUCache({ max: 10, ttl: 100 });
+plain.set("x", 1);
+const dumped = plain.dump();
+const loadedCache = new LRUCache({ max: 10, ttl: 100 });
+loadedCache.load(dumped);
+
+const controls =
+  new LRUCache({ max: 10, ttl: 100 }).getRemainingTTL("missing") === 0 &&
+  (await new Promise((resolve) => {
+    const fresh = new LRUCache({ max: 10, ttl: 100 });
+    fresh.set("y", 2);
+    setTimeout(() => resolve(fresh.get("y") === undefined), 400);
+  })) === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 7771b45..5453621 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -2163,3 +2163,3 @@ export class LRUCache<K extends {}, V extends {}, FC = unknown> {
+         entry.ttl = remain
+-        entry.start = Date.now()
++        entry.start = this.#perf.now()
+       }
+`,
+  },
 ];

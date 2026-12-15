@@ -1648,5 +1648,15 @@
     "name": "npa-scp-old",
     "repository": "https://github.com/npm/npm-package-arg.git",
     "commit": "eec1495617fb6addbedc22ad549871e978ea8126"
+  },
+  {
+    "name": "hcsmem-case-old",
+    "repository": "https://github.com/kornelski/http-cache-semantics.git",
+    "commit": "b1d4bd682fbab0252985de45219f4e7497c0067c"
+  },
+  {
+    "name": "lrucache-info-old",
+    "repository": "https://github.com/isaacs/node-lru-cache.git",
+    "commit": "d8a9a5bad057ff29b81ee536f97d195cb2cdd301"
   }
 ]
