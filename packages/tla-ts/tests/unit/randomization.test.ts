@@ -406,6 +406,41 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     },
   );
 
+  it.each([
+    [
+      "at an initial state",
+      "EXTENDS Integers, Sequences, TLC\nVARIABLE x\nInit == x = <<>>\nA == x' = Tail(x)\nB == PrintT(<<\"B\", RandomElement(1..1000)>>) /\\ RandomElement(0..2) # 0 /\\ x' = Append(x, x[1])\nNext == A \\/ B\nSpec == Init /\\ [][Next]_x /\\ WF_x(B)\nProp == []<>(Len(x) < 3)",
+      ['<<"B", 731>>', '<<"B", 919>>'],
+      255,
+    ],
+    [
+      "after it finds a successor",
+      "EXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == PrintT(<<\"A\", x, RandomElement(1..1000)>>) /\\ x > 0 /\\ RandomElement(0..2) # 0 /\\ x' = CHOOSE y \\in {} : TRUE\nB == x < 2 /\\ x' = x + 1\nNext == B \\/ A\nSpec == Init /\\ [][Next]_x /\\ WF_x(A)\nProp == []<>(x < 3)",
+      ['<<"A", 1, 773>>', '<<"A", 1, 273>>'],
+      255,
+    ],
+    [
+      "before it finds a successor",
+      "EXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nA == x = 1 /\\ x' = CHOOSE y \\in {} : TRUE\nB == PrintT(<<\"B\", x, RandomElement(1..1000)>>) /\\ x < 2 /\\ x' = x + 1\nNext == A \\/ B\nSpec == Init /\\ [][Next]_x /\\ WF_x(B)\nProp == []<>(x < 3)",
+      ['<<"B", 0, 773>>', '<<"B", 1, 379>>'],
+      75,
+    ],
+  ])(
+    "checks liveness after an action fails %s with the generator of the state TLC's error trace leaves current",
+    async (_name, definitions, output, exitCode) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${definitions}\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        seed: 4n,
+        onPrint: () => {},
+      });
+      expect([
+        [...(result.failure?.traceOutput ?? []), ...(result.failure?.trailingOutput ?? [])],
+        result.failure?.exitCode,
+      ]).toEqual([output, exitCode]);
+    },
+  );
+
   it("goes on drawing for the last state whose ALIAS a trace evaluated under -continue, as TLC's Tool#evalAlias leaves it current", async () => {
     const events: unknown[] = [];
     await check({
@@ -745,6 +780,32 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
       },
     });
     expect(outputs[0]).toEqual(["493"]);
+  });
+
+  it("evaluates the VIEW as the generators of a trace under -continue reseed from the state it expands, as TLC's ConcurrentTLCTrace#getTrace does", async () => {
+    const outputs: (OutputLine[] | undefined)[][] = [];
+    await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' = x + 1\nInv == x < 2\nView == IF PrintT(<<"view", x>>) THEN x ELSE 0\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      isContinued: true,
+      onPrint: () => {},
+      onProgress: (progress) => {
+        if (progress.kind === "violation") {
+          outputs.push(progress.violation.trace.map((step) => step.output));
+        }
+      },
+    });
+    expect(outputs).toEqual([
+      [['<<"view", 1>>', '<<"view", 0>>', '<<"view", 1>>'], ['<<"view", 1>>', '<<"view", 1>>'], []],
+      [
+        ['<<"view", 2>>', '<<"view", 0>>', '<<"view", 1>>', '<<"view", 0>>'],
+        [],
+        ['<<"view", 2>>', '<<"view", 2>>'],
+        [],
+      ],
+    ]);
   });
 
   it("draws once for a constant TLCEval in the next-state relation", async () => {

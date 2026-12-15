@@ -34,7 +34,11 @@ import {
 } from "../../src/typescript/spec/worker-program";
 import { getBuiltBody } from "../../src/lazy-body";
 import { TokenLocation } from "../../src/source-location";
-import { encodeWorkerValues, installWorkerValues } from "../../src/typescript/spec/worker-values";
+import {
+  encodeWorkerValues,
+  getWorkerReach,
+  installWorkerValues,
+} from "../../src/typescript/spec/worker-values";
 import {
   addLocalCost,
   addOverheadCost,
@@ -45,11 +49,13 @@ import {
   extendStringOrder,
   getClaimLimit,
   postPlainRecord,
-  type WorkerResult,
+  type WorkerMessage,
   type WorkerStart,
   type WorkerStartup,
   type WorkerUpdate,
+  successorWorkerLauncher,
 } from "../../src/successor-workers";
+import { check } from "../../src/parallel";
 import {
   getClaimWord,
   getControlLength,
@@ -73,6 +79,7 @@ import type { Environment } from "../../src/evaluate";
 import { type Definition, type Expression, getDefinitionExpressions } from "../../src/ast";
 import { forEachChild } from "../../src/instances";
 import { DIST_CLI } from "./cli-harness";
+import { TlaWithheldValueError } from "../../src/errors";
 import {
   CanonicalPage,
   createModelValue,
@@ -774,15 +781,19 @@ describe("a worker's program", () => {
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
+    reportStartup(checkEnvironment.specification, config, undefined);
     const strings = getRankedStrings();
     const values = structuredClone(
-      encodeWorkerValues(compiled.preparedModules, check.specification.environment).values,
+      encodeWorkerValues(
+        compiled.preparedModules,
+        checkEnvironment.specification.environment,
+        new Set(checkEnvironment.specification.environment.facts.ids.keys()),
+      ).values,
     );
     const program = structuredClone(written);
     const prepared = readWorkerProgram(program, await getJsTlaRuntime());
@@ -800,9 +811,37 @@ describe("a worker's program", () => {
       });
     expect(values.valued.length).toBeGreaterThan(0);
     expect(getValues(worker.specification.environment)).toEqual(
-      getValues(check.specification.environment),
+      getValues(checkEnvironment.specification.environment),
     );
     expect(getRankedStrings()).toEqual(strings);
+  });
+
+  it("posts the words of its startup values once, for every worker to read in place", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const checkEnvironment = createCheckEnvironment(
+      config,
+      {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        natives,
+        preparedModules: compiled.preparedModules,
+      },
+      () => {},
+    );
+    reportStartup(checkEnvironment.specification, config, undefined);
+    const words = encodeWorkerValues(
+      compiled.preparedModules,
+      checkEnvironment.specification.environment,
+      new Set(checkEnvironment.specification.environment.facts.ids.keys()),
+    ).values.values.words;
+    const posted = structuredClone(words);
+    const first = words[0];
+    posted[0] = first + 1;
+    expect([words.buffer instanceof SharedArrayBuffer, words[0] === first + 1]).toEqual([
+      true,
+      true,
+    ]);
   });
 
   it("reads a state that holds the runtime's initial state as the worker's own", async () => {
@@ -810,14 +849,18 @@ describe("a worker's program", () => {
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
+    reportStartup(checkEnvironment.specification, config, undefined);
     const strings = getRankedStrings();
-    const encoded = encodeWorkerValues(compiled.preparedModules, check.specification.environment);
+    const encoded = encodeWorkerValues(
+      compiled.preparedModules,
+      checkEnvironment.specification.environment,
+      new Set(checkEnvironment.specification.environment.facts.ids.keys()),
+    );
     const program = structuredClone(written);
     const prepared = readWorkerProgram(program, await getJsTlaRuntime());
     const worker = createCheckEnvironment(
@@ -829,7 +872,9 @@ describe("a worker's program", () => {
     const seeds = installWorkerValues(structuredClone(encoded.values), prepared, environment);
     const getNamedValues = (inner: typeof environment) =>
       new Map([...inner.facts.ids].map((entry) => [entry[0].name, inner.startupValues[entry[1]]]));
-    const searchValue = getNamedValues(check.specification.environment).get("InitialState");
+    const searchValue = getNamedValues(checkEnvironment.specification.environment).get(
+      "InitialState",
+    );
     const workerValue = getNamedValues(environment).get("InitialState");
     const encoder = createStateEncoder();
     expect(
@@ -838,6 +883,50 @@ describe("a worker's program", () => {
     ).toBe(true);
     const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds))[0];
     expect([workerValue !== undefined, read[0] === workerValue]).toEqual([true, true]);
+  });
+
+  it("sends the startup values that Next and every operator can read, and withholds the others", async () => {
+    const expanded = await expandOnWorkerValues(getWorkerReach);
+    expect([expanded.withheld, expanded.read()]).toEqual([
+      ["ModelStartState", "InitialSet", "LEmptyObject"],
+      expanded.expected,
+    ]);
+  });
+
+  it("withholds only a value the check holds, even where Next reads no definition", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const checkEnvironment = createCheckEnvironment(
+      config,
+      {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        natives,
+        preparedModules: compiled.preparedModules,
+      },
+      () => {},
+    );
+    const environment = checkEnvironment.specification.environment;
+    reportStartup(checkEnvironment.specification, config, undefined);
+    const withheld = encodeWorkerValues(
+      compiled.preparedModules,
+      environment,
+      new Set(),
+    ).values.deferred.flatMap((key) =>
+      key[2] === "withheld" ? [compiled.preparedModules[key[0]].module.definitions[key[1]]] : [],
+    );
+    const getValue = (definition: Definition) =>
+      environment.startupValues[environment.facts.ids.get(definition) ?? -1];
+    expect([
+      withheld.length > 0,
+      getValue(getNamedDefinition(environment, "Init")),
+      withheld.filter((definition) => getValue(definition) === undefined),
+    ]).toEqual([true, undefined, []]);
+  });
+
+  it("stops a worker that reads a value it wasn't sent, naming the value", async () => {
+    const expanded = await expandOnWorkerValues(getReachWithout(DROPPED));
+    expect(expanded.read).toThrow(new TlaWithheldValueError(DROPPED));
   });
 
   it("replays the check's plain check of its program, with the names and levels it found", async () => {
@@ -898,13 +987,119 @@ describe("a worker's program", () => {
   });
 });
 
-const expandGridState = async (isPlainPosted: boolean) => {
+const expandOnWorkerValues = async (
+  getReached: (environment: Environment, next: Expression) => ReadonlySet<Definition>,
+) => {
+  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const config = parseConfig(compiled.config);
+  const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
+  const written = encodeWorkerModules(compiled.preparedModules)();
+  const checkEnvironment = createCheckEnvironment(
+    config,
+    { ...settings, preparedModules: compiled.preparedModules },
+    () => {},
+  );
+  const environment = checkEnvironment.specification.environment;
+  reportStartup(checkEnvironment.specification, config, undefined);
+  const search = createSearch(
+    config,
+    environment,
+    checkEnvironment,
+    undefined,
+    checkEnvironment.specification.moduleOperators,
+  );
+  const init = search.spec.init;
+  const next = search.spec.next;
+  if (init === undefined || next === undefined) throw new Error("grid.ts has an Init and a Next");
+  const state = getInitialStates(init, environment, search.spec.scope)[0];
+  const encoded = encodeWorkerValues(
+    compiled.preparedModules,
+    environment,
+    getReached(environment, next),
+  );
+  const prepared = readWorkerProgram(structuredClone(written), await getJsTlaRuntime());
+  const worker = createCheckEnvironment(
+    config,
+    { ...settings, preparedModules: prepared, rankedStrings: getRankedStrings() },
+    () => {},
+  );
+  const workerEnvironment = worker.specification.environment;
+  const seeds = installWorkerValues(structuredClone(encoded.values), prepared, workerEnvironment);
+  reportStartup(worker.specification, config, undefined);
+  const workerSearch = createSearch(
+    config,
+    workerEnvironment,
+    worker,
+    undefined,
+    worker.specification.moduleOperators,
+  );
+  const workerNext = workerSearch.spec.next;
+  if (workerNext === undefined) throw new Error("grid.ts has a Next");
+  const encoder = createStateEncoder();
+  if (!encoder.encode(state, createObjectTable(0, encoded.seeds))) {
+    throw new Error("grid.ts writes its initial state");
+  }
+  const workerState = createStateDecoder(state.length)(
+    encoder.finish(),
+    createObjectTable(0, seeds),
+  )[0];
+  const getSuccessors = (
+    expanded: Value[],
+    action: Expression,
+    inner: Environment,
+    scope: typeof search.spec.scope,
+  ) => {
+    const found: string[] = [];
+    forEachSuccessor(
+      action,
+      expanded,
+      inner,
+      (successor) => {
+        found.push(successor.state.map((value) => formatValue(value)).join(" "));
+        return false;
+      },
+      scope,
+    );
+    return found;
+  };
+  return {
+    withheld: encoded.values.deferred.flatMap((key) =>
+      key[2] === "withheld" ? [prepared[key[0]].module.definitions[key[1]].name] : [],
+    ),
+    expected: getSuccessors(state, next, environment, search.spec.scope),
+    read: () => getSuccessors(workerState, workerNext, workerEnvironment, workerSearch.spec.scope),
+  };
+};
+
+const DROPPED = "Units1";
+
+const INTERPRETED_SET_SIZE = 1_000_000;
+
+const getReachWithout = (name: string) => (environment: Environment, next: Expression) => {
+  const reached = new Set(getWorkerReach(environment, next));
+  reached.delete(getNamedDefinition(environment, name));
+  return reached;
+};
+
+const getNamedDefinition = (environment: Environment, name: string) => {
+  const found = [...environment.facts.ids.keys()].find((definition) => definition.name === name);
+  if (found === undefined) throw new Error(`grid.ts defines ${name}`);
+  return found;
+};
+
+const expandGridState = async (
+  isPlainPosted: boolean,
+  getReached: (
+    environment: Environment,
+    next: Expression,
+  ) => ReadonlySet<Definition> = getWorkerReach,
+) => {
   const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
   const config = parseConfig(compiled.config);
   const laidOut = compiled.preparedModules.find((prepared) => prepared.layout !== undefined);
   const records: (() => PlainRecord)[] = [];
   const facts: LocalFacts[] = [];
-  const check = createCheckEnvironment(
+  const checkEnvironment = createCheckEnvironment(
     config,
     {
       source: compiled.source,
@@ -920,15 +1115,25 @@ const expandGridState = async (isPlainPosted: boolean) => {
     },
     () => {},
   );
-  const specification = check.specification;
+  const specification = checkEnvironment.specification;
   const environment = specification.environment;
   reportStartup(specification, config, undefined);
-  const search = createSearch(config, environment, check, undefined, specification.moduleOperators);
+  const search = createSearch(
+    config,
+    environment,
+    checkEnvironment,
+    undefined,
+    specification.moduleOperators,
+  );
   const init = search.spec.init;
   const next = search.spec.next;
   if (init === undefined || next === undefined) throw new Error("grid.ts has an Init and a Next");
   const state = getInitialStates(init, environment, search.spec.scope)[0];
-  const values = encodeWorkerValues(compiled.preparedModules, environment);
+  const values = encodeWorkerValues(
+    compiled.preparedModules,
+    environment,
+    getReached(environment, next),
+  );
   const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
   control[getClaimWord(0)] = -1;
   const channel = new MessageChannel();
@@ -976,10 +1181,11 @@ const expandGridState = async (isPlainPosted: boolean) => {
   control[LIMIT] = 1;
   notify(control, STARTED);
   notify(control, SIGNAL);
-  const result = await Promise.race([
-    once(channel.port1, "message").then((event): WorkerResult => event[0]),
+  const message = await Promise.race([
+    once(channel.port1, "message").then((event): WorkerMessage => event[0]),
     once(supervisor, "exit").then(() => undefined),
   ]);
+  const result = message?.kind === "expanded" ? message : undefined;
   const status = Atomics.load(control, getStatusWord(0));
   Atomics.store(control, STOPPED, 1);
   notify(control, SIGNAL);
@@ -1000,6 +1206,7 @@ const expandGridState = async (isPlainPosted: boolean) => {
   const decode = createStateDecoder(environment.variables.length);
   return {
     status,
+    withheld: message?.kind === "withheld" ? message.definition : undefined,
     index: result?.index,
     successors: result?.successors?.map(
       (encoded, position) =>
@@ -1100,6 +1307,40 @@ describe("a check on several workers", () => {
       successors: [true, true, true, true],
       expected: 4,
     });
+  });
+
+  it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
+    expect((await expandGridState(true, getReachWithout(DROPPED))).withheld).toBe(DROPPED);
+  });
+
+  it("fail the check with the name of a value one of them read and wasn't sent, before TLC reports a failure", async () => {
+    const written: string[] = [];
+    let takenCount = 0;
+    const checked = check({
+      source:
+        '---- MODULE Withheld ----\nEXTENDS Json, TLC\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x\' = x\nReported == JsonSerialize("reported.json", <<TLCGet("level")>>)\n====',
+      config: "INIT Init\nNEXT Next\nPOSTCONDITION Reported",
+      getWorkerProgram: encodeWorkerModules([]),
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+      successorWorkers: {
+        launch: () => ({
+          start: () => ({
+            take: () => {
+              takenCount++;
+              throw new TlaWithheldValueError(DROPPED);
+            },
+            addSeen: () => {},
+            stop: () => {},
+          }),
+          stop: () => {},
+        }),
+        encodeValues: successorWorkerLauncher.encodeValues,
+      },
+      writeFile: (path) => written.push(path),
+    });
+    await expect(checked).rejects.toThrow(new TlaWithheldValueError(DROPPED));
+    expect([takenCount, written]).toEqual([1, []]);
   });
 
   it("stop rather than check the program's code again where the search posts no plain record", async () => {

@@ -1,4 +1,5 @@
 import {
+  EQ_ID,
   FALSE,
   isApp,
   TRUE,
@@ -7,7 +8,13 @@ import {
   type NegatedRelationExpr,
   type RelationExpr,
 } from "../expr";
-import type { Node } from "../node";
+import {
+  EMPTY_NODE_BRANCHES,
+  EMPTY_NODE_EXPRS,
+  LAZY_GOOD_RULE,
+  type Node,
+  type Priority,
+} from "../node";
 import type { Phrase } from "../parse";
 import { makeRule } from "../proof";
 import { getFunctionNodes, getFunctionSetNodes } from "./functions";
@@ -406,6 +413,65 @@ const getBoundedInstances = (context: TlaContext, formula: Expr, goalness: numbe
   return [];
 };
 
+class LazyPropEqNode implements Node {
+  conclusions: Expr[] = EMPTY_NODE_EXPRS;
+  rule = LAZY_GOOD_RULE;
+  priority: Priority = "arity_eq";
+  goalness: number;
+  branches: Expr[][] = EMPTY_NODE_BRANCHES;
+  branchCount = 2;
+  // 3 + 6 + 3*2 + 1 + 7 + 0 + 1 + 2 + 3*1 + 3*1 = 32
+  words = 32;
+  readonly exprs: Expressions;
+  readonly isNegated: boolean;
+  readonly isLeft: boolean;
+  readonly formula: Expr;
+  readonly left: Expr;
+  readonly right: Expr;
+
+  constructor(
+    exprs: Expressions,
+    isNegated: boolean,
+    isLeft: boolean,
+    formula: Expr,
+    left: Expr,
+    right: Expr,
+    goalness: number,
+  ) {
+    this.exprs = exprs;
+    this.isNegated = isNegated;
+    this.isLeft = isLeft;
+    this.formula = formula;
+    this.left = left;
+    this.right = right;
+    this.goalness = goalness;
+  }
+
+  materialize(node: Node): void {
+    const self = node as LazyPropEqNode;
+    const exprs = self.exprs;
+    const isNegated = self.isNegated;
+    const isLeft = self.isLeft;
+    const formula = self.formula;
+    const left = self.left;
+    const right = self.right;
+    const proposition = isNegated && formula.kind === "not" ? formula.args[0] : formula;
+    const equality = equal(exprs, left, right);
+    const differ = exprs.enot(equal(exprs, proposition, isLeft ? left : right));
+    const other = isLeft ? right : left;
+    const rest = isNegated ? exprs.enot(other) : other;
+    self.conclusions = [formula, equality];
+    self.rule = makeRule(
+      isNegated ? (isLeft ? "np_eq_l" : "np_eq_r") : isLeft ? "p_eq_l" : "p_eq_r",
+      isNegated
+        ? [formula, equality, differ, rest, proposition, left, right]
+        : [formula, equality, differ, other, formula, left, right],
+    );
+    self.branches = [[differ], [rest]];
+    self.materialize = undefined as unknown as (node: Node) => void;
+  }
+}
+
 const makePropositionEqualityNode = (
   exprs: Expressions,
   isNegated: boolean,
@@ -414,46 +480,63 @@ const makePropositionEqualityNode = (
   left: Expr,
   right: Expr,
   goalness: number,
-): Node => {
-  const proposition = isNegated && formula.kind === "not" ? formula.args[0] : formula;
-  const equality = equal(exprs, left, right);
-  const differ = exprs.enot(equal(exprs, proposition, isLeft ? left : right));
-  const other = isLeft ? right : left;
-  const rest = isNegated ? exprs.enot(other) : other;
-  return {
-    conclusions: [formula, equality],
-    rule: makeRule(
-      isNegated ? (isLeft ? "np_eq_l" : "np_eq_r") : isLeft ? "p_eq_l" : "p_eq_r",
-      isNegated
-        ? [formula, equality, differ, rest, proposition, left, right]
-        : [formula, equality, differ, other, formula, left, right],
-    ),
-    priority: "arity_eq",
-    goalness,
-    branches: [[differ], [rest]],
-  };
-};
+): Node => new LazyPropEqNode(exprs, isNegated, isLeft, formula, left, right, goalness);
 
-const getPropositionEqualityNodes = (context: TlaContext, formula: Expr, goalness: number) => {
+const EMPTY_NODES: Node[] = [];
+
+const getPropositionEqualityNodes = (
+  context: TlaContext,
+  formula: Expr,
+  goalness: number,
+): Node[] => {
   const exprs = context.exprs;
   const index = context.index;
   const atom = formula.kind === "not" ? formula.args[0] : formula;
-  if (atom.kind !== "app") return [];
+  if (atom.kind !== "app") return EMPTY_NODES;
+  const headId = atom.symbolId * 2;
+  const leftList = index.getTransLeftById(EQ_ID, headId);
+  const rightList = index.getTransRightById(EQ_ID, headId);
+  if (
+    (leftList === undefined || leftList.length === 0) &&
+    (rightList === undefined || rightList.length === 0)
+  ) {
+    return EMPTY_NODES;
+  }
   const isNegated = formula.kind === "not";
-  const make = (isLeft: boolean) => (entry: [RelationExpr, number]) =>
-    makePropositionEqualityNode(
-      exprs,
-      isNegated,
-      isLeft,
-      formula,
-      entry[0].args[0],
-      entry[0].args[1],
-      goalness,
-    );
-  return [
-    ...index.findTransLeft("=", atom.symbol).map(make(true)),
-    ...index.findTransRight("=", atom.symbol).map(make(false)),
-  ];
+  const result: Node[] = [];
+  if (leftList !== undefined) {
+    for (let position = leftList.length - 1; position >= 0; position--) {
+      const entry = leftList[position];
+      result.push(
+        makePropositionEqualityNode(
+          exprs,
+          isNegated,
+          true,
+          formula,
+          entry.args[0],
+          entry.args[1],
+          goalness,
+        ),
+      );
+    }
+  }
+  if (rightList !== undefined) {
+    for (let position = rightList.length - 1; position >= 0; position--) {
+      const entry = rightList[position];
+      result.push(
+        makePropositionEqualityNode(
+          exprs,
+          isNegated,
+          false,
+          formula,
+          entry.args[0],
+          entry.args[1],
+          goalness,
+        ),
+      );
+    }
+  }
+  return result;
 };
 
 const getEqualityPropositionNodes = (
@@ -461,25 +544,57 @@ const getEqualityPropositionNodes = (
   formula: Expr,
   isLeft: boolean,
 ): Node[] => {
-  const exprs = context.exprs;
-  if (!isApp(formula, "=", 2)) return [];
+  if (formula.kind !== "app" || formula.symbolId !== EQ_ID || formula.args.length !== 2) {
+    return EMPTY_NODES;
+  }
   const term = formula.args[isLeft ? 0 : 1];
-  if (term.kind !== "app") return [];
+  if (term.kind !== "app") return EMPTY_NODES;
   const index = context.index;
-  const make = (isNegated: boolean) => (entry: [Expr, number]) =>
-    makePropositionEqualityNode(
-      exprs,
-      isNegated,
-      isLeft,
-      entry[0],
-      formula.args[0],
-      formula.args[1],
-      entry[1],
-    );
-  return [
-    ...index.findPositive(term.symbol).map(make(false)),
-    ...index.findNegative(term.symbol).map(make(true)),
-  ];
+  const posList = index.getPositiveById(term.symbolId);
+  const negList = index.getNegativeById(term.symbolId);
+  if (
+    (posList === undefined || posList.length === 0) &&
+    (negList === undefined || negList.length === 0)
+  ) {
+    return EMPTY_NODES;
+  }
+  const exprs = context.exprs;
+  const left = formula.args[0];
+  const right = formula.args[1];
+  const result: Node[] = [];
+  if (posList !== undefined) {
+    for (let position = posList.length - 1; position >= 0; position--) {
+      const entry = posList[position];
+      result.push(
+        makePropositionEqualityNode(
+          exprs,
+          false,
+          isLeft,
+          entry,
+          left,
+          right,
+          index.getGoalness(entry),
+        ),
+      );
+    }
+  }
+  if (negList !== undefined) {
+    for (let position = negList.length - 1; position >= 0; position--) {
+      const entry = negList[position];
+      result.push(
+        makePropositionEqualityNode(
+          exprs,
+          true,
+          isLeft,
+          entry,
+          left,
+          right,
+          index.getGoalness(entry),
+        ),
+      );
+    }
+  }
+  return result;
 };
 
 interface ExtensionNodes {
@@ -499,8 +614,27 @@ export const getExtensionNodes = (
   const propositions = getPropositionEqualityNodes(context, formula, goalness);
   const rewrites = getRewriteNodes(context, formula, goalness);
   const props = getPropNodes(context, formula, goalness);
-  const items = [...props, ...rewrites, ...propositions, ...left, ...right, ...bounded];
-  const stop = items.indexOf("stop");
-  const kept = stop === -1 ? items : items.slice(0, stop);
-  return { nodes: kept.filter((item): item is Node => item !== "stop"), isStopped: stop !== -1 };
+  const nodes: Node[] = [];
+  let isStopped = false;
+  for (let index = 0; index < props.length; index++) {
+    const item = props[index];
+    if (item === "stop") {
+      isStopped = true;
+      return { nodes, isStopped };
+    }
+    nodes.push(item);
+  }
+  for (let index = 0; index < rewrites.length; index++) {
+    const item = rewrites[index];
+    if (item === "stop") {
+      isStopped = true;
+      return { nodes, isStopped };
+    }
+    nodes.push(item);
+  }
+  for (let index = 0; index < propositions.length; index++) nodes.push(propositions[index]);
+  for (let index = 0; index < left.length; index++) nodes.push(left[index]);
+  for (let index = 0; index < right.length; index++) nodes.push(right[index]);
+  for (let index = 0; index < bounded.length; index++) nodes.push(bounded[index]);
+  return { nodes, isStopped };
 };

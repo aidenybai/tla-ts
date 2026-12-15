@@ -11,6 +11,7 @@
 \*   path    the alternatives the parser is in, as <<start of the Disjunction, alternative>> pairs
 \*   decs    the numbers of the DecimalEscapes, and refs the GroupNames of \k escapes
 \*   singles the code points that are a whole ClassString of a ClassStringDisjunction
+\*   lookbehind whether a lookbehind assertion has appeared anywhere in the pattern
 \*   err     whether the parser found a Syntax Error
 \* Each parse operator returns [p, n]: the state after it and the node it parsed. A parsed character
 \* is its CharacterValue (§22.2.1.8). Outside UnicodeMode, it parses the grammar of §B.1.2.
@@ -66,10 +67,11 @@ ParsePattern(units, u, v) ==
                /\ i < j /\ p.groups[i].name # None /\ p.groups[i].name = p.groups[j].name
                /\ RxMightBothParticipate(p.groups[i].path, p.groups[j].path)
      THEN [ok |-> FALSE]
-     ELSE [ok |-> TRUE, pattern |-> [d |-> d.n, groups |-> p.groups, singles |-> p.singles]]
+     ELSE [ok |-> TRUE, pattern |-> [d |-> d.n, groups |-> p.groups, singles |-> p.singles, lookbehind |-> p.lookbehind]]
 RxParse(units, u, v, named, captures) ==
   RxDisjunction([src |-> units, pos |-> 0, u |-> u \/ v, v |-> v, named |-> named, captures |-> captures,
-                 groups |-> <<>>, path |-> <<>>, decs |-> <<>>, refs |-> <<>>, singles |-> {}, err |-> FALSE])
+                 groups |-> <<>>, path |-> <<>>, decs |-> <<>>, refs |-> <<>>, singles |-> {},
+                 lookbehind |-> FALSE, err |-> FALSE])
 
 \* MightBothParticipate (§22.2.1.3): two groups can't both participate in a match only when they are
 \* in different alternatives of one Disjunction.
@@ -111,7 +113,7 @@ RxQuantified(p, a) ==
                     parenCount |-> Len(q.p.groups) - Len(p.groups)])
 
 RxLookaround(p, ahead, positive) ==
-  LET d == RxDisjunction(p) IN
+  LET d == RxDisjunction(IF ahead THEN p ELSE [p EXCEPT !.lookbehind = TRUE]) IN
   IF d.p.err THEN d ELSE RxClose(d.p, N(")"), [t |-> "look", ahead |-> ahead, positive |-> positive, d |-> d.n])
 
 \* Quantifier :: QuantifierPrefix ?opt, as [min, max, greedy], or None. An unbounded max, or a bound

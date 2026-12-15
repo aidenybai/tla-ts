@@ -30,21 +30,16 @@ import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Maze, type MazeCall } from "./maze";
 import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
-import { Code } from "./code";
+import { Code, type ModelView } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
-import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
-
-const VIEWS = ["typescript", "tla", "statechart"] as const;
-
-type View = (typeof VIEWS)[number];
 
 const FLIGHT_MS = 520;
 const MAZE_START: Square = { x: 0, y: 6 };
-const TOUR_VIEWS: View[] = [
+const TOUR_VIEWS: ModelView[] = [
   "typescript",
   "typescript",
   "statechart",
@@ -117,8 +112,8 @@ interface ExampleState {
   call: MazeCall | undefined;
   setCall: (call: MazeCall) => void;
   tla: Source | undefined;
-  view: View;
-  setView: (view: View) => void;
+  view: ModelView;
+  setView: (view: ModelView) => void;
   isRunning: boolean;
   /** The check's own state, which the tour holds back from the result until its search step. */
   runState: "idle" | "running" | "done";
@@ -156,7 +151,7 @@ const ExampleRoot = (props: RootProps) => {
     [start],
   );
   const [call, setCall] = useState<MazeCall>();
-  const [view, setView] = useState<View>("typescript");
+  const [view, setView] = useState<ModelView>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
   const [isPreviewHidden, setIsPreviewHidden] = useState(false);
@@ -516,19 +511,7 @@ const ExampleSource = (props: SourceProps) => {
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
-            <ToggleGroup.Root
-              label="View"
-              variant="pill"
-              value={state.view}
-              onValueChange={(value) =>
-                state.setView(VIEWS.find((view) => view === value) ?? "typescript")
-              }
-              className="mr-1 -ml-1.5 max-sm:justify-self-start"
-            >
-              <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
-              <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
-              <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
-            </ToggleGroup.Root>
+            <Code.Views view={state.view} setView={state.setView} />
             {state.result && !state.isBugHeld && (
               <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
                 <Verdict result={state.result} />

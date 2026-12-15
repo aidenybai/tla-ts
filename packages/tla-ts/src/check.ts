@@ -38,6 +38,7 @@ import {
   type State,
   isComplete,
 } from "./evaluate";
+import { ExportTables } from "./export-tables";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
 import { isExpressionImpure, type LocalFacts } from "./dependencies";
@@ -61,6 +62,7 @@ import {
   findFingerprintIndex,
   findStateIndex,
   fingerprintModelState,
+  getModelStateHash,
   getStateHash,
   isSameState,
   markSeenState,
@@ -329,6 +331,8 @@ export interface TraceStep {
 
 export interface Violation {
   name: string;
+  /** A TypeScript export reported a failing call before the check stopped at an assumption. */
+  hasReportedThrow?: true;
   /** Every temporal property that a liveness counterexample violates, in the configuration's order. */
   properties?: string[];
   trace: TraceStep[];
@@ -374,8 +378,8 @@ export interface EvaluationFailure {
   exitCode: number;
   /** The expressions TLC was evaluating, outermost first, when its replay finds them. */
   callStack: Expression[] | undefined;
-  /** Whether TLC prints the call stack before the error, as it does for a failed liveness check. */
-  isCallStackFirst?: boolean;
+  /** The expressions a failed liveness check was evaluating, which TLC prints before the error. */
+  liveCallStack?: Expression[];
   /** The FingerprintException the replay raises, which TLC reports after the trace in place of a call stack there. */
   fingerprint?: FingerprintFailure;
   /** How TLC reports failing again as it prints the trace, since it can't fingerprint the state. */
@@ -921,13 +925,20 @@ const searchStates = (
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        if (!viewTracing.callStack.isFrozen) fingerprintReplayed(state, callStack, coverage);
+        if (!viewTracing.callStack.isFrozen) {
+          fingerprintReplayed(state, search.getTlcOrder(), callStack, coverage);
+        }
         throw error;
       }
     };
     return (state: Value[]) => {
       const fingerprintState = getReplayedFingerprintState(state);
-      fingerprintReplayed(fingerprintState, callStack, coverage);
+      fingerprintReplayed(
+        fingerprintState,
+        fingerprintState.length === 1 ? [0] : search.getTlcOrder(),
+        callStack,
+        coverage,
+      );
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
@@ -1294,7 +1305,9 @@ const searchStates = (
       ? new TlaStackOverflowError()
       : failed instanceof TlaOutOfMemoryError
         ? setExitCode(new TlaEvaluationError(failed.message, failed), EXIT_STATUS.error)
-        : failed instanceof TlaBoundValueError && failureOptions.replayError
+        : failed instanceof TlaBoundValueError &&
+            failureOptions.phase !== "liveness" &&
+            failureOptions.replayError
           ? failureOptions.replayError
           : failed;
     if (!(error instanceof TlaEvaluationError)) throw error;
@@ -1312,7 +1325,7 @@ const searchStates = (
             : undefined,
         exitCode: getFailureExitCode(error, failureOptions, is174),
         callStack: failureOptions.callStack,
-        ...(failureOptions.phase === "liveness" && { isCallStackFirst: true }),
+        ...(failureOptions.liveCallStack && { liveCallStack: failureOptions.liveCallStack }),
         ...(failureOptions.fingerprint && { fingerprint: failureOptions.fingerprint }),
         ...(failureOptions.traceFailure && { traceFailure: failureOptions.traceFailure }),
       }),
@@ -1572,11 +1585,11 @@ const searchStates = (
     // TLC fingerprints only a state in the model, which sorts its records in place.
     if (isInModel) canonicalizeState(state);
     const fingerprintState = isInModel ? getFingerprintState(state) : state;
-    const hash = isInModel ? getStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       // Deviation from TLC: ModelChecker's DoInitFunctor sets every worker's _Possible counts, so with -workers N _Possible#counts counts an initial state's witness N times.
       search.trackStatePossible(state);
-      fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState);
     }
     const isSeen = isInModel && findStateIndex(seenStates, hash, fingerprintState) !== -1;
     if (isSeen) return undefined;
@@ -1620,11 +1633,12 @@ const searchStates = (
     const isStateInModel = search.satisfiesConstraints(successor.state, state);
     if (isStateInModel) search.trackStatePossible(successor.state);
     const isInModel = isStateInModel && search.satisfiesActionConstraints(state, successor.state);
+    if (isInModel && isCanonicalizedFirst) canonicalizeState(successor.state);
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
-    const hash = isInModel ? getStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       search.trackActionPossible(state, successor.state);
-      fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState);
     }
     const existing = isInModel ? findStateIndex(seenStates, hash, fingerprintState) : -1;
     return {
@@ -1651,7 +1665,6 @@ const searchStates = (
     runtime.generatedStates++;
     current.candidate = successor.state;
     current.candidateLevel = depths[index] + 1;
-    if (isCanonicalizedFirst) canonicalizeState(successor.state);
     if (action && liveness?.isTakingSteps) liveness.takeStep(state, successor.state, action);
     const found = lookUpSuccessor(state, successor);
     if (sourceState && found.isInModel) {
@@ -1798,7 +1811,13 @@ const searchStates = (
     }
   };
   const assumptionViolation = findViolatedAssumption();
-  if (assumptionViolation) return createResult("assumption-violation", assumptionViolation);
+  if (assumptionViolation) {
+    const tables = options.exportChecks?.tables;
+    if (tables instanceof ExportTables && tables.hasReportedThrow(environment)) {
+      assumptionViolation.hasReportedThrow = true;
+    }
+    return createResult("assumption-violation", assumptionViolation);
+  }
   options.onProgress?.({ kind: "initial-states-started" });
   const global =
     spec.next?.kind === "Identifier" && spec.scope === undefined
@@ -1862,7 +1881,6 @@ const searchStates = (
   const typedChecks =
     !(config.checkDeadlock && isStepless) &&
     !sequential.isTypedTierSkipped &&
-    !options.isContinued &&
     options.dump === undefined &&
     isTierBounded &&
     isTypedSearchable &&
@@ -1907,7 +1925,13 @@ const searchStates = (
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
       },
     });
-  const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
+  const typed =
+    typedSearch instanceof TlaError ||
+    (options.isContinued &&
+      typedSearch &&
+      (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
+      ? undefined
+      : typedSearch;
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
@@ -2094,7 +2118,7 @@ const searchStates = (
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
-    const values = launcher?.encodeValues(options.preparedModules ?? [], environment);
+    const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
     return (
       values &&
       launched.workers?.start(
@@ -2334,15 +2358,21 @@ const searchStates = (
       );
     }
     // Deviation from TLC: ModelChecker#doNextFailed prints no message for the FingerprintException that TupleValue#equals throws when Worker#doNextCheckLiveness compares a subscript, where tla-ts reports the comparison's error.
-    const callStack = getLiveCallStack(index, liveSuccessors);
+    const liveCallStack = getLiveCallStack(index, liveSuccessors);
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
     current.isExpanding = true;
     const replayed = captureOutput(() => replayNext(index));
     current.isExpanding = false;
-    const fingerprint = replayed.result?.fingerprint;
+    const replayFailure = replayed.result;
+    const fingerprint = replayFailure?.fingerprint;
     return createFailureResult(error, withTrailingOutput(behavior, replayed.lines), {
-      ...(!fingerprint && { outDegrees: getFailureOutDegrees() }),
-      callStack,
+      ...(!replayFailure && { outDegrees: getFailureOutDegrees() }),
+      ...(replayFailure &&
+        !fingerprint && {
+          callStack: replayFailure.callStack,
+          replayError: replayFailure.replayError,
+        }),
+      liveCallStack,
       phase: "liveness",
       fingerprint,
     });
@@ -2374,7 +2404,11 @@ const searchStates = (
     exploredTable === undefined &&
     storedFingerprints !== undefined &&
     findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) !== -1;
-  const expandState = (index: number, liveSuccessors: LiveSuccessor[]) => {
+  const expandState = (
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+    visitTaken: ReturnType<SuccessorWorkers["take"]>,
+  ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
     const sourceState = stateWriter && getGraphState(state, depths[index]);
@@ -2388,10 +2422,6 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const visitTaken = successorWorkers?.take(
-      index,
-      isLookupByFingerprint ? isSeenFingerprint : undefined,
-    );
     const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, sourceState, action);
@@ -2540,10 +2570,17 @@ const searchStates = (
     };
     const findLoop = () => {
       try {
-        return captureOutput(() =>
-          traces.findStepAction(cycleEnd, lastState, steps.length, fingerprintStates[cycleStart], {
-            isHeld: false,
-          }),
+        return captureOutput(
+          () =>
+            traces.findStepAction(
+              cycleEnd,
+              lastState,
+              steps.length,
+              fingerprintStates[cycleStart],
+              {
+                isHeld: false,
+              },
+            ).action,
         );
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
@@ -2650,7 +2687,7 @@ const searchStates = (
           }),
         );
       }
-      const result = expandState(parentIndex, []);
+      const result = expandState(parentIndex, [], undefined);
       if (result) return result;
     }
   }
@@ -2722,8 +2759,12 @@ const searchStates = (
       current.isExpanding = true;
       const liveSuccessors: LiveSuccessor[] = [];
       const generated = runtime.generatedStates;
+      const visitTaken = successorWorkers?.take(
+        index,
+        isLookupByFingerprint ? isSeenFingerprint : undefined,
+      );
       try {
-        outcome = expandState(index, liveSuccessors);
+        outcome = expandState(index, liveSuccessors, visitTaken);
       } catch (error) {
         const failure = getSplitFailure(error, index);
         outcome =

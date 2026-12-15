@@ -65,17 +65,93 @@ const getModuleView = (module: Module, isKept: (location: SourceLocation) => boo
 const getNameIds = (nameIds: ReadonlyMap<string, number>, names: string[]) =>
   Int32Array.from(new Set(names.flatMap((name) => nameIds.get(name) ?? [])));
 
+const packIntArrays = (lists: readonly (readonly number[] | Int32Array)[]) => {
+  const offsets = new Int32Array(lists.length + 1);
+  let total = 0;
+  for (let index = 0; index < lists.length; index++) {
+    offsets[index] = total;
+    total += lists[index].length;
+  }
+  offsets[lists.length] = total;
+  const data = new Int32Array(total);
+  for (let index = 0; index < lists.length; index++) {
+    data.set(lists[index], offsets[index]);
+  }
+  return { offsets, data };
+};
+
 export interface ViewTables {
   nameIds: Map<string, number>;
-  nameUnits: number[][];
-  unitNameIds: Int32Array[];
-  unitReadIds: Int32Array[];
+  nameUnitOffsets: Int32Array;
+  nameUnitData: Int32Array;
+  unitNameOffsets: Int32Array;
+  unitNameData: Int32Array;
+  unitReadOffsets: Int32Array;
+  unitReadData: Int32Array;
   rootReadIds: Int32Array;
   lineUnits: Int32Array;
   unitStarts: Int32Array;
-  unitTextsInOrder: ModuleTexts[];
+  unitTextsInOrder?: ModuleTexts[];
   unitTokenStarts: Int32Array;
   isStoodIn: Uint8Array;
+}
+
+class ViewValues extends Map<Definition, Value> {
+  readonly #originals: ReadonlyMap<Definition, Definition>;
+  readonly #source: ReadonlyMap<Definition, Value>;
+
+  constructor(
+    originals: ReadonlyMap<Definition, Definition>,
+    source: ReadonlyMap<Definition, Value>,
+  ) {
+    super();
+    this.#originals = originals;
+    this.#source = source;
+  }
+
+  override get size() {
+    return this.#originals.size;
+  }
+
+  override has(definition: Definition) {
+    return this.#originals.has(definition);
+  }
+
+  override get(definition: Definition) {
+    const original = this.#originals.get(definition);
+    return original === undefined ? undefined : this.#source.get(original);
+  }
+
+  #getAll() {
+    const all = new Map<Definition, Value>();
+    for (const [definition, original] of this.#originals) {
+      const value = this.#source.get(original);
+      if (value !== undefined) all.set(definition, value);
+    }
+    return all;
+  }
+
+  override forEach(
+    callback: (value: Value, definition: Definition, map: Map<Definition, Value>) => void,
+  ) {
+    for (const [definition, value] of this.#getAll()) callback(value, definition, this);
+  }
+
+  override entries() {
+    return this.#getAll().entries();
+  }
+
+  override keys() {
+    return this.#originals.keys();
+  }
+
+  override values() {
+    return this.#getAll().values();
+  }
+
+  override [Symbol.iterator]() {
+    return this.entries();
+  }
 }
 
 export const getViewTables = (prepared: PreparedModule): ViewTables => {
@@ -133,17 +209,21 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
       unitTokenStarts[++unit] = index;
     }
   }
-  // The texts each unit adds to TLC's order of strings, each once in the order it first comes.
-  const unitTextsInOrder = moduleUnits.map((_unit, unit) => {
-    const tokens = prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
-    return {
-      parsed: [...new Set(getParsedTexts(tokens))],
-      strings: [
-        ...new Set(tokens.flatMap((token) => (token.kind === "String" ? [token.text] : []))),
-      ],
-    };
-  });
   const values = prepared.values ?? new Map();
+  // The texts each unit adds to TLC's order of strings, each once in the order it first comes.
+  // When values and precomputed texts are both present, views always use allTexts directly.
+  const unitTextsInOrder =
+    values.size > 0 && prepared.texts !== undefined
+      ? undefined
+      : moduleUnits.map((_unit, unit) => {
+          const tokens = prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
+          return {
+            parsed: [...new Set(getParsedTexts(tokens))],
+            strings: [
+              ...new Set(tokens.flatMap((token) => (token.kind === "String" ? [token.text] : []))),
+            ],
+          };
+        });
   const definitions = new Map(
     prepared.module.definitions.map((definition) => [definition.name, definition]),
   );
@@ -166,15 +246,21 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
 
     if (isUnitStoodIn === 1) unitReadIds[unit] = new Int32Array(0);
   }
+  const packedNameUnits = packIntArrays(nameUnits);
+  const packedUnitNames = packIntArrays(unitNameIds);
+  const packedUnitReads = packIntArrays(unitReadIds);
   return {
     nameIds,
-    nameUnits,
-    unitNameIds,
-    unitReadIds,
+    nameUnitOffsets: packedNameUnits.offsets,
+    nameUnitData: packedNameUnits.data,
+    unitNameOffsets: packedUnitNames.offsets,
+    unitNameData: packedUnitNames.data,
+    unitReadOffsets: packedUnitReads.offsets,
+    unitReadData: packedUnitReads.data,
     rootReadIds,
     lineUnits,
     unitStarts: Int32Array.from(unitStarts),
-    unitTextsInOrder,
+    ...(unitTextsInOrder === undefined ? {} : { unitTextsInOrder }),
     unitTokenStarts,
     isStoodIn,
   };
@@ -201,8 +287,8 @@ const readModule = (prepared: PreparedModule) => {
   };
   const unitTextsInOrder = tables.unitTextsInOrder;
   const allTexts = prepared.texts ?? {
-    parsed: unitTextsInOrder.flatMap((texts) => texts.parsed),
-    strings: unitTextsInOrder.flatMap((texts) => texts.strings),
+    parsed: (unitTextsInOrder ?? []).flatMap((texts) => texts.parsed),
+    strings: (unitTextsInOrder ?? []).flatMap((texts) => texts.strings),
   };
   const values = prepared.values ?? new Map<Definition, Value>();
   const unitTokenStarts = tables.unitTokenStarts;
@@ -210,36 +296,64 @@ const readModule = (prepared: PreparedModule) => {
     isStoodIn[unit] === 1
       ? []
       : prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
-  const moduleLines = prepared.text.split("\n");
-  const unitLines = Array.from(tables.unitStarts, (start, unit) =>
-    moduleLines.slice(start, tables.unitStarts[unit + 1]),
-  );
+  let splitUnits: { unitTexts: string[]; unitBlanks: string[] } | undefined;
+  const getSplitUnits = () => {
+    if (splitUnits !== undefined) return splitUnits;
+    const moduleLines = prepared.text.split("\n");
+    const unitCount = tables.unitStarts.length;
+    const unitTexts: string[] = [];
+    const unitBlanks: string[] = [];
+    for (let unit = 0; unit < unitCount; unit++) {
+      const start = tables.unitStarts[unit];
+      const end = unit + 1 < unitCount ? tables.unitStarts[unit + 1] : moduleLines.length;
+      unitTexts.push(moduleLines.slice(start, end).join("\n"));
+      unitBlanks.push("\n".repeat(end - start - 1));
+    }
+    splitUnits = { unitTexts, unitBlanks };
+    return splitUnits;
+  };
+  const valueDefinitions: Definition[] = [];
+  for (const definition of prepared.module.definitions) {
+    if (values.has(definition)) valueDefinitions.push(definition);
+  }
   return {
     nameIds: tables.nameIds,
-    nameUnits: tables.nameUnits,
-    unitNameIds: tables.unitNameIds,
-    unitReadIds: tables.unitReadIds,
+    nameUnitOffsets: tables.nameUnitOffsets,
+    nameUnitData: tables.nameUnitData,
+    unitNameOffsets: tables.unitNameOffsets,
+    unitNameData: tables.unitNameData,
+    unitReadOffsets: tables.unitReadOffsets,
+    unitReadData: tables.unitReadData,
     rootReadIds: tables.rootReadIds,
     lineUnits,
-    unitTexts: unitLines.map((lines) => lines.join("\n")),
-    unitBlanks: unitLines.map((lines) => "\n".repeat(lines.length - 1)),
+    buildText: (keptUnits: Uint8Array) => {
+      const { unitTexts, unitBlanks } = getSplitUnits();
+      const parts: string[] = [];
+      for (let unit = 0; unit < unitTexts.length; unit++) {
+        parts.push(keptUnits[unit] === 1 ? unitTexts[unit] : unitBlanks[unit]);
+      }
+      return parts.join("\n");
+    },
     unitTextsInOrder,
     getUnitTokens,
     module,
-    getValues: (isKept: (location: SourceLocation) => boolean) =>
-      new Map(
-        prepared.module.definitions.flatMap((definition): [Definition, Value][] => {
-          const value = isKept(definition.location) ? values.get(definition) : undefined;
-          return value === undefined ? [] : [[getStandIn(definition), value]];
-        }),
-      ),
+    getValues: (isKept: (location: SourceLocation) => boolean) => {
+      const originals = new Map<Definition, Definition>();
+      for (let index = 0; index < valueDefinitions.length; index++) {
+        const definition = valueDefinitions[index];
+        if (isKept(definition.location)) originals.set(getStandIn(definition), definition);
+      }
+      return new ViewValues(originals, values);
+    },
     facts: prepared.facts,
     letOwners: prepared.letOwners,
     allTexts,
     hasValues: values.size > 0,
+    hasTokens: prepared.tokens.length > 0,
     name: prepared.name,
     levels: prepared.levels,
     hasLetInstances: prepared.hasLetInstances,
+    hasRuntimeVariables: prepared.hasRuntimeVariables,
   };
 };
 
@@ -247,44 +361,74 @@ export const createModuleView = (prepared: PreparedModule) => {
   const tables = readModule(prepared);
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
     const isLeaf = new Uint8Array(tables.nameIds.size);
-    for (const name of getNameIds(tables.nameIds, [...leaves])) {
-      isLeaf[name] = 1;
+    for (let index = 0; index < leaves.length; index++) {
+      const id = tables.nameIds.get(leaves[index]);
+      if (id !== undefined) isLeaf[id] = 1;
     }
     const keptNames = new Uint8Array(tables.nameIds.size);
-    const pending = [...getNameIds(tables.nameIds, [...names]), ...tables.rootReadIds];
+    const pending: number[] = [];
+    for (let index = 0; index < names.length; index++) {
+      const id = tables.nameIds.get(names[index]);
+      if (id !== undefined) pending.push(id);
+    }
+    for (let index = 0; index < tables.rootReadIds.length; index++) {
+      pending.push(tables.rootReadIds[index]);
+    }
+    const { nameUnitOffsets, nameUnitData, unitReadOffsets, unitReadData } = tables;
     while (pending.length > 0) {
       const name = pending.pop() ?? 0;
       if (keptNames[name] === 1) continue;
       keptNames[name] = 1;
       if (isLeaf[name] === 1) continue;
-      for (const unit of tables.nameUnits[name]) pending.push(...tables.unitReadIds[unit]);
+      const unitStart = nameUnitOffsets[name];
+      const unitEnd = nameUnitOffsets[name + 1];
+      for (let unitPos = unitStart; unitPos < unitEnd; unitPos++) {
+        const unit = nameUnitData[unitPos];
+        const readStart = unitReadOffsets[unit];
+        const readEnd = unitReadOffsets[unit + 1];
+        for (let readPos = readStart; readPos < readEnd; readPos++) {
+          pending.push(unitReadData[readPos]);
+        }
+      }
     }
-    const keptUnits = Uint8Array.from(tables.unitNameIds, (innerNames) =>
-      innerNames.length === 0 || innerNames.some((name) => keptNames[name] === 1) ? 1 : 0,
-    );
+    const { unitNameOffsets, unitNameData } = tables;
+    const unitCount = unitNameOffsets.length - 1;
+    const keptUnits = new Uint8Array(unitCount);
+    for (let unit = 0; unit < unitCount; unit++) {
+      const start = unitNameOffsets[unit];
+      const end = unitNameOffsets[unit + 1];
+      if (start === end) {
+        keptUnits[unit] = 1;
+        continue;
+      }
+      for (let pos = start; pos < end; pos++) {
+        if (keptNames[unitNameData[pos]] === 1) {
+          keptUnits[unit] = 1;
+          break;
+        }
+      }
+    }
     const isKept = (location: SourceLocation) =>
       keptUnits[tables.lineUnits[location.line - 1]] === 1;
     const tokens: Token[] = [];
-    for (let unit = 0; unit < keptUnits.length; unit++) {
-      const isUnitKept = keptUnits[unit];
-
-      if (isUnitKept === 0) continue;
-      for (const token of tables.getUnitTokens(unit)) tokens.push(token);
+    if (tables.hasTokens) {
+      for (let unit = 0; unit < unitCount; unit++) {
+        if (keptUnits[unit] === 0) continue;
+        for (const token of tables.getUnitTokens(unit)) tokens.push(token);
+      }
     }
-    return {
+    const result: PreparedModule = {
       name: tables.name,
-      text: tables.unitTexts
-        .map((unitText, unit) => (keptUnits[unit] === 1 ? unitText : tables.unitBlanks[unit]))
-        .join("\n"),
+      text: "",
       tokens,
       module: getModuleView(tables.module, isKept),
       texts: tables.hasValues
         ? tables.allTexts
         : {
-            parsed: tables.unitTextsInOrder.flatMap((texts, unit) =>
+            parsed: (tables.unitTextsInOrder ?? []).flatMap((texts, unit) =>
               keptUnits[unit] === 1 ? texts.parsed : [],
             ),
-            strings: tables.unitTextsInOrder.flatMap((texts, unit) =>
+            strings: (tables.unitTextsInOrder ?? []).flatMap((texts, unit) =>
               keptUnits[unit] === 1 ? texts.strings : [],
             ),
           },
@@ -297,6 +441,14 @@ export const createModuleView = (prepared: PreparedModule) => {
       facts: tables.facts,
       letOwners: tables.letOwners,
       hasLetInstances: tables.hasLetInstances,
+      hasRuntimeVariables: tables.hasRuntimeVariables,
     };
+    let builtText: string | undefined;
+    Object.defineProperty(result, "text", {
+      enumerable: true,
+      configurable: true,
+      get: () => (builtText ??= tables.buildText(keptUnits)),
+    });
+    return result;
   };
 };

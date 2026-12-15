@@ -1388,6 +1388,7 @@ Spec == Init /\\ [][Next]_x
   it.each([
     ["UNCHANGED x", "line 6, col 12 to line 6, col 22", EXPRESSION_ARGUMENT],
     ["(F)", "line 6, col 12 to line 6, col 14", EXPRESSION_ARGUMENT],
+    ["@", "line 6, col 12 to line 6, col 12", "Unknown operator: `@'."],
     [
       "-.",
       "line 6, col 12 to line 6, col 13",
@@ -2416,6 +2417,32 @@ Spec == Init /\\ [][Next]_x
         "",
         "The only expression allowed as a fact in a HIDE is ",
         "the name of a theorem, assumption, or step.",
+      ]),
+    );
+  });
+
+  it("reports an operator symbol used as a BY or USE fact as SANY's selector does", async () => {
+    const report = await getReport({
+      Facts:
+        "---- MODULE Facts ----\nEXTENDS Naturals\nTHEOREM TRUE\nBY \\cup, \\o\nUSE \\in\n====\n",
+    });
+    expect(report.text).toContain(
+      joinLines([
+        "*** Errors: 3",
+        "",
+        "line 4, col 4 to line 4, col 7 of module Facts",
+        "",
+        "The operator \\union requires 2 arguments.",
+        "",
+        "",
+        "line 4, col 10 to line 4, col 11 of module Facts",
+        "",
+        "Unknown operator: `\\o'.",
+        "",
+        "",
+        "line 5, col 5 to line 5, col 7 of module Facts",
+        "",
+        "The operator \\in requires 2 arguments.",
       ]),
     );
   });

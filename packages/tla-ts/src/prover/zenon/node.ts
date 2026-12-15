@@ -1,4 +1,4 @@
-import type { Expr } from "./expr";
+import { TRUE, type Expr } from "./expr";
 import type { Rule } from "./proof";
 
 export type Priority = "prop" | "arity" | "arity_eq" | { instance: Expr };
@@ -9,7 +9,14 @@ export interface Node {
   priority: Priority;
   goalness: number;
   branches: Expr[][];
+  branchCount?: number;
+  words?: number;
+  materialize?: (node: Node) => void;
 }
+
+export const EMPTY_NODE_EXPRS: Expr[] = [];
+export const EMPTY_NODE_BRANCHES: Expr[][] = [];
+export const LAZY_GOOD_RULE: Rule = { name: "not_not", args: [TRUE] };
 
 interface Cons<Item> {
   head: Item;
@@ -88,11 +95,13 @@ export interface Queue {
   nary: List<Node>;
   eqFront: List<Node>;
   eqBack: List<Node>;
+  eqBackLast: Node | undefined;
   eqCount: number;
   instState: number;
   instSize: List<[number, Heap]>;
   instFront: List<Node>;
   instBack: List<Node>;
+  instBackLast: Node | undefined;
   nodeWords: number;
 }
 
@@ -109,11 +118,13 @@ export const EMPTY_QUEUE: Queue = {
   nary: undefined,
   eqFront: undefined,
   eqBack: undefined,
+  eqBackLast: undefined,
   eqCount: EQUALITY_COUNT,
   instState: 0,
   instSize: undefined,
   instFront: undefined,
   instBack: undefined,
+  instBackLast: undefined,
   nodeWords: 0,
 };
 
@@ -148,8 +159,13 @@ const canInstantiate = (meta: Expr, expression: Expr): boolean => {
     case "tau":
     case "lam":
       return canInstantiate(meta, expression.args[1]);
-    default:
-      return expression.args.every((inner) => canInstantiate(meta, inner));
+    default: {
+      const args = expression.args;
+      for (let index = 0; index < args.length; index++) {
+        if (!canInstantiate(meta, args[index])) return false;
+      }
+      return true;
+    }
   }
 };
 
@@ -168,20 +184,26 @@ const getNodeWords = (node: Node) => {
 };
 
 export const insertNode = (previous: Queue, node: Node): Queue => {
-  const queue = { ...previous, nodeWords: previous.nodeWords + getNodeWords(node) };
+  const nodeWords = previous.nodeWords + (node.words ?? getNodeWords(node));
   const priority = node.priority;
   if (priority === "prop")
-    return node.branches.length < 2
-      ? { ...queue, prop1: cons(node, queue.prop1) }
-      : { ...queue, prop2: cons(node, queue.prop2) };
+    return (node.branchCount ?? node.branches.length) < 2
+      ? { ...previous, nodeWords, prop1: cons(node, previous.prop1) }
+      : { ...previous, nodeWords, prop2: cons(node, previous.prop2) };
   if (priority === "arity") {
-    const count = node.branches.length;
-    if (count === 0) return { ...queue, prop1: cons(node, queue.prop1) };
-    if (count === 1) return { ...queue, unary: cons(node, queue.unary) };
-    if (count === 2) return { ...queue, binary: cons(node, queue.binary) };
-    return { ...queue, nary: cons(node, queue.nary) };
+    const count = node.branchCount ?? node.branches.length;
+    if (count === 0) return { ...previous, nodeWords, prop1: cons(node, previous.prop1) };
+    if (count === 1) return { ...previous, nodeWords, unary: cons(node, previous.unary) };
+    if (count === 2) return { ...previous, nodeWords, binary: cons(node, previous.binary) };
+    return { ...previous, nodeWords, nary: cons(node, previous.nary) };
   }
-  if (priority === "arity_eq") return { ...queue, eqBack: cons(node, queue.eqBack) };
+  if (priority === "arity_eq")
+    return {
+      ...previous,
+      nodeWords,
+      eqBack: cons(node, previous.eqBack),
+      eqBackLast: previous.eqBackLast ?? node,
+    };
   const rule = node.rule;
   const quantified =
     rule.name === "all"
@@ -195,11 +217,18 @@ export const insertNode = (previous: Queue, node: Node): Queue => {
     canInstantiate(quantified, rule.args[1])
   )
     return {
-      ...queue,
-      instBack: cons(node, queue.instBack),
-      instSize: insertByGoalness(queue.instSize, { node, size: getInstanceSize(rule.args[1]) }),
+      ...previous,
+      nodeWords,
+      instBack: cons(node, previous.instBack),
+      instBackLast: previous.instBackLast ?? node,
+      instSize: insertByGoalness(previous.instSize, { node, size: getInstanceSize(rule.args[1]) }),
     };
-  return { ...queue, instBack: cons(node, queue.instBack) };
+  return {
+    ...previous,
+    nodeWords,
+    instBack: cons(node, previous.instBack),
+    instBackLast: previous.instBackLast ?? node,
+  };
 };
 
 const removeAt = (
@@ -237,33 +266,63 @@ const isEmptySizes = (list: List<[number, Heap]>) => {
   return true;
 };
 
-const removeEquality = (queue: Queue): [Node, Queue] | undefined => {
+const removeEquality = (queue: Queue, eqCount: number): [Node, Queue] | undefined => {
   if (queue.eqFront !== undefined)
-    return [queue.eqFront.head, { ...queue, eqFront: queue.eqFront.tail }];
+    return [queue.eqFront.head, { ...queue, eqCount, eqFront: queue.eqFront.tail }];
   if (queue.eqBack === undefined) return undefined;
   const front = reverse(queue.eqBack);
-  return front && [front.head, { ...queue, eqFront: front.tail, eqBack: undefined }];
+  return (
+    front && [
+      front.head,
+      { ...queue, eqCount, eqFront: front.tail, eqBack: undefined, eqBackLast: undefined },
+    ]
+  );
 };
 
-const removeInstance = (queue: Queue): [Node, Queue] | undefined => {
-  if (queue.instState < SMALL_INSTANCES) {
-    const removed = removeByGoalness(queue.instState, queue.instSize);
-    if (removed !== undefined)
-      return [removed[0], { ...queue, instState: queue.instState + 1, instSize: removed[1] }];
-    return removeInstance({ ...queue, instState: SMALL_INSTANCES });
+const removeInstance = (queue: Queue, eqCount: number): [Node, Queue] | undefined => {
+  let instState = queue.instState;
+  let instFront = queue.instFront;
+  let instBack = queue.instBack;
+  let instBackLast = queue.instBackLast;
+  for (;;) {
+    if (instState < SMALL_INSTANCES) {
+      const removed = removeByGoalness(instState, queue.instSize);
+      if (removed !== undefined)
+        return [
+          removed[0],
+          {
+            ...queue,
+            eqCount,
+            instState: instState + 1,
+            instSize: removed[1],
+            instFront,
+            instBack,
+            instBackLast,
+          },
+        ];
+      instState = SMALL_INSTANCES;
+    }
+    if (instFront !== undefined)
+      return [
+        instFront.head,
+        {
+          ...queue,
+          eqCount,
+          instFront: instFront.tail,
+          instBack,
+          instBackLast,
+          instState: (instState + 1) % MAX_INSTANCES,
+        },
+      ];
+    if (instBack === undefined) {
+      if (isEmptySizes(queue.instSize)) return undefined;
+      instState = 0;
+      continue;
+    }
+    instFront = reverse(instBack);
+    instBack = undefined;
+    instBackLast = undefined;
   }
-  if (queue.instFront !== undefined)
-    return [
-      queue.instFront.head,
-      {
-        ...queue,
-        instFront: queue.instFront.tail,
-        instState: (queue.instState + 1) % MAX_INSTANCES,
-      },
-    ];
-  if (queue.instBack === undefined)
-    return isEmptySizes(queue.instSize) ? undefined : removeInstance({ ...queue, instState: 0 });
-  return removeInstance({ ...queue, instFront: reverse(queue.instBack), instBack: undefined });
 };
 
 export const removeNode = (queue: Queue): [Node, Queue] | undefined => {
@@ -274,17 +333,10 @@ export const removeNode = (queue: Queue): [Node, Queue] | undefined => {
     return [queue.binary.head, { ...queue, binary: queue.binary.tail }];
   if (queue.nary !== undefined) return [queue.nary.head, { ...queue, nary: queue.nary.tail }];
   if (queue.eqCount > 0) {
-    const counted = { ...queue, eqCount: queue.eqCount - 1 };
-    return removeEquality(counted) ?? removeInstance(counted);
+    const nextEqCount = queue.eqCount - 1;
+    return removeEquality(queue, nextEqCount) ?? removeInstance(queue, nextEqCount);
   }
-  const reset = { ...queue, eqCount: EQUALITY_COUNT };
-  return removeInstance(reset) ?? removeEquality(reset);
-};
-
-const last = <Item>(list: Cons<Item>) => {
-  let cell = list;
-  while (cell.tail !== undefined) cell = cell.tail;
-  return cell.head;
+  return removeInstance(queue, EQUALITY_COUNT) ?? removeEquality(queue, EQUALITY_COUNT);
 };
 
 export const getQueueHead = (queue: Queue) =>
@@ -294,9 +346,9 @@ export const getQueueHead = (queue: Queue) =>
   queue.binary?.head ??
   queue.nary?.head ??
   queue.eqFront?.head ??
-  (queue.eqBack && last(queue.eqBack)) ??
+  queue.eqBackLast ??
   queue.instFront?.head ??
-  (queue.instBack && last(queue.instBack));
+  queue.instBackLast;
 
 export const makeNode = (
   conclusions: Expr[],
@@ -306,4 +358,67 @@ export const makeNode = (
   branches: Expr[][],
 ): Node => ({ conclusions, rule, priority, goalness, branches });
 
-export const insertAll = (queue: Queue, nodes: Node[]) => nodes.reduce(insertNode, queue);
+export const insertAll = (queue: Queue, nodes: Node[]): Queue => {
+  if (nodes.length === 0) return queue;
+  if (nodes.length === 1) return insertNode(queue, nodes[0]);
+  let nodeWords = queue.nodeWords;
+  let prop1 = queue.prop1;
+  let prop2 = queue.prop2;
+  let unary = queue.unary;
+  let binary = queue.binary;
+  let nary = queue.nary;
+  let eqBack = queue.eqBack;
+  let eqBackLast = queue.eqBackLast;
+  let instSize = queue.instSize;
+  let instBack = queue.instBack;
+  let instBackLast = queue.instBackLast;
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index];
+    nodeWords += node.words ?? getNodeWords(node);
+    const priority = node.priority;
+    if (priority === "prop") {
+      if ((node.branchCount ?? node.branches.length) < 2) prop1 = cons(node, prop1);
+      else prop2 = cons(node, prop2);
+    } else if (priority === "arity") {
+      const count = node.branchCount ?? node.branches.length;
+      if (count === 0) prop1 = cons(node, prop1);
+      else if (count === 1) unary = cons(node, unary);
+      else if (count === 2) binary = cons(node, binary);
+      else nary = cons(node, nary);
+    } else if (priority === "arity_eq") {
+      eqBack = cons(node, eqBack);
+      if (eqBackLast === undefined) eqBackLast = node;
+    } else {
+      const rule = node.rule;
+      const quantified =
+        rule.name === "all"
+          ? rule.args[0]
+          : rule.name === "not_ex" && rule.args[0].kind === "not"
+            ? rule.args[0].args[0]
+            : undefined;
+      if (
+        (rule.name === "all" || rule.name === "not_ex") &&
+        quantified !== undefined &&
+        canInstantiate(quantified, rule.args[1])
+      ) {
+        instSize = insertByGoalness(instSize, { node, size: getInstanceSize(rule.args[1]) });
+      }
+      instBack = cons(node, instBack);
+      if (instBackLast === undefined) instBackLast = node;
+    }
+  }
+  return {
+    ...queue,
+    nodeWords,
+    prop1,
+    prop2,
+    unary,
+    binary,
+    nary,
+    eqBack,
+    eqBackLast,
+    instSize,
+    instBack,
+    instBackLast,
+  };
+};

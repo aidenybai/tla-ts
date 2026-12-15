@@ -24,10 +24,12 @@ import {
   type TypelessModule,
 } from "../errors";
 import { getClockRuns } from "../typescript/spec/clock";
+import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { ProgramSystem } from "../typescript/system";
 import type { JsTlaSpec } from "../typescript/spec/compile";
 import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
@@ -212,7 +214,7 @@ const WELL_KNOWN_PROTOTYPES = [
 ];
 
 interface NodeFile {
-  number: number;
+  id: number;
   url: string;
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
@@ -332,14 +334,14 @@ NodeErrorSource(s, v) ==
   IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
-  IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
-     \/ FileLines[w.positions[1][1]] = Empty \/ w.positions[1][2] \notin DOMAIN FileLines[w.positions[1][1]]
-     \/ FileLines[w.positions[1][1]][w.positions[1][2]] = Empty THEN Empty ELSE
-  LET f == w.positions[1][1]
-      n == w.positions[1][2]
+  IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines
+     \/ FileLines[PositionFile(w.positions[1])] = Empty \/ w.positions[1][3] \notin DOMAIN FileLines[PositionFile(w.positions[1])]
+     \/ FileLines[PositionFile(w.positions[1])][w.positions[1][3]] = Empty THEN Empty ELSE
+  LET f == PositionFile(w.positions[1])
+      n == w.positions[1][3]
       line == FileLines[f][n]
       pad == FilePads[f][n]
-      column == w.positions[1][3]
+      column == w.positions[1][4]
       isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
@@ -375,15 +377,8 @@ const getJsTlaScriptSteps = (
       ? `<<${pad.join(", ")}>>`
       : "Empty";
   };
-  const numbered = new Map(files.map((file) => [file.number, file]));
   const getByFile = (text: (file: NodeFile) => string) =>
-    `<<${Array.from(
-      { length: [...numbered.keys()].reduce((most, number) => Math.max(most, number), 0) },
-      (_value, index) => {
-        const file = numbered.get(index + 1);
-        return file === undefined ? "Empty" : text(file);
-      },
-    ).join(", ")}>>`;
+    getFunction(files.map((file) => `${file.id} :> ${text(file)}`));
   const getByLine = (file: NodeFile, text: (line: string) => string) =>
     `<<${Array.from(
       { length: [...file.lines.keys()].reduce((most, number) => Math.max(most, number), 0) },
@@ -394,7 +389,7 @@ const getJsTlaScriptSteps = (
     ).join(", ")}>>`;
   return `VARIABLE programDone
 ThrowSiteLocation(site) ==
-  CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
+  CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.id}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
 FileUrls == ${getByFile((file) => getUnitsOf(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
@@ -454,7 +449,7 @@ NodeMissingRequireText(s, v, where, location) ==
   ELSE LET data == <<where.request>> \\o where.paths
        IN IF \\E i \\in DOMAIN data : ~IsNodeText(data[i]) \\/ NodeIncludes(data[i], <<10>>)
           THEN ${stop}
-          ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[2]) \\o ":" \\o ToString(where.site[3])
+          ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[3]) \\o ":" \\o ToString(where.site[4])
                \\o JoinRequireFields(data) \\o (IF location = Empty THEN "" ELSE "\\n\\n" \\o location)`)}`
     : ""
 }
@@ -495,11 +490,12 @@ const getTypelessWarnings = async (
   path: string,
   text: string,
   modules: readonly TypelessModule[],
+  system?: ProgramSystem,
 ): Promise<NodeWarning[]> => {
   const { getTypelessManifest } = await import("../typescript/spec/resolve");
-  const { getHostSystem } = await import("../typescript/system");
+  const hostSystem = system ?? (await import("../typescript/system")).getHostSystem();
   const realPath = fileSystem.realpathSync(path);
-  const manifest = getTypelessManifest(realPath, text, getHostSystem());
+  const manifest = getTypelessManifest(realPath, text, hostSystem);
   return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
     (module) => ({
       message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
@@ -507,6 +503,15 @@ const getTypelessWarnings = async (
     }),
   );
 };
+
+const getLearned = (learned: JsTlaSpec): LearnedInput => ({
+  source: learned.source,
+  config: learned.config,
+  loadModule: learned.loadModule,
+  preparedModules: learned.preparedModules,
+  learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
+  answerHost: learned.answerHost,
+});
 
 interface EntryOptions {
   setBound?: number;
@@ -547,7 +552,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
       return isNodeText(location) ? location : undefined;
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
-  const getNodeFile = (file: ProgramFile, index: number): NodeFile[] => {
+  const getNodeFile = (file: ProgramFile, index: number, id: number): NodeFile[] => {
     const isEntry = index === 0;
     if (
       !isEntry &&
@@ -578,7 +583,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     const getFileLocation = getLocationIn(fileUrl, fileLines, parsed);
     return [
       {
-        number: index + 1,
+        id,
         url: fileUrl,
         lines: new Map(
           fileLines.flatMap((line, position) =>
@@ -612,7 +617,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
-  if (!isScript(sourceFile)) rejectModuleEntry(source, path);
+  if (!isScript(sourceFile)) rejectModuleEntry(source, path, system);
   const model = isScript(sourceFile)
     ? undefined
     : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
@@ -626,9 +631,9 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
       : compileToJsTla(source, path, runtime, {
           isModule: true,
           model: {
-            steps: (files) =>
+            steps: (files, fileIds) =>
               getJsTlaScriptSteps(
-                files.flatMap(getNodeFile),
+                files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
                 unsettledText,
                 files.some((file) => (file.missingRequires?.size ?? 0) > 0),
               ),
@@ -636,21 +641,13 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
           },
           system,
         });
-  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
-    source: learned.source,
-    config: learned.config,
-    loadModule: learned.loadModule,
-    preparedModules: learned.preparedModules,
-    learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
-    answerHost: learned.answerHost,
-  });
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
     ...getLearned(spec),
     isScript: isScriptFile,
     notes: model?.notes ?? [],
-    warnings: await getTypelessWarnings(path, text, spec.typelessModules),
+    warnings: await getTypelessWarnings(path, text, spec.typelessModules, system),
     exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
     exportTables: model?.isScript === false ? model.exportTables : undefined,
@@ -659,29 +656,74 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   };
 };
 
+// Node's amaro widens a tab to the next multiple of 4 columns and counts these characters as one column.
+const isOneColumn = (unit: number) =>
+  (unit >= 0x20 && unit < 0x7f) || (unit >= 0xa0 && unit < 0x250 && unit !== 0xad);
+
+const getExpanded = (line: string) => {
+  let expanded = "";
+  for (const character of line) {
+    expanded += character === "\t" ? " ".repeat(4 - (expanded.length % 4)) : character;
+  }
+  return expanded;
+};
+
+const isOneColumnText = (text: string) =>
+  [...text].every((character) => character === "\t" || isOneColumn(character.charCodeAt(0)));
+
+const getStrippingSnippet = (text: string, start: number, end: number) => {
+  // Node's amaro drops a CRLF line's \r, except on the line after the span.
+  const lines = text.split("\n");
+  const first = text.slice(0, start).split("\n").length - 1;
+  const last = text.slice(0, end).split("\n").length - 1;
+  const spanned = lines.slice(first, last + 1).map((line) => line.replace(/\r$/, ""));
+  const before = first > 0 ? [lines[first - 1].replace(/\r$/, "")] : [];
+  const after = lines[last + 1] ? [lines[last + 1]] : [];
+  const column = start - (text.lastIndexOf("\n", start - 1) + 1);
+  const isShowable =
+    [...before, ...spanned, ...after].every(
+      (line) => !line.includes("\t") || isOneColumnText(line.replace(/\r$/, "")),
+    ) &&
+    (first !== last || isOneColumnText(spanned[0].slice(0, column + end - start)));
+  if (!isShowable) return undefined;
+  if (first === last) {
+    const prefix = getExpanded(spanned[0].slice(0, column)).length;
+    const width = getExpanded(spanned[0].slice(0, column + end - start)).length - prefix;
+    return [...before, spanned[0], `${" ".repeat(prefix)}${"^".repeat(width)}`, ...after]
+      .map(getExpanded)
+      .join("\n");
+  }
+  return [
+    ...before.map((line) => `    ${getExpanded(line)}`),
+    `  > ${getExpanded(spanned[0])}`,
+    ...spanned.slice(1, -1).map((line) => `    ${getExpanded(line)}`),
+    `  > ${getExpanded(spanned[spanned.length - 1])}`,
+    ...after.map((line) => `    ${getExpanded(line)}`),
+  ].join("\n");
+};
+
 const compileRejection = async (path: string, error: TlaStrippingError) => {
-  if (fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path)) throw error;
-  const ts = (await import("@typescript/typescript6")).default;
+  const realPath = fileSystem.realpathSync(path);
+  if (fileSystem.realpathSync(error.fileName) !== realPath) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+    );
+  }
   const text = fileSystem.readFileSync(path, "utf8");
-  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
-  const start = sourceFile.getLineAndCharacterOfPosition(error.start);
-  const end = sourceFile.getLineAndCharacterOfPosition(error.end);
+  const snippet = /\r(?!\n)|[\u2028\u2029]/.test(text)
+    ? undefined
+    : getStrippingSnippet(text, error.start, error.end);
+  if (snippet === undefined) {
+    throw new TlaTypeScriptError(`tla-ts can't print Node's code frame for ${error.message}`);
+  }
+  const ts = (await import("@typescript/typescript6")).default;
   const isModule =
-    ts.getImpliedNodeFormatForFile(path, undefined, ts.sys, {
+    ts.getImpliedNodeFormatForFile(realPath, undefined, ts.sys, {
       moduleResolution: ts.ModuleResolutionKind.NodeNext,
     }) === ts.ModuleKind.ESNext;
-  if (isModule || start.line !== end.line) throw error;
-  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/);
-  const shown = [
-    ...(start.line > 0 ? [lines[start.line - 1]] : []),
-    lines[start.line],
-    `${lines[start.line].slice(0, start.character).replace(/[^\t]/g, " ")}${"^".repeat(end.character - start.character)}`,
-    ...(start.line + 2 < lines.length || (lines[start.line + 1] ?? "") !== ""
-      ? [lines[start.line + 1]]
-      : []),
-  ];
-  const message = `${pathToFileURL(fileSystem.realpathSync(path)).href}:${start.line + 1}\n${shown.join("\n")}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  if (!isNodeText(message)) throw error;
+  const line = text.slice(0, error.start).split("\n").length;
+  const location = `${pathToFileURL(realPath).href}:${line}`;
+  const message = `${isModule ? `${MODULE_UNCAUGHT_LOCATION}\n\n` : ""}${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
   return compileNodeExit(path, message);
 };
 
@@ -771,3 +813,71 @@ export const compileTypeScriptFile = (
               : Promise.reject(error),
       );
   });
+
+const SERVICE_ENTRY = "tla-ts-service.ts";
+
+const getServiceEntry = (files: readonly string[]) => {
+  const named = new Map<string, string>();
+  for (const file of files) {
+    const name = file.replace(/\.[^./]+$/, "").replaceAll("/", "_");
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name the module ${file} in a service's entry: ${name} isn't an identifier`,
+      );
+    }
+    const other = named.get(name);
+    if (other !== undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name both ${other} and ${file} ${name} in a service's entry`,
+      );
+    }
+    named.set(name, file);
+  }
+  return [...named].map((entry) => `export * as ${entry[0]} from "./${entry[1]}";\n`).join("");
+};
+
+const getServiceFiles = (directory: string, prefix = ""): string[] =>
+  fileSystem
+    .readdirSync(join(directory, prefix), { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.name.startsWith(".") || entry.name === "node_modules"
+        ? []
+        : entry.isDirectory()
+          ? getServiceFiles(directory, `${prefix}${entry.name}/`)
+          : isProgramPath(entry.name) && !/\.d\.[cm]?ts$/.test(entry.name)
+            ? [`${prefix}${entry.name}`]
+            : [],
+    );
+
+export const compileServiceDirectory = async (
+  directory: string,
+  options: EntryOptions,
+): Promise<CompiledInput> => {
+  const files = getServiceFiles(directory).sort();
+  const path = join(fileSystem.realpathSync(directory), SERVICE_ENTRY);
+  if (files.includes(SERVICE_ENTRY)) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,
+    );
+  }
+  const model = (await import("../typescript/spec/model")).compileModelToJsTla(
+    getServiceEntry(files),
+    path,
+    await getJsTlaRuntime(),
+    { ...options, isService: true },
+  );
+  if (model.isScript) {
+    throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
+  }
+  return {
+    path,
+    specPath: join(dirname(path), `${model.name}.tla`),
+    ...getLearned(model),
+    isScript: false,
+    notes: model.notes,
+    frame: model.frame,
+    exportTables: model.exportTables,
+    shownNames: model.shownNames,
+    isLowered: model.isLowered,
+  };
+};

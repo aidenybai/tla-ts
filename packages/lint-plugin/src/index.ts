@@ -24,6 +24,7 @@ import { noMocks } from "./no-mocks";
 import { noModuleState } from "./no-module-state";
 import { noNestedTypes } from "./no-nested-types";
 import { noNondeterministicTests } from "./no-nondeterministic-tests";
+import { noOptionalClosures } from "./no-optional-closures";
 import { noPassthroughFunctions } from "./no-passthrough-functions";
 import { noPropertyDeletes } from "./no-property-deletes";
 import { noQueueShifts } from "./no-queue-shifts";
@@ -69,6 +70,7 @@ export default definePlugin({
     "no-module-state": noModuleState,
     "no-nested-types": noNestedTypes,
     "no-nondeterministic-tests": noNondeterministicTests,
+    "no-optional-closures": noOptionalClosures,
     "no-passthrough-functions": noPassthroughFunctions,
     "no-property-deletes": noPropertyDeletes,
     "no-queue-shifts": noQueueShifts,

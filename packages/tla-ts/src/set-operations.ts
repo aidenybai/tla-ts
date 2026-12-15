@@ -22,6 +22,7 @@ import {
   isMixedSet,
   isNormalizedSet,
   isReducibleSet,
+  markSortedSet,
   markStreamedSet,
   setNormalized,
   toFiniteSet,
@@ -59,6 +60,7 @@ const combineReducible = (
   }
   const union: Value[] = [];
   forEachElement(elements, (element) => addBoundedElement(union, element));
+  markSortedSet(other);
   forEachElement(other.kind === "Interval" ? other : toFiniteSet(other).elements, (element) => {
     onDraw?.();
     if (!isElementOf(element, set)) addBoundedElement(union, element);
@@ -78,12 +80,20 @@ export const combineSets = (
     right.kind === "Interval" &&
     typeof left === "object" &&
     left.kind !== "Interval";
+  // TLC's SetEnumValue#diff and #cap ask only the right operand about each element of an unsorted set, in written order.
+  const isFilteredInWrittenOrder =
+    operator !== "\\cup" &&
+    typeof left === "object" &&
+    left.kind === "Set" &&
+    left.writtenElements !== undefined &&
+    !isNormalizedSet(left);
   if (
     isReducibleSet(left) &&
     isReducibleSet(right) &&
     !isMixedSet(left) &&
     !isMixedSet(right) &&
     !isFilteredByInterval &&
+    !isFilteredInWrittenOrder &&
     (operator === "\\cup" || !hasTypedModelValues()) &&
     !isBeyondSetBound(left) &&
     !isBeyondSetBound(right)
@@ -101,6 +111,8 @@ export const combineSets = (
         const rightSet = toFiniteSet(finiteRight);
         const merged = merge(leftSet, rightSet);
         if (operator === "\\cup") {
+          // TLC's SetEnumValue#cup and IntervalValue#cup enumerate the right operand, which sorts it in place.
+          markSortedSet(finiteRight);
           const written = getWrittenElements(leftSet);
           const added = getSortedDifference(rightSet, leftSet).elements;
           const isSorted =
@@ -117,11 +129,6 @@ export const combineSets = (
         if (merged === leftSet && isNormalizedSet(leftSet)) return merged;
         const kept = merged === leftSet ? createSortedSet(merged.elements) : merged;
         setNormalized(kept, isNormalizedReducible(finiteLeft));
-        if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
-          kept.writtenElements = leftSet.writtenElements.filter((element) =>
-            isElementOf(element, kept),
-          );
-        }
         return kept;
       },
       (reducibleLeft, reducibleRight) =>

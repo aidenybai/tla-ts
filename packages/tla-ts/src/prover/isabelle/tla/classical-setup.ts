@@ -13,39 +13,53 @@ import type { Term } from "../pure/term";
 import type { Thm } from "../pure/thm";
 import { addbefore, type Claset, type ClassicalData } from "../provers/classical";
 import { hypSubstTac, type HypsubstData } from "../provers/hypsubst";
-import type { LogicNetPair, TlaLogic } from "./logic";
 
-export const getFact = (logic: TlaLogic, name: string): Thm => {
+export interface LogicFacts {
+  readonly facts: ReadonlyMap<string, readonly Thm[]>;
+}
+
+export interface LogicNetPair<Item> {
+  readonly intro: readonly Item[];
+  readonly elim: readonly Item[];
+}
+
+export const getFact = (logic: LogicFacts, name: string): Thm => {
   const thms = logic.facts.get(name);
   if (thms === undefined || thms.length !== 1)
     throw new TlaIsabelleError("ERROR", `Undefined fact: ${name}`);
   return thms[0];
 };
 
+const tryDestBinary = (name: string, term: Term): [Term, Term] | undefined =>
+  term.kind === "App" &&
+  term.fun.kind === "App" &&
+  term.fun.fun.kind === "Const" &&
+  term.fun.fun.name === name
+    ? [term.fun.arg, term.arg]
+    : undefined;
+
 const destBinary = (name: string, term: Term): [Term, Term] => {
-  if (
-    term.kind === "App" &&
-    term.fun.kind === "App" &&
-    term.fun.fun.kind === "Const" &&
-    term.fun.fun.name === name
-  )
-    return [term.fun.arg, term.arg];
+  const pair = tryDestBinary(name, term);
+  if (pair !== undefined) return pair;
   throw new TlaIsabelleError("TERM", `dest ${name}`);
 };
 
+const tryDestTrueprop = (term: Term): Term | undefined =>
+  term.kind === "App" && term.fun.kind === "Const" && term.fun.name === "PredicateLogic.Trueprop"
+    ? term.arg
+    : undefined;
+
 const destTrueprop = (term: Term): Term => {
-  if (
-    term.kind === "App" &&
-    term.fun.kind === "Const" &&
-    term.fun.name === "PredicateLogic.Trueprop"
-  )
-    return term.arg;
+  const inner = tryDestTrueprop(term);
+  if (inner !== undefined) return inner;
   throw new TlaIsabelleError("TERM", "dest_Trueprop");
 };
 
-export const getHypsubstData = (logic: TlaLogic): HypsubstData => ({
+export const getHypsubstData = (logic: LogicFacts): HypsubstData => ({
   destTrueprop,
+  tryDestTrueprop,
   destEq: (term) => destBinary("PredicateLogic.eq", term),
+  tryDestEq: (term) => tryDestBinary("PredicateLogic.eq", term),
   destImp: (term) => destBinary("PredicateLogic.imp", term),
   eqReflection: getFact(logic, "PredicateLogic.eq_reflection"),
   revEqReflection: getFact(logic, "PredicateLogic.meta_to_obj_eq"),
@@ -56,7 +70,7 @@ export const getHypsubstData = (logic: TlaLogic): HypsubstData => ({
   thinRefl: getFact(logic, "PredicateLogic.thin_refl"),
 });
 
-export const getClassicalData = (logic: TlaLogic, hypsubst: HypsubstData): ClassicalData => ({
+export const getClassicalData = (logic: LogicFacts, hypsubst: HypsubstData): ClassicalData => ({
   impElim: getFact(logic, "PredicateLogic.impCE'"),
   notElim: getFact(logic, "PredicateLogic.notE"),
   swap: getFact(logic, "PredicateLogic.swap"),
@@ -71,23 +85,5 @@ export const toNetPair = <Item extends TaggedRule>(pair: LogicNetPair<Item>): Ne
   return insertAll(pair.elim, insertAll(pair.intro, { intro: emptyNet, elim: emptyNet }));
 };
 
-export const getClaset = (logic: TlaLogic, limits: Limits): Claset => {
-  const claset: Claset = {
-    safeIs: logic.claset.safeIs,
-    safeEs: logic.claset.safeEs,
-    unsafeIs: logic.claset.unsafeIs,
-    unsafeEs: logic.claset.unsafeEs,
-    swrappers: [],
-    uwrappers: [],
-    safe0: toNetPair(logic.claset.safe0),
-    safep: toNetPair(logic.claset.safep),
-    unsafe: toNetPair(logic.claset.unsafe),
-    dup: toNetPair(logic.claset.dup),
-    extra: toNetPair(logic.claset.extra),
-  };
-  return addbefore(
-    claset,
-    "bspec",
-    thenGoal(dresolveTac(limits, [getFact(logic, "SetTheory.bspec")]), assumeTac(limits)),
-  );
-};
+export const withBspecWrapper = (claset: Claset, bspec: Thm, limits: Limits): Claset =>
+  addbefore(claset, "bspec", thenGoal(dresolveTac(limits, [bspec]), assumeTac(limits)));

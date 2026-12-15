@@ -89,6 +89,35 @@ it.each([
   },
 );
 
+const OVERFLOWED_REGISTER_SOURCE =
+  '---- MODULE R ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0 /\\ TLCSet(1, 5) /\\ TLCSet(2147483647, 0) /\\ PrintT(TLCGet("all"))\nNext == UNCHANGED x\n====';
+
+it('keeps register 2147483647 in TLCGet("all") as it checks and simulates, where TLC prints <<<<5>>>>', async () => {
+  const checked: string[] = [];
+  await check({
+    source: OVERFLOWED_REGISTER_SOURCE,
+    config: "INIT Init\nNEXT Next",
+    onPrint: (text) => checked.push(text),
+  });
+  const simulated: string[] = [];
+  simulate({
+    source: OVERFLOWED_REGISTER_SOURCE,
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 2,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onPrint: (text) => simulated.push(text),
+    onSimulation: () => {},
+  });
+  expect([checked[0], simulated[0]]).toEqual([
+    "(1 :> <<5>> @@ 2147483647 :> <<0>>)",
+    "(1 :> <<5>> @@ 2147483647 :> <<0>>)",
+  ]);
+});
+
 // Deviation from TLC: TLC's PrintT throws 'Cannot invoke "tlc2.value.impl.Value.deepCopy()" because "this.elems[i]" is null'.
 it('fails on a register that only the first worker set in TLCGet("all") with -workers 2, where TLC puts null in the other worker\'s tuple', async () => {
   const result = await check({

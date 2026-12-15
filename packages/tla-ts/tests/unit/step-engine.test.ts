@@ -7,6 +7,8 @@ import { pathToFileURL } from "node:url";
 import { constants, createContext, runInContext, runInNewContext } from "node:vm";
 import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
+import { createRuntime } from "../../src/runtime";
+import { getStandardOperators } from "../../src/standard-modules";
 import {
   createShape,
   findRecordKey,
@@ -15,6 +17,7 @@ import {
   lookup,
 } from "../../src/step-engine/heap";
 import {
+  applyFunction,
   combineFunctions,
   createFunction,
   createRecord,
@@ -22,6 +25,8 @@ import {
   getEntryContribution,
   getValueFingerprint,
   getValueHash,
+  stringToUnits,
+  TextUnits,
   updateFunction,
   type FunctionValue,
   type Value,
@@ -486,6 +491,44 @@ export const add = (n: 1 | 2) => {
     const native = await checkModel(getSource(2), "differential");
     expect(native.message).toContain("too many: 1,1 3 6");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("shares property buckets across steps", () => {
+  it("keeps writes on both sides of a bucket boundary local to each step", async () => {
+    const source = `const scores = { 0: 0, 99: 0, 100: 0, 199: 0, last: 0 };
+export const step = (next: 1 | 2) => {
+  if (scores[0] !== scores.last || scores[99] !== scores[100] ||
+      scores[100] !== scores.last || scores[199] !== 0) throw new Error("stale score");
+  scores[0] = next;
+  scores.last = next;
+  scores[99] = next;
+  scores[100] = next;
+};`;
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(native.distinct).toBeGreaterThan(2);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("keeps the earlier keys when a step deletes and reinserts a property", async () => {
+    const source = `const items = { 1: 0, 200: 1, left: 0, right: 1 };
+export const step = (remove: "left" | "right") => {
+  const keys = Object.keys(items).join();
+  if (keys !== "1,200,left,right" && keys !== "1,200,right,left") throw new Error(keys);
+  const value = items[remove];
+  delete items[remove];
+  delete items[200];
+  if (200 in items || remove in items || items[1] !== 0) throw new Error("delete");
+  items[200] = 1;
+  items[remove] = value;
+  if (items.left !== 0 || items.right !== 1 || Object.keys(items)[3] !== remove) throw new Error("value");
+};`;
+    const native = await checkModel(source, "differential");
+    expect(getCallEntries(native)).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
 
@@ -2065,6 +2108,78 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(1), "differential");
     expect(native.message).toContain("wrong: base 1 2");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
+  });
+});
+
+describe("enumerates own properties in the step engine", () => {
+  const checkProperties = async (source: string) => {
+    expect(() => runInNewContext(`"use strict";\n${source}`)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+    return native;
+  };
+
+  it("lists indices before names and symbols, even across property buckets", async () => {
+    const native = await checkProperties(`
+      const first = Symbol();
+      const last = Symbol();
+      const table = { z: 1, [first]: 9, 103: 3, "02": 4, 2: 2, [last]: 8, a: 5 };
+      delete table.z;
+      table.z = 6;
+      const all = Reflect.ownKeys(table);
+      if (all[5] !== first || all[6] !== last || all.length !== 7) throw Error("symbols");
+      if (Object.getOwnPropertySymbols(table)[0] !== first) throw Error("first");
+      if (Object.keys(table).join() !== "2,103,02,a,z") throw Error("keys");
+      if (Object.values(table).join() !== "2,3,4,5,6") throw Error("values");
+      const rows = Object.entries(table);
+      if (rows.length !== 5 || rows[1][0] !== "103" || rows[1][1] !== 3) throw Error("entries");
+    `);
+    expect(getCrossed(native, ["ObjectBuiltin", "ReflectBuiltin"])).toEqual([]);
+  });
+
+  it("captures the keys once and reads each descriptor when its turn comes", async () => {
+    await checkProperties(`
+      const values = {
+        get start() {
+          delete this.a;
+          this.added = 4;
+          Object.defineProperty(this, "b", { enumerable: true });
+          return 1;
+        },
+        a: 2
+      };
+      Object.defineProperty(values, "b", { configurable: true, value: 3 });
+      if (Object.keys(values).join() !== "start,a") throw Error("keys read a getter");
+      if (Object.values(values).join() !== "1,3") throw Error("values");
+    `);
+  });
+
+  it("skips holes and inherited indices but includes length in an array's names", async () => {
+    const native = await checkProperties(`
+      const list = [];
+      list[10001] = 1;
+      list[3] = 2;
+      list.label = 3;
+      Array.prototype[8] = 4;
+      if (Object.getOwnPropertyNames(list).join() !== "3,10001,length,label") throw Error("names");
+      if (Object.keys(list).join() !== "3,10001,label") throw Error("keys");
+      if (Object.values(list).join() !== "2,1,3") throw Error("values");
+    `);
+    expect(getCrossed(native, ["ObjectBuiltin"])).toEqual([]);
+  });
+
+  it("calls a setter on assignment and creates a data property on spread", async () => {
+    await checkProperties(`
+      let total = 0;
+      const key = Symbol();
+      const source = { 5: 4, [key]: 7 };
+      const target = { set 5(n) { total += n; } };
+      Object.assign(target, source);
+      const copy = { set 5(n) { total += n; }, ...source };
+      if (total !== 4 || target[5] !== undefined || copy[5] !== 4) throw Error("write");
+      if (copy[key] !== 7 || target[key] !== 7) throw Error("symbol");
+    `);
   });
 });
 
@@ -4180,9 +4295,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 730, col 19 to line 730, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 747, col 19 to line 747, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 726, column 3 to line 729, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 743, column 3 to line 746, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
@@ -4262,6 +4377,71 @@ export const tick = () => {
     const native = await checkModel(getSource(2), "default");
     expect(native.message).toContain("too far: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("transfers a long string's code units as a tuple", () => {
+  it("reads a surrogate pair one code unit at a time without expanding the tuple", () => {
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+    expect(applyFunction(units, 1026)).toBe(0xde00);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+
+    const changed = updateFunction(units, [1025], 0, () => 98);
+    expect(applyFunction(changed, 1025)).toBe(98);
+    expect(applyFunction(units, 1025)).toBe(0xd83d);
+  });
+
+  const getSequences = () =>
+    getStandardOperators("Sequences", () => undefined, createRuntime(false), {
+      readFile: undefined,
+      writeFile: undefined,
+      makeDirectory: undefined,
+    });
+
+  it("reads the length and tail of a long tuple without expanding the source", () => {
+    const operators = getSequences();
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    const length = operators?.find((operator) => operator.name === "Len");
+    const tail = operators?.find((operator) => operator.name === "Tail");
+    expect(length?.evaluate([units])).toBe(1026);
+    const rest = tail?.evaluate([units]);
+    expect(rest).toBeInstanceOf(TextUnits);
+    expect(rest).toHaveProperty("text", `${"a".repeat(1023)}😀`);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+  });
+
+  it("stores a short SubSeq as a plain tuple without expanding the source", () => {
+    const operators = getSequences();
+    const subSeq = operators?.find((operator) => operator.name === "SubSeq");
+    const units = stringToUnits(`${"a".repeat(1024)}😀`);
+    expect(subSeq?.evaluate([units, 1, 1])).toEqual(stringToUnits("a"));
+    expect(subSeq?.evaluate([units, 1, 1024])).toEqual(stringToUnits("a".repeat(1024)));
+    expect(subSeq?.evaluate([units, 1025, 1026])).toEqual(stringToUnits("😀"));
+    expect(subSeq?.evaluate([units, 1026, 1025])).toEqual(stringToUnits(""));
+    const last = subSeq?.evaluate([units, 1026, 1026]);
+    expect(last).not.toBeInstanceOf(TextUnits);
+    expect(last).toEqual(stringToUnits("\ude00"));
+    expect(subSeq?.evaluate([units, 1, 1025])).toBeInstanceOf(TextUnits);
+    expect(Object.getOwnPropertyDescriptor(units, "domain")?.get).toBeDefined();
+    expect(Object.getOwnPropertyDescriptor(units, "range")?.get).toBeDefined();
+  });
+
+  it("preserves its domain and lone surrogates when a worker clones it", () => {
+    const text = "a😀\ud800".repeat(1024);
+    const tuple = stringToUnits(text);
+    const copy = structuredClone(tuple);
+    expect(copy.functionClass).toBe("tuple");
+    expect([...copy.domain]).toEqual(
+      Array.from({ length: text.length }, (_value, index) => index + 1),
+    );
+    expect(copy.range).toEqual(
+      Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)),
+    );
+    expect(getValueFingerprint(tuple)).toBe(getValueFingerprint(copy));
+    expect(getValueHash(tuple)).toBe(getValueHash(copy));
   });
 });
 

@@ -7,6 +7,28 @@ import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it("loads the compiler once with require in the checking worker", () => {
+    const directory = copyFixtures("passing");
+    const hook = `import { registerHooks } from "node:module";
+import { isMainThread } from "node:worker_threads";
+registerHooks({
+  resolve: (specifier, context, next) => {
+    if (specifier === "@typescript/typescript6") {
+      const mode = [...context.conditions].includes("require") ? "require" : "import";
+      console.error(isMainThread ? "main" : "worker", mode);
+    }
+    return next(specifier, context);
+  },
+});`;
+    const result = spawnSync(
+      process.execPath,
+      ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, DIST_CLI, "counter.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, "worker require\n"]);
+    expect(result.stdout).toContain("4 distinct states found");
+  });
+
   describe.each([
     ["a declaration", "export default function(value: 0 | 1) { BODY }"],
     ["an arrow", "export default (value: 0 | 1) => { BODY };"],
@@ -674,6 +696,37 @@ export const measure = (box: Box) => {
   return size;
 };
 `;
+
+    it.each(["none", "stack", "unpack"])(
+      "keeps the result of each call on the same pair of boxes when %s throws",
+      (throwing) => {
+        const directory = copyFixtures("passing");
+        const getCall = (name: string) =>
+          `export const ${name} = (left: Box, right: Box) => {\n  if (${name === throwing} && left.v === 1 && right.v === 0) throw new Error("${name} " + left.label + right.label);\n  return left.v + right.v;\n};\n`;
+        writeFileSync(
+          join(directory, "model.ts"),
+          getSource(4) + ["stack", "carry", "unpack"].map(getCall).join(""),
+        );
+        writeFileSync(
+          join(directory, "calls.ts"),
+          'import { Box, stack, carry, unpack } from "./model.ts";\nconst left = new Box(1);\nconst right = new Box(0);\nconsole.log(stack(left, right), carry(left, right), unpack(left, right));\n',
+        );
+        const node = runNode(directory, "calls.ts");
+        const result = runCli(directory, ["-strictThrows", "model.ts"]);
+        if (throwing === "none") {
+          expect(node.status).toBe(0);
+          expect(node.stdout).toBe("1 1 1\n");
+          expect(result.status).toBe(0);
+          expect(result.stdout).toContain("No error has been found.");
+          return;
+        }
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain(`Error: ${throwing} b1b0`);
+        expect(result.status).toBe(10);
+        expect(result.stdout).toContain(`"${throwing} throws: ${throwing} b1b0"`);
+      },
+    );
+
     const runMode = (directory: string, mode: string) =>
       spawnSync(process.execPath, [DIST_CLI, "-strictThrows", "model.ts"], {
         cwd: directory,
@@ -1157,5 +1210,60 @@ export const measure = (box: Box) => {
       `tla-ts calls no padded: its parameter r takes values it can't list: { "007": "x"; } isn't finite: TLA+ can't name the field 007\n`,
     );
     expect(result.stdout).toContain('"check throws: -2147483647"\n');
+  });
+
+  describe("checks a directory as one service", () => {
+    it("reports the trace where cancel reads running, complete writes completed, then cancel writes cancelling", () => {
+      const result = runCli(copyFixtures("service"), ["src"]);
+      expect(result.status).toBe(12);
+      expect(
+        result.stdout.replaceAll(
+          / line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g,
+          "",
+        ),
+      ).toContain(`Error: Invariant runs.staysCompleted is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+openRequests = <<>>
+
+State 2: <runs_cancel("a")>
+openRequests = <<"select a">>
+
+State 3: <runs_complete("a")>
+openRequests = <<"select a", "update a completed">>
+
+State 4: <CompleteRequest>
+openRequests = <<"update a completed", "update a cancelling">>
+
+State 5: <CompleteRequest>
+openRequests = <<"update a cancelling">>
+
+State 6: <CompleteRequest>
+openRequests = <<>>
+
+126 states generated, 70 distinct states found`);
+    });
+
+    it.each([
+      [["a/b.ts", "a_b.ts"], "tla-ts can't name both a/b.ts and a_b.ts a_b in a service's entry"],
+      [
+        ["run-list.ts"],
+        "tla-ts can't name the module run-list.ts in a service's entry: run-list isn't an identifier",
+      ],
+      [
+        ["tla-ts-service.ts"],
+        "tla-ts can't check src as a service: it holds a file named tla-ts-service.ts, the name of the entry that tla-ts makes",
+      ],
+    ])("stops where the files %j can't make its entry", (files, message) => {
+      const directory = copyFixtures("service");
+      for (const file of files) {
+        mkdirSync(join(directory, "src", file, ".."), { recursive: true });
+        writeFileSync(join(directory, "src", file), "export const step = async () => {};\n");
+      }
+      expect(getExit(runCli(directory, ["src"]))).toEqual([
+        255,
+        `TlaTypeScriptError: ${message}\n`,
+      ]);
+    });
   });
 });
