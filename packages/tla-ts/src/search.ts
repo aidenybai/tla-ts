@@ -438,8 +438,9 @@ const isTrueValue = (
     throw new TlaConfigError(`The spec is trivially false because ${name} is false.`);
   }
   if (value !== true) {
+    const builtin = getValueBuiltin(key, environment);
     throw new TlaConfigError(
-      `The operator ${name}, which equals ${formatValue(value)},\ncannot be used as a ${usage}`,
+      `The operator ${name}, which equals ${builtin?.signature === undefined ? formatValue(value) : formatBuiltin(builtin)},\ncannot be used as a ${usage}`,
     );
   }
   return true;

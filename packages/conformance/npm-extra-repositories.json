@@ -1218,5 +1218,85 @@
     "name": "nf-request-redirect-old",
     "repository": "https://github.com/node-fetch/node-fetch.git",
     "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f"
+  },
+  {
+    "name": "pino-wildcard-old",
+    "repository": "https://github.com/pinojs/pino.git",
+    "commit": "b29dbe97820630e7128e464c50263b427965ec99"
+  },
+  {
+    "name": "pino-censor-old",
+    "repository": "https://github.com/pinojs/pino.git",
+    "commit": "b29dbe97820630e7128e464c50263b427965ec99"
+  },
+  {
+    "name": "joi-isodate-old",
+    "repository": "https://github.com/hapijs/joi.git",
+    "commit": "7cfb3ce20017a4289f7efdcd8803625d4be889df"
+  },
+  {
+    "name": "valibot-multiple-old",
+    "repository": "https://github.com/fabian-hiller/valibot.git",
+    "commit": "8bf78616c34fb9d2fa15eae497f4877f1af8335b"
+  },
+  {
+    "name": "nodemailer-group-old",
+    "repository": "https://github.com/nodemailer/nodemailer.git",
+    "commit": "e79e2b9801bc99cd5e875f4703b4381d920559b1"
+  },
+  {
+    "name": "pvp-comment-old",
+    "repository": "https://github.com/TrySound/postcss-value-parser.git",
+    "commit": "d4a582692533fc87cbab348136e1dbea365d5a94"
+  },
+  {
+    "name": "mysql2-vector-old",
+    "repository": "https://github.com/sidorares/node-mysql2.git",
+    "commit": "be78792dd66536256d6eaf40c95cea1a6845d4ff"
+  },
+  {
+    "name": "ioredis-url-old",
+    "repository": "https://github.com/redis/ioredis.git",
+    "commit": "e41374b52a2c86973ec4ce1c2e81672392eb815e"
+  },
+  {
+    "name": "jszip-zip64-old",
+    "repository": "https://github.com/Stuk/jszip.git",
+    "commit": "020fa3384c994f923123141bbeebae0c3a44dd0d"
+  },
+  {
+    "name": "exceljs-string-old",
+    "repository": "https://github.com/exceljs/exceljs.git",
+    "commit": "ac96f9a61e9799c7776bd940f05c4a51d7200209"
+  },
+  {
+    "name": "sequelize-ident-old",
+    "repository": "https://github.com/sequelize/sequelize.git",
+    "commit": "cb7f99ad05de56137672ab95586359ff6ceba004"
+  },
+  {
+    "name": "sequelize-json-old",
+    "repository": "https://github.com/sequelize/sequelize.git",
+    "commit": "cb7f99ad05de56137672ab95586359ff6ceba004"
+  },
+  {
+    "name": "xlsx-sst-old",
+    "repository": "https://github.com/SheetJS/sheetjs.git",
+    "commit": "0400a87e622887ec83f6bcde9d0ad3ce99ee13f8"
+  },
+  {
+    "name": "xlsx-header-old",
+    "repository": "https://github.com/SheetJS/sheetjs.git",
+    "commit": "0400a87e622887ec83f6bcde9d0ad3ce99ee13f8"
+  },
+  {
+    "name": "litssr-raw-old",
+    "repository": "https://github.com/lit/lit.git",
+    "commit": "20afabd3c5bfd49fdcdf1b8518e05c7f99a46db6"
+  },
+  {
+    "name": "solidssr-script-old",
+    "repository": "https://github.com/solidjs/solid.git",
+    "commit": "c6b68980dfd19825eb7e5a072a4fd91ce436ace1"
   }
 ]
