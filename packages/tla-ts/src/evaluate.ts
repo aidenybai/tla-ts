@@ -1047,6 +1047,11 @@ const getBoundsDomain = (bounds: Bound[], context: Context): Value => {
   return sets.length === 1 ? sets[0] : createProductSet(sets, undefined);
 };
 
+const getParameterDomains = (bounds: Bound[], domain: Value) =>
+  bounds.length > 1 && typeof domain === "object" && domain.kind === "ProductSet"
+    ? domain.factors
+    : undefined;
+
 const bindArgument = (bounds: Bound[], scope: Scope | undefined, argument: Value) => {
   if (bounds.length === 1) return bindPattern(scope, bounds[0].pattern, argument);
   const components = getSequenceElements(argument) ?? [];
@@ -1103,10 +1108,7 @@ export const bindLazyArguments = (
     return bindArgument(bounds, lambda.scope, argument);
   }
   const elements = getSequenceElements(argument);
-  const domains =
-    typeof value.domain === "object" && value.domain.kind === "ProductSet"
-      ? value.domain.factors
-      : [];
+  const domains = getParameterDomains(bounds, value.domain) ?? [];
   if (elements === undefined) {
     throw new TlaEvaluationError(
       `Attempted to apply a function to an argument not in its domain.\n${describeRange(expression.function)}`,
@@ -1186,14 +1188,11 @@ const getLazyFunctionSource = (
   domain: Value,
 ) => {
   if (!template) return undefined;
-  const domains =
-    bounds.length > 1 && typeof domain === "object" && domain.kind === "ProductSet"
-      ? domain.factors
-      : [domain];
+  const domains = getParameterDomains(bounds, domain);
   return {
     parameters: template.parameters.map((parameter) => ({
       name: parameter.name,
-      domain: domains[parameter.index],
+      domain: domains ? domains[parameter.index] : domain,
     })),
     body: template.body,
   };
@@ -1244,18 +1243,13 @@ const getBoundTupleLengths = (bounds: Bound[]) =>
         bound.pattern.kind === "Tuple" ? bound.pattern.names.length : undefined,
       );
 
-const getChargedDomains = (coverage: Coverage, bounds: Bound[], domain: Value) => {
-  if (bounds.length === 1 || typeof domain !== "object" || domain.kind !== "ProductSet") {
-    return coverage.current >= 0 || getValueNode(coverage, domain) !== undefined
-      ? [domain]
-      : undefined;
+const hasFunctionCosts = (coverage: Coverage, domain: Value, domains: Value[] | undefined) => {
+  if (coverage.current >= 0) return true;
+  if (!domains) return getValueNode(coverage, domain) !== undefined;
+  for (let index = 0; index < domains.length; index++) {
+    if (getValueNode(coverage, domains[index]) !== undefined) return true;
   }
-  const sets = domain.factors;
-  if (coverage.current >= 0) return sets;
-  for (let index = 0; index < sets.length; index++) {
-    if (getValueNode(coverage, sets[index]) !== undefined) return sets;
-  }
-  return undefined;
+  return false;
 };
 
 const getCostModel = (
@@ -1265,12 +1259,13 @@ const getCostModel = (
   domain: Value,
 ) => {
   if (!coverage) return undefined;
-  const sets = getChargedDomains(coverage, bounds, domain);
-  if (!sets) return undefined;
+  const domains = getParameterDomains(bounds, domain);
+  if (!hasFunctionCosts(coverage, domain, domains)) return undefined;
   return {
     secondary: coverage.secondary,
     node,
     startConversion: () => {
+      const sets = domains ?? [domain];
       const isDrained = sets.map(
         (set) =>
           typeof set === "object" &&
@@ -4008,23 +4003,14 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       return createConstructedFunction(domain, keys, keys.map(evaluateAt));
     }
-    if (
-      bounds.length > 1 &&
-      typeof domain === "object" &&
-      domain.kind === "ProductSet" &&
-      getParametersSize(domain.factors, context.environment.runtime.version) === undefined
-    ) {
-      throw createParametersOverflowError(
-        domain.factors,
-        getLazyFunctionSource(template, bounds, domain),
-      );
+    const domains = getParameterDomains(bounds, domain);
+    if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
+      throw createParametersOverflowError(domains, getLazyFunctionSource(template, bounds, domain));
     }
     const pairs: [Value, Value][] = [];
     const sets = mapBoundSets(bounds, (set, index) =>
       getNormalizedElements(
-        bounds.length > 1 && typeof domain === "object" && domain.kind === "ProductSet"
-          ? domain.factors[index]
-          : domain,
+        domains ? domains[index] : domain,
         set,
         context.environment.runtime.version,
         false,
@@ -4088,9 +4074,7 @@ export const getFunctionBuilder = (
     const isReducibleDomain =
       bounds.length === 1
         ? isReducibleSet(domain)
-        : typeof domain === "object" &&
-          domain.kind === "ProductSet" &&
-          domain.factors.every(isReducibleSet);
+        : getParameterDomains(bounds, domain)?.every(isReducibleSet);
     if (isLazy || context.isKeepLazy || !isReducibleDomain) return createLazy(domain, context);
     if (!callStack) return construct(domain, context);
     const depth = setTrace.sets?.length ?? 0;
@@ -4134,8 +4118,10 @@ const compileFunctionConstruction = (
       const domain = getBoundsDomain(bounds, context);
       const node = coverage.covered.has(expression) ? coverage.current : -1;
       const charge = (drawn?: number) => {
-        const sets = getChargedDomains(coverage, bounds, domain);
-        if (sets) chargeFunctionConstruction(coverage, node, sets, undefined, drawn);
+        const domains = getParameterDomains(bounds, domain);
+        if (hasFunctionCosts(coverage, domain, domains)) {
+          chargeFunctionConstruction(coverage, node, domains ?? [domain], undefined, drawn);
+        }
       };
       const value = builder.buildCharged(domain, context, charge);
       if (typeof value === "object" && value.kind === "Function") {
