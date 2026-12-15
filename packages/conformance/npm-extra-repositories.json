@@ -488,5 +488,15 @@
     "name": "posthog-js-old",
     "repository": "https://github.com/PostHog/posthog-js.git",
     "commit": "2bd489fb20c975c48f97ae98f0a1eb514807d76f"
+  },
+  {
+    "name": "jsonwebtoken-old",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "7f1f8b4b842ca3168018ab1ef53001105a1a2948"
+  },
+  {
+    "name": "react-dom-old",
+    "repository": "https://github.com/facebook/react.git",
+    "commit": "9725065eb4054be5a223b16d28de0aeda91f4464"
   }
 ]

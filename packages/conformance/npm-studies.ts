@@ -261013,4 +261013,439 @@ index a010c7180..526b525fb 100644
      actionId?: number
 `,
   },
+  {
+    name: "jsonwebtoken-old",
+    version: "8.5.1",
+    file: "verify.js",
+    line: 109,
+    project: "jsonwebtoken",
+    slug: "jsonwebtoken-none-algorithm",
+    title: "an unsigned token was accepted when no key was passed to verify",
+    summary:
+      '`jwt.verify(token, null)` with a `{"alg":"none"}` header and an empty signature returned the claims, because verify defaulted `algorithms` to `[\'none\']` whenever the token had no signature and the caller named no algorithms (CVE-2022-23540).',
+    example:
+      'the record builds `eyJhbGciOiJub25lIn0.eyJzdWIiOiJhdHRhY2tlciIsImFkbWluIjp0cnVlfQ.` by hand and calls `jwt.verify(token, null)`. In 8.5.1 this returns `{ sub: \'attacker\', admin: true }`: a token anyone can mint is accepted as authentic. In 9.0.0 the same call throws `please specify "none" in "algorithms" to verify unsigned tokens`, and a normally signed token still verifies.',
+    cause:
+      "the fallback treated a missing key as permission to skip the signature. The fix replaces the assignment with an error, so `none` is only allowed when the caller asks for it in `options.algorithms`, as upstream commit 8345030 and release 9.0.0 do.",
+    action: "verifyToken()",
+    observation: "accepted",
+    actual: true,
+    expected: false,
+    invariant: "rejectsUnsigned",
+    property:
+      "the record verifies a hand-built unsigned token with a null key and a token signed with `secret`, and `rejectsUnsigned` requires the unsigned one to be rejected while the signed one still returns `alice`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = TRUE
+/\ signed = TRUE
+
+State 2: <verifyToken>
+/\ tested = TRUE
+/\ accepted = TRUE
+/\ signed = TRUE`,
+    states: 2,
+    dependencies: [
+      "jws@3.2.2",
+      "lodash.includes@4.3.0",
+      "lodash.isboolean@3.0.3",
+      "lodash.isinteger@4.0.4",
+      "lodash.isnumber@3.0.3",
+      "lodash.isplainobject@4.0.6",
+      "lodash.isstring@4.0.1",
+      "lodash.once@4.1.1",
+      "ms@2.1.3",
+      "semver@5.7.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = true;
+let signed = true;
+
+export const verifyToken = () => {
+  tested = true;
+  accepted = outputs.accepted === true;
+  signed = outputs.signed === true;
+};
+
+export const rejectsUnsigned = () => !tested || (!accepted && signed);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const jwt = require("./package/index.js");
+
+const base64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const unsigned = \`\${base64url({ alg: "none", typ: "JWT" })}.\${base64url({ sub: "attacker", admin: true })}.\`;
+
+let accepted = false;
+try {
+  accepted = jwt.verify(unsigned, null).admin === true;
+} catch (error) {
+  accepted = false;
+}
+
+const signed = jwt.verify(jwt.sign({ sub: "alice" }, "secret"), "secret").sub === "alice";
+
+console.log(JSON.stringify({ accepted, signed }));
+`,
+    patch: `diff --git a/verify.js b/verify.js
+index 1df99f8..a7efd9f 100644
+--- a/verify.js
++++ b/verify.js
+@@ -109,3 +109,3 @@ module.exports = function (jwtString, secretOrPublicKey, options, callback) {
+     if (!hasSignature && !options.algorithms) {
+-      options.algorithms = ['none'];
++      return done(new JsonWebTokenError('please specify "none" in "algorithms" to verify unsigned tokens'));
+     }
+`,
+  },
+  {
+    name: "react-dom-old",
+    version: "16.4.1",
+    file: "packages/react-dom/src/server/DOMMarkupOperations.js",
+    line: 63,
+    project: "react-dom",
+    slug: "react-dom-attribute-name-xss",
+    title: "an attribute name from user input was written into server markup unchecked",
+    summary:
+      "`renderToStaticMarkup` wrote any prop name it did not recognise straight into the tag, so a name containing a quote or a closing bracket produced markup the browser read as new attributes or elements (CVE-2018-6341), which is the classic server-rendered attribute injection.",
+    example:
+      'the record renders `<div {...{\'blah" onclick="beevil" noise="hi\': \'selected\'}}>hi</div>` and a second element whose only prop is named `></div><script>alert("hi")</script>`. In 16.4.1 the first markup contains `onclick` and the second contains `script`, so the browser creates an attribute or a script element the application never wrote. In 16.4.2 both are gone and `<a href="/x" title="t">hi</a>` still renders unchanged.',
+    cause:
+      "only known DOM properties took the checked path through `attributeName`; unknown props fell through to a raw `name + '=' + value`. The fix requires `isAttributeNameSafe(name)` there and returns an empty string otherwise, as upstream 16.4.2 does, and it also stops calling `props.hasOwnProperty` so a prop named `hasOwnProperty` cannot break the loop.",
+    action: "renderMarkup()",
+    observation: "onclick",
+    actual: true,
+    expected: false,
+    invariant: "dropsUnsafeNames",
+    property:
+      "the record renders both hostile names and one ordinary anchor, and `dropsUnsafeNames` requires neither `onclick` nor `script` to appear while the anchor keeps both of its attributes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ onclick = TRUE
+/\ script = TRUE
+/\ plain = TRUE
+
+State 2: <renderMarkup>
+/\ tested = TRUE
+/\ onclick = TRUE
+/\ script = TRUE
+/\ plain = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let onclick = true;
+let script = true;
+let plain = true;
+
+export const renderMarkup = () => {
+  tested = true;
+  onclick = outputs.onclick === true;
+  script = outputs.script === true;
+  plain = outputs.plain === true;
+};
+
+export const dropsUnsafeNames = () => !tested || (!onclick && !script && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const React = require("./package/build/node_modules/react");
+const server = require("./package/build/node_modules/react-dom/server.js");
+
+const injected = server
+  .renderToStaticMarkup(React.createElement("div", { 'blah" onclick="beevil" noise="hi': "selected" }, "hi"))
+  .toLowerCase();
+const breakout = server
+  .renderToStaticMarkup(React.createElement("div", { '></div><script>alert("hi")</script>': "selected" }, "hi"))
+  .toLowerCase();
+const plain = server.renderToStaticMarkup(React.createElement("a", { href: "/x", title: "t" }, "hi"));
+
+console.log(
+  JSON.stringify({
+    onclick: injected.includes("onclick"),
+    script: breakout.includes("script"),
+    plain: plain === '<a href="/x" title="t">hi</a>',
+  }),
+);
+`,
+    patch: `diff --git a/packages/react-dom/src/__tests__/ReactDOMComponent-test.js b/packages/react-dom/src/__tests__/ReactDOMComponent-test.js
+index 441545f..642c583 100644
+--- a/packages/react-dom/src/__tests__/ReactDOMComponent-test.js
++++ b/packages/react-dom/src/__tests__/ReactDOMComponent-test.js
+@@ -554,39 +554,174 @@ describe('ReactDOMComponent', () => {
+       expect(stubStyle.color).toEqual('green');
+     });
+ 
+-    it('should reject attribute key injection attack on markup', () => {
++    it('should reject attribute key injection attack on markup for regular DOM (SSR)', () => {
+       expect(() => {
+         for (let i = 0; i < 3; i++) {
+-          const container = document.createElement('div');
+-          const element = React.createElement(
++          const element1 = React.createElement(
++            'div',
++            {'blah" onclick="beevil" noise="hi': 'selected'},
++            null,
++          );
++          const element2 = React.createElement(
++            'div',
++            {'></div><script>alert("hi")</script>': 'selected'},
++            null,
++          );
++          let result1 = ReactDOMServer.renderToString(element1);
++          let result2 = ReactDOMServer.renderToString(element2);
++          expect(result1.toLowerCase()).not.toContain('onclick');
++          expect(result2.toLowerCase()).not.toContain('script');
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></div><script>alert("hi")</script>\`',
++      ]);
++    });
++
++    it('should reject attribute key injection attack on markup for custom elements (SSR)', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const element1 = React.createElement(
+             'x-foo-component',
+             {'blah" onclick="beevil" noise="hi': 'selected'},
+             null,
+           );
+-          ReactDOM.render(element, container);
++          const element2 = React.createElement(
++            'x-foo-component',
++            {'></x-foo-component><script>alert("hi")</script>': 'selected'},
++            null,
++          );
++          let result1 = ReactDOMServer.renderToString(element1);
++          let result2 = ReactDOMServer.renderToString(element2);
++          expect(result1.toLowerCase()).not.toContain('onclick');
++          expect(result2.toLowerCase()).not.toContain('script');
+         }
+-      }).toWarnDev(
++      }).toWarnDev([
+         'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
+-      );
++        'Warning: Invalid attribute name: \`></x-foo-component><script>alert("hi")</script>\`',
++      ]);
+     });
+ 
+-    it('should reject attribute key injection attack on update', () => {
++    it('should reject attribute key injection attack on mount for regular DOM', () => {
+       expect(() => {
+         for (let i = 0; i < 3; i++) {
+           const container = document.createElement('div');
+-          const beforeUpdate = React.createElement('x-foo-component', {}, null);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.unmountComponentAtNode(container);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'></div><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></div><script>alert("hi")</script>\`',
++      ]);
++    });
++
++    it('should reject attribute key injection attack on mount for custom elements', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const container = document.createElement('div');
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.unmountComponentAtNode(container);
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'></x-foo-component><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></x-foo-component><script>alert("hi")</script>\`',
++      ]);
++    });
++
++    it('should reject attribute key injection attack on update for regular DOM', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const container = document.createElement('div');
++          const beforeUpdate = React.createElement('div', {}, null);
+           ReactDOM.render(beforeUpdate, container);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'></div><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></div><script>alert("hi")</script>\`',
++      ]);
++    });
+ 
+-          const afterUpdate = React.createElement(
+-            'x-foo-component',
+-            {'blah" onclick="beevil" noise="hi': 'selected'},
+-            null,
++    it('should reject attribute key injection attack on update for custom elements', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const container = document.createElement('div');
++          const beforeUpdate = React.createElement('x-foo-component', {}, null);
++          ReactDOM.render(beforeUpdate, container);
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'></x-foo-component><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
+           );
+-          ReactDOM.render(afterUpdate, container);
++          expect(container.firstChild.attributes.length).toBe(0);
+         }
+-      }).toWarnDev(
++      }).toWarnDev([
+         'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
+-      );
++        'Warning: Invalid attribute name: \`></x-foo-component><script>alert("hi")</script>\`',
++      ]);
+     });
+ 
+     it('should update arbitrary attributes for tags containing dashes', () => {
+diff --git a/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js b/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js
+index b7c6eca..5de87a4 100644
+--- a/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js
++++ b/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js
+@@ -174,6 +174,19 @@ describe('ReactDOMServer', () => {
+           (__DEV__ ? '\\n    in iframe (at **)' : ''),
+       );
+     });
++
++    it('should not crash on poisoned hasOwnProperty', () => {
++      let html;
++      expect(
++        () =>
++          (html = ReactDOMServer.renderToString(
++            <div hasOwnProperty="poison">
++              <span unknown="test" />
++            </div>,
++          )),
++      ).toWarnDev(['React does not recognize the \`hasOwnProperty\` prop']);
++      expect(html).toContain('<span unknown="test">');
++    });
+   });
+ 
+   describe('renderToStaticMarkup', () => {
+diff --git a/packages/react-dom/src/server/DOMMarkupOperations.js b/packages/react-dom/src/server/DOMMarkupOperations.js
+index 37eb5de..67d89a1 100644
+--- a/packages/react-dom/src/server/DOMMarkupOperations.js
++++ b/packages/react-dom/src/server/DOMMarkupOperations.js
+@@ -60,9 +60,10 @@ export function createMarkupForProperty(name: string, value: mixed): string {
+     } else {
+       return attributeName + '=' + quoteAttributeValueForBrowser(value);
+     }
+-  } else {
++  } else if (isAttributeNameSafe(name)) {
+     return name + '=' + quoteAttributeValueForBrowser(value);
+   }
++  return '';
+ }
+ 
+ /**
+diff --git a/packages/react-dom/src/server/ReactPartialRenderer.js b/packages/react-dom/src/server/ReactPartialRenderer.js
+index d3ca7a8..785b7a9 100644
+--- a/packages/react-dom/src/server/ReactPartialRenderer.js
++++ b/packages/react-dom/src/server/ReactPartialRenderer.js
+@@ -308,6 +308,7 @@ function processContext(type, context) {
+   return maskedContext;
+ }
+ 
++const hasOwnProperty = Object.prototype.hasOwnProperty;
+ const STYLE = 'style';
+ const RESERVED_PROPS = {
+   children: null,
+@@ -327,7 +328,7 @@ function createOpenTagMarkup(
+   let ret = '<' + tagVerbatim;
+ 
+   for (const propKey in props) {
+-    if (!props.hasOwnProperty(propKey)) {
++    if (!hasOwnProperty.call(props, propKey)) {
+       continue;
+     }
+     let propValue = props[propKey];
+diff --git a/packages/react-dom/src/shared/DOMProperty.js b/packages/react-dom/src/shared/DOMProperty.js
+index b01c069..2027f35 100644
+--- a/packages/react-dom/src/shared/DOMProperty.js
++++ b/packages/react-dom/src/shared/DOMProperty.js
+@@ -66,14 +66,15 @@ export const VALID_ATTRIBUTE_NAME_REGEX = new RegExp(
+   '^[' + ATTRIBUTE_NAME_START_CHAR + '][' + ATTRIBUTE_NAME_CHAR + ']*$',
+ );
+ 
++const hasOwnProperty = Object.prototype.hasOwnProperty;
+ const illegalAttributeNameCache = {};
+ const validatedAttributeNameCache = {};
+ 
+ export function isAttributeNameSafe(attributeName: string): boolean {
+-  if (validatedAttributeNameCache.hasOwnProperty(attributeName)) {
++  if (hasOwnProperty.call(validatedAttributeNameCache, attributeName)) {
+     return true;
+   }
+-  if (illegalAttributeNameCache.hasOwnProperty(attributeName)) {
++  if (hasOwnProperty.call(illegalAttributeNameCache, attributeName)) {
+     return false;
+   }
+   if (VALID_ATTRIBUTE_NAME_REGEX.test(attributeName)) {
+`,
+  },
 ];
