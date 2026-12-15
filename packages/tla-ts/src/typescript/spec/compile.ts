@@ -81,6 +81,7 @@ import { layOutProgramCode } from "./program-code";
 import { getPatchedUnits, getUnitsOf, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { DOM_MODEL, DOM_MODULE } from "./react";
+import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
 import {
   type FileWarning,
@@ -143,6 +144,8 @@ interface JsTlaSteps {
   extensions?: readonly string[];
   assumptions?: readonly string[];
   domDefinitions?: readonly CodeDefinition[];
+  /** Resolves tla-ts:io, whose requests a service's model completes. */
+  isService?: boolean;
 }
 
 const AGENT_CALLS = new Map([
@@ -1774,7 +1777,7 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled"
+    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled" | "isService"
   >,
   names: ParsedNames,
   system: ProgramSystem,
@@ -1891,18 +1894,20 @@ const loadFiles = (
         ? builtin.text
         : path === DOM_MODULE
           ? DOM_MODEL
-          : original !== undefined
-            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-            : path === entry
-              ? host.isCompiled === true
-                ? source
-                : getCompiledText(path, source, system)
-              : readCompiled(path);
+          : path === IO_MODULE
+            ? IO_MODEL
+            : original !== undefined
+              ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+              : path === entry
+                ? host.isCompiled === true
+                  ? source
+                  : getCompiledText(path, source, system)
+                : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
         ? builtin.kind
-        : path === DOM_MODULE
+        : path === DOM_MODULE || path === IO_MODULE
           ? "module"
           : path !== entry
             ? getKind(path, text)
@@ -2009,13 +2014,18 @@ const loadFiles = (
                   path === entry &&
                   host.domDefinitions !== undefined
                 ? DOM_MODULE
-                : (
-                      ts.isCallExpression(literal.parent)
-                        ? kind === "commonjs" && !isImportCall(literal.parent)
-                        : kind === "module"
-                    )
-                  ? getBuiltinSpecifier(literal, system)
-                  : undefined;
+                : kind === "module" &&
+                    !ts.isCallExpression(literal.parent) &&
+                    literal.text === IO_MODULE &&
+                    host.isService === true
+                  ? IO_MODULE
+                  : (
+                        ts.isCallExpression(literal.parent)
+                          ? kind === "commonjs" && !isImportCall(literal.parent)
+                          : kind === "module"
+                      )
+                    ? getBuiltinSpecifier(literal, system)
+                    : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
             return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];

@@ -831,6 +831,23 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ["\\cap, 1, UNION {{1, 2}}", "line 5, col 31 to line 5, col 44 of module M"],
+    ["\\subseteq, UNION {{1, 2}}, 1", "line 5, col 33 to line 5, col 46 of module M"],
+  ])(
+    "names the set whose method fails when a parameter applies the built-in in Op(%s), as TLC does",
+    async (args, set) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLE x\nOp(f(_, _), a, b) == f(a, b) = {}\nInit == x = 0\nNext == x' = x /\\ Op(${args})\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatFingerprintLines(result)?.at(-1)).toBe(set);
+      expect(result.failure?.fingerprint?.reason).toBe(
+        "Attempted to check if the value:\n1\nis an element of the integer 1",
+      );
+    },
+  );
+
+  it.each([
     ['{3} \\cup {"a"}', 'Attempted to check equality of integer 3 with non-integer:\n"a"'],
     ['(1..2) \\cap {"a"}', 'Attempted to check equality of string "a" with non-string:\n1'],
     ['{"a"} \\ {3}', 'Attempted to check equality of integer 3 with non-integer:\n"a"'],
@@ -2596,6 +2613,9 @@ describe("evaluation errors match TLC", () => {
     );
     expect(await getMessage("C == x' + 1", "ACTION_CONSTRAINT C")).toBe(
       "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: TLC expected a boolean value, but did not find one. line 6, col 6 to line 6, col 11 of module M",
+    );
+    expect(await getMessage("C == (x' + 1)", "ACTION_CONSTRAINT C")).toBe(
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: TLC expected a boolean value, but did not find one. line 6, col 7 to line 6, col 12 of module M",
     );
     const property = await checkSteps(
       "Spec == Init /\\ [][Next]_x\nP == [][x' + 1]_x",

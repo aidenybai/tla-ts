@@ -602,6 +602,29 @@ it("reports each property it fails to evaluate on the lasso before the propertie
   ]);
 });
 
+it("sorts the set a filter reads in place each time Next runs, as TLC's SetEnumValue enumerator does", () => {
+  const reported: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nVARIABLE m\nInit == m = {}\nNext == <<1, {s \\in m : TRUE}>> \\notin m /\\ m' = {<<1, 0>>}\n====",
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
+        reported.push(output.message);
+    },
+    onProgress: () => {},
+  });
+  expect(reported[0]).toBe(
+    "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare the set {<<1, 0>>} with the value:\n0",
+  );
+});
+
 it("draws another element when a constraint drops the successor it drew, as TLC's Tool#getNextStates checks the states its INextStateFunctor keeps", () => {
   const traces: string[][] = [];
   const status = simulate({

@@ -17,7 +17,7 @@ import {
   MAXIMUM_INTEGER,
   MINIMUM_INTEGER,
   setTrace,
-  toFiniteSet,
+  toChargedFiniteSet,
   type OperatorValue,
   type Value,
 } from "./values";
@@ -73,7 +73,7 @@ export const toEnumeratedSet = (value: Value, name: string, expected: string, re
     throw createWrongValueError(name, expected, reported);
   }
   markSortedSet(value);
-  return toFiniteSet(value);
+  return toChargedFiniteSet(value);
 };
 
 const isOperatorValue = (argument: Value): argument is OperatorValue =>

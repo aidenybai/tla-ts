@@ -48,12 +48,18 @@ const getBoundKind = (definition: Definition, scope: readonly Capture[]): FrameA
   ) {
     return "iterator";
   }
-  return definition.kind === "Operator" &&
-    definition.params.length === 0 &&
-    definition.body.kind === "Apply" &&
-    definition.body.operator === "StatementResult"
+  if (
+    definition.kind !== "Operator" ||
+    definition.params.length > 0 ||
+    definition.body.kind !== "Apply"
+  ) {
+    return "state";
+  }
+  return definition.body.operator === "StatementResult"
     ? "result"
-    : "state";
+    : definition.body.operator === "ResolveBinding"
+      ? "binding"
+      : "state";
 };
 
 const STRICT_KINDS = new Set<Expression["kind"]>([
@@ -229,7 +235,7 @@ export const suspendDefinitions = (
     const captures = scope
       .filter((local) => local.name !== name && read.has(local.name))
       .map((local) =>
-        local.kind === "result" && !isReadAsResult(rest, local.name)
+        (local.kind === "result" || local.kind === "binding") && !isReadAsResult(rest, local.name)
           ? ({ name: local.name, kind: "state" } satisfies Capture)
           : local,
       );

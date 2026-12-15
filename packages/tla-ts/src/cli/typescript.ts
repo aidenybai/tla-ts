@@ -24,6 +24,7 @@ import {
   type TypelessModule,
 } from "../errors";
 import { getClockRuns } from "../typescript/spec/clock";
+import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
@@ -503,6 +504,15 @@ const getTypelessWarnings = async (
   );
 };
 
+const getLearned = (learned: JsTlaSpec): LearnedInput => ({
+  source: learned.source,
+  config: learned.config,
+  loadModule: learned.loadModule,
+  preparedModules: learned.preparedModules,
+  learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
+  answerHost: learned.answerHost,
+});
+
 interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
@@ -631,14 +641,6 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
           },
           system,
         });
-  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
-    source: learned.source,
-    config: learned.config,
-    loadModule: learned.loadModule,
-    preparedModules: learned.preparedModules,
-    learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
-    answerHost: learned.answerHost,
-  });
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
@@ -811,3 +813,71 @@ export const compileTypeScriptFile = (
               : Promise.reject(error),
       );
   });
+
+const SERVICE_ENTRY = "tla-ts-service.ts";
+
+const getServiceEntry = (files: readonly string[]) => {
+  const named = new Map<string, string>();
+  for (const file of files) {
+    const name = file.replace(/\.[^./]+$/, "").replaceAll("/", "_");
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name the module ${file} in a service's entry: ${name} isn't an identifier`,
+      );
+    }
+    const other = named.get(name);
+    if (other !== undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name both ${other} and ${file} ${name} in a service's entry`,
+      );
+    }
+    named.set(name, file);
+  }
+  return [...named].map((entry) => `export * as ${entry[0]} from "./${entry[1]}";\n`).join("");
+};
+
+const getServiceFiles = (directory: string, prefix = ""): string[] =>
+  fileSystem
+    .readdirSync(join(directory, prefix), { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.name.startsWith(".") || entry.name === "node_modules"
+        ? []
+        : entry.isDirectory()
+          ? getServiceFiles(directory, `${prefix}${entry.name}/`)
+          : isProgramPath(entry.name) && !/\.d\.[cm]?ts$/.test(entry.name)
+            ? [`${prefix}${entry.name}`]
+            : [],
+    );
+
+export const compileServiceDirectory = async (
+  directory: string,
+  options: EntryOptions,
+): Promise<CompiledInput> => {
+  const files = getServiceFiles(directory).sort();
+  const path = join(fileSystem.realpathSync(directory), SERVICE_ENTRY);
+  if (files.includes(SERVICE_ENTRY)) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,
+    );
+  }
+  const model = (await import("../typescript/spec/model")).compileModelToJsTla(
+    getServiceEntry(files),
+    path,
+    await getJsTlaRuntime(),
+    { ...options, isService: true },
+  );
+  if (model.isScript) {
+    throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
+  }
+  return {
+    path,
+    specPath: join(dirname(path), `${model.name}.tla`),
+    ...getLearned(model),
+    isScript: false,
+    notes: model.notes,
+    frame: model.frame,
+    exportTables: model.exportTables,
+    shownNames: model.shownNames,
+    isLowered: model.isLowered,
+  };
+};
