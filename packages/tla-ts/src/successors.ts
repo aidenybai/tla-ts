@@ -1306,6 +1306,19 @@ const compileRandomAction = (expression: Expression, environment: Environment) =
 
 const getForallIndex = (index: number, count: number) => (index === 0 ? 0 : count - index);
 
+const holdsRemainingInit = (
+  run: Run,
+  expression: Expression,
+  scopes: (Scope | undefined)[],
+  position: number,
+  partial: State,
+) => {
+  for (let index = position; index > 0; index--) {
+    if (!holds(run, expression, getContext(run, scopes[index], partial))) return false;
+  }
+  return true;
+};
+
 const compileAction = (
   expression: Expression,
   environment: Environment,
@@ -1448,12 +1461,9 @@ const compileAction = (
           }
           const position = getForallIndex(index, scopes.length);
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
-            for (let remaining = position; remaining > 0; remaining--) {
-              if (!holds(run, expression.body, getContext(run, scopes[remaining], nextPartial))) {
-                return;
-              }
+            if (holdsRemainingInit(run, expression.body, scopes, position, nextPartial)) {
+              onComplete(nextPartial, nextAction);
             }
-            onComplete(nextPartial, nextAction);
             return;
           }
           body(run, scopes[position], nextPartial, nextAction, true, (afterPartial, afterAction) =>
