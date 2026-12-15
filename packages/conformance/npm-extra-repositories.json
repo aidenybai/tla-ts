@@ -433,5 +433,10 @@
     "name": "ua-parser-js-old",
     "repository": "https://github.com/faisalman/ua-parser-js.git",
     "commit": "a2b2e805fa7cbde4aaf9ed2dd7cdc79bfa7e4d40"
+  },
+  {
+    "name": "send-old",
+    "repository": "https://github.com/pillarjs/send.git",
+    "commit": "b69cbb3dc4c09c37917d08a4c13fcd1bac97ade5"
   }
 ]

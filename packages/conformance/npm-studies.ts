@@ -259757,4 +259757,115 @@ index 1cb27d2..f2302c3 100755
                  return typeof(len) === UNDEF_TYPE ? str : str.substring(0, UA_MAX_LENGTH);
 `,
   },
+  {
+    name: "send-old",
+    version: "0.18.0",
+    file: "index.js",
+    line: 484,
+    project: "send",
+    slug: "send-redirect-html-anchor",
+    title: "the directory redirect wrapped the request path in an HTML anchor",
+    summary:
+      'a request for a directory without its trailing slash answered with a page that put the request path inside `<a href="…">`, so the path content was interpreted as markup (CVE-2024-43799).',
+    example:
+      'the redirect document was built as `Redirecting to <a href="PATH">PATH</a>`. Even escaped, the path becomes part of an HTML element, and every consumer of the 301 body has to treat it as HTML; the fix answers with `Redirecting to PATH` inside a `<pre>` instead, so no element is built from the request.',
+    cause:
+      "the body was assembled from markup plus the path. The fix keeps the escaped path but drops the anchor, which is what upstream 0.19.0 does, and the redirect and the file response are unchanged.",
+    action: "serveDirectory()",
+    observation: "anchor",
+    actual: true,
+    expected: false,
+    invariant: "answersWithText",
+    property:
+      "the record asks a local server for a directory without a trailing slash and for its index file. `answersWithText` requires the redirect body to contain no anchor while the status is still 301 and the file is still served.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE
+
+State 2: <serveDirectory>
+/\ tested = TRUE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE`,
+    states: 2,
+    dependencies: [
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "destroy@1.2.0",
+      "encodeurl@1.0.2",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "fresh@0.5.2",
+      "http-errors@2.0.0",
+      "mime@1.6.0",
+      "ms@2.1.3",
+      "on-finished@2.4.1",
+      "range-parser@1.2.1",
+      "statuses@2.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let anchor = true;
+let redirects = true;
+let serves = true;
+
+export const serveDirectory = () => {
+  tested = true;
+  anchor = outputs.anchor === true;
+  redirects = outputs.redirects === true;
+  serves = outputs.serves === true;
+};
+
+export const answersWithText = () => !tested || (!anchor && redirects && serves);`,
+    record: `import http from "node:http";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const send = require("./package/index.js");
+
+const root = join(process.cwd(), "public");
+mkdirSync(join(root, "dir"), { recursive: true });
+writeFileSync(join(root, "dir", "index.html"), "hi");
+
+const server = http.createServer((request, response) => send(request, request.url, { root }).pipe(response));
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const request = (path) =>
+  new Promise((resolve) => {
+    http.get({ port: server.address().port, path }, (response) => {
+      let body = "";
+      response.on("data", (chunk) => (body += chunk));
+      response.on("end", () => resolve({ status: response.statusCode, body }));
+    });
+  });
+
+const directory = await request("/dir");
+const file = await request("/dir/");
+server.close();
+
+console.log(
+  JSON.stringify({
+    anchor: directory.body.includes("<a href"),
+    redirects: directory.status === 301,
+    serves: file.status === 200 && file.body === "hi",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 89afd7e..768f8ca 100644
+--- a/index.js
++++ b/index.js
+@@ -484,4 +484,3 @@ SendStream.prototype.redirect = function redirect (path) {
+   var loc = encodeUrl(collapseLeadingSlashes(this.path + '/'))
+-  var doc = createHtmlDocument('Redirecting', 'Redirecting to <a href="' + escapeHtml(loc) + '">' +
+-    escapeHtml(loc) + '</a>')
++  var doc = createHtmlDocument('Redirecting', 'Redirecting to ' + escapeHtml(loc))
+ 
+`,
+  },
 ];
