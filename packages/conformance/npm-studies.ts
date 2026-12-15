@@ -282921,4 +282921,527 @@ index 8826711..83b8ca7 100644
      this.buffer += buffer.toString('ascii');
 `,
   },
+  {
+    name: "lodash-set-old",
+    version: "4.18.1",
+    file: "lodash.js",
+    line: 4040,
+    project: "lodash",
+    slug: "lodash-set-magic-path",
+    title: "set drops a write whose path names constructor, prototype or double underscore proto",
+    summary:
+      "the set helper returns the object it was given and reports nothing, but never writes the value when any segment of the path is one of three built in names, including a last segment of an object the caller owns where no prototype can be reached. The read helper on the same path returns the old value happily, so the two halves of the library disagree, and a config parsed from json with a constructor section cannot be patched, which loses overrides with no error. No CVE covers 4.18.1.",
+    example:
+      "the record writes into paths that name the three built in names at the end and in the middle, then checks six ordinary writes and the prototype. On 4.18.1 the writes are dropped; with the record's patch they land, and ordinary writes, creation, update, reads and the untouched prototype keep their results.",
+    cause:
+      "the guard added to stop the walk escaping into a built in prototype tests the key name instead of asking whether the parent owns it, so it also aborts a plain assignment. The patch keeps the guard only for a middle segment the parent does not own.",
+    action: "TestMagicPathSet()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLostWrite",
+    property:
+      "the record writes six paths that name built in properties and checks seven ordinary cases, and `noLostWrite` requires the named paths to keep their values while the ordinary cases keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestMagicPathSet>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lodash.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestMagicPathSet = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLostWrite = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const lodash = loaded.default ?? loaded;
+
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const config = () => JSON.parse('{"constructor":{"timeout":10},"prototype":{"grid":2}}');
+
+const leaked = (() => {
+  const settings = config();
+  lodash.set(settings, "constructor.timeout", 30);
+  lodash.set(settings, ["prototype", "grid"], 8);
+  const constructorKey = lodash.set({ a: { constructor: 1 } }, "a.constructor", 5);
+  const prototypeKey = lodash.set({ a: { prototype: 1 } }, ["a", "prototype"], 7);
+  const ownProto = JSON.parse('{"__proto__":{"z":1}}');
+  lodash.set(ownProto, "__proto__.z", 2);
+  const terminalProto = lodash.set({ a: { b: {} } }, "a.b.__proto__", 9);
+  return (
+    settings.constructor.timeout === 10 &&
+    settings.prototype.grid === 2 &&
+    constructorKey.a.constructor === 1 &&
+    prototypeKey.a.prototype === 1 &&
+    ownProto["__proto__"].z === 1 &&
+    terminalProto.a.b.__proto__ === Object.prototype
+  );
+})();
+
+const fixed = (() => {
+  const settings = config();
+  lodash.set(settings, "constructor.timeout", 30);
+  lodash.set(settings, ["prototype", "grid"], 8);
+  const constructorKey = lodash.set({ a: { constructor: 1 } }, "a.constructor", 5);
+  const prototypeKey = lodash.set({ a: { prototype: 1 } }, ["a", "prototype"], 7);
+  const ownProto = JSON.parse('{"__proto__":{"z":1}}');
+  lodash.set(ownProto, "__proto__.z", 2);
+  const terminalProto = lodash.set({ a: { b: {} } }, "a.b.__proto__", 9);
+  const nested = lodash.set({ a: { constructor: { deep: 1 } } }, "a.constructor.deep", 9);
+  return (
+    settings.constructor.timeout === 30 &&
+    settings.prototype.grid === 8 &&
+    constructorKey.a.constructor === 5 &&
+    prototypeKey.a.prototype === 7 &&
+    ownProto["__proto__"].z === 2 &&
+    hasOwn(ownProto, "__proto__") &&
+    terminalProto.a.b.__proto__ === 9 &&
+    Object.getPrototypeOf(terminalProto.a.b) === Object.prototype &&
+    nested.a.constructor.deep === 9
+  );
+})();
+
+const controls = (() => {
+  const deep = lodash.set({ a: { b: 1 } }, "a.b", 2);
+  const created = lodash.set({}, "x[0].y", 3);
+  const updated = lodash.update({ a: 1 }, "a", (n) => n + 1);
+  lodash.set({}, "__proto__.leak", 1);
+  lodash.set({}, "constructor.leak", 1);
+  const read = lodash.get({ a: { constructor: 4 } }, "a.constructor");
+  return (
+    deep.a.b === 2 &&
+    created.x[0].y === 3 &&
+    updated.a === 2 &&
+    {}.leak === undefined &&
+    Object.prototype.leak === undefined &&
+    read === 4 &&
+    Object.keys(lodash.set({}, "a.constructor", 1)).join() === "a"
+  );
+})();
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lodash.js b/lodash.js
+index 8634cab16..9bfebe932 100644
+--- a/lodash.js
++++ b/lodash.js
+@@ -4039,3 +4039,5 @@
+ 
+-        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
++        if (index != lastIndex &&
++            !hasOwnProperty.call(nested, key) &&
++            (key === '__proto__' || key === 'constructor' || key === 'prototype')) {
+           return object;
+`,
+  },
+  {
+    name: "underscore-group-old",
+    version: "1.13.8",
+    file: "modules/groupBy.js",
+    line: 7,
+    project: "underscore",
+    slug: "underscore-groupby-proto",
+    title: "grouping loses the bucket whose key is double underscore proto",
+    summary:
+      "the grouping helpers store each bucket with a plain assignment on a fresh object, so a key named double underscore proto goes through the prototype accessor instead of creating a property. The group vanishes from the keys, count and json of the result, the returned object adopts the bucket array as its prototype, and the counting helper loses the count entirely, which is easy to miss because the bucket is still reachable through the accessor. No CVE covers 1.13.8.",
+    example:
+      "the record groups, counts and indexes values whose key is the built in name, then groups three ordinary values and a key literally named constructor. On 1.13.8 the built in key is lost; with the record's patch it is an own property with its count and value, and the ordinary, constructor and empty cases keep their results.",
+    cause:
+      "the accumulators are plain objects and the bucket is written with an assignment, which invokes the inherited setter for that one name instead of defining a property. The patch defines the first bucket as an own property, which keeps the accumulator and every reader unchanged.",
+    action: "TestProtoKeyGroup()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLostBucket",
+    property:
+      "the record groups, counts and indexes a built in key plus five ordinary cases, and `noLostBucket` requires the built in key to keep its bucket and the object its prototype while the ordinary cases keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestProtoKeyGroup>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-underscore.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestProtoKeyGroup = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLostBucket = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const underscore = loaded.default ?? loaded;
+
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+const leaked = (() => {
+  const grouped = underscore.groupBy(["__proto__", "a"], (value) => value);
+  const counted = underscore.countBy(["__proto__", "__proto__", "a"], (value) => value);
+  const indexed = underscore.indexBy(
+    [
+      { k: "__proto__", v: 1 },
+      { k: "b", v: 2 },
+    ],
+    "k",
+  );
+  return (
+    !hasOwn(grouped, "__proto__") &&
+    Array.isArray(Object.getPrototypeOf(grouped)) &&
+    Object.keys(grouped).join() === "a" &&
+    !hasOwn(counted, "__proto__") &&
+    Object.keys(counted).join() === "a" &&
+    !hasOwn(indexed, "__proto__") &&
+    Object.keys(indexed).join() === "b"
+  );
+})();
+
+const fixed = (() => {
+  const grouped = underscore.groupBy(["__proto__", "a"], (value) => value);
+  const counted = underscore.countBy(["__proto__", "__proto__", "a"], (value) => value);
+  const indexed = underscore.indexBy(
+    [
+      { k: "__proto__", v: 1 },
+      { k: "b", v: 2 },
+    ],
+    "k",
+  );
+  return (
+    hasOwn(grouped, "__proto__") &&
+    Object.getPrototypeOf(grouped) === Object.prototype &&
+    Object.keys(grouped).sort().join() === "__proto__,a" &&
+    grouped["__proto__"].join() === "__proto__" &&
+    hasOwn(counted, "__proto__") &&
+    counted["__proto__"] === 2 &&
+    hasOwn(indexed, "__proto__") &&
+    indexed["__proto__"].v === 1
+  );
+})();
+
+const controls = (() => {
+  const grouped = underscore.groupBy([1, 2, 3], (value) => (value > 1 ? "big" : "small"));
+  const constructorKey = underscore.groupBy(["x"], () => "constructor");
+  const empty = underscore.groupBy([], () => "nothing");
+  return (
+    grouped.small.join() === "1" &&
+    grouped.big.join() === "2,3" &&
+    Object.keys(constructorKey).join() === "constructor" &&
+    constructorKey.constructor.join() === "x" &&
+    Object.keys(empty).length === 0 &&
+    Object.getPrototypeOf({}) === Object.prototype &&
+    Object.keys(Object.prototype).length === 0
+  );
+})();
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/modules/_setOwn.js b/modules/_setOwn.js
+new file mode 100644
+index 0000000..a6f5ea4
+--- /dev/null
++++ b/modules/_setOwn.js
+@@ -0,0 +1,11 @@
++// Assigns \`value\` as an own, enumerable property of \`obj\`, even when \`key\`
++// is \`__proto__\`; a plain assignment would write to the prototype instead.
++export default function setOwn(obj, key, value) {
++  Object.defineProperty(obj, key, {
++    configurable: true,
++    enumerable: true,
++    value: value,
++    writable: true
++  });
++  return obj;
++}
+diff --git a/modules/countBy.js b/modules/countBy.js
+index 5d4cc7d..ef0170f 100644
+--- a/modules/countBy.js
++++ b/modules/countBy.js
+@@ -2,2 +2,3 @@ import group from './_group.js';
+ import has from './_has.js';
++import setOwn from './_setOwn.js';
+ 
+@@ -7,3 +8,3 @@ import has from './_has.js';
+ export default group(function(result, value, key) {
+-  if (has(result, key)) result[key]++; else result[key] = 1;
++  if (has(result, key)) result[key]++; else setOwn(result, key, 1);
+ });
+diff --git a/modules/groupBy.js b/modules/groupBy.js
+index 2670958..0f992f3 100644
+--- a/modules/groupBy.js
++++ b/modules/groupBy.js
+@@ -2,2 +2,3 @@ import group from './_group.js';
+ import has from './_has.js';
++import setOwn from './_setOwn.js';
+ 
+@@ -6,3 +7,3 @@ import has from './_has.js';
+ export default group(function(result, value, key) {
+-  if (has(result, key)) result[key].push(value); else result[key] = [value];
++  if (has(result, key)) result[key].push(value); else setOwn(result, key, [value]);
+ });
+diff --git a/modules/indexBy.js b/modules/indexBy.js
+index 8fb81ea..3a543ca 100644
+--- a/modules/indexBy.js
++++ b/modules/indexBy.js
+@@ -1,2 +1,3 @@
+ import group from './_group.js';
++import setOwn from './_setOwn.js';
+ 
+@@ -5,3 +6,3 @@ import group from './_group.js';
+ export default group(function(result, value, key) {
+-  result[key] = value;
++  setOwn(result, key, value);
+ });
+`,
+  },
+  {
+    name: "aws4-plus-old",
+    version: "1.13.2",
+    file: "aws4.js",
+    line: 279,
+    project: "aws4",
+    slug: "aws4-plus-path",
+    title: "a plus in an object key path is signed as a space",
+    summary:
+      "signing a storage request whose path holds a literal plus produces exactly the signature of the same path with a space there, so a signed request or a presigned url for an object key holding a plus is rejected as a signature mismatch, while the escaped spelling of the same key gets a different signature again. Two different object keys therefore sign to the same bytes, and one of them can never be signed correctly. No CVE covers 1.13.2.",
+    example:
+      "the record signs the plus, space and escaped spellings of one key at a fixed date and reads the canonical path for three services. On 1.13.2 the plus spelling signs as the space spelling; with the record's patch it reaches the reference signature, and the space, plain, escaped and non storage paths keep theirs.",
+    cause:
+      "the storage branch of the canonical request decodes a plus in each path segment as a space before encoding it again, a rule that belongs to form encoded query values, not to a path. The patch decodes the segment as it is.",
+    action: "SignPath()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsLiteralPlus",
+    property:
+      "the record signs three spellings of one key and reads five canonical paths, and `keepsLiteralPlus` requires the plus spelling to reach the reference signature while the others keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SignPath>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "aws4.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SignPath = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsLiteralPlus = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const aws4 = loaded.default ?? loaded;
+
+const credentials = {
+  accessKeyId: "AKIDEXAMPLE",
+  secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
+};
+const amzDate = "20231114T221320Z";
+const host = "b.s3.amazonaws.com";
+
+const sign = (path) => aws4.sign({ host, path, headers: { "X-Amz-Date": amzDate } }, credentials);
+const signature = (path) => sign(path).headers.Authorization.split("Signature=")[1];
+const canonicalPath = (service, requestHost, path) => {
+  const signer = new aws4.RequestSigner(
+    { service, region: "us-east-1", host: requestHost, path },
+    credentials,
+  );
+  signer.prepareRequest();
+  return signer.canonicalString().split("\\n")[1];
+};
+
+const plusSignature = "3a7a6d55e0e10ab23e6cb717f73364df1e8edef472a8f51e31e58cf984bc614e";
+const spaceSignature = "46e51b33721c27ae2592912a666df7bb112c29ed1d9b48ec4838a08576750758";
+const plainSignature = "1d849891ff0b70f2c781e855709bb4880f8c071ac20aada61c8731ec7654627f";
+
+const plus = sign("/a+b.txt");
+const space = sign("/a b.txt");
+
+const leaked =
+  plus.path === "/a+b.txt" &&
+  space.path === "/a%20b.txt" &&
+  signature("/a+b.txt") === signature("/a b.txt");
+
+const fixed = plus.path === "/a+b.txt" && signature("/a+b.txt") === plusSignature;
+
+const controls =
+  signature("/a b.txt") === spaceSignature &&
+  signature("/plain.txt") === plainSignature &&
+  canonicalPath("s3", host, "/a%2Bb.txt") === "/a%2Bb.txt" &&
+  canonicalPath("sqs", "sqs.us-east-1.amazonaws.com", "/x+y") === "/x%2By" &&
+  canonicalPath("s3", host, "/a b.txt") === "/a%20b.txt";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/aws4.js b/aws4.js
+index 6a96676..cc6f771 100644
+--- a/aws4.js
++++ b/aws4.js
+@@ -278,3 +278,3 @@ RequestSigner.prototype.canonicalString = function() {
+       } else if (!normalizePath || piece !== '.') {
+-        if (decodePath) piece = decodeURIComponent(piece.replace(/\\+/g, ' '))
++        if (decodePath) piece = decodeURIComponent(piece)
+         path.push(encodeRfc3986Full(piece))
+`,
+  },
+  {
+    name: "oauth1-query-old",
+    version: "2.2.6",
+    file: "oauth-1.0a.js",
+    line: 210,
+    project: "oauth-1.0a",
+    slug: "oauth-value-equals",
+    title: "a query value is signed only up to its second equals sign",
+    summary:
+      "a url query value that holds an equals sign, such as a base64 payload or an embedded url, is signed only up to that sign, so the signature covers a shorter value than the request carries. A server that parses the parameter as the specification says computes a different base string and rejects the request, while a verifier that truncates the same way accepts a value whose tail was changed. No CVE covers 2.2.6.",
+    example:
+      "the record builds base strings for a plain value, a value holding an equals sign, a base64 value and three control urls at a fixed nonce and timestamp. On 2.2.6 the payload and the equals sign value are cut short; with the record's patch every byte reaches the base string, and the plain, empty, multi parameter and escaped cases keep their bytes.",
+    cause:
+      "the parser splits each query pair on every equals sign and keeps only the second field, so everything after it is dropped before the base string is built. The patch splits on the first sign only and keeps the rest of the value.",
+    action: "SignQuery()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsWholeValue",
+    property:
+      "the record builds six base strings, and `keepsWholeValue` requires the equals sign and base64 values to reach the full base string while the other four keep their bytes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SignQuery>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "oauth-1.0a.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SignQuery = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsWholeValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const OAuth = loaded.default ?? loaded;
+const { createHmac } = await import("node:crypto");
+
+const oauth = new OAuth({
+  consumer: { key: "consumer-key", secret: "consumer-secret" },
+  signature_method: "HMAC-SHA1",
+  hash_function: (baseString, key) => createHmac("sha1", key).update(baseString).digest("base64"),
+});
+
+const baseString = (url) =>
+  oauth.getBaseString(
+    { method: "GET", url, data: {} },
+    {
+      oauth_consumer_key: "consumer-key",
+      oauth_nonce: "nonce",
+      oauth_signature_method: "HMAC-SHA1",
+      oauth_timestamp: "1700000000",
+      oauth_version: "1.0",
+    },
+  );
+
+const prefix =
+  "GET&https%3A%2F%2Fapi.example.com%2Fr&oauth_consumer_key%3Dconsumer-key%26oauth_nonce%3Dnonce%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1700000000%26oauth_version%3D1.0";
+
+const plain = baseString("https://api.example.com/r?q=a");
+const shared = baseString("https://api.example.com/r?q=a=1");
+const payload = baseString("https://api.example.com/r?payload=eyJhIjoxfQ==");
+
+const leaked =
+  shared === plain && shared === baseString("https://api.example.com/r?q=a=anything");
+
+const fixed =
+  shared === prefix + "%26q%3Da%253D1" && payload === prefix + "%26payload%3DeyJhIjoxfQ%253D%253D";
+
+const controls =
+  plain === prefix + "%26q%3Da" &&
+  baseString("https://api.example.com/r?q") === prefix + "%26q%3D" &&
+  baseString("https://api.example.com/r?a=1&b=2") ===
+    "GET&https%3A%2F%2Fapi.example.com%2Fr&a%3D1%26b%3D2%26oauth_consumer_key%3Dconsumer-key%26oauth_nonce%3Dnonce%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1700000000%26oauth_version%3D1.0" &&
+  baseString("https://api.example.com/r?q=a%20b") === prefix + "%26q%3Da%2520b";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/oauth-1.0a.js b/oauth-1.0a.js
+index 5c15dd4..c073a37 100644
+--- a/oauth-1.0a.js
++++ b/oauth-1.0a.js
+@@ -209,3 +209,4 @@ OAuth.prototype.deParam = function(string) {
+     for(var i = 0; i < arr.length; i++) {
+-        var item = arr[i].split('=');
++        var separator = arr[i].indexOf('=');
++        var item = separator < 0 ? [arr[i]] : [arr[i].slice(0, separator), arr[i].slice(separator + 1)];
+ 
+`,
+  },
 ];

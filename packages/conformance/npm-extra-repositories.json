@@ -1478,5 +1478,25 @@
     "name": "formidable-fields-old",
     "repository": "https://github.com/node-formidable/formidable.git",
     "commit": "d0fbec13edc8add54a1afb9ce1a8d3db803f8d47"
+  },
+  {
+    "name": "lodash-set-old",
+    "repository": "https://github.com/lodash/lodash.git",
+    "commit": "cb0b9b9212521c08e3eafe7c8cb0af1b42b6649e"
+  },
+  {
+    "name": "underscore-group-old",
+    "repository": "https://github.com/jashkenas/underscore.git",
+    "commit": "9374840c22e348083d0d072f30dc980622523259"
+  },
+  {
+    "name": "aws4-plus-old",
+    "repository": "https://github.com/mhart/aws4.git",
+    "commit": "2bc7517338d86620709554845a437d174f48093a"
+  },
+  {
+    "name": "oauth1-query-old",
+    "repository": "https://github.com/ddo/oauth-1.0a.git",
+    "commit": "9abd63730d838135500568ae395f80a02a9d370d"
   }
 ]
