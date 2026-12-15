@@ -170,8 +170,8 @@ export const createIndex = (exprs: Expressions) => {
   const reversedStringEqualities: [Expr, string][] = [];
   const definitions: (Definition | undefined)[] = [];
   const lemmas: (LemmaRecord | undefined)[] = [];
-  let newFormulas: Expr[] = [];
-  let suspects: Suspect[][] = [];
+  const newFormulas: Expr[] = [];
+  const suspects: Suspect[][] = [];
   let formulaCount = 0;
   let topFormulaCount = 0;
 
