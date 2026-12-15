@@ -276365,4 +276365,557 @@ index 7c4aee8..6c0a4cf 100644
  							reject(new FetchError('Cannot follow redirect with body being a readable stream', 'unsupported-redirect'));
 `,
   },
+  {
+    name: "pino-wildcard-old",
+    version: "10.4.0",
+    file: "lib/redaction.js",
+    line: 30,
+    project: "pino",
+    slug: "pino-wildcard-shadow-leak",
+    title:
+      "sibling fields are logged in the clear when a nested path shares its first key with a wildcard",
+    summary:
+      "a record logged with a wildcard path and a nested path whose first key is a literal is censored only through the nested redactor, so every other field inside that key is written unredacted: a request cookie, a bearer token or a user object that the wildcard was meant to hide reaches the log stream. Both path orders are affected, and only the first key of the nested path is lost to the wildcard. No CVE covers 10.4.0.",
+    example:
+      "the record logs one object with a wildcard path, a lone nested path, the wildcard then the nested path, and the nested path then the wildcard. On 10.4.0 the mixed orders leak the sibling field; with the record's patch the wildcard wins in both orders, and the lone wildcard and lone nested path keep their behaviour.",
+    cause:
+      "the configured paths are reduced into a table keyed by the first segment, and the serializer resolves a field with the per key entry before the wildcard, so a nested path replaces the wildcard for its own first key instead of yielding to it, and registering the wildcard later does not drop entries made earlier. The patch lets the wildcard win and clears the table when it is registered.",
+    action: "RedactSiblingLeak()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "redactSiblingLeak",
+    property:
+      "the record logs one object under four path lists, and `redactSiblingLeak` requires both mixed orders to censor every value while the lone wildcard and lone nested path keep their behaviour.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RedactSiblingLeak>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-pino.js",
+    dependencies: [
+      "@pinojs/redact@0.4.0",
+      "atomic-sleep@1.0.0",
+      "on-exit-leak-free@2.1.2",
+      "pino-std-serializers@7.1.0",
+      "quick-format-unescaped@4.0.4",
+      "safe-stable-stringify@2.5.0",
+      "sonic-boom@4.2.1",
+      "thread-stream@4.2.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RedactSiblingLeak = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const redactSiblingLeak = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+
+const record = { a: { b: "S1", c: "S2" }, z: "S3" };
+const has = (line, secret) => line.includes(secret);
+const censored = (line, secret) => !has(line, secret);
+
+const wide = thing.logLine(["*"], record);
+const narrow = thing.logLine(["a.b"], record);
+const wideThenNested = thing.logLine(["*", "a.b"], record);
+const nestedThenWide = thing.logLine(["a.b", "*"], record);
+
+const controls =
+  censored(wide, "S1") &&
+  censored(wide, "S2") &&
+  censored(wide, "S3") &&
+  wide.includes("[Redacted]") &&
+  has(narrow, "S2") &&
+  censored(narrow, "S1") &&
+  narrow.includes("[Redacted]");
+
+const leaked = has(wideThenNested, "S2");
+
+const fixed =
+  censored(wideThenNested, "S1") &&
+  censored(wideThenNested, "S2") &&
+  censored(wideThenNested, "S3") &&
+  censored(nestedThenWide, "S1") &&
+  censored(nestedThenWide, "S2") &&
+  censored(nestedThenWide, "S3");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/redaction.js b/lib/redaction.js
+index 09fc8d9..79ca89e 100644
+--- a/lib/redaction.js
++++ b/lib/redaction.js
+@@ -28,4 +28,13 @@ function redaction (opts, serialize) {
+ 
++    // A top level wildcard censors every value, so a key specific redactor
++    // must not shadow it, and it must clear any key registered before it.
++    if (ns !== wildcardFirstSym && o[wildcardFirstSym] === null) {
++      return o
++    }
++
+     // top level key:
+     if (next === null) {
++      if (ns === wildcardFirstSym) {
++        for (const k of Reflect.ownKeys(o)) delete o[k]
++      }
+       o[ns] = null
+`,
+  },
+  {
+    name: "pino-censor-old",
+    version: "10.4.0",
+    file: "lib/redaction.js",
+    line: 88,
+    project: "pino",
+    slug: "pino-wildcard-censor-crash",
+    title: "a logger that combines a wildcard path with a censor function cannot be constructed",
+    summary:
+      "the documented censor function receives the array of key names, but a wildcard path passes an internal symbol as its first element, so any string operation on the path throws and the logger cannot be built at all: with a lone wildcard the throw happens while the initial bindings are serialized, so no log line is ever written. Nested wildcard paths such as `*.secret` fail the same way, and the field name never reaches the censor. No CVE covers 10.4.0.",
+    example:
+      "the record builds loggers with a keyed censor on a wildcard, on a nested wildcard, and on a literal path, plus a string censor on a wildcard, then logs one object with each. On 10.4.0 both wildcard cases throw; with the record's patch every value is censored under its own key, and the literal path and string censor keep their output.",
+    cause:
+      "the shape table stores a wildcard under a symbol, and the stringifier built for it hands that symbol to the censor without replacing it with the key that matched, because the serializer never passes the matched key to the stringifier. The patch passes the key through the serializer and substitutes it in the path given to the censor.",
+    action: "RedactKeyedCensorCrash()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "redactKeyedCensor",
+    property:
+      "the record logs one object with a wildcard and a keyed censor, a nested wildcard, a literal path and a string censor, and `redactKeyedCensor` requires both wildcard cases to censor under their own keys while the other two keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RedactKeyedCensorCrash>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-pino.js",
+    dependencies: [
+      "@pinojs/redact@0.4.0",
+      "atomic-sleep@1.0.0",
+      "on-exit-leak-free@2.1.2",
+      "pino-std-serializers@7.1.0",
+      "quick-format-unescaped@4.0.4",
+      "safe-stable-stringify@2.5.0",
+      "sonic-boom@4.2.1",
+      "thread-stream@4.2.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RedactKeyedCensorCrash = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const redactKeyedCensor = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+
+const record = { a: { b: "S1", c: "S2" }, z: "S3" };
+const has = (line, secret) => line.includes(secret);
+const censored = (line, secret) => !has(line, secret);
+
+let starLine = "";
+let starThrew = false;
+try {
+  starLine = thing.logWithKeyedCensor(["*"], record);
+} catch (error) {
+  starThrew = true;
+}
+
+let nestedLine = "";
+let nestedThrew = false;
+try {
+  nestedLine = thing.logWithKeyedCensor(["*.secret"], { a: { secret: "S1" } });
+} catch (error) {
+  nestedThrew = true;
+}
+
+let literalLine = "";
+let literalThrew = false;
+try {
+  literalLine = thing.logWithKeyedCensor(["a.b"], { a: { b: "S1", c: "S2" } });
+} catch (error) {
+  literalThrew = true;
+}
+
+let stringLine = "";
+let stringThrew = false;
+try {
+  stringLine = thing.logLine({ paths: ["*"], censor: "X" }, record);
+} catch (error) {
+  stringThrew = true;
+}
+
+const controls =
+  !literalThrew &&
+  literalLine.includes('"[a.b]"') &&
+  censored(literalLine, "S1") &&
+  literalLine.includes("S2") &&
+  !stringThrew &&
+  stringLine.includes('"a":"X"') &&
+  stringLine.includes('"z":"X"') &&
+  censored(stringLine, "S1");
+
+const leaked = starThrew;
+
+const fixed =
+  !starThrew &&
+  censored(starLine, "S1") &&
+  censored(starLine, "S2") &&
+  censored(starLine, "S3") &&
+  starLine.includes('"[a]"') &&
+  starLine.includes('"[z]"') &&
+  !nestedThrew &&
+  censored(nestedLine, "S1") &&
+  nestedLine.includes("a.secret");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/redaction.js b/lib/redaction.js
+index 09fc8d9..a0bc109 100644
+--- a/lib/redaction.js
++++ b/lib/redaction.js
+@@ -87,3 +87,25 @@ function redaction (opts, serialize) {
+     if (shape[k] === null) {
+-      o[k] = (value) => topCensor(value, [k])
++      // A wildcard matches any top level key, so its name is only known at
++      // serialization time and must replace the internal symbol in the path.
++      o[k] = k === wildcardFirstSym
++        ? (value, key) => topCensor(value, [key])
++        : (value) => topCensor(value, [k])
++    } else if (k === wildcardFirstSym && typeof censor === 'function') {
++      let matchedKey
++      const redactNested = Redact({
++        paths: shape[k],
++        censor: (value, path) => censor(value, [matchedKey, ...path]),
++        serialize,
++        strict,
++        remove
++      })
++      o[k] = (value, key) => {
++        const previousKey = matchedKey
++        matchedKey = key
++        try {
++          return redactNested(value)
++        } finally {
++          matchedKey = previousKey
++        }
++      }
+     } else {
+diff --git a/lib/tools.js b/lib/tools.js
+index c437b05..326729d 100644
+--- a/lib/tools.js
++++ b/lib/tools.js
+@@ -187,9 +187,9 @@ function _asJson (obj, msg, num, time) {
+         case 'boolean':
+-          if (stringifier) value = stringifier(value)
++          if (stringifier) value = stringifier(value, key)
+           break
+         case 'string':
+-          value = (stringifier || asString)(value)
++          value = stringifier ? stringifier(value, key) : asString(value)
+           break
+         default:
+-          value = (stringifier || stringify)(value, stringifySafe)
++          value = stringifier ? stringifier(value, key) : stringify(value, stringifySafe)
+       }
+@@ -215,3 +215,3 @@ function _asJson (obj, msg, num, time) {
+       case 'boolean':
+-        if (stringifier) value = stringifier(value)
++        if (stringifier) value = stringifier(value, messageKey)
+         msgStr = ',"' + messageKey + '":' + value
+@@ -219,3 +219,3 @@ function _asJson (obj, msg, num, time) {
+       case 'string':
+-        value = (stringifier || asString)(value)
++        value = stringifier ? stringifier(value, messageKey) : asString(value)
+         msgStr = ',"' + messageKey + '":' + value
+@@ -223,3 +223,3 @@ function _asJson (obj, msg, num, time) {
+       default:
+-        value = (stringifier || stringify)(value, stringifySafe)
++        value = stringifier ? stringifier(value, messageKey) : stringify(value, stringifySafe)
+         msgStr = ',"' + messageKey + '":' + value
+@@ -258,3 +258,4 @@ function asChindings (instance, bindings) {
+       value = serializers[key] ? serializers[key](value) : value
+-      value = (stringifiers[key] || wildcardStringifier || stringify)(value, stringifySafe)
++      const stringifier = stringifiers[key] || wildcardStringifier
++      value = stringifier ? stringifier(value, key) : stringify(value, stringifySafe)
+       if (value === undefined) continue
+`,
+  },
+  {
+    name: "joi-isodate-old",
+    version: "18.3.2",
+    file: "lib/common.js",
+    line: 123,
+    project: "joi",
+    slug: "joi-iso-date-overflow",
+    title: "an impossible calendar date is accepted and rewritten to a different day",
+    summary:
+      "the iso date check tests the shape of the string rather than the calendar, so `2019-02-29` passes and is handed back as `2019-03-01T00:00:00.000Z`, and `2020-04-31` becomes 1 may. A service that stores a birthdate, invoice date or expiry after validation records a day the client never sent, and a range check that crosses the fabricated day includes or excludes the wrong record. No CVE covers 18.3.2.",
+    example:
+      "the record validates an impossible date through the string rule and the date rule, then eleven valid and invalid values. On 18.3.2 both rules accept the impossible date and return a different day; with the record's patch both reject it, and the valid dates, the out of range month and the malformed strings keep their verdicts.",
+    cause:
+      "the pattern checks the month against one to twelve and the day against one to thirty one only, and the accepted text is then handed to the date constructor, which rolls an overflow into the next month, with nothing comparing the parsed fields back to the input. The patch reads the three fields and checks the parsed date matches them.",
+    action: "ParseIsoDate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noImpossibleDate",
+    property:
+      "the record validates an impossible date through two rules and eleven ordinary values, and `noImpossibleDate` requires the impossible date to be rejected while the ordinary values keep their verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseIsoDate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-joi.js",
+    dependencies: [
+      "@hapi/address@5.1.1",
+      "@hapi/formula@3.0.2",
+      "@hapi/hoek@11.0.7",
+      "@hapi/pinpoint@2.0.1",
+      "@hapi/tlds@1.1.4",
+      "@hapi/topo@6.0.2",
+      "@standard-schema/spec@1.1.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseIsoDate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noImpossibleDate = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Joi = loaded.default ?? loaded;
+
+const isAccepted = (schema, value) => schema.validate(value).error === undefined;
+
+const impossible = "2019-02-29";
+const stringResult = Joi.string().isoDate().validate(impossible);
+const dateResult = Joi.date().iso().validate(impossible);
+const stringAccepts = stringResult.error === undefined;
+const dateAccepts = dateResult.error === undefined;
+const stringInvents = stringAccepts && stringResult.value.slice(0, 10) !== impossible;
+const dateInvents = dateAccepts && dateResult.value.toISOString().slice(0, 10) !== impossible;
+
+const leaked = stringInvents && dateInvents;
+const fixed = !stringAccepts && !dateAccepts;
+
+const controls = [
+  isAccepted(Joi.string().isoDate(), "2019-02-28"),
+  isAccepted(Joi.string().isoDate(), "2020-02-29"),
+  isAccepted(Joi.string().isoDate(), "2020-12-31"),
+  !isAccepted(Joi.string().isoDate(), "2020-13-01"),
+  !isAccepted(Joi.string().isoDate(), "2020-1-1"),
+  !isAccepted(Joi.string().isoDate(), "2019-02-29x"),
+  Joi.string().isoDate().validate("2020-06-15").value === "2020-06-15T00:00:00.000Z",
+  isAccepted(Joi.date().iso(), "2020-02-29"),
+  !isAccepted(Joi.date().iso(), "2020/01/01"),
+  !isAccepted(Joi.date().iso(), "2019-2-9"),
+  Joi.date().iso().validate("2020-06-15").value.toISOString() === "2020-06-15T00:00:00.000Z",
+].every(Boolean);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/common.js b/lib/common.js
+index 7f06532..7202b44 100755
+--- a/lib/common.js
++++ b/lib/common.js
+@@ -11,2 +11,3 @@ let Schemas;
+ const internals = {
++    isoCalendarDate: /^(\\d{4})-(\\d{2})-(\\d{2})(?:[T\\s]|$)/,
+     isoDate: /^(?:[-+]\\d{2})?(?:\\d{4}(?!\\d{2}\\b))(?:(-?)(?:(?:0[1-9]|1[0-2])(?:\\1(?:[12]\\d|0[1-9]|3[01]))?|W(?:[0-4]\\d|5[0-2])(?:-?[1-7])?|(?:00[1-9]|0[1-9]\\d|[12]\\d{2}|3(?:[0-5]\\d|6[1-6])))(?![T]$|[T][\\d]+Z$)(?:[T\\s](?:(?:(?:[01]\\d|2[0-3])(?:(:?)[0-5]\\d)?|24\\:?00)(?:[.,]\\d+(?!:))?)(?:\\2[0-5]\\d(?:[.,]\\d+)?)?(?:[Z]|(?:[+-])(?:[01]\\d|2[0-3])(?::?[0-5]\\d)?)?)?)?$/
+@@ -122,3 +123,19 @@ exports.isIsoDate = function (date) {
+ 
+-    return internals.isoDate.test(date);
++    if (!internals.isoDate.test(date)) {
++        return false;
++    }
++
++    const calendar = internals.isoCalendarDate.exec(date);
++    if (!calendar) {
++        return true;
++    }
++
++    const year = Number(calendar[1]);
++    const month = Number(calendar[2]);
++    const day = Number(calendar[3]);
++    const parsed = new Date(0);
++    parsed.setUTCFullYear(year, month - 1, day);
++    return parsed.getUTCFullYear() === year &&
++        parsed.getUTCMonth() === month - 1 &&
++        parsed.getUTCDate() === day;
+ };
+`,
+  },
+  {
+    name: "valibot-multiple-old",
+    version: "1.6.0",
+    file: "library/src/actions/multipleOf/multipleOf.ts",
+    line: 159,
+    project: "valibot",
+    slug: "valibot-multiple-of-decimal",
+    title: "a valid decimal multiple of a fractional divisor is rejected",
+    summary:
+      "the multiple check compares the floating point remainder against zero, so any divisor that is not a power of two rejects correct values: a divisor of `0.01` fails 19.99 and a divisor of `0.1` fails 0.3, while other schema libraries accept them. A price, tax or quantity field guarded by a hundredth returns a validation error for a valid request, and a pipeline that filters rows with the safe parser silently drops them. No CVE covers 1.6.0.",
+    example:
+      "the record checks two decimal multiples and eleven ordinary values through the number and bigint paths. On 1.6.0 both decimal multiples are rejected; with the record's patch they pass, a nearby non multiple stays rejected, and the integer, power of two and bigint cases keep their verdicts.",
+    cause:
+      "the remainder of a division between decimals is computed after the quotient is rounded, so 19.99 divided by 0.01 leaves a tiny non zero remainder and a correct multiple is reported as an issue. The patch compares the quotient with the nearest integer inside a tolerance scaled to the quotient.",
+    action: "CheckMultiple()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noRejectedMultiple",
+    property:
+      "the record checks two decimal multiples and eleven ordinary values, and `noRejectedMultiple` requires the decimal multiples to pass while the ordinary values keep their verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckMultiple>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-valibot.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckMultiple = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noRejectedMultiple = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const v = loaded.default ?? loaded;
+
+const accepts = (divisor, value) =>
+  v.safeParse(v.pipe(v.number(), v.multipleOf(divisor)), value).success;
+const acceptsBig = (divisor, value) =>
+  v.safeParse(v.pipe(v.bigint(), v.multipleOf(divisor)), value).success;
+
+const leaked = !accepts(0.01, 19.99) && !accepts(0.1, 0.3);
+const fixed = accepts(0.01, 19.99) && accepts(0.1, 0.3);
+
+const controls = [
+  accepts(0.1, 0.1),
+  accepts(0.25, 0.75),
+  accepts(0.001, 0.007),
+  accepts(3, 9),
+  accepts(1, -15),
+  !accepts(0.01, 19.999),
+  !accepts(0.1, 1.05),
+  !accepts(2, 5),
+  !accepts(5, Infinity),
+  acceptsBig(5n, 15n),
+  !acceptsBig(5n, 14n),
+].every(Boolean);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/library/src/actions/multipleOf/multipleOf.ts b/library/src/actions/multipleOf/multipleOf.ts
+index 9d543a89..d5d7c7ef 100644
+--- a/library/src/actions/multipleOf/multipleOf.ts
++++ b/library/src/actions/multipleOf/multipleOf.ts
+@@ -157,4 +157,3 @@ export function multipleOf(
+     '~run'(dataset, config) {
+-      // @ts-expect-error
+-      if (dataset.typed && dataset.value % this.requirement != 0) {
++      if (dataset.typed && !_isMultipleOf(dataset.value, this.requirement)) {
+         _addIssue(this, 'multiple', dataset, config);
+@@ -165 +164,24 @@ export function multipleOf(
+ }
++
++/**
++ * Returns whether a value is a multiple of a divisor. Dividing two decimals
++ * rounds, so \`0.3 / 0.1\` is not an exact integer and comparing the remainder to
++ * zero rejects valid multiples such as \`19.99 / 0.01\`. The quotient is compared
++ * against the nearest integer with a tolerance of four scaled epsilons instead.
++ *
++ * @param value The value to test.
++ * @param divisor The divisor.
++ *
++ * @returns Whether the value is a multiple.
++ */
++function _isMultipleOf(value: Input, divisor: Input): boolean {
++  if (typeof value === 'bigint' && typeof divisor === 'bigint') {
++    return value % divisor === 0n;
++  }
++  if (typeof value === 'number' && typeof divisor === 'number') {
++    const ratio = value / divisor;
++    const rounded = Math.round(ratio);
++    return Math.abs(ratio - rounded) < 4 * Number.EPSILON * Math.max(Math.abs(ratio), 1);
++  }
++  return false;
++}
+`,
+  },
 ];

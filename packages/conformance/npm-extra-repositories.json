@@ -1218,5 +1218,25 @@
     "name": "nf-request-redirect-old",
     "repository": "https://github.com/node-fetch/node-fetch.git",
     "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f"
+  },
+  {
+    "name": "pino-wildcard-old",
+    "repository": "https://github.com/pinojs/pino.git",
+    "commit": "b29dbe97820630e7128e464c50263b427965ec99"
+  },
+  {
+    "name": "pino-censor-old",
+    "repository": "https://github.com/pinojs/pino.git",
+    "commit": "b29dbe97820630e7128e464c50263b427965ec99"
+  },
+  {
+    "name": "joi-isodate-old",
+    "repository": "https://github.com/hapijs/joi.git",
+    "commit": "7cfb3ce20017a4289f7efdcd8803625d4be889df"
+  },
+  {
+    "name": "valibot-multiple-old",
+    "repository": "https://github.com/fabian-hiller/valibot.git",
+    "commit": "8bf78616c34fb9d2fa15eae497f4877f1af8335b"
   }
 ]
