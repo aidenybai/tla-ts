@@ -920,6 +920,7 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 export interface Search {
   properties: Properties;
   toRecord: (state: Value[]) => Record<string, Value>;
+  getTraceRecord: (state: State) => Record<string, Value>;
   evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
@@ -994,6 +995,9 @@ const toAliasRecord = (value: Value) => {
   if (!pairs.every((pair) => typeof pair[0] === "string")) return undefined;
   return Object.fromEntries(pairs.map((pair) => [String(pair[0]), pair[1]]));
 };
+
+export const getTraceState = (state: State): Value[] =>
+  state.map((value) => value ?? createModelValue("null"));
 
 export const getIncompleteSuccessorMessage = (
   missing: string[],
@@ -1771,8 +1775,7 @@ export const createSearch = (
       : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
-  const getStateRecord = (state: State) =>
-    toRecord(state.map((value) => value ?? createModelValue("null")));
+  const getTraceRecord = (state: State) => toRecord(getTraceState(state));
   const getAliasRecord = (
     alias: string,
     state: State,
@@ -1789,14 +1792,14 @@ export const createSearch = (
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
       return {
-        ...getStateRecord(state),
+        ...getTraceRecord(state),
         [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
       };
     }
   };
   const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
     const record = getAliasRecord(alias, state, next);
-    return record ? setAliasedState(record, () => getStateRecord(state)) : getStateRecord(state);
+    return record ? setAliasedState(record, () => getTraceRecord(state)) : getTraceRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
   const isStartupValueReplayed = hasReplayedStartupValue(environment);
@@ -1804,6 +1807,7 @@ export const createSearch = (
     properties,
     spec,
     toRecord,
+    getTraceRecord,
     evaluateAlias,
     getGraphState: (state, fingerprint, level) => ({
       fingerprint: BigInt.asIntN(64, fingerprint),

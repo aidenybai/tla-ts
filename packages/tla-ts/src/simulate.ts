@@ -34,6 +34,7 @@ import {
   collectInitialStates,
   createOutputCapture,
   getIncompleteSuccessorMessage,
+  getTraceState,
   prepareSearch,
   reportAssumptionViolation,
   reportPostconditionViolation,
@@ -69,7 +70,6 @@ import {
 } from "./tlc/tlcext-operators";
 import {
   computeOnFailure,
-  createModelValue,
   createRecord,
   formatErrorState,
   formatFingerprintedState,
@@ -507,8 +507,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     evaluatedNode = node;
     return node;
   };
-  const toRecord = (state: (Value | undefined)[]) =>
-    search.toRecord(state.map((value) => value ?? createModelValue("null")));
+  const toRecord = search.getTraceRecord;
   const toTraceSteps = (
     trace: TraceNode[],
     positions = trace.map((_node, index) => index),
@@ -817,11 +816,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     } catch (error) {
       if (error === STOP_WALK) return { successors: keptSuccessors, error: failure };
       if (!(error instanceof TlaIncompleteSuccessorError)) throw error;
-      const node = toNode(
-        error.state.map((value) => value ?? createModelValue("null")),
-        action,
-        current,
-      );
+      const node = toNode(getTraceState(error.state), action, current);
       node.incomplete = error.state;
       const text = getIncompleteSuccessorMessage(
         error.variables,

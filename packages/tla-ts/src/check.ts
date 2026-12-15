@@ -88,6 +88,7 @@ import {
   createTraceSpecWriter,
   getIncompleteSuccessorMessage,
   getModelConfig,
+  getTraceState,
   findAssumptionViolation,
   reportInitialStatesProgress,
   reportStartup,
@@ -162,7 +163,6 @@ import {
 } from "./typed-tier";
 import {
   createCanonicalizer,
-  createModelValue,
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
@@ -2054,7 +2054,7 @@ const searchStates = (
         reportInitialStatesProgress(runtime.initialStates, onInitialProgress);
         runtime.generatedStates++;
         runtime.initialStates++;
-        const state = error.state.map((value) => value ?? createModelValue("null"));
+        const state = getTraceState(error.state);
         // Deviation from TLC: CounterExample holds a Java null for an unassigned variable and leaks a NullPointerException, where tla-ts binds the model value null.
         const checked = checkTracePostconditions(
           [{ action: undefined, label: undefined, state: toRecord(state) }],
