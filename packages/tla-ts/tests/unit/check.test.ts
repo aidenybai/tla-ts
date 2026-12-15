@@ -12141,6 +12141,33 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it.each([
+    ["x' = IsFiniteSet(TLCEval(((x..50000) \\X (1..50000))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(([1..32 -> {x,1}])))", [0, 0, 0, 832, 0, 130, 0]],
+    ["x' = IsFiniteSet(TLCEval(([a:x..50000,b:1..50000])))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(((x..7) \\X (1..8))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval(([x..3 -> {x,1}])))", [0, 0, 0, 104, 0, 74, 0]],
+    [
+      "x' = IsFiniteSet(TLCEval(((x..2) \\X ((1..50000) \\X (1..50000)))))",
+      [0, 0, 0, 52, 0, 56, 0, 0],
+    ],
+    ["x' = IsFiniteSet(TLCEval((x..1) \\X (SUBSET (1..31))))", [0, 0, 0, 52, 0, 0]],
+    ["x' = IsFiniteSet(TLCEval([a: SUBSET (x..31), b:{x}]))", [0, 0, 0, 52, 0, 54, 0]],
+  ])("charges the product in %s through the first rejected insertion", async (next, expected) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toContain(
+      "Attempted to construct a set with too many elements (>12).",
+    );
+    expect(
+      result.coverage?.relations.at(-1)?.expressions.map((expression) => expression.cost),
+    ).toEqual(expected);
+  });
+
   it("stops at the first infinite parameter before charging a later union under -coverage", async () => {
     const result = await check({
       source:

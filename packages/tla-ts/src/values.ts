@@ -243,7 +243,7 @@ type ConvertibleSetValue =
   | FilteredSetValue
   | UnionValue;
 
-const isCartesianProduct = (value: ObjectValue) =>
+export const isCartesianProduct = (value: ObjectValue) =>
   value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet";
 
 const isLazySet = (value: ObjectValue): value is ConvertibleSetValue =>
@@ -3558,7 +3558,7 @@ const collectUnboundedSet = (
   return set.elements;
 };
 
-const getStreamedSize = (set: Value): number | undefined => {
+export const getStreamedSize = (set: Value): number | undefined => {
   if (typeof set !== "object") return undefined;
   switch (set.kind) {
     case "Set":
@@ -3571,8 +3571,10 @@ const getStreamedSize = (set: Value): number | undefined => {
     }
     case "FunctionSet": {
       const domain = getStreamedSize(set.domain);
+      if (domain === undefined) return undefined;
+      if (domain === 0) return 1;
       const range = getStreamedSize(set.range);
-      return domain === undefined || range === undefined ? undefined : range ** domain;
+      return range === undefined ? undefined : range ** domain;
     }
     case "RecordSet":
     case "ProductSet": {
@@ -3581,6 +3583,7 @@ const getStreamedSize = (set: Value): number | undefined => {
       for (let index = 0; index < components.length; index++) {
         const componentSize = getStreamedSize(components[index]);
         if (componentSize === undefined) return undefined;
+        if (componentSize === 0) return 0;
         size *= componentSize;
       }
       return size;

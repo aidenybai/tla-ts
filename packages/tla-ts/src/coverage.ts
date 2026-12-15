@@ -48,11 +48,13 @@ import {
   getMaximumSetSize,
   getProductComponent,
   getStreamedElements,
+  getStreamedSize,
   getValueNode,
   hasSetCost,
   isChargedMember,
   isElementOf,
   isElementOfWith,
+  isCartesianProduct,
   isEmptySet,
   MAXIMUM_INTEGER,
   isFiniteSet,
@@ -1310,7 +1312,7 @@ const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
   let knownProduct = 1;
   for (let index = 0; index < sizes.length; index++) {
     const component = getProductComponent(set, index);
-    const known = getKnownSize(component);
+    const known = getComponentDrawCount(component);
     sizes[index] = known ?? -1;
     if (known !== undefined) {
       knownProduct *= known;
@@ -1334,10 +1336,7 @@ const createProductSetEnumerator = (
   set: Value,
   size: number | undefined,
 ) => {
-  if (typeof set !== "object") return undefined;
-  if (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") {
-    return undefined;
-  }
+  if (typeof set !== "object" || !isCartesianProduct(set)) return undefined;
   if (set.cost?.charges === undefined) return undefined;
   const sizes = getComponentSizes(set, size);
   if (sizes === undefined) return undefined;
@@ -1379,7 +1378,7 @@ export const createFilterBaseEnumerator = (
   if (
     node === undefined ||
     typeof set !== "object" ||
-    (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") ||
+    !isCartesianProduct(set) ||
     set.cost?.charges !== undefined
   ) {
     return createProductSetEnumerator(coverage, set, undefined);
@@ -1468,8 +1467,10 @@ const hasKnownSize = (set: Value): boolean => {
   }
 };
 
-const getUnionPartSize = (set: Value) => {
-  if (typeof set !== "object" || set.kind !== "Subset") return getKnownSize(set);
+const getComponentDrawCount = (set: Value) => {
+  if (typeof set !== "object") return undefined;
+  if (isCartesianProduct(set)) return getStreamedSize(set) ?? getKnownSize(set);
+  if (set.kind !== "Subset") return getKnownSize(set);
   // TLC's SubsetValue#elements sizes the base even when SubsetValue#size would overflow.
   return getKnownSize(set.base) === undefined ? undefined : 2 ** getCardinality(set.base);
 };
@@ -1481,8 +1482,8 @@ const createUnionEnumerator = (
 ): ChargedEnumerator | undefined => {
   if (set.cost?.charges === undefined) return undefined;
   const node = set.cost.node;
-  const knownLeft = getUnionPartSize(set.left);
-  const knownRight = getUnionPartSize(set.right);
+  const knownLeft = getComponentDrawCount(set.left);
+  const knownRight = getComponentDrawCount(set.right);
   const leftSize =
     knownLeft ?? (size !== undefined && knownRight !== undefined ? size - knownRight : undefined);
   const rightSize =
@@ -1513,7 +1514,7 @@ const createUnionOfSetsEnumerator = (
   // eslint-disable-next-line unicorn/no-new-array
   const sizes = new Array<number>(sets.length);
   for (let index = 0; index < sets.length; index++) {
-    const known = getUnionPartSize(sets[index]);
+    const known = getComponentDrawCount(sets[index]);
     if (known === undefined) return undefined;
     sizes[index] = known;
   }
@@ -1663,10 +1664,13 @@ const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator 
 const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
   if (set.kind === "SetOperation" && drainChargedSet(coverage, set, true) !== undefined)
     return true;
-  const enumerator = getSetEnumerator(coverage, set);
+  const productSize = isCartesianProduct(set) ? getStreamedSize(set) : undefined;
+  const enumerator =
+    productSize === undefined
+      ? getSetEnumerator(coverage, set)
+      : createProductSetEnumerator(coverage, set, productSize);
   if (!enumerator) return false;
-  const limit =
-    set.kind === "Union" || set.kind === "SetOperation" ? getMaximumSetSize() : Infinity;
+  const limit = set.kind === "Subset" ? Infinity : getMaximumSetSize();
   let size = 0;
   while (enumerator.next()) {
     if (size === limit) return true;
