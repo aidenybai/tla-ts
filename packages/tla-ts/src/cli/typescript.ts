@@ -1,5 +1,4 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
-import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -15,7 +14,7 @@ import {
   UNSETTLED_AWAIT_EXIT_CODE,
   UNSETTLED_AWAIT_WARNING,
 } from "../exit-codes";
-import { getJsTlaRuntime } from "../compile";
+import { getJsTlaRuntime, type CompiledSpec } from "../compile";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -29,8 +28,6 @@ import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
-import type { JsTlaSpec } from "../typescript/spec/compile";
-import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
 
 interface NodeWarning {
@@ -38,16 +35,7 @@ interface NodeWarning {
   code: string | undefined;
 }
 
-export interface LearnedInput {
-  source: string;
-  config: string;
-  loadModule: (name: string) => string | undefined;
-  preparedModules: PreparedModule[];
-  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedInput;
-  answerHost?: (key: Value) => string | undefined;
-}
-
-export interface CompiledInput extends LearnedInput {
+export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   path: string;
   specPath: string;
   isScript: boolean;
@@ -629,18 +617,15 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
         system,
       })
     : model;
-  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
-    source: learned.source,
-    config: learned.config,
-    loadModule: learned.loadModule,
-    preparedModules: learned.preparedModules,
-    learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
-    answerHost: learned.answerHost,
-  });
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    ...getLearned(spec),
+    source: spec.source,
+    config: spec.config,
+    loadModule: spec.loadModule,
+    preparedModules: spec.preparedModules,
+    learnKeys: spec.learnKeys,
+    answerHost: spec.answerHost,
     isScript: model.isScript,
     notes: model.notes,
     warnings: await getTypelessWarnings(path, text, spec.typelessModules, system),
