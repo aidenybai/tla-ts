@@ -39,7 +39,7 @@ import {
   type PeriodicGraph,
 } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
-import { permuteValue, type Images } from "./symmetry";
+import { advancePermutation, permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
 import {
   bindValue,
@@ -10974,36 +10974,12 @@ const getArrangementRank = (arrangement: Int32Array, starts: Int32Array) => {
   return rank;
 };
 
-const reverse = (values: Int32Array, start: number, end: number) => {
-  for (let left = start, right = end - 1; left < right; left++, right--) {
-    const value = values[left];
-    values[left] = values[right];
-    values[right] = value;
-  }
-};
-
-const permute = (order: Int32Array, start: number, end: number) => {
-  let pivot = end - 2;
-  while (pivot >= start && order[pivot] > order[pivot + 1]) pivot--;
-  if (pivot < start) {
-    reverse(order, start, end);
-    return false;
-  }
-  let successor = end - 1;
-  while (order[successor] < order[pivot]) successor--;
-  const atom = order[pivot];
-  order[pivot] = order[successor];
-  order[successor] = atom;
-  reverse(order, pivot + 1, end);
-  return true;
-};
-
 const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) => {
   for (let orbit = starts.length - 2; orbit >= 0; orbit--) {
     for (let end = starts[orbit + 1]; end > starts[orbit];) {
       let start = end - 1;
       while (start > starts[orbit] && sums[order[start - 1]] === sums[order[end - 1]]) start--;
-      if (end - start > 1 && permute(order, start, end)) return true;
+      if (end - start > 1 && advancePermutation(order, start, end)) return true;
       end = start;
     }
   }
