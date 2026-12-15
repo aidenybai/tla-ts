@@ -88,7 +88,7 @@ const worker = new Worker(
         spec.mode === "raw"
           ? "StepEnd(s) == ClockStepEnd(" + state + ")"
           : spec.mode === "compared"
-            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
+            ? "StepEnd(s) == ClockStepEnd(LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\"))"
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -215,13 +215,15 @@ const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
 
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
+const expectCounts = (result: ModelResult) => expect(getCounts(result), result.message);
+
 describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("checks the calls of a model without state", () => {
     const getSource = (expected: number) =>
       `const memo = [1, 2];\nexport const isTotal = () => memo.reduce((sum, value) => sum + value, 0) === ${expected};\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource(3)))).toEqual(["success", 0, 0]);
+      expectCounts(await checkModel(getSource(3))).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
@@ -268,7 +270,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect(await getThrows(4)).toEqual([false, false, false]);
-      expect(getCounts(await checkModel(getSource(4)))).toEqual(["success", 0, 0]);
+      expectCounts(await checkModel(getSource(4))).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
@@ -284,7 +286,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `let count = 0;\nconst add = () => {\n  count = Math.min(count + 1, 3);\n};\nexport const bump = () => {\n  add();\n};\nexport const isSmall = () => count <= ${most};\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource(3)))).toEqual(["success", 4, 5]);
+      expectCounts(await checkModel(getSource(3))).toEqual(["success", 4, 5]);
     });
 
     it("rejects another result", async () => {
@@ -297,7 +299,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `export const isCode = (codes: [number, number, number, number, number, number, number, number]) => codes.length === 8;\nexport const twice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 2;\n};\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource(2)))).toEqual(["success", 0, 0]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
@@ -325,7 +327,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node where optional fields are exact", async () => {
-      expect(getCounts(await innerCheck(2, true))).toEqual(["success", 0, 0]);
+      expectCounts(await innerCheck(2, true)).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
@@ -345,12 +347,12 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `export const half = (n: bigint) => {\n  if ((n as unknown) === 1 || typeof n !== "bigint" || n === ${thrown}) throw new Error("thrown");\n  return n / 2n;\n};\nexport const either = (n: bigint | number) => (typeof n === "bigint" ? n / 2n : n / 2);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("4n")))).toEqual(["success", 0, 0]);
+      expectCounts(await checkModel(getSource("4n"))).toEqual(["success", 0, 0]);
     });
 
     it("keeps a BigInt in the state, lowered or not", async () => {
-      expect(getCounts(await checkModel(STATE))).toEqual(["deadlock", 7, 10]);
-      expect(getCounts(await checkModel(STATE, "spec.ts", "lowered"))).toEqual(["deadlock", 7, 10]);
+      expectCounts(await checkModel(STATE)).toEqual(["deadlock", 7, 10]);
+      expectCounts(await checkModel(STATE, "spec.ts", "lowered")).toEqual(["deadlock", 7, 10]);
     });
 
     it("tells a lowered converter that flips a BigInt", async () => {
@@ -379,15 +381,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const keys = [{}, {}];\nconst cache = new WeakMap<object, number>();\nlet count = 0;\nexport const tick = () => {\n  cache.set({}, count);\n  if (count < 2) {\n    cache.set(keys[count], count);\n    count += 1;\n  }\n};\nexport const isCached = () =>\n  count ${operator} 2 && keys.slice(0, count).every((key, index) => cache.get(key) === index);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["success", 3, 4]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["success", 3, 4]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "success",
         3,
         4,
@@ -400,16 +402,16 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const keys = [{ name: "a" }, { name: "b" }, { name: "c" }];\nconst cache = new WeakMap<object, { index: number; key: object }>();\nconst state = { count: 0 };\nconst getReader = () => () => state.count;\nexport const tick = () => {\n  cache.set({}, { index: -1, key: getReader() });\n  if (state.count < 3) {\n    cache.set(keys[state.count], { index: state.count, key: keys[(state.count + 1) % 3] });\n    state.count += 1;\n  }\n};\nexport const peek = () => {\n  cache.set({}, { index: -1, key: getReader() });\n  return state.count;\n};\nexport const isCached = () =>\n  state.count ${operator} 3 && keys.slice(0, state.count).every((key, index) => cache.get(key)?.index === index);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["success", 4, 5]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["success", 4, 5]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 4, 4]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 4, 4]);
     });
 
     it("numbers the state as a full walk and ESCanonical do", async () => {
       const result = await checkModel(getSource("<="), "spec.ts", "compared");
-      expect(getCounts(result)).toEqual(["success", 4, 5]);
+      expectCounts(result).toEqual(["success", 4, 5]);
       expect(result.fallbacks.map((fallback) => fallback[0])).toEqual([
         "the start has no walk log",
       ]);
@@ -450,7 +452,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         { isLinked: true },
         { isLinked: true },
       ]);
-      expect(getCounts(await checkModel(source, path, "compared"))).toEqual(["success", 2, 3]);
+      expectCounts(await checkModel(source, path, "compared")).toEqual(["success", 2, 3]);
     });
 
     it("rejects another result", async () => {
@@ -458,7 +460,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const source = getSource(1);
       writeFileSync(path, source);
       expect(runStepsInNode(path, ["fill"])).toEqual([{ isLinked: true }, { isLinked: false }]);
-      expect(getCounts(await checkModel(source, path))).toEqual(["invariant-violation", 2, 2]);
+      expectCounts(await checkModel(source, path)).toEqual(["invariant-violation", 2, 2]);
     });
   });
 
@@ -467,15 +469,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -504,15 +506,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const pattern = /a/g;\nlet count = 0;\nexport const tick = () => {\n  if (count < 2 && pattern.test("aa")) count += 1;\n};\nexport const isSmall = () => count ${operator} 2 && pattern.lastIndex === count;\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -525,15 +527,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `class FakeNode {\n  tag = "div";\n}\nconst node: any = new FakeNode();\nconst key = "__reactFiber$" + Math.random().toString(36).slice(2);\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    node[key] = count;\n    count += 1;\n  }\n};\nexport const isKeyed = () => count ${operator} 2 && (count === 0 || node[key] === count - 1);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -578,15 +580,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const bytes = new Uint8Array(2);\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    bytes[count] = 1;\n    count += 1;\n  }\n};\nexport const isSmall = () => count ${operator} 2 && bytes[0] + bytes[1] === count;\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -599,15 +601,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const front: object[] = [];\nconst items = Array.from({ length: 300 }, (_, index) => ({ index }));\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    front.unshift({ count });\n    count += 1;\n  }\n};\nexport const isKept = () =>\n  count ${operator} 2 && front.length === count && items.every((item, index) => item.index === index);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -620,7 +622,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const handlers: (() => number)[] = [];\nconst items = [{ index: 0 }, { index: 1 }];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    const seen = count;\n    handlers.unshift(() => seen);\n    count += 1;\n  }\n};\nexport const isKept = () =>\n  count ${operator} 2 &&\n  handlers.every((handler, index) => handler() === count - 1 - index) &&\n  items.every((item, index) => item.index === index);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -628,7 +630,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<"), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<"), "spec.ts", "compared")).toEqual([
         "invariant-violation",
         3,
         3,
@@ -641,15 +643,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const keys = [{ id: 0 }, { id: 1 }];\nconst cache = new WeakMap<object, number>();\nkeys.forEach((key, index) => cache.set(key, index));\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    count += 1;\n    if (count === 2) keys.pop();\n  }\n};\nexport const isCached = () =>\n  count ${operator} 2 && keys.every((key, index) => cache.get(key) === index);\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -662,16 +664,16 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `type Pair = [{ first: { count: number } }, { count: number }];\nconst rows: { index: number }[] = [];\nconst items: object[] = [];\nconst cache = new WeakMap<object, number | Pair>();\nfor (let index = 0; index < 300; index++) {\n  const row = { index };\n  rows.push(row);\n  items.push(index % 40 === 7 ? new Map([[index, row]]) : index % 40 === 9 ? Promise.resolve(row) : row);\n  if (index % 40 === 3) cache.set(row, index);\n  if (index % 40 === 5) items.push(new WeakRef(row), new WeakSet([row]));\n}\nconst seen = (() => {\n  const initial = { count: -1 };\n  cache.set(rows[3], [{ first: initial }, initial]);\n  return new WeakSet([initial]);\n})();\nlet count = 0;\nexport const tick = () => {\n  if (count < 3) {\n    rows[100 + 40 * count].index = -count;\n    const first = { count };\n    const second = { first };\n    cache.set(rows[3], [second, first]);\n    count += 1;\n  }\n};\nexport const isKept = () => {\n  const entry = cache.get(rows[3]);\n  return (\n    count ${operator} 3 &&\n    rows.every((row, index) =>\n      row.index === (index >= 100 && index < 100 + 40 * count && index % 40 === 20 ? (100 - index) / 40 : index),\n    ) &&\n    typeof entry === "object" &&\n    entry[0].first === entry[1] &&\n    entry[1].count === count - 1 &&\n    seen.has(entry[1]) === (count === 0)\n  );\n};\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 4, 4]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 4, 4]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 4, 4]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 4, 4]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
       const result = await checkModel(getSource("<="), "spec.ts", "compared");
-      expect(getCounts(result)).toEqual(["deadlock", 4, 4]);
+      expectCounts(result).toEqual(["deadlock", 4, 4]);
       expect(result.fallbacks.map((fallback) => fallback[0])).toEqual([
         "the start has no walk log",
       ]);
@@ -697,11 +699,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `let count = 0;\nexport const isSmall = () => count ${operator} 0;\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["success", 1, 1]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["success", 1, 1]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 1, 1]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 1, 1]);
     });
   });
 
@@ -710,11 +712,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `let count = 0;\nexport const tick = (n: 0 | 1) => {\n  if (n > ${bound} && count < 1) count += 1;\n};\nexport const isSmall = () => count <= 1;\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource(1)))).toEqual(["deadlock", 1, 1]);
+      expectCounts(await checkModel(getSource(1))).toEqual(["deadlock", 1, 1]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource(0)))).toEqual(["deadlock", 2, 2]);
+      expectCounts(await checkModel(getSource(0))).toEqual(["deadlock", 2, 2]);
     });
   });
 
@@ -723,11 +725,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `let handler: (() => number) | undefined;\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += handler === undefined ? 1 : handler();\n};\nexport const isSmall = () => count ${operator} 2;\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
   });
 
@@ -736,11 +738,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const box = { then: 1 };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += box.then;\n};\nexport const isSmall = () => count < ${limit};\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource(3)))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource(3))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource(2)))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["invariant-violation", 3, 3]);
     });
   });
 
@@ -749,15 +751,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `const promises: Promise<number>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    promises.push(Promise.resolve(count), ${rejected});\n    count += 1;\n  }\n};\nexport const isSmall = () => count ${operator} 2;\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("<="), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -772,6 +774,27 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
           )
         ).message,
       ).toContain('the second argument was:\n"1"');
+    });
+  });
+
+  describe("runs the step after a job outside the job, as Node does", () => {
+    const getSource = (operator: string) =>
+      `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
+
+    it("agrees with Node, whichever promise the last job settled", async () => {
+      expectCounts(await checkModel(getSource("<="))).toEqual(["deadlock", 2, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource("<"))).toEqual(["invariant-violation", 2, 2]);
+    });
+
+    it("derefs a WeakRef whose target the module keeps after a step's job", async () => {
+      expectCounts(
+        await checkModel(
+          `export const target = { size: 1 };\nconst ref = new WeakRef(target);\nlet count = 0;\nexport const tick = () => {\n  if (count < 1) Promise.resolve().then(() => {\n    count += 1;\n  });\n};\nexport const look = () => {\n  if (ref.deref() !== target) throw new Error("collected");\n};\nexport const isSmall = () => count <= 1;\n`,
+        ),
+      ).toEqual(["deadlock", 2, 2]);
     });
   });
 
@@ -792,11 +815,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(runStepsInNode(path, ["start", "start", "start"])).toEqual(
         Array.from({ length: 4 }, () => ({ isOrdered: true })),
       );
-      expect(getCounts(await checkModel(readFileSync(path, "utf8"), path))).toEqual([
-        "success",
-        3,
-        4,
-      ]);
+      expectCounts(await checkModel(readFileSync(path, "utf8"), path)).toEqual(["success", 3, 4]);
     });
 
     it("rejects another result", async () => {
@@ -821,11 +840,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `let count = 0;\nexport const tick = () => {\n  if (count < 2 && typeof console.warn === "function") count += 1;\n};\nexport const isSmall = () => count ${operator} 2;\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("<="), "spec.mts"))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource("<="), "spec.mts")).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("<"), "spec.mts"))).toEqual([
+      expectCounts(await checkModel(getSource("<"), "spec.mts")).toEqual([
         "invariant-violation",
         3,
         3,
@@ -844,15 +863,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=")).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await innerCheck("<")).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=", "compared")).toEqual(["deadlock", 3, 3]);
     });
   });
 
@@ -861,19 +880,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `let count = 0;\nexport const tick = () => {\n  count += 1;\n};\nexport const isSmall = () => ${innerCheck};\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("count < 3")))).toEqual([
-        "invariant-violation",
-        4,
-        4,
-      ]);
+      expectCounts(await checkModel(getSource("count < 3"))).toEqual(["invariant-violation", 4, 4]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource("count < 2")))).toEqual([
-        "invariant-violation",
-        3,
-        3,
-      ]);
+      expectCounts(await checkModel(getSource("count < 2"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("stops where the invariant holds within the bound, never reporting success", async () => {
@@ -907,7 +918,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("checks the rest of the states where it never returns false, as Node finds", async () => {
       const explored = await exploreInNode(getSource("boolean", false), "spec.ts");
       expect(explored.status).toBe("deadlock");
-      expect(getCounts(await checkModel(getSource("any", false)))).toEqual([
+      expectCounts(await checkModel(getSource("any", false))).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
@@ -917,7 +928,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("finds Node's violation where the function returns a boolean", async () => {
       const explored = await exploreInNode(getSource("boolean"), "spec.ts");
       expect(explored.status).toBe("invariant-violation");
-      expect(getCounts(await checkModel(getSource("")))).toEqual([
+      expectCounts(await checkModel(getSource(""))).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
@@ -936,15 +947,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=")).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await innerCheck("<")).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=", "compared")).toEqual(["deadlock", 3, 3]);
     });
   });
 
@@ -959,15 +970,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=")).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await innerCheck("<")).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=", "compared")).toEqual(["deadlock", 3, 3]);
     });
   });
 
@@ -982,15 +993,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=")).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await innerCheck("<")).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck("<=", "compared")).toEqual(["deadlock", 3, 3]);
     });
   });
 
@@ -999,16 +1010,14 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `Function.prototype.box = { get: () => "wrong" };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isDecoder = () => ${innerCheck};\n`;
 
     it("agrees with Node", async () => {
-      expect(
-        getCounts(await checkModel(getSource('typeof new TextDecoder() === "object"'), "spec.mjs")),
+      expectCounts(
+        await checkModel(getSource('typeof new TextDecoder() === "object"'), "spec.mjs"),
       ).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(
-        getCounts(
-          await checkModel(getSource('typeof new TextDecoder() === "function"'), "spec.mjs"),
-        ),
+      expectCounts(
+        await checkModel(getSource('typeof new TextDecoder() === "function"'), "spec.mjs"),
       ).toEqual(["invariant-violation", 1, 1]);
     });
 
@@ -1022,13 +1031,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(
-        getCounts(
-          await checkModel(
-            getSource('typeof new TextDecoder() === "object"'),
-            "spec.mjs",
-            "compared",
-          ),
+      expectCounts(
+        await checkModel(
+          getSource('typeof new TextDecoder() === "object"'),
+          "spec.mjs",
+          "compared",
         ),
       ).toEqual(["deadlock", 3, 3]);
     });
@@ -1045,7 +1052,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await innerCheck('typeof AsyncResource === "function"'))).toEqual([
+      expectCounts(await innerCheck('typeof AsyncResource === "function"')).toEqual([
         "deadlock",
         3,
         3,
@@ -1053,7 +1060,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await innerCheck('typeof AsyncResource === "object"'))).toEqual([
+      expectCounts(await innerCheck('typeof AsyncResource === "object"')).toEqual([
         "invariant-violation",
         1,
         1,
@@ -1067,9 +1074,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(
-        getCounts(await innerCheck('typeof AsyncResource === "function"', "compared")),
-      ).toEqual(["deadlock", 3, 3]);
+      expectCounts(await innerCheck('typeof AsyncResource === "function"', "compared")).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
     });
   });
 
@@ -1078,11 +1087,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `// Each step then counts one more.\nlet count = 0;\nexport const step = () => {\n  if (count < 2) count++;\n};\nexport const isSmall = () => count < ${limit};\n`;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource(3)))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(getSource(3))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await checkModel(getSource(2)))).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["invariant-violation", 3, 3]);
     });
   });
 
@@ -1101,21 +1110,17 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(
-        getCounts(
-          await innerCheck(
-            'export const undo = (value: 0 | 1) => {\n  if (flip(flip(value)) !== value) throw new Error("undone");\n  return value;\n};\n',
-          ),
+      expectCounts(
+        await innerCheck(
+          'export const undo = (value: 0 | 1) => {\n  if (flip(flip(value)) !== value) throw new Error("undone");\n  return value;\n};\n',
         ),
       ).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
-      expect(
-        getCounts(
-          await innerCheck(
-            'export const undo = (value: 0 | 1) => {\n  if (flip(value) !== value) throw new Error("undone");\n  return value;\n};\n',
-          ),
+      expectCounts(
+        await innerCheck(
+          'export const undo = (value: 0 | 1) => {\n  if (flip(value) !== value) throw new Error("undone");\n  return value;\n};\n',
         ),
       ).toEqual(STOPPED_ASSUMPTION);
     });
@@ -1125,11 +1130,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `export let name: "a" | "b" | undefined;\nexport const rename = (value: "a" | "b" | undefined) => {\n  name = value;\n};\nexport const undo = (value: 0 | 1) => {\n  if (${undone} !== value) throw new Error("undone");\n  return value;\n};\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await innerCheck(getBody("flip(flip(value))")))).toEqual([
-          "success",
-          3,
-          12,
-        ]);
+        expectCounts(await innerCheck(getBody("flip(flip(value))"))).toEqual(["success", 3, 12]);
       });
 
       it("rejects another result", async () => {
@@ -1145,7 +1146,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const result = await innerCheck(
         'export const twice = (value: 0 | 1 | 2) => {\n  if (value === 2) throw new RangeError("two");\n  return flip(flip(value));\n};\n',
       );
-      expect(getCounts(result)).toEqual(STOPPED_ASSUMPTION);
+      expectCounts(result).toEqual(STOPPED_ASSUMPTION);
     });
 
     describe("keeps the state of a module whose step writes it", () => {
@@ -1153,19 +1154,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `let count = 0;\nexport const tick = () => {\n  count = count === flip(0) + 1 ? 0 : count + 1;\n};\nexport const isBounded = () => count ${operator} 2;\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await innerCheck(getBody("<=")))).toEqual(["success", 3, 4]);
+        expectCounts(await innerCheck(getBody("<="))).toEqual(["success", 3, 4]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await innerCheck(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
+        expectCounts(await innerCheck(getBody("<"))).toEqual(["invariant-violation", 3, 3]);
       });
 
       it("numbers the state natively as ESCanonical does", async () => {
         const source = `import { flip } from "./flip.ts";\n${getBody("<=")}`;
         writeFileSync(join(directory, "compared.ts"), source);
-        expect(
-          getCounts(await checkModel(source, join(directory, "compared.ts"), "compared")),
-        ).toEqual(["success", 3, 4]);
+        expectCounts(await checkModel(source, join(directory, "compared.ts"), "compared")).toEqual([
+          "success",
+          3,
+          4,
+        ]);
       });
     });
 
@@ -1174,11 +1177,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `export const short = (text: "a" | "bb" | undefined) => {\n  if (flip(0) !== 1 || (text !== undefined && text.length >= ${bound})) throw new Error("long");\n  return text;\n};\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await innerCheck(getBody(3)))).toEqual(["success", 0, 0]);
+        expectCounts(await innerCheck(getBody(3))).toEqual(["success", 0, 0]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await innerCheck(getBody(2)))).toEqual(STOPPED_ASSUMPTION);
+        expectCounts(await innerCheck(getBody(2))).toEqual(STOPPED_ASSUMPTION);
       });
     });
 
@@ -1187,11 +1190,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `export const Undone = (value: 0 | 1) => {\n  if (flip(${operator}) !== value) throw new Error("undone");\n  return value;\n};\nexport const heap = () => flip(1);\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await innerCheck(getBody("flip(value)")))).toEqual(["success", 0, 0]);
+        expectCounts(await innerCheck(getBody("flip(value)"))).toEqual(["success", 0, 0]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await innerCheck(getBody("value")))).toEqual(STOPPED_ASSUMPTION);
+        expectCounts(await innerCheck(getBody("value"))).toEqual(STOPPED_ASSUMPTION);
       });
     });
 
@@ -1200,19 +1203,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `let count = 0;\nconst later = typeof setImmediate;\nexport const tick = () => {\n  if (count < 2 && later === "function") count += flip(0);\n};\nexport const isSmall = () => count ${operator} 2;\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await innerCheck(getBody("<=")))).toEqual(["deadlock", 3, 3]);
+        expectCounts(await innerCheck(getBody("<="))).toEqual(["deadlock", 3, 3]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await innerCheck(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
+        expectCounts(await innerCheck(getBody("<"))).toEqual(["invariant-violation", 3, 3]);
       });
 
       it("numbers the state natively as ESCanonical does", async () => {
         const source = `import { flip } from "./flip.ts";\n${getBody("<=")}`;
         writeFileSync(join(directory, "host.ts"), source);
-        expect(getCounts(await checkModel(source, join(directory, "host.ts"), "compared"))).toEqual(
-          ["deadlock", 3, 3],
-        );
+        expectCounts(await checkModel(source, join(directory, "host.ts"), "compared")).toEqual([
+          "deadlock",
+          3,
+          3,
+        ]);
       });
     });
 
@@ -1221,19 +1226,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `let count = 0;\nconst host = [console, process];\nexport const tick = () => {\n  if (count < 2 && typeof host[0].log === "function") count += flip(0);\n};\nexport const isSmall = () => count ${operator} 2;\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await innerCheck(getBody("<=")))).toEqual(["deadlock", 3, 3]);
+        expectCounts(await innerCheck(getBody("<="))).toEqual(["deadlock", 3, 3]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await innerCheck(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
+        expectCounts(await innerCheck(getBody("<"))).toEqual(["invariant-violation", 3, 3]);
       });
 
       it("numbers the state natively as ESCanonical does", async () => {
         const source = `import { flip } from "./flip.ts";\n${getBody("<=")}`;
         writeFileSync(join(directory, "console.ts"), source);
-        expect(
-          getCounts(await checkModel(source, join(directory, "console.ts"), "compared")),
-        ).toEqual(["deadlock", 3, 3]);
+        expectCounts(await checkModel(source, join(directory, "console.ts"), "compared")).toEqual([
+          "deadlock",
+          3,
+          3,
+        ]);
       });
     });
 
@@ -1248,15 +1255,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       };
 
       it("agrees with Node", async () => {
-        expect(getCounts(await checkBox("<="))).toEqual(["deadlock", 3, 3]);
+        expectCounts(await checkBox("<=")).toEqual(["deadlock", 3, 3]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await checkBox("<"))).toEqual(["invariant-violation", 3, 3]);
+        expectCounts(await checkBox("<")).toEqual(["invariant-violation", 3, 3]);
       });
 
       it("numbers the state natively as ESCanonical does", async () => {
-        expect(getCounts(await checkBox("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+        expectCounts(await checkBox("<=", "compared")).toEqual(["deadlock", 3, 3]);
       });
     });
 
@@ -1265,20 +1272,18 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `const Undone = ((value: 0 | 1) => {\n  if (flip(${operator}) !== value) throw new Error("undone");\n  return value;\n}) as (value: 0 | 1) => number;\nexport { Undone };\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await innerCheck(getBody("flip(value)")))).toEqual(["success", 0, 0]);
+        expectCounts(await innerCheck(getBody("flip(value)"))).toEqual(["success", 0, 0]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await innerCheck(getBody("value")))).toEqual(STOPPED_ASSUMPTION);
+        expectCounts(await innerCheck(getBody("value"))).toEqual(STOPPED_ASSUMPTION);
       });
     });
 
     it("calls none of the functions whose parameters take values it can't list", async () => {
-      expect(
-        getCounts(
-          await innerCheck(
-            "export const isSame = (get: () => 0 | 1) => flip(get()) === get();\nexport const isFlipped = () => flip(0) === 1;\n",
-          ),
+      expectCounts(
+        await innerCheck(
+          "export const isSame = (get: () => 0 | 1) => flip(get()) === get();\nexport const isFlipped = () => flip(0) === 1;\n",
         ),
       ).toEqual(["success", 0, 0]);
     });
@@ -1290,7 +1295,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("finds TLC's counterexample, showing the script's variables", async () => {
       const result = await checkModel(source, path);
-      expect(getCounts(result)).toEqual(["invariant-violation", 14, 73]);
+      expectCounts(result).toEqual(["invariant-violation", 14, 73]);
       expect(result.trace?.map((state) => `${state.big},${state.small}`)).toEqual([
         "0,0",
         "5,0",
@@ -1304,7 +1309,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("finds none where no state has 4 gallons in the big jug", async () => {
       const result = await checkModel(source.replace("big !== 4", "big !== 6"), path);
-      expect(getCounts(result)).toEqual(["success", 16, 97]);
+      expectCounts(result).toEqual(["success", 16, 97]);
     });
   });
 
@@ -1328,11 +1333,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("deadlocks where no call writes, and steps where one writes what it holds", async () => {
-      expect(getCounts(await checkModel(getSource(2)))).toEqual(["deadlock", 5, 7]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["deadlock", 5, 7]);
     });
 
     it("reaches more states under a higher limit", async () => {
-      expect(getCounts(await checkModel(getSource(3)))).toEqual(["deadlock", 7, 10]);
+      expectCounts(await checkModel(getSource(3))).toEqual(["deadlock", 7, 10]);
     });
   });
 
@@ -1347,11 +1352,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("holds where the constants satisfy it", async () => {
-      expect(getCounts(await checkModel(getSource(1)))).toEqual(["success", 2, 3]);
+      expectCounts(await checkModel(getSource(1))).toEqual(["success", 2, 3]);
     });
 
     it("fails in the initial state where they don't", async () => {
-      expect(getCounts(await checkModel(getSource(0)))).toEqual(["invariant-violation", 1, 1]);
+      expectCounts(await checkModel(getSource(0))).toEqual(["invariant-violation", 1, 1]);
     });
   });
 
@@ -1460,7 +1465,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("finds Node's states where none does", async () => {
       const explored = await exploreInNode(getSource(2), "spec.ts");
       expect(explored.error).toBeUndefined();
-      expect(getCounts(await checkModel(getSource(2)))).toEqual([
+      expectCounts(await checkModel(getSource(2))).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
@@ -1494,7 +1499,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("holds where the initial state satisfies it", async () => {
-      expect(getCounts(await checkModel(getSource(0)))).toEqual(["deadlock", 7, 7]);
+      expectCounts(await checkModel(getSource(0))).toEqual(["deadlock", 7, 7]);
     });
 
     it("fails where the initial state doesn't", async () => {
@@ -1578,7 +1583,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("merges errors made by calls with other arguments", async () => {
-      expect(getCounts(await checkModel(getSource('"x"'), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource('"x"'), "spec.ts", "compared")).toEqual([
         "deadlock",
         2,
         3,
@@ -1586,7 +1591,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("tells apart errors whose messages differ", async () => {
-      expect(getCounts(await checkModel(getSource('"x" + n'), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource('"x" + n'), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,
@@ -1622,8 +1627,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect(await getResults("known")).toEqual(["1/1/70", "January 1, 1970", "1/1/70"]);
-      expect(getCounts(await checkModel(getSource("known")))).toEqual(["success", 5, 11]);
-      expect(getCounts(await checkModel(getSource("known"), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("known"))).toEqual(["success", 5, 11]);
+      expectCounts(await checkModel(getSource("known"), "spec.ts", "compared")).toEqual([
         "success",
         5,
         11,
@@ -1661,17 +1666,13 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("merges the states that differ only in the objects a step left behind", async () => {
-      expect(getCounts(await checkModel(getSource(2)))).toEqual(["success", 5, 7]);
-      expect(getCounts(await checkModel(getSource(2), "spec.ts", "raw"))).toEqual([
-        "success",
-        7,
-        7,
-      ]);
+      expectCounts(await checkModel(getSource(2))).toEqual(["success", 5, 7]);
+      expectCounts(await checkModel(getSource(2), "spec.ts", "raw")).toEqual(["success", 7, 7]);
     });
 
     it("shows the arrays of a counterexample as sequences", async () => {
       const result = await checkModel(getSource(1));
-      expect(getCounts(result)).toEqual(["invariant-violation", 4, 4]);
+      expectCounts(result).toEqual(["invariant-violation", 4, 4]);
       expect(result.trace).toEqual([
         { items: "<<>>", steps: "0" },
         { items: "<<1>>", steps: "1" },
@@ -1695,7 +1696,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("merges the state after a shift with the initial one", async () => {
-      expect(getCounts(await checkModel(getSource("q.shift()"), "spec.ts", "compared"))).toEqual([
+      expectCounts(await checkModel(getSource("q.shift()"), "spec.ts", "compared")).toEqual([
         "success",
         2,
         3,
@@ -1729,9 +1730,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("agrees with the TLA+ in every step", async () => {
-      expect(
-        getCounts(await checkModel(source.replace("LIMIT", "2"), "spec.ts", "compared")),
-      ).toEqual(getCounts(await checkModel(source.replace("LIMIT", "2"))));
+      expectCounts(await checkModel(source.replace("LIMIT", "2"), "spec.ts", "compared")).toEqual(
+        getCounts(await checkModel(source.replace("LIMIT", "2"))),
+      );
     });
 
     it("tells a TLA+ that numbers the objects otherwise", async () => {
@@ -1762,8 +1763,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("materializes each lowered state to the canonical state it lowers, as TLC counts", async () => {
       const counts = ["deadlock", 17, 19];
-      expect(getCounts(await checkModel(source, "spec.ts", "lowered"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a lowering that loses an array's numbers", async () => {
@@ -1788,7 +1789,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const result = await checkModel(
         `${binding}\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isFour = () => ${value} === 4 && count <= 2;\n`,
       );
-      expect(getCounts(result)).toEqual(["deadlock", 3, 3]);
+      expectCounts(result).toEqual(["deadlock", 3, 3]);
       expect(result.code).toMatch(new RegExp(`^VARIABLE ${variable}$`, "m"));
     },
   );
@@ -1810,8 +1811,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("gives what lowering the converted objects gives, as TLC counts", async () => {
       const counts = ["deadlock", 864, 891];
-      expect(getCounts(await checkModel(source, "spec.ts", "lowered"))).toEqual(counts);
-      expect(getCounts(await checkModel(source))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "lowered")).toEqual(counts);
+      expectCounts(await checkModel(source)).toEqual(counts);
     });
 
     it("tells a lowered converter that flips a number", async () => {
@@ -1824,8 +1825,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("keeps one of each two states that swap the keys, where no step names a key", async () => {
       const counts = ["deadlock", 432, 891];
-      expect(getCounts(await checkModel(symmetric, "spec.ts", "lowered"))).toEqual(counts);
-      expect(getCounts(await checkModel(symmetric))).toEqual(counts);
+      expectCounts(await checkModel(symmetric, "spec.ts", "lowered")).toEqual(counts);
+      expectCounts(await checkModel(symmetric)).toEqual(counts);
     });
   });
 
@@ -1839,7 +1840,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("checks a state predicate, as TLC counts", async () => {
-      expect(getCounts(await checkModel(source))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(source)).toEqual(["deadlock", 3, 3]);
     });
 
     it("tells an invariant that reads the next state", async () => {
@@ -1863,7 +1864,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("starts from each initial state, as TLC counts", async () => {
-      expect(getCounts(await checkModel(source))).toEqual(["success", 2, 3]);
+      expectCounts(await checkModel(source)).toEqual(["success", 2, 3]);
     });
 
     it("tells a constant that drops an initial state", async () => {
@@ -1871,7 +1872,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "InitialSet == ApplyTo(InitialStates, InitialState)",
         "InitialSet == LET all == ApplyTo(InitialStates, InitialState) IN all \\ {CHOOSE m \\in all : TRUE}",
       ]);
-      expect(getCounts(result)).toEqual(["success", 2, 2]);
+      expectCounts(result).toEqual(["success", 2, 2]);
     });
 
     it("keeps the initial states where the module doesn't exit as it loads", async () => {
@@ -1879,7 +1880,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "InitialHolds(m) ==\n  ",
         "InitialHolds(m) ==\n  TRUE \\/ ",
       ]);
-      expect(getCounts(result)).toEqual(["success", 3, 5]);
+      expectCounts(result).toEqual(["success", 3, 5]);
     });
   });
 
@@ -1917,8 +1918,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("gives what JS.tla gives in every call, as TLC counts", async () => {
       const counts = ["deadlock", 225, 317];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a native shift that drops the last element", async () => {
@@ -1944,7 +1945,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("agrees with Node", async () => {
       const result = await checkModel(source);
-      expect(getCounts(result)).toEqual(["invariant-violation", 3, 3]);
+      expectCounts(result).toEqual(["invariant-violation", 3, 3]);
       expect(result.trace?.map((state) => `${state.count},${state.label}`)).toEqual([
         '0,""',
         '1,"1"',
@@ -2010,8 +2011,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a native Set that merges two arrays made apart", async () => {
@@ -2048,7 +2049,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("agrees with Node", async () => {
       const explored = await exploreInNode(getSource("a.n === b.n"), "spec.ts");
       expect(explored.error).toBeUndefined();
-      expect(getCounts(await checkModel(getSource("a.n === b.n")))).toEqual([
+      expectCounts(await checkModel(getSource("a.n === b.n"))).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
@@ -2101,8 +2102,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a native sort that puts equal values in the other order", async () => {
@@ -2124,7 +2125,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       `;
       const explored = await exploreInNode(withNaN, "spec.ts");
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(withNaN, "spec.ts", "native"))).toEqual(counts);
+      expectCounts(await checkModel(withNaN, "spec.ts", "native")).toEqual(counts);
     });
   });
 
@@ -2150,8 +2151,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a native strict equality that calls two arrays different", async () => {
@@ -2179,12 +2180,12 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("checks alike with ESCanonical and ESNative prepared and parsed", async () => {
-      expect(getCounts(await checkModel(source, "spec.ts"))).toEqual(
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(
         getCounts(await checkModel(source, "spec.ts", "unprepared")),
       );
     });
@@ -2230,8 +2231,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("gives what JS.tla gives in every call, as TLC counts", async () => {
       const counts = ["deadlock", 12, 25];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a native filter that keeps what fails", async () => {
@@ -2276,8 +2277,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("gives what JS.tla gives in every call, as TLC counts", async () => {
       const counts = ["deadlock", 2, 2];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it.each([
@@ -2326,9 +2327,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(source, "spec.ts"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
   });
 
@@ -2355,9 +2356,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(counts[0]).toBe("error");
       const run = await checkModel(source, "spec.ts");
       const compared = await checkModel(source, "spec.ts", "compared");
-      expect(getCounts(run)).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(compared)).toEqual(counts);
+      expectCounts(run).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(compared).toEqual(counts);
       expect(run.message).toBe(compared.message);
     });
   });
@@ -2388,9 +2389,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(source, "spec.ts"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
   });
 
@@ -2432,9 +2433,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
-      expect(getCounts(await checkModel(source, "spec.ts"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
   });
 
@@ -2477,8 +2478,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
       expect(counts).toEqual(["success", 26, 86]);
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a native values() of a Map that gives its keys", async () => {
@@ -2596,8 +2597,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("gives what JS.tla gives in every call, as TLC counts", async () => {
       const counts = ["deadlock", 10, 10];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a spread that drops the last element", async () => {
@@ -2651,8 +2652,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("gives what JS.tla gives in every call and every guard, as TLC counts", async () => {
       const counts = ["deadlock", 18, 22];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a union that puts the other Set's elements first", async () => {
@@ -2688,8 +2689,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("gives what JS.tla gives in every call and every guard, as TLC counts", async () => {
       const counts = ["deadlock", 7, 13];
-      expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
-      expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(counts);
     });
 
     it("tells a floor that gives 0 of an integer", async () => {
@@ -2726,12 +2727,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         };
         export const isSmall = () => x <= 2;
       `;
-      expect(getCounts(await checkModel(written("if (x < 2) x += 1;")))).toEqual([
-        "deadlock",
-        3,
-        3,
-      ]);
-      expect(getCounts(await checkModel(written("if (x < 2) x += 1; else x = x;")))).toEqual([
+      expectCounts(await checkModel(written("if (x < 2) x += 1;"))).toEqual(["deadlock", 3, 3]);
+      expectCounts(await checkModel(written("if (x < 2) x += 1; else x = x;"))).toEqual([
         "success",
         3,
         4,
@@ -2739,16 +2736,12 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("needs strong fairness for a call that writes in every other state", async () => {
-      expect(getCounts(await checkModel(fairness("/** @fair */")))).toEqual([
+      expectCounts(await checkModel(fairness("/** @fair */"))).toEqual([
         "liveness-violation",
         4,
         7,
       ]);
-      expect(getCounts(await checkModel(fairness("/** @strongFair */")))).toEqual([
-        "success",
-        4,
-        7,
-      ]);
+      expectCounts(await checkModel(fairness("/** @strongFair */"))).toEqual(["success", 4, 7]);
     });
 
     it("tells a step that a call writing nothing takes", async () => {
@@ -2763,7 +2756,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "IF n.w THEN {n.m} ELSE {}",
         "IF n.w THEN {n.m} ELSE {a[1]}",
       ]);
-      expect(getCounts(result)).toEqual(["success", 3, 4]);
+      expectCounts(result).toEqual(["success", 3, 4]);
     });
   });
 
@@ -2787,7 +2780,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
     it("gives what JS.tla gives in every call, as TLC does", async () => {
       for (const mode of ["native", "lowered", "raw"] as const) {
-        expect(getCounts(await checkModel(source, "spec.ts", mode))).toEqual(["success", 0, 0]);
+        expectCounts(await checkModel(source, "spec.ts", mode)).toEqual(["success", 0, 0]);
       }
     });
 
@@ -2876,12 +2869,19 @@ ASSUME \A t \in {"", "a", "ab\n", "Z~ \t", "\\\""} : StringUnits(t) = [i \in 1..
 ASSUME \A x \in SUBSET {"m1", "c1", "b"} : SetToSeq(x) = PlainSetToSeq(x)
 ASSUME \A x \in {{3, 1, -2}, 1..4} : SetToSeq(x) = PlainSetToSeq(x)
 ASSUME SetToSeq({{2}, {}, {1, 0}}) = PlainSetToSeq({{2}, {}, {1, 0}})
-ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>})`;
+ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>})
+RECURSIVE PlainKeyedValues(_, _)
+PlainKeyedValues(keys, values) == IF keys = <<>> THEN <<>> ELSE (Head(keys) :> Head(values)) @@ PlainKeyedValues(Tail(keys), Tail(values))
+PoolKeyLists == <<<<>>, <<<<97>>>>, <<<<98>>, <<97>>>>, <<<<97>>, <<98>>, <<97>>>>, <<<<99>>, <<>>, <<97, 98>>, <<98>>, <<99>>>>, <<"b", "a">>>>
+ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
+  \A values \in {[j \in 1..Len(keys) |-> PoolInt(j)], [j \in 1..Len(keys) + 1 |-> PoolBail]} :
+    /\ KeyedValues(keys, values) = PlainKeyedValues(keys, values)
+    /\ ToString(KeyedValues(keys, values)) = ToString(PlainKeyedValues(keys, values))`;
 
     it("agrees with the TLA+ on every argument of the pool", async () => {
       const result = await checkModel(source, "spec.ts", "operators", undefined, operators);
       expect(result.message).toBeUndefined();
-      expect(getCounts(result)).toEqual(["deadlock", 2, 2]);
+      expectCounts(result).toEqual(["deadlock", 2, 2]);
     });
 
     it("tells a TLA+ that gives another result", async () => {
@@ -2891,6 +2891,20 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         "operators",
         ["[] OTHER -> PlainLBail\nPlainLIsIndex", '[] OTHER -> [type |-> "other"]\nPlainLIsIndex'],
         operators,
+      );
+      expect(result.status).toBe("assumption-violation");
+    });
+
+    it("tells a KeyedValues whose TLA+ keeps a key's last value", async () => {
+      const result = await checkModel(
+        source,
+        "spec.ts",
+        "operators",
+        undefined,
+        operators.replace(
+          "(Head(keys) :> Head(values)) @@ PlainKeyedValues(Tail(keys), Tail(values))",
+          "PlainKeyedValues(Tail(keys), Tail(values)) @@ (Head(keys) :> Head(values))",
+        ),
       );
       expect(result.status).toBe("assumption-violation");
     });
@@ -2918,7 +2932,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     `;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource(-4)))).toEqual(["success", 2, 3]);
+      expectCounts(await checkModel(getSource(-4))).toEqual(["success", 2, 3]);
     });
 
     it("rejects another result", async () => {
@@ -2941,7 +2955,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     `;
 
     it("agrees with Node", async () => {
-      expect(getCounts(await checkModel(getSource("10 - value")))).toEqual(["success", 0, 0]);
+      expectCounts(await checkModel(getSource("10 - value"))).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
@@ -2963,7 +2977,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
           by = client === "c1" ? "c1" : client;
         };
       `;
-      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+      expectCounts(await checkModel(source)).toEqual(["success", 3, 5]);
     });
 
     it.each([
@@ -3023,7 +3037,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         50,
         226,
       ]);
-      expect(getCounts(await checkModel(source, path))).toEqual(["success", 50, 226]);
+      expectCounts(await checkModel(source, path)).toEqual(["success", 50, 226]);
     });
 
     it("finds the violation of ResourceMutex where a client takes a resource another holds", async () => {
@@ -3050,7 +3064,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     `;
 
     it("checks a model that exits in every end state, as @terminating did", async () => {
-      expect(getCounts(await checkModel(getSource("process.exit();")))).toEqual(["success", 3, 5]);
+      expectCounts(await checkModel(getSource("process.exit();"))).toEqual(["success", 3, 5]);
     });
 
     it("reports a deadlock where no action exits", async () => {
@@ -3071,13 +3085,13 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         } finally {
           phase = "paying";
         }`);
-      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+      expectCounts(await checkModel(source)).toEqual(["success", 3, 5]);
     });
 
     it("runs no code after an async function that exits", async () => {
       const source = getSource(`void (async () => process.exit(0))();
         phase = "paying";`);
-      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+      expectCounts(await checkModel(source)).toEqual(["success", 3, 5]);
     });
 
     it("runs no job after the job that exits", async () => {
@@ -3088,7 +3102,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         void Promise.resolve().then(() => {
           phase = "paying";
         });`);
-      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+      expectCounts(await checkModel(source)).toEqual(["success", 3, 5]);
     });
 
     it("stops where an action exits with a code other than 0", async () => {
@@ -3128,7 +3142,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
           count -= 1;
         };
       `);
-      expect(getCounts(result)).toEqual(["success", 2, 3]);
+      expectCounts(result).toEqual(["success", 2, 3]);
     });
 
     it("exits where the module loads, before later bindings change the state", async () => {
@@ -3142,7 +3156,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
           count = 1;
         };
       `);
-      expect(getCounts(result)).toEqual(["success", 1, 1]);
+      expectCounts(result).toEqual(["success", 1, 1]);
     });
 
     it("stops where the module exits through a function it hasn't declared yet", async () => {

@@ -101,7 +101,7 @@ const DEFINITIONS = [
       rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
       r == RunTask([s EXCEPT !.tasks = IF isStale THEN StaleTasks(rest) ELSE rest, !.task = [kind |-> "timer"]], task)
   IN IF IsAbrupt(r) THEN r ELSE
-  LET j == RunJobs(r.s) IN IF IsAbrupt(j) THEN j ELSE
+  LET j == RunJobs([r.s EXCEPT !.task = s.task]) IN IF IsAbrupt(j) THEN j ELSE
   LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s)`,
   `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
@@ -956,7 +956,7 @@ const STACK_DEFINITIONS = [
      [] o.class = "proxy" /\\ site # <<>> ->
           LET r == CallObject(s, f, this, args) IN
           IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
-             \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # site[1] \\/ o.slots.target = Null THEN r ELSE
+             \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # PositionFile(site) \\/ o.slots.target = Null THEN r ELSE
           LET target == O(s, o.slots.target) IN
           IF target.class # "builtin" \\/ target.slots.id # <<"Module", "require">> THEN r ELSE
           LET failure == [r.c.target EXCEPT !.site = site]
@@ -1125,8 +1125,9 @@ const STACK_DEFINITIONS = [
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE
-  IF HostFileLocation(pos[1]) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
-  HostFileLocation(pos[1]) \\o <<58>> \\o NumToString(NumFromInt(pos[2])) \\o <<58>> \\o NumToString(NumFromInt(pos[3]))`,
+  IF HostFileLocation(PositionFile(pos)) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
+  HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
+  `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
   `CallText(s, frame, location) ==
   LET name == FunctionName(s, frame.f) IN
   IF ~frame.isNew /\\ ~IsToplevel(s, frame.this) THEN MethodCallText(s, frame, name) \\o N(" (") \\o location \\o N(")")
@@ -1264,6 +1265,7 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...STACK_DEFINITIONS,
   ...REGEXP_DEFINITIONS,
   ...JSON_ERROR_DEFINITIONS,
+  `RxSetPrefix(env, m, e, limit) == RxSetRun(env, m, e, 0, limit)`,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
@@ -1276,6 +1278,18 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   IF lo = hi THEN lo
   ELSE LET mid == (lo + hi) \\div 2 IN
        IF ends[mid] >= k THEN RunOfUnit(ends, k, lo, mid) ELSE RunOfUnit(ends, k, mid + 1, hi)`,
+  `RxRequiresAnchor(m, anchor) ==
+  CASE m.t = anchor -> ~m.multiline
+    [] m.t = "seq" -> Len(m.ms) > 0 /\\ RxRequiresAnchor(m.ms[1], anchor)
+    [] m.t = "alt" -> \\A i \\in DOMAIN m.ms : RxRequiresAnchor(m.ms[i], anchor)
+    [] m.t = "group" -> RxRequiresAnchor(m.m, anchor)
+    [] m.t = "rep" -> m.min > 0 /\\ RxRequiresAnchor(m.m, anchor)
+    [] m.t = "look" -> m.positive /\\ RxRequiresAnchor(m.m, anchor)
+    [] OTHER -> FALSE`,
+  `RxNeedsBoundary(k, dir) ==
+  CASE k.t = "group" -> RxNeedsBoundary(k.next, dir)
+    [] k.t = "seq" -> RxRequiresAnchor(k.ms[k.i], IF dir THEN "eol" ELSE "bol")
+    [] OTHER -> FALSE`,
   `CharacterUnits ==
   LET characters == <<${[...CHARACTERS.values()].map((character) => `"${character}"`).join(", ")}>>
       units == <<${[...CHARACTERS.keys()].join(", ")}>>
@@ -1450,6 +1464,11 @@ const HOST_PATCHES = [
      ELSE ResolveWaiters(`,
   },
   {
+    name: "RxRepeatSet",
+    from: "RxSetRun(env, m, x.e, 0, limit)",
+    to: "RxSetPrefix(env, m, x.e, limit)",
+  },
+  {
     name: "UpdateLegacyRegExpStatics",
     from: "ELSE SetO(s, C, [O(s, C) EXCEPT !.slots.data =",
     to: "ELSE [s EXCEPT !.objs = HeapSet(@, C.id, [O(s, C) EXCEPT !.slots.data =",
@@ -1477,6 +1496,21 @@ const HOST_PATCHES = [
          IF ~SameValue(this, Intrinsic(s, "RegExp")) THEN ThrowTypeError(s) ELSE`,
     to: `[] m = "legacySetInput" ->
          IF ~SameValue(this, Intrinsic(s, "RegExp")) THEN Assert(FALSE, "tla-ts can't set RegExp.input on another receiver, as V8 does") ELSE`,
+  },
+  {
+    name: "RxExecFrom",
+    from: "[] sticky -> None",
+    to: '[] sticky \\/ RxRequiresAnchor(o.matcher, "bol") -> None',
+  },
+  {
+    name: "RxRepeatSet",
+    from: `IN IF run < min THEN MatchFailure
+     ELSE IF greedy THEN RxContinueDown(env, k, x, m.dir, min, run) ELSE RxContinueUp(env, k, x, m.dir, min, run)`,
+    to: `IN CASE run < min -> MatchFailure
+       [] run > min /\\ RxNeedsBoundary(k, m.dir) ->
+            IF run = available THEN RxContinue(env, k, RxAdvanced(x, m.dir, run)) ELSE MatchFailure
+       [] greedy -> RxContinueDown(env, k, x, m.dir, min, run)
+       [] OTHER -> RxContinueUp(env, k, x, m.dir, min, run)`,
   },
   {
     name: "StringProperties",
@@ -1613,6 +1647,11 @@ const HOST_PATCHES = [
     LET reaction == job.reaction
         task == [kind |-> "reaction", promise |-> IF reaction.capability = Empty THEN Empty ELSE reaction.capability.promise]
         result == CASE reaction.handler # Empty -> Call([s EXCEPT !.task = task], reaction.handler, Undefined, <<job.argument>>)`,
+  },
+  {
+    name: "RunJobs",
+    from: `IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)`,
+    to: `IF IsAbrupt(r) THEN r ELSE RunJobs([r.s EXCEPT !.task = s.task])`,
   },
   {
     name: "ThrowError",

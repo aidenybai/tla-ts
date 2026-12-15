@@ -105,6 +105,7 @@ import {
 } from "./resolve";
 import { getSanyName } from "./root-key";
 import { createRuntime, type ExportChecks } from "./runtime";
+import { ExportTables } from "./export-tables";
 import { getSanyStandardModules } from "./sany/modules";
 import {
   CORE_OPERATORS,
@@ -351,7 +352,7 @@ const getProofInstances = (proof: Proof | undefined): Instance[] =>
 const isCodeTreesChecked = globalThis.process?.env.TLA_TS_CODE_TREES !== undefined;
 
 // SANY keeps a bounded operator's body in its OpApplNode's args, which SpecProcessor#processConstants walks before the bounds.
-const getConstantChildren = (expression: Expression): Expression[] => {
+const getConstantChildren = (expression: Expression): readonly Expression[] => {
   switch (expression.kind) {
     case "Forall":
     case "Exists":
@@ -690,7 +691,10 @@ export const createEnvironment = (
     return symbols;
   };
 
-  const rejectLiterals = (expressions: Expression[], scope: ReadonlyMap<string, Module>): void => {
+  const rejectLiterals = (
+    expressions: readonly Expression[],
+    scope: ReadonlyMap<string, Module>,
+  ): void => {
     for (const expression of expressions) {
       if (expression.kind === "Decimal") throw createRealNumberError(expression);
       if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
@@ -1063,6 +1067,7 @@ export const createEnvironment = (
   ): Symbols => {
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
     if (standardSymbols) {
+      resolveSubstitutions(instance, [], resolved, module.name, unit);
       return getStandardInstanceSymbols(instance, standardSymbols, (symbol, name) =>
         addOwnArgumentsAlias(symbol, name, instance.params, module.name, instance),
       );
@@ -2609,7 +2614,7 @@ export const createEnvironment = (
     facts,
     narrowDefinitions,
     startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
-    deferredStartup: new Set(),
+    deferredStartup: new Map(),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
@@ -2644,6 +2649,9 @@ export const createEnvironment = (
     enabledUnchangedWrappers: new WeakMap(),
     isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
+  if (exportChecks?.tables instanceof ExportTables) {
+    environment.releaseExportInput = exportChecks.tables.createRelease(environment);
+  }
   for (const values of preparedValues) {
     for (const [definition, value] of values) {
       const id = facts.ids.get(definition);

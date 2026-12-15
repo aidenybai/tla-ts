@@ -61,6 +61,7 @@ import {
   findFingerprintIndex,
   findStateIndex,
   fingerprintModelState,
+  getModelStateHash,
   getStateHash,
   isSameState,
   markSeenState,
@@ -1574,11 +1575,11 @@ const searchStates = (
     // TLC fingerprints only a state in the model, which sorts its records in place.
     if (isInModel) canonicalizeState(state);
     const fingerprintState = isInModel ? getFingerprintState(state) : state;
-    const hash = isInModel ? getStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       // Deviation from TLC: ModelChecker's DoInitFunctor sets every worker's _Possible counts, so with -workers N _Possible#counts counts an initial state's witness N times.
       search.trackStatePossible(state);
-      fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState);
     }
     const isSeen = isInModel && findStateIndex(seenStates, hash, fingerprintState) !== -1;
     if (isSeen) return undefined;
@@ -1623,10 +1624,10 @@ const searchStates = (
     if (isStateInModel) search.trackStatePossible(successor.state);
     const isInModel = isStateInModel && search.satisfiesActionConstraints(state, successor.state);
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
-    const hash = isInModel ? getStateHash(fingerprintState) : 0;
+    const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       search.trackActionPossible(state, successor.state);
-      fingerprintModelState(fingerprintState);
+      if (hash === -1) fingerprintModelState(fingerprintState);
     }
     const existing = isInModel ? findStateIndex(seenStates, hash, fingerprintState) : -1;
     return {
@@ -1864,7 +1865,6 @@ const searchStates = (
   const typedChecks =
     !(config.checkDeadlock && isStepless) &&
     !sequential.isTypedTierSkipped &&
-    !options.isContinued &&
     options.dump === undefined &&
     isTierBounded &&
     isTypedSearchable &&
@@ -1909,7 +1909,13 @@ const searchStates = (
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
       },
     });
-  const typed = typedSearch instanceof TlaError ? undefined : typedSearch;
+  const typed =
+    typedSearch instanceof TlaError ||
+    (options.isContinued &&
+      typedSearch &&
+      (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
+      ? undefined
+      : typedSearch;
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
@@ -2096,7 +2102,7 @@ const searchStates = (
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
-    const values = launcher?.encodeValues(options.preparedModules ?? [], environment);
+    const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
     return (
       values &&
       launched.workers?.start(
@@ -2382,7 +2388,11 @@ const searchStates = (
     exploredTable === undefined &&
     storedFingerprints !== undefined &&
     findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) !== -1;
-  const expandState = (index: number, liveSuccessors: LiveSuccessor[]) => {
+  const expandState = (
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+    visitTaken: ReturnType<SuccessorWorkers["take"]>,
+  ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
     const sourceState = stateWriter && getGraphState(state, depths[index]);
@@ -2396,10 +2406,6 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const visitTaken = successorWorkers?.take(
-      index,
-      isLookupByFingerprint ? isSeenFingerprint : undefined,
-    );
     const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, sourceState, action);
@@ -2658,7 +2664,7 @@ const searchStates = (
           }),
         );
       }
-      const result = expandState(parentIndex, []);
+      const result = expandState(parentIndex, [], undefined);
       if (result) return result;
     }
   }
@@ -2730,8 +2736,12 @@ const searchStates = (
       current.isExpanding = true;
       const liveSuccessors: LiveSuccessor[] = [];
       const generated = runtime.generatedStates;
+      const visitTaken = successorWorkers?.take(
+        index,
+        isLookupByFingerprint ? isSeenFingerprint : undefined,
+      );
       try {
-        outcome = expandState(index, liveSuccessors);
+        outcome = expandState(index, liveSuccessors, visitTaken);
       } catch (error) {
         const failure = getSplitFailure(error, index);
         outcome =

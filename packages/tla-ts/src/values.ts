@@ -251,6 +251,7 @@ export const MAXIMUM_INTEGER = 2147483647;
 
 // A set that TLC has normalized, which it prints in sorted order.
 const VALUE_NORMALIZED = 1;
+const VALUE_SCALAR_RANGE = 2;
 // A value that compareWithItself walked, as TLC's equals and compareTo do once.
 const VALUE_SELF_COMPARED = 4;
 // A set or function that markNormalized walked, every set within which TLC has normalized.
@@ -1680,10 +1681,11 @@ const hasUnhashedLazyPart = (value: Value): boolean => {
 
 export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
   let slots = new Int32Array(1 << 11);
+  let shift = 22;
   const values: Value[] = [];
   const insert = (hash: number, position: number) => {
     const mask = slots.length - 1;
-    let slot = (Math.imul(hash, 0x9e3779b1) >>> 0) & mask & ~1;
+    let slot = (Math.imul(hash, 0x9e3779b1) >>> shift) << 1;
     while (slots[slot + 1] !== 0) slot = (slot + 2) & mask;
     slots[slot] = hash;
     slots[slot + 1] = position + 1;
@@ -1695,7 +1697,7 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     const hash = getValueHash(value);
     const mask = slots.length - 1;
     for (
-      let slot = (Math.imul(hash, 0x9e3779b1) >>> 0) & mask & ~1;
+      let slot = (Math.imul(hash, 0x9e3779b1) >>> shift) << 1;
       slots[slot + 1] !== 0;
       slot = (slot + 2) & mask
     ) {
@@ -1712,11 +1714,14 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     kept.count +=
       value.kind === "Set" ? value.elements.length : value.domain.length + value.range.length;
     if (values.length * 4 > slots.length) {
-      slots = new Int32Array(slots.length * 2);
-      for (let position = 0; position < values.length; position++) {
-        const stored = values[position];
-        insert(getValueHash(stored), position);
+      const oldSlots = slots;
+      slots = new Int32Array(oldSlots.length * 2);
+      shift--;
+      for (let offset = 0; offset < oldSlots.length; offset += 2) {
+        const entry = oldSlots[offset + 1];
+        if (entry !== 0) insert(oldSlots[offset], entry - 1);
       }
+      insert(hash, values.length - 1);
     } else {
       insert(hash, values.length - 1);
     }
@@ -2011,6 +2016,10 @@ const compareOrEqualLikeTlc = (left: Value, right: Value, isEquality: boolean): 
   }
   if (left.kind === "Operator") {
     throw createAttemptError(describeOperatorComparison, isEquality, left, right);
+  }
+  if (left === right) {
+    compareWithItself(left, isEquality);
+    return 0;
   }
   if (isFunctionValue(left)) return compareFunctionLikeTlc(left, right, isEquality);
   return compareSetLikeTlc(left, right, isEquality);
@@ -2686,6 +2695,27 @@ const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): Func
   return combined;
 };
 
+export const createKeyedFunction = (keys: Value[], values: Value[]) => {
+  if (keys.length === 0 || keys.length > values.length || keys.length > getMaximumSetSize()) {
+    return undefined;
+  }
+  // eslint-disable-next-line unicorn/no-new-array
+  const pairs = new Array<[Value, Value]>(keys.length);
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    if (!isFunctionValue(key) || !isOrderless(key)) return undefined;
+    pairs[index] = [key, values[index]];
+  }
+  const keyed = createFunction(pairs);
+  keyed.flags |= VALUE_KEYS_ORDERLESS;
+  const kept = keyed.domain.length === keys.length ? undefined : new Set(keyed.domain);
+  const written = kept === undefined ? keys : keys.filter((key) => kept.delete(key));
+  for (let index = 0; index < written.length; index++) {
+    if (written[index] !== keyed.domain[index]) return setWrittenOrder(keyed, written);
+  }
+  return keyed;
+};
+
 export const insertSortedEntry = (
   functionValue: FunctionValue,
   position: number,
@@ -2949,6 +2979,19 @@ export const createTuple = (elements: Value[]): FunctionValue =>
 
 export const stringToUnits = (text: string): FunctionValue =>
   text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(getCodeUnits(text)) : new TextUnits(text);
+
+export const copySequence = (source: FunctionValue) => {
+  if (source instanceof TextUnits) return stringToUnits(source.text);
+  const range = source.range;
+  if (!isIntervalDomain(source.domain)) return createTuple(range.slice());
+
+  const canShare = (source.flags & VALUE_SCALAR_RANGE) !== 0 || range.every(isScalarValue);
+  if (canShare) source.flags |= VALUE_SCALAR_RANGE;
+  return setFunctionClass(
+    createSortedFunction(source.domain, canShare ? range : range.slice()),
+    "tuple",
+  );
+};
 
 export const createRecord = (fields: [string, Value][]): FunctionValue =>
   setFunctionClass(createFunction(fields), "record");
@@ -6884,8 +6927,26 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
   return hash;
 };
 
+const INTERVAL_PREFIX_SIZE = 1025;
+
+const createIntervalPrefix = (getContribution: (element: number) => number) => {
+  const prefix = new Int32Array(INTERVAL_PREFIX_SIZE);
+  let sum = 0;
+  for (let index = 0; index < INTERVAL_PREFIX_SIZE - 1; index++) {
+    sum = (sum + getContribution(index)) | 0;
+    prefix[index + 1] = sum;
+  }
+  return prefix;
+};
+
+const INTERVAL_HASH_PREFIX = createIntervalPrefix((element) =>
+  getElementContribution(finalizeHash(element ^ 0x5bd1e995)),
+);
+
 const getIntervalHash = (value: IntervalValue) => {
   const end = value.low + getIntervalSize(value.low, value.high);
+  if (value.low >= 0 && end < INTERVAL_PREFIX_SIZE)
+    return (SET_HASH_SEED + INTERVAL_HASH_PREFIX[end] - INTERVAL_HASH_PREFIX[value.low]) | 0;
   let hash = SET_HASH_SEED;
   for (let element = value.low; element < end; element++) {
     hash = (hash + getElementContribution(getValueHash(element))) | 0;
@@ -7024,8 +7085,20 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   return fingerprint;
 };
 
+const INTERVAL_FINGERPRINT_PREFIX = createIntervalPrefix((element) =>
+  finalizeFingerprint((finalizeFingerprint(element ^ 0x68e31da4) + 0x7f4a7c15) | 0),
+);
+
 const getIntervalFingerprint = (value: IntervalValue) => {
   const end = value.low + getIntervalSize(value.low, value.high);
+  if (value.low >= 0 && end < INTERVAL_PREFIX_SIZE) {
+    return (
+      (SET_FINGERPRINT_SEED +
+        INTERVAL_FINGERPRINT_PREFIX[end] -
+        INTERVAL_FINGERPRINT_PREFIX[value.low]) |
+      0
+    );
+  }
   let fingerprint = SET_FINGERPRINT_SEED;
   for (let element = value.low; element < end; element++) {
     fingerprint = (fingerprint + getElementFingerprint(element)) | 0;

@@ -86,8 +86,18 @@ export const congName = (term: Term): CongName | undefined =>
       ? { isConst: false, name: term.name }
       : undefined;
 
-export const varsOf = (term: Term): Var[] =>
-  foldVars((atom, result: Var[]) => [...result, atom], term, []);
+export const varsOf = (term: Term): Var[] => {
+  const vars: Var[] = [];
+  foldVars(
+    (atom, result) => {
+      result.push(atom);
+      return result;
+    },
+    term,
+    vars,
+  );
+  return vars;
+};
 
 export const hasVar = (vars: readonly Var[], variable: Var) =>
   vars.some(

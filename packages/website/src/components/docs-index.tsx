@@ -59,7 +59,7 @@ export const DocsIndex = () => (
     <Table.Body>
       {PAGES.map((page) => (
         <Table.Row key={page.slug}>
-          <Table.Cell className="whitespace-nowrap max-sm:pointer-coarse:[&_a]:py-3.5">
+          <Table.Cell className="sm:whitespace-nowrap">
             <Link href={getDocsRoute(page.slug)}>{page.title}</Link>
           </Table.Cell>
           <Table.Cell className="text-pretty">{page.summary}</Table.Cell>

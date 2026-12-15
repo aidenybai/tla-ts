@@ -142,6 +142,7 @@ interface BackendInput {
   session: EncodingSession;
   name: string;
   settings: ProverSettings;
+  isHeaderOmitted?: boolean;
   write: (text: string) => void;
 }
 
@@ -176,8 +177,12 @@ const encodeSmtProblem = (input: BackendInput) => {
     },
     input.settings.smtEncoding,
   );
+  const header =
+    input.isHeaderOmitted === true
+      ? ""
+      : `;; Proof obligation:\n${renderDoc(printSequent(shipped)).replace(/^/gm, ";;\t")}\n`;
   input.write(
-    `;; Proof obligation:\n${renderDoc(printSequent(shipped)).replace(/^/gm, ";;\t")}\n${
+    `${header}${
       input.method.rlimit === undefined ? "" : `(set-option :rlimit ${input.method.rlimit})\n`
     }${encoding}`,
   );
@@ -509,6 +514,8 @@ const proveWithBackends = async (
             session,
             name,
             settings: run.settings,
+            isHeaderOmitted:
+              run.settings.onInput === undefined && run.settings.solveSmt === undefined,
             write: (text) => chunks.push(text),
           });
           return undefined;
@@ -635,14 +642,18 @@ export const proveObligations = async (
   const limit = pool ? workerCount * 4 : 1;
   const running = new Set<Promise<void>>();
   const reports: ProofReport[] = [];
+  let lastYield = Date.now();
   const reportSettled = async () => {
     while (reports.length < run.tasks.length && !running.has(run.tasks[reports.length].done)) {
       options.signal?.throwIfAborted();
       const report = await run.tasks[reports.length].report;
       reports.push(report);
       options.onReport?.(report, obligations[reports.length - 1]);
-      // HACK: backends on this thread run synchronously, so yield to let an abort land.
-      await new Promise((resolve) => setTimeout(resolve));
+      if (options.signal !== undefined && pool === undefined && Date.now() - lastYield >= 16) {
+        // HACK: backends on this thread run synchronously, so yield to let an abort land.
+        await new Promise((resolve) => setTimeout(resolve));
+        lastYield = Date.now();
+      }
     }
   };
   try {

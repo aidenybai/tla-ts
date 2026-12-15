@@ -1,0 +1,307 @@
+[
+  {
+    "name": "effect",
+    "repository": "https://github.com/Effect-TS/effect.git",
+    "commit": "bbe54717a270391f7a84cb82866cfa1275e11820"
+  },
+  {
+    "name": "currency.js",
+    "repository": "https://github.com/scurker/currency.js.git",
+    "commit": "da80200de4680474316d6765c879fdd5e5ececd8"
+  },
+  {
+    "name": "number-precision",
+    "repository": "https://github.com/nefe/number-precision.git",
+    "commit": "6e721680ca116b5b2c3c03db2b36ac57358cd595"
+  },
+  {
+    "name": "round-to",
+    "repository": "https://github.com/sindresorhus/round-to.git",
+    "commit": "be72d413ba5057552f9ac052e97c2739331638da"
+  },
+  {
+    "name": "compare-versions",
+    "repository": "https://github.com/omichelsen/compare-versions.git",
+    "commit": "497a7e0c5fc00c6bb16f3aa81ce32fe2acdd43cd"
+  },
+  {
+    "name": "cli-truncate",
+    "repository": "https://github.com/sindresorhus/cli-truncate.git",
+    "commit": "c47518c69095506c8aebf6bf4f9608c03ccab673"
+  },
+  {
+    "name": "fraction.js",
+    "repository": "https://github.com/rawify/Fraction.js.git",
+    "commit": "32737c93d0aa669efc51b326e40b07eb1b934afc"
+  },
+  {
+    "name": "filesize",
+    "repository": "https://github.com/avoidwork/filesize.js.git",
+    "commit": "0a36248c9465d019bb0e03b60fff946ec27bec63"
+  },
+  {
+    "name": "numeral",
+    "repository": "https://github.com/adamwdraper/Numeral-js.git",
+    "commit": "30956925463d19d4cf84488dcd8005da40cf9728"
+  },
+  {
+    "name": "camelcase",
+    "repository": "https://github.com/sindresorhus/camelcase.git",
+    "commit": "328428291b2f5c0e41dd4a2d0e5a942eb9de3b70"
+  },
+  {
+    "name": "deep-eql",
+    "repository": "https://github.com/chaijs/deep-eql.git",
+    "commit": "8c140402693a23991e1d604a7a5a100a1795a190"
+  },
+  {
+    "name": "klona",
+    "repository": "https://github.com/lukeed/klona.git",
+    "commit": "6ad153073b7529769010ddbde1938372e1702f5b"
+  },
+  {
+    "name": "denque",
+    "repository": "https://github.com/invertase/denque.git",
+    "commit": "539105bb57854e997dd469221cdc52a0ad80e0a2"
+  },
+  {
+    "name": "radash",
+    "repository": "https://github.com/rayepps/radash.git",
+    "commit": "4cab1900d08e0997abc4f17aec3cbfe18958d766"
+  },
+  {
+    "name": "es-toolkit",
+    "repository": "https://github.com/toss/es-toolkit.git",
+    "commit": "d1d1a4e964e087425f386ea04ebebfc6e034c775"
+  },
+  {
+    "name": "d3-array",
+    "repository": "https://github.com/d3/d3-array.git",
+    "commit": "24c015e4d894ee44af6cf6a2cc9e300b1885b0d9"
+  },
+  {
+    "name": "d3-format",
+    "repository": "https://github.com/d3/d3-format.git",
+    "commit": "36eed1a337bac2e38b5b4d70cf7cb127f5de554f"
+  },
+  {
+    "name": "d3-time-format",
+    "repository": "https://github.com/d3/d3-time-format.git",
+    "commit": "1dbd1e14ea558a9b2301b0de47e412590920c48f"
+  },
+  {
+    "name": "d3-scale",
+    "repository": "https://github.com/d3/d3-scale.git",
+    "commit": "69056cda92e3d1d72ddd68a84f42246da5b1560d"
+  },
+  {
+    "name": "color",
+    "repository": "https://github.com/Qix-/color.git",
+    "commit": "4fda9a3edf1a966070e4cd9ed91e47b500df2110"
+  },
+  {
+    "name": "color-convert",
+    "repository": "https://github.com/Qix-/color-convert.git",
+    "commit": "5c106a633b5cd2de554d9c287ad31f9eeca7a271"
+  },
+  {
+    "name": "tinycolor2",
+    "repository": "https://github.com/bgrins/TinyColor.git",
+    "commit": "a93228a6782bfe9a6154da14f5a7ece3ad9fb6c4"
+  },
+  {
+    "name": "fecha",
+    "repository": "https://github.com/taylorhakes/fecha.git",
+    "commit": "2aa169dea2746dca03187abbfcceecf9002f9dd4"
+  },
+  {
+    "name": "timeago.js",
+    "repository": "https://github.com/hustcc/timeago.js.git",
+    "commit": "64fddbeee58878d319c793288bed86eacbcfd21f"
+  },
+  {
+    "name": "duration-fns",
+    "repository": "https://github.com/dlevs/duration-fns.git",
+    "commit": "6929ecdd3c518cdbab03744b26ed58773edd9f91"
+  },
+  {
+    "name": "duration-js",
+    "repository": "https://github.com/icholy/Duration.js.git",
+    "commit": "0fc20e33df9efa9f7e0ba615576ebb8316924974"
+  },
+  {
+    "name": "calendar-link",
+    "repository": "https://github.com/AnandChowdhary/calendar-link.git",
+    "commit": "07d42e33babf7d744fc3adae9c7cd7dfd0d1ef46"
+  },
+  {
+    "name": "mnemonist",
+    "repository": "https://github.com/yomguithereal/mnemonist.git",
+    "commit": "aa77755152c2b885f716dc0c923ca54ecfd1675b"
+  },
+  {
+    "name": "remeda",
+    "repository": "https://github.com/remeda/remeda.git",
+    "commit": "b7d47c0acee6a7ae55f1e2312d275e50a0612e73"
+  },
+  {
+    "name": "chroma-js",
+    "repository": "https://github.com/gka/chroma.js.git",
+    "commit": "c6f893a6e3bb83b3b03d397ceffd326cf818cd02"
+  },
+  {
+    "name": "@date-fns/tz",
+    "repository": "https://github.com/date-fns/date-fns.git",
+    "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029"
+  },
+  {
+    "name": "date-fns-tz",
+    "repository": "https://github.com/marnusw/date-fns-tz.git",
+    "commit": "b882090f6571d8cad53e1b707d9a62af4345b27a"
+  },
+  {
+    "name": "moment",
+    "repository": "https://github.com/moment/moment.git",
+    "commit": "c2a703a4d84aa57ee2722ff8fb4a8016279fb3c4"
+  },
+  {
+    "name": "@tanstack/query-core",
+    "repository": "https://github.com/TanStack/query.git",
+    "commit": "750e7b3168be8a943eac41f1ebe44e19b860567f"
+  },
+  {
+    "name": "papaparse",
+    "repository": "https://github.com/mholt/PapaParse.git",
+    "commit": "ce8723fa19e5f80f0169d83d68c5e134deb9d9fa"
+  },
+  {
+    "name": "@internationalized/date",
+    "repository": "https://github.com/adobe/react-spectrum.git",
+    "commit": "0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e"
+  },
+  {
+    "name": "d3-dsv",
+    "repository": "https://github.com/d3/d3-dsv.git",
+    "commit": "485751b00344f95f0fd9aee75e262ee09eef7f88"
+  },
+  {
+    "name": "@tanstack/table-core",
+    "repository": "https://github.com/TanStack/table.git",
+    "commit": "9fd5282b5d7d62401a7b60bcef21e7d0675f49c8"
+  },
+  {
+    "name": "polished",
+    "repository": "https://github.com/styled-components/polished.git",
+    "commit": "a7e3deebf0e849a266f332cf9823c59b66a63fe0"
+  },
+  {
+    "name": "jstat",
+    "repository": "https://github.com/jstat/jstat.git",
+    "commit": "7c4d63ffdd9961f151aebc2ff78b3dc68c17143e"
+  },
+  {
+    "name": "humanize-plus",
+    "repository": "https://github.com/HubSpot/humanize.git",
+    "commit": "1ac6e723d4af1677b19b7b293959466db1c63220"
+  },
+  {
+    "name": "underscore",
+    "repository": "https://github.com/jashkenas/underscore.git",
+    "commit": "4a4019e00beb2c42eda20c05f375a35983b748f0"
+  },
+  {
+    "name": "next",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "22ab07987c4de8e903097dd651c3a8ee99816a2a"
+  },
+  {
+    "name": "typescript",
+    "repository": "https://github.com/microsoft/TypeScript.git",
+    "commit": "9cb19ed126c7a88004cb64ef52b2ecbf26f56b42"
+  },
+  {
+    "name": "@tanstack/store",
+    "repository": "https://github.com/TanStack/store.git",
+    "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
+  },
+  {
+    "name": "ip",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "netmask",
+    "repository": "https://github.com/rs/node-netmask.git",
+    "commit": "3bd8b11b8dd8ca44e33319a502f63bc529869c95"
+  },
+  {
+    "name": "flat",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "1d68e1d06c0210cff31e5c61ac177f3e2d3fa564"
+  },
+  {
+    "name": "deepmerge",
+    "repository": "https://github.com/TehShrike/deepmerge.git",
+    "commit": "d774850765a872f0cd642b0c87fc7e841af71f4c"
+  },
+  {
+    "name": "rfdc",
+    "repository": "https://github.com/davidmarkclements/rfdc.git",
+    "commit": "4336f6a3ddeb8473c040a7bee516604a8fabf16f"
+  },
+  {
+    "name": "js-yaml",
+    "repository": "https://github.com/nodeca/js-yaml.git",
+    "commit": "2cef47bebf60da141b78b085f3dea3b5733dcc12"
+  },
+  {
+    "name": "superjson",
+    "repository": "https://github.com/flightcontrolhq/superjson.git",
+    "commit": "84d65e855e723f230d496e993611415d383ae9ab"
+  },
+  {
+    "name": "marked",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "6fed793743fcc52829378a229119983cc39b56a1"
+  },
+  {
+    "name": "iconv-lite",
+    "repository": "https://github.com/ashtuchkin/iconv-lite.git",
+    "commit": "43694e28291d3b0cb3a452c77be40c4fd3a4bd85"
+  },
+  {
+    "name": "smol-toml",
+    "repository": "https://github.com/squirrelchat/smol-toml.git",
+    "commit": "69aa050fef018b71799519bb2cbb54f158a0c5f9"
+  },
+  {
+    "name": "@ltd/j-toml",
+    "repository": "https://github.com/LongTengDao/j-toml.git",
+    "commit": "b843be0ede8d7857d0d33c5bcff3a33c245a2ec1"
+  },
+  {
+    "name": "fast-toml",
+    "repository": "https://github.com/Lepzulnag/fast-toml.git",
+    "commit": "c4df542b4e81a66798973c598d86f5eca0a06b8b"
+  },
+  {
+    "name": "html-entities",
+    "repository": "https://github.com/mdevils/html-entities.git",
+    "commit": "9ee63a120597292967f7d0d704d68d33950625ee"
+  },
+  {
+    "name": "unorm",
+    "repository": "https://github.com/walling/unorm.git",
+    "commit": "26c36c3ce6cd66d3c5bf7867736cb1f2b49fe6b1"
+  },
+  {
+    "name": "grapheme-splitter",
+    "repository": "https://github.com/orling/grapheme-splitter.git",
+    "commit": "0609d90dcbc93b42d8ceebb7aec0eda38b5d916d"
+  },
+  {
+    "name": "validator",
+    "repository": "https://github.com/validatorjs/validator.js.git",
+    "commit": "9ff342479591ca5a43cb30000195bcf55c1bbed9"
+  }
+]

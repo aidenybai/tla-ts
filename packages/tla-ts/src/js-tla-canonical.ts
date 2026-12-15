@@ -920,7 +920,28 @@ const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Pa
 
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
-  for (const entry of functionValue.domain
+  const domain = functionValue.domain;
+  if (domain.length <= 1) {
+    if (domain.length === 1) positionRefs(functionValue, 0, realm, refs, path, bindingValueRefs);
+    return;
+  }
+  let isOrdered = true;
+  let previous = getList(domain[0]);
+  for (let position = 1; position < domain.length; position++) {
+    const current = getList(domain[position]);
+    if (compareUnits(previous, current) > 0) {
+      isOrdered = false;
+      break;
+    }
+    previous = current;
+  }
+  if (isOrdered) {
+    for (let position = 0; position < domain.length; position++) {
+      positionRefs(functionValue, position, realm, refs, path, bindingValueRefs);
+    }
+    return;
+  }
+  for (const entry of domain
     .map((name, position) => ({ units: getList(name), position }))
     .sort((left, right) => compareUnits(left.units, right.units)))
     positionRefs(functionValue, entry.position, realm, refs, path, bindingValueRefs);
@@ -1077,7 +1098,12 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
-const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean): Value => {
+const canonicalStateOf = (
+  state: Value,
+  initial: Value,
+  files: Value,
+  isIncremental: boolean,
+): Value => {
   const isEmptyList = (field: Field) => getList(get(state, field)).length === 0;
   if (
     !isEmptyList(FIELDS.jobs) ||
@@ -1133,19 +1159,34 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     if (fromLog === undefined || from === undefined)
       return noteFallback("the start has no walk log");
     const fromObjs = get(from, FIELDS.objs);
+    const fromFunction = toFiniteFunction(from);
+    const stateFunction = toFiniteFunction(state);
     if (
       fromLog.realm.objects !== realm.objects ||
       fromLog.realm.environments !== realm.environments ||
-      toFiniteFunction(from).domain.length !== toFiniteFunction(state).domain.length
+      fromFunction.domain.length !== stateFunction.domain.length
     ) {
       return noteFallback("the realm or the fields differ");
     }
-    const stateFunction = toFiniteFunction(state);
-    const changedField = stateFunction.domain.find(
-      (field, index) =>
-        !STEP_FIELDS.has(String(field)) &&
-        !valuesEqual(stateFunction.range[index], applyFunction(from, field)),
-    );
+    let changedField: Value | undefined;
+    if (fromFunction.domain === stateFunction.domain) {
+      for (let index = 0; index < stateFunction.domain.length; index++) {
+        const field = stateFunction.domain[index];
+        if (STEP_FIELDS.has(String(field))) continue;
+        const left = stateFunction.range[index];
+        const right = fromFunction.range[index];
+        if (left !== right && !valuesEqual(left, right)) {
+          changedField = field;
+          break;
+        }
+      }
+    } else {
+      changedField = stateFunction.domain.find(
+        (field, index) =>
+          !STEP_FIELDS.has(String(field)) &&
+          !valuesEqual(stateFunction.range[index], applyFunction(from, field)),
+      );
+    }
     if (changedField !== undefined) return noteFallback(`the step changed ${String(changedField)}`);
     const written: number[] = [];
     const findWritten = (
@@ -1369,10 +1410,19 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     for (const module of getList(get(state, FIELDS.modules)))
       moduleRefs(module, realm, roots, rootPath);
     moduleRefsEnd = roots.length;
-    for (const pair of required.domain
-      .map((file, position) => ({ file: Number(file), entry: required.range[position] }))
-      .sort((left, right) => left.file - right.file))
-      objectRef(get(pair.entry, FIELDS.module), realm, roots, rootPath);
+    const requiredFiles = required.domain.map(Number);
+    for (const file of [
+      ...requiredFiles.filter((builtin) => builtin <= 0).sort((left, right) => left - right),
+      ...getList(files)
+        .map(Number)
+        .filter((id) => requiredFiles.includes(id)),
+    ])
+      objectRef(
+        get(required.range[requiredFiles.indexOf(file)], FIELDS.module),
+        realm,
+        roots,
+        rootPath,
+      );
     maybeRef(get(state, FIELDS.hostHandler), realm, roots, rootPath);
     maybeRef(get(state, FIELDS.hostImport), realm, roots, rootPath);
     for (const item of roots) reach(item);
@@ -2222,10 +2272,11 @@ const getFingerprint = (value: Value) => {
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
-  defineOperator("CanonicalStateOf", 2, (args) => {
+  defineOperator("CanonicalStateOf", 3, (args) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
-    const canonical = canonicalStateOf(state, initial, true);
+    const files = getValue(args, 2, "CanonicalStateOf");
+    const canonical = canonicalStateOf(state, initial, files, true);
     if (!canonicalCounts.isDifferential) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
@@ -2233,7 +2284,7 @@ export const JS_TLA_CANONICAL_OPERATORS = [
         `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
-    if (!areSameForms(canonical, canonicalStateOf(state, initial, false))) {
+    if (!areSameForms(canonical, canonicalStateOf(state, initial, files, false))) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",
       );

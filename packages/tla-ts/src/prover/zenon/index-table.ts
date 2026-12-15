@@ -36,8 +36,15 @@ const popValue = <Key, Value>(table: Map<Key, Value[]>, key: Key) => {
   if (values.length === 0) table.delete(key);
 };
 
-const getLatestFirst = <Key, Value>(table: Map<Key, Value[]>, key: Key) =>
-  [...(table.get(key) ?? [])].reverse();
+const getLatestFirst = <Key, Value>(table: Map<Key, Value[]>, key: Key) => {
+  const values = table.get(key);
+  if (values === undefined) return [];
+  const count = values.length;
+  // eslint-disable-next-line unicorn/no-new-array
+  const reversed = new Array<Value>(count);
+  for (let index = 0; index < count; index++) reversed[index] = values[count - 1 - index];
+  return reversed;
+};
 
 type Head = string | Expr;
 
@@ -108,8 +115,16 @@ export const createIndex = (exprs: Expressions) => {
     return goalnesses === undefined ? 0 : goalnesses[goalnesses.length - 1];
   };
 
-  const withGoalness = <Formula extends Expr>(list: Formula[]): [Formula, number][] =>
-    list.map((formula) => [formula, getGoalness(formula)]);
+  const withGoalness = <Formula extends Expr>(list: Formula[]): [Formula, number][] => {
+    const count = list.length;
+    // eslint-disable-next-line unicorn/no-new-array
+    const result = new Array<[Formula, number]>(count);
+    for (let index = 0; index < count; index++) {
+      const formula = list[index];
+      result[index] = [formula, getGoalness(formula)];
+    }
+    return result;
+  };
 
   const actOnHead = (
     formula: Expr,
@@ -159,7 +174,7 @@ export const createIndex = (exprs: Expressions) => {
     actOnHead(formula, pushValue);
     const lemma = lemmas.get(formula);
     if (lemma !== undefined) lemma.isPresent = true;
-    newFormulas.unshift(formula);
+    newFormulas.push(formula);
   };
 
   const removeTrans = (formula: Expr) => {
@@ -241,36 +256,47 @@ export const createIndex = (exprs: Expressions) => {
       lemmas.set(formula, record);
       return record;
     });
-    suspects.unshift([{ proof, cursor: 0, records }]);
+    suspects.push([{ proof, cursor: 0, records }]);
   };
 
   const searchLemma = (): Proof | undefined => {
-    for (const formula of newFormulas) {
-      const record = lemmas.get(formula);
+    for (let position = newFormulas.length - 1; position >= 0; position--) {
+      const record = lemmas.get(newFormulas[position]);
       if (record !== undefined && record.isPresent) {
-        suspects.unshift(record.proofs);
-        record.proofs = [];
+        if (record.proofs.length > 0) {
+          suspects.push(record.proofs);
+          record.proofs = [];
+        }
       }
     }
-    newFormulas = [];
+    newFormulas.length = 0;
     while (suspects.length > 0) {
-      const group = suspects[0];
+      const group = suspects[suspects.length - 1];
       if (group.length === 0) {
-        suspects = suspects.slice(1);
+        suspects.pop();
         continue;
       }
-      const suspect = group[0];
+      const suspect = group[group.length - 1];
       const count = suspect.records.length;
-      const missing = [
-        ...Array.from(
-          { length: count - suspect.cursor },
-          (_value, offset) => suspect.cursor + offset,
-        ),
-        ...Array.from({ length: suspect.cursor }, (_value, offset) => offset),
-      ].find((index) => !suspect.records[index].isPresent);
-      if (missing === undefined) return suspect.proof;
-      suspects = [group.slice(1), ...suspects.slice(1)];
-      suspect.records[missing].proofs = [suspect, ...suspect.records[missing].proofs];
+      let missing = -1;
+      for (let index = suspect.cursor; index < count; index++) {
+        if (!suspect.records[index].isPresent) {
+          missing = index;
+          break;
+        }
+      }
+      if (missing === -1) {
+        for (let index = 0; index < suspect.cursor; index++) {
+          if (!suspect.records[index].isPresent) {
+            missing = index;
+            break;
+          }
+        }
+      }
+      if (missing === -1) return suspect.proof;
+      group.pop();
+      if (group.length === 0) suspects.pop();
+      suspect.records[missing].proofs.push(suspect);
       suspect.cursor = missing + 1;
     }
     return undefined;

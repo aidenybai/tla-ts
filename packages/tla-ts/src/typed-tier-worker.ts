@@ -8,7 +8,7 @@ const serve = (data: TypedWorkerData) => {
   let expand: ((chunk: TypedChunk) => TypedChunkResult) | undefined;
   threads.parentPort?.on("message", (message: TypedWorkerMessage) => {
     if (message.kind === "program") {
-      expand = createChunkExpander(message.program);
+      expand = createChunkExpander(message.program, data.position);
       Atomics.store(data.control, data.position + 1, message.generation);
       return;
     }

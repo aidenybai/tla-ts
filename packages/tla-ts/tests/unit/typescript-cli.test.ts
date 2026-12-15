@@ -365,6 +365,47 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("replays the array length and tuple element of a type parameter's bound", () => {
+    const checkRows = (last: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "rows.ts"),
+        `type Batch = readonly [readonly 0[]];\nexport const length_2 = (items: readonly 0[]) => items.length;\nexport const read = <First extends Batch>(rows: First) => rows[0].length;\nexport const check = <Second extends Batch>(rows: Second) => {\n  if (rows[0].length === ${last}) throw new Error("rows");\n  return rows[0].length;\n};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { read, check } from "./rows.ts"; for (const row of [[], [0], [0, 0], [0, 0, 0]]) if (read([row]) !== check([row])) throw new Error("length");',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls read with First := {<<element>> : element \\in (UNION {[1..length_4 -> ({0})] : length_4 \\in 0..3})}; arrays up to length 3",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls check with Second := {<<element_3>> : element_3 \\in (UNION {[1..length_7 -> ({0})] : length_7 \\in 0..3})}; arrays up to length 3",
+      );
+      return { node, result };
+    };
+
+    it("checks the same four lengths as Node", () => {
+      const checks = checkRows(4);
+      expect(checks.node.status).toBe(0);
+      expect(checks.result.status).toBe(0);
+      expect(checks.result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("reports the throw on the last length", () => {
+      const checks = checkRows(3);
+      expect(checks.node.stderr).toContain("Error: rows");
+      expect(checks.result.status).not.toBe(0);
+      expect(checks.result.stdout).toContain('"check throws: rows"');
+    });
+  });
+
   describe("stops comparing a type's values at the first member or field that TLC can't compare", () => {
     const DEPTH = 40;
     const getModel = (thrown: string) =>
@@ -1439,6 +1480,44 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain('"pair throws: pair 4"');
+    });
+  });
+
+  describe("checks each export with the array lengths that fit its argument lists", () => {
+    const getModel = (offset: number) =>
+      `type Rows<A> = readonly (readonly A[])[];\nexport const height = <A>(rows: Rows<A>) => {\n  if (rows.length === ${2 + offset}) throw new Error("height " + rows.length);\n  return rows.length;\n};\nexport const total = <A>(first: Rows<A>, second: Rows<A>, third: Rows<A>) => {\n  const size = first.length + second.length + third.length;\n  if (size === ${3 + offset}) throw new Error("total " + size);\n  return size;\n};\n`;
+    const runInNode = (directory: string, call: string) =>
+      spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", `import { height, total } from "./rows.ts"; ${call}`],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it("agrees with Node at both limits", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rows.ts"), getModel(1));
+      expect(
+        runInNode(directory, "console.log(height([[0], [1]]), total([[0]], [[0]], [[0]]));").stdout,
+      ).toBe("2 3\n");
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls height with A := {0, 1}; arrays up to length 2",
+      );
+      expect(result.stdout).toContain("tla-ts calls total with A := {0}; arrays up to length 1");
+    });
+
+    it("reports both throws that Node reaches at those limits", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rows.ts"), getModel(0));
+      expect(runInNode(directory, "height([[0], [1]]);").stderr).toContain("Error: height 2");
+      expect(runInNode(directory, "total([[0]], [[0]], [[0]]);").stderr).toContain(
+        "Error: total 3",
+      );
+      const result = runCli(directory, ["-strictThrows", "rows.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"height throws: height 2"');
+      expect(result.stdout).toContain('"total throws: total 3"');
     });
   });
 
@@ -2655,6 +2734,38 @@ describe("the CLI with TypeScript files", () => {
       expect(node[0]).toBe(1);
       expect(cli).toEqual(node);
     });
+  });
+
+  it("collects coverage of a program's own operators within a small heap, as JS.tla's stay unexpanded", () => {
+    const directory = copyFixtures("passing");
+    cpSync(
+      join(import.meta.dirname, "../fixtures/typescript/examples/hour-clock/hour-clock.ts"),
+      join(directory, "hour-clock.ts"),
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=300", DIST_CLI, "-coverage", "1", "hour-clock.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, ""]);
+    const statistics = result.stdout.slice(
+      result.stdout.indexOf("\n<"),
+      result.stdout.indexOf("End of statistics."),
+    );
+    expect(statistics.replaceAll(/line \d+/g, "line N")).toBe(
+      [
+        "",
+        "<model line N, col 10 to line N, col 14 of module ProgramCode>: 0",
+        "<Init line N, col 1 to line N, col 4 of module ProgramCode>: 12:12",
+        "  line N, col 9 to line N, col 28 of module ProgramCode: 12",
+        "  |line N, col 19 to line N, col 28 of module ProgramCode: 1",
+        "<tick line N, col 1 to line N, col 4 of module ProgramCode>: 0:12",
+        "  line N, col 9 to line N, col 50 of module ProgramCode: 12",
+        "<isHour line N, col 1 to line N, col 6 of module ProgramCode>",
+        "  line N, col 11 to line N, col 42 of module ProgramCode: 12",
+        "",
+      ].join("\n"),
+    );
   });
 
   describe("stops a check that runs out of the heap that Node gives it", () => {
