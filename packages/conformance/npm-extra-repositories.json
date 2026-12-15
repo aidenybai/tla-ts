@@ -333,5 +333,10 @@
     "name": "passport",
     "repository": "https://github.com/jaredhanson/passport.git",
     "commit": "5e6d92f1ef2adf21b54492cc86a7c066ef3f1e98"
+  },
+  {
+    "name": "flat-unflatten",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "38239cce29330b715d3e31aa96115641bfcc22bd"
   }
 ]

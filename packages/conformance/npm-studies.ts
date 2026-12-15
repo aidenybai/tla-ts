@@ -251402,4 +251402,76 @@ index 3d5c51c..6aed467 100644
    });
 `,
   },
+  {
+    name: "flat-unflatten",
+    version: "5.0.0",
+    file: "index.js",
+    line: 119,
+    project: "flat",
+    slug: "flat-unflatten-prototype-pollution",
+    title: "a dotted __proto__ key polluted Object.prototype",
+    summary:
+      '`flat.unflatten` of `{ "__proto__.polluted": "yes" }` wrote the value into `Object.prototype` instead of the returned object (CVE-2020-36632).',
+    example:
+      "`unflatten` splits each key at the delimiter and walks the segments from the result object. A segment named `__proto__` reads the inherited `Object.prototype`, so the next assignment writes to the prototype and the result keeps no own property for that path.",
+    cause:
+      "The walk dereferenced each segment with a plain property read, which also finds inherited properties. The fix stops before walking a segment named `__proto__`, which is the guard upstream added to the 5.0.x line.",
+    action: "unflattenKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "The record unflattens a `__proto__` key and a nested key. `keepsPrototype` requires `Object.prototype` to stay clean while the nested key still builds its objects.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+/\ nested = TRUE
+
+State 2: <unflattenKey>
+/\ tested = TRUE
+/\ polluted = TRUE
+/\ nested = TRUE`,
+    states: 2,
+    dependencies: ["is-buffer@2.0.5"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+let nested = true;
+
+export const unflattenKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+  nested = outputs.nested === true;
+};
+
+export const keepsPrototype = () => !tested || (!polluted && nested);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const flat = require("./package/index.js");
+
+delete Object.prototype.polluted;
+flat.unflatten({ "__proto__.polluted": "yes" });
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const nested = JSON.stringify(flat.unflatten({ "a.b.c": "d" })) === '{"a":{"b":{"c":"d"}}}';
+
+console.log(JSON.stringify({ polluted, nested }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index c8032e9..7193884 100644
+--- a/index.js
++++ b/index.js
+@@ -118,2 +118,6 @@ function unflatten (target, opts) {
+     while (key2 !== undefined) {
++      if (key1 === '__proto__') {
++        return
++      }
++
+       const type = Object.prototype.toString.call(recipient[key1])
+`,
+  },
 ];
