@@ -663,5 +663,10 @@
     "name": "pathtoregexp-decode-old",
     "repository": "https://github.com/pillarjs/path-to-regexp.git",
     "commit": "c4f5b3fc10782a5de2bee55c3e40e5af890c9cad"
+  },
+  {
+    "name": "ip-zone-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
   }
 ]

@@ -263492,4 +263492,97 @@ index dce454a..7ba4986 100644
    const { regexp, keys } = pathToRegexp(path, options);
 `,
   },
+  {
+    name: "ip-zone-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 308,
+    project: "ip",
+    slug: "ip-zone-id-throws",
+    title: "the current release throws on a scoped IPv6 address the resolver accepts",
+    summary:
+      "`isPrivate('fe80::1%eth0')` and `isLoopback('::1%lo0')` throw `invalid ipv6 address`, although a zone identifier is valid in link-local addresses and appears in URLs as `[fe80::1%25eth0]`; a guard classifying a URL host therefore crashes on scoped addresses. No CVE covers it.",
+    example:
+      "the record asks the latest release about a link-local address with a zone, a loopback address with a zone, and two ordinary addresses. In 2.0.1 both scoped forms throw while the scoped link-local should be private; with the record's patch the zone is ignored for classification, both scoped addresses classify, and the ordinary private and public addresses are unchanged.",
+    cause:
+      "the parser receives the whole string including `%zone`, and the IPv6 conversion does not understand the suffix. The patch drops the zone identifier before classification in `isPrivate` and `isLoopback`, which does not change which host the address names for reachability purposes.",
+    action: "isPrivate()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "seesZone",
+    property:
+      "the record classifies scoped link-local and loopback addresses and two plain addresses; `seesZone` requires both scoped forms to classify without throwing while the plain answers stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ loopbackThrew = TRUE
+/\ scoped = FALSE
+/\ controls = TRUE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ loopbackThrew = FALSE
+/\ scoped = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let loopbackThrew = true;
+let scoped = false;
+let controls = true;
+
+export const isPrivate = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  loopbackThrew = outputs.loopbackThrew === true;
+  scoped = outputs.scoped === true;
+  controls = outputs.controls === true;
+};
+
+export const seesZone = () => !tested || (!threw && !loopbackThrew && scoped && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let threw = false;
+try {
+  ip.isPrivate("fe80::1%eth0");
+} catch (error) {
+  threw = true;
+}
+let loopbackThrew = false;
+try {
+  ip.isLoopback("::1%lo0");
+} catch (error) {
+  loopbackThrew = true;
+}
+let scoped = false;
+try {
+  scoped = ip.isPrivate("fe80::1%eth0") === true;
+} catch (error) {
+  scoped = false;
+}
+const controls = ip.isPrivate("10.0.0.1") === true && ip.isPrivate("8.8.8.8") === false;
+
+console.log(JSON.stringify({ threw, loopbackThrew, scoped, controls }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..d428b49 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -308,2 +308,3 @@ ip.isEqual = function (a, b) {
+ ip.isPrivate = function (addr) {
++  addr = addr.split('%')[0];
+   // check loopback addresses first
+@@ -340,2 +341,3 @@ ip.isPublic = function (addr) {
+ ip.isLoopback = function (addr) {
++  addr = addr.split('%')[0];
+   // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
+`,
+  },
 ];
