@@ -6012,7 +6012,6 @@ const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElemen
 };
 
 export const isUpdatedElementOf = (element: Value, member: Value, set: Value): boolean => {
-  if (element === member) return true;
   if (
     typeof element !== "object" ||
     typeof member !== "object" ||
@@ -6023,9 +6022,13 @@ export const isUpdatedElementOf = (element: Value, member: Value, set: Value): b
     element.domain !== member.domain
   )
     return isElementOf(element, set);
-  return element.range.every((item, index) =>
-    isUpdatedElementOf(item, member.range[index], set.range),
-  );
+  const range = element.range;
+  for (let index = 0; index < range.length; index++) {
+    const item = range[index];
+    const previous = member.range[index];
+    if (item !== previous && !isUpdatedElementOf(item, previous, set.range)) return false;
+  }
+  return true;
 };
 
 const isCountedLazyFunction = (value: LazyFunctionValue): value is CountedLazyFunctionValue =>
