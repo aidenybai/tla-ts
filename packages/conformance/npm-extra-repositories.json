@@ -1058,5 +1058,15 @@
     "name": "bignumber-hang-old",
     "repository": "https://github.com/MikeMcl/bignumber.js.git",
     "commit": "275cd85181041d7b6bebf8ef9b70ee0b1bf056b0"
+  },
+  {
+    "name": "needle-location-old",
+    "repository": "https://github.com/tomas/needle.git",
+    "commit": "14d65660734d5ec880e5ecfac801454ba22eb0c1"
+  },
+  {
+    "name": "needle-truncated-old",
+    "repository": "https://github.com/tomas/needle.git",
+    "commit": "14d65660734d5ec880e5ecfac801454ba22eb0c1"
   }
 ]

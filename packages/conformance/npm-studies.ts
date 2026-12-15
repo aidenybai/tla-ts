@@ -272082,4 +272082,322 @@ index 6b706a7..12f1017 100644
        q = div(n, d, 0, 1);
 `,
   },
+  {
+    name: "needle-location-old",
+    version: "3.5.0",
+    file: "lib/utils.js",
+    line: 16,
+    project: "needle",
+    slug: "needle-malformed-location-crash",
+    title: "an unparsable redirect location kills the process instead of calling back",
+    summary:
+      "a response whose `Location` header cannot be parsed throws inside needle's response handler, where nothing catches it, so the exception escapes to the socket and terminates the process instead of reaching the request callback. A server, an open redirector or an unfilled URL template such as `http://api.example.com:$PORT/x` is enough to kill the caller, and the awaiting code never resumes. No CVE covers 3.5.0.",
+    example:
+      "the record follows a good redirect and a bad one, and watches for an uncaught exception. On 3.5.0 the bad `Location` with a non-numeric port raises `ERR_INVALID_ARG_VALUE` and never calls back; with the record's patch it rejects the request with `ERR_INVALID_URL`, while the good redirect still delivers its body, path and authorization header.",
+    cause:
+      "the same-host test runs legacy `url.parse` on the attacker-supplied header and the follow path runs `new URL`, and neither is guarded, so both throw synchronously out of the response callback. The patch makes the host comparison fail closed - which also strips the sensitive headers - and delivers a parse error through the existing completion path.",
+    action: "FollowLocation()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noUncaughtRedirectError",
+    property:
+      "the record follows one good redirect and one with an unparsable location, and `noUncaughtRedirectError` requires the bad one to arrive as a rejected request while the good one keeps its body, path and header.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <FollowLocation>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/needle.js",
+    dependencies: ["iconv-lite@0.6.3", "safer-buffer@2.1.2", "sax@1.2.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const FollowLocation = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noUncaughtRedirectError = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import needle from "./module.js";
+
+const output = { leaked: false, fixed: false, controls: true };
+const servers = [];
+let crashed = null;
+let port = 0;
+
+process.on("uncaughtException", (error) => {
+  if (crashed === null) crashed = error;
+});
+
+const listen = (handler) =>
+  new Promise((resolve) => {
+    const server = http.createServer(handler);
+    servers.push(server);
+    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+  });
+
+const closeAll = () =>
+  Promise.all(
+    servers.map(
+      (server) =>
+        new Promise((resolve) => {
+          server.closeAllConnections();
+          server.close(resolve);
+        }),
+    ),
+  );
+
+port = await listen((request, response) => {
+  if (request.url === "/good") {
+    response.writeHead(302, { location: "http://127.0.0.1:" + port + "/target" });
+    response.end();
+    return;
+  }
+  if (request.url === "/bad") {
+    response.writeHead(302, { location: "http://127.0.0.1:80x/target" });
+    response.end();
+    return;
+  }
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end(JSON.stringify({ auth: request.headers.authorization || null, path: request.url }));
+});
+
+const run = async (path) => {
+  const request = needle("get", "http://127.0.0.1:" + port + path, null, {
+    follow_max: 3,
+    headers: { authorization: "Bearer SECRET" },
+  }).then(
+    (response) => ({ settled: true, response }),
+    (error) => ({ settled: true, error }),
+  );
+  const guard = new Promise((resolve) => setTimeout(() => resolve({ settled: false }), 3000));
+  return Promise.race([request, guard]);
+};
+
+let controlOk = true;
+try {
+  const control = await run("/good");
+  controlOk =
+    control.settled === true &&
+    control.response.statusCode === 200 &&
+    control.response.body.path === "/target" &&
+    control.response.body.auth === "Bearer SECRET";
+} catch (error) {
+  controlOk = false;
+}
+output.controls = controlOk;
+
+const bad = await run("/bad");
+
+output.leaked = crashed !== null;
+output.fixed = crashed === null && bad.settled === true && bad.error !== undefined;
+
+await closeAll();
+console.log(JSON.stringify(output));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/needle.js b/lib/needle.js
+index 0442b1c..4a92155 100644
+--- a/lib/needle.js
++++ b/lib/needle.js
+@@ -575,3 +575,11 @@ Needle.prototype.send_request = function(count, method, uri, config, post_data,
+ 
+-        var redirect_url = utils.resolve_url(headers.location, uri);
++        var redirect_url;
++        try {
++          redirect_url = utils.resolve_url(headers.location, uri);
++        } catch (e) {
++          // A Location that cannot be parsed (e.g. a non-numeric port) must reach
++          // the callback instead of escaping the response handler.
++          return done(e);
++        }
++
+         debug('Redirecting to ' +  redirect_url.toString());
+diff --git a/lib/utils.js b/lib/utils.js
+index b06c552..28c76c4 100644
+--- a/lib/utils.js
++++ b/lib/utils.js
+@@ -15,3 +15,10 @@ function host_and_ports_match(url1, url2) {
+   if (url2.indexOf('http') < 0) url2 = 'http://' + url2;
+-  var a = url.parse(url1), b = url.parse(url2);
++
++  try {
++    var a = url.parse(url1), b = url.parse(url2);
++  } catch (e) {
++    // url.parse throws on a malformed Location (e.g. a non-numeric port).
++    // Hosts cannot be shown to match, so strip the sensitive headers.
++    return false;
++  }
+ 
+`,
+  },
+  {
+    name: "needle-truncated-old",
+    version: "3.5.0",
+    file: "lib/needle.js",
+    line: 641,
+    project: "needle",
+    slug: "needle-truncated-body-hang",
+    title: "a response body cut short never calls back",
+    summary:
+      "needle discards the error Node reports when a response ends before its declared `Content-Length`, so the request callback is never invoked and the promise or stream the caller awaits stays pending forever. Any server, load balancer or proxy that closes a keep-alive connection mid-body turns a routine request into a permanent hang, with the socket, the parser and the partial body held for the life of the process. No CVE covers 3.5.0.",
+    example:
+      "the record fetches a complete body and a gzipped one, then a response that declares 100 bytes and sends 7 before resetting. On 3.5.0 the truncated request never settles; with the record's patch it rejects with the reset, while the complete and gzipped bodies still arrive.",
+    cause:
+      "the body is piped through a helper whose error callback only passes the error to `debug`, and completion is reachable only from the output stream's `end` event, which a truncated message never emits. The patch forwards that error to the existing error handler, which settles the request through the same completion path.",
+    action: "ReadTruncatedBody()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "truncatedBodyIsReported",
+    property:
+      "the record fetches a complete body, a gzipped body and a truncated one, and `truncatedBodyIsReported` requires the truncated request to reject while the other two bodies arrive intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadTruncatedBody>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/needle.js",
+    dependencies: ["iconv-lite@0.6.3", "safer-buffer@2.1.2", "sax@1.2.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadTruncatedBody = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const truncatedBodyIsReported = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import zlib from "node:zlib";
+import needle from "./module.js";
+
+const output = { leaked: false, fixed: false, controls: true };
+const servers = [];
+
+const listen = (handler) =>
+  new Promise((resolve) => {
+    const server = http.createServer(handler);
+    servers.push(server);
+    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+  });
+
+const closeAll = () =>
+  Promise.all(
+    servers.map(
+      (server) =>
+        new Promise((resolve) => {
+          server.closeAllConnections();
+          server.close(resolve);
+        }),
+    ),
+  );
+
+const port = await listen((request, response) => {
+  if (request.url === "/gzip") {
+    response.writeHead(200, { "content-type": "text/plain", "content-encoding": "gzip" });
+    response.end(zlib.gzipSync(Buffer.from("hello world")));
+    return;
+  }
+  if (request.url === "/short") {
+    response.writeHead(200, { "content-type": "text/plain", "content-length": "100" });
+    response.write("7 bytes");
+    setTimeout(() => response.socket.destroy(), 20);
+    return;
+  }
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end("hello world");
+});
+
+const run = async (path) => {
+  const request = needle("get", "http://127.0.0.1:" + port + path).then(
+    (response) => ({ settled: true, response }),
+    (error) => ({ settled: true, error }),
+  );
+  const guard = new Promise((resolve) => setTimeout(() => resolve({ settled: false }), 3000));
+  return Promise.race([request, guard]);
+};
+
+let controlOk = true;
+const full = await run("/full");
+controlOk =
+  controlOk &&
+  full.settled === true &&
+  full.response.statusCode === 200 &&
+  String(full.response.body) === "hello world";
+
+const gzipped = await run("/gzip");
+controlOk =
+  controlOk &&
+  gzipped.settled === true &&
+  gzipped.response.statusCode === 200 &&
+  String(gzipped.response.body) === "hello world";
+
+output.controls = controlOk;
+
+const short = await run("/short");
+
+output.leaked = short.settled === false;
+output.fixed = short.settled === true && short.error !== undefined;
+
+await closeAll();
+console.log(JSON.stringify(output));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/needle.js b/lib/needle.js
+index 0442b1c..b096b78 100644
+--- a/lib/needle.js
++++ b/lib/needle.js
+@@ -641,7 +641,13 @@ Needle.prototype.send_request = function(count, method, uri, config, post_data,
+     utils.pump_streams([resp].concat(pipeline), function(err) {
+-      if (err) debug(err)
++      if (err) {
++        debug(err)
+ 
+-      // on node v8.x, if an error ocurrs on the receiving end,
+-      // then we want to abort the request to avoid having dangling sockets
+-      if (err && err.message == 'write after end') request.destroy();
++        // on node v8.x, if an error ocurrs on the receiving end,
++        // then we want to abort the request to avoid having dangling sockets
++        if (err.message == 'write after end') request.destroy();
++
++        // A response that is cut short only surfaces here, so report it instead
++        // of leaving the request pending forever.
++        had_error(err);
++      }
+     });
+`,
+  },
 ];
