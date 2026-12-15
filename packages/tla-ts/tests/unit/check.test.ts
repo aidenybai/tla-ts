@@ -12101,6 +12101,30 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(await getNextCoverageLines(next)).toContain(expected);
   });
 
+  it.each([
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\cap (SUBSET {0})) \\subseteq {})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\cap (SUBSET {0})) \\subseteq SUBSET {0,1})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:9",
+    ],
+    [
+      "x' = x /\\ PrintT(({v \\in SUBSET {0,1} : PrintT(v)} \\ (SUBSET {1})) \\subseteq {})",
+      "||||line 5, col 34 to line 5, col 45 of module M: 1:2",
+    ],
+    [
+      "x' = x /\\ PrintT(((SUBSET {0,1}) \\ (SUBSET {0,1})) \\subseteq {})",
+      "|||line 5, col 28 to line 5, col 39 of module M: 1:8",
+    ],
+  ])(
+    "charges the subset test through the first missing element or the last draw in %s",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toContain(expected);
+    },
+  );
+
   it("counts both passes when ToString prints the same difference twice", async () => {
     const prints: string[] = [];
     const result = await check({

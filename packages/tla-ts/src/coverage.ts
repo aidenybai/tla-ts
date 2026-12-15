@@ -59,6 +59,7 @@ import {
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
+  isStreamedSubset,
   isTlcEnumerable,
   markStreamedSet,
   shouldCheckProductEmptiness,
@@ -1618,6 +1619,8 @@ export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) 
 
 // TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
 export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value) => {
+  const result = isStreamedSubset(coverage, set, superset);
+  if (result !== undefined) return result;
   const size = getKnownSize(set);
   const draws = size === undefined ? undefined : createEnumerator(coverage, set, size, false);
   const hasMissing = someStreamedElement(set, (element) => {

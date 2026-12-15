@@ -590,7 +590,7 @@ const getCoveredSubset = (
       leftValue.kind !== "SetOperation" &&
       leftValue.kind !== "Union" &&
       leftValue.kind !== "FilteredSet") ||
-    getValueNode(coverage, leftValue) === undefined
+    !hasSetCost(coverage, leftValue)
   ) {
     return subset(leftValue, rightValue);
   }

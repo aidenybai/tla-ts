@@ -4772,15 +4772,19 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
   return set.elements;
 };
 
-const hasChargedStream = (charges: ChargeTable, value: ObjectValue) =>
-  value.kind === "FilteredSet"
-    ? !value.enumerated &&
-      isTlcEnumerable(value.base) &&
-      getChargedFilterNode(charges, value) !== undefined
-    : value.kind === "SetOperation"
-      ? isChargedOperation(charges, value)
-      : getChargedProduct(charges, value) !== undefined &&
-        getValueNode(charges, value) !== undefined;
+const openChargedStream = (charges: ChargeTable, value: Value) => {
+  if (typeof value !== "object") return undefined;
+  const hasStream =
+    value.kind === "FilteredSet"
+      ? !value.enumerated &&
+        isTlcEnumerable(value.base) &&
+        getChargedFilterNode(charges, value) !== undefined
+      : value.kind === "SetOperation"
+        ? isChargedOperation(charges, value)
+        : getChargedProduct(charges, value) !== undefined &&
+          getValueNode(charges, value) !== undefined;
+  return hasStream ? openChargedPart(charges, value) : undefined;
+};
 
 // TLC's x' \in S draws S through its enumerator, which charges its draws, and keeps nothing.
 export const forEachChargedElement = (
@@ -4788,16 +4792,33 @@ export const forEachChargedElement = (
   value: Value,
   visit: (element: Value) => void,
 ) => {
-  if (typeof value !== "object" || !hasChargedStream(charges, value)) return false;
-  const stream = openChargedPart(charges, value);
-  for (
-    let element = getNextChargedElement(charges, stream);
-    element !== undefined;
-    element = getNextChargedElement(charges, stream)
-  ) {
+  const stream = openChargedStream(charges, value);
+  if (!stream) return false;
+  for (;;) {
+    const element = getNextChargedElement(charges, stream);
+    if (element === undefined) return true;
     visit(element);
   }
-  return true;
+};
+
+export const isStreamedSubset = (charges: ChargeTable, subset: Value, superset: Value) => {
+  const stream = openChargedStream(charges, subset);
+  if (!stream) return undefined;
+  for (;;) {
+    const item = getNextChargedElement(charges, stream);
+    if (item === undefined) return true;
+    if (!charges.isMember(item, superset)) return false;
+  }
+};
+
+const isChargedUnionMember = (charges: ChargeTable, element: Value, base: Value) => {
+  const stream = openChargedStream(charges, base);
+  if (!stream) return undefined;
+  for (;;) {
+    const set = getNextChargedElement(charges, stream);
+    if (set === undefined) return false;
+    if (charges.isMember(element, set)) return true;
+  }
 };
 
 export const isChargedMember = (
@@ -4805,25 +4826,14 @@ export const isChargedMember = (
   element: Value,
   set: SubsetValue | UnionValue,
 ) => {
-  const isSubset = set.kind === "Subset";
-  const drawn = isSubset ? element : set.base;
-  if (typeof drawn !== "object" || !hasChargedStream(charges, drawn)) return undefined;
   const sets = setTrace.sets;
   sets?.push(set);
-  const stream = openChargedPart(charges, drawn);
-  let isDecided = false;
-  for (
-    let item = getNextChargedElement(charges, stream);
-    item !== undefined;
-    item = getNextChargedElement(charges, stream)
-  ) {
-    if (isSubset ? !charges.isMember(item, set.base) : charges.isMember(element, item)) {
-      isDecided = true;
-      break;
-    }
-  }
+  const member =
+    set.kind === "Subset"
+      ? isStreamedSubset(charges, element, set.base)
+      : isChargedUnionMember(charges, element, set.base);
   sets?.pop();
-  return isSubset !== isDecided;
+  return member;
 };
 
 // TLC's toSetEnum drains the enumerator of [S -> T], [a : S], S \X T, S \cup T, S \cap T, S \ T or { x \in S : p(x) }, which charges its draws, then charges the set its size. It keeps nothing, but convertAndCache keeps what it drains.
