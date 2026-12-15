@@ -278162,4 +278162,404 @@ index e61c7cc..1a5a70a 100644
  	if(dense && !sheet[R]) sheet[R] = [];
 `,
   },
+  {
+    name: "litssr-raw-old",
+    version: "4.1.0",
+    file: "packages/labs/ssr/src/lib/render-value.ts",
+    line: 784,
+    project: "@lit-labs/ssr",
+    slug: "lit-ssr-script-rawtext-escape",
+    title: "a value written into a script element is entity escaped",
+    summary:
+      "the server renderer writes every child value through the markup escaper, including a value bound inside a non executable script element, whose text the html parser reads as raw text and never decodes entities in. A serialized json data block therefore comes out with quoted and ampersanded text, so no client can parse it and the documented data script use case silently loses its data. No CVE covers 4.1.0.",
+    example:
+      "the record renders a json data block into a script, then the same value into a div, an attribute, a textarea and a title. On 4.1.0 the script text is escaped and fails to parse; with the record's patch it parses back to the value and carries no closing tag, while the four ordinary contexts keep their escapes.",
+    cause:
+      "the child part opcode carries no record of being inside a raw text element, so the renderer escapes every primitive as markup, which is right for markup and for the two rcdata elements but wrong where the parser decodes nothing. The patch marks the script child part and escapes only its closing tag, which is valid inside a javascript or json string.",
+    action: "RenderRawTextScript()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLeak",
+    property:
+      "the record renders one value into a script and into four ordinary contexts, and `noLeak` requires the script text to parse back to the value while the four contexts keep their escapes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderRawTextScript>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-litssr.ts",
+    dependencies: [
+      "lit@3.3.3",
+      "lit-html@3.3.3",
+      "lit-element@4.2.2",
+      "@lit/reactive-element@2.1.2",
+      "@lit-labs/ssr-client@1.1.8",
+      "@lit-labs/ssr-dom-shim@1.6.0",
+      "parse5@7.3.0",
+      "@parse5/tools@0.3.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderRawTextScript = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLeak = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const mod = loaded.default ?? loaded;
+
+const tagged = (parts) => {
+  const strings = parts.slice();
+  strings.raw = parts.slice();
+  return strings;
+};
+
+const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeForCheck = (s) => s.replace(/[&<>"']/g, (c) => ENTITIES[c]);
+
+const payload = { msg: 'Tom & Jerry <3 "quoted" \\'single\\'', tail: "</script>" };
+const json = JSON.stringify(payload);
+
+const renderTo = async (template, values) =>
+  await mod.collectResult(mod.render(mod.html(tagged(template), ...values)));
+
+const scriptMarkup = await renderTo(
+  ['<script type="application/json" id="data">', "</script>"],
+  [json],
+);
+const textStart = scriptMarkup.indexOf(">") + 1;
+const scriptText = scriptMarkup.slice(textStart, scriptMarkup.lastIndexOf("</script>"));
+let roundTrips = false;
+try {
+  roundTrips = JSON.stringify(JSON.parse(scriptText)) === json;
+} catch (error) {
+  roundTrips = false;
+}
+const isClosedOnce = scriptMarkup.split("</script>").length === 2;
+const isTextUnbroken = !scriptText.includes("</script");
+
+const leaked = !roundTrips;
+const fixed = roundTrips && isClosedOnce && isTextUnbroken;
+
+const textMarkup = await renderTo(["<div>", "</div>"], [json]);
+const attrMarkup = await renderTo(['<div title="', '"></div>'], [json]);
+const textareaMarkup = await renderTo(["<textarea>", "</textarea>"], [json]);
+const titleMarkup = await renderTo(["<title>", "</title>"], [json]);
+const escaped = escapeForCheck(json);
+const controls =
+  textMarkup === "<div>" + escaped + "</div>" &&
+  attrMarkup === '<div title="' + escaped + '"></div>' &&
+  textareaMarkup === "<textarea>" + escaped + "</textarea>" &&
+  titleMarkup === "<title>" + escaped + "</title>";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/labs/ssr/src/lib/render-value.ts b/packages/labs/ssr/src/lib/render-value.ts
+index 36484e3d..a8b75e24 100644
+--- a/packages/labs/ssr/src/lib/render-value.ts
++++ b/packages/labs/ssr/src/lib/render-value.ts
+@@ -47,3 +47,6 @@ import {
+ 
+-import {escapeHtml} from './util/escape-html.js';
++import {
++  escapeHtml,
++  escapeRawTextScript,
++} from './util/escape-html.js';
+ 
+@@ -126,2 +129,7 @@ type ChildPartOp = {
+   useCustomElementInstance?: boolean;
++  /**
++   * Set when the part is inside a raw text element, whose text the HTML parser
++   * does not decode character references in.
++   */
++  rawText?: boolean;
+ };
+@@ -618,2 +626,3 @@ const getTemplateOpcodes = (result: TemplateResult) => {
+                 useCustomElementInstance: false,
++                rawText: node.tagName === 'script',
+               });
+@@ -712,3 +721,4 @@ export function renderValue(
+   renderInfo: RenderInfo,
+-  hydratable = true
++  hydratable = true,
++  rawText = false
+ ): ThunkedRenderResult {
+@@ -779,8 +789,7 @@ export function renderValue(
+       for (const item of value) {
+-        result.push(() => renderValue(item, renderInfo, hydratable));
++        result.push(() => renderValue(item, renderInfo, hydratable, rawText));
+       }
+     } else {
+-      result.push(
+-        escapeHtml(typeof value === 'string' ? value : String(value))
+-      );
++      const text = typeof value === 'string' ? value : String(value);
++      result.push(rawText ? escapeRawTextScript(text) : escapeHtml(text));
+     }
+@@ -842,3 +851,8 @@ And the inner template was:
+           }
+-          return renderValue(value, renderInfo, isValueHydratable);
++          return renderValue(
++            value,
++            renderInfo,
++            isValueHydratable,
++            op.rawText
++          );
+         });
+diff --git a/packages/labs/ssr/src/lib/util/escape-html.ts b/packages/labs/ssr/src/lib/util/escape-html.ts
+index c9469f22..085b9ca4 100644
+--- a/packages/labs/ssr/src/lib/util/escape-html.ts
++++ b/packages/labs/ssr/src/lib/util/escape-html.ts
+@@ -24 +24,10 @@ const replacer = (char: string) =>
+ export const escapeHtml = (str: string) => str.replace(/[&<>"']/g, replacer);
++
++/**
++ * Escapes a value for the text of a raw text element (\`<script>\`), which the
++ * HTML parser does not decode character references in. Only the closing tag
++ * can end the element early, so the "s" of "</script" is written as its
++ * Unicode escape, which decodes back inside a JavaScript or JSON string.
++ */
++export const escapeRawTextScript = (str: string) =>
++  str.replace(/(<\\/)script/gi, '$1\\\\u0073cript');
+`,
+  },
+  {
+    name: "solidssr-script-old",
+    version: "2.0.5",
+    file: "packages/babel-plugin/src/ssr/element.ts",
+    line: 199,
+    project: "solid-js",
+    slug: "solid-ssr-script-rawtext-breakout",
+    title:
+      "a script element's dynamic child is written raw, so a closing tag in the value ends the element",
+    summary:
+      "the ssr compiler marks script and style children as raw text and emits the value with no escaping at all, so a value that contains the element's own closing tag ends it early and everything after is parsed as markup. A single attacker controlled string inside a script, such as a json ld block or an inline bootstrap object, can inject elements the page never wrote. No CVE covers 2.0.5.",
+    example:
+      "the record compiles three components, one with a script child, one with a text child and one with an attribute, renders a value whose body holds a closing script tag, and counts the closing tags in the output. On 2.0.5 the script closes early; with the record's patch the closing tag is escaped to a slash sequence that decodes back, while the benign script body and the two escaping contexts keep their output.",
+    cause:
+      "the element transform marks a raw text element so its children are not entity escaped, which is right, but the child value is spliced in verbatim and can therefore contain the closing tag; the head path already neutralized the sequence while the body path did not. The patch routes the body, inner html and spread children paths through a helper that escapes the closing tag.",
+    action: "RenderScriptChild()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noScriptBreakout",
+    property:
+      "the record renders an attacker value, a benign value and two ordinary contexts, and `noScriptBreakout` requires the script to contain no early closing tag while the benign body and the text and attribute contexts keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderScriptChild>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-solidssr.ts",
+    dependencies: [
+      "@babel/core@7.29.20",
+      "@babel/types@7.29.20",
+      "@babel/plugin-syntax-jsx@7.29.17",
+      "@babel/helper-module-imports@7.18.6",
+      "solid-js@2.0.5",
+      "@solidjs/signals@2.0.5",
+      "seroval@1.9.4",
+      "seroval-plugins@1.9.1",
+      "html-entities@2.3.3",
+      "parse5@7.3.0",
+      "@tsrx/core@0.1.63",
+      "csstype@3.2.4",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderScriptChild = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noScriptBreakout = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const fs = await import("node:fs/promises");
+const loaded = await import("./module.js");
+const mod = loaded.default ?? loaded;
+
+const TEMP = "./record-tmp-app.mjs";
+
+const compile = async () => {
+  const source =
+    "export function WithScript(props) { return <div><script>{props.code}</script></div>; }" +
+    "export function WithText(props) { return <div>{props.code}</div>; }" +
+    "export function WithAttr(props) { return <div title={props.code}></div>; }";
+  const output = mod.transform(source, { generate: "ssr" });
+  await fs.writeFile(TEMP, output.replace(/"@solidjs\\/web"/g, '"./module.js"'));
+  return await import(TEMP);
+};
+
+const app = await compile();
+const renderTo = async (component, value) =>
+  await mod.renderToString(() => component({ code: value }));
+
+const scriptTextOf = (html) => {
+  const openAt = html.indexOf("<script>") + "<script>".length;
+  return { text: html.slice(openAt, html.indexOf("</script>", openAt)), html };
+};
+
+const SOURCE = 'var s = "</script><img src=x onerror=alert(1)>";';
+
+const scripted = await renderTo(app.WithScript, SOURCE);
+const body = scriptTextOf(scripted);
+const isClosedEarly = scripted.indexOf("</script>", scripted.indexOf("</script>") + 1) !== -1;
+
+const leaked = isClosedEarly;
+const fixed = !isClosedEarly && body.text.replace(/<\\\\\\//g, "</") === SOURCE;
+
+const BENIGN = 'var s = "a & b < 3";';
+const benign = await renderTo(app.WithScript, BENIGN);
+const benignBody = scriptTextOf(benign);
+const textOut = await renderTo(app.WithText, SOURCE);
+const attrOut = await renderTo(app.WithAttr, SOURCE);
+const contentEscaped = SOURCE.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const attrEscaped = SOURCE.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const controls =
+  benignBody.text === BENIGN &&
+  benign === "<div><script>" + BENIGN + "</script></div>" &&
+  textOut === "<div>" + contentEscaped + "</div>" &&
+  attrOut === '<div title="' + attrEscaped + '"></div>';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+await fs.unlink(TEMP);
+process.exit(0);
+`,
+    patch: `diff --git a/packages/babel-plugin/src/ssr/element.ts b/packages/babel-plugin/src/ssr/element.ts
+index 8b2283180..52ca57abb 100644
+--- a/packages/babel-plugin/src/ssr/element.ts
++++ b/packages/babel-plugin/src/ssr/element.ts
+@@ -198,4 +198,6 @@ export function transformElement(
+     !(path.node as { _foreignContent?: boolean })._foreignContent
+-  )
++  ) {
+     path.doNotEscape = true;
++    path.rawTextTag = true;
++  }
+ 
+@@ -1164,2 +1166,3 @@ function transformChildren(
+   const doNotEscape = path.doNotEscape;
++  const rawTextTag = path.rawTextTag;
+   const tagName = getTagName(path.node);
+@@ -1193,3 +1196,8 @@ function transformChildren(
+     if (child.exprs.length) {
+-      if (!doNotEscape && !child.spreadElement)
++      if (rawTextTag && !child.spreadElement)
++        child.exprs[0] = t.callExpression(
++          registerImportMethod(path, "escapeRawText"),
++          [child.exprs[0] as babelTypes.Expression]
++        );
++      else if (!doNotEscape && !child.spreadElement)
+         child.exprs[0] = escapeExpression(path, child.exprs[0] as babelTypes.Expression)!;
+@@ -1254,3 +1262,4 @@ function createElement(
+     attributes = normalizeAttributes(path),
+-    doNotEscape = path.doNotEscape;
++    doNotEscape = path.doNotEscape,
++    rawTextTag = path.rawTextTag;
+ 
+@@ -1275,3 +1284,8 @@ function createElement(
+           memo.push(t.stringLiteral("<!--$-->"));
+-        if (child.exprs.length && !doNotEscape && !child.spreadElement)
++        if (child.exprs.length && rawTextTag && !child.spreadElement)
++          child.exprs[0] = t.callExpression(
++            registerImportMethod(path, "escapeRawText"),
++            [child.exprs[0] as babelTypes.Expression]
++          );
++        else if (child.exprs.length && !doNotEscape && !child.spreadElement)
+           child.exprs[0] = escapeExpression(path, child.exprs[0] as babelTypes.Expression)!;
+diff --git a/packages/babel-plugin/src/types.ts b/packages/babel-plugin/src/types.ts
+index 948b11ae7..cfb7d795e 100644
+--- a/packages/babel-plugin/src/types.ts
++++ b/packages/babel-plugin/src/types.ts
+@@ -194,2 +194,3 @@ export interface TransformInfo {
+   doNotEscape?: boolean;
++  rawTextTag?: boolean;
+   /** Child of a universal-rendered element: text feeds the host's
+diff --git a/packages/web/src/server.ts b/packages/web/src/server.ts
+index 05f08644d..19330adf3 100644
+--- a/packages/web/src/server.ts
++++ b/packages/web/src/server.ts
+@@ -1608,4 +1608,3 @@ function renderHeadTagMarkup(tag, props, identity, nonce) {
+   if (headBodyHook) body = headBodyHook(tag, props, body);
+-  if (tag === "script") body = body.replace(/<\\/(script)/gi, "<\\\\/$1");
+-  else if (tag === "style") body = escapeStyleContent(body);
++  if (tag === "script" || tag === "style") body = escapeRawText(body);
+   else body = escape(body);
+@@ -5548,3 +5547,4 @@ export function ssrElement(tag, props, children, needsId, skip, attrs) {
+           if (prop === "children") childOwner = props;
+-          else children = info.raw || prop === "innerHTML" ? props[prop] : escape(props[prop]);
++          else if (info.raw) children = escapeRawText(props[prop]);
++          else children = prop === "innerHTML" ? props[prop] : escape(props[prop]);
+         }
+@@ -5662,3 +5662,4 @@ export function ssrElement(tag, props, children, needsId, skip, attrs) {
+ function spreadChildren(info, childOwner, children) {
+-  if (childOwner !== null) children = info.raw ? childOwner.children : escape(childOwner.children);
++  if (childOwner !== null)
++    children = info.raw ? escapeRawText(childOwner.children) : escape(childOwner.children);
+   return typeof children === "function" ? children() : children;
+@@ -5948,2 +5949,14 @@ function escapeLate(fn) {
+ 
++/**
++ * Neutralizes a raw text element's closing tag in a value written into it.
++ * The parser decodes no character references in \`script\`/\`style\` content, so
++ * entity escaping is not available there; the slash escape is valid in both a
++ * JavaScript (or JSON) string and a CSS string, and decodes back to \`/\`.
++ */
++export function escapeRawText(value: any): any {
++  if (typeof value === "function") return () => escapeRawText(value());
++  if (Array.isArray(value)) return value.map(escapeRawText);
++  return value == null ? "" : String(value).replace(/<\\/(script|style)/gi, "<\\\\/$1");
++}
++
+ const ESCAPE_CONTENT = /[&<]/;
+@@ -6370,8 +6383,2 @@ function collectStreamStyles(key, tracking, headStyles) {
+ 
+-// \`</style\` inside content would close the tag early; escaping the slash is
+-// valid CSS and neutralizes the sequence.
+-function escapeStyleContent(content) {
+-  return content.replace(/<\\/(style)/gi, "<\\\\/$1");
+-}
+-
+ function renderInlineStyle(entry, nonce) {
+@@ -6386,3 +6393,3 @@ function renderInlineStyle(entry, nonce) {
+   const nonceHtml = hasNonce ? "" : nonceAttr(nonce, "style");
+-  return \`<style\${nonceHtml} data-asset="\${escape(entry.id, true)}"\${attrs}>\${escapeStyleContent(
++  return \`<style\${nonceHtml} data-asset="\${escape(entry.id, true)}"\${attrs}>\${escapeRawText(
+     entry.content
+`,
+  },
 ];

@@ -1288,5 +1288,15 @@
     "name": "xlsx-header-old",
     "repository": "https://github.com/SheetJS/sheetjs.git",
     "commit": "0400a87e622887ec83f6bcde9d0ad3ce99ee13f8"
+  },
+  {
+    "name": "litssr-raw-old",
+    "repository": "https://github.com/lit/lit.git",
+    "commit": "20afabd3c5bfd49fdcdf1b8518e05c7f99a46db6"
+  },
+  {
+    "name": "solidssr-script-old",
+    "repository": "https://github.com/solidjs/solid.git",
+    "commit": "c6b68980dfd19825eb7e5a072a4fd91ce436ace1"
   }
 ]
