@@ -289689,4 +289689,386 @@ index a673508..4f72eec 100644
  
 `,
   },
+  {
+    name: "graphql-float-old",
+    version: "17.1.0",
+    file: "src/type/scalars.ts",
+    line: 141,
+    project: "graphql",
+    slug: "graphql-float-literal-infinity",
+    title: "a float literal outside the double range is coerced to infinity and passes validation",
+    summary:
+      "the float scalar coerces a literal with a number parser and never checks the result, so a literal whose exponent overflows becomes infinity, passes validation and reaches the resolver, while the same package rejects infinity as a variable value and as a resolver return value. A field that returns the argument then fails with an execution error and reports a null the client did supply, and a resolver that multiplies by it or uses it as a limit works with an infinity. No CVE covers 17.1.0.",
+    example:
+      "the record validates and executes a query whose argument is a float literal one thousand orders of magnitude above the double range, then the negative form, then four literals inside the range and a variable bound to infinity. On 17.1.0 the two overflow literals pass validation and reach the resolver; with the record's patch they are rejected, and the in range literals and the rejected variable keep their results.",
+    cause:
+      "the literal coercion returns whatever the number parser produces, and the literal grammar accepts any exponent, so saturation to infinity is invisible to validation and to argument collection. The patch reports a request error when the parsed value is not finite, as the other two paths already do.",
+    action: "coerceFloatLiteral()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsNonFinite",
+    property:
+      "the record validates six literals and one variable, and `rejectsNonFinite` requires the two overflow literals to be rejected while the in range literals keep their values and the variable bound to infinity stays rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <coerceFloatLiteral>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const coerceFloatLiteral = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsNonFinite = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const m = await import("./module.js");
+
+const schema = m.buildSchema("type Query { f(a: Float): Float }");
+
+const accepted = (literal) => {
+  const source = "{ f(a: " + literal + ") }";
+  return m.validate(schema, m.parse(source)).length === 0;
+};
+
+const run = (literal) => {
+  const source = "{ f(a: " + literal + ") }";
+  return m.graphqlSync({ schema, source, rootValue: { f: (args) => args.a } });
+};
+
+const literalValue = (literal) => {
+  try {
+    return m.coerceInputLiteral(m.parseValue(literal), m.GraphQLFloat);
+  } catch (error) {
+    return "threw " + error.message;
+  }
+};
+
+const leaked =
+  accepted("1e999") === true &&
+  literalValue("1e999") === Infinity &&
+  run("1e999").data.f === null &&
+  accepted("-1e999") === true &&
+  literalValue("-1e999") === -Infinity;
+
+const fixed =
+  accepted("1e999") === false &&
+  run("1e999").data === undefined &&
+  accepted("-1e999") === false &&
+  accepted("1e308") === true;
+
+const coercedVariable = m.getVariableValues(
+  schema,
+  m.parse("query ($v: Float) { f(a: $v) }").definitions[0].variableDefinitions,
+  { v: Infinity },
+);
+
+const controls =
+  accepted("1.5") === true &&
+  run("1.5").data.f === 1.5 &&
+  accepted("1e308") === true &&
+  run("1e308").data.f === 1e308 &&
+  accepted("1") === true &&
+  run("1").data.f === 1 &&
+  accepted("1e-999") === true &&
+  run("1e-999").data.f === 0 &&
+  "errors" in coercedVariable &&
+  coercedVariable.errors.length === 1;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/type/scalars.ts b/src/type/scalars.ts
+index 712f270ca..b71ffb738 100644
+--- a/src/type/scalars.ts
++++ b/src/type/scalars.ts
+@@ -140,3 +140,10 @@ export const GraphQLFloat: GraphQLScalarType<number> =
+       }
+-      return parseFloat(valueNode.value);
++      const num = parseFloat(valueNode.value);
++      if (!Number.isFinite(num)) {
++        throw new GraphQLError(
++          \`Float cannot represent non-finite value: \${valueNode.value}\`,
++          { nodes: valueNode },
++        );
++      }
++      return num;
+     },
+`,
+  },
+  {
+    name: "graphql-typename-old",
+    version: "17.1.0",
+    file: "src/validation/rules/OverlappingFieldsCanBeMergedRule.ts",
+    line: 1241,
+    project: "graphql",
+    slug: "graphql-typename-shape-merge",
+    title: "the field merge rule skips meta fields so two return shapes can share a response key",
+    summary:
+      "the merge rule reads a selected field out of the parent type field table, which holds no meta field, so a selection of the type name carries no return type and the response shape test is skipped. A selection set can then give one response key a string on one branch and a list of strings on another, and a client generated from the schema calls list methods on a string. No CVE covers 17.1.0.",
+    example:
+      "the record validates a union selection that maps one key to the type name on one branch and to a list of strings on the other, then executes both branches, then runs four control selections. On 17.1.0 the mixed selection is accepted; with the record's patch it reports one conflict, and the identical, non meta, list and plain selections keep their answers.",
+    cause:
+      "the field definition is looked up only for an object or interface parent, and the type name is supplied by the schema rather than the type, so the definition stays empty. The patch asks the schema for the field on any composite parent, which resolves meta fields too.",
+    action: "mergeResponseShapes()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "comparesResponseShapes",
+    property:
+      "the record validates five selections and executes two, and `comparesResponseShapes` requires the mixed selection to report one conflict while the identical, non meta, list and plain selections keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <mergeResponseShapes>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const mergeResponseShapes = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const comparesResponseShapes = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const m = await import("./module.js");
+
+const schema = m.buildSchema(
+  "type Query { result: Result } union Result = A | B type A { id: ID! } type B { id: ID! tags: [String!]! }",
+);
+
+const mergeErrors = (source) =>
+  m.validate(schema, m.parse(source), [m.OverlappingFieldsCanBeMergedRule]);
+
+const result = (source, value) =>
+  m.execute({ schema, document: m.parse(source), rootValue: { result: value } });
+
+const mixed = "{ result { ... on A { value: __typename } ... on B { value: tags } } }";
+
+const listValue = result(mixed, { __typename: "B", id: "1", tags: ["x"] });
+const stringValue = result(mixed, { __typename: "A", id: "1" });
+
+const accepted = mergeErrors(mixed).length;
+
+const leaked =
+  accepted === 0 &&
+  Array.isArray(listValue.data.result.value) === true &&
+  typeof stringValue.data.result.value === "string";
+
+const fixed =
+  accepted === 1 &&
+  mergeErrors(mixed)[0].message ===
+    'Fields "value" conflict because they return conflicting types "String!" and "[String!]!". Use different aliases on the fields to fetch both if this was intentional.' &&
+  Array.isArray(listValue.data.result.value) === true &&
+  typeof stringValue.data.result.value === "string";
+
+const controls =
+  mergeErrors("{ result { ... on A { value: id } ... on B { value: id } } }").length === 0 &&
+  mergeErrors("{ result { ... on A { value: __typename } ... on B { value: __typename } } }").length === 0 &&
+  mergeErrors("{ result { ... on A { value: id } ... on B { value: tags } } }").length === 1 &&
+  mergeErrors("{ result { ... on A { id } ... on B { id tags } } }").length === 0 &&
+  result("{ result { ... on B { value: tags } } }", { __typename: "B", id: "1", tags: ["x"] }).data
+    .result.value[0] === "x";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/validation/rules/OverlappingFieldsCanBeMergedRule.ts b/src/validation/rules/OverlappingFieldsCanBeMergedRule.ts
+index 5063fe042..aeac9c9db 100644
+--- a/src/validation/rules/OverlappingFieldsCanBeMergedRule.ts
++++ b/src/validation/rules/OverlappingFieldsCanBeMergedRule.ts
+@@ -29,3 +29,3 @@ import {
+   getNamedType,
+-  isInterfaceType,
++  isCompositeType,
+   isLeafType,
+@@ -1239,6 +1239,5 @@ function collectFieldsImpl(
+         const fieldName = selection.name.value;
+-        let fieldDef;
+-        if (isObjectType(parentType) || isInterfaceType(parentType)) {
+-          fieldDef = parentType.getFields()[fieldName];
+-        }
++        const fieldDef = isCompositeType(parentType)
++          ? validationContext.getSchema().getField(parentType, fieldName)
++          : undefined;
+         const responseName = selection.alias
+`,
+  },
+  {
+    name: "graphql-oneof-old",
+    version: "17.1.0",
+    file: "src/validation/rules/PossibleTypeExtensionsRule.ts",
+    line: 73,
+    project: "graphql",
+    slug: "graphql-oneof-input-extension",
+    title: "an input object extension may apply the one of directive and the directive is dropped",
+    summary:
+      "the type extension rule checks only that an extension matches the kind of its type, so an input object extension that applies the one of directive passes validation while the schema builder reads that directive from the definition alone. The built schema is not exclusive, the printed schema no longer shows the directive, and a request that supplies every field is accepted, so a gateway that composes schemas loses the rule without any error. No CVE covers 17.1.0.",
+    example:
+      "the record builds a schema from one document that applies the directive on an extension and another through the schema extension call, then executes a request that sets two fields, then builds three control documents. On 17.1.0 the extension form is accepted and not exclusive; with the record's patch it is reported, and the definition, plain extension and extension without the directive keep their results.",
+    cause:
+      "the input object extension is sent to the same kind check as the other extensions, and that check never reads the directives, while the schema extension path reads the directive from the definition only. The patch reports the directive when it appears on an input object extension.",
+    action: "extendInputObject()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "enforcesOneOf",
+    property:
+      "the record builds and executes five schema documents, and `enforcesOneOf` requires the extension form to be reported while the definition, plain extension and extension without the directive keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <extendInputObject>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const extendInputObject = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const enforcesOneOf = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const m = await import("./module.js");
+
+const base = "input Choice { a: Int b: String } type Query { f(i: Choice): String }";
+const withExtension =
+  "input Choice { a: Int b: String } extend input Choice @oneOf type Query { f(i: Choice): String }";
+
+const build = (sdl) => {
+  try {
+    return { schema: m.buildSchema(sdl) };
+  } catch (error) {
+    return { error: error.message };
+  }
+};
+
+const extend = (sdl, extension) => {
+  try {
+    return { schema: m.extendSchema(m.buildSchema(sdl), m.parse(extension)) };
+  } catch (error) {
+    return { error: error.message };
+  }
+};
+
+const call = (schema) =>
+  m.graphqlSync({ schema, source: '{ f(i: { a: 1, b: "x" }) }', rootValue: { f: () => "ok" } });
+
+const accepted = (built) => built.error === undefined && call(built.schema).errors === undefined;
+
+const oneOf = (built) => built.error === undefined && built.schema.getType("Choice").isOneOf;
+
+const leakedDirect = build(withExtension);
+const leakedExtend = extend(base, "extend input Choice @oneOf");
+
+const leaked =
+  accepted(leakedDirect) === true &&
+  oneOf(leakedDirect) === false &&
+  m.printSchema(leakedDirect.schema).includes("@oneOf") === false &&
+  accepted(leakedExtend) === true &&
+  oneOf(leakedExtend) === false;
+
+const fixed =
+  build(withExtension).error === 'Directive "@oneOf" cannot be used on an input object type extension.' &&
+  extend(base, "extend input Choice @oneOf").error ===
+    'Directive "@oneOf" cannot be used on an input object type extension.';
+
+const definition = build("input Choice @oneOf { a: Int b: String } type Query { f(i: Choice): String }");
+const extended = build(
+  "input Choice @oneOf { a: Int } extend input Choice { b: String } type Query { f(i: Choice): String }",
+);
+const plain = extend(base, "extend input Choice { c: Int }");
+
+const controls =
+  oneOf(definition) === true &&
+  accepted(definition) === false &&
+  oneOf(extended) === true &&
+  accepted(extended) === false &&
+  plain.error === undefined &&
+  plain.schema.getType("Choice").getFields().c !== undefined &&
+  oneOf(plain) === false &&
+  accepted(plain) === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/validation/rules/PossibleTypeExtensionsRule.ts b/src/validation/rules/PossibleTypeExtensionsRule.ts
+index 28f38a294..0bf9ac1f5 100644
+--- a/src/validation/rules/PossibleTypeExtensionsRule.ts
++++ b/src/validation/rules/PossibleTypeExtensionsRule.ts
+@@ -27,2 +27,4 @@ import {
+ 
++import { GraphQLOneOfDirective } from '../../type/directives.ts';
++
+ import type { SDLValidationContext } from '../ValidationContext.ts';
+@@ -72,3 +74,16 @@ export function PossibleTypeExtensionsRule(
+     EnumTypeExtension: checkExtension,
+-    InputObjectTypeExtension: checkExtension,
++    InputObjectTypeExtension(node) {
++      checkExtension(node);
++      const oneOfDirective = node.directives?.find(
++        (directive) => directive.name.value === GraphQLOneOfDirective.name,
++      );
++      if (oneOfDirective) {
++        context.reportError(
++          new GraphQLError(
++            'Directive "@oneOf" cannot be used on an input object type extension.',
++            { nodes: oneOfDirective },
++          ),
++        );
++      }
++    },
+   };
+`,
+  },
 ];

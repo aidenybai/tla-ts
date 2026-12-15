@@ -1758,5 +1758,20 @@
     "name": "xmlcrypto-id-old",
     "repository": "https://github.com/node-saml/xml-crypto.git",
     "commit": "97ee5e4c9ddfb11362190e80c357d093ea30a47f"
+  },
+  {
+    "name": "graphql-float-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "graphql-typename-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "graphql-oneof-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
   }
 ]
