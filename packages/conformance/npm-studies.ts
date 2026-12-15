@@ -260109,4 +260109,150 @@ diff --git a/test/validators.test.js b/test/validators.test.js
            '+12687123456',
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 90,
+    project: "validator.js",
+    slug: "validator-mobile-ni-national-form",
+    title: "a Nicaraguan mobile number was rejected without its country code",
+    summary:
+      "`isMobilePhone` required `505` for Nicaragua, so the eight-digit national form `81234567` was rejected while the fixture `12345678` stayed correctly invalid.",
+    example:
+      "The country code sat outside the optional group and was mandatory, so no national number matched. The fix accepts a national number only when it carries a mobile leading digit, which keeps the fixture `12345678` and the seven-digit fixture `1234567` rejected.",
+    cause:
+      "The locale pattern wrapped the country code around the whole number, so only international forms matched. The fix adds a national branch that requires the leading digit of a Nicaraguan mobile number.",
+    action: "checkNicaraguanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNicaraguanNumber",
+    property:
+      "`checkNicaraguanNumber` checks the number and records the answer. `keepsNicaraguanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNicaraguanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNicaraguanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNicaraguanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("81234567", "es-NI");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -87,7 +87,7 @@
+   'es-GT': /^(\\+?502)?[2|6|7]\\d{7}$/,
+   'es-PE': /^(\\+?51)?9\\d{8}$/,
+   'es-MX': /^(\\+?52)?(1|01)?\\d{10,11}$/,
+-  'es-NI': /^(\\+?505)\\d{7,8}$/,
++  'es-NI': /^(?:\\+?505\\d{7,8}|[2-8]\\d{7})$/,
+   'es-PA': /^(\\+?507)\\d{7,8}$/,
+   'es-PY': /^(\\+?595|0)9[9876]\\d{7}$/,
+   'es-SV': /^(\\+?503)?[67]\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 129,
+    project: "validator.js",
+    slug: "validator-mobile-mm-legacy-length",
+    title: "a legacy nine-digit Myanmar number was rejected",
+    summary:
+      "`isMobilePhone` expected nine digits after the Myanmar country code, so the older nine-digit mobile numbers `092123456` were rejected, and the range of operator codes was short by the `21`..`24` group.",
+    example:
+      "The pattern allowed only subscriber numbers of seven digits after a two-digit operator code and listed the codes from `25` upwards, so the older mobile numbers never matched. The fix allows five to seven digits and the full `21`..`27` range, and moves the fixtures `+9597502025`, `09246000323` and `959240000966` to the valid list, each confirmed valid by the numbering plan.",
+    cause:
+      "The locale pattern encoded one generation of Myanmar mobile numbers. The fix covers the older shorter numbers and the lower operator codes, and corrects the fixtures that the wider pattern now accepts.",
+    action: "checkMyanmarNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMyanmarNumber",
+    property:
+      "`checkMyanmarNumber` checks the number and records the answer. `keepsMyanmarNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMyanmarNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMyanmarNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMyanmarNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("092123456", "my-MM");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -126,7 +126,7 @@
+   'lv-LV': /^(\\+?371)2\\d{7}$/,
+   'mg-MG': /^((\\+?261|0)(2|3)\\d)?\\d{7}$/,
+   'mn-MN': /^(\\+|00|011)?976(77|81|88|91|94|95|96|99)\\d{6}$/,
+-  'my-MM': /^(\\+?959|09|9)(2[5-7]|3[1-2]|4[0-5]|6[6-9]|7[5-9]|9[6-9])[0-9]{7}$/,
++  'my-MM': /^(\\+?959|09|9)(2[1-7]|3[1-2]|4[0-5]|6[6-9]|7[5-9]|9[6-9])[0-9]{5,7}$/,
+   'ms-MY': /^(\\+?60|0)1(([0145](-|\\s)?\\d{7,8})|([236-9](-|\\s)?\\d{7}))$/,
+   'mz-MZ': /^(\\+?258)?8[234567]\\d{7}$/,
+   'nb-NO': /^(\\+?47)?[49]\\d{7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -10869,15 +10869,15 @@
+           '09961234567',
+           '09771234567',
+           '09660000234',
++                  '+9597502025',
++                  '09246000323',
++                  '959240000966',
+         ],
+         invalid: [
+           '59750202595',
+-          '+9597502025',
+-          '08943234524',
++                    '08943234524',
+           '09950000966',
+-          '959240000966',
+-          '09246000323',
+-          '09466000323',
++                              '09466000323',
+           '09951234567',
+           '09801234567',
+           '09650000234',
+`,
+  },
 ];
