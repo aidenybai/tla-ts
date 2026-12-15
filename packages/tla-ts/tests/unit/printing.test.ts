@@ -568,6 +568,24 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("leaves a record in written order when \\ or \\cap keeps the tuple holding it, as TLC's SetEnumValue#diff and #cap ask only the right operand", async () => {
+    const body = [
+      "yy == 0",
+      "zz == 0",
+      "ASSUME LET t == <<2, [zz |-> 0, yy |-> 1]>> IN PrintT(<<3, 0>> \\in {t, <<1, 0>>} \\ {<<1, 0>>}) /\\ PrintT(ToString(t))",
+      "ASSUME LET t == <<2, [zz |-> 0, yy |-> 1]>> IN PrintT(<<3, 0>> \\in {t, <<1, 0>>} \\cap {<<3, 0>>, t}) /\\ PrintT(ToString(t))",
+      "ASSUME LET t == <<2, [zz |-> 0, yy |-> 1]>> IN PrintT(<<3, 0>> \\in {t, <<1, 0>>} \\ {}) /\\ PrintT(ToString(t))",
+    ].join("\n");
+    expect((await checkPrinting(body)).printed).toEqual([
+      "FALSE",
+      '"<<2, [zz |-> 0, yy |-> 1]>>"',
+      "FALSE",
+      '"<<2, [yy |-> 1, zz |-> 0]>>"',
+      "FALSE",
+      '"<<2, [zz |-> 0, yy |-> 1]>>"',
+    ]);
+  });
+
   it("searches a set literal by halves once ToString prints it, as TLC's SetEnumValue#toString sorts the set in place", async () => {
     const output = await checkPrinting(
       "ASSUME LET S == {1, 1} IN PrintT(ToString(<<S>>)) /\\ PrintT([za |-> 1] \\in S)",
