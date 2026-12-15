@@ -273,6 +273,39 @@ describe("check matches TLC 1.7.4", () => {
     },
   );
 
+  it.each([
+    ["S \\X {0}", 3, 2],
+    ["{0} \\X S", 4, 3],
+    ["S \\X S", 10, 5],
+    ["[one : S, two : {0}]", 3, 2],
+    ["[{0} -> S]", 3, 2],
+    ["(S \\X {0}) \\X {1}", 3, 2],
+  ])(
+    "charges the caller's set when a nested function draws from %s",
+    async (domain, first, second) => {
+      const result = await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Naturals, TLC",
+          "VARIABLE x",
+          `Make(S) == [i \\in {0} |-> [j \\in ${domain} |-> j]]`,
+          "Init == x = 0",
+          "Next == x < 2 /\\ PrintT(ToString(Make(IF x=0 THEN {x,x+1} ELSE {x}))) /\\ x' = x+1",
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        version: "1.7.4",
+      });
+      expect(result.status).toBe("success");
+      const rows = result.coverage?.relations[1].expressions;
+      expect(rows?.filter((row) => row.count === 1).map((row) => row.cost)).toEqual([
+        first,
+        second,
+      ]);
+    },
+  );
+
   it("doesn't explain a set it can't enumerate", async () => {
     const result = await check174("Init == x = 0\nNext == \\E n \\in Nat : x' = n");
     expect(result.failure?.message).toContain(

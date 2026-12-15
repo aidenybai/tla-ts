@@ -1259,7 +1259,7 @@ const createListEnumerator = (coverage: Coverage, node: number | undefined, size
 
 const createProductEnumerator = (
   coverage: Coverage,
-  node: number,
+  node: number | undefined,
   enumerators: ChargedEnumerator[],
 ): ChargedEnumerator => {
   const advance = () => {
@@ -1274,7 +1274,7 @@ const createProductEnumerator = (
   return {
     next: () => {
       if (isDone) return false;
-      coverage.secondary[node] += Math.max(enumerators.length, 1);
+      if (node !== undefined) coverage.secondary[node] += Math.max(enumerators.length, 1);
       isDone = !advance();
       return true;
     },
@@ -1323,8 +1323,7 @@ const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
 };
 
 const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number | undefined) => {
-  const node = getValueNode(coverage, set);
-  if (node === undefined || typeof set !== "object") return undefined;
+  if (typeof set !== "object") return undefined;
   if (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") {
     return undefined;
   }
@@ -1344,7 +1343,7 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
   const enumerators = sizes.map((componentSize, index) =>
     createEnumerator(coverage, getProductComponent(set, index), componentSize, false),
   );
-  return createProductEnumerator(coverage, node, enumerators);
+  return createProductEnumerator(coverage, set.cost.node, enumerators);
 };
 
 export const createFilterBaseEnumerator = (
@@ -1585,8 +1584,7 @@ const createEnumerator = (
         ? createUnionOfSetsEnumerator(coverage, set, node)
         : undefined;
   const elements = operation ?? createProductSetEnumerator(coverage, set, size);
-  if (!elements || (node === undefined && !operation))
-    return createListEnumerator(coverage, node, size);
+  if (!elements) return createListEnumerator(coverage, node, size);
   if (!isNormalized) return elements;
   let count = 0;
   while (elements.next()) count++;
@@ -1662,9 +1660,9 @@ const convertCharged = (
     set.kind === "FunctionSet" && getKnownSize(set.domain) === undefined
       ? undefined
       : createProductSetEnumerator(coverage, set, size);
-  if (draws === undefined || node === undefined) return converted;
+  if (draws === undefined) return converted;
   for (let position = 0; position <= size; position++) draws.next();
-  coverage.secondary[node] += size;
+  if (node !== undefined) coverage.secondary[node] += size;
   return converted;
 };
 

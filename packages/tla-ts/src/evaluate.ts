@@ -142,6 +142,7 @@ import {
   getLazySubsets,
   getStreamedElements,
   getValueNode,
+  isCostedSet,
   hasLazyPart,
   normalizeShallowly,
   getFunctionClass,
@@ -1260,11 +1261,13 @@ const getBoundTupleLengths = (bounds: Bound[]) =>
         bound.pattern.kind === "Tuple" ? bound.pattern.names.length : undefined,
       );
 
-const hasFunctionCosts = (coverage: Coverage, domain: Value, domains: Value[] | undefined) => {
-  if (coverage.current >= 0) return true;
-  if (!domains) return getValueNode(coverage, domain) !== undefined;
-  for (let index = 0; index < domains.length; index++) {
-    if (getValueNode(coverage, domains[index]) !== undefined) return true;
+const hasSetCost = (coverage: Coverage, set: Value) =>
+  getValueNode(coverage, set) !== undefined || isCostedSet(coverage, set);
+
+const hasSetCosts = (coverage: Coverage, sets: Value[] | Value) => {
+  if (!Array.isArray(sets)) return hasSetCost(coverage, sets);
+  for (let index = 0; index < sets.length; index++) {
+    if (hasSetCost(coverage, sets[index])) return true;
   }
   return false;
 };
@@ -1277,7 +1280,7 @@ const getCostModel = (
 ) => {
   if (!coverage) return undefined;
   const domains = getParameterDomains(bounds, domain);
-  if (!hasFunctionCosts(coverage, domain, domains)) return undefined;
+  if (coverage.current < 0 && !hasSetCosts(coverage, domains ?? domain)) return undefined;
   return {
     secondary: coverage.secondary,
     node,
@@ -2986,10 +2989,12 @@ const getTaggedValueTest = (expression: Expression): ((value: Value) => boolean)
   }
 };
 
-const getSetCost = (coverage: Coverage, expression: Expression) =>
-  coverage.expressions[coverage.current] === expression
-    ? { node: coverage.current, charges: coverage }
+const getSetCost = (coverage: Coverage, expression: Expression, sets?: Value[] | Value) => {
+  const node = coverage.expressions[coverage.current] === expression ? coverage.current : undefined;
+  return node !== undefined || (sets !== undefined && hasSetCosts(coverage, sets))
+    ? { node, charges: coverage }
     : undefined;
+};
 
 const countEvaluator = (
   expression: Expression,
@@ -4092,7 +4097,7 @@ const compileFunctionConstruction = (
       const node = coverage.covered.has(expression) ? coverage.current : -1;
       const charge = (drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
-        if (hasFunctionCosts(coverage, domain, domains)) {
+        if (coverage.current >= 0 || hasSetCosts(coverage, domains ?? domain)) {
           chargeFunctionConstruction(coverage, node, domains ?? [domain], undefined, drawn);
         }
       };
@@ -4743,8 +4748,11 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       if (!coverage) {
         return (context) => createFunctionSet(domain(context), range(context), undefined);
       }
-      return (context) =>
-        createFunctionSet(domain(context), range(context), getSetCost(coverage, expression));
+      return (context) => {
+        const keys = domain(context);
+        const values = range(context);
+        return createFunctionSet(keys, values, getSetCost(coverage, expression, values));
+      };
     }
     case "Record":
       return compileRecord(expression.fields, environment);
@@ -4763,7 +4771,7 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
         return createRecordSet(
           names,
           isWrittenSorted ? writtenSets : writtenIndexes.map((index) => writtenSets[index]),
-          coverage && getSetCost(coverage, expression),
+          coverage && getSetCost(coverage, expression, writtenSets),
         );
       };
     }
@@ -4866,11 +4874,10 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
             undefined,
           );
       }
-      return (context) =>
-        createProductSet(
-          factors.map((factor) => factor(context)),
-          getSetCost(coverage, expression),
-        );
+      return (context) => {
+        const sets = factors.map((factor) => factor(context));
+        return createProductSet(sets, getSetCost(coverage, expression, sets));
+      };
     }
     case "BoxAction":
     case "AngleAction": {
