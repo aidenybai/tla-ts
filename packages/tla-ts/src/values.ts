@@ -3049,18 +3049,6 @@ const formatUnion = (value: UnionValue) => `UNION(${formatValue(value.base)})`;
 const describeUnenumerableUnion = (value: UnionValue) =>
   `Attempted to enumerate the nonenumerable set:\n${formatUnion(value)}`;
 
-const getUnionSets = (
-  value: UnionValue,
-  getElements = (set: Value) => toFiniteSet(set).elements,
-) => {
-  if (!isTlcEnumerable(value.base)) throw createAttemptError(describeUnenumerableUnion, value);
-  return getElements(value.base);
-};
-
-// TLC's UnionValue streams S into UNION S, so -maxSetSize doesn't bound S.
-const getUnionBase = (base: Value) =>
-  typeof base === "object" && base.kind === "Set" ? base.elements : getStreamedElements(base);
-
 const describeUnenumerableUnionSet = (set: Value, index: number, union: UnionValue) =>
   index === 0
     ? "Attempted to enumerate UNION(s), but some element of s is nonenumerable."
@@ -3919,8 +3907,7 @@ interface SelectedStream {
 interface UnionedStream {
   kind: "Unioned";
   union: UnionValue;
-  sets: Value[];
-  index: number;
+  base: ElementStream;
   part: ElementStream | undefined;
 }
 
@@ -3942,80 +3929,55 @@ interface CupStream {
 
 type OpenedStream = ElementStream | CupStream;
 
-const isPredicated = (value: Value): boolean => {
+type FilterPredicate = (filter: FilteredSetValue) => boolean;
+
+const isPredicated = (value: Value, matches?: FilterPredicate): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "FilteredSet":
-      return value.isCached !== true;
+      return (
+        value.isCached !== true && (!matches || matches(value) || isPredicated(value.base, matches))
+      );
     case "SetOperation":
       return (
         value.hasFilter &&
         value.isCached !== true &&
-        (isPredicated(value.left) || isPredicated(value.right))
+        (isPredicated(value.left, matches) || isPredicated(value.right, matches))
       );
     case "Union":
       return (
         value.isCached !== true &&
-        typeof value.base === "object" &&
-        (value.base.kind === "Set" || value.base.kind === "MixedSet") &&
-        hasPredicatedSet(value.base.elements)
+        (isEnumeratedSet(value.base)
+          ? hasPredicatedSet(value.base.elements, matches)
+          : isPredicated(value.base, matches))
       );
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
-      return isPredicatedProduct(value);
+      return isPredicatedProduct(value, matches);
     default:
       return false;
   }
 };
 
-const isPredicatedProduct = (value: CartesianProduct) =>
+const isPredicatedProduct = (value: CartesianProduct, matches?: FilterPredicate) =>
   value.hasFilter &&
   value.isCached !== true &&
   !value.enumerated &&
   (value.kind === "FunctionSet"
-    ? isPredicated(value.domain) || isPredicated(value.range)
-    : hasPredicatedSet(value.kind === "RecordSet" ? value.sets : value.factors));
+    ? isPredicated(value.domain, matches) || isPredicated(value.range, matches)
+    : hasPredicatedSet(value.kind === "RecordSet" ? value.sets : value.factors, matches));
 
-const hasPredicatedSet = (sets: Value[]) => {
+const hasPredicatedSet = (sets: Value[], matches?: FilterPredicate) => {
   for (let index = 0; index < sets.length; index++) {
-    if (isPredicated(sets[index])) return true;
+    if (isPredicated(sets[index], matches)) return true;
   }
   return false;
 };
 
-const hasObservedFilter = (value: Value): boolean => {
-  if (typeof value !== "object") return false;
-  switch (value.kind) {
-    case "FilteredSet":
-      return value.isPassObserved === true || hasObservedFilter(value.base);
-    case "SetOperation":
-      return hasObservedFilter(value.left) || hasObservedFilter(value.right);
-    case "Union":
-      return (
-        typeof value.base === "object" &&
-        (value.base.kind === "Set" || value.base.kind === "MixedSet") &&
-        hasObservedSet(value.base.elements)
-      );
-    case "FunctionSet":
-      return hasObservedFilter(value.domain) || hasObservedFilter(value.range);
-    case "RecordSet":
-      return hasObservedSet(value.sets);
-    case "ProductSet":
-      return hasObservedSet(value.factors);
-    default:
-      return false;
-  }
-};
+const isObservedFilter = (value: FilteredSetValue) => value.isPassObserved === true;
 
-const hasObservedSet = (sets: Value[]) => {
-  for (let index = 0; index < sets.length; index++) {
-    if (hasObservedFilter(sets[index])) return true;
-  }
-  return false;
-};
-
-export const hasObservedPass = (value: Value) => isPredicated(value) && hasObservedFilter(value);
+export const hasObservedPass = (value: Value) => isPredicated(value, isObservedFilter);
 
 export const createFunctionSet = (
   domain: Value,
@@ -4089,7 +4051,6 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
   const value = stream.set;
   if (value.kind === "RecordSet") return value.sets.length;
   if (value.kind === "ProductSet") return value.factors.length;
-  openOperandStream(value.domain, true);
   if (isOverriddenSet(value.domain)) {
     throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
   }
@@ -4144,8 +4105,9 @@ const openPart = (value: Value): ElementStream => {
     sets?.pop();
     return stream;
   }
-  if ((value.kind === "SetOperation" || value.kind === "Union") && isPredicated(value)) {
-    return hasObservedFilter(value) || setTrace.sets !== undefined
+  if (value.kind === "Union" && !isCachedSet(value)) return openStreamedPart(value);
+  if (value.kind === "SetOperation" && isPredicated(value)) {
+    return hasObservedPass(value) || setTrace.sets !== undefined
       ? openStreamedPart(value)
       : computeLikeTlcOnFailure(openListPart, openStreamedPart, value, undefined);
   }
@@ -4165,11 +4127,17 @@ const openPart = (value: Value): ElementStream => {
   return openListPart(value);
 };
 
-const openListPart = (value: Value): ElementStream => ({
-  kind: "List",
-  elements: getStreamedElements(value),
-  position: 0,
-});
+const openListPart = (value: Value): ElementStream => {
+  markSortedSet(value);
+  return {
+    kind: "List",
+    elements:
+      typeof value === "object" && value.kind === "Set"
+        ? value.elements
+        : getStreamedElements(value),
+    position: 0,
+  };
+};
 
 const openStreamedPart = (value: SetOperationValue | UnionValue) => {
   const sets = setTrace.sets;
@@ -4195,14 +4163,19 @@ const openOperationPart = (value: SetOperationValue): ElementStream => {
   };
 };
 
+const openNextUnionPart = (value: UnionValue, base: ElementStream, index: number) => {
+  const set = getNextElement(base);
+  return set === undefined ? undefined : openPart(getUnionSet(set, index, value));
+};
+
 const openUnionPart = (value: UnionValue): UnionedStream => {
-  const sets = getUnionSets(value);
+  if (!isTlcEnumerable(value.base)) throw createAttemptError(describeUnenumerableUnion, value);
+  const base = openPart(value.base);
   return {
     kind: "Unioned",
     union: value,
-    sets,
-    index: 0,
-    part: sets.length > 0 ? openPart(getUnionSet(sets[0], 0, value)) : undefined,
+    base,
+    part: openNextUnionPart(value, base, 0),
   };
 };
 
@@ -4241,9 +4214,8 @@ const resetStream = (stream: ElementStream): void => {
       resetStream(stream.base);
       return;
     case "Unioned":
-      stream.index = 0;
-      stream.part =
-        stream.sets.length > 0 ? openPart(getUnionSet(stream.sets[0], 0, stream.union)) : undefined;
+      resetStream(stream.base);
+      stream.part = openNextUnionPart(stream.union, stream.base, 0);
   }
 };
 
@@ -4307,11 +4279,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
       while (stream.part !== undefined) {
         const element = getNextElement(stream.part);
         if (element !== undefined) return element;
-        stream.index++;
-        stream.part =
-          stream.index < stream.sets.length
-            ? openPart(getUnionSet(stream.sets[stream.index], stream.index, stream.union))
-            : undefined;
+        stream.part = openNextUnionPart(stream.union, stream.base, 1);
       }
       return undefined;
   }
@@ -4864,10 +4832,8 @@ const openStream = (value: Value, isEager: boolean): OpenedStream | undefined =>
       if (!isTlcEnumerable(value.base)) toFiniteSet(value);
       return openOperandStream(value.base, isEager);
     case "Union": {
-      if (!isEnumeratedSet(value.base) && isTlcEnumerable(value.base)) {
-        return openOperandStream(value.base, isEager);
-      }
-      const unionSets = getUnionSets(value);
+      if (!isEnumeratedSet(value.base)) return openUnionPart(value);
+      const unionSets = toFiniteSet(value.base).elements;
       return unionSets.length > 0
         ? openOperandStream(getUnionSet(unionSets[0], 0, value), isEager)
         : undefined;
@@ -4982,15 +4948,8 @@ const enumerateUnion = (
     addBoundedElement(elements, element);
     return false;
   };
-  const capacity = getMaximumSetSize();
   if (union.kind === "Union") {
-    const sets = opened ? getOpenedUnionSets(union, opened) : getUnionSets(union, getUnionBase);
-    for (let index = 0; index < sets.length; index++) {
-      const set = getUnionSet(sets[index], index, union);
-      const part =
-        opened && index === 0 && isEnumeratedSet(union.base) ? opened : openSetStream(set);
-      someOpenedElement(set, part, add, capacity - elements.length);
-    }
+    someOpenedElement(union, opened ?? openSetStream(union), add, elements);
   } else {
     if (!isTlcEnumerable(union.left) || !isTlcEnumerable(union.right)) {
       throw createAttemptError(describeUnenumerableCup, union);
@@ -4998,8 +4957,8 @@ const enumerateUnion = (
     const cup = opened?.kind === "Cup" ? opened : undefined;
     const left = cup ? cup.left : openOperandStream(union.left, true);
     const right = cup ? cup.right : openOperandStream(union.right, true);
-    someOpenedElement(union.left, left, add, capacity);
-    someOpenedElement(union.right, right, add, capacity - elements.length);
+    someOpenedElement(union.left, left, add, elements);
+    someOpenedElement(union.right, right, add, elements);
   }
   return toFiniteSet(createEnumeratedSet(elements)).elements;
 };
@@ -5052,7 +5011,8 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
 export const someStreamedElement = (value: Value, visit: (element: Value) => boolean): boolean =>
   someOpenedElement(value, openSetStream(value), visit);
 
-const getOpenedElements = (value: Value, opened: OpenedStream | undefined) => {
+export const getStreamedElements = (value: Value) => {
+  const opened = openSetStream(value);
   const elements: Value[] = [];
   someOpenedElement(value, opened, (element) => {
     elements.push(element);
@@ -5060,8 +5020,6 @@ const getOpenedElements = (value: Value, opened: OpenedStream | undefined) => {
   });
   return elements;
 };
-
-export const getStreamedElements = (value: Value) => getOpenedElements(value, openSetStream(value));
 
 export const isSettledValue = (value: Value): boolean => {
   if (typeof value !== "object") return true;
@@ -5107,29 +5065,28 @@ const isStreamedApart = (value: Value): boolean => {
   return isCartesianProduct(value) && isProductStreamedApart(value);
 };
 
-const getOpenedUnionSets = (value: UnionValue, opened: OpenedStream | undefined) =>
-  getUnionSets(value, (base) =>
-    isEnumeratedSet(base) ? getUnionBase(base) : getOpenedElements(base, opened),
-  );
-
 const someOpenedElement = (
   value: Value,
   opened: OpenedStream | undefined,
   visit: (element: Value) => boolean,
-  remaining?: number,
+  collected?: Value[],
 ): boolean => {
-  if (remaining !== undefined && isBeyondSetBound(value))
+  if (collected !== undefined && isBeyondSetBound(value))
     throw new TlaSetBoundError(getSetBoundMessage());
   if (typeof value !== "object" || isCachedSet(value))
     return toFiniteSet(value).elements.some(visit);
   markSortedSet(value);
   if (value.kind === "Union") {
-    return getOpenedUnionSets(value, opened).some((set, index) => {
-      const unionSet = getUnionSet(set, index, value);
-      return index === 0 && isEnumeratedSet(value.base)
-        ? someOpenedElement(unionSet, opened, visit)
-        : someStreamedElement(unionSet, visit);
-    });
+    if (!isEnumeratedSet(value.base)) {
+      return somePulledElement(opened?.kind === "Unioned" ? opened : openUnionPart(value), visit);
+    }
+    const sets = toFiniteSet(value.base).elements;
+    for (let index = 0; index < sets.length; index++) {
+      const set = getUnionSet(sets[index], index, value);
+      const part = index === 0 ? opened : openSetStream(set);
+      if (someOpenedElement(set, part, visit, collected)) return true;
+    }
+    return false;
   }
   if (value.kind === "FilteredSet" && isTlcEnumerable(value.base)) {
     const pass = value.startPass?.(false);
@@ -5165,7 +5122,10 @@ const someOpenedElement = (
   }
   if (value.kind === "Subset" && value.enumerated === undefined) {
     const size = getSubsetBaseSize(value);
-    if (size > MAXIMUM_BUILT_SUBSET_BASE || (remaining !== undefined && 2 ** size > remaining)) {
+    if (
+      size > MAXIMUM_BUILT_SUBSET_BASE ||
+      (collected !== undefined && 2 ** size > getMaximumSetSize() - collected.length)
+    ) {
       return someSubset(getSubsetBase(value), visit, value.cost?.node);
     }
   }
@@ -5240,8 +5200,6 @@ const isEmptyComposite = (
       return value.sets.some(isEmptySet);
     case "FunctionSet":
       return !isEmptySet(value.domain) && isEmptySet(value.range);
-    case "Union":
-      return getUnionSets(value).every((set, index) => isEmptySet(getUnionSet(set, index, value)));
     default:
       return !someStreamedElement(value, isAnyElement);
   }

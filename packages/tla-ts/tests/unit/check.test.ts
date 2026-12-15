@@ -12145,6 +12145,119 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
   );
 
   it.each([
+    ["1.7.4", ["{}", "{0}", "101", "{}", "{0}", "TRUE"]],
+    ["master", ["{}", "{0}", "{}", "{0}", "101", "{}", "{0}", "{}", "{0}", "TRUE"]],
+  ] as const)(
+    "opens each function domain once per enumeration on TLC %s",
+    async (version, expected) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == [(UNION {s \\in SUBSET {x} : PrintT(s)}) -> {x}] IN PrintT(IsFiniteSet(Permutations(S)) /\\ PrintT(101) /\\ IsFiniteSet(Permutations(S)))\n====",
+        config: "INIT Init\nNEXT Next",
+        version,
+        onPrint: (text) => prints.push(text),
+      });
+      expect(result.status).toBe("success");
+      expect(prints).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(Cardinality((UNION {s \\in SUBSET {x} : PrintT(<<1,s>>)}) \\cup (UNION {s \\in SUBSET {x+1} : PrintT(<<2,s>>)})))",
+      "success",
+      ["<<1, {}>>", "<<2, {}>>", "<<1, {0}>>", "<<2, {1}>>", "2"],
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality((UNION {s \\in SUBSET {x} : PrintT(<<1,s>>)}) \\cup (UNION {s \\in SUBSET {x+1} : 1 \\div x > 0})))",
+      "error",
+      ["<<1, {}>>"],
+    ],
+  ])("opens each outer filter before drawing the union in %s", async (next, status, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe(status);
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(((1..2) \\X S) # {})",
+      ["{}", "{0}", "{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(((1..2) \\X S) # {})",
+      ["{}", "{0}", "{}", "{0}", "{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT((S \\X (1..2)) # {})",
+      ["{}", "{0}", "TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT((S \\X (1..2)) # {})",
+      ["{}", "{0}", "{}", "{0}", "TRUE"],
+    ],
+    [
+      "1.7.4",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT((S \\X {}) = {})",
+      ["TRUE"],
+    ],
+    [
+      "master",
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT((S \\X {}) = {})",
+      ["TRUE"],
+    ],
+  ] as const)("draws only the sets needed by TLC %s for %s", async (version, next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      version,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> (UNION {s \\in SUBSET {x} : PrintT(s)})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> ((UNION {s \\in SUBSET {x} : PrintT(s)}) \\ {1})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ PrintT(RandomElement([1..2 -> (UNION {UNION {s \\in SUBSET {x} : PrintT(s)}})]))",
+      "<<0, 0>>",
+    ],
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET {x} : PrintT(s)} IN PrintT(<<IsFiniteSet(Permutations(S)),IsFiniteSet(Permutations(S))>>)",
+      "<<TRUE, TRUE>>",
+    ],
+  ])("repeats the filter on the outer set of UNION for each draw in %s", async (next, output) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(["{}", "{0}", "{}", "{0}", output]);
+  });
+
+  it.each([
     [
       "x' = x /\\ LET S == SUBSET {x,1} IN PrintT(<<IsFiniteSet(Permutations(S)),IsFiniteSet(Permutations(S))>>)",
       [0, 8, 0, 0],
