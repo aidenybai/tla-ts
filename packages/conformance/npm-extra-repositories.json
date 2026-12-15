@@ -398,5 +398,10 @@
     "name": "ws-old",
     "repository": "https://github.com/websockets/ws.git",
     "commit": "b73b11828d166e9692a9bffe9c01a7e93bab04a8"
+  },
+  {
+    "name": "body-parser",
+    "repository": "https://github.com/expressjs/body-parser.git",
+    "commit": "ee91374eae1555af679550b1d2fb5697d9924109"
   }
 ]

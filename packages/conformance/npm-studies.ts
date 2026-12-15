@@ -259084,4 +259084,145 @@ index 40980f6e..0b2ddd8e 100644
        const message = 'Invalid Upgrade header';
 `,
   },
+  {
+    name: "body-parser",
+    version: "1.20.2",
+    file: "lib/types/urlencoded.js",
+    line: 134,
+    project: "body-parser",
+    slug: "body-parser-urlencoded-depth",
+    title: "a forty-level urlencoded key was parsed without a depth limit",
+    summary:
+      "`body-parser` handed urlencoded bodies to `qs` with no depth limit, so a key nested forty levels deep became forty nested objects and the response was built from all of them (CVE-2024-45590).",
+    example:
+      "the extended parser called `qs.parse` with `allowPrototypes` and `parameterLimit` only. A body of the form `a[b][b]...[b]=1` therefore produced an object forty levels deep, and the work grows with every bracket the client sends.",
+    cause:
+      "the parser had no notion of nesting depth. The fix passes `depth` (default 32) with `strictDepth`, catches the `RangeError` that `qs` raises when the input is deeper and answers 400 `The input exceeded the depth`, which is what upstream 1.20.3 does.",
+    action: "parseBody()",
+    observation: "rejected",
+    actual: false,
+    expected: true,
+    invariant: "stopsAtDepth",
+    property:
+      "the record posts a urlencoded body whose key is forty brackets deep and records the status. `stopsAtDepth` requires the request to be refused with 400 instead of parsed into a deep object.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejected = FALSE
+/\ status = 200
+
+State 2: <parseBody>
+/\ tested = TRUE
+/\ rejected = FALSE
+/\ status = 200`,
+    states: 2,
+    dependencies: [
+      "bytes@3.1.2",
+      "content-type@1.0.5",
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "destroy@1.2.0",
+      "http-errors@2.0.0",
+      "iconv-lite@0.4.24",
+      "on-finished@2.4.1",
+      "qs@6.13.0",
+      "raw-body@2.5.2",
+      "type-is@1.6.18",
+      "unpipe@1.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejected = false;
+let status = 200;
+
+export const parseBody = () => {
+  tested = true;
+  rejected = outputs.rejected === true;
+  status = outputs.status;
+};
+
+export const stopsAtDepth = () => !tested || rejected;`,
+    record: `import http from "node:http";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const bodyParser = require("./package/index.js");
+
+const middleware = bodyParser.urlencoded({ extended: true });
+const server = http.createServer((request, response) => {
+  middleware(request, response, (error) => {
+    response.statusCode = error ? error.status : 200;
+    response.end(error ? error.message : JSON.stringify(request.body));
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const body = "a" + "[b]".repeat(40) + "=1";
+const status = await new Promise((resolve) => {
+  const request = http.request(
+    {
+      port: server.address().port,
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": Buffer.byteLength(body),
+      },
+    },
+    (response) => {
+      response.resume();
+      response.on("end", () => resolve(response.statusCode));
+    },
+  );
+  request.end(body);
+});
+server.close();
+
+console.log(JSON.stringify({ rejected: status === 400, status }));
+`,
+    patch: `diff --git a/lib/types/urlencoded.js b/lib/types/urlencoded.js
+index b2ca8f1..09209c3 100644
+--- a/lib/types/urlencoded.js
++++ b/lib/types/urlencoded.js
+@@ -135,2 +135,6 @@ function extendedparser (options) {
+     : 1000
++
++  var depth = typeof options.depth !== 'number'
++    ? Number(options.depth || 32)
++    : options.depth
+   var parse = parser('qs')
+@@ -141,2 +145,6 @@ function extendedparser (options) {
+ 
++  if (isNaN(depth) || depth < 0) {
++    throw new TypeError('option depth must be a zero or a positive number')
++  }
++
+   if (isFinite(parameterLimit)) {
+@@ -158,8 +166,19 @@ function extendedparser (options) {
+     debug('parse extended urlencoding')
+-    return parse(body, {
+-      allowPrototypes: true,
+-      arrayLimit: arrayLimit,
+-      depth: Infinity,
+-      parameterLimit: parameterLimit
+-    })
++    try {
++      return parse(body, {
++        allowPrototypes: true,
++        arrayLimit: arrayLimit,
++        depth: depth,
++        strictDepth: true,
++        parameterLimit: parameterLimit
++      })
++    } catch (err) {
++      if (err instanceof RangeError) {
++        throw createError(400, 'The input exceeded the depth', {
++          type: 'querystring.parse.rangeError'
++        })
++      } else {
++        throw err
++      }
++    }
+   }
+`,
+  },
 ];
