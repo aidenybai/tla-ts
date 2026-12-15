@@ -1238,5 +1238,25 @@
     "name": "valibot-multiple-old",
     "repository": "https://github.com/fabian-hiller/valibot.git",
     "commit": "8bf78616c34fb9d2fa15eae497f4877f1af8335b"
+  },
+  {
+    "name": "nodemailer-group-old",
+    "repository": "https://github.com/nodemailer/nodemailer.git",
+    "commit": "e79e2b9801bc99cd5e875f4703b4381d920559b1"
+  },
+  {
+    "name": "pvp-comment-old",
+    "repository": "https://github.com/TrySound/postcss-value-parser.git",
+    "commit": "d4a582692533fc87cbab348136e1dbea365d5a94"
+  },
+  {
+    "name": "mysql2-vector-old",
+    "repository": "https://github.com/sidorares/node-mysql2.git",
+    "commit": "be78792dd66536256d6eaf40c95cea1a6845d4ff"
+  },
+  {
+    "name": "ioredis-url-old",
+    "repository": "https://github.com/redis/ioredis.git",
+    "commit": "e41374b52a2c86973ec4ce1c2e81672392eb815e"
   }
 ]

@@ -276918,4 +276918,436 @@ index 9d543a89..d5d7c7ef 100644
 +}
 `,
   },
+  {
+    name: "nodemailer-group-old",
+    version: "10.6.7",
+    file: "src/mime-node/index.ts",
+    line: 1502,
+    project: "nodemailer",
+    slug: "nodemailer-drops-address-group",
+    title: "a recipient group given as an address object is dropped and the message goes to nobody",
+    summary:
+      "the composer takes an address entry only when it carries an `address` of its own, so an entry that carries only `group` is stringified into the text `[object Object]`, which yields nothing: the To header loses the group and the envelope ends up empty, so the transport fails with `No recipients defined` and the message reaches nobody. The same group written as a header string works, and the branch that renders groups already exists one call away. No CVE covers 10.6.7.",
+    example:
+      "the record sends a message to a plain address and to a group object holding two members, then checks the envelope and the raw headers. On 10.6.7 the group produces an empty envelope and no To header; with the record's patch it produces two recipients and the rendered group, and the plain address keeps its envelope and header.",
+    cause:
+      "the input walk accepts arrays and entries with a truthy address, and an entry that carries only a group falls through to the address parser, which stringifies the object and skips the result. The patch keeps a group entry and parses its members, which reaches the branch that renders groups.",
+    action: "ComposeGroupAddress()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noGroupRecipientDropped",
+    property:
+      "the record sends one message to a plain address and one to a group object, and `noGroupRecipientDropped` requires the group to yield its two recipients and header while the plain address keeps its envelope.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ComposeGroupAddress>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/nodemailer.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ComposeGroupAddress = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noGroupRecipientDropped = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const nodemailer = loaded.default ?? loaded;
+
+const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
+
+const envelopeFrom = async (to) => {
+  const info = await transport.sendMail({
+    from: "sender@example.com",
+    to,
+    subject: "s",
+    text: "t",
+  });
+  return { recipients: info.envelope.to, raw: info.message.toString() };
+};
+
+const plain = await envelopeFrom("one@example.com");
+const group = await envelopeFrom([
+  {
+    name: "Team",
+    group: [
+      { name: "A", address: "a@example.com" },
+      { name: "B", address: "b@example.com" },
+    ],
+  },
+]);
+
+const controls =
+  plain.recipients.length === 1 &&
+  plain.recipients[0] === "one@example.com" &&
+  /^To: one@example\\.com\\r?$/m.test(plain.raw);
+const leaked = group.recipients.length !== 2 || !/^To: Team:/m.test(group.raw);
+const fixed =
+  group.recipients.length === 2 &&
+  group.recipients[0] === "a@example.com" &&
+  group.recipients[1] === "b@example.com" &&
+  /^To: Team:A <a@example\\.com>, B <b@example\\.com>;$/m.test(group.raw);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/mime-node/index.ts b/src/mime-node/index.ts
+index 4340d63..bc38e79 100644
+--- a/src/mime-node/index.ts
++++ b/src/mime-node/index.ts
+@@ -1501,2 +1501,7 @@ class MimeNode {
+ 
++            if (address && address.group && !address.address) {
++                flattened.push({ name: address.name || '', group: this._parseAddresses(address.group) });
++                continue;
++            }
++
+             if (address && address.address) {
+`,
+  },
+  {
+    name: "pvp-comment-old",
+    version: "4.2.0",
+    file: "lib/parse.js",
+    line: 106,
+    project: "postcss-value-parser",
+    slug: "postcss-value-parser-comment-overlap",
+    title: "a comment ends on its own opening star and its text is read as live tokens",
+    summary:
+      "the value parser closes a comment at the star of its own opener, so `a /*/ b */ c` becomes an empty comment followed by four live tokens instead of one comment and two words, and re-emitting the tree inserts a star, so the value no longer round trips. This parser is what value transforms decide a declaration means with, while the css tokenizer reads the same bytes as one comment and the two words. No CVE covers 4.2.0.",
+    example:
+      "the record parses a value whose comment opens with a star and one ordinary comment, then stringifies both. On 4.2.0 the first value yields an empty comment, reads the comment text as tokens and re-emits a different string; with the record's patch the comment keeps its text, the tree holds one comment and two words, and the value round trips, while the ordinary comment is unchanged.",
+    cause:
+      "the terminator search starts at the offset of the opening slash, so it can match the star at that offset plus one, which is the opener's own star, and end the comment with an empty value. The patch starts the search after the opener, which is where the css tokenizer starts it.",
+    action: "ParseValue()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "commentStaysInContext",
+    property:
+      "the record parses a value whose comment opens with a star and one ordinary comment, and `commentStaysInContext` requires the tree to hold the comment text and the value to round trip while the ordinary comment keeps its text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseValue>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseValue = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const commentStaysInContext = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const parse = loaded.default ?? loaded;
+
+const value = "a /*/ b */ c";
+const tree = parse(value);
+const comment = tree.nodes.find((node) => node.type === "comment");
+
+const controlsValue = "a /* b */ c";
+const controlsTree = parse(controlsValue);
+const controlsComment = controlsTree.nodes.find((node) => node.type === "comment");
+const controls =
+  controlsComment.value === " b " &&
+  parse.stringify(controlsTree) === controlsValue &&
+  parse.stringify(parse("red")).length === 3;
+
+const live = tree.nodes.filter((node) => node.type !== "space");
+const leaked =
+  !comment || comment.value !== "/ b " || parse.stringify(tree) !== value || live.length !== 3;
+const fixed =
+  comment.value === "/ b " &&
+  live.length === 3 &&
+  live[2].type === "word" &&
+  live[2].value === "c" &&
+  parse.stringify(tree) === value;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 950631c..4d7315e 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -105,3 +105,3 @@ module.exports = function(input) {
+     } else if (code === slash && value.charCodeAt(pos + 1) === star) {
+-      next = value.indexOf("*/", pos);
++      next = value.indexOf("*/", pos + 2);
+ 
+`,
+  },
+  {
+    name: "mysql2-vector-old",
+    version: "3.27.0",
+    file: "lib/packets/packet.js",
+    line: 826,
+    project: "mysql2",
+    slug: "mysql2-null-vector-row",
+    title: "a null vector column decodes as an empty array",
+    summary:
+      "a text protocol row for a vector column whose value is null decodes to an empty array, so a missing embedding and a zero length embedding arrive as the same value. The same query read over the binary protocol returns null, so the two read paths disagree on the same row, and code that tests for null silently takes the wrong branch. No CVE covers 3.27.0.",
+    example:
+      "the record decodes a text row holding the null marker for a vector column, one holding two float values, and the null markers for a geometry and a text column. On 3.27.0 the null vector is an empty array that looks like a real value; with the record's patch it is null, and the valued vector, null geometry and null text keep their results.",
+    cause:
+      "the vector reader takes the length prefix from the reader that returns null for the null marker and never checks it, so the null behaves as zero and the function returns the empty array it builds for a zero length vector, while the geometry reader next to it does return null. The patch returns null for that marker.",
+    action: "DecodeVectorRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noNullVectorLost",
+    property:
+      "the record decodes a null vector, a valued vector and two other null columns, and `noNullVectorLost` requires the null vector to decode as null while the other three keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeVectorRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-mysql2.js",
+    dependencies: [
+      "generate-function@2.3.1",
+      "iconv-lite@0.7.3",
+      "is-property@1.0.2",
+      "long@5.3.2",
+      "lru.min@1.1.5",
+      "safer-buffer@2.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeVectorRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noNullVectorLost = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { getTextParser, Packet } from "./module.js";
+
+const decodeRow = (column, value) => {
+  const body = Buffer.concat([Buffer.alloc(4), value]);
+  const packet = new Packet(0, body, 0, body.length);
+  const fields = [
+    {
+      name: column.name,
+      columnType: column.type,
+      characterSet: 63,
+      encoding: "binary",
+      columnLength: 16,
+      decimals: 0,
+      flags: 0,
+      table: "t",
+      schema: "s",
+    },
+  ];
+  const options = {};
+  const parser = new (getTextParser(fields, options, {}))(fields);
+  return parser.next(packet, fields, options)[column.name];
+};
+
+const vectorColumn = { name: "embedding", type: 0xf2 };
+const vectorValue = Buffer.from([0x08, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x00, 0x00, 0x40]);
+const nullVector = Buffer.from([0xfb]);
+const geometryColumn = { name: "shape", type: 0xff };
+const nullGeometry = Buffer.from([0xfb]);
+const textColumn = { name: "note", type: 0xfd };
+const nullText = Buffer.from([0xfb]);
+
+const nullVectorRow = decodeRow(vectorColumn, nullVector);
+const vectorRow = decodeRow(vectorColumn, vectorValue);
+const nullGeometryRow = decodeRow(geometryColumn, nullGeometry);
+const nullTextRow = decodeRow(textColumn, nullText);
+
+const controls =
+  Array.isArray(vectorRow) &&
+  vectorRow.length === 2 &&
+  vectorRow[0] === -2 &&
+  vectorRow[1] === 2 &&
+  nullGeometryRow === null &&
+  nullTextRow === null;
+
+const leaked = nullVectorRow !== null;
+const fixed = nullVectorRow === null && controls;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/packets/packet.js b/lib/packets/packet.js
+index cba087e38..c893b38c3 100644
+--- a/lib/packets/packet.js
++++ b/lib/packets/packet.js
+@@ -827,2 +827,5 @@ class Packet {
+     const bufLen = this.readLengthCodedNumber();
++    if (bufLen === null) {
++      return null;
++    }
+     this.ensureReadable(bufLen);
+`,
+  },
+  {
+    name: "ioredis-url-old",
+    version: "6.2.0",
+    file: "lib/utils/index.ts",
+    line: 309,
+    project: "ioredis",
+    slug: "ioredis-percent-password-url",
+    title: "a redis url whose password holds a literal percent is refused",
+    summary:
+      "a redis url whose userinfo holds a literal percent cannot be parsed: the parser decodes the username and password unconditionally, the url parser hands back a percent that does not begin a valid escape untouched, and decoding it throws before any socket is opened. The failure is synchronous out of the client and cluster constructors, so a service started with such a url in its environment dies at boot instead of connecting. No CVE covers 6.2.0.",
+    example:
+      "the record parses a url whose password holds a bare percent, the same url with the percent escaped, and a url with no userinfo. On 6.2.0 the first call throws and the other two parse; with the record's patch all three parse, the bare percent url keeps the password the url carries, and the escaped url and the db path keep their values.",
+    cause:
+      "the parser percent-decodes the username and password that the url parser returned, which is right for a value that was escaped, but the url parser leaves a bare percent alone and the decoder rejects it. The patch keeps decoding and falls back to the raw text when the component was not escaped.",
+    action: "ParseRedisURL()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noUnparseableUrl",
+    property:
+      "the record parses three urls, and `noUnparseableUrl` requires the bare percent url to parse with its host, port and password while the escaped url and the db path keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseRedisURL>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-ioredis.ts",
+    dependencies: ["debug@4.4.3", "ms@2.1.3"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseRedisURL = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noUnparseableUrl = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const parseURL = loaded.parseURL ?? loaded.default?.parseURL;
+
+const parse = (url) => {
+  try {
+    return { options: parseURL(url) };
+  } catch (error) {
+    return { error: error.name };
+  }
+};
+
+const hostile = parse("redis://:p%ss@cache.internal:6379");
+const encoded = parse("redis://:p%25ss@cache.internal:6379");
+const plain = parse("redis://cache.internal:6380/3");
+
+const controls =
+  encoded.options !== undefined &&
+  encoded.options.password === "p%ss" &&
+  encoded.options.host === "cache.internal" &&
+  encoded.options.port === "6379" &&
+  plain.options !== undefined &&
+  plain.options.host === "cache.internal" &&
+  plain.options.port === "6380" &&
+  plain.options.db === "3";
+
+const leaked = hostile.error !== undefined;
+const fixed =
+  hostile.options !== undefined &&
+  hostile.options.password === "p%ss" &&
+  hostile.options.host === "cache.internal" &&
+  hostile.options.port === "6379" &&
+  controls;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/utils/index.ts b/lib/utils/index.ts
+index 7607919..b82e35f 100644
+--- a/lib/utils/index.ts
++++ b/lib/utils/index.ts
+@@ -251,2 +251,14 @@ export function optimizeErrorStack(
+ 
++/**
++ * A literal percent that does not start a valid triplet is left untouched by
++ * the WHATWG URL parser, so decoding it throws on a value nobody encoded.
++ */
++function decodeUserinfo(value: string): string {
++  try {
++    return decodeURIComponent(value);
++  } catch {
++    return value;
++  }
++}
++
+ /**
+@@ -308,4 +320,4 @@ export function parseURL(url: string): Record<string, unknown> {
+   if (parsed.username || parsed.password) {
+-    result.username = decodeURIComponent(parsed.username);
+-    result.password = decodeURIComponent(parsed.password);
++    result.username = decodeUserinfo(parsed.username);
++    result.password = decodeUserinfo(parsed.password);
+   }
+`,
+  },
 ];
