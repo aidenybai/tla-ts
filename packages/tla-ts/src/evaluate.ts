@@ -2670,6 +2670,7 @@ const isRebindable = (value: Value): value is RebindableFilteredSet | Rebindable
 // Holds undefined, as a state's slots do, so V8 gives it the states' elements kind.
 export const NULL_STATE: State = [undefined];
 
+// Deviation from TLC: a prime inside a primed expression, which SANY lets through when TLC's PrintT(out) == TRUE levels it constant, reads a null state, and TLC throws a NullPointerException.
 export const toNextContext = (context: Context): Context => ({
   environment: context.environment,
   scope: context.scope,
