@@ -387,7 +387,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     writeActionFlowGraph();
     output({ kind: "summary", statistics: { ...statistics } });
   };
-  const coverage = prepared.coverage;
+  const coverage = environment.coverage;
   const covered = coverage && addActionCoverage(coverage, environment, description);
   // TLC's Simulator computes the initial states, prints the behaviors and checks the postcondition on its own thread, where TLCGet("diameter") is 0.
   let isOnWorker = false;

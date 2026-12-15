@@ -16,6 +16,17 @@ const searchDepthFirst = (body: string, coverage?: number) => {
   return outputs;
 };
 
+it("reports coverage at the end of the depth-first search with a zero interval", () => {
+  const outputs = searchDepthFirst("Init == x = 0 /\\ y = 0\nNext == x' = 1 - x /\\ y' = y", 0);
+  const relations = outputs.flatMap((output) =>
+    output.kind === "coverage" ? output.coverage.relations : [],
+  );
+  expect(relations).toMatchObject([
+    { kind: "init", distinct: 1, generated: 1 },
+    { kind: "next", distinct: 0, generated: 3 },
+  ]);
+});
+
 it("generates every successor of an action past an incomplete one, as TLC's Tool does", () => {
   const body =
     "Init == x = 0 /\\ y = 0\nA == x < 2 /\\ x' = x + 1 /\\ y' = y\nB == x' \\in {1, 2, 3} /\\ IF x' = 1 THEN TRUE ELSE y' = x'\nNext == A \\/ B";

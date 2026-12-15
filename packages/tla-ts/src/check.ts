@@ -2,8 +2,7 @@ import type { Expression, Module } from "./ast";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
-  createCoverage,
-  createCoverageEnvironment,
+  getCoverageEnvironment,
   getCoverageReport,
   runUncounted,
   type Coverage,
@@ -641,13 +640,8 @@ const searchStates = (
       : undefined,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
-  const coverage =
-    options.coverage === undefined
-      ? undefined
-      : createCoverage(specification.environment.variables.length);
-  const environment = coverage
-    ? createCoverageEnvironment(specification.environment, coverage)
-    : specification.environment;
+  const environment = getCoverageEnvironment(specification.environment, options.coverage);
+  const coverage = environment.coverage;
   const runtime = environment.runtime;
   const is174 = runtime.version === "1.7.4";
   let description: SpecDescription | undefined;

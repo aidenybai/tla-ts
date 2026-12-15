@@ -212,7 +212,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   if (assumptionStatus !== undefined) return closeDump(assumptionStatus);
 
   const nextActions = description.actions;
-  const coverage = prepared.coverage;
+  const coverage = environment.coverage;
   const covered = coverage && addActionCoverage(coverage, environment, description);
   // Deviation from TLC: TLCExt#pickSuccessor casts the DFID checker to ModelChecker and fails, so tla-ts asks as model checking does.
   runtime.getSuccessorAction = (state, next) =>

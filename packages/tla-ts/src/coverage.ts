@@ -204,7 +204,11 @@ const COMPOSITE_SET_KINDS = new Set<string>([
   "SequenceSet",
 ]);
 
-export const createCoverage = (variableCount: number): Coverage => {
+export const getCoverageEnvironment = (
+  environment: Environment,
+  interval: number | undefined,
+): Environment => {
+  if (interval === undefined) return environment;
   // TLC enumerates until it decides membership, then once more to find the end.
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
@@ -254,7 +258,7 @@ export const createCoverage = (variableCount: number): Coverage => {
     costModels: [],
     covered: new WeakSet(),
     values: new WeakMap(),
-    registers: new Uint8Array(variableCount * REGISTERS),
+    registers: new Uint8Array(environment.variables.length * REGISTERS),
     relations: [],
     substitutionNodes: new Map(),
     frames: [],
@@ -267,19 +271,14 @@ export const createCoverage = (variableCount: number): Coverage => {
     chargePrintedSize: (set) => chargePrintedSize(coverage, set),
     chargeIsEmpty: (set) => chargeIsEmpty(coverage, set),
   };
-  return coverage;
+  return {
+    ...environment,
+    evaluators: new WeakMap(),
+    entryEvaluators: new WeakMap(),
+    definitionEvaluators: new WeakMap(),
+    coverage,
+  };
 };
-
-export const createCoverageEnvironment = (
-  environment: Environment,
-  coverage: Coverage,
-): Environment => ({
-  ...environment,
-  evaluators: new WeakMap(),
-  entryEvaluators: new WeakMap(),
-  definitionEvaluators: new WeakMap(),
-  coverage,
-});
 
 export const runUncounted = <Result>(coverage: Coverage | undefined, run: () => Result): Result => {
   if (!coverage) return run();

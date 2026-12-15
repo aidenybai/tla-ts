@@ -24,8 +24,7 @@ import { parseConfig, type ConfigValue, type ModelConfig } from "./config";
 import {
   addCoverageRelation,
   buildCoverage,
-  createCoverage,
-  createCoverageEnvironment,
+  getCoverageEnvironment,
   getCoverageLabel,
   getCoverageReport,
   runAtCoverageNode,
@@ -1252,13 +1251,8 @@ export const prepareSearch = (options: CheckOptions, configStrings: string[]) =>
   const created = createCheckEnvironment(config, options, options.onPrint ?? console.log);
   const specification = created.specification;
   reportStartup(specification, config, options.onProgress);
-  const coverage =
-    options.coverage === undefined
-      ? undefined
-      : createCoverage(specification.environment.variables.length);
-  const environment = coverage
-    ? createCoverageEnvironment(specification.environment, coverage)
-    : specification.environment;
+  const environment = getCoverageEnvironment(specification.environment, options.coverage);
+  const coverage = environment.coverage;
   let description: SpecDescription | undefined;
   const getDescription = () =>
     (description ??= getSpecDescription(
@@ -1285,7 +1279,6 @@ export const prepareSearch = (options: CheckOptions, configStrings: string[]) =>
     environment,
     search,
     getDescription,
-    coverage,
     getCoverage,
     getTraceSpec: createTraceSpecWriter(
       options.traceSpec,
