@@ -4623,6 +4623,37 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    [
+      "x' = x /\\ PrintT(IsFiniteSet(Permutations(((SUBSET (x..30)) \\X Nat))))",
+      "Attempted to enumerate a set of the form s1 \\X s2 ... \\X sn,\nbut can't enumerate s1:\nNat",
+    ],
+    [
+      "x' = x /\\ PrintT(IsFiniteSet(Permutations(([l:SUBSET (x..30),r:Nat]))))",
+      "Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the `r' field:\nNat",
+    ],
+    [
+      "x' = x /\\ PrintT(IsFiniteSet(Permutations(([Nat -> SUBSET (x..30)]))))",
+      "Attempted to enumerate a set of the form [D -> R],but the domain D:\nNat\ncannot be enumerated.",
+    ],
+  ])(
+    "reports the invalid product component before sizing a power set in %s",
+    async (next, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        `${UNEXPECTED_EXCEPTION}${getJavaError(
+          "value.impl.Value tlc2.module.TLC.Permutations(tlc2.value.impl.Value)",
+          reason,
+        )}`,
+        ["error", ["0"], [1, 1, 0, 1], 75],
+      ]);
+    },
+  );
+
   it("reports the allocation failure when the permutations cannot fit in a value array", async () => {
     const result = await check({
       source:

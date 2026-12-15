@@ -1410,7 +1410,7 @@ const getKnownSize = (set: Value): number | undefined => {
     case "ProductSet": {
       const components = set.kind === "RecordSet" ? set.sets : set.factors;
       for (let index = 0; index < components.length; index++) {
-        if (getKnownSize(components[index]) === undefined) return undefined;
+        if (getComponentDrawCount(components[index]) === undefined) return undefined;
       }
       return getCardinality(set);
     }
