@@ -3999,9 +3999,10 @@ export const getFunctionBuilder = (
       const name = bound.pattern.name;
       const evaluateAt = (key: Value) =>
         body(withScope(context, bindValue(context.scope, name, key)));
-      // TLC sizes the domain and evaluates the body at each element of a domain too large to hold.
+      // TLC's FcnLambdaValue#toFcnRcd sizes its domain first, which sorts a set literal in place.
+      getCardinality(domain);
+      // TLC evaluates the body at each element of a domain too large to hold.
       if (isBeyondSetBound(domain)) {
-        getCardinality(domain);
         forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);

@@ -638,6 +638,16 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("searches a set literal by halves once a function on it is built, as TLC's FcnLambdaValue#toFcnRcd sorts its domain in place", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {{1, 1}, {1, 2}} H == (2 :> 1 @@ 1 :> 1) IN PrintT([m \\in S |-> 0]) /\\ PrintT(H \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ["({1} :> 0 @@ {1, 2} :> 0)"],
+      "Attempted to compare the function <<1, 1>> with the value:\n{1, 2}",
+    ]);
+  });
+
   it("keeps the operands of a union that ToString prints unsorted, as TLC's SetCupValue#toString prints a new set", async () => {
     const output = await checkPrinting(
       "ASSUME LET S == {1, 1} IN PrintT(ToString(S \\cup {2})) /\\ PrintT([za |-> 1] \\in S)",
