@@ -2213,10 +2213,11 @@ const normalizeDeeplyWithin = (
       }
       toFiniteSet(value);
       return pending;
-    case "Function":
+    case "Function": {
       if ((value.flags & VALUE_ENUMERATED_WITHIN) !== 0) return pending;
       walked.push(value);
-      // TLC normalizes a function's values here, but only sorts its domain.
+      // TLC normalizes a function's values here, but only sorts its domain, and FcnRcdValue#sort compares its keys only when it holds two unsorted ones.
+      const isKeyCompared = value.writtenKeys !== undefined && value.domain.length > 1;
       value.writtenKeys = undefined;
       if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
@@ -2236,12 +2237,13 @@ const normalizeDeeplyWithin = (
       for (let index = 0; index < value.domain.length; index++) {
         const key = value.domain[index];
         const item = value.range[index];
-        if (!isScalarValue(key)) markNormalized(key);
+        if (isKeyCompared && !isScalarValue(key)) markNormalized(key);
         if (!isScalarValue(item)) {
           pending = normalizeDeeplyWithin(item, depth + 1, pending, walked);
         }
       }
       return pending;
+    }
     case "LazyFunction": {
       if (value.enumerated) {
         return normalizeDeeplyWithin(value.enumerated, depth + 1, pending, walked);
@@ -2576,6 +2578,32 @@ export const getSortedUnion = (left: SetValue, right: SetValue): SetValue => {
     union.fingerprint = fingerprint;
   }
   return union;
+};
+
+// TLC insertion-sorts the keys and reports a repeated one at the position where it finds it.
+export const getRepeatedKey = (written: Value[]) => {
+  const keys = [...written];
+  for (let index = 1; index < keys.length; index++) {
+    const comparison = compareValues(keys[0], keys[index]);
+    if (comparison === 0) return keys[index];
+    if (comparison > 0) {
+      const first = keys[0];
+      keys[0] = keys[index];
+      keys[index] = first;
+    }
+  }
+  for (let index = 2; index < keys.length; index++) {
+    const key = keys[index];
+    let position = index;
+    let comparison = -1;
+    while (position > 0 && (comparison = compareValues(key, keys[position - 1])) < 0) {
+      keys[position] = keys[position - 1];
+      position--;
+    }
+    if (comparison === 0) return keys[index];
+    keys[position] = key;
+  }
+  return undefined;
 };
 
 export const createFunction = (pairs: [Value, Value][]): FunctionValue => {
@@ -6116,6 +6144,22 @@ const getLazyFunctionCopies = (value: LazyFunctionValue) => {
     copies.push(current);
   }
   return copies;
+};
+
+export const rebaseLazyFunction = (
+  value: LazyFunctionValue,
+  rebind: (base: LazyFunctionValue) => LazyFunctionValue | undefined,
+) => {
+  const copies = getLazyFunctionCopies(value);
+  const rebound = rebind(copies.length === 0 ? value : copies[copies.length - 1].original);
+  if (rebound === undefined) return undefined;
+  let current = rebound;
+  for (let index = copies.length - 1; index >= 0; index--) {
+    const copy = copies[index];
+    current = copyLazyFunction(current, copy.path, copy.depth, copy.newValue);
+    current.enumerated = copy.enumerated;
+  }
+  return current;
 };
 
 // TLC evaluates the body at every key of an EXCEPT copy, then applies its EXCEPTs.

@@ -1505,6 +1505,16 @@ export const createEnvironment = (
     const copies: Definition[] = [];
     const localCopies = new Map<string, InstanceCopy>();
     const createLocalSubstitution = (declaration: KeyedDeclaration): Expression => {
+      const replacement = getReplacement(declaration);
+      if (
+        declaration.arity > 0 &&
+        replacement.kind === "Identifier" &&
+        replacement.resolution === undefined &&
+        builtins.has(replacement.name) &&
+        !definitions.has(replacement.name)
+      ) {
+        return replacement;
+      }
       const isDependent = isParameterDependent(declaration);
       if (isDependent && declaration.arity > 0) {
         return getInstanceOperator(

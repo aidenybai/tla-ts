@@ -8,7 +8,6 @@ import {
 } from "./ast";
 import { getReadVariables, isActionLevel } from "./dependencies";
 import {
-  TlaEvaluationError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaUnassignedError,
@@ -62,7 +61,6 @@ import {
   type UnchangedVariable,
   isComplete,
 } from "./evaluate";
-import { describeLocation } from "./describe-expression";
 import { forEachChild } from "./instances";
 import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
 import {
@@ -1341,7 +1339,6 @@ const compileAction = (
       if (expression.bounds.length === 1 && bound.pattern.kind === "Name") {
         const name = bound.pattern.name;
         return (run, scope, partial, action, isFixed, onComplete) => {
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,
@@ -1365,7 +1362,6 @@ const compileAction = (
         const rest = compileConjunction(hoisted.rest, environment, isInit);
         return (run, scope, partial, action, isFixed, onComplete) => {
           const context = getContext(run, scope, partial);
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const sets = mapBoundSets(expression.bounds, (set) =>
             getQuantifierElements(evaluate(set, context), set, environment.runtime.version),
           );
@@ -1433,7 +1429,6 @@ const compileAction = (
           (name) => lookupScope(scope, name)?.kind === "Value",
         );
         if (isBoundToValues && boundName !== undefined) {
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,
@@ -1543,14 +1538,9 @@ const compileAction = (
         );
     }
     case "Unchanged":
-      if (isInit) {
-        return () => {
-          throw new TlaEvaluationError(
-            `UNCHANGED appears in an initial predicate at ${describeLocation(expression)}`,
-          );
-        };
-      }
-      return compileUnchanged(expression.expression, environment);
+      return isInit
+        ? compileGuard(expression)
+        : compileUnchanged(expression.expression, environment);
     case "AngleAction": {
       const body = getChildRunner(expression.action);
       const subscript = expression.subscript;

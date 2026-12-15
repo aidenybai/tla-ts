@@ -1509,6 +1509,12 @@ export const walkSuccessors = (
   onIncomplete?: (state: State) => boolean,
   generator?: SuccessorGenerator,
 ) => {
+  // TLC's Tool#getActions binds no LET definition, so its call stack replay builds each value again with its source.
+  if (environment.callStack) {
+    for (let item = action.scope; item; item = item.parent) {
+      if (item.binding.kind === "Thunk") item.binding.cache = undefined;
+    }
+  }
   const replay = createReplay(environment, "next", state, onState, onIncomplete, generator);
   visit(replay, action.expression, undefined, action.scope, getEmptyState(environment), node);
 };

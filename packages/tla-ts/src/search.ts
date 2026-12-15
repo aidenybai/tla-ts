@@ -118,7 +118,7 @@ import {
   type SpecAction,
   type SpecDescription,
 } from "./spec-description";
-import { getRepresentative, getSymmetryGroup, type Images } from "./symmetry";
+import { getRepresentative, getSymmetryGroup, isPermutation, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
 import {
   formatInnerMessage,
@@ -1508,6 +1508,7 @@ export const createSearch = (
       coveredInvariants[index],
     ]),
   );
+  // Deviation from TLC: CostModelCreator replaces the tool object of a constraint's definition with an Action, so under -coverage TLC reports any other use of the operator as undefined, and crashes on the cast when one operator is both kinds of constraint.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
   const coveredConstraintChecks = new Map(
@@ -1688,6 +1689,9 @@ export const createSearch = (
       try {
         const value = evaluateCovered(coverage, covered, state, undefined);
         if (typeof value === "boolean") return !value;
+        if (predicate.expression === predicate.predicate) {
+          throw new TlaEvaluationError(getExpectedBoolean(predicate.expression, environment));
+        }
       } catch (error) {
         throw getInvariantError(error, predicate.name, parent);
       }
@@ -1915,7 +1919,7 @@ export const createSearch = (
               environment,
               "replayed",
             ));
-      return hasReplayedEffects
+      return hasReplayedEffects || symmetryGroup?.some((images) => !isPermutation(images))
         ? undefined
         : {
             init: spec.init,

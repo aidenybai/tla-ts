@@ -14,6 +14,8 @@ import {
   createSet,
   createSortedFunction,
   createSortedSet,
+  formatValue,
+  getRepeatedKey,
   isEnumerable,
   isEnumeratedSet,
   isFunctionValue,
@@ -246,6 +248,17 @@ const permuteSortedElements = (elements: Value[], images: Images) => {
   return merged;
 };
 
+export const isPermutation = (images: Images) => {
+  const targets = new Set([...images.values()].map((image) => image.name));
+  return targets.size === images.size && [...targets].every((name) => images.has(name));
+};
+
+// TLC's FcnRcdValue#permute keeps every key, so a symmetry that maps two keys to one fails where TLC sorts the function.
+const createRepeatedKeyError = (domain: Value[]) =>
+  new TlaEvaluationError(
+    `The value\n${formatValue(getRepeatedKey(domain) ?? domain[0])}\noccurs multiple times in the function domain.`,
+  );
+
 export const permuteValue = (value: Value, images: Images): Value => {
   if (typeof value !== "object") return value;
   const kind = value.kind;
@@ -262,6 +275,7 @@ export const permuteValue = (value: Value, images: Images): Value => {
       const permuted = createFunction(
         domain.map((key, index): [Value, Value] => [key, range[index]]),
       );
+      if (permuted.domain.length < domain.length) throw createRepeatedKeyError(domain);
       const isSameDomain = permuted.domain.every(
         (key, index) => key === functionValue.domain[index],
       );

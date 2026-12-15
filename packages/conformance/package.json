@@ -9,6 +9,7 @@
     "fetch-npm": "bun scripts/run.ts fetch-npm",
     "conformance:npm": "bun scripts/run.ts npm-conformance",
     "check:npm-studies": "bun scripts/run.ts check-npm-studies",
+    "check:performance": "bun scripts/run.ts check-performance",
     "record": "bun scripts/run.ts record",
     "test": "vp test",
     "typecheck": "tsc --noEmit",

@@ -193,9 +193,11 @@ export const createTraceBuilder = (context: TraceContext) => {
       ? []
       : captureAtState(state, level, () => getFingerprintState(state)).lines;
   // TLC's ModelChecker#printTraceAndStop reports the error StatePrinter throws as it fingerprints the step it prints.
-  const getStateFingerprint = (state: Value[], level: number) =>
+  const getStateFingerprint = (state: Value[], level: number, isFormatted: boolean) =>
     captureAtState(state, level, () => {
       try {
+        // TLC's StatePrinter formats a state before it fingerprints it, so a lazy set in the state Tool#getState rebuilds for the last step charges its coverage twice.
+        if (isFormatted) for (const value of state) formatValue(value);
         fingerprintModelState(getFingerprintState(state));
         return undefined;
       } catch (error) {
@@ -256,17 +258,26 @@ export const createTraceBuilder = (context: TraceContext) => {
     const loopStart = traceOptions.loopStart;
     const rebuilt = is174 && loopStart !== undefined ? loopStart + 1 : steps.length - known;
     const isRebuiltAgain = known > 0 && !is174 && !traceOptions.isPrintedOnly && steps.length > 1;
+    const reseedRandom = () =>
+      config.view === undefined ? runtime.reseedRandom() : runtime.getRandom();
+    // Under -continue, TLC skips setErrState, which clears the current state, so RandomEnumerableValues reseeds from that state as ConcurrentTLCTrace#getTrace swaps generators before and after its loop.
+    const isCurrentReseeded = traceOptions.isCurrentKept && rebuilt > 0 && !is174;
     const initialOutput =
       known === 0 || (steps.length > 1 && (rebuilt > 0 || is174))
-        ? runtime.runWithNewRandom(
-            () =>
-              captureOutput(() =>
-                rebuildInitialState(
-                  path[0],
-                  traceOptions.isCurrentKept ? runtime.getCurrentState() : undefined,
-                ),
-              ).lines,
-          )
+        ? [
+            isCurrentReseeded ? captureOutput(reseedRandom).lines : [],
+            runtime.runWithNewRandom(() =>
+              [
+                captureOutput(() =>
+                  rebuildInitialState(
+                    path[0],
+                    traceOptions.isCurrentKept ? runtime.getCurrentState() : undefined,
+                  ),
+                ).lines,
+                isCurrentReseeded && rebuilt === 1 ? captureOutput(reseedRandom).lines : [],
+              ].flat(),
+            ),
+          ].flat()
         : [];
     const last = steps.length - 1;
     const isPrintFingerprinted =
@@ -350,10 +361,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     const getReseedOutput = (position: number, stateObject: object) =>
       runtime.runWithStateObject(
         stateObject,
-        () =>
-          captureAtState(steps[position].state, position + 1, () =>
-            config.view === undefined ? runtime.reseedRandom() : runtime.getRandom(),
-          ).lines,
+        () => captureAtState(steps[position].state, position + 1, reseedRandom).lines,
       );
     const prefix = runtime.runWithNewRandom(() => ({
       actions: steps.slice(0, rebuiltFirst).map((_step, position) => findTraceAction(position)),
@@ -384,14 +392,11 @@ export const createTraceBuilder = (context: TraceContext) => {
       ) {
         return { error: undefined, lines: [] };
       }
-      // TLC's StatePrinter formats a state before it fingerprints it, so a lazy set in the state Tool#getState rebuilds for the last step charges its coverage twice.
-      if (aliased === undefined && environment.coverage && !options.isViewPrinted) {
-        for (const value of state) formatValue(value);
-      }
       // TLC's RecordValue#toState builds the alias's state at the initial level.
       const fingerprinted = getStateFingerprint(
         printedState,
         aliased === undefined ? position + 1 : 1,
+        aliased === undefined && environment.coverage !== undefined && !options.isViewPrinted,
       );
       return {
         // Deviation from TLC: a VIEW that fails on the alias's values stops TLC's trace, where tla-ts prints the rest.

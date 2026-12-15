@@ -226,6 +226,7 @@ const collectLocalFacts = (
       const definition = getAnalyzedDefinition(environment, target);
       const isOverridden = hasConstants && environment.constants.has(name);
       const variableIndex = hasVariables ? environment.variableIndex.get(name) : undefined;
+      // Deviation from TLC: getLevelBoundAppl reads the body of a SANY built-in that an INSTANCE substitutes for an operator constant, so processConstantDefns throws a NullPointerException on a definition that applies it.
       const builtin = environment.builtins.get(target);
       if (
         variableIndex !== undefined ||

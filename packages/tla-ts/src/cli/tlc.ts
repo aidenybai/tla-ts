@@ -767,7 +767,9 @@ const checkSpec = async (
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return stopMessage !== undefined && isLimitStop?.(stopMessage) === true
+      return !result.violation?.hasReportedThrow &&
+        stopMessage !== undefined &&
+        isLimitStop?.(stopMessage) === true
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {

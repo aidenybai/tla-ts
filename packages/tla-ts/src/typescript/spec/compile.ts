@@ -2764,12 +2764,13 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
-  const suspended = suspendDefinitions(
+  const suspension = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
     program.loopNames,
     suspendingCalls,
   );
+  const suspended = suspension.definitions;
   const heapMb = getHeapLimitMb();
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
@@ -2890,6 +2891,7 @@ export const compileToJsTla = (
   const hostLearn = isHostLearned
     ? `ProgramHostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
     : `ProgramHostLearn(key) == [found |-> "unknown"]`;
+  const codeArgs = model.extensions?.includes("ESCanonical") ? suspension.codeArgs : undefined;
   const getParts = <Tree>(
     blocks: readonly DefinitionBlock[],
     getTree: (definition: CodeDefinition) => Tree | undefined,
@@ -2913,6 +2915,7 @@ export const compileToJsTla = (
     steps,
     ...(model.assumptions ?? []),
     hostLearn,
+    ...(codeArgs === undefined ? [] : [codeArgs]),
     "====",
     "",
   ];
@@ -2924,12 +2927,8 @@ export const compileToJsTla = (
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(
-      suspendDefinitions(
-        referenceTrees,
-        runtime.resumableSteps,
-        program.loopNames,
-        suspendingCalls,
-      ),
+      suspendDefinitions(referenceTrees, runtime.resumableSteps, program.loopNames, suspendingCalls)
+        .definitions,
     );
     checkReferenceLayout(
       laidOut,
@@ -2951,6 +2950,7 @@ export const compileToJsTla = (
     config: [
       config,
       ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+      ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
       ...(program.evals === undefined
         ? []
         : [

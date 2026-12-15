@@ -38,6 +38,7 @@ import {
   type State,
   isComplete,
 } from "./evaluate";
+import { ExportTables } from "./export-tables";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
 import { isExpressionImpure, type LocalFacts } from "./dependencies";
@@ -330,6 +331,8 @@ export interface TraceStep {
 
 export interface Violation {
   name: string;
+  /** A TypeScript export reported a failing call before the check stopped at an assumption. */
+  hasReportedThrow?: true;
   /** Every temporal property that a liveness counterexample violates, in the configuration's order. */
   properties?: string[];
   trace: TraceStep[];
@@ -922,13 +925,20 @@ const searchStates = (
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        if (!viewTracing.callStack.isFrozen) fingerprintReplayed(state, callStack, coverage);
+        if (!viewTracing.callStack.isFrozen) {
+          fingerprintReplayed(state, search.getTlcOrder(), callStack, coverage);
+        }
         throw error;
       }
     };
     return (state: Value[]) => {
       const fingerprintState = getReplayedFingerprintState(state);
-      fingerprintReplayed(fingerprintState, callStack, coverage);
+      fingerprintReplayed(
+        fingerprintState,
+        fingerprintState.length === 1 ? [0] : search.getTlcOrder(),
+        callStack,
+        coverage,
+      );
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
@@ -1801,7 +1811,13 @@ const searchStates = (
     }
   };
   const assumptionViolation = findViolatedAssumption();
-  if (assumptionViolation) return createResult("assumption-violation", assumptionViolation);
+  if (assumptionViolation) {
+    const tables = options.exportChecks?.tables;
+    if (tables instanceof ExportTables && tables.hasReportedThrow(environment)) {
+      assumptionViolation.hasReportedThrow = true;
+    }
+    return createResult("assumption-violation", assumptionViolation);
+  }
   options.onProgress?.({ kind: "initial-states-started" });
   const global =
     spec.next?.kind === "Identifier" && spec.scope === undefined

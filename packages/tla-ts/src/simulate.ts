@@ -78,7 +78,7 @@ import {
   getDiffBase,
   getFingerprintError,
   getSetBound,
-  markNormalized,
+  normalizeDeeply,
   valuesEqual,
   type Value,
 } from "./values";
@@ -677,7 +677,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     MESSAGE_LEVEL.none,
   );
   // TLC's Simulator deep-normalizes the initial states, which sorts their records.
-  for (const node of initialStates) for (const item of node.state) markNormalized(item);
+  for (const node of initialStates) for (const item of node.state) normalizeDeeply(item);
   let reportAt = clock.now() + PROGRESS_INTERVAL;
   let stepsUntilClock = REPORT_CLOCK_STEPS;
   let coverageCount = Math.trunc(options.coverage ?? 0);
