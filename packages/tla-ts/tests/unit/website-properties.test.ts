@@ -313,6 +313,30 @@ describe("property: search", () => {
 });
 
 describe("property: statechart layout", () => {
+  it("places a lone visible failure even when the rest of a cycle is hidden", () => {
+    const layout = getChartLayout(
+      [{ id: "0", label: "x = 0", color: undefined, hasIcon: true, isStart: false }],
+      [
+        ...Array.from({ length: 10 }, (_value, index) => ({
+          fromId: String(index),
+          toId: String(index + 1),
+          label: "next",
+          isOnBugPath: false,
+        })),
+        ...["0", "1", "2", "3"].map((toId) => ({
+          fromId: "10",
+          toId,
+          label: "reset",
+          isOnBugPath: false,
+        })),
+      ],
+      {},
+      undefined,
+    );
+    expect(layout.cells.map((cell) => cell.id)).toEqual(["0"]);
+    expect(layout.links).toEqual([]);
+  });
+
   testProperty(
     "places every state once, inside the chart, without overlap",
     property(search, (drawn) => {

@@ -356,7 +356,7 @@ export const getChartLayout = (
   const levels = getStretch(depths) * 2 < getStretch(ranks) ? depths : ranks;
   const getRank = (stateId: string) => levels.get(stateId) ?? 0;
 
-  const rows = Array.from({ length: Math.max(...levels.values()) + 2 }, (): Cell[] => []);
+  const rows: Cell[][] = [];
   const cards = new Map<string, Card>();
   const cells = states.map((state, index) => {
     const cell: Card = {
@@ -374,7 +374,7 @@ export const getChartLayout = (
       above: [],
       below: [],
     };
-    rows[getRank(state.id)].push(cell);
+    (rows[getRank(state.id)] ??= []).push(cell);
     cards.set(state.id, cell);
     return cell;
   });
@@ -396,7 +396,7 @@ export const getChartLayout = (
         above: [],
         below: [],
       };
-      rows[top + 1 + index].push(lane);
+      (rows[top + 1 + index] ??= []).push(lane);
       return lane;
     });
     const chain = drop === 0 ? [] : [upper, ...lanes, lower];
