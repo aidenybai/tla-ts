@@ -259875,4 +259875,238 @@ console.log(JSON.stringify({ accepted }));`,
    'mz-MZ': /^(\\+?258)?8[234567]\\d{7}$/,
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 80,
+    project: "validator.js",
+    slug: "validator-mobile-cl-national-form",
+    title: "a Chilean number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `+56` or the trunk prefix `0` for Chile, so the plain nine-digit national form of a valid number was rejected.",
+    example:
+      "The prefix sat outside the optional group and was therefore mandatory, so a number written without it never matched. The fix makes it optional, and the fixture `563875615`, which the numbering plan treats as a valid national number, moves from the invalid list to the valid one.",
+    cause:
+      "The locale pattern treated the international and trunk forms as the only ones, so the national writing of a Chilean number was refused. The fix makes the prefix optional and corrects the one fixture that the extra form now accepts.",
+    action: "checkChileanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsChileanNumber",
+    property:
+      "`checkChileanNumber` checks the number and records the answer. `keepsChileanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkChileanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkChileanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsChileanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("221234567", "es-CL");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -77,7 +77,7 @@
+   'es-AR': /^\\+?549(11|[2368]\\d)\\d{8}$/,
+   'es-BO': /^(\\+?591)?(6|7)\\d{7}$/,
+   'es-CO': /^(\\+?57)?3(0(0|1|2|4|5)|1\\d|2[0-4]|5(0|1))\\d{7}$/,
+-  'es-CL': /^(\\+?56|0)[2-9]\\d{1}\\d{7}$/,
++  'es-CL': /^(?:\\+?56|0)?[2-9]\\d{1}\\d{7}$/,
+   'es-CR': /^(\\+506)?[2-8]\\d{7}$/,
+   'es-CU': /^(\\+53|0053)?5\\d{7}$/,
+   'es-DO': /^(\\+?1)?8[024]9\\d{7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -9457,12 +9457,12 @@
+           '56928590234',
+           '0928590294',
+           '0208590294',
++                  '563875615',
+         ],
+         invalid: [
+           '1234',
+           '+5633875615',
+-          '563875615',
+-          '56109834567',
++                    '56109834567',
+           '56069834567',
+         ],
+       },
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 46,
+    project: "validator.js",
+    slug: "validator-mobile-gy-national-form",
+    title: "a Guyanese number without its trunk prefix was rejected",
+    summary:
+      "`isMobilePhone` required `+592` or `0` for Guyana, so the plain seven-digit national form of a mobile number was rejected.",
+    example:
+      "The prefix was mandatory, so a number written without it never matched. The fix makes it optional, and the fixture `6121234`, a valid national number, moves from the invalid list to the valid one.",
+    cause:
+      "The locale pattern allowed only the international and trunk writings of a Guyanese number. The fix makes that prefix optional and corrects the fixture that the added form now accepts.",
+    action: "checkGuyaneseNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGuyaneseNumber",
+    property:
+      "`checkGuyaneseNumber` checks the number and records the answer. `keepsGuyaneseNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGuyaneseNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGuyaneseNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGuyaneseNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("6091234", "en-GY");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -43,7 +43,7 @@
+   'en-GB': /^(\\+?44|0)7[1-9]\\d{8}$/,
+   'en-GG': /^(\\+?44|0)1481\\d{6}$/,
+   'en-GH': /^(\\+233|0)(20|50|24|54|27|57|26|56|23|53|28|55|59)\\d{7}$/,
+-  'en-GY': /^(\\+592|0)6\\d{6}$/,
++  'en-GY': /^(?:\\+592|0)?6\\d{6}$/,
+   'en-HK': /^(\\+?852[-\\s]?)?[456789]\\d{3}[-\\s]?\\d{4}$/,
+   'en-MO': /^(\\+?853[-\\s]?)?[6]\\d{3}[-\\s]?\\d{4}$/,
+   'en-IE': /^(\\+?353|0)8[356789]\\d{7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -8463,11 +8463,11 @@
+           '06121234',
+           '06726381',
+           '+5926726381',
++                  '6121234',
+         ],
+         invalid: [
+           '5926121234',
+-          '6121234',
+-          '+592 6121234',
++                    '+592 6121234',
+           '05926121234',
+           '+592-6121234',
+         ],
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 40,
+    project: "validator.js",
+    slug: "validator-mobile-ag-national-form",
+    title: "an Antiguan number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required the North American country code for Antigua and Barbuda, so the ten-digit national form of a valid mobile number was rejected.",
+    example:
+      "The pattern opened with a mandatory `(?:+1|1)`, so only prefixed numbers passed. The fix makes it optional, and the fixture `2687151234`, a valid national number, moves from the invalid list to the valid one.",
+    cause:
+      "The locale pattern treated the international form as the only one, so the national writing of an Antiguan number never matched. The fix makes the prefix optional and corrects the fixture that the added form now accepts.",
+    action: "checkAntiguanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAntiguanNumber",
+    property:
+      "`checkAntiguanNumber` checks the number and records the answer. `keepsAntiguanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAntiguanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAntiguanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAntiguanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("2684641234", "en-AG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -37,7 +37,7 @@
+   'el-CY': /^(\\+?357?)?(9(9|7|6|5|4)\\d{6})$/,
+   'en-AI': /^(\\+?1|0)264(?:2(35|92)|4(?:6[1-2]|76|97)|5(?:3[6-9]|8[1-4])|7(?:2(4|9)|72))\\d{4}$/,
+   'en-AU': /^(\\+?61|0)4\\d{8}$/,
+-  'en-AG': /^(?:\\+1|1)268(?:464|7(?:1[3-9]|[28]\\d|3[0246]|64|7[0-689]))\\d{4}$/,
++  'en-AG': /^(?:\\+1|1)?268(?:464|7(?:1[3-9]|[28]\\d|3[0246]|64|7[0-689]))\\d{4}$/,
+   'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
+   'en-BS': /^(\\+?1[-\\s]?|0)?\\(?242\\)?[-\\s]?\\d{3}[-\\s]?\\d{4}$/,
+   'en-GB': /^(\\+?44|0)7[1-9]\\d{8}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -10922,10 +10922,10 @@
+           '+12687302468',
+           '+12687642456',
+           '+12687763333',
++                  '2687151234',
+         ],
+         invalid: [
+-          '2687151234',
+-          '+12687773333',
++                    '+12687773333',
+           '+126846412333',
+           '+12684641',
+           '+12687123456',
+`,
+  },
 ];
