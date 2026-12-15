@@ -101,11 +101,27 @@ export const stripPrems = (
   term: Term,
 ): [Term[], Term] => {
   if (count === 0) return [[...premises], term];
-  if (!isConstApp2(term, "Pure.imp")) throw new TlaIsabelleError("TERM", "strip_prems");
-  return stripPrems(count - 1, [term.fun.arg, ...premises], term.arg);
+  const collected: Term[] = [];
+  let current = term;
+  for (let remaining = count; remaining > 0; remaining--) {
+    if (!isConstApp2(current, "Pure.imp")) throw new TlaIsabelleError("TERM", "strip_prems");
+    collected.push(current.fun.arg);
+    current = current.arg;
+  }
+  collected.reverse();
+  for (let index = 0; index < premises.length; index++) collected.push(premises[index]);
+  return [collected, current];
 };
 
-export const countPrems = (term: Term) => stripImpPrems(term).length;
+export const countPrems = (term: Term) => {
+  let count = 0;
+  let current = term;
+  while (isConstApp2(current, "Pure.imp")) {
+    count++;
+    current = current.arg;
+  }
+  return count;
+};
 
 const protectConst = mkConst("Pure.prop", funT(propT, propT));
 
@@ -192,48 +208,47 @@ export const isAllAbs = (
   term.arg.kind === "Abs";
 
 export const liftAbs = (increment: number, goal: Term, term: Term): Term => {
-  const lift = (types: Typ[], current: Term): Term => {
-    if (isConstApp2(current, "Pure.imp")) return lift(types, current.arg);
-    if (isAllAbs(current))
-      return mkAbs(
-        current.arg.name,
-        current.arg.type,
-        lift([current.arg.type, ...types], current.arg.body),
-      );
-    return incrIndexes([...types].reverse(), increment, term);
+  const types: Typ[] = [];
+  const lift = (current: Term): Term => {
+    if (isConstApp2(current, "Pure.imp")) return lift(current.arg);
+    if (isAllAbs(current)) {
+      types.push(current.arg.type);
+      const body = lift(current.arg.body);
+      types.pop();
+      return mkAbs(current.arg.name, current.arg.type, body);
+    }
+    return incrIndexes(types, increment, term);
   };
-  return lift([], goal);
+  return lift(goal);
 };
 
 export const liftAll = (increment: number, goal: Term, term: Term): Term => {
-  const lift = (types: Typ[], current: Term): Term => {
+  const types: Typ[] = [];
+  const lift = (current: Term): Term => {
     if (isConstApp2(current, "Pure.imp"))
-      return mkApp(mkApp(current.fun.fun, current.fun.arg), lift(types, current.arg));
-    if (isAllAbs(current))
-      return mkApp(
-        current.fun,
-        mkAbs(
-          current.arg.name,
-          current.arg.type,
-          lift([current.arg.type, ...types], current.arg.body),
-        ),
-      );
-    return incrIndexes([...types].reverse(), increment, term);
+      return mkApp(mkApp(current.fun.fun, current.fun.arg), lift(current.arg));
+    if (isAllAbs(current)) {
+      types.push(current.arg.type);
+      const body = lift(current.arg.body);
+      types.pop();
+      return mkApp(current.fun, mkAbs(current.arg.name, current.arg.type, body));
+    }
+    return incrIndexes(types, increment, term);
   };
-  return lift([], goal);
+  return lift(goal);
 };
 
 export const stripAssumsHyp = (term: Term): Term[] => {
-  let hyps: Term[] = [];
+  const hyps: Term[] = [];
   let current = term;
   for (;;) {
     if (isConstApp2(current, "Pure.imp")) {
-      hyps = [current.fun.arg, ...hyps];
+      hyps.push(current.fun.arg);
       current = current.arg;
     } else if (isAllAbs(current)) {
-      hyps = hyps.map((hyp) => incrBoundvars(1, hyp));
+      for (let index = 0; index < hyps.length; index++) hyps[index] = incrBoundvars(1, hyps[index]);
       current = current.arg.body;
-    } else return hyps.reverse();
+    } else return hyps;
   }
 };
 
@@ -290,18 +305,6 @@ export const flattenParams = (index: number, term: Term) => {
   return listAll(vars, removeParams(vars.length, index, term));
 };
 
-const stripAssumsImp = (count: number, hyps: Term[], term: Term): [Term[], Term] => {
-  if (count === 0) return [hyps, term];
-  if (isConstApp2(term, "Pure.imp"))
-    return stripAssumsImp(count - 1, [term.fun.arg, ...hyps], term.arg);
-  return [hyps, term];
-};
-
-const stripAssumsAll = (params: Binder[], term: Term): [Binder[], Term] =>
-  isAllAbs(term)
-    ? stripAssumsAll([{ name: term.arg.name, type: term.arg.type }, ...params], term.arg.body)
-    : [params, term];
-
 interface AssumProblems {
   readonly abstract: (term: Term) => Term;
   readonly hyps: Term[];
@@ -309,7 +312,18 @@ interface AssumProblems {
 }
 
 export const assumProblems = (count: number, term: Term): AssumProblems => {
-  const [params, body] = stripAssumsAll([], term);
-  const [hyps, conclusion] = stripAssumsImp(count, [], body);
-  return { abstract: (inner) => rlistAbs(params, inner), hyps: [...hyps].reverse(), conclusion };
+  const params: Binder[] = [];
+  let body = term;
+  while (isAllAbs(body)) {
+    params.push({ name: body.arg.name, type: body.arg.type });
+    body = body.arg.body;
+  }
+  params.reverse();
+  const hyps: Term[] = [];
+  let conclusion = body;
+  for (let remaining = count; remaining !== 0 && isConstApp2(conclusion, "Pure.imp"); remaining--) {
+    hyps.push(conclusion.fun.arg);
+    conclusion = conclusion.arg;
+  }
+  return { abstract: (inner) => rlistAbs(params, inner), hyps, conclusion };
 };

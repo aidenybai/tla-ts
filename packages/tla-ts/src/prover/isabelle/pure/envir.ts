@@ -1,7 +1,6 @@
 import { TlaIsabelleError } from "../../../errors";
 import {
-  emptyTable,
-  fastIndexnameOrd,
+  emptyIndexTable,
   hasKey,
   isEmptyTable,
   lookupTable,
@@ -22,6 +21,8 @@ import {
   mkAbs,
   mkApp,
   mkBound,
+  mkConst,
+  mkFree,
   mkVar,
   substBound,
   updateAbs,
@@ -46,7 +47,7 @@ export interface Envir {
   readonly tyenv: TyEnv;
 }
 
-export const emptyTEnv: TEnv = emptyTable(fastIndexnameOrd);
+export const emptyTEnv: TEnv = emptyIndexTable();
 
 export const emptyEnvir = (maxidx: number): Envir => ({
   maxidx,
@@ -155,16 +156,19 @@ const normTerm1 = (tenv: TEnv, term: Term): Term => {
 const normTerm2 = (envir: Envir, term: Term): Term => {
   if (maxidxOfTerm(term) < 0 && (flagsOf(term) & HAS_REDEX) === 0) return term;
   switch (term.kind) {
-    case "Const":
+    case "Const": {
+      const type = normType(envir.tyenv, term.type);
+      return type === term.type ? term : mkConst(term.name, type);
+    }
     case "Free": {
       const type = normType(envir.tyenv, term.type);
-      return type === term.type ? term : { ...term, type };
+      return type === term.type ? term : mkFree(term.name, type);
     }
     case "Var": {
       const assigned = lookup(envir, term);
       if (assigned !== undefined) return normTerm2(envir, assigned);
       const type = normType(envir.tyenv, term.type);
-      return type === term.type ? term : { ...term, type };
+      return type === term.type ? term : mkVar(term.name, term.index, type);
     }
     case "Abs":
       return updateAbs(term, normTerm2(envir, term.body), normType(envir.tyenv, term.type));
