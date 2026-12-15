@@ -362,13 +362,20 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
       isActionLevel: true,
     },
     {
+      // Deviation from TLC: TLCExt#tlcEval2 casts the tool object of its first argument to a HashMap, but TLC keeps the value of a numeral or string there, so TLCCache("a", c) fails with a ClassCastException.
       ...defineLazyOperator("TLCCache", 2, (args, context) => {
         const expression = getOperator(args, 0, "TLCCache");
-        const closure = getValueKey(getThunk(args, 1, "TLCCache")());
         const source = expression.expression;
-        if (!source || !context) return expression.call([]);
-        const level = getMentionedLevel(source, context.environment, new Set());
+        const level =
+          source && context ? getMentionedLevel(source, context.environment, new Set()) : undefined;
+        // TLC's tlcEval2 leaves an action-level expression to the TLA+ definition, which never evaluates the closure.
         if (level === ACTION_LEVEL) return expression.call([]);
+        const closureValue = getThunk(args, 1, "TLCCache")();
+        // TLC's tlcEval2 hashes the closure, and Value#hashCode fingerprints it, which sorts every set it holds in place.
+        const error = getFingerprintError(closureValue);
+        if (error) throw error;
+        const closure = getValueKey(closureValue);
+        if (!source || !context) return expression.call([]);
         const isStateLevel = level === VARIABLE_LEVEL;
         // TLC's model checker keeps no cache in a state, so its TLA+ definition evaluates it again.
         if (isStateLevel && context.state && runtime.getSimulationValue === undefined) {

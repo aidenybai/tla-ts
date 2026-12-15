@@ -102,7 +102,7 @@ const Snippet = (props: SnippetProps) => (
 const Page = () => (
   <Article.Root>
     <Article.Navigation>
-      <Article.Home />
+      <Article.Back href="/">Home</Article.Back>
       <Article.Contents>
         <Article.ContentsLink>{BACKGROUND_TITLE}</Article.ContentsLink>
         <Article.ContentsLink>{REASON_TITLE}</Article.ContentsLink>

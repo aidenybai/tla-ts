@@ -7,7 +7,7 @@ import {
   type Scope,
   type Sequent,
 } from "../../obligations/expression";
-import { isConstant } from "../../obligations/temporal";
+import { isConstantDefinition } from "../../obligations/temporal";
 import { LEVEL_PREFIXES } from "./action";
 import { getMd5 } from "./md5";
 
@@ -119,21 +119,35 @@ const OCAML_ESCAPES: Record<number, string> = {
   0x08: "\\b",
 };
 
-const quoteString = (value: string) =>
-  `"${[...new TextEncoder().encode(value)]
-    .map(
-      (byte) =>
-        OCAML_ESCAPES[byte] ??
-        (byte < 0x20 || byte > 0x7e
-          ? `\\${String(byte).padStart(3, "0")}`
-          : String.fromCharCode(byte)),
-    )
-    .join("")}"`;
+const TEXT_ENCODER = new TextEncoder();
 
-const getBuiltin = (builtin: Builtin) => {
-  if (builtin === "BoxTrue") return "$Box";
-  if (builtin === "BoxFalse") return "$FakeBox";
-  return `$${BUILTIN_NUMBERS.indexOf(builtin)}`;
+const BUILTIN_LABELS: Record<string, string> = Object.fromEntries([
+  ["BoxTrue", "$Box"],
+  ["BoxFalse", "$FakeBox"],
+  ...BUILTIN_NUMBERS.map((builtin, index) => [builtin, `$${index}`]),
+]);
+
+const quoteString = (value: string) => {
+  let isPlainAscii = true;
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code > 0x7e || code === 0x22 || code === 0x5c) {
+      isPlainAscii = false;
+      break;
+    }
+  }
+  if (isPlainAscii) return `"${value}"`;
+  const bytes = TEXT_ENCODER.encode(value);
+  let result = '"';
+  for (let index = 0; index < bytes.length; index++) {
+    const byte = bytes[index];
+    result +=
+      OCAML_ESCAPES[byte] ??
+      (byte < 0x20 || byte > 0x7e
+        ? `\\${String(byte).padStart(3, "0")}`
+        : String.fromCharCode(byte));
+  }
+  return `${result}"`;
 };
 
 const getFingerprintText = (sequent: Sequent) => {
@@ -152,7 +166,15 @@ const getFingerprintText = (sequent: Sequent) => {
   const pushVariables = (count: number) => {
     for (let index = 0; index < count; index++) push({ kind: "Var" });
   };
-  const popVariables = (count: number) => Array.from({ length: count }, pop);
+  const popVariables = (count: number, isReversed: boolean) => {
+    const entries: Entry[] = [];
+    if (isReversed) {
+      for (let index = count - 1; index >= 0; index--) entries[index] = pop();
+    } else {
+      for (let index = 0; index < count; index++) entries[index] = pop();
+    }
+    return entries;
+  };
   const getVariableNumber = (entry: Entry) => {
     if (entry.ident.kind === "VarIndex") return entry.ident.index;
     if (entry.ident.kind === "Var") return 0;
@@ -163,24 +185,41 @@ const getFingerprintText = (sequent: Sequent) => {
     return entry.ident.index;
   };
 
+  const printList = (counters: Counters, items: Expr[]) => {
+    if (items.length === 0) return "";
+    let result = printExpr(counters, items[0]);
+    for (let index = 1; index < items.length; index++) {
+      result += `,${printExpr(counters, items[index])}`;
+    }
+    return result;
+  };
+
+  const printBounds = (counters: Counters, entries: Entry[], bounds: Bound[]) => {
+    let result = "";
+    for (let index = 0; index < bounds.length; index++) {
+      const domain = bounds[index].domain;
+      if (domain.kind === "Domain") {
+        result += `${getVariableNumber(entries[index])}:${printExpr(counters, domain.expression)},`;
+      }
+    }
+    return result;
+  };
+
+  const printBound = (counters: Counters, count: number, body: Expr, isReversed: boolean) => {
+    pushVariables(count);
+    const text = printExpr(counters, body);
+    return { text, entries: popVariables(count, isReversed) };
+  };
+
+  const printNumbers = (entries: Entry[]) => {
+    let result = "";
+    for (let index = 0; index < entries.length; index++) {
+      result += `${getVariableNumber(entries[index])}.`;
+    }
+    return result;
+  };
+
   const printExpr = (counters: Counters, expression: Expr): string => {
-    const print = (inner: Expr) => printExpr(counters, inner);
-    const printList = (items: Expr[]) => items.map(print).join(",");
-    const printBounds = (entries: Entry[], bounds: Bound[]) =>
-      bounds
-        .map((bound, index) =>
-          bound.domain.kind === "Domain"
-            ? `${getVariableNumber(entries[index])}:${print(bound.domain.expression)},`
-            : "",
-        )
-        .join("");
-    const printBound = (count: number, body: Expr) => {
-      pushVariables(count);
-      const text = print(body);
-      return { text, entries: popVariables(count) };
-    };
-    const printNumbers = (entries: Entry[]) =>
-      entries.map((entry) => `${getVariableNumber(entry)}.`).join("");
     switch (expression.kind) {
       case "Ix": {
         const entry = getEntry(expression.index);
@@ -210,102 +249,120 @@ const getFingerprintText = (sequent: Sequent) => {
       case "Opaque":
         return expression.name;
       case "Internal":
-        return getBuiltin(expression.builtin);
+        return BUILTIN_LABELS[expression.builtin];
       case "Lambda": {
-        const bound = printBound(expression.params.length, expression.body);
-        return `$Lam(${printNumbers(bound.entries.toReversed())}${bound.text})`;
+        const bound = printBound(counters, expression.params.length, expression.body, true);
+        return `$Lam(${printNumbers(bound.entries)}${bound.text})`;
       }
       case "Sequent":
         return printSequent(expression.sequent);
       case "Apply": {
         const operator = expression.operator;
         if (operator.kind === "Ix" && getEntry(operator.index).ident.kind === "Pragma") return "";
-        return `$OpApp(${print(operator)};${printList(expression.args)})`;
+        return `$OpApp(${printExpr(counters, operator)};${printList(counters, expression.args)})`;
       }
       case "With":
       case "Parens":
-        return print(expression.expression);
+        return printExpr(counters, expression.expression);
       case "If":
-        return `$If(${print(expression.condition)},${print(expression.consequent)},${print(expression.alternative)})`;
+        return `$If(${printExpr(counters, expression.condition)},${printExpr(counters, expression.consequent)},${printExpr(counters, expression.alternative)})`;
       case "List":
-        return `$List(${BULLETS[expression.bullet]};${printList(expression.items)})`;
+        return `$List(${BULLETS[expression.bullet]};${printList(counters, expression.items)})`;
       case "Let": {
-        const definitions = expression.definitions.map((definition) => {
+        let definitionsText = "";
+        for (let index = 0; index < expression.definitions.length; index++) {
+          const definition = expression.definitions[index];
           if (definition.kind !== "Operator" && definition.kind !== "Bpragma")
             throw new TlapmBugError();
-          const text = `${print(definition.body)}.`;
+          definitionsText += `${printExpr(counters, definition.body)}.`;
           push({ kind: "Var" });
-          return text;
-        });
-        const body = print(expression.body);
-        popVariables(definitions.length);
-        return `${definitions.join("")}${body}`;
+        }
+        const body = printExpr(counters, expression.body);
+        for (let index = 0; index < expression.definitions.length; index++) pop();
+        return `${definitionsText}${body}`;
       }
       // tlapm's fp_expr pairs a quantifier's bounds with its variables from the last one down.
       case "Quant": {
-        const bound = printBound(expression.bounds.length, expression.body);
-        return `$Quant(${QUANTIFIERS[expression.quantifier]};${printBounds(bound.entries, expression.bounds)}.${bound.text})`;
+        const bound = printBound(counters, expression.bounds.length, expression.body, false);
+        return `$Quant(${QUANTIFIERS[expression.quantifier]};${printBounds(counters, bound.entries, expression.bounds)}.${bound.text})`;
       }
       case "Tquant": {
-        const bound = printBound(expression.names.length, expression.body);
-        return `$Tquant(${QUANTIFIERS[expression.quantifier]}${printNumbers(bound.entries.toReversed())}${bound.text})`;
+        const bound = printBound(counters, expression.names.length, expression.body, true);
+        return `$Tquant(${QUANTIFIERS[expression.quantifier]}${printNumbers(bound.entries)}${bound.text})`;
       }
       case "Choose": {
-        const bound = printBound(1, expression.body);
+        const bound = printBound(counters, 1, expression.body, false);
         const number = getVariableNumber(bound.entries[0]);
         return expression.domain
-          ? `$Bch(${number}:${print(expression.domain)};${bound.text})`
+          ? `$Bch(${number}:${printExpr(counters, expression.domain)};${bound.text})`
           : `$Ch(${number}:${bound.text})`;
       }
       case "SetSt": {
-        const bound = printBound(1, expression.body);
-        return `$SSt(${getVariableNumber(bound.entries[0])}:${print(expression.domain)};${bound.text})`;
+        const bound = printBound(counters, 1, expression.body, false);
+        return `$SSt(${getVariableNumber(bound.entries[0])}:${printExpr(counters, expression.domain)};${bound.text})`;
       }
       case "SetOf": {
-        const bound = printBound(expression.bounds.length, expression.element);
-        return `$Sof(${printBounds(bound.entries.toReversed(), expression.bounds)}.${bound.text})`;
+        const bound = printBound(counters, expression.bounds.length, expression.element, true);
+        return `$Sof(${printBounds(counters, bound.entries, expression.bounds)}.${bound.text})`;
       }
       case "Fcn": {
-        const bound = printBound(expression.bounds.length, expression.body);
-        return `$Fcn(${printBounds(bound.entries.toReversed(), expression.bounds)}.${bound.text})`;
+        const bound = printBound(counters, expression.bounds.length, expression.body, true);
+        return `$Fcn(${printBounds(counters, bound.entries, expression.bounds)}.${bound.text})`;
       }
       case "SetEnum":
-        return `$Set(${printList(expression.elements)})`;
+        return `$Set(${printList(counters, expression.elements)})`;
       case "Tuple":
-        return `$Tup(${printList(expression.elements)})`;
+        return `$Tup(${printList(counters, expression.elements)})`;
       case "Product":
-        return `$Prod(${printList(expression.factors)})`;
+        return `$Prod(${printList(counters, expression.factors)})`;
       case "FcnApp":
-        return `$FcnApp(${print(expression.function)};${printList(expression.args)})`;
+        return `$FcnApp(${printExpr(counters, expression.function)};${printList(counters, expression.args)})`;
       case "Arrow":
-        return `$Arrow(${print(expression.domain)},${print(expression.range)})`;
+        return `$Arrow(${printExpr(counters, expression.domain)},${printExpr(counters, expression.range)})`;
       case "Rect":
-      case "Record":
-        return `$${expression.kind}(${expression.fields.map((field) => `(${field.name},${print(field.value)})`).join(",")})`;
+      case "Record": {
+        const fields = expression.fields;
+        let fieldsText = "";
+        for (let index = 0; index < fields.length; index++) {
+          const field = fields[index];
+          if (index > 0) fieldsText += ",";
+          fieldsText += `(${field.name},${printExpr(counters, field.value)})`;
+        }
+        return `$${expression.kind}(${fieldsText})`;
+      }
       case "Except": {
-        const base = print(expression.function);
-        const specs = expression.specs.map((spec) => {
-          const trail = spec.trail
-            .map((point) =>
-              point.kind === "Dot" ? `.${point.field}` : `.${print(point.expression)}`,
-            )
-            .join("");
-          return `(${trail}=${print(spec.value)})`;
-        });
-        return `$Except(${base},${specs.join(",")})`;
+        const base = printExpr(counters, expression.function);
+        let specsText = "";
+        for (let index = 0; index < expression.specs.length; index++) {
+          const spec = expression.specs[index];
+          let trail = "";
+          for (let pointIndex = 0; pointIndex < spec.trail.length; pointIndex++) {
+            const point = spec.trail[pointIndex];
+            trail +=
+              point.kind === "Dot"
+                ? `.${point.field}`
+                : `.${printExpr(counters, point.expression)}`;
+          }
+          if (index > 0) specsText += ",";
+          specsText += `(${trail}=${printExpr(counters, spec.value)})`;
+        }
+        return `$Except(${base},${specsText})`;
       }
       case "Dot":
-        return `$Dot(${print(expression.expression)},${expression.field})`;
+        return `$Dot(${printExpr(counters, expression.expression)},${expression.field})`;
       case "Sub":
       case "Tsub":
-        return `$${expression.kind}(${MODALS[expression.modal]},${print(expression.action)},${print(expression.subscript)})`;
+        return `$${expression.kind}(${MODALS[expression.modal]},${printExpr(counters, expression.action)},${printExpr(counters, expression.subscript)})`;
       case "Fair":
-        return `$Fair(${FAIRNESS[expression.fairness]},${print(expression.subscript)},${print(expression.action)})`;
+        return `$Fair(${FAIRNESS[expression.fairness]},${printExpr(counters, expression.subscript)},${printExpr(counters, expression.action)})`;
       case "Case": {
-        const arms = expression.arms
-          .map((arm) => `(${print(arm.condition)},${print(arm.body)})`)
-          .join(",");
-        return `$Case(${arms},${expression.other ? print(expression.other) : ""})`;
+        let armsText = "";
+        for (let index = 0; index < expression.arms.length; index++) {
+          const arm = expression.arms[index];
+          if (index > 0) armsText += ",";
+          armsText += `(${printExpr(counters, arm.condition)},${printExpr(counters, arm.body)})`;
+        }
+        return `$Case(${armsText},${expression.other ? printExpr(counters, expression.other) : ""})`;
       }
       case "String":
         return quoteString(expression.value);
@@ -320,48 +377,81 @@ const getFingerprintText = (sequent: Sequent) => {
 
   const printSequent = (inner: Sequent): string => {
     const counters = { hyp: 1, variable: 1 };
-    const spin = (index: number, scope: Scope | undefined): string => {
-      const hyp = inner.context[index];
-      if (!hyp) return `$Goal(${printExpr(counters, inner.active)})`;
-      const getRest = (ident: Ident) => {
-        push(ident);
-        const rest = spin(index + 1, adjoin(scope, hyp));
-        return { rest, entry: pop() };
-      };
+    const context = inner.context;
+    for (let index = 0; index < context.length; index++) {
+      const hyp = context[index];
+      switch (hyp.kind) {
+        case "Fresh":
+          push(
+            hyp.domain
+              ? { kind: "Hyp", label: "CON" }
+              : { kind: "Hyp", label: LEVEL_PREFIXES[hyp.level] },
+          );
+          break;
+        case "Flex":
+          push({ kind: "Hyp", label: "VAR" });
+          break;
+        case "Defn": {
+          const definition = hyp.definition;
+          if (definition.kind === "Recursive") push({ kind: "Hyp", label: "CON" });
+          else if (definition.kind === "Bpragma") push({ kind: "Pragma" });
+          else if (definition.kind === "Instance") throw new TlapmBugError();
+          else push({ kind: "Hyp", label: "HYP" });
+          break;
+        }
+        case "Fact":
+          push(hyp.visibility === "Hidden" ? { kind: "None" } : { kind: "Hyp", label: "HYP" });
+          break;
+      }
+    }
+    const parts: string[] = [`$Goal(${printExpr(counters, inner.active)})`];
+    let scopes: (Scope | undefined)[] | undefined;
+    const getScope = (limit: number) => {
+      if (scopes === undefined) {
+        scopes = [undefined];
+        let current: Scope | undefined;
+        for (let position = 0; position < limit; position++) {
+          current = adjoin(current, context[position]);
+          scopes.push(current);
+        }
+      }
+      return scopes[limit];
+    };
+    for (let index = context.length - 1; index >= 0; index--) {
+      const entry = pop();
+      const hyp = context[index];
       switch (hyp.kind) {
         case "Fresh": {
           if (!hyp.domain) {
-            const label = LEVEL_PREFIXES[hyp.level];
-            const after = getRest({ kind: "Hyp", label });
-            return after.entry.isUsed ? `${after.rest}${label}${hyp.name}` : after.rest;
+            if (entry.isUsed) parts.push(`${LEVEL_PREFIXES[hyp.level]}${hyp.name}`);
+            break;
           }
-          const after = getRest({ kind: "Hyp", label: "CON" });
-          if (hyp.domainVisibility === "Hidden") return after.rest;
-          const number = after.entry.isUsed ? String(getHypNumber(after.entry)) : "_";
-          return `${after.rest}$Dom(${number};${printExpr(counters, hyp.domain)})`;
+          if (hyp.domainVisibility === "Hidden") break;
+          const number = entry.isUsed ? String(getHypNumber(entry)) : "_";
+          parts.push(`$Dom(${number};${printExpr(counters, hyp.domain)})`);
+          break;
         }
         case "Flex":
-          return getRest({ kind: "Hyp", label: "VAR" }).rest;
+          break;
         case "Defn": {
           const definition = hyp.definition;
-          if (definition.kind === "Recursive") return getRest({ kind: "Hyp", label: "CON" }).rest;
-          if (definition.kind === "Bpragma") return getRest({ kind: "Pragma" }).rest;
-          if (definition.kind === "Instance") throw new TlapmBugError();
-          const after = getRest({ kind: "Hyp", label: "HYP" });
-          if (!after.entry.isUsed) return after.rest;
-          const number = getHypNumber(after.entry);
-          return hyp.visibility === "Hidden"
-            ? `${after.rest}$Def(${number},${isConstant(scope, definition.body) ? 0 : 3})`
-            : `${after.rest}$Def(${number};${printExpr(counters, definition.body)})`;
+          if (definition.kind !== "Operator" || !entry.isUsed) break;
+          const number = getHypNumber(entry);
+          parts.push(
+            hyp.visibility === "Hidden"
+              ? `$Def(${number},${isConstantDefinition(definition.body, () => getScope(index)) ? 0 : 3})`
+              : `$Def(${number};${printExpr(counters, definition.body)})`,
+          );
+          break;
         }
         case "Fact": {
-          if (hyp.visibility === "Hidden") return getRest({ kind: "None" }).rest;
-          const after = getRest({ kind: "Hyp", label: "HYP" });
-          return `${after.rest}$Fact(${printExpr(counters, hyp.expression)},${hyp.time.toLowerCase()})`;
+          if (hyp.visibility === "Hidden") break;
+          parts.push(`$Fact(${printExpr(counters, hyp.expression)},${hyp.time.toLowerCase()})`);
+          break;
         }
       }
-    };
-    return spin(0, undefined);
+    }
+    return parts.join("");
   };
 
   return printSequent(sequent);

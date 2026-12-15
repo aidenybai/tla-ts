@@ -146,7 +146,6 @@ import { createInstanceChecker, type KeyedDeclaration } from "./substitution-lev
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
-  isReevaluationShown,
   type LetOwners,
   type LocalFacts,
   type PreparedFacts,
@@ -194,7 +193,6 @@ interface EnvironmentOptions {
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
-  isCovered?: boolean;
 }
 
 export interface RuntimeInvariant {
@@ -352,7 +350,7 @@ const getProofInstances = (proof: Proof | undefined): Instance[] =>
 const isCodeTreesChecked = globalThis.process?.env.TLA_TS_CODE_TREES !== undefined;
 
 // SANY keeps a bounded operator's body in its OpApplNode's args, which SpecProcessor#processConstants walks before the bounds.
-const getConstantChildren = (expression: Expression): Expression[] => {
+const getConstantChildren = (expression: Expression): readonly Expression[] => {
   switch (expression.kind) {
     case "Forall":
     case "Exists":
@@ -409,7 +407,7 @@ export const createEnvironment = (
   const definitions = new Map<string, Definition>();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
   const preparedLevels = new Map<string, OperatorLevels>();
-  const preparedTexts: string[] = [];
+  const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
   const letOwners = new Set<LetOwners>();
@@ -691,7 +689,10 @@ export const createEnvironment = (
     return symbols;
   };
 
-  const rejectLiterals = (expressions: Expression[], scope: ReadonlyMap<string, Module>): void => {
+  const rejectLiterals = (
+    expressions: readonly Expression[],
+    scope: ReadonlyMap<string, Module>,
+  ): void => {
     for (const expression of expressions) {
       if (expression.kind === "Decimal") throw createRealNumberError(expression);
       if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
@@ -1064,6 +1065,7 @@ export const createEnvironment = (
   ): Symbols => {
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
     if (standardSymbols) {
+      resolveSubstitutions(instance, [], resolved, module.name, unit);
       return getStandardInstanceSymbols(instance, standardSymbols, (symbol, name) =>
         addOwnArgumentsAlias(symbol, name, instance.params, module.name, instance),
       );
@@ -1501,6 +1503,16 @@ export const createEnvironment = (
     const copies: Definition[] = [];
     const localCopies = new Map<string, InstanceCopy>();
     const createLocalSubstitution = (declaration: KeyedDeclaration): Expression => {
+      const replacement = getReplacement(declaration);
+      if (
+        declaration.arity > 0 &&
+        replacement.kind === "Identifier" &&
+        replacement.resolution === undefined &&
+        builtins.has(replacement.name) &&
+        !definitions.has(replacement.name)
+      ) {
+        return replacement;
+      }
       const isDependent = isParameterDependent(declaration);
       if (isDependent && declaration.arity > 0) {
         return getInstanceOperator(
@@ -1756,6 +1768,13 @@ export const createEnvironment = (
           variables.includes(variable) ||
           parsed.constants.some((constant) => constant.name === variable) ||
           extendedConstants.some((constant) => constant.name === variable);
+        const position = variables.indexOf(variable);
+        if (
+          position !== -1 &&
+          variableLocations[position] === declaredVariables[position]?.location
+        ) {
+          variableLocations[position] = linked.variableLocations[index];
+        }
         if (isDeclared) continue;
         variables.push(variable);
         variableLocations.push(linked.variableLocations[index]);
@@ -2206,7 +2225,7 @@ export const createEnvironment = (
     scope.errors.push(...resolved.errors);
     const accepted = isAccepted ? order.getPreparedModule(parsed.name) : undefined;
     const acceptedLevels = accepted?.levels ?? plainLevels;
-    if (accepted) preparedTexts.push(accepted.text);
+    if (accepted) preparedTextModules.push(accepted);
     if (accepted?.values) preparedValues.push(accepted.values);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = accepted?.facts;
@@ -2564,7 +2583,11 @@ export const createEnvironment = (
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
   const isPreparedLevelsLinked =
-    runtimeVariables.length === 0 || preparedTexts.every((text) => !runtimeVariableName.test(text));
+    runtimeVariables.length === 0 ||
+    preparedTextModules.every(
+      (prepared) =>
+        prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
+    );
   const getPreparedLevels = (name: string) =>
     isPreparedLevelsLinked ? preparedLevels.get(name) : undefined;
   const analyzer = createLevelAnalyzer({
@@ -2610,7 +2633,7 @@ export const createEnvironment = (
     facts,
     narrowDefinitions,
     startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
-    deferredStartup: new Set(),
+    deferredStartup: new Map(),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
@@ -2649,9 +2672,11 @@ export const createEnvironment = (
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
   }
   for (const values of preparedValues) {
-    for (const [definition, value] of values) {
+    for (const definition of values.keys()) {
       const id = facts.ids.get(definition);
-      if (id !== undefined) environment.startupValues[id] = value;
+      if (id === undefined) continue;
+      const value = values.get(definition);
+      if (value !== undefined) environment.startupValues[id] = value;
     }
   }
   const getSubstitute = (key: string) => {
@@ -2671,10 +2696,10 @@ export const createEnvironment = (
         : [];
     }),
   );
-  // HACK: a copy has no startup value, so each reference evaluates the substitute's body.
-  for (const key of substitutions.keys()) {
+  // TLC's Tool#lookup evaluates the body of a substituted name's OpDefNode on each reference, so each substitute here is a copy without a startup value.
+  for (const [key, target] of substitutions) {
     const definition = getSubstitute(key);
-    if (definition && (options.isCovered || isReevaluationShown(definition, environment))) {
+    if (definition && !environment.constants.has(target)) {
       environment.reevaluatedSubstitutes.set(key, { ...definition });
     }
   }

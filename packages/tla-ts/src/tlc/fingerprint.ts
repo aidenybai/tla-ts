@@ -260,6 +260,156 @@ export const getExtension = (value: Value) => {
   return extension;
 };
 
+export const getPairExtension = (first: Value, second: Value) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  const length = extendValue(first) + extendValue(second);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getRecordHeaderExtension = (fieldCount: number, firstFieldName: string) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendByte(FCN_RCD_VALUE);
+  extendInt(fieldCount);
+  const length = 5 + extendScalar(firstFieldName);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getRecordHeaderValueExtension = (
+  fieldCount: number,
+  firstFieldName: string,
+  firstValue: Value,
+) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendByte(FCN_RCD_VALUE);
+  extendInt(fieldCount);
+  const length = 5 + extendScalar(firstFieldName) + extendValue(firstValue);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getRecordTwoFieldExtension = (
+  fieldCount: number,
+  firstFieldName: string,
+  firstValue: Value,
+  secondFieldName: string,
+  secondValue: Value,
+) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendByte(FCN_RCD_VALUE);
+  extendInt(fieldCount);
+  const length =
+    5 +
+    extendScalar(firstFieldName) +
+    extendValue(firstValue) +
+    extendScalar(secondFieldName) +
+    extendValue(secondValue);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getQuadExtension = (
+  firstKey: Value,
+  firstValue: Value,
+  secondKey: Value,
+  secondValue: Value,
+) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  const length =
+    extendValue(firstKey) +
+    extendValue(firstValue) +
+    extendValue(secondKey) +
+    extendValue(secondValue);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getSetHeaderExtension = (length: number): [number, number, number] => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendSet(length);
+  const extension: [number, number, number] = [5, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getFunctionHeaderExtension = (length: number): [number, number, number] => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendFunction(length);
+  const extension: [number, number, number] = [5, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const extendZeros = (
+  startHigh: number,
+  startLow: number,
+  length: number,
+): [number, number] => {
+  let h = startHigh;
+  let l = startLow;
+  let remaining = length;
+  for (; remaining >= 4; remaining -= 4) {
+    const first = l & 0xff;
+    const second = (l >>> 8) & 0xff;
+    const third = (l >>> 16) & 0xff;
+    const fourth = l >>> 24;
+    l = h ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
+    h = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+  }
+  for (; remaining > 0; remaining--) {
+    const index = l & 0xff;
+    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[index];
+    h = (h >>> 8) ^ SLICE_HIGH_0[index];
+  }
+  return [h, l];
+};
+
+export const combineExtensions = (
+  firstLen: number,
+  firstHigh: number,
+  firstLow: number,
+  secondLen: number,
+  secondHigh: number,
+  secondLow: number,
+): [number, number, number] => {
+  const [h, l] = extendZeros(firstHigh, firstLow, secondLen);
+  return [firstLen + secondLen, h ^ secondHigh, l ^ secondLow];
+};
+
 const getByteCode = (byte: string) =>
   `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ L0[m]; h = (h >>> 8) ^ H0[m];`;
 const getWordCode = (word: string) =>
@@ -268,7 +418,15 @@ const getWordCode = (word: string) =>
 const getZeroRunCode = (table: string) =>
   `m = l; g = h; l = ${table}[m & 255] ^ ${table}[256 | ((m >>> 8) & 255)] ^ ${table}[512 | ((m >>> 16) & 255)] ^ ${table}[768 | (m >>> 24)] ^ ${table}[1024 | (g & 255)] ^ ${table}[1280 | ((g >>> 8) & 255)] ^ ${table}[1536 | ((g >>> 16) & 255)] ^ ${table}[1792 | (g >>> 24)]; h = ${table}[2048 | (m & 255)] ^ ${table}[2304 | ((m >>> 8) & 255)] ^ ${table}[2560 | ((m >>> 16) & 255)] ^ ${table}[2816 | (m >>> 24)] ^ ${table}[3072 | (g & 255)] ^ ${table}[3328 | ((g >>> 8) & 255)] ^ ${table}[3584 | ((g >>> 16) & 255)] ^ ${table}[3840 | (g >>> 24)];`;
 const getZeroBytesCode = (length: string) =>
-  `{ let r = ${length}; for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } }`;
+  `{ let r = ${length}; if (r === 5) { ${getFixedZeroBytesCode(5)} } else { for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } } }`;
+
+const getFixedZeroBytesCode = (length: number) => {
+  const parts: string[] = [];
+  let remaining = length;
+  for (; remaining >= 4; remaining -= 4) parts.push(getWordCode("0"));
+  for (; remaining > 0; remaining--) parts.push(getByteCode("0"));
+  return parts.join(" ");
+};
 
 export const FINGERPRINT_CODE = {
   integer: (value: string) => `${getByteCode(String(INT_VALUE))} ${getWordCode(value)}`,
@@ -278,10 +436,44 @@ export const FINGERPRINT_CODE = {
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
     `${getZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  scalarFixed: (length: number, scalarHigh: string, scalarLow: string) =>
+    `${getFixedZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
   scalarRun: (table: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = ${table}; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  scalarLookupRun: (length: string, scalarHigh: string, scalarLow: string) =>
+    `{ const z = Z[${length}]; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = Z[${length}]; if (z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    `{ const z = Z[${length}]; if (z !== undefined && z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  scalarMaybeRun: (table: string, length: string, scalarHigh: string, scalarLow: string) =>
+    `{ const z = ${table}; if (z !== undefined) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+};
+
+export const getZeroRunTable = (length: number): Int32Array | undefined => {
+  if (length < 8) return undefined;
+  let previousLow = SLICE_LOW_0;
+  let previousHigh = SLICE_HIGH_0;
+  const lows: Int32Array[] = [previousLow];
+  const highs: Int32Array[] = [previousHigh];
+  while (lows.length < length) {
+    const innerLow = new Int32Array(256);
+    const innerHigh = new Int32Array(256);
+    for (let byte = 0; byte < 256; byte++) {
+      const index = previousLow[byte] & 0xff;
+      innerLow[byte] =
+        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
+      innerHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+    }
+    lows.push(innerLow);
+    highs.push(innerHigh);
+    previousLow = innerLow;
+    previousHigh = innerHigh;
+  }
+  const table = new Int32Array(4096);
+  for (let position = 0; position < 8; position++) {
+    table.set(lows[length - 1 - position], position * 256);
+    table.set(highs[length - 1 - position], 2048 + position * 256);
+  }
+  return table;
 };
 
 export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
@@ -312,6 +504,43 @@ export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => 
     tables[length] = table;
   }
   return tables;
+};
+
+export const getZeroRunTableBatch = (lengths: readonly number[]): Map<number, Int32Array> => {
+  const result = new Map<number, Int32Array>();
+  let maxLength = 0;
+  for (let index = 0; index < lengths.length; index++) {
+    const length = lengths[index];
+    if (length >= 8 && length > maxLength) maxLength = length;
+  }
+  if (maxLength < 8) return result;
+  const lows = [SLICE_LOW_0];
+  const highs = [SLICE_HIGH_0];
+  while (lows.length < maxLength) {
+    const previousLow = lows[lows.length - 1];
+    const previousHigh = highs[highs.length - 1];
+    const innerLow = new Int32Array(256);
+    const innerHigh = new Int32Array(256);
+    for (let byte = 0; byte < 256; byte++) {
+      const index = previousLow[byte] & 0xff;
+      innerLow[byte] =
+        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
+      innerHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+    }
+    lows.push(innerLow);
+    highs.push(innerHigh);
+  }
+  for (let index = 0; index < lengths.length; index++) {
+    const length = lengths[index];
+    if (length < 8 || result.has(length)) continue;
+    const table = new Int32Array(4096);
+    for (let position = 0; position < 8; position++) {
+      table.set(lows[length - 1 - position], position * 256);
+      table.set(highs[length - 1 - position], 2048 + position * 256);
+    }
+    result.set(length, table);
+  }
+  return result;
 };
 
 export const getFingerprintTables = () => ({

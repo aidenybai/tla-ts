@@ -767,7 +767,9 @@ const checkSpec = async (
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return stopMessage !== undefined && isLimitStop?.(stopMessage) === true
+      return !result.violation?.hasReportedThrow &&
+        stopMessage !== undefined &&
+        isLimitStop?.(stopMessage) === true
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
@@ -790,7 +792,7 @@ const checkSpec = async (
   );
 };
 
-const optimizeEverywhere = () => setFlagsFromString("--turbo-filter=*");
+const optimizeEverywhere = () => setFlagsFromString("--sparkplug --turbo-filter=*");
 
 const readStandardInputLine = () => {
   const bytes: number[] = [];
@@ -903,11 +905,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = isShared ? getSharedGroup() : undefined;
   if (held !== undefined && (group?.count ?? paths.length) !== 1) releaseHeldOutput(held);
-  if (isShared && group === undefined) {
-    return shareFiles(paths.filter(isProgramPath), () =>
-      checkSharedGroups(process.argv.slice(2), paths),
-    );
-  }
+  if (isShared && group === undefined) return checkSharedGroups(process.argv.slice(2), paths);
   const groupPaths =
     group === undefined ? paths : paths.slice(group.first, group.first + group.count);
   const programPaths = groupPaths.filter(isProgramPath);

@@ -1,4 +1,4 @@
-import { createChunkExpander, type TypedChunk, type TypedChunkResult } from "./typed-tier";
+import { createChunkExpander, type TypedChunk, type TypedChunkResult } from "./typed-tier-runtime";
 import type { TypedWorkerData, TypedWorkerMessage } from "./typed-tier-workers";
 
 const threads: typeof import("node:worker_threads") =
@@ -8,7 +8,7 @@ const serve = (data: TypedWorkerData) => {
   let expand: ((chunk: TypedChunk) => TypedChunkResult) | undefined;
   threads.parentPort?.on("message", (message: TypedWorkerMessage) => {
     if (message.kind === "program") {
-      expand = createChunkExpander(message.program);
+      expand = createChunkExpander(message.program, data.position);
       Atomics.store(data.control, data.position + 1, message.generation);
       return;
     }

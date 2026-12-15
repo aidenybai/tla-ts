@@ -16,7 +16,7 @@ const licenseBanner = `/**
 const TYPESCRIPT_MODULE = "\0typescript";
 
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
+  "tests/unit/{compile,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-performance,shared-base,step-engine,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-react,typescript-react-components,typescript-react-events,typescript-react-hooks,typescript-react-trees}.test.ts";
 
 export default defineConfig({
   pack: {
@@ -31,6 +31,7 @@ export default defineConfig({
       "successor-supervisor": "./src/successor-supervisor.ts",
       "successor-worker": "./src/successor-worker.ts",
       "typed-tier-worker": "./src/typed-tier-worker.ts",
+      "host-intl-data": "./src/typescript/spec/host-intl-data.ts",
     },
     format: ["esm", "cjs"],
     hash: false,

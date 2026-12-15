@@ -1,4 +1,5 @@
 import { getJsTlaRuntime } from "./compile";
+import { TlaWithheldValueError } from "./errors";
 import { natives } from "./js-tla-native";
 import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
@@ -25,6 +26,7 @@ import {
   type ObjectTable,
   type WorkerResult,
   type WorkerData,
+  type WorkerMessage,
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
@@ -171,6 +173,7 @@ const work = async (data: WorkerData) => {
     const parent = entry.state;
     if (parent === undefined) {
       return send({
+        kind: "expanded",
         index,
         epoch: entry.table.epoch,
         overhead: 0,
@@ -206,7 +209,8 @@ const work = async (data: WorkerData) => {
           search.spec.scope,
         );
         return false;
-      } catch {
+      } catch (error) {
+        if (error instanceof TlaWithheldValueError) throw error;
         return true;
       }
     })();
@@ -235,6 +239,7 @@ const work = async (data: WorkerData) => {
         return true;
       });
     const result: WorkerResult = {
+      kind: "expanded",
       index,
       epoch: entry.table.epoch,
       overhead: getThreadTime() - expandedAt,
@@ -254,4 +259,13 @@ const work = async (data: WorkerData) => {
   end();
 };
 
-void work(threads.workerData);
+const workerData: WorkerData = threads.workerData;
+work(workerData).catch((error: unknown) => {
+  if (error instanceof TlaWithheldValueError) {
+    workerData.port.postMessage({
+      kind: "withheld",
+      definition: error.definition,
+    } satisfies WorkerMessage);
+  }
+  throw error;
+});

@@ -265,10 +265,53 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
       ],
     },
     {
+      check: "a junction item whose ! is not indented, which SANY reports alone",
+      body: "F == /\\ x = A\n ! b",
+      report: [
+        "Item at line 3, col 2 to line 3, col 2 of module Test is not properly indented inside conjunction or  disjunction list item at line 2, col 6 to line 3, col 4 of module Test",
+        "",
+        "Residual stack trace follows:",
+        "AND-OR Junction starting at line 2, column 6.",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    },
+    {
+      check: "a junction item whose second ! is not indented, which SANY reports alone",
+      body: "F == /\\ x = A!b(1)\n ! c",
+      report: [
+        "Item at line 3, col 2 to line 3, col 2 of module Test is not properly indented inside conjunction or  disjunction list item at line 2, col 6 to line 3, col 4 of module Test",
+        "",
+        "Residual stack trace follows:",
+        "AND-OR Junction starting at line 2, column 6.",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    },
+    {
       check: "a :: after something other than a label",
       body: "F == x' :: y",
       report: [
         "`::' at line 2, col 9 to line 2, col 10 of module Test does not follow a label.",
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    },
+    {
+      check:
+        "a :: after a label with a prefix, which SANY takes for a label by its bug tlaplus/tlaplus#885",
+      body: "F == A!lbl(x) :: x",
+      report: [
+        "`::' at line 2, col 15 to line 2, col 16 of module Test does not follow a label.",
         "",
         "Residual stack trace follows:",
         "ExtendableExpr starting at line 2, column 6.",

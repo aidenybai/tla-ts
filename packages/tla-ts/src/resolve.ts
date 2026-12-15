@@ -1,6 +1,8 @@
 import { getBuiltBody } from "./lazy-body";
 import {
+  forEachChild,
   getChildren,
+  someChild,
   isLocallyResolved,
   type ApplyExpression,
   type AssumeProve,
@@ -1190,15 +1192,21 @@ const resolveBounds = (bounds: Bound[], scope: LocalName | undefined, unit: Unit
   );
 };
 
-const isReferenced = (expression: Expression, name: string): boolean =>
-  (expression.kind === "Identifier" && expression.name === name && isLocallyResolved(expression)) ||
-  getChildren(expression).some((child) => isReferenced(child, name));
+const isReferenced = (expression: Expression, name: string): boolean => {
+  const visit = (node: Expression): boolean =>
+    (node.kind === "Identifier" && node.name === name && isLocallyResolved(node)) ||
+    someChild(node, visit);
+  return visit(expression);
+};
 
 const markRecursiveConstructions = (expression: Expression, name: string): void => {
-  if (expression.kind === "FunctionConstruction" && isReferenced(expression.body, name)) {
-    expression.isRecursive = true;
-  }
-  for (const child of getChildren(expression)) markRecursiveConstructions(child, name);
+  const visit = (node: Expression): void => {
+    if (node.kind === "FunctionConstruction" && isReferenced(node.body, name)) {
+      node.isRecursive = true;
+    }
+    forEachChild(node, visit);
+  };
+  visit(expression);
 };
 
 const resolveDefinition = (
@@ -1649,6 +1657,10 @@ const matchArgument = (
   }
   if (innerArgument.kind === "Subexpression") {
     resolveExpression(innerArgument, scope, unit);
+    return false;
+  }
+  if (innerArgument.kind === "ExceptAt") {
+    reportAt(unit, innerArgument.location.range, "Unknown operator: `@'.");
     return false;
   }
   if (innerArgument.kind !== "Identifier" && innerArgument.kind !== "OperatorReference") {

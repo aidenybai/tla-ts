@@ -44,6 +44,7 @@ import {
   TextUnits,
   truncatePage,
   createSet,
+  copySequence,
   createTuple,
   formatValue,
   getCardinality,
@@ -421,6 +422,14 @@ const createSequencesOperators = (version: TlcVersion) =>
         throw new TlaModuleError(
           `The ${outOfDomain.position} argument of SubSeq must be in the domain of its first argument:\n${prettyPrint(formatValue(getValue(args, 0, "SubSeq")))}\n, but instead it is\n${outOfDomain.value}`,
         );
+      }
+      if (
+        start === 1 &&
+        end === sequence.length &&
+        typeof first === "object" &&
+        first.kind === "Function"
+      ) {
+        return copySequence(first);
       }
       return sliceSequence(sequence, start - 1, end);
     }),
