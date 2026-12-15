@@ -266763,4 +266763,86 @@ index cc0d7bb..24a41a0 100644
          return;
 `,
   },
+  {
+    name: "forwarded-tab-old",
+    version: "0.2.0",
+    file: "index.js",
+    line: 67,
+    project: "forwarded",
+    slug: "forwarded-tab-separator",
+    title: "a tab-separated proxy address keeps its tab",
+    summary:
+      '`forwarded` splits `X-Forwarded-For` on commas and strips spaces, so an entry introduced by a tab is returned with the tab attached: `1.2.3.4,\\t5.6.7.8` yields `"\\t5.6.7.8"`, which `net.isIP` rejects. A horizontal tab is legal whitespace between list members, so a proxy that indents or wraps the header produces an address no consumer can recognise. No CVE covers 0.2.0.',
+    example:
+      "the record parses four headers: an entry after a tab, an entry with a tab before the comma, an entry after a space, and a list with an empty member. On 0.2.0 the two tabbed entries come back with the tab in them; with the record's patch both yield the bare address, and the space and empty-member cases are unchanged.",
+    cause:
+      "the scanner treats only code point 0x20 as whitespace, so a tab is taken as part of the address. The patch treats 0x09 the same way, which is what the header grammar allows between list members, and leaves every other branch of the scanner alone.",
+    action: "readHeader()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "trimsWhitespace",
+    property:
+      "the record parses a tab-separated list, a tab before a comma, a space-separated list and a list with an empty member, and `trimsWhitespace` requires the tabbed entries to yield the bare address while the other two lists keep their previous result.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readHeader>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readHeader = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const trimsWhitespace = () => !tested || (!leaked && fixed && controls);`,
+    record: `import forwarded from "./module.js";
+
+const run = (header) =>
+  forwarded({
+    headers: { "x-forwarded-for": header },
+    socket: { remoteAddress: "127.0.0.1" },
+  });
+
+const tabbed = run("1.2.3.4,\\t5.6.7.8");
+const tabBeforeComma = run("1.2.3.4\\t, 5.6.7.8");
+const spaced = run("1.2.3.4, 5.6.7.8");
+const emptyEntry = run("1.2.3.4,,5.6.7.8");
+
+const leaked = tabbed[1] !== "5.6.7.8";
+const fixed =
+  tabbed[1] === "5.6.7.8" &&
+  tabbed[2] === "1.2.3.4" &&
+  tabBeforeComma[1] === "5.6.7.8";
+const controls = spaced[1] === "5.6.7.8" && emptyEntry[1] === "5.6.7.8";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index b2b6bdd..f827135 100644
+--- a/index.js
++++ b/index.js
+@@ -67,2 +67,3 @@ function parse (header) {
+       case 0x20: /*   */
++      case 0x09: /* \\t */
+         if (start === end) {
+`,
+  },
 ];
