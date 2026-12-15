@@ -583,5 +583,15 @@
     "name": "vm2-typed-old",
     "repository": "https://github.com/patriksimek/vm2.git",
     "commit": "c8c232530b860cfecf6f94bc8d0d0890aa381460"
+  },
+  {
+    "name": "vm2-callsites-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "1d1aa437a5a39b00b3de0deb3e31f751d4884f5f"
+  },
+  {
+    "name": "vm2-pool-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "6e487df9518e455e5e60faec3df3a0e2e27f9940"
   }
 ]
