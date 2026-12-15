@@ -270533,4 +270533,314 @@ index 0599f3e..bdbbe30 100644
  
 `,
   },
+  {
+    name: "cors-wildcard-old",
+    version: "2.8.6",
+    file: "lib/index.js",
+    line: 43,
+    project: "cors",
+    slug: "cors-credentialed-wildcard",
+    title: "a credentialed response carries a wildcard origin, which browsers refuse",
+    summary:
+      "leaving `origin` at its default while setting `credentials: true` makes the middleware answer `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true`. The Fetch standard stops treating the wildcard as one as soon as a request carries credentials, so the browser rejects the response and the credentialed cross-origin API the option promises silently stops working, with no `Vary: Origin` to warn a cache either. No CVE covers 2.8.6.",
+    example:
+      "the record sends an ordinary and a preflight request to three configurations: credentials with the default origin, a plain wildcard, and a listed origin with credentials. On 2.8.6 the credentialed default answers the contradictory pair on both requests; with the record's patch it reflects the request origin and adds `Vary: Origin`, while the plain wildcard keeps `*` and the listed origin keeps its own decision.",
+    cause:
+      "the wildcard branch writes the literal `*` without ever reading the request, and the credentials branch adds its header unconditionally, so nothing reconciles the two and no `Vary` is emitted. The patch reflects the request origin whenever credentials are on, which is the only form the standard accepts, and varies on it.",
+    action: "RecordCredentialedWildcard()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWildcardWithCredentials",
+    property:
+      "the record makes ordinary and preflight requests to a credentialed default, a plain wildcard and a listed origin, and `noWildcardWithCredentials` requires the credentialed answers to name the origin and vary on it while the other configurations keep their headers and statuses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordCredentialedWildcard>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["object-assign@4.1.1", "vary@1.1.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordCredentialedWildcard = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWildcardWithCredentials = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import cors from "./module.js";
+
+const listen = (middleware) =>
+  new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      middleware(req, res, () => {
+        if (res.headersSent) return;
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/plain");
+        res.end("ok");
+      });
+    });
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+
+const close = (server) => new Promise((resolve) => server.close(resolve));
+
+const request = (server, options) =>
+  new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: server.address().port,
+        path: (options && options.path) || "/",
+        method: (options && options.method) || "GET",
+        headers: (options && options.headers) || {},
+      },
+      (res) => {
+        const headers = {};
+        for (const [key, value] of Object.entries(res.headers)) {
+          headers[key.toLowerCase()] = Array.isArray(value) ? value.join(", ") : value;
+        }
+        res.resume();
+        res.on("end", () => resolve({ status: res.statusCode, headers }));
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+
+const hasVaryOrigin = (headers) =>
+  (headers.vary || "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .includes("origin");
+
+const isContradictory = (headers) =>
+  headers["access-control-allow-origin"] === "*" &&
+  headers["access-control-allow-credentials"] === "true";
+
+const isCredentialedOk = (headers, origin) =>
+  headers["access-control-allow-origin"] === origin &&
+  headers["access-control-allow-credentials"] === "true" &&
+  hasVaryOrigin(headers);
+
+const origin = "https://app.example";
+
+const credentialedWildcard = await listen(cors({ credentials: true }));
+const getCredentialed = await request(credentialedWildcard, { headers: { origin } });
+const preflightCredentialed = await request(credentialedWildcard, {
+  method: "OPTIONS",
+  headers: { origin, "access-control-request-method": "GET" },
+});
+const noOriginHeader = await request(credentialedWildcard, { headers: {} });
+await close(credentialedWildcard);
+
+const publicWildcard = await listen(cors());
+const getPublic = await request(publicWildcard, { headers: { origin } });
+const preflightPublic = await request(publicWildcard, {
+  method: "OPTIONS",
+  headers: { origin, "access-control-request-method": "GET" },
+});
+await close(publicWildcard);
+
+const fixedOrigin = await listen(cors({ origin: ["https://good.test"], credentials: true }));
+const getAllowed = await request(fixedOrigin, { headers: { origin: "https://good.test" } });
+const getDenied = await request(fixedOrigin, { headers: { origin } });
+await close(fixedOrigin);
+
+const reflected = await listen(cors({ origin: true, credentials: true }));
+const getReflected = await request(reflected, { headers: { origin } });
+await close(reflected);
+
+const leaked =
+  isContradictory(getCredentialed.headers) || isContradictory(preflightCredentialed.headers);
+const fixed =
+  isCredentialedOk(getCredentialed.headers, origin) &&
+  isCredentialedOk(preflightCredentialed.headers, origin);
+
+const controls =
+  getPublic.headers["access-control-allow-origin"] === "*" &&
+  getPublic.headers["access-control-allow-credentials"] === undefined &&
+  preflightPublic.status === 204 &&
+  preflightPublic.headers["access-control-allow-origin"] === "*" &&
+  preflightPublic.headers["content-length"] === "0" &&
+  noOriginHeader.headers["access-control-allow-origin"] === "*" &&
+  getAllowed.headers["access-control-allow-origin"] === "https://good.test" &&
+  getAllowed.headers["access-control-allow-credentials"] === "true" &&
+  hasVaryOrigin(getAllowed.headers) &&
+  getDenied.headers["access-control-allow-origin"] === undefined &&
+  getReflected.headers["access-control-allow-origin"] === origin;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);`,
+    patch: `diff --git a/lib/index.js b/lib/index.js
+index ad899ca..eec4901 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -42,6 +42,14 @@
+       // allow any origin
++      // a wildcard is not a wildcard for a credentialed request, so reflect the origin instead
++      var isCredentialed = options.credentials === true && !!requestOrigin;
+       headers.push([{
+         key: 'Access-Control-Allow-Origin',
+-        value: '*'
++        value: isCredentialed ? requestOrigin : '*'
+       }]);
++      if (isCredentialed) {
++        headers.push([{
++          key: 'Vary',
++          value: 'Origin'
++        }]);
++      }
+     } else if (isString(options.origin)) {
+`,
+  },
+  {
+    name: "cors-regexp-old",
+    version: "2.8.6",
+    file: "lib/index.js",
+    line: 29,
+    project: "cors",
+    slug: "cors-regexp-origin-cursor",
+    title:
+      "an origin pattern with the g flag allows and denies the same origin on alternate requests",
+    summary:
+      "the origin matcher calls `test` on the regular expression the caller supplied, and a pattern with the `g` or `y` flag keeps its cursor between requests, so an origin the configuration allows is reflected on one request and dropped on the next. The decision depends on how many earlier requests matched rather than on the `Origin` header, and a credentialed client is served intermittently with a CORS error every other call. No CVE covers 2.8.6.",
+    example:
+      "the record sends four identical allowed requests and four denied ones to a `g`-flagged pattern, the same pattern without the flag, and a list of origin strings. On 2.8.6 the `g`-flagged pattern reflects the allowed origin on the first and third requests and drops it on the second and fourth; with the record's patch all four are reflected, and the other two configurations keep their decisions.",
+    cause:
+      "the matcher tests the caller's own regular expression object, so its `lastIndex` outlives the request and a global or sticky pattern resumes where the previous match ended. The patch resets the cursor before testing, which makes the answer depend only on the `Origin` header.",
+    action: "RecordRegexpOriginCursor()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "stableOriginDecision",
+    property:
+      "the record makes four allowed and four denied requests to a global pattern and to two ordinary configurations, and `stableOriginDecision` requires the global pattern to reflect every allowed request while the others keep their decisions.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordRegexpOriginCursor>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["object-assign@4.1.1", "vary@1.1.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordRegexpOriginCursor = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const stableOriginDecision = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import cors from "./module.js";
+
+const listen = (options) =>
+  new Promise((resolve) => {
+    const middleware = cors(options);
+    const server = http.createServer((req, res) => {
+      middleware(req, res, () => {
+        res.statusCode = 200;
+        res.end("ok");
+      });
+    });
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+
+const close = (server) => new Promise((resolve) => server.close(resolve));
+
+const request = (server, headers) =>
+  new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: "127.0.0.1", port: server.address().port, path: "/", method: "GET", headers },
+      (res) => {
+        const allowOrigin = res.headers["access-control-allow-origin"];
+        res.resume();
+        res.on("end", () => resolve(allowOrigin));
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+
+const repeat = async (server, headers, count) => {
+  const results = [];
+  for (let index = 0; index < count; index++) results.push(await request(server, headers));
+  return results;
+};
+
+const allowed = "https://app.example";
+const other = "https://evil.example";
+
+const globalPattern = await listen({ origin: [/^https:\\/\\/app\\.example$/g] });
+const allowedRepeats = await repeat(globalPattern, { origin: allowed }, 4);
+const deniedRepeats = await repeat(globalPattern, { origin: other }, 4);
+await close(globalPattern);
+
+const plainPattern = await listen({ origin: [/^https:\\/\\/app\\.example$/] });
+const plainAllowed = await repeat(plainPattern, { origin: allowed }, 4);
+const plainDenied = await repeat(plainPattern, { origin: other }, 4);
+await close(plainPattern);
+
+const stringList = await listen({ origin: [allowed] });
+const listAllowed = await repeat(stringList, { origin: allowed }, 4);
+const listDenied = await repeat(stringList, { origin: other }, 4);
+await close(stringList);
+
+const leaked = allowedRepeats.includes(undefined);
+const fixed = allowedRepeats.every((value) => value === allowed);
+const controls =
+  allowedRepeats[0] === allowed &&
+  plainAllowed.every((value) => value === allowed) &&
+  plainDenied.every((value) => value === undefined) &&
+  deniedRepeats.every((value) => value === undefined) &&
+  listAllowed.every((value) => value === allowed) &&
+  listDenied.every((value) => value === undefined);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);`,
+    patch: `diff --git a/lib/index.js b/lib/index.js
+index ad899ca..45a16f4 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -29,2 +29,4 @@
+     } else if (allowedOrigin instanceof RegExp) {
++      // a global or sticky regexp carries a cursor, so reset it or the answer alternates
++      allowedOrigin.lastIndex = 0;
+       return allowedOrigin.test(origin);
+`,
+  },
 ];

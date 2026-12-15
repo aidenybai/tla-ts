@@ -1003,5 +1003,15 @@
     "name": "base64js-old",
     "repository": "https://github.com/beatgammit/base64-js.git",
     "commit": "f3ea7adb089960fefdba11bf3ec4bd3c907ecf8a"
+  },
+  {
+    "name": "cors-wildcard-old",
+    "repository": "https://github.com/expressjs/cors.git",
+    "commit": "f00a8c1f0af727ffe5ed35f3b2d0b1a7eb4b65bb"
+  },
+  {
+    "name": "cors-regexp-old",
+    "repository": "https://github.com/expressjs/cors.git",
+    "commit": "f00a8c1f0af727ffe5ed35f3b2d0b1a7eb4b65bb"
   }
 ]
