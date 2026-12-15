@@ -802,6 +802,7 @@ const searchStates = (
       ...(checked.postcondition && { postcondition: checked.postcondition }),
     });
   };
+  const violatingStates = options.isContinued ? new WeakSet<Value[]>() : undefined;
   // Deviation from TLC: -continue ends with the status of the first violation, not a success.
   let continuedStatus: CheckStatus | undefined;
   const reportContinuedViolation = (
@@ -1600,15 +1601,16 @@ const searchStates = (
       liveness?.addInitialState(states.length, state);
       stateWriter?.writeInitialState(getGraphState(state, 1));
     }
-    if (options.isContinued) {
-      search.forEachViolatedInvariant(state, (invariant) =>
+    if (violatingStates) {
+      search.forEachViolatedInvariant(state, (invariant) => {
+        violatingStates.add(state);
         reportContinuedViolation("invariant-violation", {
           name: invariant.name,
           ...traces.toTrace([{ action: undefined, state }], []),
-        }),
-      );
+        });
+      });
     }
-    const violated = options.isContinued ? undefined : search.findViolatedInvariant(state);
+    const violated = violatingStates ? undefined : search.findViolatedInvariant(state);
     if (violated) {
       return reportViolation(
         "invariant-violation",
@@ -1716,15 +1718,20 @@ const searchStates = (
     }
     if (!found.isSeen) {
       try {
-        const violated = search.findViolatedInvariant(successor.state, state);
-        const violation = violated && {
-          name: violated.name,
-          ...getViolationTrace(index, successor, isNew),
-        };
-        if (violation && !options.isContinued) {
-          return withOutDegrees(reportViolation("invariant-violation", violation));
+        const violated = search.findViolatedInvariant(
+          successor.state,
+          violatingStates?.has(state) ? "unchecked" : state,
+        );
+        if (violated) {
+          violatingStates?.add(successor.state);
+          const violation = {
+            name: violated.name,
+            ...getViolationTrace(index, successor, isNew),
+          };
+          if (!violatingStates)
+            return withOutDegrees(reportViolation("invariant-violation", violation));
+          reportContinuedViolation("invariant-violation", violation);
         }
-        if (violation) reportContinuedViolation("invariant-violation", violation);
       } catch (error) {
         if (isVirtualMachineError(error)) throw error;
         const behavior = traces.getTrace(index, successor, {

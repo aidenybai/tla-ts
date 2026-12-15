@@ -1669,7 +1669,6 @@ export const createSearch = (
             getContext(environment, state, undefined, predicate.scope),
           );
     });
-  const violatingStates = new WeakSet<Value[]>();
   const getInvariantError = (error: unknown, name: string, parent: InvariantParent) =>
     parent
       ? withHeadline(
@@ -1679,8 +1678,7 @@ export const createSearch = (
         )
       : error;
   const isViolated = (invariant: StateCheck, state: Value[], parent: InvariantParent) => {
-    const checkedParent =
-      parent && parent !== "unchecked" && !violatingStates.has(parent) ? parent : undefined;
+    const checkedParent = parent === "unchecked" ? undefined : parent;
     if (isUnchangedFor(invariant, state, checkedParent)) return false;
     try {
       const context = getContext(environment, state, undefined, invariant.scope);
@@ -1706,10 +1704,12 @@ export const createSearch = (
         throw getInvariantError(error, predicate.name, parent);
       }
     }
-    return invariants.some(
-      (invariant) =>
-        invariant.predicate === predicate.predicate && isViolated(invariant, state, parent),
-    );
+    for (let index = 0; index < invariants.length; index++) {
+      const invariant = invariants[index];
+      if (invariant.predicate === predicate.predicate && isViolated(invariant, state, parent))
+        return true;
+    }
+    return false;
   };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
   runtime.getFingerprint = getTlcStateFingerprint;
@@ -1968,17 +1968,21 @@ export const createSearch = (
         ? BigInt(String(fingerprintState[0]))
         : getViewFingerprint(fingerprintState),
     findViolatedInvariant: (state, parent) => {
-      const violated =
-        coverage === undefined
-          ? invariants.find((invariant) => isViolated(invariant, state, parent))
-          : invariantPredicates.find((predicate) => isPredicateViolated(predicate, state, parent));
-      if (violated) violatingStates.add(state);
-      return violated;
+      const checks = coverage === undefined ? invariants : invariantPredicates;
+      for (let index = 0; index < checks.length; index++) {
+        const check = checks[index];
+        if (
+          coverage === undefined
+            ? isViolated(check, state, parent)
+            : isPredicateViolated(check, state, parent)
+        )
+          return check;
+      }
+      return undefined;
     },
     forEachViolatedInvariant: (state, onViolated) => {
       for (const predicate of invariantPredicates) {
         if (!isPredicateViolated(predicate, state, undefined)) continue;
-        violatingStates.add(state);
         onViolated(predicate);
       }
     },
