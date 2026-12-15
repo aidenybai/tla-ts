@@ -5502,6 +5502,26 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    ["Nat", "", "public static tlc2.value.impl.Value tlc2.module.Naturals.Nat()"],
+    ["JavaTime", "", "public static tlc2.value.impl.Value tlc2.module.TLC.JavaTime()"],
+    ["Big", "Big == Nat", ""],
+  ])(
+    "names the Java method a spec conjunct %s equals, as TLC's SpecProcessor prints its MethodValue",
+    async (conjunct, definition, signature) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\n${definition}\nSpec == ${conjunct} /\\ [][x' = x]_x\n====`,
+          config: "SPECIFICATION Spec",
+        }),
+      ).rejects.toThrow(
+        new TlaConfigError(
+          `The operator ${conjunct}, which equals ${signature === "" ? "Nat" : `<Java Method: ${signature}>`},\ncannot be used as a spec`,
+        ),
+      );
+    },
+  );
+
   it("rejects constant conjuncts of the specification and properties that aren't TRUE", async () => {
     const checkSpec = (definitions: string, config: string) =>
       check({
