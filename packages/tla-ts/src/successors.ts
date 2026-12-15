@@ -8,7 +8,6 @@ import {
 } from "./ast";
 import { getReadVariables, isActionLevel } from "./dependencies";
 import {
-  TlaEvaluationError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaUnassignedError,
@@ -62,7 +61,6 @@ import {
   type UnchangedVariable,
   isComplete,
 } from "./evaluate";
-import { describeLocation } from "./describe-expression";
 import { forEachChild } from "./instances";
 import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
 import {
@@ -1540,14 +1538,9 @@ const compileAction = (
         );
     }
     case "Unchanged":
-      if (isInit) {
-        return () => {
-          throw new TlaEvaluationError(
-            `UNCHANGED appears in an initial predicate at ${describeLocation(expression)}`,
-          );
-        };
-      }
-      return compileUnchanged(expression.expression, environment);
+      return isInit
+        ? compileGuard(expression)
+        : compileUnchanged(expression.expression, environment);
     case "AngleAction": {
       const body = getChildRunner(expression.action);
       const subscript = expression.subscript;
