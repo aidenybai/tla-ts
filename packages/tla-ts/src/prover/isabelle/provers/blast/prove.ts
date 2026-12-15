@@ -88,8 +88,8 @@ export const prove = (
     const token = {};
     const ntrl = state.trail.length;
     const nbrs = brs.length;
-    let cachedNextVars: readonly VarRef[] | undefined;
-    const getNextVars = () => {
+    let cachedNextVars: readonly BlastTerm[] | undefined;
+    const getNextVars = (): readonly BlastTerm[] => {
       if (cachedNextVars === undefined) cachedNextVars = nextVars(rest);
       return cachedNextVars;
     };

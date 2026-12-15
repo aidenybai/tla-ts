@@ -227,7 +227,9 @@ const shiftAt = (amount: number, cutoff: number, expression: Expr): Expr => {
     }
     case "Quant":
     case "Fcn": {
-      const bounds = mapBoundDomains(expression.bounds, (domain) => shiftAt(amount, cutoff, domain));
+      const bounds = mapBoundDomains(expression.bounds, (domain) =>
+        shiftAt(amount, cutoff, domain),
+      );
       const body = shiftAt(amount, cutoff + expression.bounds.length, expression.body);
       return bounds === expression.bounds && body === expression.body
         ? expression
@@ -252,7 +254,9 @@ const shiftAt = (amount: number, cutoff: number, expression: Expr): Expr => {
         : { ...expression, domain, body };
     }
     case "SetOf": {
-      const bounds = mapBoundDomains(expression.bounds, (domain) => shiftAt(amount, cutoff, domain));
+      const bounds = mapBoundDomains(expression.bounds, (domain) =>
+        shiftAt(amount, cutoff, domain),
+      );
       const element = shiftAt(amount, cutoff + expression.bounds.length, expression.element);
       return bounds === expression.bounds && element === expression.element
         ? expression
@@ -410,10 +414,11 @@ export const substituteSequent = (substitution: Substitution, sequent: Sequent):
   if (substitution.kind === "Bump" && substitution.rest.kind === "Shift") {
     return shiftSequentAt(substitution.rest.amount, substitution.amount, sequent);
   }
-  const [inner, context] = mapAccumulate(substitution, sequent.context, (current, hyp) => [
-    bumpBy(1, current),
-    substituteHyp(current, hyp),
-  ]);
+  const [inner, context] = mapAccumulate<Substitution, Hyp, Hyp>(
+    substitution,
+    sequent.context,
+    (current, hyp) => [bumpBy(1, current), substituteHyp(current, hyp)],
+  );
   return { context, active: substituteExpr(inner, sequent.active) };
 };
 
@@ -463,7 +468,7 @@ export const substituteExpr = (substitution: Substitution, expression: Expr): Ex
       return body === expression.body ? expression : { ...expression, body };
     }
     case "Let": {
-      const [inner, definitions] = mapAccumulate(
+      const [inner, definitions] = mapAccumulate<Substitution, Defn, Defn>(
         substitution,
         expression.definitions,
         (current, definition) => [bumpBy(1, current), substituteDefn(current, definition)],

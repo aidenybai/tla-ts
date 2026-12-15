@@ -143,7 +143,7 @@ const rawBlast =
         [initBranch(splitGoalPrems(context.data.trueprop, skoprem), lim)],
         cont,
       );
-      if (outcome === BACKTRACK) return emptySeq;
+      if (outcome === BACKTRACK || !("pull" in outcome)) return emptySeq;
       return outcome;
     } catch (error) {
       if (error instanceof Trans) return emptySeq;
