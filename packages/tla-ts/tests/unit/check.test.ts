@@ -10604,6 +10604,42 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [true, "3:9", "3:6"],
+    [false, "3:6", "3:4"],
+  ])(
+    "charges the lazy set of the violating state TLC's Tool#getState rebuilds and prints under -coverage, with isLazyValueExpanded %j",
+    async (isLazyValueExpanded, product, factor) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nVARIABLE s\nInit == s = {}\nNext == s\' = {1} \\X {"a"}\nInv == s = {}\n====',
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+        isLazyValueExpanded,
+      });
+      expect(formatCoverage(result)?.[1]).toEqual([
+        "line 4, col 9 to line 4, col 25 of module M: 2",
+        `|line 4, col 14 to line 4, col 25 of module M: ${product}`,
+        `||line 4, col 14 to line 4, col 16 of module M: ${factor}`,
+        `||line 4, col 21 to line 4, col 25 of module M: ${product}`,
+      ]);
+    },
+  );
+
+  it("leaves the assignments inside a RECURSIVE operator unprimed under -coverage, as TLC's Spec#getPrimedLocs does", async () => {
+    const relations = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Stay(_)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInit == x = 0\nNext == x' = (x + 1) % 4 \\/ Stay(2)\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(relations?.[1]).toEqual([
+      "line 5, col 15 to line 5, col 19 of module M: 4",
+      "line 5, col 15 to line 5, col 19 of module M: 8",
+      "line 5, col 26 to line 5, col 31 of module M: 4",
+      "line 5, col 38 to line 5, col 48 of module M: 4",
+      "line 5, col 43 to line 5, col 47 of module M: 4",
+    ]);
+  });
+
   it("normalizes the sets of the successors it compares as it rebuilds a deadlock's trace under -coverage, as TLC's Tool#getState does", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nCONSTANT NIL\nVARIABLES p, a\nInit == p = 0 /\\ a = {NIL}\nNext == \\/ p = 0 /\\ p' = 1 /\\ a' = a \\cup {<<1>>}\n        \\/ p = 0 /\\ p' = 2 /\\ a' = a\n        \\/ p = 1 /\\ p' = 3 /\\ a' = a\n====",

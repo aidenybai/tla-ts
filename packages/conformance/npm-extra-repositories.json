@@ -300,8 +300,48 @@
     "commit": "0609d90dcbc93b42d8ceebb7aec0eda38b5d916d"
   },
   {
-    "name": "validator",
-    "repository": "https://github.com/validatorjs/validator.js.git",
-    "commit": "9ff342479591ca5a43cb30000195bcf55c1bbed9"
+    "name": "tr46",
+    "repository": "https://github.com/jsdom/tr46.git",
+    "commit": "bd303c13dc7ebc716c232f03cb80c79071e7a7f7"
+  },
+  {
+    "name": "unflatten",
+    "repository": "https://github.com/vigour-io/unflatten.git",
+    "commit": "90ff41bc6542eb2147d0bc7cac08eda004f8a0c2"
+  },
+  {
+    "name": "minimist",
+    "repository": "https://github.com/minimistjs/minimist.git",
+    "commit": "dc624482fcfec5bc669c68cdb861f00573ed4e64"
+  },
+  {
+    "name": "ini",
+    "repository": "https://github.com/npm/ini.git",
+    "commit": "738eca59d77d8cfdddf5c477c17a0d8f8fbfe0fd"
+  },
+  {
+    "name": "set-value",
+    "repository": "https://github.com/jonschlinkert/set-value.git",
+    "commit": "ede8cbe0aab4877518e60edc80ca5401768e9f74"
+  },
+  {
+    "name": "node-forge",
+    "repository": "https://github.com/digitalbazaar/forge.git",
+    "commit": "2162bfca12ef16de04a99d8bfa208eabcdf177be"
+  },
+  {
+    "name": "passport",
+    "repository": "https://github.com/jaredhanson/passport.git",
+    "commit": "5e6d92f1ef2adf21b54492cc86a7c066ef3f1e98"
+  },
+  {
+    "name": "flat-unflatten",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "38239cce29330b715d3e31aa96115641bfcc22bd"
+  },
+  {
+    "name": "jws",
+    "repository": "https://github.com/brianloveswords/node-jws.git",
+    "commit": "7d4a0717a74edc59c3154a8f11d701af376060f6"
   }
 ]

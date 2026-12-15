@@ -114,49 +114,22 @@ const checkLibraries = (options: ts.CompilerOptions, libraries: ReadonlyMap<stri
 };
 
 export interface Library {
-  files: ReadonlyMap<string, ts.SourceFile>;
+  files: Map<string, ts.SourceFile>;
   texts: ReadonlyMap<string, string> | undefined;
 }
 
-const LIBRARY_ROOT = "/library.ts";
-
-const parseLibrary = (
-  host: ts.CompilerHost,
-  texts: ReadonlyMap<string, string> | undefined,
-): Library => {
-  const program = ts.createProgram({
-    rootNames: [LIBRARY_ROOT],
-    options: COMPILER_OPTIONS,
-    host: {
-      ...host,
-      jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
-      getSourceFile: (fileName, languageVersion) =>
-        fileName === LIBRARY_ROOT
-          ? ts.createSourceFile(fileName, "", languageVersion)
-          : host.getSourceFile(fileName, languageVersion),
-      fileExists: (fileName) => fileName === LIBRARY_ROOT || host.fileExists(fileName),
-    },
-  });
-  return {
-    files: new Map(
-      program
-        .getSourceFiles()
-        .filter((file) => file.fileName !== LIBRARY_ROOT)
-        .map((file) => [file.fileName, file]),
-    ),
-    texts,
-  };
+const LIBRARY_PARSE_OPTIONS: ts.CreateSourceFileOptions = {
+  languageVersion: ts.ScriptTarget.ESNext,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
 };
 
-export const createLibrary = (texts: ReadonlyMap<string, string>) =>
-  parseLibrary(createLibraryHost(texts), texts);
+export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
+  files: new Map(),
+  texts,
+});
 
 let defaultLibrary: Library | undefined;
-const getDefaultLibrary = () =>
-  (defaultLibrary ??=
-    ts.sys === undefined
-      ? { files: new Map(), texts: undefined }
-      : parseLibrary(ts.createCompilerHost(COMPILER_OPTIONS), undefined));
+const getDefaultLibrary = () => (defaultLibrary ??= { files: new Map(), texts: undefined });
 
 export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
   const host =
@@ -602,8 +575,14 @@ const createRootsProgram = (
     if (fileName === source?.path)
       return createFile(fileName, source.text, languageVersion, system);
     const declared = library.files.get(fileName);
-    if (declared !== undefined || /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
-      return declared ?? host.getSourceFile(fileName, languageVersion);
+    if (declared !== undefined) return declared;
+    if (isLibraryFile(fileName)) {
+      const file = libraryHost.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
+      if (file !== undefined) library.files.set(fileName, file);
+      return file;
+    }
+    if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
+      return host.getSourceFile(fileName, languageVersion);
     }
     const text = host.readFile(fileName);
     return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);

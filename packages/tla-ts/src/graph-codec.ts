@@ -324,16 +324,29 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
   const segmentValues: unknown[] = Array.from({ length: segmentStarts.length });
   const isDecoded = new Uint8Array(segmentStarts.length);
   const digits = encoded.stream;
-  const templates = shapes.map((keys): object =>
-    JSON.parse(`{${keys.map((key) => `${JSON.stringify(key)}:0`).join(",")}}`),
-  );
-  const makers = shapes.map(
-    (keys) =>
-      new Function(
-        "read",
-        `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
-      ),
-  );
+  const templates: (object | undefined)[] = [];
+  const makers: (Function | undefined)[] = [];
+  const getTemplate = (shape: number): object => {
+    const known = templates[shape];
+    if (known !== undefined) return known;
+    const keys = shapes[shape];
+    const template: object = JSON.parse(
+      `{${keys.map((key) => `${JSON.stringify(key)}:0`).join(",")}}`,
+    );
+    templates[shape] = template;
+    return template;
+  };
+  const getMaker = (shape: number) => {
+    const known = makers[shape];
+    if (known !== undefined) return known;
+    const keys = shapes[shape];
+    const maker = new Function(
+      "read",
+      `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
+    );
+    makers[shape] = maker;
+    return maker;
+  };
   let bytes: ArrayBufferLike | undefined;
   const fromBase64: ((text: string) => Uint8Array) | undefined = Reflect.get(
     Uint8Array,
@@ -378,10 +391,14 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         return strings[next()];
       case BIGINT:
         return BigInt(strings[next()]);
-      case REFERENCE:
-        return getRead(shared[next()]);
-      case LOCAL:
-        return getRead(local[next()]);
+      case REFERENCE: {
+        const value = shared[next()];
+        return reviver === undefined ? value : getRead(value);
+      }
+      case LOCAL: {
+        const value = local[next()];
+        return reviver === undefined ? value : getRead(value);
+      }
       case DEFERRED:
         return new Deferred(next());
       case SHARED:
@@ -468,18 +485,19 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       }
       case OBJECT: {
         const shape = next();
-        if (isRevivedShape[shape] === 1 && reviver !== undefined) {
+        if (reviver !== undefined && isRevivedShape[shape] === 1) {
           const slot = local.length;
           if (isShared) local.push(undefined);
-          const object = makers[shape](read);
+          const object = getMaker(shape)(read);
           if (isShared) local[slot] = new Revived(object);
           return reviver.revive(object);
         }
-        if (!isShared && isDeferredShape[shape] === 0) return makers[shape](read);
+        if (!isShared && isDeferredShape[shape] === 0) return getMaker(shape)(read);
         const keys = shapes[shape];
-        const object: Record<string, unknown> = { ...templates[shape] };
+        const object: Record<string, unknown> = { ...getTemplate(shape) };
         if (isShared) local.push(object);
-        for (const key of keys) {
+        for (let index = 0; index < keys.length; index++) {
+          const key = keys[index];
           const value = read();
           if (value instanceof Deferred) defer(object, key, value.segment);
           else object[key] = value;

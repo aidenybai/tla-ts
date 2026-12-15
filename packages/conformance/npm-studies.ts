@@ -10288,96 +10288,6 @@ index 7b1ace7..13a4eba 100644
 `,
   },
   {
-    name: "nanoid",
-    version: "6.0.2",
-    slug: "nanoid-size",
-    file: "index.js",
-    line: 51,
-    project: "Nano ID",
-    title: "A NaN size produced an empty ID",
-    summary: "`customAlphabet('ab', NaN)()` returned `''`, so every request shared one ID.",
-    example:
-      "A size that comes from `parseInt` or a broken calculation can be `NaN`. `size |= 0` turned it into `0`, and the generator returned the empty string. Two empty IDs collide, so a dedupe or session key stops being unique.",
-    cause: "The fix rejects a `NaN` size instead of coercing it to zero.",
-    action: "generate(true)",
-    observation: "threw",
-    actual: false,
-    expected: true,
-    invariant: "rejectsInvalidSize",
-    property:
-      "`generate` asks for four characters and for a `NaN` count. `rejectsInvalidSize` requires the `NaN` call to throw rather than return an empty ID.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ isInvalid = FALSE
-/\ threw = FALSE
-
-State 2: <generate(TRUE)>
-/\ isInvalid = TRUE
-/\ threw = FALSE`,
-    states: 2,
-    bundle: "node",
-    model: `import { customRandom } from "./module.js";
-
-let isInvalid = false;
-let threw = false;
-
-export const generate = (invalidSize: boolean) => {
-  isInvalid = invalidSize;
-  threw = false;
-  const generator = customRandom("ab", invalidSize ? NaN : 4, (size: number) => {
-    const bytes = new Uint8Array(size);
-    for (let index = 0; index < size; index++) bytes[index] = index;
-    return bytes;
-  });
-  try {
-    generator();
-  } catch {
-    threw = true;
-  }
-};
-
-export const rejectsInvalidSize = () => !isInvalid || threw;`,
-    patch: `diff --git a/index.js b/index.js
-index 7b1ace7..13a4eba 100644
---- a/index.js
-+++ b/index.js
-@@ -27,6 +27,10 @@ export function random(bytes) {
- }
- 
- export function customRandom(alphabet, defaultSize, getRandom) {
-+  if (!alphabet.length) {
-+    throw new RangeError('Alphabet must contain at least one character')
-+  }
-+
-   // Random bytes are 0-255. \`random % alphabet.length\` can waste
-   // that entropy by making some symbols more likely.
-   //
-@@ -44,6 +48,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
-     let mask = alphabet.length - 1
- 
-     return (size = defaultSize) => {
-+      if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
-       if (!size) return ''
-       let id = ''
-       while (true) {
-@@ -61,6 +66,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
-   }
- 
-   return (size = defaultSize) => {
-+    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
-     if (!size) return ''
-     let id = ''
-     // Secure random calls are expensive because system calls
-@@ -131,6 +137,7 @@ export function customAlphabet(alphabet, defaultSize = 21) {
-   let poolNext = 0
- 
-   return (size = defaultSize) => {
-+    if (Number.isNaN(size)) throw new RangeError('Wrong ID size')
-     // \`|=\` convert \`size\` to number to prevent \`valueOf\` abusing
-     // and pool offset pollution
-     size |= 0
-`,
-  },
-  {
     name: "cookie",
     version: "2.0.2",
     slug: "cookie-max-age",
@@ -24328,7 +24238,7 @@ console.log(JSON.stringify({ narrow: parses("GGGGG"), wide: parses("GGGG") }));`
     file: "pkgs/core/src/locale/ka/_lib/match/index.ts",
     line: 9,
     project: "date-fns",
-    slug: "date-fns-kannada-era-parse",
+    slug: "date-fns-kannada-era-parse-2",
     title: "parse could not read the Kannada era abbreviation",
     summary: "`parse` failed on `ჩ.წ`, the Kannada narrow name of the current era.",
     example:
@@ -46585,12576 +46495,6 @@ diff --git a/src/Renderer.ts b/src/Renderer.ts
     file: "src/Tokenizer.ts",
     line: 1453,
     project: "marked",
-    slug: "marked-unknown-entity-escape",
-    title: "text kept unknown character references raw",
-    summary:
-      "`parse` left unrecognized references such as `&MadeUpEntity;` unescaped, so the rendered text could change.",
-    example:
-      "Parsing `&MadeUpEntity; &notit; &x;` returned them unchanged, while the spec escapes the ampersand of every reference that is not in the table.",
-    cause:
-      "Only numeric references were recognized, so any other `&word;` passed through. The fix escapes a name that the HTML table does not contain.",
-    action: "checkUnknown()",
-    observation: "escapesUnknown",
-    actual: false,
-    expected: true,
-    invariant: "keepsUnknown",
-    property:
-      "`checkUnknown` parses `&MadeUpEntity; &notit; &x;` and compares the output. `keepsUnknown` requires every ampersand to be escaped.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ escapesUnknown = FALSE
-
-State 2: <checkUnknown>
-/\ tested = TRUE
-/\ escapesUnknown = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let escapesUnknown = false;
-
-export const checkUnknown = () => {
-  tested = true;
-  escapesUnknown = outputs.html === '<p>&amp;MadeUpEntity; &amp;notit; &amp;x;</p>';
-};
-
-export const keepsUnknown = () => !tested || escapesUnknown;`,
-    record: `import { marked } from "./module.js";
-
-const html = (await marked.parse("&MadeUpEntity; &notit; &x;")).trim();
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/entities.ts b/src/entities.ts
-new file mode 100644
---- /dev/null
-+++ b/src/entities.ts
-@@ -0,0 +1,2128 @@
-+// Named character references from the HTML standard.
-+export const namedCharacterReferences: { [name: string]: string } = {
-+  "AElig": "Æ",
-+  "AMP": "&",
-+  "Aacute": "Á",
-+  "Abreve": "Ă",
-+  "Acirc": "Â",
-+  "Acy": "А",
-+  "Afr": "𝔄",
-+  "Agrave": "À",
-+  "Alpha": "Α",
-+  "Amacr": "Ā",
-+  "And": "⩓",
-+  "Aogon": "Ą",
-+  "Aopf": "𝔸",
-+  "ApplyFunction": "⁡",
-+  "Aring": "Å",
-+  "Ascr": "𝒜",
-+  "Assign": "≔",
-+  "Atilde": "Ã",
-+  "Auml": "Ä",
-+  "Backslash": "∖",
-+  "Barv": "⫧",
-+  "Barwed": "⌆",
-+  "Bcy": "Б",
-+  "Because": "∵",
-+  "Bernoullis": "ℬ",
-+  "Beta": "Β",
-+  "Bfr": "𝔅",
-+  "Bopf": "𝔹",
-+  "Breve": "˘",
-+  "Bscr": "ℬ",
-+  "Bumpeq": "≎",
-+  "CHcy": "Ч",
-+  "COPY": "©",
-+  "Cacute": "Ć",
-+  "Cap": "⋒",
-+  "CapitalDifferentialD": "ⅅ",
-+  "Cayleys": "ℭ",
-+  "Ccaron": "Č",
-+  "Ccedil": "Ç",
-+  "Ccirc": "Ĉ",
-+  "Cconint": "∰",
-+  "Cdot": "Ċ",
-+  "Cedilla": "¸",
-+  "CenterDot": "·",
-+  "Cfr": "ℭ",
-+  "Chi": "Χ",
-+  "CircleDot": "⊙",
-+  "CircleMinus": "⊖",
-+  "CirclePlus": "⊕",
-+  "CircleTimes": "⊗",
-+  "ClockwiseContourIntegral": "∲",
-+  "CloseCurlyDoubleQuote": "”",
-+  "CloseCurlyQuote": "’",
-+  "Colon": "∷",
-+  "Colone": "⩴",
-+  "Congruent": "≡",
-+  "Conint": "∯",
-+  "ContourIntegral": "∮",
-+  "Copf": "ℂ",
-+  "Coproduct": "∐",
-+  "CounterClockwiseContourIntegral": "∳",
-+  "Cross": "⨯",
-+  "Cscr": "𝒞",
-+  "Cup": "⋓",
-+  "CupCap": "≍",
-+  "DD": "ⅅ",
-+  "DDotrahd": "⤑",
-+  "DJcy": "Ђ",
-+  "DScy": "Ѕ",
-+  "DZcy": "Џ",
-+  "Dagger": "‡",
-+  "Darr": "↡",
-+  "Dashv": "⫤",
-+  "Dcaron": "Ď",
-+  "Dcy": "Д",
-+  "Del": "∇",
-+  "Delta": "Δ",
-+  "Dfr": "𝔇",
-+  "DiacriticalAcute": "´",
-+  "DiacriticalDot": "˙",
-+  "DiacriticalDoubleAcute": "˝",
-+  "DiacriticalGrave": "\`",
-+  "DiacriticalTilde": "˜",
-+  "Diamond": "⋄",
-+  "DifferentialD": "ⅆ",
-+  "Dopf": "𝔻",
-+  "Dot": "¨",
-+  "DotDot": "⃜",
-+  "DotEqual": "≐",
-+  "DoubleContourIntegral": "∯",
-+  "DoubleDot": "¨",
-+  "DoubleDownArrow": "⇓",
-+  "DoubleLeftArrow": "⇐",
-+  "DoubleLeftRightArrow": "⇔",
-+  "DoubleLeftTee": "⫤",
-+  "DoubleLongLeftArrow": "⟸",
-+  "DoubleLongLeftRightArrow": "⟺",
-+  "DoubleLongRightArrow": "⟹",
-+  "DoubleRightArrow": "⇒",
-+  "DoubleRightTee": "⊨",
-+  "DoubleUpArrow": "⇑",
-+  "DoubleUpDownArrow": "⇕",
-+  "DoubleVerticalBar": "∥",
-+  "DownArrow": "↓",
-+  "DownArrowBar": "⤓",
-+  "DownArrowUpArrow": "⇵",
-+  "DownBreve": "̑",
-+  "DownLeftRightVector": "⥐",
-+  "DownLeftTeeVector": "⥞",
-+  "DownLeftVector": "↽",
-+  "DownLeftVectorBar": "⥖",
-+  "DownRightTeeVector": "⥟",
-+  "DownRightVector": "⇁",
-+  "DownRightVectorBar": "⥗",
-+  "DownTee": "⊤",
-+  "DownTeeArrow": "↧",
-+  "Downarrow": "⇓",
-+  "Dscr": "𝒟",
-+  "Dstrok": "Đ",
-+  "ENG": "Ŋ",
-+  "ETH": "Ð",
-+  "Eacute": "É",
-+  "Ecaron": "Ě",
-+  "Ecirc": "Ê",
-+  "Ecy": "Э",
-+  "Edot": "Ė",
-+  "Efr": "𝔈",
-+  "Egrave": "È",
-+  "Element": "∈",
-+  "Emacr": "Ē",
-+  "EmptySmallSquare": "◻",
-+  "EmptyVerySmallSquare": "▫",
-+  "Eogon": "Ę",
-+  "Eopf": "𝔼",
-+  "Epsilon": "Ε",
-+  "Equal": "⩵",
-+  "EqualTilde": "≂",
-+  "Equilibrium": "⇌",
-+  "Escr": "ℰ",
-+  "Esim": "⩳",
-+  "Eta": "Η",
-+  "Euml": "Ë",
-+  "Exists": "∃",
-+  "ExponentialE": "ⅇ",
-+  "Fcy": "Ф",
-+  "Ffr": "𝔉",
-+  "FilledSmallSquare": "◼",
-+  "FilledVerySmallSquare": "▪",
-+  "Fopf": "𝔽",
-+  "ForAll": "∀",
-+  "Fouriertrf": "ℱ",
-+  "Fscr": "ℱ",
-+  "GJcy": "Ѓ",
-+  "GT": ">",
-+  "Gamma": "Γ",
-+  "Gammad": "Ϝ",
-+  "Gbreve": "Ğ",
-+  "Gcedil": "Ģ",
-+  "Gcirc": "Ĝ",
-+  "Gcy": "Г",
-+  "Gdot": "Ġ",
-+  "Gfr": "𝔊",
-+  "Gg": "⋙",
-+  "Gopf": "𝔾",
-+  "GreaterEqual": "≥",
-+  "GreaterEqualLess": "⋛",
-+  "GreaterFullEqual": "≧",
-+  "GreaterGreater": "⪢",
-+  "GreaterLess": "≷",
-+  "GreaterSlantEqual": "⩾",
-+  "GreaterTilde": "≳",
-+  "Gscr": "𝒢",
-+  "Gt": "≫",
-+  "HARDcy": "Ъ",
-+  "Hacek": "ˇ",
-+  "Hat": "^",
-+  "Hcirc": "Ĥ",
-+  "Hfr": "ℌ",
-+  "HilbertSpace": "ℋ",
-+  "Hopf": "ℍ",
-+  "HorizontalLine": "─",
-+  "Hscr": "ℋ",
-+  "Hstrok": "Ħ",
-+  "HumpDownHump": "≎",
-+  "HumpEqual": "≏",
-+  "IEcy": "Е",
-+  "IJlig": "Ĳ",
-+  "IOcy": "Ё",
-+  "Iacute": "Í",
-+  "Icirc": "Î",
-+  "Icy": "И",
-+  "Idot": "İ",
-+  "Ifr": "ℑ",
-+  "Igrave": "Ì",
-+  "Im": "ℑ",
-+  "Imacr": "Ī",
-+  "ImaginaryI": "ⅈ",
-+  "Implies": "⇒",
-+  "Int": "∬",
-+  "Integral": "∫",
-+  "Intersection": "⋂",
-+  "InvisibleComma": "⁣",
-+  "InvisibleTimes": "⁢",
-+  "Iogon": "Į",
-+  "Iopf": "𝕀",
-+  "Iota": "Ι",
-+  "Iscr": "ℐ",
-+  "Itilde": "Ĩ",
-+  "Iukcy": "І",
-+  "Iuml": "Ï",
-+  "Jcirc": "Ĵ",
-+  "Jcy": "Й",
-+  "Jfr": "𝔍",
-+  "Jopf": "𝕁",
-+  "Jscr": "𝒥",
-+  "Jsercy": "Ј",
-+  "Jukcy": "Є",
-+  "KHcy": "Х",
-+  "KJcy": "Ќ",
-+  "Kappa": "Κ",
-+  "Kcedil": "Ķ",
-+  "Kcy": "К",
-+  "Kfr": "𝔎",
-+  "Kopf": "𝕂",
-+  "Kscr": "𝒦",
-+  "LJcy": "Љ",
-+  "LT": "<",
-+  "Lacute": "Ĺ",
-+  "Lambda": "Λ",
-+  "Lang": "⟪",
-+  "Laplacetrf": "ℒ",
-+  "Larr": "↞",
-+  "Lcaron": "Ľ",
-+  "Lcedil": "Ļ",
-+  "Lcy": "Л",
-+  "LeftAngleBracket": "⟨",
-+  "LeftArrow": "←",
-+  "LeftArrowBar": "⇤",
-+  "LeftArrowRightArrow": "⇆",
-+  "LeftCeiling": "⌈",
-+  "LeftDoubleBracket": "⟦",
-+  "LeftDownTeeVector": "⥡",
-+  "LeftDownVector": "⇃",
-+  "LeftDownVectorBar": "⥙",
-+  "LeftFloor": "⌊",
-+  "LeftRightArrow": "↔",
-+  "LeftRightVector": "⥎",
-+  "LeftTee": "⊣",
-+  "LeftTeeArrow": "↤",
-+  "LeftTeeVector": "⥚",
-+  "LeftTriangle": "⊲",
-+  "LeftTriangleBar": "⧏",
-+  "LeftTriangleEqual": "⊴",
-+  "LeftUpDownVector": "⥑",
-+  "LeftUpTeeVector": "⥠",
-+  "LeftUpVector": "↿",
-+  "LeftUpVectorBar": "⥘",
-+  "LeftVector": "↼",
-+  "LeftVectorBar": "⥒",
-+  "Leftarrow": "⇐",
-+  "Leftrightarrow": "⇔",
-+  "LessEqualGreater": "⋚",
-+  "LessFullEqual": "≦",
-+  "LessGreater": "≶",
-+  "LessLess": "⪡",
-+  "LessSlantEqual": "⩽",
-+  "LessTilde": "≲",
-+  "Lfr": "𝔏",
-+  "Ll": "⋘",
-+  "Lleftarrow": "⇚",
-+  "Lmidot": "Ŀ",
-+  "LongLeftArrow": "⟵",
-+  "LongLeftRightArrow": "⟷",
-+  "LongRightArrow": "⟶",
-+  "Longleftarrow": "⟸",
-+  "Longleftrightarrow": "⟺",
-+  "Longrightarrow": "⟹",
-+  "Lopf": "𝕃",
-+  "LowerLeftArrow": "↙",
-+  "LowerRightArrow": "↘",
-+  "Lscr": "ℒ",
-+  "Lsh": "↰",
-+  "Lstrok": "Ł",
-+  "Lt": "≪",
-+  "Map": "⤅",
-+  "Mcy": "М",
-+  "MediumSpace": " ",
-+  "Mellintrf": "ℳ",
-+  "Mfr": "𝔐",
-+  "MinusPlus": "∓",
-+  "Mopf": "𝕄",
-+  "Mscr": "ℳ",
-+  "Mu": "Μ",
-+  "NJcy": "Њ",
-+  "Nacute": "Ń",
-+  "Ncaron": "Ň",
-+  "Ncedil": "Ņ",
-+  "Ncy": "Н",
-+  "NegativeMediumSpace": "​",
-+  "NegativeThickSpace": "​",
-+  "NegativeThinSpace": "​",
-+  "NegativeVeryThinSpace": "​",
-+  "NestedGreaterGreater": "≫",
-+  "NestedLessLess": "≪",
-+  "NewLine": "\\n",
-+  "Nfr": "𝔑",
-+  "NoBreak": "⁠",
-+  "NonBreakingSpace": " ",
-+  "Nopf": "ℕ",
-+  "Not": "⫬",
-+  "NotCongruent": "≢",
-+  "NotCupCap": "≭",
-+  "NotDoubleVerticalBar": "∦",
-+  "NotElement": "∉",
-+  "NotEqual": "≠",
-+  "NotEqualTilde": "≂̸",
-+  "NotExists": "∄",
-+  "NotGreater": "≯",
-+  "NotGreaterEqual": "≱",
-+  "NotGreaterFullEqual": "≧̸",
-+  "NotGreaterGreater": "≫̸",
-+  "NotGreaterLess": "≹",
-+  "NotGreaterSlantEqual": "⩾̸",
-+  "NotGreaterTilde": "≵",
-+  "NotHumpDownHump": "≎̸",
-+  "NotHumpEqual": "≏̸",
-+  "NotLeftTriangle": "⋪",
-+  "NotLeftTriangleBar": "⧏̸",
-+  "NotLeftTriangleEqual": "⋬",
-+  "NotLess": "≮",
-+  "NotLessEqual": "≰",
-+  "NotLessGreater": "≸",
-+  "NotLessLess": "≪̸",
-+  "NotLessSlantEqual": "⩽̸",
-+  "NotLessTilde": "≴",
-+  "NotNestedGreaterGreater": "⪢̸",
-+  "NotNestedLessLess": "⪡̸",
-+  "NotPrecedes": "⊀",
-+  "NotPrecedesEqual": "⪯̸",
-+  "NotPrecedesSlantEqual": "⋠",
-+  "NotReverseElement": "∌",
-+  "NotRightTriangle": "⋫",
-+  "NotRightTriangleBar": "⧐̸",
-+  "NotRightTriangleEqual": "⋭",
-+  "NotSquareSubset": "⊏̸",
-+  "NotSquareSubsetEqual": "⋢",
-+  "NotSquareSuperset": "⊐̸",
-+  "NotSquareSupersetEqual": "⋣",
-+  "NotSubset": "⊂⃒",
-+  "NotSubsetEqual": "⊈",
-+  "NotSucceeds": "⊁",
-+  "NotSucceedsEqual": "⪰̸",
-+  "NotSucceedsSlantEqual": "⋡",
-+  "NotSucceedsTilde": "≿̸",
-+  "NotSuperset": "⊃⃒",
-+  "NotSupersetEqual": "⊉",
-+  "NotTilde": "≁",
-+  "NotTildeEqual": "≄",
-+  "NotTildeFullEqual": "≇",
-+  "NotTildeTilde": "≉",
-+  "NotVerticalBar": "∤",
-+  "Nscr": "𝒩",
-+  "Ntilde": "Ñ",
-+  "Nu": "Ν",
-+  "OElig": "Œ",
-+  "Oacute": "Ó",
-+  "Ocirc": "Ô",
-+  "Ocy": "О",
-+  "Odblac": "Ő",
-+  "Ofr": "𝔒",
-+  "Ograve": "Ò",
-+  "Omacr": "Ō",
-+  "Omega": "Ω",
-+  "Omicron": "Ο",
-+  "Oopf": "𝕆",
-+  "OpenCurlyDoubleQuote": "“",
-+  "OpenCurlyQuote": "‘",
-+  "Or": "⩔",
-+  "Oscr": "𝒪",
-+  "Oslash": "Ø",
-+  "Otilde": "Õ",
-+  "Otimes": "⨷",
-+  "Ouml": "Ö",
-+  "OverBar": "‾",
-+  "OverBrace": "⏞",
-+  "OverBracket": "⎴",
-+  "OverParenthesis": "⏜",
-+  "PartialD": "∂",
-+  "Pcy": "П",
-+  "Pfr": "𝔓",
-+  "Phi": "Φ",
-+  "Pi": "Π",
-+  "PlusMinus": "±",
-+  "Poincareplane": "ℌ",
-+  "Popf": "ℙ",
-+  "Pr": "⪻",
-+  "Precedes": "≺",
-+  "PrecedesEqual": "⪯",
-+  "PrecedesSlantEqual": "≼",
-+  "PrecedesTilde": "≾",
-+  "Prime": "″",
-+  "Product": "∏",
-+  "Proportion": "∷",
-+  "Proportional": "∝",
-+  "Pscr": "𝒫",
-+  "Psi": "Ψ",
-+  "QUOT": "\\"",
-+  "Qfr": "𝔔",
-+  "Qopf": "ℚ",
-+  "Qscr": "𝒬",
-+  "RBarr": "⤐",
-+  "REG": "®",
-+  "Racute": "Ŕ",
-+  "Rang": "⟫",
-+  "Rarr": "↠",
-+  "Rarrtl": "⤖",
-+  "Rcaron": "Ř",
-+  "Rcedil": "Ŗ",
-+  "Rcy": "Р",
-+  "Re": "ℜ",
-+  "ReverseElement": "∋",
-+  "ReverseEquilibrium": "⇋",
-+  "ReverseUpEquilibrium": "⥯",
-+  "Rfr": "ℜ",
-+  "Rho": "Ρ",
-+  "RightAngleBracket": "⟩",
-+  "RightArrow": "→",
-+  "RightArrowBar": "⇥",
-+  "RightArrowLeftArrow": "⇄",
-+  "RightCeiling": "⌉",
-+  "RightDoubleBracket": "⟧",
-+  "RightDownTeeVector": "⥝",
-+  "RightDownVector": "⇂",
-+  "RightDownVectorBar": "⥕",
-+  "RightFloor": "⌋",
-+  "RightTee": "⊢",
-+  "RightTeeArrow": "↦",
-+  "RightTeeVector": "⥛",
-+  "RightTriangle": "⊳",
-+  "RightTriangleBar": "⧐",
-+  "RightTriangleEqual": "⊵",
-+  "RightUpDownVector": "⥏",
-+  "RightUpTeeVector": "⥜",
-+  "RightUpVector": "↾",
-+  "RightUpVectorBar": "⥔",
-+  "RightVector": "⇀",
-+  "RightVectorBar": "⥓",
-+  "Rightarrow": "⇒",
-+  "Ropf": "ℝ",
-+  "RoundImplies": "⥰",
-+  "Rrightarrow": "⇛",
-+  "Rscr": "ℛ",
-+  "Rsh": "↱",
-+  "RuleDelayed": "⧴",
-+  "SHCHcy": "Щ",
-+  "SHcy": "Ш",
-+  "SOFTcy": "Ь",
-+  "Sacute": "Ś",
-+  "Sc": "⪼",
-+  "Scaron": "Š",
-+  "Scedil": "Ş",
-+  "Scirc": "Ŝ",
-+  "Scy": "С",
-+  "Sfr": "𝔖",
-+  "ShortDownArrow": "↓",
-+  "ShortLeftArrow": "←",
-+  "ShortRightArrow": "→",
-+  "ShortUpArrow": "↑",
-+  "Sigma": "Σ",
-+  "SmallCircle": "∘",
-+  "Sopf": "𝕊",
-+  "Sqrt": "√",
-+  "Square": "□",
-+  "SquareIntersection": "⊓",
-+  "SquareSubset": "⊏",
-+  "SquareSubsetEqual": "⊑",
-+  "SquareSuperset": "⊐",
-+  "SquareSupersetEqual": "⊒",
-+  "SquareUnion": "⊔",
-+  "Sscr": "𝒮",
-+  "Star": "⋆",
-+  "Sub": "⋐",
-+  "Subset": "⋐",
-+  "SubsetEqual": "⊆",
-+  "Succeeds": "≻",
-+  "SucceedsEqual": "⪰",
-+  "SucceedsSlantEqual": "≽",
-+  "SucceedsTilde": "≿",
-+  "SuchThat": "∋",
-+  "Sum": "∑",
-+  "Sup": "⋑",
-+  "Superset": "⊃",
-+  "SupersetEqual": "⊇",
-+  "Supset": "⋑",
-+  "THORN": "Þ",
-+  "TRADE": "™",
-+  "TSHcy": "Ћ",
-+  "TScy": "Ц",
-+  "Tab": "	",
-+  "Tau": "Τ",
-+  "Tcaron": "Ť",
-+  "Tcedil": "Ţ",
-+  "Tcy": "Т",
-+  "Tfr": "𝔗",
-+  "Therefore": "∴",
-+  "Theta": "Θ",
-+  "ThickSpace": "  ",
-+  "ThinSpace": " ",
-+  "Tilde": "∼",
-+  "TildeEqual": "≃",
-+  "TildeFullEqual": "≅",
-+  "TildeTilde": "≈",
-+  "Topf": "𝕋",
-+  "TripleDot": "⃛",
-+  "Tscr": "𝒯",
-+  "Tstrok": "Ŧ",
-+  "Uacute": "Ú",
-+  "Uarr": "↟",
-+  "Uarrocir": "⥉",
-+  "Ubrcy": "Ў",
-+  "Ubreve": "Ŭ",
-+  "Ucirc": "Û",
-+  "Ucy": "У",
-+  "Udblac": "Ű",
-+  "Ufr": "𝔘",
-+  "Ugrave": "Ù",
-+  "Umacr": "Ū",
-+  "UnderBar": "_",
-+  "UnderBrace": "⏟",
-+  "UnderBracket": "⎵",
-+  "UnderParenthesis": "⏝",
-+  "Union": "⋃",
-+  "UnionPlus": "⊎",
-+  "Uogon": "Ų",
-+  "Uopf": "𝕌",
-+  "UpArrow": "↑",
-+  "UpArrowBar": "⤒",
-+  "UpArrowDownArrow": "⇅",
-+  "UpDownArrow": "↕",
-+  "UpEquilibrium": "⥮",
-+  "UpTee": "⊥",
-+  "UpTeeArrow": "↥",
-+  "Uparrow": "⇑",
-+  "Updownarrow": "⇕",
-+  "UpperLeftArrow": "↖",
-+  "UpperRightArrow": "↗",
-+  "Upsi": "ϒ",
-+  "Upsilon": "Υ",
-+  "Uring": "Ů",
-+  "Uscr": "𝒰",
-+  "Utilde": "Ũ",
-+  "Uuml": "Ü",
-+  "VDash": "⊫",
-+  "Vbar": "⫫",
-+  "Vcy": "В",
-+  "Vdash": "⊩",
-+  "Vdashl": "⫦",
-+  "Vee": "⋁",
-+  "Verbar": "‖",
-+  "Vert": "‖",
-+  "VerticalBar": "∣",
-+  "VerticalLine": "|",
-+  "VerticalSeparator": "❘",
-+  "VerticalTilde": "≀",
-+  "VeryThinSpace": " ",
-+  "Vfr": "𝔙",
-+  "Vopf": "𝕍",
-+  "Vscr": "𝒱",
-+  "Vvdash": "⊪",
-+  "Wcirc": "Ŵ",
-+  "Wedge": "⋀",
-+  "Wfr": "𝔚",
-+  "Wopf": "𝕎",
-+  "Wscr": "𝒲",
-+  "Xfr": "𝔛",
-+  "Xi": "Ξ",
-+  "Xopf": "𝕏",
-+  "Xscr": "𝒳",
-+  "YAcy": "Я",
-+  "YIcy": "Ї",
-+  "YUcy": "Ю",
-+  "Yacute": "Ý",
-+  "Ycirc": "Ŷ",
-+  "Ycy": "Ы",
-+  "Yfr": "𝔜",
-+  "Yopf": "𝕐",
-+  "Yscr": "𝒴",
-+  "Yuml": "Ÿ",
-+  "ZHcy": "Ж",
-+  "Zacute": "Ź",
-+  "Zcaron": "Ž",
-+  "Zcy": "З",
-+  "Zdot": "Ż",
-+  "ZeroWidthSpace": "​",
-+  "Zeta": "Ζ",
-+  "Zfr": "ℨ",
-+  "Zopf": "ℤ",
-+  "Zscr": "𝒵",
-+  "aacute": "á",
-+  "abreve": "ă",
-+  "ac": "∾",
-+  "acE": "∾̳",
-+  "acd": "∿",
-+  "acirc": "â",
-+  "acute": "´",
-+  "acy": "а",
-+  "aelig": "æ",
-+  "af": "⁡",
-+  "afr": "𝔞",
-+  "agrave": "à",
-+  "alefsym": "ℵ",
-+  "aleph": "ℵ",
-+  "alpha": "α",
-+  "amacr": "ā",
-+  "amalg": "⨿",
-+  "amp": "&",
-+  "and": "∧",
-+  "andand": "⩕",
-+  "andd": "⩜",
-+  "andslope": "⩘",
-+  "andv": "⩚",
-+  "ang": "∠",
-+  "ange": "⦤",
-+  "angle": "∠",
-+  "angmsd": "∡",
-+  "angmsdaa": "⦨",
-+  "angmsdab": "⦩",
-+  "angmsdac": "⦪",
-+  "angmsdad": "⦫",
-+  "angmsdae": "⦬",
-+  "angmsdaf": "⦭",
-+  "angmsdag": "⦮",
-+  "angmsdah": "⦯",
-+  "angrt": "∟",
-+  "angrtvb": "⊾",
-+  "angrtvbd": "⦝",
-+  "angsph": "∢",
-+  "angst": "Å",
-+  "angzarr": "⍼",
-+  "aogon": "ą",
-+  "aopf": "𝕒",
-+  "ap": "≈",
-+  "apE": "⩰",
-+  "apacir": "⩯",
-+  "ape": "≊",
-+  "apid": "≋",
-+  "apos": "'",
-+  "approx": "≈",
-+  "approxeq": "≊",
-+  "aring": "å",
-+  "ascr": "𝒶",
-+  "ast": "*",
-+  "asymp": "≈",
-+  "asympeq": "≍",
-+  "atilde": "ã",
-+  "auml": "ä",
-+  "awconint": "∳",
-+  "awint": "⨑",
-+  "bNot": "⫭",
-+  "backcong": "≌",
-+  "backepsilon": "϶",
-+  "backprime": "‵",
-+  "backsim": "∽",
-+  "backsimeq": "⋍",
-+  "barvee": "⊽",
-+  "barwed": "⌅",
-+  "barwedge": "⌅",
-+  "bbrk": "⎵",
-+  "bbrktbrk": "⎶",
-+  "bcong": "≌",
-+  "bcy": "б",
-+  "bdquo": "„",
-+  "becaus": "∵",
-+  "because": "∵",
-+  "bemptyv": "⦰",
-+  "bepsi": "϶",
-+  "bernou": "ℬ",
-+  "beta": "β",
-+  "beth": "ℶ",
-+  "between": "≬",
-+  "bfr": "𝔟",
-+  "bigcap": "⋂",
-+  "bigcirc": "◯",
-+  "bigcup": "⋃",
-+  "bigodot": "⨀",
-+  "bigoplus": "⨁",
-+  "bigotimes": "⨂",
-+  "bigsqcup": "⨆",
-+  "bigstar": "★",
-+  "bigtriangledown": "▽",
-+  "bigtriangleup": "△",
-+  "biguplus": "⨄",
-+  "bigvee": "⋁",
-+  "bigwedge": "⋀",
-+  "bkarow": "⤍",
-+  "blacklozenge": "⧫",
-+  "blacksquare": "▪",
-+  "blacktriangle": "▴",
-+  "blacktriangledown": "▾",
-+  "blacktriangleleft": "◂",
-+  "blacktriangleright": "▸",
-+  "blank": "␣",
-+  "blk12": "▒",
-+  "blk14": "░",
-+  "blk34": "▓",
-+  "block": "█",
-+  "bne": "=⃥",
-+  "bnequiv": "≡⃥",
-+  "bnot": "⌐",
-+  "bopf": "𝕓",
-+  "bot": "⊥",
-+  "bottom": "⊥",
-+  "bowtie": "⋈",
-+  "boxDL": "╗",
-+  "boxDR": "╔",
-+  "boxDl": "╖",
-+  "boxDr": "╓",
-+  "boxH": "═",
-+  "boxHD": "╦",
-+  "boxHU": "╩",
-+  "boxHd": "╤",
-+  "boxHu": "╧",
-+  "boxUL": "╝",
-+  "boxUR": "╚",
-+  "boxUl": "╜",
-+  "boxUr": "╙",
-+  "boxV": "║",
-+  "boxVH": "╬",
-+  "boxVL": "╣",
-+  "boxVR": "╠",
-+  "boxVh": "╫",
-+  "boxVl": "╢",
-+  "boxVr": "╟",
-+  "boxbox": "⧉",
-+  "boxdL": "╕",
-+  "boxdR": "╒",
-+  "boxdl": "┐",
-+  "boxdr": "┌",
-+  "boxh": "─",
-+  "boxhD": "╥",
-+  "boxhU": "╨",
-+  "boxhd": "┬",
-+  "boxhu": "┴",
-+  "boxminus": "⊟",
-+  "boxplus": "⊞",
-+  "boxtimes": "⊠",
-+  "boxuL": "╛",
-+  "boxuR": "╘",
-+  "boxul": "┘",
-+  "boxur": "└",
-+  "boxv": "│",
-+  "boxvH": "╪",
-+  "boxvL": "╡",
-+  "boxvR": "╞",
-+  "boxvh": "┼",
-+  "boxvl": "┤",
-+  "boxvr": "├",
-+  "bprime": "‵",
-+  "breve": "˘",
-+  "brvbar": "¦",
-+  "bscr": "𝒷",
-+  "bsemi": "⁏",
-+  "bsim": "∽",
-+  "bsime": "⋍",
-+  "bsol": "\\\\",
-+  "bsolb": "⧅",
-+  "bsolhsub": "⟈",
-+  "bull": "•",
-+  "bullet": "•",
-+  "bump": "≎",
-+  "bumpE": "⪮",
-+  "bumpe": "≏",
-+  "bumpeq": "≏",
-+  "cacute": "ć",
-+  "cap": "∩",
-+  "capand": "⩄",
-+  "capbrcup": "⩉",
-+  "capcap": "⩋",
-+  "capcup": "⩇",
-+  "capdot": "⩀",
-+  "caps": "∩︀",
-+  "caret": "⁁",
-+  "caron": "ˇ",
-+  "ccaps": "⩍",
-+  "ccaron": "č",
-+  "ccedil": "ç",
-+  "ccirc": "ĉ",
-+  "ccups": "⩌",
-+  "ccupssm": "⩐",
-+  "cdot": "ċ",
-+  "cedil": "¸",
-+  "cemptyv": "⦲",
-+  "cent": "¢",
-+  "centerdot": "·",
-+  "cfr": "𝔠",
-+  "chcy": "ч",
-+  "check": "✓",
-+  "checkmark": "✓",
-+  "chi": "χ",
-+  "cir": "○",
-+  "cirE": "⧃",
-+  "circ": "ˆ",
-+  "circeq": "≗",
-+  "circlearrowleft": "↺",
-+  "circlearrowright": "↻",
-+  "circledR": "®",
-+  "circledS": "Ⓢ",
-+  "circledast": "⊛",
-+  "circledcirc": "⊚",
-+  "circleddash": "⊝",
-+  "cire": "≗",
-+  "cirfnint": "⨐",
-+  "cirmid": "⫯",
-+  "cirscir": "⧂",
-+  "clubs": "♣",
-+  "clubsuit": "♣",
-+  "colon": ":",
-+  "colone": "≔",
-+  "coloneq": "≔",
-+  "comma": ",",
-+  "commat": "@",
-+  "comp": "∁",
-+  "compfn": "∘",
-+  "complement": "∁",
-+  "complexes": "ℂ",
-+  "cong": "≅",
-+  "congdot": "⩭",
-+  "conint": "∮",
-+  "copf": "𝕔",
-+  "coprod": "∐",
-+  "copy": "©",
-+  "copysr": "℗",
-+  "crarr": "↵",
-+  "cross": "✗",
-+  "cscr": "𝒸",
-+  "csub": "⫏",
-+  "csube": "⫑",
-+  "csup": "⫐",
-+  "csupe": "⫒",
-+  "ctdot": "⋯",
-+  "cudarrl": "⤸",
-+  "cudarrr": "⤵",
-+  "cuepr": "⋞",
-+  "cuesc": "⋟",
-+  "cularr": "↶",
-+  "cularrp": "⤽",
-+  "cup": "∪",
-+  "cupbrcap": "⩈",
-+  "cupcap": "⩆",
-+  "cupcup": "⩊",
-+  "cupdot": "⊍",
-+  "cupor": "⩅",
-+  "cups": "∪︀",
-+  "curarr": "↷",
-+  "curarrm": "⤼",
-+  "curlyeqprec": "⋞",
-+  "curlyeqsucc": "⋟",
-+  "curlyvee": "⋎",
-+  "curlywedge": "⋏",
-+  "curren": "¤",
-+  "curvearrowleft": "↶",
-+  "curvearrowright": "↷",
-+  "cuvee": "⋎",
-+  "cuwed": "⋏",
-+  "cwconint": "∲",
-+  "cwint": "∱",
-+  "cylcty": "⌭",
-+  "dArr": "⇓",
-+  "dHar": "⥥",
-+  "dagger": "†",
-+  "daleth": "ℸ",
-+  "darr": "↓",
-+  "dash": "‐",
-+  "dashv": "⊣",
-+  "dbkarow": "⤏",
-+  "dblac": "˝",
-+  "dcaron": "ď",
-+  "dcy": "д",
-+  "dd": "ⅆ",
-+  "ddagger": "‡",
-+  "ddarr": "⇊",
-+  "ddotseq": "⩷",
-+  "deg": "°",
-+  "delta": "δ",
-+  "demptyv": "⦱",
-+  "dfisht": "⥿",
-+  "dfr": "𝔡",
-+  "dharl": "⇃",
-+  "dharr": "⇂",
-+  "diam": "⋄",
-+  "diamond": "⋄",
-+  "diamondsuit": "♦",
-+  "diams": "♦",
-+  "die": "¨",
-+  "digamma": "ϝ",
-+  "disin": "⋲",
-+  "div": "÷",
-+  "divide": "÷",
-+  "divideontimes": "⋇",
-+  "divonx": "⋇",
-+  "djcy": "ђ",
-+  "dlcorn": "⌞",
-+  "dlcrop": "⌍",
-+  "dollar": "$",
-+  "dopf": "𝕕",
-+  "dot": "˙",
-+  "doteq": "≐",
-+  "doteqdot": "≑",
-+  "dotminus": "∸",
-+  "dotplus": "∔",
-+  "dotsquare": "⊡",
-+  "doublebarwedge": "⌆",
-+  "downarrow": "↓",
-+  "downdownarrows": "⇊",
-+  "downharpoonleft": "⇃",
-+  "downharpoonright": "⇂",
-+  "drbkarow": "⤐",
-+  "drcorn": "⌟",
-+  "drcrop": "⌌",
-+  "dscr": "𝒹",
-+  "dscy": "ѕ",
-+  "dsol": "⧶",
-+  "dstrok": "đ",
-+  "dtdot": "⋱",
-+  "dtri": "▿",
-+  "dtrif": "▾",
-+  "duarr": "⇵",
-+  "duhar": "⥯",
-+  "dwangle": "⦦",
-+  "dzcy": "џ",
-+  "dzigrarr": "⟿",
-+  "eDDot": "⩷",
-+  "eDot": "≑",
-+  "eacute": "é",
-+  "easter": "⩮",
-+  "ecaron": "ě",
-+  "ecir": "≖",
-+  "ecirc": "ê",
-+  "ecolon": "≕",
-+  "ecy": "э",
-+  "edot": "ė",
-+  "ee": "ⅇ",
-+  "efDot": "≒",
-+  "efr": "𝔢",
-+  "eg": "⪚",
-+  "egrave": "è",
-+  "egs": "⪖",
-+  "egsdot": "⪘",
-+  "el": "⪙",
-+  "elinters": "⏧",
-+  "ell": "ℓ",
-+  "els": "⪕",
-+  "elsdot": "⪗",
-+  "emacr": "ē",
-+  "empty": "∅",
-+  "emptyset": "∅",
-+  "emptyv": "∅",
-+  "emsp13": " ",
-+  "emsp14": " ",
-+  "emsp": " ",
-+  "eng": "ŋ",
-+  "ensp": " ",
-+  "eogon": "ę",
-+  "eopf": "𝕖",
-+  "epar": "⋕",
-+  "eparsl": "⧣",
-+  "eplus": "⩱",
-+  "epsi": "ε",
-+  "epsilon": "ε",
-+  "epsiv": "ϵ",
-+  "eqcirc": "≖",
-+  "eqcolon": "≕",
-+  "eqsim": "≂",
-+  "eqslantgtr": "⪖",
-+  "eqslantless": "⪕",
-+  "equals": "=",
-+  "equest": "≟",
-+  "equiv": "≡",
-+  "equivDD": "⩸",
-+  "eqvparsl": "⧥",
-+  "erDot": "≓",
-+  "erarr": "⥱",
-+  "escr": "ℯ",
-+  "esdot": "≐",
-+  "esim": "≂",
-+  "eta": "η",
-+  "eth": "ð",
-+  "euml": "ë",
-+  "euro": "€",
-+  "excl": "!",
-+  "exist": "∃",
-+  "expectation": "ℰ",
-+  "exponentiale": "ⅇ",
-+  "fallingdotseq": "≒",
-+  "fcy": "ф",
-+  "female": "♀",
-+  "ffilig": "ﬃ",
-+  "fflig": "ﬀ",
-+  "ffllig": "ﬄ",
-+  "ffr": "𝔣",
-+  "filig": "ﬁ",
-+  "fjlig": "fj",
-+  "flat": "♭",
-+  "fllig": "ﬂ",
-+  "fltns": "▱",
-+  "fnof": "ƒ",
-+  "fopf": "𝕗",
-+  "forall": "∀",
-+  "fork": "⋔",
-+  "forkv": "⫙",
-+  "fpartint": "⨍",
-+  "frac12": "½",
-+  "frac13": "⅓",
-+  "frac14": "¼",
-+  "frac15": "⅕",
-+  "frac16": "⅙",
-+  "frac18": "⅛",
-+  "frac23": "⅔",
-+  "frac25": "⅖",
-+  "frac34": "¾",
-+  "frac35": "⅗",
-+  "frac38": "⅜",
-+  "frac45": "⅘",
-+  "frac56": "⅚",
-+  "frac58": "⅝",
-+  "frac78": "⅞",
-+  "frasl": "⁄",
-+  "frown": "⌢",
-+  "fscr": "𝒻",
-+  "gE": "≧",
-+  "gEl": "⪌",
-+  "gacute": "ǵ",
-+  "gamma": "γ",
-+  "gammad": "ϝ",
-+  "gap": "⪆",
-+  "gbreve": "ğ",
-+  "gcirc": "ĝ",
-+  "gcy": "г",
-+  "gdot": "ġ",
-+  "ge": "≥",
-+  "gel": "⋛",
-+  "geq": "≥",
-+  "geqq": "≧",
-+  "geqslant": "⩾",
-+  "ges": "⩾",
-+  "gescc": "⪩",
-+  "gesdot": "⪀",
-+  "gesdoto": "⪂",
-+  "gesdotol": "⪄",
-+  "gesl": "⋛︀",
-+  "gesles": "⪔",
-+  "gfr": "𝔤",
-+  "gg": "≫",
-+  "ggg": "⋙",
-+  "gimel": "ℷ",
-+  "gjcy": "ѓ",
-+  "gl": "≷",
-+  "glE": "⪒",
-+  "gla": "⪥",
-+  "glj": "⪤",
-+  "gnE": "≩",
-+  "gnap": "⪊",
-+  "gnapprox": "⪊",
-+  "gne": "⪈",
-+  "gneq": "⪈",
-+  "gneqq": "≩",
-+  "gnsim": "⋧",
-+  "gopf": "𝕘",
-+  "grave": "\`",
-+  "gscr": "ℊ",
-+  "gsim": "≳",
-+  "gsime": "⪎",
-+  "gsiml": "⪐",
-+  "gt": ">",
-+  "gtcc": "⪧",
-+  "gtcir": "⩺",
-+  "gtdot": "⋗",
-+  "gtlPar": "⦕",
-+  "gtquest": "⩼",
-+  "gtrapprox": "⪆",
-+  "gtrarr": "⥸",
-+  "gtrdot": "⋗",
-+  "gtreqless": "⋛",
-+  "gtreqqless": "⪌",
-+  "gtrless": "≷",
-+  "gtrsim": "≳",
-+  "gvertneqq": "≩︀",
-+  "gvnE": "≩︀",
-+  "hArr": "⇔",
-+  "hairsp": " ",
-+  "half": "½",
-+  "hamilt": "ℋ",
-+  "hardcy": "ъ",
-+  "harr": "↔",
-+  "harrcir": "⥈",
-+  "harrw": "↭",
-+  "hbar": "ℏ",
-+  "hcirc": "ĥ",
-+  "hearts": "♥",
-+  "heartsuit": "♥",
-+  "hellip": "…",
-+  "hercon": "⊹",
-+  "hfr": "𝔥",
-+  "hksearow": "⤥",
-+  "hkswarow": "⤦",
-+  "hoarr": "⇿",
-+  "homtht": "∻",
-+  "hookleftarrow": "↩",
-+  "hookrightarrow": "↪",
-+  "hopf": "𝕙",
-+  "horbar": "―",
-+  "hscr": "𝒽",
-+  "hslash": "ℏ",
-+  "hstrok": "ħ",
-+  "hybull": "⁃",
-+  "hyphen": "‐",
-+  "iacute": "í",
-+  "ic": "⁣",
-+  "icirc": "î",
-+  "icy": "и",
-+  "iecy": "е",
-+  "iexcl": "¡",
-+  "iff": "⇔",
-+  "ifr": "𝔦",
-+  "igrave": "ì",
-+  "ii": "ⅈ",
-+  "iiiint": "⨌",
-+  "iiint": "∭",
-+  "iinfin": "⧜",
-+  "iiota": "℩",
-+  "ijlig": "ĳ",
-+  "imacr": "ī",
-+  "image": "ℑ",
-+  "imagline": "ℐ",
-+  "imagpart": "ℑ",
-+  "imath": "ı",
-+  "imof": "⊷",
-+  "imped": "Ƶ",
-+  "in": "∈",
-+  "incare": "℅",
-+  "infin": "∞",
-+  "infintie": "⧝",
-+  "inodot": "ı",
-+  "int": "∫",
-+  "intcal": "⊺",
-+  "integers": "ℤ",
-+  "intercal": "⊺",
-+  "intlarhk": "⨗",
-+  "intprod": "⨼",
-+  "iocy": "ё",
-+  "iogon": "į",
-+  "iopf": "𝕚",
-+  "iota": "ι",
-+  "iprod": "⨼",
-+  "iquest": "¿",
-+  "iscr": "𝒾",
-+  "isin": "∈",
-+  "isinE": "⋹",
-+  "isindot": "⋵",
-+  "isins": "⋴",
-+  "isinsv": "⋳",
-+  "isinv": "∈",
-+  "it": "⁢",
-+  "itilde": "ĩ",
-+  "iukcy": "і",
-+  "iuml": "ï",
-+  "jcirc": "ĵ",
-+  "jcy": "й",
-+  "jfr": "𝔧",
-+  "jmath": "ȷ",
-+  "jopf": "𝕛",
-+  "jscr": "𝒿",
-+  "jsercy": "ј",
-+  "jukcy": "є",
-+  "kappa": "κ",
-+  "kappav": "ϰ",
-+  "kcedil": "ķ",
-+  "kcy": "к",
-+  "kfr": "𝔨",
-+  "kgreen": "ĸ",
-+  "khcy": "х",
-+  "kjcy": "ќ",
-+  "kopf": "𝕜",
-+  "kscr": "𝓀",
-+  "lAarr": "⇚",
-+  "lArr": "⇐",
-+  "lAtail": "⤛",
-+  "lBarr": "⤎",
-+  "lE": "≦",
-+  "lEg": "⪋",
-+  "lHar": "⥢",
-+  "lacute": "ĺ",
-+  "laemptyv": "⦴",
-+  "lagran": "ℒ",
-+  "lambda": "λ",
-+  "lang": "⟨",
-+  "langd": "⦑",
-+  "langle": "⟨",
-+  "lap": "⪅",
-+  "laquo": "«",
-+  "larr": "←",
-+  "larrb": "⇤",
-+  "larrbfs": "⤟",
-+  "larrfs": "⤝",
-+  "larrhk": "↩",
-+  "larrlp": "↫",
-+  "larrpl": "⤹",
-+  "larrsim": "⥳",
-+  "larrtl": "↢",
-+  "lat": "⪫",
-+  "latail": "⤙",
-+  "late": "⪭",
-+  "lates": "⪭︀",
-+  "lbarr": "⤌",
-+  "lbbrk": "❲",
-+  "lbrace": "{",
-+  "lbrack": "[",
-+  "lbrke": "⦋",
-+  "lbrksld": "⦏",
-+  "lbrkslu": "⦍",
-+  "lcaron": "ľ",
-+  "lcedil": "ļ",
-+  "lceil": "⌈",
-+  "lcub": "{",
-+  "lcy": "л",
-+  "ldca": "⤶",
-+  "ldquo": "“",
-+  "ldquor": "„",
-+  "ldrdhar": "⥧",
-+  "ldrushar": "⥋",
-+  "ldsh": "↲",
-+  "le": "≤",
-+  "leftarrow": "←",
-+  "leftarrowtail": "↢",
-+  "leftharpoondown": "↽",
-+  "leftharpoonup": "↼",
-+  "leftleftarrows": "⇇",
-+  "leftrightarrow": "↔",
-+  "leftrightarrows": "⇆",
-+  "leftrightharpoons": "⇋",
-+  "leftrightsquigarrow": "↭",
-+  "leftthreetimes": "⋋",
-+  "leg": "⋚",
-+  "leq": "≤",
-+  "leqq": "≦",
-+  "leqslant": "⩽",
-+  "les": "⩽",
-+  "lescc": "⪨",
-+  "lesdot": "⩿",
-+  "lesdoto": "⪁",
-+  "lesdotor": "⪃",
-+  "lesg": "⋚︀",
-+  "lesges": "⪓",
-+  "lessapprox": "⪅",
-+  "lessdot": "⋖",
-+  "lesseqgtr": "⋚",
-+  "lesseqqgtr": "⪋",
-+  "lessgtr": "≶",
-+  "lesssim": "≲",
-+  "lfisht": "⥼",
-+  "lfloor": "⌊",
-+  "lfr": "𝔩",
-+  "lg": "≶",
-+  "lgE": "⪑",
-+  "lhard": "↽",
-+  "lharu": "↼",
-+  "lharul": "⥪",
-+  "lhblk": "▄",
-+  "ljcy": "љ",
-+  "ll": "≪",
-+  "llarr": "⇇",
-+  "llcorner": "⌞",
-+  "llhard": "⥫",
-+  "lltri": "◺",
-+  "lmidot": "ŀ",
-+  "lmoust": "⎰",
-+  "lmoustache": "⎰",
-+  "lnE": "≨",
-+  "lnap": "⪉",
-+  "lnapprox": "⪉",
-+  "lne": "⪇",
-+  "lneq": "⪇",
-+  "lneqq": "≨",
-+  "lnsim": "⋦",
-+  "loang": "⟬",
-+  "loarr": "⇽",
-+  "lobrk": "⟦",
-+  "longleftarrow": "⟵",
-+  "longleftrightarrow": "⟷",
-+  "longmapsto": "⟼",
-+  "longrightarrow": "⟶",
-+  "looparrowleft": "↫",
-+  "looparrowright": "↬",
-+  "lopar": "⦅",
-+  "lopf": "𝕝",
-+  "loplus": "⨭",
-+  "lotimes": "⨴",
-+  "lowast": "∗",
-+  "lowbar": "_",
-+  "loz": "◊",
-+  "lozenge": "◊",
-+  "lozf": "⧫",
-+  "lpar": "(",
-+  "lparlt": "⦓",
-+  "lrarr": "⇆",
-+  "lrcorner": "⌟",
-+  "lrhar": "⇋",
-+  "lrhard": "⥭",
-+  "lrm": "‎",
-+  "lrtri": "⊿",
-+  "lsaquo": "‹",
-+  "lscr": "𝓁",
-+  "lsh": "↰",
-+  "lsim": "≲",
-+  "lsime": "⪍",
-+  "lsimg": "⪏",
-+  "lsqb": "[",
-+  "lsquo": "‘",
-+  "lsquor": "‚",
-+  "lstrok": "ł",
-+  "lt": "<",
-+  "ltcc": "⪦",
-+  "ltcir": "⩹",
-+  "ltdot": "⋖",
-+  "lthree": "⋋",
-+  "ltimes": "⋉",
-+  "ltlarr": "⥶",
-+  "ltquest": "⩻",
-+  "ltrPar": "⦖",
-+  "ltri": "◃",
-+  "ltrie": "⊴",
-+  "ltrif": "◂",
-+  "lurdshar": "⥊",
-+  "luruhar": "⥦",
-+  "lvertneqq": "≨︀",
-+  "lvnE": "≨︀",
-+  "mDDot": "∺",
-+  "macr": "¯",
-+  "male": "♂",
-+  "malt": "✠",
-+  "maltese": "✠",
-+  "map": "↦",
-+  "mapsto": "↦",
-+  "mapstodown": "↧",
-+  "mapstoleft": "↤",
-+  "mapstoup": "↥",
-+  "marker": "▮",
-+  "mcomma": "⨩",
-+  "mcy": "м",
-+  "mdash": "—",
-+  "measuredangle": "∡",
-+  "mfr": "𝔪",
-+  "mho": "℧",
-+  "micro": "µ",
-+  "mid": "∣",
-+  "midast": "*",
-+  "midcir": "⫰",
-+  "middot": "·",
-+  "minus": "−",
-+  "minusb": "⊟",
-+  "minusd": "∸",
-+  "minusdu": "⨪",
-+  "mlcp": "⫛",
-+  "mldr": "…",
-+  "mnplus": "∓",
-+  "models": "⊧",
-+  "mopf": "𝕞",
-+  "mp": "∓",
-+  "mscr": "𝓂",
-+  "mstpos": "∾",
-+  "mu": "μ",
-+  "multimap": "⊸",
-+  "mumap": "⊸",
-+  "nGg": "⋙̸",
-+  "nGt": "≫⃒",
-+  "nGtv": "≫̸",
-+  "nLeftarrow": "⇍",
-+  "nLeftrightarrow": "⇎",
-+  "nLl": "⋘̸",
-+  "nLt": "≪⃒",
-+  "nLtv": "≪̸",
-+  "nRightarrow": "⇏",
-+  "nVDash": "⊯",
-+  "nVdash": "⊮",
-+  "nabla": "∇",
-+  "nacute": "ń",
-+  "nang": "∠⃒",
-+  "nap": "≉",
-+  "napE": "⩰̸",
-+  "napid": "≋̸",
-+  "napos": "ŉ",
-+  "napprox": "≉",
-+  "natur": "♮",
-+  "natural": "♮",
-+  "naturals": "ℕ",
-+  "nbsp": " ",
-+  "nbump": "≎̸",
-+  "nbumpe": "≏̸",
-+  "ncap": "⩃",
-+  "ncaron": "ň",
-+  "ncedil": "ņ",
-+  "ncong": "≇",
-+  "ncongdot": "⩭̸",
-+  "ncup": "⩂",
-+  "ncy": "н",
-+  "ndash": "–",
-+  "ne": "≠",
-+  "neArr": "⇗",
-+  "nearhk": "⤤",
-+  "nearr": "↗",
-+  "nearrow": "↗",
-+  "nedot": "≐̸",
-+  "nequiv": "≢",
-+  "nesear": "⤨",
-+  "nesim": "≂̸",
-+  "nexist": "∄",
-+  "nexists": "∄",
-+  "nfr": "𝔫",
-+  "ngE": "≧̸",
-+  "nge": "≱",
-+  "ngeq": "≱",
-+  "ngeqq": "≧̸",
-+  "ngeqslant": "⩾̸",
-+  "nges": "⩾̸",
-+  "ngsim": "≵",
-+  "ngt": "≯",
-+  "ngtr": "≯",
-+  "nhArr": "⇎",
-+  "nharr": "↮",
-+  "nhpar": "⫲",
-+  "ni": "∋",
-+  "nis": "⋼",
-+  "nisd": "⋺",
-+  "niv": "∋",
-+  "njcy": "њ",
-+  "nlArr": "⇍",
-+  "nlE": "≦̸",
-+  "nlarr": "↚",
-+  "nldr": "‥",
-+  "nle": "≰",
-+  "nleftarrow": "↚",
-+  "nleftrightarrow": "↮",
-+  "nleq": "≰",
-+  "nleqq": "≦̸",
-+  "nleqslant": "⩽̸",
-+  "nles": "⩽̸",
-+  "nless": "≮",
-+  "nlsim": "≴",
-+  "nlt": "≮",
-+  "nltri": "⋪",
-+  "nltrie": "⋬",
-+  "nmid": "∤",
-+  "nopf": "𝕟",
-+  "not": "¬",
-+  "notin": "∉",
-+  "notinE": "⋹̸",
-+  "notindot": "⋵̸",
-+  "notinva": "∉",
-+  "notinvb": "⋷",
-+  "notinvc": "⋶",
-+  "notni": "∌",
-+  "notniva": "∌",
-+  "notnivb": "⋾",
-+  "notnivc": "⋽",
-+  "npar": "∦",
-+  "nparallel": "∦",
-+  "nparsl": "⫽⃥",
-+  "npart": "∂̸",
-+  "npolint": "⨔",
-+  "npr": "⊀",
-+  "nprcue": "⋠",
-+  "npre": "⪯̸",
-+  "nprec": "⊀",
-+  "npreceq": "⪯̸",
-+  "nrArr": "⇏",
-+  "nrarr": "↛",
-+  "nrarrc": "⤳̸",
-+  "nrarrw": "↝̸",
-+  "nrightarrow": "↛",
-+  "nrtri": "⋫",
-+  "nrtrie": "⋭",
-+  "nsc": "⊁",
-+  "nsccue": "⋡",
-+  "nsce": "⪰̸",
-+  "nscr": "𝓃",
-+  "nshortmid": "∤",
-+  "nshortparallel": "∦",
-+  "nsim": "≁",
-+  "nsime": "≄",
-+  "nsimeq": "≄",
-+  "nsmid": "∤",
-+  "nspar": "∦",
-+  "nsqsube": "⋢",
-+  "nsqsupe": "⋣",
-+  "nsub": "⊄",
-+  "nsubE": "⫅̸",
-+  "nsube": "⊈",
-+  "nsubset": "⊂⃒",
-+  "nsubseteq": "⊈",
-+  "nsubseteqq": "⫅̸",
-+  "nsucc": "⊁",
-+  "nsucceq": "⪰̸",
-+  "nsup": "⊅",
-+  "nsupE": "⫆̸",
-+  "nsupe": "⊉",
-+  "nsupset": "⊃⃒",
-+  "nsupseteq": "⊉",
-+  "nsupseteqq": "⫆̸",
-+  "ntgl": "≹",
-+  "ntilde": "ñ",
-+  "ntlg": "≸",
-+  "ntriangleleft": "⋪",
-+  "ntrianglelefteq": "⋬",
-+  "ntriangleright": "⋫",
-+  "ntrianglerighteq": "⋭",
-+  "nu": "ν",
-+  "num": "#",
-+  "numero": "№",
-+  "numsp": " ",
-+  "nvDash": "⊭",
-+  "nvHarr": "⤄",
-+  "nvap": "≍⃒",
-+  "nvdash": "⊬",
-+  "nvge": "≥⃒",
-+  "nvgt": ">⃒",
-+  "nvinfin": "⧞",
-+  "nvlArr": "⤂",
-+  "nvle": "≤⃒",
-+  "nvlt": "<⃒",
-+  "nvltrie": "⊴⃒",
-+  "nvrArr": "⤃",
-+  "nvrtrie": "⊵⃒",
-+  "nvsim": "∼⃒",
-+  "nwArr": "⇖",
-+  "nwarhk": "⤣",
-+  "nwarr": "↖",
-+  "nwarrow": "↖",
-+  "nwnear": "⤧",
-+  "oS": "Ⓢ",
-+  "oacute": "ó",
-+  "oast": "⊛",
-+  "ocir": "⊚",
-+  "ocirc": "ô",
-+  "ocy": "о",
-+  "odash": "⊝",
-+  "odblac": "ő",
-+  "odiv": "⨸",
-+  "odot": "⊙",
-+  "odsold": "⦼",
-+  "oelig": "œ",
-+  "ofcir": "⦿",
-+  "ofr": "𝔬",
-+  "ogon": "˛",
-+  "ograve": "ò",
-+  "ogt": "⧁",
-+  "ohbar": "⦵",
-+  "ohm": "Ω",
-+  "oint": "∮",
-+  "olarr": "↺",
-+  "olcir": "⦾",
-+  "olcross": "⦻",
-+  "oline": "‾",
-+  "olt": "⧀",
-+  "omacr": "ō",
-+  "omega": "ω",
-+  "omicron": "ο",
-+  "omid": "⦶",
-+  "ominus": "⊖",
-+  "oopf": "𝕠",
-+  "opar": "⦷",
-+  "operp": "⦹",
-+  "oplus": "⊕",
-+  "or": "∨",
-+  "orarr": "↻",
-+  "ord": "⩝",
-+  "order": "ℴ",
-+  "orderof": "ℴ",
-+  "ordf": "ª",
-+  "ordm": "º",
-+  "origof": "⊶",
-+  "oror": "⩖",
-+  "orslope": "⩗",
-+  "orv": "⩛",
-+  "oscr": "ℴ",
-+  "oslash": "ø",
-+  "osol": "⊘",
-+  "otilde": "õ",
-+  "otimes": "⊗",
-+  "otimesas": "⨶",
-+  "ouml": "ö",
-+  "ovbar": "⌽",
-+  "par": "∥",
-+  "para": "¶",
-+  "parallel": "∥",
-+  "parsim": "⫳",
-+  "parsl": "⫽",
-+  "part": "∂",
-+  "pcy": "п",
-+  "percnt": "%",
-+  "period": ".",
-+  "permil": "‰",
-+  "perp": "⊥",
-+  "pertenk": "‱",
-+  "pfr": "𝔭",
-+  "phi": "φ",
-+  "phiv": "ϕ",
-+  "phmmat": "ℳ",
-+  "phone": "☎",
-+  "pi": "π",
-+  "pitchfork": "⋔",
-+  "piv": "ϖ",
-+  "planck": "ℏ",
-+  "planckh": "ℎ",
-+  "plankv": "ℏ",
-+  "plus": "+",
-+  "plusacir": "⨣",
-+  "plusb": "⊞",
-+  "pluscir": "⨢",
-+  "plusdo": "∔",
-+  "plusdu": "⨥",
-+  "pluse": "⩲",
-+  "plusmn": "±",
-+  "plussim": "⨦",
-+  "plustwo": "⨧",
-+  "pm": "±",
-+  "pointint": "⨕",
-+  "popf": "𝕡",
-+  "pound": "£",
-+  "pr": "≺",
-+  "prE": "⪳",
-+  "prap": "⪷",
-+  "prcue": "≼",
-+  "pre": "⪯",
-+  "prec": "≺",
-+  "precapprox": "⪷",
-+  "preccurlyeq": "≼",
-+  "preceq": "⪯",
-+  "precnapprox": "⪹",
-+  "precneqq": "⪵",
-+  "precnsim": "⋨",
-+  "precsim": "≾",
-+  "prime": "′",
-+  "primes": "ℙ",
-+  "prnE": "⪵",
-+  "prnap": "⪹",
-+  "prnsim": "⋨",
-+  "prod": "∏",
-+  "profalar": "⌮",
-+  "profline": "⌒",
-+  "profsurf": "⌓",
-+  "prop": "∝",
-+  "propto": "∝",
-+  "prsim": "≾",
-+  "prurel": "⊰",
-+  "pscr": "𝓅",
-+  "psi": "ψ",
-+  "puncsp": " ",
-+  "qfr": "𝔮",
-+  "qint": "⨌",
-+  "qopf": "𝕢",
-+  "qprime": "⁗",
-+  "qscr": "𝓆",
-+  "quaternions": "ℍ",
-+  "quatint": "⨖",
-+  "quest": "?",
-+  "questeq": "≟",
-+  "quot": "\\"",
-+  "rAarr": "⇛",
-+  "rArr": "⇒",
-+  "rAtail": "⤜",
-+  "rBarr": "⤏",
-+  "rHar": "⥤",
-+  "race": "∽̱",
-+  "racute": "ŕ",
-+  "radic": "√",
-+  "raemptyv": "⦳",
-+  "rang": "⟩",
-+  "rangd": "⦒",
-+  "range": "⦥",
-+  "rangle": "⟩",
-+  "raquo": "»",
-+  "rarr": "→",
-+  "rarrap": "⥵",
-+  "rarrb": "⇥",
-+  "rarrbfs": "⤠",
-+  "rarrc": "⤳",
-+  "rarrfs": "⤞",
-+  "rarrhk": "↪",
-+  "rarrlp": "↬",
-+  "rarrpl": "⥅",
-+  "rarrsim": "⥴",
-+  "rarrtl": "↣",
-+  "rarrw": "↝",
-+  "ratail": "⤚",
-+  "ratio": "∶",
-+  "rationals": "ℚ",
-+  "rbarr": "⤍",
-+  "rbbrk": "❳",
-+  "rbrace": "}",
-+  "rbrack": "]",
-+  "rbrke": "⦌",
-+  "rbrksld": "⦎",
-+  "rbrkslu": "⦐",
-+  "rcaron": "ř",
-+  "rcedil": "ŗ",
-+  "rceil": "⌉",
-+  "rcub": "}",
-+  "rcy": "р",
-+  "rdca": "⤷",
-+  "rdldhar": "⥩",
-+  "rdquo": "”",
-+  "rdquor": "”",
-+  "rdsh": "↳",
-+  "real": "ℜ",
-+  "realine": "ℛ",
-+  "realpart": "ℜ",
-+  "reals": "ℝ",
-+  "rect": "▭",
-+  "reg": "®",
-+  "rfisht": "⥽",
-+  "rfloor": "⌋",
-+  "rfr": "𝔯",
-+  "rhard": "⇁",
-+  "rharu": "⇀",
-+  "rharul": "⥬",
-+  "rho": "ρ",
-+  "rhov": "ϱ",
-+  "rightarrow": "→",
-+  "rightarrowtail": "↣",
-+  "rightharpoondown": "⇁",
-+  "rightharpoonup": "⇀",
-+  "rightleftarrows": "⇄",
-+  "rightleftharpoons": "⇌",
-+  "rightrightarrows": "⇉",
-+  "rightsquigarrow": "↝",
-+  "rightthreetimes": "⋌",
-+  "ring": "˚",
-+  "risingdotseq": "≓",
-+  "rlarr": "⇄",
-+  "rlhar": "⇌",
-+  "rlm": "‏",
-+  "rmoust": "⎱",
-+  "rmoustache": "⎱",
-+  "rnmid": "⫮",
-+  "roang": "⟭",
-+  "roarr": "⇾",
-+  "robrk": "⟧",
-+  "ropar": "⦆",
-+  "ropf": "𝕣",
-+  "roplus": "⨮",
-+  "rotimes": "⨵",
-+  "rpar": ")",
-+  "rpargt": "⦔",
-+  "rppolint": "⨒",
-+  "rrarr": "⇉",
-+  "rsaquo": "›",
-+  "rscr": "𝓇",
-+  "rsh": "↱",
-+  "rsqb": "]",
-+  "rsquo": "’",
-+  "rsquor": "’",
-+  "rthree": "⋌",
-+  "rtimes": "⋊",
-+  "rtri": "▹",
-+  "rtrie": "⊵",
-+  "rtrif": "▸",
-+  "rtriltri": "⧎",
-+  "ruluhar": "⥨",
-+  "rx": "℞",
-+  "sacute": "ś",
-+  "sbquo": "‚",
-+  "sc": "≻",
-+  "scE": "⪴",
-+  "scap": "⪸",
-+  "scaron": "š",
-+  "sccue": "≽",
-+  "sce": "⪰",
-+  "scedil": "ş",
-+  "scirc": "ŝ",
-+  "scnE": "⪶",
-+  "scnap": "⪺",
-+  "scnsim": "⋩",
-+  "scpolint": "⨓",
-+  "scsim": "≿",
-+  "scy": "с",
-+  "sdot": "⋅",
-+  "sdotb": "⊡",
-+  "sdote": "⩦",
-+  "seArr": "⇘",
-+  "searhk": "⤥",
-+  "searr": "↘",
-+  "searrow": "↘",
-+  "sect": "§",
-+  "semi": ";",
-+  "seswar": "⤩",
-+  "setminus": "∖",
-+  "setmn": "∖",
-+  "sext": "✶",
-+  "sfr": "𝔰",
-+  "sfrown": "⌢",
-+  "sharp": "♯",
-+  "shchcy": "щ",
-+  "shcy": "ш",
-+  "shortmid": "∣",
-+  "shortparallel": "∥",
-+  "shy": "­",
-+  "sigma": "σ",
-+  "sigmaf": "ς",
-+  "sigmav": "ς",
-+  "sim": "∼",
-+  "simdot": "⩪",
-+  "sime": "≃",
-+  "simeq": "≃",
-+  "simg": "⪞",
-+  "simgE": "⪠",
-+  "siml": "⪝",
-+  "simlE": "⪟",
-+  "simne": "≆",
-+  "simplus": "⨤",
-+  "simrarr": "⥲",
-+  "slarr": "←",
-+  "smallsetminus": "∖",
-+  "smashp": "⨳",
-+  "smeparsl": "⧤",
-+  "smid": "∣",
-+  "smile": "⌣",
-+  "smt": "⪪",
-+  "smte": "⪬",
-+  "smtes": "⪬︀",
-+  "softcy": "ь",
-+  "sol": "/",
-+  "solb": "⧄",
-+  "solbar": "⌿",
-+  "sopf": "𝕤",
-+  "spades": "♠",
-+  "spadesuit": "♠",
-+  "spar": "∥",
-+  "sqcap": "⊓",
-+  "sqcaps": "⊓︀",
-+  "sqcup": "⊔",
-+  "sqcups": "⊔︀",
-+  "sqsub": "⊏",
-+  "sqsube": "⊑",
-+  "sqsubset": "⊏",
-+  "sqsubseteq": "⊑",
-+  "sqsup": "⊐",
-+  "sqsupe": "⊒",
-+  "sqsupset": "⊐",
-+  "sqsupseteq": "⊒",
-+  "squ": "□",
-+  "square": "□",
-+  "squarf": "▪",
-+  "squf": "▪",
-+  "srarr": "→",
-+  "sscr": "𝓈",
-+  "ssetmn": "∖",
-+  "ssmile": "⌣",
-+  "sstarf": "⋆",
-+  "star": "☆",
-+  "starf": "★",
-+  "straightepsilon": "ϵ",
-+  "straightphi": "ϕ",
-+  "strns": "¯",
-+  "sub": "⊂",
-+  "subE": "⫅",
-+  "subdot": "⪽",
-+  "sube": "⊆",
-+  "subedot": "⫃",
-+  "submult": "⫁",
-+  "subnE": "⫋",
-+  "subne": "⊊",
-+  "subplus": "⪿",
-+  "subrarr": "⥹",
-+  "subset": "⊂",
-+  "subseteq": "⊆",
-+  "subseteqq": "⫅",
-+  "subsetneq": "⊊",
-+  "subsetneqq": "⫋",
-+  "subsim": "⫇",
-+  "subsub": "⫕",
-+  "subsup": "⫓",
-+  "succ": "≻",
-+  "succapprox": "⪸",
-+  "succcurlyeq": "≽",
-+  "succeq": "⪰",
-+  "succnapprox": "⪺",
-+  "succneqq": "⪶",
-+  "succnsim": "⋩",
-+  "succsim": "≿",
-+  "sum": "∑",
-+  "sung": "♪",
-+  "sup1": "¹",
-+  "sup2": "²",
-+  "sup3": "³",
-+  "sup": "⊃",
-+  "supE": "⫆",
-+  "supdot": "⪾",
-+  "supdsub": "⫘",
-+  "supe": "⊇",
-+  "supedot": "⫄",
-+  "suphsol": "⟉",
-+  "suphsub": "⫗",
-+  "suplarr": "⥻",
-+  "supmult": "⫂",
-+  "supnE": "⫌",
-+  "supne": "⊋",
-+  "supplus": "⫀",
-+  "supset": "⊃",
-+  "supseteq": "⊇",
-+  "supseteqq": "⫆",
-+  "supsetneq": "⊋",
-+  "supsetneqq": "⫌",
-+  "supsim": "⫈",
-+  "supsub": "⫔",
-+  "supsup": "⫖",
-+  "swArr": "⇙",
-+  "swarhk": "⤦",
-+  "swarr": "↙",
-+  "swarrow": "↙",
-+  "swnwar": "⤪",
-+  "szlig": "ß",
-+  "target": "⌖",
-+  "tau": "τ",
-+  "tbrk": "⎴",
-+  "tcaron": "ť",
-+  "tcedil": "ţ",
-+  "tcy": "т",
-+  "tdot": "⃛",
-+  "telrec": "⌕",
-+  "tfr": "𝔱",
-+  "there4": "∴",
-+  "therefore": "∴",
-+  "theta": "θ",
-+  "thetasym": "ϑ",
-+  "thetav": "ϑ",
-+  "thickapprox": "≈",
-+  "thicksim": "∼",
-+  "thinsp": " ",
-+  "thkap": "≈",
-+  "thksim": "∼",
-+  "thorn": "þ",
-+  "tilde": "˜",
-+  "times": "×",
-+  "timesb": "⊠",
-+  "timesbar": "⨱",
-+  "timesd": "⨰",
-+  "tint": "∭",
-+  "toea": "⤨",
-+  "top": "⊤",
-+  "topbot": "⌶",
-+  "topcir": "⫱",
-+  "topf": "𝕥",
-+  "topfork": "⫚",
-+  "tosa": "⤩",
-+  "tprime": "‴",
-+  "trade": "™",
-+  "triangle": "▵",
-+  "triangledown": "▿",
-+  "triangleleft": "◃",
-+  "trianglelefteq": "⊴",
-+  "triangleq": "≜",
-+  "triangleright": "▹",
-+  "trianglerighteq": "⊵",
-+  "tridot": "◬",
-+  "trie": "≜",
-+  "triminus": "⨺",
-+  "triplus": "⨹",
-+  "trisb": "⧍",
-+  "tritime": "⨻",
-+  "trpezium": "⏢",
-+  "tscr": "𝓉",
-+  "tscy": "ц",
-+  "tshcy": "ћ",
-+  "tstrok": "ŧ",
-+  "twixt": "≬",
-+  "twoheadleftarrow": "↞",
-+  "twoheadrightarrow": "↠",
-+  "uArr": "⇑",
-+  "uHar": "⥣",
-+  "uacute": "ú",
-+  "uarr": "↑",
-+  "ubrcy": "ў",
-+  "ubreve": "ŭ",
-+  "ucirc": "û",
-+  "ucy": "у",
-+  "udarr": "⇅",
-+  "udblac": "ű",
-+  "udhar": "⥮",
-+  "ufisht": "⥾",
-+  "ufr": "𝔲",
-+  "ugrave": "ù",
-+  "uharl": "↿",
-+  "uharr": "↾",
-+  "uhblk": "▀",
-+  "ulcorn": "⌜",
-+  "ulcorner": "⌜",
-+  "ulcrop": "⌏",
-+  "ultri": "◸",
-+  "umacr": "ū",
-+  "uml": "¨",
-+  "uogon": "ų",
-+  "uopf": "𝕦",
-+  "uparrow": "↑",
-+  "updownarrow": "↕",
-+  "upharpoonleft": "↿",
-+  "upharpoonright": "↾",
-+  "uplus": "⊎",
-+  "upsi": "υ",
-+  "upsih": "ϒ",
-+  "upsilon": "υ",
-+  "upuparrows": "⇈",
-+  "urcorn": "⌝",
-+  "urcorner": "⌝",
-+  "urcrop": "⌎",
-+  "uring": "ů",
-+  "urtri": "◹",
-+  "uscr": "𝓊",
-+  "utdot": "⋰",
-+  "utilde": "ũ",
-+  "utri": "▵",
-+  "utrif": "▴",
-+  "uuarr": "⇈",
-+  "uuml": "ü",
-+  "uwangle": "⦧",
-+  "vArr": "⇕",
-+  "vBar": "⫨",
-+  "vBarv": "⫩",
-+  "vDash": "⊨",
-+  "vangrt": "⦜",
-+  "varepsilon": "ϵ",
-+  "varkappa": "ϰ",
-+  "varnothing": "∅",
-+  "varphi": "ϕ",
-+  "varpi": "ϖ",
-+  "varpropto": "∝",
-+  "varr": "↕",
-+  "varrho": "ϱ",
-+  "varsigma": "ς",
-+  "varsubsetneq": "⊊︀",
-+  "varsubsetneqq": "⫋︀",
-+  "varsupsetneq": "⊋︀",
-+  "varsupsetneqq": "⫌︀",
-+  "vartheta": "ϑ",
-+  "vartriangleleft": "⊲",
-+  "vartriangleright": "⊳",
-+  "vcy": "в",
-+  "vdash": "⊢",
-+  "vee": "∨",
-+  "veebar": "⊻",
-+  "veeeq": "≚",
-+  "vellip": "⋮",
-+  "verbar": "|",
-+  "vert": "|",
-+  "vfr": "𝔳",
-+  "vltri": "⊲",
-+  "vnsub": "⊂⃒",
-+  "vnsup": "⊃⃒",
-+  "vopf": "𝕧",
-+  "vprop": "∝",
-+  "vrtri": "⊳",
-+  "vscr": "𝓋",
-+  "vsubnE": "⫋︀",
-+  "vsubne": "⊊︀",
-+  "vsupnE": "⫌︀",
-+  "vsupne": "⊋︀",
-+  "vzigzag": "⦚",
-+  "wcirc": "ŵ",
-+  "wedbar": "⩟",
-+  "wedge": "∧",
-+  "wedgeq": "≙",
-+  "weierp": "℘",
-+  "wfr": "𝔴",
-+  "wopf": "𝕨",
-+  "wp": "℘",
-+  "wr": "≀",
-+  "wreath": "≀",
-+  "wscr": "𝓌",
-+  "xcap": "⋂",
-+  "xcirc": "◯",
-+  "xcup": "⋃",
-+  "xdtri": "▽",
-+  "xfr": "𝔵",
-+  "xhArr": "⟺",
-+  "xharr": "⟷",
-+  "xi": "ξ",
-+  "xlArr": "⟸",
-+  "xlarr": "⟵",
-+  "xmap": "⟼",
-+  "xnis": "⋻",
-+  "xodot": "⨀",
-+  "xopf": "𝕩",
-+  "xoplus": "⨁",
-+  "xotime": "⨂",
-+  "xrArr": "⟹",
-+  "xrarr": "⟶",
-+  "xscr": "𝓍",
-+  "xsqcup": "⨆",
-+  "xuplus": "⨄",
-+  "xutri": "△",
-+  "xvee": "⋁",
-+  "xwedge": "⋀",
-+  "yacute": "ý",
-+  "yacy": "я",
-+  "ycirc": "ŷ",
-+  "ycy": "ы",
-+  "yen": "¥",
-+  "yfr": "𝔶",
-+  "yicy": "ї",
-+  "yopf": "𝕪",
-+  "yscr": "𝓎",
-+  "yucy": "ю",
-+  "yuml": "ÿ",
-+  "zacute": "ź",
-+  "zcaron": "ž",
-+  "zcy": "з",
-+  "zdot": "ż",
-+  "zeetrf": "ℨ",
-+  "zeta": "ζ",
-+  "zfr": "𝔷",
-+  "zhcy": "ж",
-+  "zigrarr": "⇝",
-+  "zopf": "𝕫",
-+  "zscr": "𝓏",
-+  "zwj": "‍",
-+  "zwnj": "‌",
-+};
-diff --git a/src/helpers.ts b/src/helpers.ts
---- a/src/helpers.ts
-+++ b/src/helpers.ts
-@@ -1,4 +1,5 @@
- import { other } from './rules.ts';
-+import { namedCharacterReferences } from './entities.ts';
-\x20
- /**
-  * Helpers
-@@ -31,6 +32,31 @@
-  * character they name. Values that are zero, out of range, or a surrogate become the
-  * replacement character.
-  */
-+export function decodeCharacterReferences(text: string) {
-+  if (!other.characterReference.test(text)) {
-+    return text;
-+  }
-+  return text.replace(other.characterReferenceOrAmpersand, (ref: string, dec?: string, hex?: string, name?: string) => {
-+    if (name !== undefined) {
-+      const decoded = namedCharacterReferences[name];
-+      if (decoded === undefined) {
-+        return '&amp;' + name + ';';
-+      }
-+      return decoded === '&' || decoded === '<' || decoded === '>' || decoded === '"' || decoded === "'"
-+        ? escapeReplacements[decoded]
-+        : decoded;
-+    }
-+    if (dec === undefined && hex === undefined) {
-+      return '&amp;';
-+    }
-+    const code = dec === undefined ? Number.parseInt(hex!, 16) : Number.parseInt(dec, 10);
-+    if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
-+      return '�';
-+    }
-+    return code === 38 ? '&amp;' : String.fromCodePoint(code);
-+  });
-+}
-+
- export function decodeNumericCharacterReferences(text: string) {
-   if (!other.numericCharacterReference.test(text)) {
-     return text;
-diff --git a/src/rules.ts b/src/rules.ts
---- a/src/rules.ts
-+++ b/src/rules.ts
-@@ -96,6 +96,8 @@
-   endAngleBracket: />$/,
-   pedanticHrefTitle: /^([^'"]*[^\\s])\\s+(['"])(.*)\\2/,
-   unicodeAlphaNumeric: /[\\p{L}\\p{N}]/u,
-+  characterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&[A-Za-z][A-Za-z0-9]*;/,
-+  characterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&([A-Za-z][A-Za-z0-9]*);|&/g,
-   numericCharacterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/,
-   numericCharacterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\\w+);)/g,
-   escapeTest: /[&<>"']/,
-diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -6,7 +6,7 @@
-   expandTabs,
-   expandBlockquoteTabs,
-   normalizeLabel,
--  decodeNumericCharacterReferences,
-+  decodeCharacterReferences,
-   trimTrailingBlankLines,
-   cachedLastPossibleEmStrongCloserIndex,
-   cachedLastPossibleDelCloserIndex,
-@@ -1450,7 +1450,7 @@
-         raw: cap[0],
-         // raw HTML keeps whatever it was written with, everywhere else a numeric
-         // character reference stands for the character itself
--        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
-+        text: escaped ? cap[0] : decodeCharacterReferences(cap[0]),
-         escaped,
-       };
-     }
-diff --git a/src/Renderer.ts b/src/Renderer.ts
---- a/src/Renderer.ts
-+++ b/src/Renderer.ts
-@@ -1,6 +1,7 @@
- import { _defaults } from './defaults.ts';
- import {
-   cleanUrl,
-+  decodeCharacterReferences,
-   escapeHtmlEntities,
- } from './helpers.ts';
- import { other } from './rules.ts';
-@@ -80,7 +81,7 @@
-     }
-\x20
-     return '<pre><code class="language-'
--      + escapeHtmlEntities(langString)
-+      + escapeHtmlEntities(decodeCharacterReferences(langString))
-       + '">'
-       + (escaped ? code : escapeHtmlEntities(code, true))
-       + '</code></pre>\\n' as RendererOutput;
-@@ -209,14 +210,14 @@
-     const parsedText = autolink
-       ? escapeHtmlEntities(text, true)
-       : this.parser.parseInline(tokens) as string;
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return parsedText as RendererOutput;
-     }
-     href = escapeHtmlEntities(cleanHref, autolink);
-     let out = '<a href="' + href + '"';
-     if (title) {
--      out += ' title="' + (escapeHtmlEntities(title)) + '"';
-+      out += ' title="' + (escapeHtmlEntities(decodeCharacterReferences(title))) + '"';
-     }
-     out += '>' + parsedText + '</a>';
-     return out as RendererOutput;
-@@ -226,7 +227,7 @@
-     if (tokens) {
-       text = this.parser.parseInline(imageTextTokens(tokens), this.parser.textRenderer) as string;
-     }
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return escapeHtmlEntities(text) as RendererOutput;
-     }
-@@ -234,7 +235,7 @@
-\x20
-     let out = \`<img src="\${escapeHtmlEntities(href)}" alt="\${escapeHtmlEntities(text)}"\`;
-     if (title) {
--      out += \` title="\${escapeHtmlEntities(title)}"\`;
-+      out += \` title="\${escapeHtmlEntities(decodeCharacterReferences(title))}"\`;
-     }
-     out += '>';
-     return out as RendererOutput;
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 1453,
-    project: "marked",
-    slug: "marked-link-entity-decode",
-    title: "link destination kept named character references",
-    summary: "`parse` left `&ouml;` in a link destination and title instead of decoding it.",
-    example:
-      "Parsing `[foo](/f&ouml;&ouml; 'f&ouml;&ouml;')` produced a href of `/f&ouml;&ouml;`, while the spec expects `/f%C3%B6%C3%B6` and the title `föö`.",
-    cause:
-      "The renderer encoded the destination as written and never decoded references. The fix decodes the destination and title before encoding them.",
-    action: "checkLink()",
-    observation: "decodesLink",
-    actual: false,
-    expected: true,
-    invariant: "keepsLink",
-    property:
-      "`checkLink` parses the link and compares the output. `keepsLink` requires the decoded destination and title.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ decodesLink = FALSE
-
-State 2: <checkLink>
-/\ tested = TRUE
-/\ decodesLink = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let decodesLink = false;
-
-export const checkLink = () => {
-  tested = true;
-  decodesLink = outputs.html === '<p><a href="/f%C3%B6%C3%B6" title="föö">foo</a></p>';
-};
-
-export const keepsLink = () => !tested || decodesLink;`,
-    record: `import { marked } from "./module.js";
-
-const html = (await marked.parse('[foo](/f&ouml;&ouml; "f&ouml;&ouml;")')).trim();
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/entities.ts b/src/entities.ts
-new file mode 100644
---- /dev/null
-+++ b/src/entities.ts
-@@ -0,0 +1,2128 @@
-+// Named character references from the HTML standard.
-+export const namedCharacterReferences: { [name: string]: string } = {
-+  "AElig": "Æ",
-+  "AMP": "&",
-+  "Aacute": "Á",
-+  "Abreve": "Ă",
-+  "Acirc": "Â",
-+  "Acy": "А",
-+  "Afr": "𝔄",
-+  "Agrave": "À",
-+  "Alpha": "Α",
-+  "Amacr": "Ā",
-+  "And": "⩓",
-+  "Aogon": "Ą",
-+  "Aopf": "𝔸",
-+  "ApplyFunction": "⁡",
-+  "Aring": "Å",
-+  "Ascr": "𝒜",
-+  "Assign": "≔",
-+  "Atilde": "Ã",
-+  "Auml": "Ä",
-+  "Backslash": "∖",
-+  "Barv": "⫧",
-+  "Barwed": "⌆",
-+  "Bcy": "Б",
-+  "Because": "∵",
-+  "Bernoullis": "ℬ",
-+  "Beta": "Β",
-+  "Bfr": "𝔅",
-+  "Bopf": "𝔹",
-+  "Breve": "˘",
-+  "Bscr": "ℬ",
-+  "Bumpeq": "≎",
-+  "CHcy": "Ч",
-+  "COPY": "©",
-+  "Cacute": "Ć",
-+  "Cap": "⋒",
-+  "CapitalDifferentialD": "ⅅ",
-+  "Cayleys": "ℭ",
-+  "Ccaron": "Č",
-+  "Ccedil": "Ç",
-+  "Ccirc": "Ĉ",
-+  "Cconint": "∰",
-+  "Cdot": "Ċ",
-+  "Cedilla": "¸",
-+  "CenterDot": "·",
-+  "Cfr": "ℭ",
-+  "Chi": "Χ",
-+  "CircleDot": "⊙",
-+  "CircleMinus": "⊖",
-+  "CirclePlus": "⊕",
-+  "CircleTimes": "⊗",
-+  "ClockwiseContourIntegral": "∲",
-+  "CloseCurlyDoubleQuote": "”",
-+  "CloseCurlyQuote": "’",
-+  "Colon": "∷",
-+  "Colone": "⩴",
-+  "Congruent": "≡",
-+  "Conint": "∯",
-+  "ContourIntegral": "∮",
-+  "Copf": "ℂ",
-+  "Coproduct": "∐",
-+  "CounterClockwiseContourIntegral": "∳",
-+  "Cross": "⨯",
-+  "Cscr": "𝒞",
-+  "Cup": "⋓",
-+  "CupCap": "≍",
-+  "DD": "ⅅ",
-+  "DDotrahd": "⤑",
-+  "DJcy": "Ђ",
-+  "DScy": "Ѕ",
-+  "DZcy": "Џ",
-+  "Dagger": "‡",
-+  "Darr": "↡",
-+  "Dashv": "⫤",
-+  "Dcaron": "Ď",
-+  "Dcy": "Д",
-+  "Del": "∇",
-+  "Delta": "Δ",
-+  "Dfr": "𝔇",
-+  "DiacriticalAcute": "´",
-+  "DiacriticalDot": "˙",
-+  "DiacriticalDoubleAcute": "˝",
-+  "DiacriticalGrave": "\`",
-+  "DiacriticalTilde": "˜",
-+  "Diamond": "⋄",
-+  "DifferentialD": "ⅆ",
-+  "Dopf": "𝔻",
-+  "Dot": "¨",
-+  "DotDot": "⃜",
-+  "DotEqual": "≐",
-+  "DoubleContourIntegral": "∯",
-+  "DoubleDot": "¨",
-+  "DoubleDownArrow": "⇓",
-+  "DoubleLeftArrow": "⇐",
-+  "DoubleLeftRightArrow": "⇔",
-+  "DoubleLeftTee": "⫤",
-+  "DoubleLongLeftArrow": "⟸",
-+  "DoubleLongLeftRightArrow": "⟺",
-+  "DoubleLongRightArrow": "⟹",
-+  "DoubleRightArrow": "⇒",
-+  "DoubleRightTee": "⊨",
-+  "DoubleUpArrow": "⇑",
-+  "DoubleUpDownArrow": "⇕",
-+  "DoubleVerticalBar": "∥",
-+  "DownArrow": "↓",
-+  "DownArrowBar": "⤓",
-+  "DownArrowUpArrow": "⇵",
-+  "DownBreve": "̑",
-+  "DownLeftRightVector": "⥐",
-+  "DownLeftTeeVector": "⥞",
-+  "DownLeftVector": "↽",
-+  "DownLeftVectorBar": "⥖",
-+  "DownRightTeeVector": "⥟",
-+  "DownRightVector": "⇁",
-+  "DownRightVectorBar": "⥗",
-+  "DownTee": "⊤",
-+  "DownTeeArrow": "↧",
-+  "Downarrow": "⇓",
-+  "Dscr": "𝒟",
-+  "Dstrok": "Đ",
-+  "ENG": "Ŋ",
-+  "ETH": "Ð",
-+  "Eacute": "É",
-+  "Ecaron": "Ě",
-+  "Ecirc": "Ê",
-+  "Ecy": "Э",
-+  "Edot": "Ė",
-+  "Efr": "𝔈",
-+  "Egrave": "È",
-+  "Element": "∈",
-+  "Emacr": "Ē",
-+  "EmptySmallSquare": "◻",
-+  "EmptyVerySmallSquare": "▫",
-+  "Eogon": "Ę",
-+  "Eopf": "𝔼",
-+  "Epsilon": "Ε",
-+  "Equal": "⩵",
-+  "EqualTilde": "≂",
-+  "Equilibrium": "⇌",
-+  "Escr": "ℰ",
-+  "Esim": "⩳",
-+  "Eta": "Η",
-+  "Euml": "Ë",
-+  "Exists": "∃",
-+  "ExponentialE": "ⅇ",
-+  "Fcy": "Ф",
-+  "Ffr": "𝔉",
-+  "FilledSmallSquare": "◼",
-+  "FilledVerySmallSquare": "▪",
-+  "Fopf": "𝔽",
-+  "ForAll": "∀",
-+  "Fouriertrf": "ℱ",
-+  "Fscr": "ℱ",
-+  "GJcy": "Ѓ",
-+  "GT": ">",
-+  "Gamma": "Γ",
-+  "Gammad": "Ϝ",
-+  "Gbreve": "Ğ",
-+  "Gcedil": "Ģ",
-+  "Gcirc": "Ĝ",
-+  "Gcy": "Г",
-+  "Gdot": "Ġ",
-+  "Gfr": "𝔊",
-+  "Gg": "⋙",
-+  "Gopf": "𝔾",
-+  "GreaterEqual": "≥",
-+  "GreaterEqualLess": "⋛",
-+  "GreaterFullEqual": "≧",
-+  "GreaterGreater": "⪢",
-+  "GreaterLess": "≷",
-+  "GreaterSlantEqual": "⩾",
-+  "GreaterTilde": "≳",
-+  "Gscr": "𝒢",
-+  "Gt": "≫",
-+  "HARDcy": "Ъ",
-+  "Hacek": "ˇ",
-+  "Hat": "^",
-+  "Hcirc": "Ĥ",
-+  "Hfr": "ℌ",
-+  "HilbertSpace": "ℋ",
-+  "Hopf": "ℍ",
-+  "HorizontalLine": "─",
-+  "Hscr": "ℋ",
-+  "Hstrok": "Ħ",
-+  "HumpDownHump": "≎",
-+  "HumpEqual": "≏",
-+  "IEcy": "Е",
-+  "IJlig": "Ĳ",
-+  "IOcy": "Ё",
-+  "Iacute": "Í",
-+  "Icirc": "Î",
-+  "Icy": "И",
-+  "Idot": "İ",
-+  "Ifr": "ℑ",
-+  "Igrave": "Ì",
-+  "Im": "ℑ",
-+  "Imacr": "Ī",
-+  "ImaginaryI": "ⅈ",
-+  "Implies": "⇒",
-+  "Int": "∬",
-+  "Integral": "∫",
-+  "Intersection": "⋂",
-+  "InvisibleComma": "⁣",
-+  "InvisibleTimes": "⁢",
-+  "Iogon": "Į",
-+  "Iopf": "𝕀",
-+  "Iota": "Ι",
-+  "Iscr": "ℐ",
-+  "Itilde": "Ĩ",
-+  "Iukcy": "І",
-+  "Iuml": "Ï",
-+  "Jcirc": "Ĵ",
-+  "Jcy": "Й",
-+  "Jfr": "𝔍",
-+  "Jopf": "𝕁",
-+  "Jscr": "𝒥",
-+  "Jsercy": "Ј",
-+  "Jukcy": "Є",
-+  "KHcy": "Х",
-+  "KJcy": "Ќ",
-+  "Kappa": "Κ",
-+  "Kcedil": "Ķ",
-+  "Kcy": "К",
-+  "Kfr": "𝔎",
-+  "Kopf": "𝕂",
-+  "Kscr": "𝒦",
-+  "LJcy": "Љ",
-+  "LT": "<",
-+  "Lacute": "Ĺ",
-+  "Lambda": "Λ",
-+  "Lang": "⟪",
-+  "Laplacetrf": "ℒ",
-+  "Larr": "↞",
-+  "Lcaron": "Ľ",
-+  "Lcedil": "Ļ",
-+  "Lcy": "Л",
-+  "LeftAngleBracket": "⟨",
-+  "LeftArrow": "←",
-+  "LeftArrowBar": "⇤",
-+  "LeftArrowRightArrow": "⇆",
-+  "LeftCeiling": "⌈",
-+  "LeftDoubleBracket": "⟦",
-+  "LeftDownTeeVector": "⥡",
-+  "LeftDownVector": "⇃",
-+  "LeftDownVectorBar": "⥙",
-+  "LeftFloor": "⌊",
-+  "LeftRightArrow": "↔",
-+  "LeftRightVector": "⥎",
-+  "LeftTee": "⊣",
-+  "LeftTeeArrow": "↤",
-+  "LeftTeeVector": "⥚",
-+  "LeftTriangle": "⊲",
-+  "LeftTriangleBar": "⧏",
-+  "LeftTriangleEqual": "⊴",
-+  "LeftUpDownVector": "⥑",
-+  "LeftUpTeeVector": "⥠",
-+  "LeftUpVector": "↿",
-+  "LeftUpVectorBar": "⥘",
-+  "LeftVector": "↼",
-+  "LeftVectorBar": "⥒",
-+  "Leftarrow": "⇐",
-+  "Leftrightarrow": "⇔",
-+  "LessEqualGreater": "⋚",
-+  "LessFullEqual": "≦",
-+  "LessGreater": "≶",
-+  "LessLess": "⪡",
-+  "LessSlantEqual": "⩽",
-+  "LessTilde": "≲",
-+  "Lfr": "𝔏",
-+  "Ll": "⋘",
-+  "Lleftarrow": "⇚",
-+  "Lmidot": "Ŀ",
-+  "LongLeftArrow": "⟵",
-+  "LongLeftRightArrow": "⟷",
-+  "LongRightArrow": "⟶",
-+  "Longleftarrow": "⟸",
-+  "Longleftrightarrow": "⟺",
-+  "Longrightarrow": "⟹",
-+  "Lopf": "𝕃",
-+  "LowerLeftArrow": "↙",
-+  "LowerRightArrow": "↘",
-+  "Lscr": "ℒ",
-+  "Lsh": "↰",
-+  "Lstrok": "Ł",
-+  "Lt": "≪",
-+  "Map": "⤅",
-+  "Mcy": "М",
-+  "MediumSpace": " ",
-+  "Mellintrf": "ℳ",
-+  "Mfr": "𝔐",
-+  "MinusPlus": "∓",
-+  "Mopf": "𝕄",
-+  "Mscr": "ℳ",
-+  "Mu": "Μ",
-+  "NJcy": "Њ",
-+  "Nacute": "Ń",
-+  "Ncaron": "Ň",
-+  "Ncedil": "Ņ",
-+  "Ncy": "Н",
-+  "NegativeMediumSpace": "​",
-+  "NegativeThickSpace": "​",
-+  "NegativeThinSpace": "​",
-+  "NegativeVeryThinSpace": "​",
-+  "NestedGreaterGreater": "≫",
-+  "NestedLessLess": "≪",
-+  "NewLine": "\\n",
-+  "Nfr": "𝔑",
-+  "NoBreak": "⁠",
-+  "NonBreakingSpace": " ",
-+  "Nopf": "ℕ",
-+  "Not": "⫬",
-+  "NotCongruent": "≢",
-+  "NotCupCap": "≭",
-+  "NotDoubleVerticalBar": "∦",
-+  "NotElement": "∉",
-+  "NotEqual": "≠",
-+  "NotEqualTilde": "≂̸",
-+  "NotExists": "∄",
-+  "NotGreater": "≯",
-+  "NotGreaterEqual": "≱",
-+  "NotGreaterFullEqual": "≧̸",
-+  "NotGreaterGreater": "≫̸",
-+  "NotGreaterLess": "≹",
-+  "NotGreaterSlantEqual": "⩾̸",
-+  "NotGreaterTilde": "≵",
-+  "NotHumpDownHump": "≎̸",
-+  "NotHumpEqual": "≏̸",
-+  "NotLeftTriangle": "⋪",
-+  "NotLeftTriangleBar": "⧏̸",
-+  "NotLeftTriangleEqual": "⋬",
-+  "NotLess": "≮",
-+  "NotLessEqual": "≰",
-+  "NotLessGreater": "≸",
-+  "NotLessLess": "≪̸",
-+  "NotLessSlantEqual": "⩽̸",
-+  "NotLessTilde": "≴",
-+  "NotNestedGreaterGreater": "⪢̸",
-+  "NotNestedLessLess": "⪡̸",
-+  "NotPrecedes": "⊀",
-+  "NotPrecedesEqual": "⪯̸",
-+  "NotPrecedesSlantEqual": "⋠",
-+  "NotReverseElement": "∌",
-+  "NotRightTriangle": "⋫",
-+  "NotRightTriangleBar": "⧐̸",
-+  "NotRightTriangleEqual": "⋭",
-+  "NotSquareSubset": "⊏̸",
-+  "NotSquareSubsetEqual": "⋢",
-+  "NotSquareSuperset": "⊐̸",
-+  "NotSquareSupersetEqual": "⋣",
-+  "NotSubset": "⊂⃒",
-+  "NotSubsetEqual": "⊈",
-+  "NotSucceeds": "⊁",
-+  "NotSucceedsEqual": "⪰̸",
-+  "NotSucceedsSlantEqual": "⋡",
-+  "NotSucceedsTilde": "≿̸",
-+  "NotSuperset": "⊃⃒",
-+  "NotSupersetEqual": "⊉",
-+  "NotTilde": "≁",
-+  "NotTildeEqual": "≄",
-+  "NotTildeFullEqual": "≇",
-+  "NotTildeTilde": "≉",
-+  "NotVerticalBar": "∤",
-+  "Nscr": "𝒩",
-+  "Ntilde": "Ñ",
-+  "Nu": "Ν",
-+  "OElig": "Œ",
-+  "Oacute": "Ó",
-+  "Ocirc": "Ô",
-+  "Ocy": "О",
-+  "Odblac": "Ő",
-+  "Ofr": "𝔒",
-+  "Ograve": "Ò",
-+  "Omacr": "Ō",
-+  "Omega": "Ω",
-+  "Omicron": "Ο",
-+  "Oopf": "𝕆",
-+  "OpenCurlyDoubleQuote": "“",
-+  "OpenCurlyQuote": "‘",
-+  "Or": "⩔",
-+  "Oscr": "𝒪",
-+  "Oslash": "Ø",
-+  "Otilde": "Õ",
-+  "Otimes": "⨷",
-+  "Ouml": "Ö",
-+  "OverBar": "‾",
-+  "OverBrace": "⏞",
-+  "OverBracket": "⎴",
-+  "OverParenthesis": "⏜",
-+  "PartialD": "∂",
-+  "Pcy": "П",
-+  "Pfr": "𝔓",
-+  "Phi": "Φ",
-+  "Pi": "Π",
-+  "PlusMinus": "±",
-+  "Poincareplane": "ℌ",
-+  "Popf": "ℙ",
-+  "Pr": "⪻",
-+  "Precedes": "≺",
-+  "PrecedesEqual": "⪯",
-+  "PrecedesSlantEqual": "≼",
-+  "PrecedesTilde": "≾",
-+  "Prime": "″",
-+  "Product": "∏",
-+  "Proportion": "∷",
-+  "Proportional": "∝",
-+  "Pscr": "𝒫",
-+  "Psi": "Ψ",
-+  "QUOT": "\\"",
-+  "Qfr": "𝔔",
-+  "Qopf": "ℚ",
-+  "Qscr": "𝒬",
-+  "RBarr": "⤐",
-+  "REG": "®",
-+  "Racute": "Ŕ",
-+  "Rang": "⟫",
-+  "Rarr": "↠",
-+  "Rarrtl": "⤖",
-+  "Rcaron": "Ř",
-+  "Rcedil": "Ŗ",
-+  "Rcy": "Р",
-+  "Re": "ℜ",
-+  "ReverseElement": "∋",
-+  "ReverseEquilibrium": "⇋",
-+  "ReverseUpEquilibrium": "⥯",
-+  "Rfr": "ℜ",
-+  "Rho": "Ρ",
-+  "RightAngleBracket": "⟩",
-+  "RightArrow": "→",
-+  "RightArrowBar": "⇥",
-+  "RightArrowLeftArrow": "⇄",
-+  "RightCeiling": "⌉",
-+  "RightDoubleBracket": "⟧",
-+  "RightDownTeeVector": "⥝",
-+  "RightDownVector": "⇂",
-+  "RightDownVectorBar": "⥕",
-+  "RightFloor": "⌋",
-+  "RightTee": "⊢",
-+  "RightTeeArrow": "↦",
-+  "RightTeeVector": "⥛",
-+  "RightTriangle": "⊳",
-+  "RightTriangleBar": "⧐",
-+  "RightTriangleEqual": "⊵",
-+  "RightUpDownVector": "⥏",
-+  "RightUpTeeVector": "⥜",
-+  "RightUpVector": "↾",
-+  "RightUpVectorBar": "⥔",
-+  "RightVector": "⇀",
-+  "RightVectorBar": "⥓",
-+  "Rightarrow": "⇒",
-+  "Ropf": "ℝ",
-+  "RoundImplies": "⥰",
-+  "Rrightarrow": "⇛",
-+  "Rscr": "ℛ",
-+  "Rsh": "↱",
-+  "RuleDelayed": "⧴",
-+  "SHCHcy": "Щ",
-+  "SHcy": "Ш",
-+  "SOFTcy": "Ь",
-+  "Sacute": "Ś",
-+  "Sc": "⪼",
-+  "Scaron": "Š",
-+  "Scedil": "Ş",
-+  "Scirc": "Ŝ",
-+  "Scy": "С",
-+  "Sfr": "𝔖",
-+  "ShortDownArrow": "↓",
-+  "ShortLeftArrow": "←",
-+  "ShortRightArrow": "→",
-+  "ShortUpArrow": "↑",
-+  "Sigma": "Σ",
-+  "SmallCircle": "∘",
-+  "Sopf": "𝕊",
-+  "Sqrt": "√",
-+  "Square": "□",
-+  "SquareIntersection": "⊓",
-+  "SquareSubset": "⊏",
-+  "SquareSubsetEqual": "⊑",
-+  "SquareSuperset": "⊐",
-+  "SquareSupersetEqual": "⊒",
-+  "SquareUnion": "⊔",
-+  "Sscr": "𝒮",
-+  "Star": "⋆",
-+  "Sub": "⋐",
-+  "Subset": "⋐",
-+  "SubsetEqual": "⊆",
-+  "Succeeds": "≻",
-+  "SucceedsEqual": "⪰",
-+  "SucceedsSlantEqual": "≽",
-+  "SucceedsTilde": "≿",
-+  "SuchThat": "∋",
-+  "Sum": "∑",
-+  "Sup": "⋑",
-+  "Superset": "⊃",
-+  "SupersetEqual": "⊇",
-+  "Supset": "⋑",
-+  "THORN": "Þ",
-+  "TRADE": "™",
-+  "TSHcy": "Ћ",
-+  "TScy": "Ц",
-+  "Tab": "	",
-+  "Tau": "Τ",
-+  "Tcaron": "Ť",
-+  "Tcedil": "Ţ",
-+  "Tcy": "Т",
-+  "Tfr": "𝔗",
-+  "Therefore": "∴",
-+  "Theta": "Θ",
-+  "ThickSpace": "  ",
-+  "ThinSpace": " ",
-+  "Tilde": "∼",
-+  "TildeEqual": "≃",
-+  "TildeFullEqual": "≅",
-+  "TildeTilde": "≈",
-+  "Topf": "𝕋",
-+  "TripleDot": "⃛",
-+  "Tscr": "𝒯",
-+  "Tstrok": "Ŧ",
-+  "Uacute": "Ú",
-+  "Uarr": "↟",
-+  "Uarrocir": "⥉",
-+  "Ubrcy": "Ў",
-+  "Ubreve": "Ŭ",
-+  "Ucirc": "Û",
-+  "Ucy": "У",
-+  "Udblac": "Ű",
-+  "Ufr": "𝔘",
-+  "Ugrave": "Ù",
-+  "Umacr": "Ū",
-+  "UnderBar": "_",
-+  "UnderBrace": "⏟",
-+  "UnderBracket": "⎵",
-+  "UnderParenthesis": "⏝",
-+  "Union": "⋃",
-+  "UnionPlus": "⊎",
-+  "Uogon": "Ų",
-+  "Uopf": "𝕌",
-+  "UpArrow": "↑",
-+  "UpArrowBar": "⤒",
-+  "UpArrowDownArrow": "⇅",
-+  "UpDownArrow": "↕",
-+  "UpEquilibrium": "⥮",
-+  "UpTee": "⊥",
-+  "UpTeeArrow": "↥",
-+  "Uparrow": "⇑",
-+  "Updownarrow": "⇕",
-+  "UpperLeftArrow": "↖",
-+  "UpperRightArrow": "↗",
-+  "Upsi": "ϒ",
-+  "Upsilon": "Υ",
-+  "Uring": "Ů",
-+  "Uscr": "𝒰",
-+  "Utilde": "Ũ",
-+  "Uuml": "Ü",
-+  "VDash": "⊫",
-+  "Vbar": "⫫",
-+  "Vcy": "В",
-+  "Vdash": "⊩",
-+  "Vdashl": "⫦",
-+  "Vee": "⋁",
-+  "Verbar": "‖",
-+  "Vert": "‖",
-+  "VerticalBar": "∣",
-+  "VerticalLine": "|",
-+  "VerticalSeparator": "❘",
-+  "VerticalTilde": "≀",
-+  "VeryThinSpace": " ",
-+  "Vfr": "𝔙",
-+  "Vopf": "𝕍",
-+  "Vscr": "𝒱",
-+  "Vvdash": "⊪",
-+  "Wcirc": "Ŵ",
-+  "Wedge": "⋀",
-+  "Wfr": "𝔚",
-+  "Wopf": "𝕎",
-+  "Wscr": "𝒲",
-+  "Xfr": "𝔛",
-+  "Xi": "Ξ",
-+  "Xopf": "𝕏",
-+  "Xscr": "𝒳",
-+  "YAcy": "Я",
-+  "YIcy": "Ї",
-+  "YUcy": "Ю",
-+  "Yacute": "Ý",
-+  "Ycirc": "Ŷ",
-+  "Ycy": "Ы",
-+  "Yfr": "𝔜",
-+  "Yopf": "𝕐",
-+  "Yscr": "𝒴",
-+  "Yuml": "Ÿ",
-+  "ZHcy": "Ж",
-+  "Zacute": "Ź",
-+  "Zcaron": "Ž",
-+  "Zcy": "З",
-+  "Zdot": "Ż",
-+  "ZeroWidthSpace": "​",
-+  "Zeta": "Ζ",
-+  "Zfr": "ℨ",
-+  "Zopf": "ℤ",
-+  "Zscr": "𝒵",
-+  "aacute": "á",
-+  "abreve": "ă",
-+  "ac": "∾",
-+  "acE": "∾̳",
-+  "acd": "∿",
-+  "acirc": "â",
-+  "acute": "´",
-+  "acy": "а",
-+  "aelig": "æ",
-+  "af": "⁡",
-+  "afr": "𝔞",
-+  "agrave": "à",
-+  "alefsym": "ℵ",
-+  "aleph": "ℵ",
-+  "alpha": "α",
-+  "amacr": "ā",
-+  "amalg": "⨿",
-+  "amp": "&",
-+  "and": "∧",
-+  "andand": "⩕",
-+  "andd": "⩜",
-+  "andslope": "⩘",
-+  "andv": "⩚",
-+  "ang": "∠",
-+  "ange": "⦤",
-+  "angle": "∠",
-+  "angmsd": "∡",
-+  "angmsdaa": "⦨",
-+  "angmsdab": "⦩",
-+  "angmsdac": "⦪",
-+  "angmsdad": "⦫",
-+  "angmsdae": "⦬",
-+  "angmsdaf": "⦭",
-+  "angmsdag": "⦮",
-+  "angmsdah": "⦯",
-+  "angrt": "∟",
-+  "angrtvb": "⊾",
-+  "angrtvbd": "⦝",
-+  "angsph": "∢",
-+  "angst": "Å",
-+  "angzarr": "⍼",
-+  "aogon": "ą",
-+  "aopf": "𝕒",
-+  "ap": "≈",
-+  "apE": "⩰",
-+  "apacir": "⩯",
-+  "ape": "≊",
-+  "apid": "≋",
-+  "apos": "'",
-+  "approx": "≈",
-+  "approxeq": "≊",
-+  "aring": "å",
-+  "ascr": "𝒶",
-+  "ast": "*",
-+  "asymp": "≈",
-+  "asympeq": "≍",
-+  "atilde": "ã",
-+  "auml": "ä",
-+  "awconint": "∳",
-+  "awint": "⨑",
-+  "bNot": "⫭",
-+  "backcong": "≌",
-+  "backepsilon": "϶",
-+  "backprime": "‵",
-+  "backsim": "∽",
-+  "backsimeq": "⋍",
-+  "barvee": "⊽",
-+  "barwed": "⌅",
-+  "barwedge": "⌅",
-+  "bbrk": "⎵",
-+  "bbrktbrk": "⎶",
-+  "bcong": "≌",
-+  "bcy": "б",
-+  "bdquo": "„",
-+  "becaus": "∵",
-+  "because": "∵",
-+  "bemptyv": "⦰",
-+  "bepsi": "϶",
-+  "bernou": "ℬ",
-+  "beta": "β",
-+  "beth": "ℶ",
-+  "between": "≬",
-+  "bfr": "𝔟",
-+  "bigcap": "⋂",
-+  "bigcirc": "◯",
-+  "bigcup": "⋃",
-+  "bigodot": "⨀",
-+  "bigoplus": "⨁",
-+  "bigotimes": "⨂",
-+  "bigsqcup": "⨆",
-+  "bigstar": "★",
-+  "bigtriangledown": "▽",
-+  "bigtriangleup": "△",
-+  "biguplus": "⨄",
-+  "bigvee": "⋁",
-+  "bigwedge": "⋀",
-+  "bkarow": "⤍",
-+  "blacklozenge": "⧫",
-+  "blacksquare": "▪",
-+  "blacktriangle": "▴",
-+  "blacktriangledown": "▾",
-+  "blacktriangleleft": "◂",
-+  "blacktriangleright": "▸",
-+  "blank": "␣",
-+  "blk12": "▒",
-+  "blk14": "░",
-+  "blk34": "▓",
-+  "block": "█",
-+  "bne": "=⃥",
-+  "bnequiv": "≡⃥",
-+  "bnot": "⌐",
-+  "bopf": "𝕓",
-+  "bot": "⊥",
-+  "bottom": "⊥",
-+  "bowtie": "⋈",
-+  "boxDL": "╗",
-+  "boxDR": "╔",
-+  "boxDl": "╖",
-+  "boxDr": "╓",
-+  "boxH": "═",
-+  "boxHD": "╦",
-+  "boxHU": "╩",
-+  "boxHd": "╤",
-+  "boxHu": "╧",
-+  "boxUL": "╝",
-+  "boxUR": "╚",
-+  "boxUl": "╜",
-+  "boxUr": "╙",
-+  "boxV": "║",
-+  "boxVH": "╬",
-+  "boxVL": "╣",
-+  "boxVR": "╠",
-+  "boxVh": "╫",
-+  "boxVl": "╢",
-+  "boxVr": "╟",
-+  "boxbox": "⧉",
-+  "boxdL": "╕",
-+  "boxdR": "╒",
-+  "boxdl": "┐",
-+  "boxdr": "┌",
-+  "boxh": "─",
-+  "boxhD": "╥",
-+  "boxhU": "╨",
-+  "boxhd": "┬",
-+  "boxhu": "┴",
-+  "boxminus": "⊟",
-+  "boxplus": "⊞",
-+  "boxtimes": "⊠",
-+  "boxuL": "╛",
-+  "boxuR": "╘",
-+  "boxul": "┘",
-+  "boxur": "└",
-+  "boxv": "│",
-+  "boxvH": "╪",
-+  "boxvL": "╡",
-+  "boxvR": "╞",
-+  "boxvh": "┼",
-+  "boxvl": "┤",
-+  "boxvr": "├",
-+  "bprime": "‵",
-+  "breve": "˘",
-+  "brvbar": "¦",
-+  "bscr": "𝒷",
-+  "bsemi": "⁏",
-+  "bsim": "∽",
-+  "bsime": "⋍",
-+  "bsol": "\\\\",
-+  "bsolb": "⧅",
-+  "bsolhsub": "⟈",
-+  "bull": "•",
-+  "bullet": "•",
-+  "bump": "≎",
-+  "bumpE": "⪮",
-+  "bumpe": "≏",
-+  "bumpeq": "≏",
-+  "cacute": "ć",
-+  "cap": "∩",
-+  "capand": "⩄",
-+  "capbrcup": "⩉",
-+  "capcap": "⩋",
-+  "capcup": "⩇",
-+  "capdot": "⩀",
-+  "caps": "∩︀",
-+  "caret": "⁁",
-+  "caron": "ˇ",
-+  "ccaps": "⩍",
-+  "ccaron": "č",
-+  "ccedil": "ç",
-+  "ccirc": "ĉ",
-+  "ccups": "⩌",
-+  "ccupssm": "⩐",
-+  "cdot": "ċ",
-+  "cedil": "¸",
-+  "cemptyv": "⦲",
-+  "cent": "¢",
-+  "centerdot": "·",
-+  "cfr": "𝔠",
-+  "chcy": "ч",
-+  "check": "✓",
-+  "checkmark": "✓",
-+  "chi": "χ",
-+  "cir": "○",
-+  "cirE": "⧃",
-+  "circ": "ˆ",
-+  "circeq": "≗",
-+  "circlearrowleft": "↺",
-+  "circlearrowright": "↻",
-+  "circledR": "®",
-+  "circledS": "Ⓢ",
-+  "circledast": "⊛",
-+  "circledcirc": "⊚",
-+  "circleddash": "⊝",
-+  "cire": "≗",
-+  "cirfnint": "⨐",
-+  "cirmid": "⫯",
-+  "cirscir": "⧂",
-+  "clubs": "♣",
-+  "clubsuit": "♣",
-+  "colon": ":",
-+  "colone": "≔",
-+  "coloneq": "≔",
-+  "comma": ",",
-+  "commat": "@",
-+  "comp": "∁",
-+  "compfn": "∘",
-+  "complement": "∁",
-+  "complexes": "ℂ",
-+  "cong": "≅",
-+  "congdot": "⩭",
-+  "conint": "∮",
-+  "copf": "𝕔",
-+  "coprod": "∐",
-+  "copy": "©",
-+  "copysr": "℗",
-+  "crarr": "↵",
-+  "cross": "✗",
-+  "cscr": "𝒸",
-+  "csub": "⫏",
-+  "csube": "⫑",
-+  "csup": "⫐",
-+  "csupe": "⫒",
-+  "ctdot": "⋯",
-+  "cudarrl": "⤸",
-+  "cudarrr": "⤵",
-+  "cuepr": "⋞",
-+  "cuesc": "⋟",
-+  "cularr": "↶",
-+  "cularrp": "⤽",
-+  "cup": "∪",
-+  "cupbrcap": "⩈",
-+  "cupcap": "⩆",
-+  "cupcup": "⩊",
-+  "cupdot": "⊍",
-+  "cupor": "⩅",
-+  "cups": "∪︀",
-+  "curarr": "↷",
-+  "curarrm": "⤼",
-+  "curlyeqprec": "⋞",
-+  "curlyeqsucc": "⋟",
-+  "curlyvee": "⋎",
-+  "curlywedge": "⋏",
-+  "curren": "¤",
-+  "curvearrowleft": "↶",
-+  "curvearrowright": "↷",
-+  "cuvee": "⋎",
-+  "cuwed": "⋏",
-+  "cwconint": "∲",
-+  "cwint": "∱",
-+  "cylcty": "⌭",
-+  "dArr": "⇓",
-+  "dHar": "⥥",
-+  "dagger": "†",
-+  "daleth": "ℸ",
-+  "darr": "↓",
-+  "dash": "‐",
-+  "dashv": "⊣",
-+  "dbkarow": "⤏",
-+  "dblac": "˝",
-+  "dcaron": "ď",
-+  "dcy": "д",
-+  "dd": "ⅆ",
-+  "ddagger": "‡",
-+  "ddarr": "⇊",
-+  "ddotseq": "⩷",
-+  "deg": "°",
-+  "delta": "δ",
-+  "demptyv": "⦱",
-+  "dfisht": "⥿",
-+  "dfr": "𝔡",
-+  "dharl": "⇃",
-+  "dharr": "⇂",
-+  "diam": "⋄",
-+  "diamond": "⋄",
-+  "diamondsuit": "♦",
-+  "diams": "♦",
-+  "die": "¨",
-+  "digamma": "ϝ",
-+  "disin": "⋲",
-+  "div": "÷",
-+  "divide": "÷",
-+  "divideontimes": "⋇",
-+  "divonx": "⋇",
-+  "djcy": "ђ",
-+  "dlcorn": "⌞",
-+  "dlcrop": "⌍",
-+  "dollar": "$",
-+  "dopf": "𝕕",
-+  "dot": "˙",
-+  "doteq": "≐",
-+  "doteqdot": "≑",
-+  "dotminus": "∸",
-+  "dotplus": "∔",
-+  "dotsquare": "⊡",
-+  "doublebarwedge": "⌆",
-+  "downarrow": "↓",
-+  "downdownarrows": "⇊",
-+  "downharpoonleft": "⇃",
-+  "downharpoonright": "⇂",
-+  "drbkarow": "⤐",
-+  "drcorn": "⌟",
-+  "drcrop": "⌌",
-+  "dscr": "𝒹",
-+  "dscy": "ѕ",
-+  "dsol": "⧶",
-+  "dstrok": "đ",
-+  "dtdot": "⋱",
-+  "dtri": "▿",
-+  "dtrif": "▾",
-+  "duarr": "⇵",
-+  "duhar": "⥯",
-+  "dwangle": "⦦",
-+  "dzcy": "џ",
-+  "dzigrarr": "⟿",
-+  "eDDot": "⩷",
-+  "eDot": "≑",
-+  "eacute": "é",
-+  "easter": "⩮",
-+  "ecaron": "ě",
-+  "ecir": "≖",
-+  "ecirc": "ê",
-+  "ecolon": "≕",
-+  "ecy": "э",
-+  "edot": "ė",
-+  "ee": "ⅇ",
-+  "efDot": "≒",
-+  "efr": "𝔢",
-+  "eg": "⪚",
-+  "egrave": "è",
-+  "egs": "⪖",
-+  "egsdot": "⪘",
-+  "el": "⪙",
-+  "elinters": "⏧",
-+  "ell": "ℓ",
-+  "els": "⪕",
-+  "elsdot": "⪗",
-+  "emacr": "ē",
-+  "empty": "∅",
-+  "emptyset": "∅",
-+  "emptyv": "∅",
-+  "emsp13": " ",
-+  "emsp14": " ",
-+  "emsp": " ",
-+  "eng": "ŋ",
-+  "ensp": " ",
-+  "eogon": "ę",
-+  "eopf": "𝕖",
-+  "epar": "⋕",
-+  "eparsl": "⧣",
-+  "eplus": "⩱",
-+  "epsi": "ε",
-+  "epsilon": "ε",
-+  "epsiv": "ϵ",
-+  "eqcirc": "≖",
-+  "eqcolon": "≕",
-+  "eqsim": "≂",
-+  "eqslantgtr": "⪖",
-+  "eqslantless": "⪕",
-+  "equals": "=",
-+  "equest": "≟",
-+  "equiv": "≡",
-+  "equivDD": "⩸",
-+  "eqvparsl": "⧥",
-+  "erDot": "≓",
-+  "erarr": "⥱",
-+  "escr": "ℯ",
-+  "esdot": "≐",
-+  "esim": "≂",
-+  "eta": "η",
-+  "eth": "ð",
-+  "euml": "ë",
-+  "euro": "€",
-+  "excl": "!",
-+  "exist": "∃",
-+  "expectation": "ℰ",
-+  "exponentiale": "ⅇ",
-+  "fallingdotseq": "≒",
-+  "fcy": "ф",
-+  "female": "♀",
-+  "ffilig": "ﬃ",
-+  "fflig": "ﬀ",
-+  "ffllig": "ﬄ",
-+  "ffr": "𝔣",
-+  "filig": "ﬁ",
-+  "fjlig": "fj",
-+  "flat": "♭",
-+  "fllig": "ﬂ",
-+  "fltns": "▱",
-+  "fnof": "ƒ",
-+  "fopf": "𝕗",
-+  "forall": "∀",
-+  "fork": "⋔",
-+  "forkv": "⫙",
-+  "fpartint": "⨍",
-+  "frac12": "½",
-+  "frac13": "⅓",
-+  "frac14": "¼",
-+  "frac15": "⅕",
-+  "frac16": "⅙",
-+  "frac18": "⅛",
-+  "frac23": "⅔",
-+  "frac25": "⅖",
-+  "frac34": "¾",
-+  "frac35": "⅗",
-+  "frac38": "⅜",
-+  "frac45": "⅘",
-+  "frac56": "⅚",
-+  "frac58": "⅝",
-+  "frac78": "⅞",
-+  "frasl": "⁄",
-+  "frown": "⌢",
-+  "fscr": "𝒻",
-+  "gE": "≧",
-+  "gEl": "⪌",
-+  "gacute": "ǵ",
-+  "gamma": "γ",
-+  "gammad": "ϝ",
-+  "gap": "⪆",
-+  "gbreve": "ğ",
-+  "gcirc": "ĝ",
-+  "gcy": "г",
-+  "gdot": "ġ",
-+  "ge": "≥",
-+  "gel": "⋛",
-+  "geq": "≥",
-+  "geqq": "≧",
-+  "geqslant": "⩾",
-+  "ges": "⩾",
-+  "gescc": "⪩",
-+  "gesdot": "⪀",
-+  "gesdoto": "⪂",
-+  "gesdotol": "⪄",
-+  "gesl": "⋛︀",
-+  "gesles": "⪔",
-+  "gfr": "𝔤",
-+  "gg": "≫",
-+  "ggg": "⋙",
-+  "gimel": "ℷ",
-+  "gjcy": "ѓ",
-+  "gl": "≷",
-+  "glE": "⪒",
-+  "gla": "⪥",
-+  "glj": "⪤",
-+  "gnE": "≩",
-+  "gnap": "⪊",
-+  "gnapprox": "⪊",
-+  "gne": "⪈",
-+  "gneq": "⪈",
-+  "gneqq": "≩",
-+  "gnsim": "⋧",
-+  "gopf": "𝕘",
-+  "grave": "\`",
-+  "gscr": "ℊ",
-+  "gsim": "≳",
-+  "gsime": "⪎",
-+  "gsiml": "⪐",
-+  "gt": ">",
-+  "gtcc": "⪧",
-+  "gtcir": "⩺",
-+  "gtdot": "⋗",
-+  "gtlPar": "⦕",
-+  "gtquest": "⩼",
-+  "gtrapprox": "⪆",
-+  "gtrarr": "⥸",
-+  "gtrdot": "⋗",
-+  "gtreqless": "⋛",
-+  "gtreqqless": "⪌",
-+  "gtrless": "≷",
-+  "gtrsim": "≳",
-+  "gvertneqq": "≩︀",
-+  "gvnE": "≩︀",
-+  "hArr": "⇔",
-+  "hairsp": " ",
-+  "half": "½",
-+  "hamilt": "ℋ",
-+  "hardcy": "ъ",
-+  "harr": "↔",
-+  "harrcir": "⥈",
-+  "harrw": "↭",
-+  "hbar": "ℏ",
-+  "hcirc": "ĥ",
-+  "hearts": "♥",
-+  "heartsuit": "♥",
-+  "hellip": "…",
-+  "hercon": "⊹",
-+  "hfr": "𝔥",
-+  "hksearow": "⤥",
-+  "hkswarow": "⤦",
-+  "hoarr": "⇿",
-+  "homtht": "∻",
-+  "hookleftarrow": "↩",
-+  "hookrightarrow": "↪",
-+  "hopf": "𝕙",
-+  "horbar": "―",
-+  "hscr": "𝒽",
-+  "hslash": "ℏ",
-+  "hstrok": "ħ",
-+  "hybull": "⁃",
-+  "hyphen": "‐",
-+  "iacute": "í",
-+  "ic": "⁣",
-+  "icirc": "î",
-+  "icy": "и",
-+  "iecy": "е",
-+  "iexcl": "¡",
-+  "iff": "⇔",
-+  "ifr": "𝔦",
-+  "igrave": "ì",
-+  "ii": "ⅈ",
-+  "iiiint": "⨌",
-+  "iiint": "∭",
-+  "iinfin": "⧜",
-+  "iiota": "℩",
-+  "ijlig": "ĳ",
-+  "imacr": "ī",
-+  "image": "ℑ",
-+  "imagline": "ℐ",
-+  "imagpart": "ℑ",
-+  "imath": "ı",
-+  "imof": "⊷",
-+  "imped": "Ƶ",
-+  "in": "∈",
-+  "incare": "℅",
-+  "infin": "∞",
-+  "infintie": "⧝",
-+  "inodot": "ı",
-+  "int": "∫",
-+  "intcal": "⊺",
-+  "integers": "ℤ",
-+  "intercal": "⊺",
-+  "intlarhk": "⨗",
-+  "intprod": "⨼",
-+  "iocy": "ё",
-+  "iogon": "į",
-+  "iopf": "𝕚",
-+  "iota": "ι",
-+  "iprod": "⨼",
-+  "iquest": "¿",
-+  "iscr": "𝒾",
-+  "isin": "∈",
-+  "isinE": "⋹",
-+  "isindot": "⋵",
-+  "isins": "⋴",
-+  "isinsv": "⋳",
-+  "isinv": "∈",
-+  "it": "⁢",
-+  "itilde": "ĩ",
-+  "iukcy": "і",
-+  "iuml": "ï",
-+  "jcirc": "ĵ",
-+  "jcy": "й",
-+  "jfr": "𝔧",
-+  "jmath": "ȷ",
-+  "jopf": "𝕛",
-+  "jscr": "𝒿",
-+  "jsercy": "ј",
-+  "jukcy": "є",
-+  "kappa": "κ",
-+  "kappav": "ϰ",
-+  "kcedil": "ķ",
-+  "kcy": "к",
-+  "kfr": "𝔨",
-+  "kgreen": "ĸ",
-+  "khcy": "х",
-+  "kjcy": "ќ",
-+  "kopf": "𝕜",
-+  "kscr": "𝓀",
-+  "lAarr": "⇚",
-+  "lArr": "⇐",
-+  "lAtail": "⤛",
-+  "lBarr": "⤎",
-+  "lE": "≦",
-+  "lEg": "⪋",
-+  "lHar": "⥢",
-+  "lacute": "ĺ",
-+  "laemptyv": "⦴",
-+  "lagran": "ℒ",
-+  "lambda": "λ",
-+  "lang": "⟨",
-+  "langd": "⦑",
-+  "langle": "⟨",
-+  "lap": "⪅",
-+  "laquo": "«",
-+  "larr": "←",
-+  "larrb": "⇤",
-+  "larrbfs": "⤟",
-+  "larrfs": "⤝",
-+  "larrhk": "↩",
-+  "larrlp": "↫",
-+  "larrpl": "⤹",
-+  "larrsim": "⥳",
-+  "larrtl": "↢",
-+  "lat": "⪫",
-+  "latail": "⤙",
-+  "late": "⪭",
-+  "lates": "⪭︀",
-+  "lbarr": "⤌",
-+  "lbbrk": "❲",
-+  "lbrace": "{",
-+  "lbrack": "[",
-+  "lbrke": "⦋",
-+  "lbrksld": "⦏",
-+  "lbrkslu": "⦍",
-+  "lcaron": "ľ",
-+  "lcedil": "ļ",
-+  "lceil": "⌈",
-+  "lcub": "{",
-+  "lcy": "л",
-+  "ldca": "⤶",
-+  "ldquo": "“",
-+  "ldquor": "„",
-+  "ldrdhar": "⥧",
-+  "ldrushar": "⥋",
-+  "ldsh": "↲",
-+  "le": "≤",
-+  "leftarrow": "←",
-+  "leftarrowtail": "↢",
-+  "leftharpoondown": "↽",
-+  "leftharpoonup": "↼",
-+  "leftleftarrows": "⇇",
-+  "leftrightarrow": "↔",
-+  "leftrightarrows": "⇆",
-+  "leftrightharpoons": "⇋",
-+  "leftrightsquigarrow": "↭",
-+  "leftthreetimes": "⋋",
-+  "leg": "⋚",
-+  "leq": "≤",
-+  "leqq": "≦",
-+  "leqslant": "⩽",
-+  "les": "⩽",
-+  "lescc": "⪨",
-+  "lesdot": "⩿",
-+  "lesdoto": "⪁",
-+  "lesdotor": "⪃",
-+  "lesg": "⋚︀",
-+  "lesges": "⪓",
-+  "lessapprox": "⪅",
-+  "lessdot": "⋖",
-+  "lesseqgtr": "⋚",
-+  "lesseqqgtr": "⪋",
-+  "lessgtr": "≶",
-+  "lesssim": "≲",
-+  "lfisht": "⥼",
-+  "lfloor": "⌊",
-+  "lfr": "𝔩",
-+  "lg": "≶",
-+  "lgE": "⪑",
-+  "lhard": "↽",
-+  "lharu": "↼",
-+  "lharul": "⥪",
-+  "lhblk": "▄",
-+  "ljcy": "љ",
-+  "ll": "≪",
-+  "llarr": "⇇",
-+  "llcorner": "⌞",
-+  "llhard": "⥫",
-+  "lltri": "◺",
-+  "lmidot": "ŀ",
-+  "lmoust": "⎰",
-+  "lmoustache": "⎰",
-+  "lnE": "≨",
-+  "lnap": "⪉",
-+  "lnapprox": "⪉",
-+  "lne": "⪇",
-+  "lneq": "⪇",
-+  "lneqq": "≨",
-+  "lnsim": "⋦",
-+  "loang": "⟬",
-+  "loarr": "⇽",
-+  "lobrk": "⟦",
-+  "longleftarrow": "⟵",
-+  "longleftrightarrow": "⟷",
-+  "longmapsto": "⟼",
-+  "longrightarrow": "⟶",
-+  "looparrowleft": "↫",
-+  "looparrowright": "↬",
-+  "lopar": "⦅",
-+  "lopf": "𝕝",
-+  "loplus": "⨭",
-+  "lotimes": "⨴",
-+  "lowast": "∗",
-+  "lowbar": "_",
-+  "loz": "◊",
-+  "lozenge": "◊",
-+  "lozf": "⧫",
-+  "lpar": "(",
-+  "lparlt": "⦓",
-+  "lrarr": "⇆",
-+  "lrcorner": "⌟",
-+  "lrhar": "⇋",
-+  "lrhard": "⥭",
-+  "lrm": "‎",
-+  "lrtri": "⊿",
-+  "lsaquo": "‹",
-+  "lscr": "𝓁",
-+  "lsh": "↰",
-+  "lsim": "≲",
-+  "lsime": "⪍",
-+  "lsimg": "⪏",
-+  "lsqb": "[",
-+  "lsquo": "‘",
-+  "lsquor": "‚",
-+  "lstrok": "ł",
-+  "lt": "<",
-+  "ltcc": "⪦",
-+  "ltcir": "⩹",
-+  "ltdot": "⋖",
-+  "lthree": "⋋",
-+  "ltimes": "⋉",
-+  "ltlarr": "⥶",
-+  "ltquest": "⩻",
-+  "ltrPar": "⦖",
-+  "ltri": "◃",
-+  "ltrie": "⊴",
-+  "ltrif": "◂",
-+  "lurdshar": "⥊",
-+  "luruhar": "⥦",
-+  "lvertneqq": "≨︀",
-+  "lvnE": "≨︀",
-+  "mDDot": "∺",
-+  "macr": "¯",
-+  "male": "♂",
-+  "malt": "✠",
-+  "maltese": "✠",
-+  "map": "↦",
-+  "mapsto": "↦",
-+  "mapstodown": "↧",
-+  "mapstoleft": "↤",
-+  "mapstoup": "↥",
-+  "marker": "▮",
-+  "mcomma": "⨩",
-+  "mcy": "м",
-+  "mdash": "—",
-+  "measuredangle": "∡",
-+  "mfr": "𝔪",
-+  "mho": "℧",
-+  "micro": "µ",
-+  "mid": "∣",
-+  "midast": "*",
-+  "midcir": "⫰",
-+  "middot": "·",
-+  "minus": "−",
-+  "minusb": "⊟",
-+  "minusd": "∸",
-+  "minusdu": "⨪",
-+  "mlcp": "⫛",
-+  "mldr": "…",
-+  "mnplus": "∓",
-+  "models": "⊧",
-+  "mopf": "𝕞",
-+  "mp": "∓",
-+  "mscr": "𝓂",
-+  "mstpos": "∾",
-+  "mu": "μ",
-+  "multimap": "⊸",
-+  "mumap": "⊸",
-+  "nGg": "⋙̸",
-+  "nGt": "≫⃒",
-+  "nGtv": "≫̸",
-+  "nLeftarrow": "⇍",
-+  "nLeftrightarrow": "⇎",
-+  "nLl": "⋘̸",
-+  "nLt": "≪⃒",
-+  "nLtv": "≪̸",
-+  "nRightarrow": "⇏",
-+  "nVDash": "⊯",
-+  "nVdash": "⊮",
-+  "nabla": "∇",
-+  "nacute": "ń",
-+  "nang": "∠⃒",
-+  "nap": "≉",
-+  "napE": "⩰̸",
-+  "napid": "≋̸",
-+  "napos": "ŉ",
-+  "napprox": "≉",
-+  "natur": "♮",
-+  "natural": "♮",
-+  "naturals": "ℕ",
-+  "nbsp": " ",
-+  "nbump": "≎̸",
-+  "nbumpe": "≏̸",
-+  "ncap": "⩃",
-+  "ncaron": "ň",
-+  "ncedil": "ņ",
-+  "ncong": "≇",
-+  "ncongdot": "⩭̸",
-+  "ncup": "⩂",
-+  "ncy": "н",
-+  "ndash": "–",
-+  "ne": "≠",
-+  "neArr": "⇗",
-+  "nearhk": "⤤",
-+  "nearr": "↗",
-+  "nearrow": "↗",
-+  "nedot": "≐̸",
-+  "nequiv": "≢",
-+  "nesear": "⤨",
-+  "nesim": "≂̸",
-+  "nexist": "∄",
-+  "nexists": "∄",
-+  "nfr": "𝔫",
-+  "ngE": "≧̸",
-+  "nge": "≱",
-+  "ngeq": "≱",
-+  "ngeqq": "≧̸",
-+  "ngeqslant": "⩾̸",
-+  "nges": "⩾̸",
-+  "ngsim": "≵",
-+  "ngt": "≯",
-+  "ngtr": "≯",
-+  "nhArr": "⇎",
-+  "nharr": "↮",
-+  "nhpar": "⫲",
-+  "ni": "∋",
-+  "nis": "⋼",
-+  "nisd": "⋺",
-+  "niv": "∋",
-+  "njcy": "њ",
-+  "nlArr": "⇍",
-+  "nlE": "≦̸",
-+  "nlarr": "↚",
-+  "nldr": "‥",
-+  "nle": "≰",
-+  "nleftarrow": "↚",
-+  "nleftrightarrow": "↮",
-+  "nleq": "≰",
-+  "nleqq": "≦̸",
-+  "nleqslant": "⩽̸",
-+  "nles": "⩽̸",
-+  "nless": "≮",
-+  "nlsim": "≴",
-+  "nlt": "≮",
-+  "nltri": "⋪",
-+  "nltrie": "⋬",
-+  "nmid": "∤",
-+  "nopf": "𝕟",
-+  "not": "¬",
-+  "notin": "∉",
-+  "notinE": "⋹̸",
-+  "notindot": "⋵̸",
-+  "notinva": "∉",
-+  "notinvb": "⋷",
-+  "notinvc": "⋶",
-+  "notni": "∌",
-+  "notniva": "∌",
-+  "notnivb": "⋾",
-+  "notnivc": "⋽",
-+  "npar": "∦",
-+  "nparallel": "∦",
-+  "nparsl": "⫽⃥",
-+  "npart": "∂̸",
-+  "npolint": "⨔",
-+  "npr": "⊀",
-+  "nprcue": "⋠",
-+  "npre": "⪯̸",
-+  "nprec": "⊀",
-+  "npreceq": "⪯̸",
-+  "nrArr": "⇏",
-+  "nrarr": "↛",
-+  "nrarrc": "⤳̸",
-+  "nrarrw": "↝̸",
-+  "nrightarrow": "↛",
-+  "nrtri": "⋫",
-+  "nrtrie": "⋭",
-+  "nsc": "⊁",
-+  "nsccue": "⋡",
-+  "nsce": "⪰̸",
-+  "nscr": "𝓃",
-+  "nshortmid": "∤",
-+  "nshortparallel": "∦",
-+  "nsim": "≁",
-+  "nsime": "≄",
-+  "nsimeq": "≄",
-+  "nsmid": "∤",
-+  "nspar": "∦",
-+  "nsqsube": "⋢",
-+  "nsqsupe": "⋣",
-+  "nsub": "⊄",
-+  "nsubE": "⫅̸",
-+  "nsube": "⊈",
-+  "nsubset": "⊂⃒",
-+  "nsubseteq": "⊈",
-+  "nsubseteqq": "⫅̸",
-+  "nsucc": "⊁",
-+  "nsucceq": "⪰̸",
-+  "nsup": "⊅",
-+  "nsupE": "⫆̸",
-+  "nsupe": "⊉",
-+  "nsupset": "⊃⃒",
-+  "nsupseteq": "⊉",
-+  "nsupseteqq": "⫆̸",
-+  "ntgl": "≹",
-+  "ntilde": "ñ",
-+  "ntlg": "≸",
-+  "ntriangleleft": "⋪",
-+  "ntrianglelefteq": "⋬",
-+  "ntriangleright": "⋫",
-+  "ntrianglerighteq": "⋭",
-+  "nu": "ν",
-+  "num": "#",
-+  "numero": "№",
-+  "numsp": " ",
-+  "nvDash": "⊭",
-+  "nvHarr": "⤄",
-+  "nvap": "≍⃒",
-+  "nvdash": "⊬",
-+  "nvge": "≥⃒",
-+  "nvgt": ">⃒",
-+  "nvinfin": "⧞",
-+  "nvlArr": "⤂",
-+  "nvle": "≤⃒",
-+  "nvlt": "<⃒",
-+  "nvltrie": "⊴⃒",
-+  "nvrArr": "⤃",
-+  "nvrtrie": "⊵⃒",
-+  "nvsim": "∼⃒",
-+  "nwArr": "⇖",
-+  "nwarhk": "⤣",
-+  "nwarr": "↖",
-+  "nwarrow": "↖",
-+  "nwnear": "⤧",
-+  "oS": "Ⓢ",
-+  "oacute": "ó",
-+  "oast": "⊛",
-+  "ocir": "⊚",
-+  "ocirc": "ô",
-+  "ocy": "о",
-+  "odash": "⊝",
-+  "odblac": "ő",
-+  "odiv": "⨸",
-+  "odot": "⊙",
-+  "odsold": "⦼",
-+  "oelig": "œ",
-+  "ofcir": "⦿",
-+  "ofr": "𝔬",
-+  "ogon": "˛",
-+  "ograve": "ò",
-+  "ogt": "⧁",
-+  "ohbar": "⦵",
-+  "ohm": "Ω",
-+  "oint": "∮",
-+  "olarr": "↺",
-+  "olcir": "⦾",
-+  "olcross": "⦻",
-+  "oline": "‾",
-+  "olt": "⧀",
-+  "omacr": "ō",
-+  "omega": "ω",
-+  "omicron": "ο",
-+  "omid": "⦶",
-+  "ominus": "⊖",
-+  "oopf": "𝕠",
-+  "opar": "⦷",
-+  "operp": "⦹",
-+  "oplus": "⊕",
-+  "or": "∨",
-+  "orarr": "↻",
-+  "ord": "⩝",
-+  "order": "ℴ",
-+  "orderof": "ℴ",
-+  "ordf": "ª",
-+  "ordm": "º",
-+  "origof": "⊶",
-+  "oror": "⩖",
-+  "orslope": "⩗",
-+  "orv": "⩛",
-+  "oscr": "ℴ",
-+  "oslash": "ø",
-+  "osol": "⊘",
-+  "otilde": "õ",
-+  "otimes": "⊗",
-+  "otimesas": "⨶",
-+  "ouml": "ö",
-+  "ovbar": "⌽",
-+  "par": "∥",
-+  "para": "¶",
-+  "parallel": "∥",
-+  "parsim": "⫳",
-+  "parsl": "⫽",
-+  "part": "∂",
-+  "pcy": "п",
-+  "percnt": "%",
-+  "period": ".",
-+  "permil": "‰",
-+  "perp": "⊥",
-+  "pertenk": "‱",
-+  "pfr": "𝔭",
-+  "phi": "φ",
-+  "phiv": "ϕ",
-+  "phmmat": "ℳ",
-+  "phone": "☎",
-+  "pi": "π",
-+  "pitchfork": "⋔",
-+  "piv": "ϖ",
-+  "planck": "ℏ",
-+  "planckh": "ℎ",
-+  "plankv": "ℏ",
-+  "plus": "+",
-+  "plusacir": "⨣",
-+  "plusb": "⊞",
-+  "pluscir": "⨢",
-+  "plusdo": "∔",
-+  "plusdu": "⨥",
-+  "pluse": "⩲",
-+  "plusmn": "±",
-+  "plussim": "⨦",
-+  "plustwo": "⨧",
-+  "pm": "±",
-+  "pointint": "⨕",
-+  "popf": "𝕡",
-+  "pound": "£",
-+  "pr": "≺",
-+  "prE": "⪳",
-+  "prap": "⪷",
-+  "prcue": "≼",
-+  "pre": "⪯",
-+  "prec": "≺",
-+  "precapprox": "⪷",
-+  "preccurlyeq": "≼",
-+  "preceq": "⪯",
-+  "precnapprox": "⪹",
-+  "precneqq": "⪵",
-+  "precnsim": "⋨",
-+  "precsim": "≾",
-+  "prime": "′",
-+  "primes": "ℙ",
-+  "prnE": "⪵",
-+  "prnap": "⪹",
-+  "prnsim": "⋨",
-+  "prod": "∏",
-+  "profalar": "⌮",
-+  "profline": "⌒",
-+  "profsurf": "⌓",
-+  "prop": "∝",
-+  "propto": "∝",
-+  "prsim": "≾",
-+  "prurel": "⊰",
-+  "pscr": "𝓅",
-+  "psi": "ψ",
-+  "puncsp": " ",
-+  "qfr": "𝔮",
-+  "qint": "⨌",
-+  "qopf": "𝕢",
-+  "qprime": "⁗",
-+  "qscr": "𝓆",
-+  "quaternions": "ℍ",
-+  "quatint": "⨖",
-+  "quest": "?",
-+  "questeq": "≟",
-+  "quot": "\\"",
-+  "rAarr": "⇛",
-+  "rArr": "⇒",
-+  "rAtail": "⤜",
-+  "rBarr": "⤏",
-+  "rHar": "⥤",
-+  "race": "∽̱",
-+  "racute": "ŕ",
-+  "radic": "√",
-+  "raemptyv": "⦳",
-+  "rang": "⟩",
-+  "rangd": "⦒",
-+  "range": "⦥",
-+  "rangle": "⟩",
-+  "raquo": "»",
-+  "rarr": "→",
-+  "rarrap": "⥵",
-+  "rarrb": "⇥",
-+  "rarrbfs": "⤠",
-+  "rarrc": "⤳",
-+  "rarrfs": "⤞",
-+  "rarrhk": "↪",
-+  "rarrlp": "↬",
-+  "rarrpl": "⥅",
-+  "rarrsim": "⥴",
-+  "rarrtl": "↣",
-+  "rarrw": "↝",
-+  "ratail": "⤚",
-+  "ratio": "∶",
-+  "rationals": "ℚ",
-+  "rbarr": "⤍",
-+  "rbbrk": "❳",
-+  "rbrace": "}",
-+  "rbrack": "]",
-+  "rbrke": "⦌",
-+  "rbrksld": "⦎",
-+  "rbrkslu": "⦐",
-+  "rcaron": "ř",
-+  "rcedil": "ŗ",
-+  "rceil": "⌉",
-+  "rcub": "}",
-+  "rcy": "р",
-+  "rdca": "⤷",
-+  "rdldhar": "⥩",
-+  "rdquo": "”",
-+  "rdquor": "”",
-+  "rdsh": "↳",
-+  "real": "ℜ",
-+  "realine": "ℛ",
-+  "realpart": "ℜ",
-+  "reals": "ℝ",
-+  "rect": "▭",
-+  "reg": "®",
-+  "rfisht": "⥽",
-+  "rfloor": "⌋",
-+  "rfr": "𝔯",
-+  "rhard": "⇁",
-+  "rharu": "⇀",
-+  "rharul": "⥬",
-+  "rho": "ρ",
-+  "rhov": "ϱ",
-+  "rightarrow": "→",
-+  "rightarrowtail": "↣",
-+  "rightharpoondown": "⇁",
-+  "rightharpoonup": "⇀",
-+  "rightleftarrows": "⇄",
-+  "rightleftharpoons": "⇌",
-+  "rightrightarrows": "⇉",
-+  "rightsquigarrow": "↝",
-+  "rightthreetimes": "⋌",
-+  "ring": "˚",
-+  "risingdotseq": "≓",
-+  "rlarr": "⇄",
-+  "rlhar": "⇌",
-+  "rlm": "‏",
-+  "rmoust": "⎱",
-+  "rmoustache": "⎱",
-+  "rnmid": "⫮",
-+  "roang": "⟭",
-+  "roarr": "⇾",
-+  "robrk": "⟧",
-+  "ropar": "⦆",
-+  "ropf": "𝕣",
-+  "roplus": "⨮",
-+  "rotimes": "⨵",
-+  "rpar": ")",
-+  "rpargt": "⦔",
-+  "rppolint": "⨒",
-+  "rrarr": "⇉",
-+  "rsaquo": "›",
-+  "rscr": "𝓇",
-+  "rsh": "↱",
-+  "rsqb": "]",
-+  "rsquo": "’",
-+  "rsquor": "’",
-+  "rthree": "⋌",
-+  "rtimes": "⋊",
-+  "rtri": "▹",
-+  "rtrie": "⊵",
-+  "rtrif": "▸",
-+  "rtriltri": "⧎",
-+  "ruluhar": "⥨",
-+  "rx": "℞",
-+  "sacute": "ś",
-+  "sbquo": "‚",
-+  "sc": "≻",
-+  "scE": "⪴",
-+  "scap": "⪸",
-+  "scaron": "š",
-+  "sccue": "≽",
-+  "sce": "⪰",
-+  "scedil": "ş",
-+  "scirc": "ŝ",
-+  "scnE": "⪶",
-+  "scnap": "⪺",
-+  "scnsim": "⋩",
-+  "scpolint": "⨓",
-+  "scsim": "≿",
-+  "scy": "с",
-+  "sdot": "⋅",
-+  "sdotb": "⊡",
-+  "sdote": "⩦",
-+  "seArr": "⇘",
-+  "searhk": "⤥",
-+  "searr": "↘",
-+  "searrow": "↘",
-+  "sect": "§",
-+  "semi": ";",
-+  "seswar": "⤩",
-+  "setminus": "∖",
-+  "setmn": "∖",
-+  "sext": "✶",
-+  "sfr": "𝔰",
-+  "sfrown": "⌢",
-+  "sharp": "♯",
-+  "shchcy": "щ",
-+  "shcy": "ш",
-+  "shortmid": "∣",
-+  "shortparallel": "∥",
-+  "shy": "­",
-+  "sigma": "σ",
-+  "sigmaf": "ς",
-+  "sigmav": "ς",
-+  "sim": "∼",
-+  "simdot": "⩪",
-+  "sime": "≃",
-+  "simeq": "≃",
-+  "simg": "⪞",
-+  "simgE": "⪠",
-+  "siml": "⪝",
-+  "simlE": "⪟",
-+  "simne": "≆",
-+  "simplus": "⨤",
-+  "simrarr": "⥲",
-+  "slarr": "←",
-+  "smallsetminus": "∖",
-+  "smashp": "⨳",
-+  "smeparsl": "⧤",
-+  "smid": "∣",
-+  "smile": "⌣",
-+  "smt": "⪪",
-+  "smte": "⪬",
-+  "smtes": "⪬︀",
-+  "softcy": "ь",
-+  "sol": "/",
-+  "solb": "⧄",
-+  "solbar": "⌿",
-+  "sopf": "𝕤",
-+  "spades": "♠",
-+  "spadesuit": "♠",
-+  "spar": "∥",
-+  "sqcap": "⊓",
-+  "sqcaps": "⊓︀",
-+  "sqcup": "⊔",
-+  "sqcups": "⊔︀",
-+  "sqsub": "⊏",
-+  "sqsube": "⊑",
-+  "sqsubset": "⊏",
-+  "sqsubseteq": "⊑",
-+  "sqsup": "⊐",
-+  "sqsupe": "⊒",
-+  "sqsupset": "⊐",
-+  "sqsupseteq": "⊒",
-+  "squ": "□",
-+  "square": "□",
-+  "squarf": "▪",
-+  "squf": "▪",
-+  "srarr": "→",
-+  "sscr": "𝓈",
-+  "ssetmn": "∖",
-+  "ssmile": "⌣",
-+  "sstarf": "⋆",
-+  "star": "☆",
-+  "starf": "★",
-+  "straightepsilon": "ϵ",
-+  "straightphi": "ϕ",
-+  "strns": "¯",
-+  "sub": "⊂",
-+  "subE": "⫅",
-+  "subdot": "⪽",
-+  "sube": "⊆",
-+  "subedot": "⫃",
-+  "submult": "⫁",
-+  "subnE": "⫋",
-+  "subne": "⊊",
-+  "subplus": "⪿",
-+  "subrarr": "⥹",
-+  "subset": "⊂",
-+  "subseteq": "⊆",
-+  "subseteqq": "⫅",
-+  "subsetneq": "⊊",
-+  "subsetneqq": "⫋",
-+  "subsim": "⫇",
-+  "subsub": "⫕",
-+  "subsup": "⫓",
-+  "succ": "≻",
-+  "succapprox": "⪸",
-+  "succcurlyeq": "≽",
-+  "succeq": "⪰",
-+  "succnapprox": "⪺",
-+  "succneqq": "⪶",
-+  "succnsim": "⋩",
-+  "succsim": "≿",
-+  "sum": "∑",
-+  "sung": "♪",
-+  "sup1": "¹",
-+  "sup2": "²",
-+  "sup3": "³",
-+  "sup": "⊃",
-+  "supE": "⫆",
-+  "supdot": "⪾",
-+  "supdsub": "⫘",
-+  "supe": "⊇",
-+  "supedot": "⫄",
-+  "suphsol": "⟉",
-+  "suphsub": "⫗",
-+  "suplarr": "⥻",
-+  "supmult": "⫂",
-+  "supnE": "⫌",
-+  "supne": "⊋",
-+  "supplus": "⫀",
-+  "supset": "⊃",
-+  "supseteq": "⊇",
-+  "supseteqq": "⫆",
-+  "supsetneq": "⊋",
-+  "supsetneqq": "⫌",
-+  "supsim": "⫈",
-+  "supsub": "⫔",
-+  "supsup": "⫖",
-+  "swArr": "⇙",
-+  "swarhk": "⤦",
-+  "swarr": "↙",
-+  "swarrow": "↙",
-+  "swnwar": "⤪",
-+  "szlig": "ß",
-+  "target": "⌖",
-+  "tau": "τ",
-+  "tbrk": "⎴",
-+  "tcaron": "ť",
-+  "tcedil": "ţ",
-+  "tcy": "т",
-+  "tdot": "⃛",
-+  "telrec": "⌕",
-+  "tfr": "𝔱",
-+  "there4": "∴",
-+  "therefore": "∴",
-+  "theta": "θ",
-+  "thetasym": "ϑ",
-+  "thetav": "ϑ",
-+  "thickapprox": "≈",
-+  "thicksim": "∼",
-+  "thinsp": " ",
-+  "thkap": "≈",
-+  "thksim": "∼",
-+  "thorn": "þ",
-+  "tilde": "˜",
-+  "times": "×",
-+  "timesb": "⊠",
-+  "timesbar": "⨱",
-+  "timesd": "⨰",
-+  "tint": "∭",
-+  "toea": "⤨",
-+  "top": "⊤",
-+  "topbot": "⌶",
-+  "topcir": "⫱",
-+  "topf": "𝕥",
-+  "topfork": "⫚",
-+  "tosa": "⤩",
-+  "tprime": "‴",
-+  "trade": "™",
-+  "triangle": "▵",
-+  "triangledown": "▿",
-+  "triangleleft": "◃",
-+  "trianglelefteq": "⊴",
-+  "triangleq": "≜",
-+  "triangleright": "▹",
-+  "trianglerighteq": "⊵",
-+  "tridot": "◬",
-+  "trie": "≜",
-+  "triminus": "⨺",
-+  "triplus": "⨹",
-+  "trisb": "⧍",
-+  "tritime": "⨻",
-+  "trpezium": "⏢",
-+  "tscr": "𝓉",
-+  "tscy": "ц",
-+  "tshcy": "ћ",
-+  "tstrok": "ŧ",
-+  "twixt": "≬",
-+  "twoheadleftarrow": "↞",
-+  "twoheadrightarrow": "↠",
-+  "uArr": "⇑",
-+  "uHar": "⥣",
-+  "uacute": "ú",
-+  "uarr": "↑",
-+  "ubrcy": "ў",
-+  "ubreve": "ŭ",
-+  "ucirc": "û",
-+  "ucy": "у",
-+  "udarr": "⇅",
-+  "udblac": "ű",
-+  "udhar": "⥮",
-+  "ufisht": "⥾",
-+  "ufr": "𝔲",
-+  "ugrave": "ù",
-+  "uharl": "↿",
-+  "uharr": "↾",
-+  "uhblk": "▀",
-+  "ulcorn": "⌜",
-+  "ulcorner": "⌜",
-+  "ulcrop": "⌏",
-+  "ultri": "◸",
-+  "umacr": "ū",
-+  "uml": "¨",
-+  "uogon": "ų",
-+  "uopf": "𝕦",
-+  "uparrow": "↑",
-+  "updownarrow": "↕",
-+  "upharpoonleft": "↿",
-+  "upharpoonright": "↾",
-+  "uplus": "⊎",
-+  "upsi": "υ",
-+  "upsih": "ϒ",
-+  "upsilon": "υ",
-+  "upuparrows": "⇈",
-+  "urcorn": "⌝",
-+  "urcorner": "⌝",
-+  "urcrop": "⌎",
-+  "uring": "ů",
-+  "urtri": "◹",
-+  "uscr": "𝓊",
-+  "utdot": "⋰",
-+  "utilde": "ũ",
-+  "utri": "▵",
-+  "utrif": "▴",
-+  "uuarr": "⇈",
-+  "uuml": "ü",
-+  "uwangle": "⦧",
-+  "vArr": "⇕",
-+  "vBar": "⫨",
-+  "vBarv": "⫩",
-+  "vDash": "⊨",
-+  "vangrt": "⦜",
-+  "varepsilon": "ϵ",
-+  "varkappa": "ϰ",
-+  "varnothing": "∅",
-+  "varphi": "ϕ",
-+  "varpi": "ϖ",
-+  "varpropto": "∝",
-+  "varr": "↕",
-+  "varrho": "ϱ",
-+  "varsigma": "ς",
-+  "varsubsetneq": "⊊︀",
-+  "varsubsetneqq": "⫋︀",
-+  "varsupsetneq": "⊋︀",
-+  "varsupsetneqq": "⫌︀",
-+  "vartheta": "ϑ",
-+  "vartriangleleft": "⊲",
-+  "vartriangleright": "⊳",
-+  "vcy": "в",
-+  "vdash": "⊢",
-+  "vee": "∨",
-+  "veebar": "⊻",
-+  "veeeq": "≚",
-+  "vellip": "⋮",
-+  "verbar": "|",
-+  "vert": "|",
-+  "vfr": "𝔳",
-+  "vltri": "⊲",
-+  "vnsub": "⊂⃒",
-+  "vnsup": "⊃⃒",
-+  "vopf": "𝕧",
-+  "vprop": "∝",
-+  "vrtri": "⊳",
-+  "vscr": "𝓋",
-+  "vsubnE": "⫋︀",
-+  "vsubne": "⊊︀",
-+  "vsupnE": "⫌︀",
-+  "vsupne": "⊋︀",
-+  "vzigzag": "⦚",
-+  "wcirc": "ŵ",
-+  "wedbar": "⩟",
-+  "wedge": "∧",
-+  "wedgeq": "≙",
-+  "weierp": "℘",
-+  "wfr": "𝔴",
-+  "wopf": "𝕨",
-+  "wp": "℘",
-+  "wr": "≀",
-+  "wreath": "≀",
-+  "wscr": "𝓌",
-+  "xcap": "⋂",
-+  "xcirc": "◯",
-+  "xcup": "⋃",
-+  "xdtri": "▽",
-+  "xfr": "𝔵",
-+  "xhArr": "⟺",
-+  "xharr": "⟷",
-+  "xi": "ξ",
-+  "xlArr": "⟸",
-+  "xlarr": "⟵",
-+  "xmap": "⟼",
-+  "xnis": "⋻",
-+  "xodot": "⨀",
-+  "xopf": "𝕩",
-+  "xoplus": "⨁",
-+  "xotime": "⨂",
-+  "xrArr": "⟹",
-+  "xrarr": "⟶",
-+  "xscr": "𝓍",
-+  "xsqcup": "⨆",
-+  "xuplus": "⨄",
-+  "xutri": "△",
-+  "xvee": "⋁",
-+  "xwedge": "⋀",
-+  "yacute": "ý",
-+  "yacy": "я",
-+  "ycirc": "ŷ",
-+  "ycy": "ы",
-+  "yen": "¥",
-+  "yfr": "𝔶",
-+  "yicy": "ї",
-+  "yopf": "𝕪",
-+  "yscr": "𝓎",
-+  "yucy": "ю",
-+  "yuml": "ÿ",
-+  "zacute": "ź",
-+  "zcaron": "ž",
-+  "zcy": "з",
-+  "zdot": "ż",
-+  "zeetrf": "ℨ",
-+  "zeta": "ζ",
-+  "zfr": "𝔷",
-+  "zhcy": "ж",
-+  "zigrarr": "⇝",
-+  "zopf": "𝕫",
-+  "zscr": "𝓏",
-+  "zwj": "‍",
-+  "zwnj": "‌",
-+};
-diff --git a/src/helpers.ts b/src/helpers.ts
---- a/src/helpers.ts
-+++ b/src/helpers.ts
-@@ -1,4 +1,5 @@
- import { other } from './rules.ts';
-+import { namedCharacterReferences } from './entities.ts';
-\x20
- /**
-  * Helpers
-@@ -31,6 +32,31 @@
-  * character they name. Values that are zero, out of range, or a surrogate become the
-  * replacement character.
-  */
-+export function decodeCharacterReferences(text: string) {
-+  if (!other.characterReference.test(text)) {
-+    return text;
-+  }
-+  return text.replace(other.characterReferenceOrAmpersand, (ref: string, dec?: string, hex?: string, name?: string) => {
-+    if (name !== undefined) {
-+      const decoded = namedCharacterReferences[name];
-+      if (decoded === undefined) {
-+        return '&amp;' + name + ';';
-+      }
-+      return decoded === '&' || decoded === '<' || decoded === '>' || decoded === '"' || decoded === "'"
-+        ? escapeReplacements[decoded]
-+        : decoded;
-+    }
-+    if (dec === undefined && hex === undefined) {
-+      return '&amp;';
-+    }
-+    const code = dec === undefined ? Number.parseInt(hex!, 16) : Number.parseInt(dec, 10);
-+    if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
-+      return '�';
-+    }
-+    return code === 38 ? '&amp;' : String.fromCodePoint(code);
-+  });
-+}
-+
- export function decodeNumericCharacterReferences(text: string) {
-   if (!other.numericCharacterReference.test(text)) {
-     return text;
-diff --git a/src/rules.ts b/src/rules.ts
---- a/src/rules.ts
-+++ b/src/rules.ts
-@@ -96,6 +96,8 @@
-   endAngleBracket: />$/,
-   pedanticHrefTitle: /^([^'"]*[^\\s])\\s+(['"])(.*)\\2/,
-   unicodeAlphaNumeric: /[\\p{L}\\p{N}]/u,
-+  characterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&[A-Za-z][A-Za-z0-9]*;/,
-+  characterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&([A-Za-z][A-Za-z0-9]*);|&/g,
-   numericCharacterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/,
-   numericCharacterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\\w+);)/g,
-   escapeTest: /[&<>"']/,
-diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -6,7 +6,7 @@
-   expandTabs,
-   expandBlockquoteTabs,
-   normalizeLabel,
--  decodeNumericCharacterReferences,
-+  decodeCharacterReferences,
-   trimTrailingBlankLines,
-   cachedLastPossibleEmStrongCloserIndex,
-   cachedLastPossibleDelCloserIndex,
-@@ -1450,7 +1450,7 @@
-         raw: cap[0],
-         // raw HTML keeps whatever it was written with, everywhere else a numeric
-         // character reference stands for the character itself
--        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
-+        text: escaped ? cap[0] : decodeCharacterReferences(cap[0]),
-         escaped,
-       };
-     }
-diff --git a/src/Renderer.ts b/src/Renderer.ts
---- a/src/Renderer.ts
-+++ b/src/Renderer.ts
-@@ -1,6 +1,7 @@
- import { _defaults } from './defaults.ts';
- import {
-   cleanUrl,
-+  decodeCharacterReferences,
-   escapeHtmlEntities,
- } from './helpers.ts';
- import { other } from './rules.ts';
-@@ -80,7 +81,7 @@
-     }
-\x20
-     return '<pre><code class="language-'
--      + escapeHtmlEntities(langString)
-+      + escapeHtmlEntities(decodeCharacterReferences(langString))
-       + '">'
-       + (escaped ? code : escapeHtmlEntities(code, true))
-       + '</code></pre>\\n' as RendererOutput;
-@@ -209,14 +210,14 @@
-     const parsedText = autolink
-       ? escapeHtmlEntities(text, true)
-       : this.parser.parseInline(tokens) as string;
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return parsedText as RendererOutput;
-     }
-     href = escapeHtmlEntities(cleanHref, autolink);
-     let out = '<a href="' + href + '"';
-     if (title) {
--      out += ' title="' + (escapeHtmlEntities(title)) + '"';
-+      out += ' title="' + (escapeHtmlEntities(decodeCharacterReferences(title))) + '"';
-     }
-     out += '>' + parsedText + '</a>';
-     return out as RendererOutput;
-@@ -226,7 +227,7 @@
-     if (tokens) {
-       text = this.parser.parseInline(imageTextTokens(tokens), this.parser.textRenderer) as string;
-     }
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return escapeHtmlEntities(text) as RendererOutput;
-     }
-@@ -234,7 +235,7 @@
-\x20
-     let out = \`<img src="\${escapeHtmlEntities(href)}" alt="\${escapeHtmlEntities(text)}"\`;
-     if (title) {
--      out += \` title="\${escapeHtmlEntities(title)}"\`;
-+      out += \` title="\${escapeHtmlEntities(decodeCharacterReferences(title))}"\`;
-     }
-     out += '>';
-     return out as RendererOutput;
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 1453,
-    project: "marked",
-    slug: "marked-reference-entity-decode",
-    title: "reference definition kept named character references",
-    summary: "`parse` left `&ouml;` in a reference definition's destination and title.",
-    example:
-      "A link defined as `[foo]: /f&ouml;&ouml; 'f&ouml;&ouml;'` produced a href of `/f&ouml;&ouml;`, while the spec expects `/f%C3%B6%C3%B6` and the title `föö`.",
-    cause:
-      "Reference definitions reach the same renderer as inline links, which encoded the destination as written. The fix decodes references before encoding.",
-    action: "checkReference()",
-    observation: "decodesReference",
-    actual: false,
-    expected: true,
-    invariant: "keepsReference",
-    property:
-      "`checkReference` parses the definition and its use, then compares the output. `keepsReference` requires the decoded destination and title.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ decodesReference = FALSE
-
-State 2: <checkReference>
-/\ tested = TRUE
-/\ decodesReference = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let decodesReference = false;
-
-export const checkReference = () => {
-  tested = true;
-  decodesReference = outputs.html === '<p><a href="/f%C3%B6%C3%B6" title="föö">foo</a></p>';
-};
-
-export const keepsReference = () => !tested || decodesReference;`,
-    record: `import { marked } from "./module.js";
-
-const nl = String.fromCharCode(10);
-const html = (await marked.parse("[foo]" + nl + nl + '[foo]: /f&ouml;&ouml; "f&ouml;&ouml;"')).trim();
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/entities.ts b/src/entities.ts
-new file mode 100644
---- /dev/null
-+++ b/src/entities.ts
-@@ -0,0 +1,2128 @@
-+// Named character references from the HTML standard.
-+export const namedCharacterReferences: { [name: string]: string } = {
-+  "AElig": "Æ",
-+  "AMP": "&",
-+  "Aacute": "Á",
-+  "Abreve": "Ă",
-+  "Acirc": "Â",
-+  "Acy": "А",
-+  "Afr": "𝔄",
-+  "Agrave": "À",
-+  "Alpha": "Α",
-+  "Amacr": "Ā",
-+  "And": "⩓",
-+  "Aogon": "Ą",
-+  "Aopf": "𝔸",
-+  "ApplyFunction": "⁡",
-+  "Aring": "Å",
-+  "Ascr": "𝒜",
-+  "Assign": "≔",
-+  "Atilde": "Ã",
-+  "Auml": "Ä",
-+  "Backslash": "∖",
-+  "Barv": "⫧",
-+  "Barwed": "⌆",
-+  "Bcy": "Б",
-+  "Because": "∵",
-+  "Bernoullis": "ℬ",
-+  "Beta": "Β",
-+  "Bfr": "𝔅",
-+  "Bopf": "𝔹",
-+  "Breve": "˘",
-+  "Bscr": "ℬ",
-+  "Bumpeq": "≎",
-+  "CHcy": "Ч",
-+  "COPY": "©",
-+  "Cacute": "Ć",
-+  "Cap": "⋒",
-+  "CapitalDifferentialD": "ⅅ",
-+  "Cayleys": "ℭ",
-+  "Ccaron": "Č",
-+  "Ccedil": "Ç",
-+  "Ccirc": "Ĉ",
-+  "Cconint": "∰",
-+  "Cdot": "Ċ",
-+  "Cedilla": "¸",
-+  "CenterDot": "·",
-+  "Cfr": "ℭ",
-+  "Chi": "Χ",
-+  "CircleDot": "⊙",
-+  "CircleMinus": "⊖",
-+  "CirclePlus": "⊕",
-+  "CircleTimes": "⊗",
-+  "ClockwiseContourIntegral": "∲",
-+  "CloseCurlyDoubleQuote": "”",
-+  "CloseCurlyQuote": "’",
-+  "Colon": "∷",
-+  "Colone": "⩴",
-+  "Congruent": "≡",
-+  "Conint": "∯",
-+  "ContourIntegral": "∮",
-+  "Copf": "ℂ",
-+  "Coproduct": "∐",
-+  "CounterClockwiseContourIntegral": "∳",
-+  "Cross": "⨯",
-+  "Cscr": "𝒞",
-+  "Cup": "⋓",
-+  "CupCap": "≍",
-+  "DD": "ⅅ",
-+  "DDotrahd": "⤑",
-+  "DJcy": "Ђ",
-+  "DScy": "Ѕ",
-+  "DZcy": "Џ",
-+  "Dagger": "‡",
-+  "Darr": "↡",
-+  "Dashv": "⫤",
-+  "Dcaron": "Ď",
-+  "Dcy": "Д",
-+  "Del": "∇",
-+  "Delta": "Δ",
-+  "Dfr": "𝔇",
-+  "DiacriticalAcute": "´",
-+  "DiacriticalDot": "˙",
-+  "DiacriticalDoubleAcute": "˝",
-+  "DiacriticalGrave": "\`",
-+  "DiacriticalTilde": "˜",
-+  "Diamond": "⋄",
-+  "DifferentialD": "ⅆ",
-+  "Dopf": "𝔻",
-+  "Dot": "¨",
-+  "DotDot": "⃜",
-+  "DotEqual": "≐",
-+  "DoubleContourIntegral": "∯",
-+  "DoubleDot": "¨",
-+  "DoubleDownArrow": "⇓",
-+  "DoubleLeftArrow": "⇐",
-+  "DoubleLeftRightArrow": "⇔",
-+  "DoubleLeftTee": "⫤",
-+  "DoubleLongLeftArrow": "⟸",
-+  "DoubleLongLeftRightArrow": "⟺",
-+  "DoubleLongRightArrow": "⟹",
-+  "DoubleRightArrow": "⇒",
-+  "DoubleRightTee": "⊨",
-+  "DoubleUpArrow": "⇑",
-+  "DoubleUpDownArrow": "⇕",
-+  "DoubleVerticalBar": "∥",
-+  "DownArrow": "↓",
-+  "DownArrowBar": "⤓",
-+  "DownArrowUpArrow": "⇵",
-+  "DownBreve": "̑",
-+  "DownLeftRightVector": "⥐",
-+  "DownLeftTeeVector": "⥞",
-+  "DownLeftVector": "↽",
-+  "DownLeftVectorBar": "⥖",
-+  "DownRightTeeVector": "⥟",
-+  "DownRightVector": "⇁",
-+  "DownRightVectorBar": "⥗",
-+  "DownTee": "⊤",
-+  "DownTeeArrow": "↧",
-+  "Downarrow": "⇓",
-+  "Dscr": "𝒟",
-+  "Dstrok": "Đ",
-+  "ENG": "Ŋ",
-+  "ETH": "Ð",
-+  "Eacute": "É",
-+  "Ecaron": "Ě",
-+  "Ecirc": "Ê",
-+  "Ecy": "Э",
-+  "Edot": "Ė",
-+  "Efr": "𝔈",
-+  "Egrave": "È",
-+  "Element": "∈",
-+  "Emacr": "Ē",
-+  "EmptySmallSquare": "◻",
-+  "EmptyVerySmallSquare": "▫",
-+  "Eogon": "Ę",
-+  "Eopf": "𝔼",
-+  "Epsilon": "Ε",
-+  "Equal": "⩵",
-+  "EqualTilde": "≂",
-+  "Equilibrium": "⇌",
-+  "Escr": "ℰ",
-+  "Esim": "⩳",
-+  "Eta": "Η",
-+  "Euml": "Ë",
-+  "Exists": "∃",
-+  "ExponentialE": "ⅇ",
-+  "Fcy": "Ф",
-+  "Ffr": "𝔉",
-+  "FilledSmallSquare": "◼",
-+  "FilledVerySmallSquare": "▪",
-+  "Fopf": "𝔽",
-+  "ForAll": "∀",
-+  "Fouriertrf": "ℱ",
-+  "Fscr": "ℱ",
-+  "GJcy": "Ѓ",
-+  "GT": ">",
-+  "Gamma": "Γ",
-+  "Gammad": "Ϝ",
-+  "Gbreve": "Ğ",
-+  "Gcedil": "Ģ",
-+  "Gcirc": "Ĝ",
-+  "Gcy": "Г",
-+  "Gdot": "Ġ",
-+  "Gfr": "𝔊",
-+  "Gg": "⋙",
-+  "Gopf": "𝔾",
-+  "GreaterEqual": "≥",
-+  "GreaterEqualLess": "⋛",
-+  "GreaterFullEqual": "≧",
-+  "GreaterGreater": "⪢",
-+  "GreaterLess": "≷",
-+  "GreaterSlantEqual": "⩾",
-+  "GreaterTilde": "≳",
-+  "Gscr": "𝒢",
-+  "Gt": "≫",
-+  "HARDcy": "Ъ",
-+  "Hacek": "ˇ",
-+  "Hat": "^",
-+  "Hcirc": "Ĥ",
-+  "Hfr": "ℌ",
-+  "HilbertSpace": "ℋ",
-+  "Hopf": "ℍ",
-+  "HorizontalLine": "─",
-+  "Hscr": "ℋ",
-+  "Hstrok": "Ħ",
-+  "HumpDownHump": "≎",
-+  "HumpEqual": "≏",
-+  "IEcy": "Е",
-+  "IJlig": "Ĳ",
-+  "IOcy": "Ё",
-+  "Iacute": "Í",
-+  "Icirc": "Î",
-+  "Icy": "И",
-+  "Idot": "İ",
-+  "Ifr": "ℑ",
-+  "Igrave": "Ì",
-+  "Im": "ℑ",
-+  "Imacr": "Ī",
-+  "ImaginaryI": "ⅈ",
-+  "Implies": "⇒",
-+  "Int": "∬",
-+  "Integral": "∫",
-+  "Intersection": "⋂",
-+  "InvisibleComma": "⁣",
-+  "InvisibleTimes": "⁢",
-+  "Iogon": "Į",
-+  "Iopf": "𝕀",
-+  "Iota": "Ι",
-+  "Iscr": "ℐ",
-+  "Itilde": "Ĩ",
-+  "Iukcy": "І",
-+  "Iuml": "Ï",
-+  "Jcirc": "Ĵ",
-+  "Jcy": "Й",
-+  "Jfr": "𝔍",
-+  "Jopf": "𝕁",
-+  "Jscr": "𝒥",
-+  "Jsercy": "Ј",
-+  "Jukcy": "Є",
-+  "KHcy": "Х",
-+  "KJcy": "Ќ",
-+  "Kappa": "Κ",
-+  "Kcedil": "Ķ",
-+  "Kcy": "К",
-+  "Kfr": "𝔎",
-+  "Kopf": "𝕂",
-+  "Kscr": "𝒦",
-+  "LJcy": "Љ",
-+  "LT": "<",
-+  "Lacute": "Ĺ",
-+  "Lambda": "Λ",
-+  "Lang": "⟪",
-+  "Laplacetrf": "ℒ",
-+  "Larr": "↞",
-+  "Lcaron": "Ľ",
-+  "Lcedil": "Ļ",
-+  "Lcy": "Л",
-+  "LeftAngleBracket": "⟨",
-+  "LeftArrow": "←",
-+  "LeftArrowBar": "⇤",
-+  "LeftArrowRightArrow": "⇆",
-+  "LeftCeiling": "⌈",
-+  "LeftDoubleBracket": "⟦",
-+  "LeftDownTeeVector": "⥡",
-+  "LeftDownVector": "⇃",
-+  "LeftDownVectorBar": "⥙",
-+  "LeftFloor": "⌊",
-+  "LeftRightArrow": "↔",
-+  "LeftRightVector": "⥎",
-+  "LeftTee": "⊣",
-+  "LeftTeeArrow": "↤",
-+  "LeftTeeVector": "⥚",
-+  "LeftTriangle": "⊲",
-+  "LeftTriangleBar": "⧏",
-+  "LeftTriangleEqual": "⊴",
-+  "LeftUpDownVector": "⥑",
-+  "LeftUpTeeVector": "⥠",
-+  "LeftUpVector": "↿",
-+  "LeftUpVectorBar": "⥘",
-+  "LeftVector": "↼",
-+  "LeftVectorBar": "⥒",
-+  "Leftarrow": "⇐",
-+  "Leftrightarrow": "⇔",
-+  "LessEqualGreater": "⋚",
-+  "LessFullEqual": "≦",
-+  "LessGreater": "≶",
-+  "LessLess": "⪡",
-+  "LessSlantEqual": "⩽",
-+  "LessTilde": "≲",
-+  "Lfr": "𝔏",
-+  "Ll": "⋘",
-+  "Lleftarrow": "⇚",
-+  "Lmidot": "Ŀ",
-+  "LongLeftArrow": "⟵",
-+  "LongLeftRightArrow": "⟷",
-+  "LongRightArrow": "⟶",
-+  "Longleftarrow": "⟸",
-+  "Longleftrightarrow": "⟺",
-+  "Longrightarrow": "⟹",
-+  "Lopf": "𝕃",
-+  "LowerLeftArrow": "↙",
-+  "LowerRightArrow": "↘",
-+  "Lscr": "ℒ",
-+  "Lsh": "↰",
-+  "Lstrok": "Ł",
-+  "Lt": "≪",
-+  "Map": "⤅",
-+  "Mcy": "М",
-+  "MediumSpace": " ",
-+  "Mellintrf": "ℳ",
-+  "Mfr": "𝔐",
-+  "MinusPlus": "∓",
-+  "Mopf": "𝕄",
-+  "Mscr": "ℳ",
-+  "Mu": "Μ",
-+  "NJcy": "Њ",
-+  "Nacute": "Ń",
-+  "Ncaron": "Ň",
-+  "Ncedil": "Ņ",
-+  "Ncy": "Н",
-+  "NegativeMediumSpace": "​",
-+  "NegativeThickSpace": "​",
-+  "NegativeThinSpace": "​",
-+  "NegativeVeryThinSpace": "​",
-+  "NestedGreaterGreater": "≫",
-+  "NestedLessLess": "≪",
-+  "NewLine": "\\n",
-+  "Nfr": "𝔑",
-+  "NoBreak": "⁠",
-+  "NonBreakingSpace": " ",
-+  "Nopf": "ℕ",
-+  "Not": "⫬",
-+  "NotCongruent": "≢",
-+  "NotCupCap": "≭",
-+  "NotDoubleVerticalBar": "∦",
-+  "NotElement": "∉",
-+  "NotEqual": "≠",
-+  "NotEqualTilde": "≂̸",
-+  "NotExists": "∄",
-+  "NotGreater": "≯",
-+  "NotGreaterEqual": "≱",
-+  "NotGreaterFullEqual": "≧̸",
-+  "NotGreaterGreater": "≫̸",
-+  "NotGreaterLess": "≹",
-+  "NotGreaterSlantEqual": "⩾̸",
-+  "NotGreaterTilde": "≵",
-+  "NotHumpDownHump": "≎̸",
-+  "NotHumpEqual": "≏̸",
-+  "NotLeftTriangle": "⋪",
-+  "NotLeftTriangleBar": "⧏̸",
-+  "NotLeftTriangleEqual": "⋬",
-+  "NotLess": "≮",
-+  "NotLessEqual": "≰",
-+  "NotLessGreater": "≸",
-+  "NotLessLess": "≪̸",
-+  "NotLessSlantEqual": "⩽̸",
-+  "NotLessTilde": "≴",
-+  "NotNestedGreaterGreater": "⪢̸",
-+  "NotNestedLessLess": "⪡̸",
-+  "NotPrecedes": "⊀",
-+  "NotPrecedesEqual": "⪯̸",
-+  "NotPrecedesSlantEqual": "⋠",
-+  "NotReverseElement": "∌",
-+  "NotRightTriangle": "⋫",
-+  "NotRightTriangleBar": "⧐̸",
-+  "NotRightTriangleEqual": "⋭",
-+  "NotSquareSubset": "⊏̸",
-+  "NotSquareSubsetEqual": "⋢",
-+  "NotSquareSuperset": "⊐̸",
-+  "NotSquareSupersetEqual": "⋣",
-+  "NotSubset": "⊂⃒",
-+  "NotSubsetEqual": "⊈",
-+  "NotSucceeds": "⊁",
-+  "NotSucceedsEqual": "⪰̸",
-+  "NotSucceedsSlantEqual": "⋡",
-+  "NotSucceedsTilde": "≿̸",
-+  "NotSuperset": "⊃⃒",
-+  "NotSupersetEqual": "⊉",
-+  "NotTilde": "≁",
-+  "NotTildeEqual": "≄",
-+  "NotTildeFullEqual": "≇",
-+  "NotTildeTilde": "≉",
-+  "NotVerticalBar": "∤",
-+  "Nscr": "𝒩",
-+  "Ntilde": "Ñ",
-+  "Nu": "Ν",
-+  "OElig": "Œ",
-+  "Oacute": "Ó",
-+  "Ocirc": "Ô",
-+  "Ocy": "О",
-+  "Odblac": "Ő",
-+  "Ofr": "𝔒",
-+  "Ograve": "Ò",
-+  "Omacr": "Ō",
-+  "Omega": "Ω",
-+  "Omicron": "Ο",
-+  "Oopf": "𝕆",
-+  "OpenCurlyDoubleQuote": "“",
-+  "OpenCurlyQuote": "‘",
-+  "Or": "⩔",
-+  "Oscr": "𝒪",
-+  "Oslash": "Ø",
-+  "Otilde": "Õ",
-+  "Otimes": "⨷",
-+  "Ouml": "Ö",
-+  "OverBar": "‾",
-+  "OverBrace": "⏞",
-+  "OverBracket": "⎴",
-+  "OverParenthesis": "⏜",
-+  "PartialD": "∂",
-+  "Pcy": "П",
-+  "Pfr": "𝔓",
-+  "Phi": "Φ",
-+  "Pi": "Π",
-+  "PlusMinus": "±",
-+  "Poincareplane": "ℌ",
-+  "Popf": "ℙ",
-+  "Pr": "⪻",
-+  "Precedes": "≺",
-+  "PrecedesEqual": "⪯",
-+  "PrecedesSlantEqual": "≼",
-+  "PrecedesTilde": "≾",
-+  "Prime": "″",
-+  "Product": "∏",
-+  "Proportion": "∷",
-+  "Proportional": "∝",
-+  "Pscr": "𝒫",
-+  "Psi": "Ψ",
-+  "QUOT": "\\"",
-+  "Qfr": "𝔔",
-+  "Qopf": "ℚ",
-+  "Qscr": "𝒬",
-+  "RBarr": "⤐",
-+  "REG": "®",
-+  "Racute": "Ŕ",
-+  "Rang": "⟫",
-+  "Rarr": "↠",
-+  "Rarrtl": "⤖",
-+  "Rcaron": "Ř",
-+  "Rcedil": "Ŗ",
-+  "Rcy": "Р",
-+  "Re": "ℜ",
-+  "ReverseElement": "∋",
-+  "ReverseEquilibrium": "⇋",
-+  "ReverseUpEquilibrium": "⥯",
-+  "Rfr": "ℜ",
-+  "Rho": "Ρ",
-+  "RightAngleBracket": "⟩",
-+  "RightArrow": "→",
-+  "RightArrowBar": "⇥",
-+  "RightArrowLeftArrow": "⇄",
-+  "RightCeiling": "⌉",
-+  "RightDoubleBracket": "⟧",
-+  "RightDownTeeVector": "⥝",
-+  "RightDownVector": "⇂",
-+  "RightDownVectorBar": "⥕",
-+  "RightFloor": "⌋",
-+  "RightTee": "⊢",
-+  "RightTeeArrow": "↦",
-+  "RightTeeVector": "⥛",
-+  "RightTriangle": "⊳",
-+  "RightTriangleBar": "⧐",
-+  "RightTriangleEqual": "⊵",
-+  "RightUpDownVector": "⥏",
-+  "RightUpTeeVector": "⥜",
-+  "RightUpVector": "↾",
-+  "RightUpVectorBar": "⥔",
-+  "RightVector": "⇀",
-+  "RightVectorBar": "⥓",
-+  "Rightarrow": "⇒",
-+  "Ropf": "ℝ",
-+  "RoundImplies": "⥰",
-+  "Rrightarrow": "⇛",
-+  "Rscr": "ℛ",
-+  "Rsh": "↱",
-+  "RuleDelayed": "⧴",
-+  "SHCHcy": "Щ",
-+  "SHcy": "Ш",
-+  "SOFTcy": "Ь",
-+  "Sacute": "Ś",
-+  "Sc": "⪼",
-+  "Scaron": "Š",
-+  "Scedil": "Ş",
-+  "Scirc": "Ŝ",
-+  "Scy": "С",
-+  "Sfr": "𝔖",
-+  "ShortDownArrow": "↓",
-+  "ShortLeftArrow": "←",
-+  "ShortRightArrow": "→",
-+  "ShortUpArrow": "↑",
-+  "Sigma": "Σ",
-+  "SmallCircle": "∘",
-+  "Sopf": "𝕊",
-+  "Sqrt": "√",
-+  "Square": "□",
-+  "SquareIntersection": "⊓",
-+  "SquareSubset": "⊏",
-+  "SquareSubsetEqual": "⊑",
-+  "SquareSuperset": "⊐",
-+  "SquareSupersetEqual": "⊒",
-+  "SquareUnion": "⊔",
-+  "Sscr": "𝒮",
-+  "Star": "⋆",
-+  "Sub": "⋐",
-+  "Subset": "⋐",
-+  "SubsetEqual": "⊆",
-+  "Succeeds": "≻",
-+  "SucceedsEqual": "⪰",
-+  "SucceedsSlantEqual": "≽",
-+  "SucceedsTilde": "≿",
-+  "SuchThat": "∋",
-+  "Sum": "∑",
-+  "Sup": "⋑",
-+  "Superset": "⊃",
-+  "SupersetEqual": "⊇",
-+  "Supset": "⋑",
-+  "THORN": "Þ",
-+  "TRADE": "™",
-+  "TSHcy": "Ћ",
-+  "TScy": "Ц",
-+  "Tab": "	",
-+  "Tau": "Τ",
-+  "Tcaron": "Ť",
-+  "Tcedil": "Ţ",
-+  "Tcy": "Т",
-+  "Tfr": "𝔗",
-+  "Therefore": "∴",
-+  "Theta": "Θ",
-+  "ThickSpace": "  ",
-+  "ThinSpace": " ",
-+  "Tilde": "∼",
-+  "TildeEqual": "≃",
-+  "TildeFullEqual": "≅",
-+  "TildeTilde": "≈",
-+  "Topf": "𝕋",
-+  "TripleDot": "⃛",
-+  "Tscr": "𝒯",
-+  "Tstrok": "Ŧ",
-+  "Uacute": "Ú",
-+  "Uarr": "↟",
-+  "Uarrocir": "⥉",
-+  "Ubrcy": "Ў",
-+  "Ubreve": "Ŭ",
-+  "Ucirc": "Û",
-+  "Ucy": "У",
-+  "Udblac": "Ű",
-+  "Ufr": "𝔘",
-+  "Ugrave": "Ù",
-+  "Umacr": "Ū",
-+  "UnderBar": "_",
-+  "UnderBrace": "⏟",
-+  "UnderBracket": "⎵",
-+  "UnderParenthesis": "⏝",
-+  "Union": "⋃",
-+  "UnionPlus": "⊎",
-+  "Uogon": "Ų",
-+  "Uopf": "𝕌",
-+  "UpArrow": "↑",
-+  "UpArrowBar": "⤒",
-+  "UpArrowDownArrow": "⇅",
-+  "UpDownArrow": "↕",
-+  "UpEquilibrium": "⥮",
-+  "UpTee": "⊥",
-+  "UpTeeArrow": "↥",
-+  "Uparrow": "⇑",
-+  "Updownarrow": "⇕",
-+  "UpperLeftArrow": "↖",
-+  "UpperRightArrow": "↗",
-+  "Upsi": "ϒ",
-+  "Upsilon": "Υ",
-+  "Uring": "Ů",
-+  "Uscr": "𝒰",
-+  "Utilde": "Ũ",
-+  "Uuml": "Ü",
-+  "VDash": "⊫",
-+  "Vbar": "⫫",
-+  "Vcy": "В",
-+  "Vdash": "⊩",
-+  "Vdashl": "⫦",
-+  "Vee": "⋁",
-+  "Verbar": "‖",
-+  "Vert": "‖",
-+  "VerticalBar": "∣",
-+  "VerticalLine": "|",
-+  "VerticalSeparator": "❘",
-+  "VerticalTilde": "≀",
-+  "VeryThinSpace": " ",
-+  "Vfr": "𝔙",
-+  "Vopf": "𝕍",
-+  "Vscr": "𝒱",
-+  "Vvdash": "⊪",
-+  "Wcirc": "Ŵ",
-+  "Wedge": "⋀",
-+  "Wfr": "𝔚",
-+  "Wopf": "𝕎",
-+  "Wscr": "𝒲",
-+  "Xfr": "𝔛",
-+  "Xi": "Ξ",
-+  "Xopf": "𝕏",
-+  "Xscr": "𝒳",
-+  "YAcy": "Я",
-+  "YIcy": "Ї",
-+  "YUcy": "Ю",
-+  "Yacute": "Ý",
-+  "Ycirc": "Ŷ",
-+  "Ycy": "Ы",
-+  "Yfr": "𝔜",
-+  "Yopf": "𝕐",
-+  "Yscr": "𝒴",
-+  "Yuml": "Ÿ",
-+  "ZHcy": "Ж",
-+  "Zacute": "Ź",
-+  "Zcaron": "Ž",
-+  "Zcy": "З",
-+  "Zdot": "Ż",
-+  "ZeroWidthSpace": "​",
-+  "Zeta": "Ζ",
-+  "Zfr": "ℨ",
-+  "Zopf": "ℤ",
-+  "Zscr": "𝒵",
-+  "aacute": "á",
-+  "abreve": "ă",
-+  "ac": "∾",
-+  "acE": "∾̳",
-+  "acd": "∿",
-+  "acirc": "â",
-+  "acute": "´",
-+  "acy": "а",
-+  "aelig": "æ",
-+  "af": "⁡",
-+  "afr": "𝔞",
-+  "agrave": "à",
-+  "alefsym": "ℵ",
-+  "aleph": "ℵ",
-+  "alpha": "α",
-+  "amacr": "ā",
-+  "amalg": "⨿",
-+  "amp": "&",
-+  "and": "∧",
-+  "andand": "⩕",
-+  "andd": "⩜",
-+  "andslope": "⩘",
-+  "andv": "⩚",
-+  "ang": "∠",
-+  "ange": "⦤",
-+  "angle": "∠",
-+  "angmsd": "∡",
-+  "angmsdaa": "⦨",
-+  "angmsdab": "⦩",
-+  "angmsdac": "⦪",
-+  "angmsdad": "⦫",
-+  "angmsdae": "⦬",
-+  "angmsdaf": "⦭",
-+  "angmsdag": "⦮",
-+  "angmsdah": "⦯",
-+  "angrt": "∟",
-+  "angrtvb": "⊾",
-+  "angrtvbd": "⦝",
-+  "angsph": "∢",
-+  "angst": "Å",
-+  "angzarr": "⍼",
-+  "aogon": "ą",
-+  "aopf": "𝕒",
-+  "ap": "≈",
-+  "apE": "⩰",
-+  "apacir": "⩯",
-+  "ape": "≊",
-+  "apid": "≋",
-+  "apos": "'",
-+  "approx": "≈",
-+  "approxeq": "≊",
-+  "aring": "å",
-+  "ascr": "𝒶",
-+  "ast": "*",
-+  "asymp": "≈",
-+  "asympeq": "≍",
-+  "atilde": "ã",
-+  "auml": "ä",
-+  "awconint": "∳",
-+  "awint": "⨑",
-+  "bNot": "⫭",
-+  "backcong": "≌",
-+  "backepsilon": "϶",
-+  "backprime": "‵",
-+  "backsim": "∽",
-+  "backsimeq": "⋍",
-+  "barvee": "⊽",
-+  "barwed": "⌅",
-+  "barwedge": "⌅",
-+  "bbrk": "⎵",
-+  "bbrktbrk": "⎶",
-+  "bcong": "≌",
-+  "bcy": "б",
-+  "bdquo": "„",
-+  "becaus": "∵",
-+  "because": "∵",
-+  "bemptyv": "⦰",
-+  "bepsi": "϶",
-+  "bernou": "ℬ",
-+  "beta": "β",
-+  "beth": "ℶ",
-+  "between": "≬",
-+  "bfr": "𝔟",
-+  "bigcap": "⋂",
-+  "bigcirc": "◯",
-+  "bigcup": "⋃",
-+  "bigodot": "⨀",
-+  "bigoplus": "⨁",
-+  "bigotimes": "⨂",
-+  "bigsqcup": "⨆",
-+  "bigstar": "★",
-+  "bigtriangledown": "▽",
-+  "bigtriangleup": "△",
-+  "biguplus": "⨄",
-+  "bigvee": "⋁",
-+  "bigwedge": "⋀",
-+  "bkarow": "⤍",
-+  "blacklozenge": "⧫",
-+  "blacksquare": "▪",
-+  "blacktriangle": "▴",
-+  "blacktriangledown": "▾",
-+  "blacktriangleleft": "◂",
-+  "blacktriangleright": "▸",
-+  "blank": "␣",
-+  "blk12": "▒",
-+  "blk14": "░",
-+  "blk34": "▓",
-+  "block": "█",
-+  "bne": "=⃥",
-+  "bnequiv": "≡⃥",
-+  "bnot": "⌐",
-+  "bopf": "𝕓",
-+  "bot": "⊥",
-+  "bottom": "⊥",
-+  "bowtie": "⋈",
-+  "boxDL": "╗",
-+  "boxDR": "╔",
-+  "boxDl": "╖",
-+  "boxDr": "╓",
-+  "boxH": "═",
-+  "boxHD": "╦",
-+  "boxHU": "╩",
-+  "boxHd": "╤",
-+  "boxHu": "╧",
-+  "boxUL": "╝",
-+  "boxUR": "╚",
-+  "boxUl": "╜",
-+  "boxUr": "╙",
-+  "boxV": "║",
-+  "boxVH": "╬",
-+  "boxVL": "╣",
-+  "boxVR": "╠",
-+  "boxVh": "╫",
-+  "boxVl": "╢",
-+  "boxVr": "╟",
-+  "boxbox": "⧉",
-+  "boxdL": "╕",
-+  "boxdR": "╒",
-+  "boxdl": "┐",
-+  "boxdr": "┌",
-+  "boxh": "─",
-+  "boxhD": "╥",
-+  "boxhU": "╨",
-+  "boxhd": "┬",
-+  "boxhu": "┴",
-+  "boxminus": "⊟",
-+  "boxplus": "⊞",
-+  "boxtimes": "⊠",
-+  "boxuL": "╛",
-+  "boxuR": "╘",
-+  "boxul": "┘",
-+  "boxur": "└",
-+  "boxv": "│",
-+  "boxvH": "╪",
-+  "boxvL": "╡",
-+  "boxvR": "╞",
-+  "boxvh": "┼",
-+  "boxvl": "┤",
-+  "boxvr": "├",
-+  "bprime": "‵",
-+  "breve": "˘",
-+  "brvbar": "¦",
-+  "bscr": "𝒷",
-+  "bsemi": "⁏",
-+  "bsim": "∽",
-+  "bsime": "⋍",
-+  "bsol": "\\\\",
-+  "bsolb": "⧅",
-+  "bsolhsub": "⟈",
-+  "bull": "•",
-+  "bullet": "•",
-+  "bump": "≎",
-+  "bumpE": "⪮",
-+  "bumpe": "≏",
-+  "bumpeq": "≏",
-+  "cacute": "ć",
-+  "cap": "∩",
-+  "capand": "⩄",
-+  "capbrcup": "⩉",
-+  "capcap": "⩋",
-+  "capcup": "⩇",
-+  "capdot": "⩀",
-+  "caps": "∩︀",
-+  "caret": "⁁",
-+  "caron": "ˇ",
-+  "ccaps": "⩍",
-+  "ccaron": "č",
-+  "ccedil": "ç",
-+  "ccirc": "ĉ",
-+  "ccups": "⩌",
-+  "ccupssm": "⩐",
-+  "cdot": "ċ",
-+  "cedil": "¸",
-+  "cemptyv": "⦲",
-+  "cent": "¢",
-+  "centerdot": "·",
-+  "cfr": "𝔠",
-+  "chcy": "ч",
-+  "check": "✓",
-+  "checkmark": "✓",
-+  "chi": "χ",
-+  "cir": "○",
-+  "cirE": "⧃",
-+  "circ": "ˆ",
-+  "circeq": "≗",
-+  "circlearrowleft": "↺",
-+  "circlearrowright": "↻",
-+  "circledR": "®",
-+  "circledS": "Ⓢ",
-+  "circledast": "⊛",
-+  "circledcirc": "⊚",
-+  "circleddash": "⊝",
-+  "cire": "≗",
-+  "cirfnint": "⨐",
-+  "cirmid": "⫯",
-+  "cirscir": "⧂",
-+  "clubs": "♣",
-+  "clubsuit": "♣",
-+  "colon": ":",
-+  "colone": "≔",
-+  "coloneq": "≔",
-+  "comma": ",",
-+  "commat": "@",
-+  "comp": "∁",
-+  "compfn": "∘",
-+  "complement": "∁",
-+  "complexes": "ℂ",
-+  "cong": "≅",
-+  "congdot": "⩭",
-+  "conint": "∮",
-+  "copf": "𝕔",
-+  "coprod": "∐",
-+  "copy": "©",
-+  "copysr": "℗",
-+  "crarr": "↵",
-+  "cross": "✗",
-+  "cscr": "𝒸",
-+  "csub": "⫏",
-+  "csube": "⫑",
-+  "csup": "⫐",
-+  "csupe": "⫒",
-+  "ctdot": "⋯",
-+  "cudarrl": "⤸",
-+  "cudarrr": "⤵",
-+  "cuepr": "⋞",
-+  "cuesc": "⋟",
-+  "cularr": "↶",
-+  "cularrp": "⤽",
-+  "cup": "∪",
-+  "cupbrcap": "⩈",
-+  "cupcap": "⩆",
-+  "cupcup": "⩊",
-+  "cupdot": "⊍",
-+  "cupor": "⩅",
-+  "cups": "∪︀",
-+  "curarr": "↷",
-+  "curarrm": "⤼",
-+  "curlyeqprec": "⋞",
-+  "curlyeqsucc": "⋟",
-+  "curlyvee": "⋎",
-+  "curlywedge": "⋏",
-+  "curren": "¤",
-+  "curvearrowleft": "↶",
-+  "curvearrowright": "↷",
-+  "cuvee": "⋎",
-+  "cuwed": "⋏",
-+  "cwconint": "∲",
-+  "cwint": "∱",
-+  "cylcty": "⌭",
-+  "dArr": "⇓",
-+  "dHar": "⥥",
-+  "dagger": "†",
-+  "daleth": "ℸ",
-+  "darr": "↓",
-+  "dash": "‐",
-+  "dashv": "⊣",
-+  "dbkarow": "⤏",
-+  "dblac": "˝",
-+  "dcaron": "ď",
-+  "dcy": "д",
-+  "dd": "ⅆ",
-+  "ddagger": "‡",
-+  "ddarr": "⇊",
-+  "ddotseq": "⩷",
-+  "deg": "°",
-+  "delta": "δ",
-+  "demptyv": "⦱",
-+  "dfisht": "⥿",
-+  "dfr": "𝔡",
-+  "dharl": "⇃",
-+  "dharr": "⇂",
-+  "diam": "⋄",
-+  "diamond": "⋄",
-+  "diamondsuit": "♦",
-+  "diams": "♦",
-+  "die": "¨",
-+  "digamma": "ϝ",
-+  "disin": "⋲",
-+  "div": "÷",
-+  "divide": "÷",
-+  "divideontimes": "⋇",
-+  "divonx": "⋇",
-+  "djcy": "ђ",
-+  "dlcorn": "⌞",
-+  "dlcrop": "⌍",
-+  "dollar": "$",
-+  "dopf": "𝕕",
-+  "dot": "˙",
-+  "doteq": "≐",
-+  "doteqdot": "≑",
-+  "dotminus": "∸",
-+  "dotplus": "∔",
-+  "dotsquare": "⊡",
-+  "doublebarwedge": "⌆",
-+  "downarrow": "↓",
-+  "downdownarrows": "⇊",
-+  "downharpoonleft": "⇃",
-+  "downharpoonright": "⇂",
-+  "drbkarow": "⤐",
-+  "drcorn": "⌟",
-+  "drcrop": "⌌",
-+  "dscr": "𝒹",
-+  "dscy": "ѕ",
-+  "dsol": "⧶",
-+  "dstrok": "đ",
-+  "dtdot": "⋱",
-+  "dtri": "▿",
-+  "dtrif": "▾",
-+  "duarr": "⇵",
-+  "duhar": "⥯",
-+  "dwangle": "⦦",
-+  "dzcy": "џ",
-+  "dzigrarr": "⟿",
-+  "eDDot": "⩷",
-+  "eDot": "≑",
-+  "eacute": "é",
-+  "easter": "⩮",
-+  "ecaron": "ě",
-+  "ecir": "≖",
-+  "ecirc": "ê",
-+  "ecolon": "≕",
-+  "ecy": "э",
-+  "edot": "ė",
-+  "ee": "ⅇ",
-+  "efDot": "≒",
-+  "efr": "𝔢",
-+  "eg": "⪚",
-+  "egrave": "è",
-+  "egs": "⪖",
-+  "egsdot": "⪘",
-+  "el": "⪙",
-+  "elinters": "⏧",
-+  "ell": "ℓ",
-+  "els": "⪕",
-+  "elsdot": "⪗",
-+  "emacr": "ē",
-+  "empty": "∅",
-+  "emptyset": "∅",
-+  "emptyv": "∅",
-+  "emsp13": " ",
-+  "emsp14": " ",
-+  "emsp": " ",
-+  "eng": "ŋ",
-+  "ensp": " ",
-+  "eogon": "ę",
-+  "eopf": "𝕖",
-+  "epar": "⋕",
-+  "eparsl": "⧣",
-+  "eplus": "⩱",
-+  "epsi": "ε",
-+  "epsilon": "ε",
-+  "epsiv": "ϵ",
-+  "eqcirc": "≖",
-+  "eqcolon": "≕",
-+  "eqsim": "≂",
-+  "eqslantgtr": "⪖",
-+  "eqslantless": "⪕",
-+  "equals": "=",
-+  "equest": "≟",
-+  "equiv": "≡",
-+  "equivDD": "⩸",
-+  "eqvparsl": "⧥",
-+  "erDot": "≓",
-+  "erarr": "⥱",
-+  "escr": "ℯ",
-+  "esdot": "≐",
-+  "esim": "≂",
-+  "eta": "η",
-+  "eth": "ð",
-+  "euml": "ë",
-+  "euro": "€",
-+  "excl": "!",
-+  "exist": "∃",
-+  "expectation": "ℰ",
-+  "exponentiale": "ⅇ",
-+  "fallingdotseq": "≒",
-+  "fcy": "ф",
-+  "female": "♀",
-+  "ffilig": "ﬃ",
-+  "fflig": "ﬀ",
-+  "ffllig": "ﬄ",
-+  "ffr": "𝔣",
-+  "filig": "ﬁ",
-+  "fjlig": "fj",
-+  "flat": "♭",
-+  "fllig": "ﬂ",
-+  "fltns": "▱",
-+  "fnof": "ƒ",
-+  "fopf": "𝕗",
-+  "forall": "∀",
-+  "fork": "⋔",
-+  "forkv": "⫙",
-+  "fpartint": "⨍",
-+  "frac12": "½",
-+  "frac13": "⅓",
-+  "frac14": "¼",
-+  "frac15": "⅕",
-+  "frac16": "⅙",
-+  "frac18": "⅛",
-+  "frac23": "⅔",
-+  "frac25": "⅖",
-+  "frac34": "¾",
-+  "frac35": "⅗",
-+  "frac38": "⅜",
-+  "frac45": "⅘",
-+  "frac56": "⅚",
-+  "frac58": "⅝",
-+  "frac78": "⅞",
-+  "frasl": "⁄",
-+  "frown": "⌢",
-+  "fscr": "𝒻",
-+  "gE": "≧",
-+  "gEl": "⪌",
-+  "gacute": "ǵ",
-+  "gamma": "γ",
-+  "gammad": "ϝ",
-+  "gap": "⪆",
-+  "gbreve": "ğ",
-+  "gcirc": "ĝ",
-+  "gcy": "г",
-+  "gdot": "ġ",
-+  "ge": "≥",
-+  "gel": "⋛",
-+  "geq": "≥",
-+  "geqq": "≧",
-+  "geqslant": "⩾",
-+  "ges": "⩾",
-+  "gescc": "⪩",
-+  "gesdot": "⪀",
-+  "gesdoto": "⪂",
-+  "gesdotol": "⪄",
-+  "gesl": "⋛︀",
-+  "gesles": "⪔",
-+  "gfr": "𝔤",
-+  "gg": "≫",
-+  "ggg": "⋙",
-+  "gimel": "ℷ",
-+  "gjcy": "ѓ",
-+  "gl": "≷",
-+  "glE": "⪒",
-+  "gla": "⪥",
-+  "glj": "⪤",
-+  "gnE": "≩",
-+  "gnap": "⪊",
-+  "gnapprox": "⪊",
-+  "gne": "⪈",
-+  "gneq": "⪈",
-+  "gneqq": "≩",
-+  "gnsim": "⋧",
-+  "gopf": "𝕘",
-+  "grave": "\`",
-+  "gscr": "ℊ",
-+  "gsim": "≳",
-+  "gsime": "⪎",
-+  "gsiml": "⪐",
-+  "gt": ">",
-+  "gtcc": "⪧",
-+  "gtcir": "⩺",
-+  "gtdot": "⋗",
-+  "gtlPar": "⦕",
-+  "gtquest": "⩼",
-+  "gtrapprox": "⪆",
-+  "gtrarr": "⥸",
-+  "gtrdot": "⋗",
-+  "gtreqless": "⋛",
-+  "gtreqqless": "⪌",
-+  "gtrless": "≷",
-+  "gtrsim": "≳",
-+  "gvertneqq": "≩︀",
-+  "gvnE": "≩︀",
-+  "hArr": "⇔",
-+  "hairsp": " ",
-+  "half": "½",
-+  "hamilt": "ℋ",
-+  "hardcy": "ъ",
-+  "harr": "↔",
-+  "harrcir": "⥈",
-+  "harrw": "↭",
-+  "hbar": "ℏ",
-+  "hcirc": "ĥ",
-+  "hearts": "♥",
-+  "heartsuit": "♥",
-+  "hellip": "…",
-+  "hercon": "⊹",
-+  "hfr": "𝔥",
-+  "hksearow": "⤥",
-+  "hkswarow": "⤦",
-+  "hoarr": "⇿",
-+  "homtht": "∻",
-+  "hookleftarrow": "↩",
-+  "hookrightarrow": "↪",
-+  "hopf": "𝕙",
-+  "horbar": "―",
-+  "hscr": "𝒽",
-+  "hslash": "ℏ",
-+  "hstrok": "ħ",
-+  "hybull": "⁃",
-+  "hyphen": "‐",
-+  "iacute": "í",
-+  "ic": "⁣",
-+  "icirc": "î",
-+  "icy": "и",
-+  "iecy": "е",
-+  "iexcl": "¡",
-+  "iff": "⇔",
-+  "ifr": "𝔦",
-+  "igrave": "ì",
-+  "ii": "ⅈ",
-+  "iiiint": "⨌",
-+  "iiint": "∭",
-+  "iinfin": "⧜",
-+  "iiota": "℩",
-+  "ijlig": "ĳ",
-+  "imacr": "ī",
-+  "image": "ℑ",
-+  "imagline": "ℐ",
-+  "imagpart": "ℑ",
-+  "imath": "ı",
-+  "imof": "⊷",
-+  "imped": "Ƶ",
-+  "in": "∈",
-+  "incare": "℅",
-+  "infin": "∞",
-+  "infintie": "⧝",
-+  "inodot": "ı",
-+  "int": "∫",
-+  "intcal": "⊺",
-+  "integers": "ℤ",
-+  "intercal": "⊺",
-+  "intlarhk": "⨗",
-+  "intprod": "⨼",
-+  "iocy": "ё",
-+  "iogon": "į",
-+  "iopf": "𝕚",
-+  "iota": "ι",
-+  "iprod": "⨼",
-+  "iquest": "¿",
-+  "iscr": "𝒾",
-+  "isin": "∈",
-+  "isinE": "⋹",
-+  "isindot": "⋵",
-+  "isins": "⋴",
-+  "isinsv": "⋳",
-+  "isinv": "∈",
-+  "it": "⁢",
-+  "itilde": "ĩ",
-+  "iukcy": "і",
-+  "iuml": "ï",
-+  "jcirc": "ĵ",
-+  "jcy": "й",
-+  "jfr": "𝔧",
-+  "jmath": "ȷ",
-+  "jopf": "𝕛",
-+  "jscr": "𝒿",
-+  "jsercy": "ј",
-+  "jukcy": "є",
-+  "kappa": "κ",
-+  "kappav": "ϰ",
-+  "kcedil": "ķ",
-+  "kcy": "к",
-+  "kfr": "𝔨",
-+  "kgreen": "ĸ",
-+  "khcy": "х",
-+  "kjcy": "ќ",
-+  "kopf": "𝕜",
-+  "kscr": "𝓀",
-+  "lAarr": "⇚",
-+  "lArr": "⇐",
-+  "lAtail": "⤛",
-+  "lBarr": "⤎",
-+  "lE": "≦",
-+  "lEg": "⪋",
-+  "lHar": "⥢",
-+  "lacute": "ĺ",
-+  "laemptyv": "⦴",
-+  "lagran": "ℒ",
-+  "lambda": "λ",
-+  "lang": "⟨",
-+  "langd": "⦑",
-+  "langle": "⟨",
-+  "lap": "⪅",
-+  "laquo": "«",
-+  "larr": "←",
-+  "larrb": "⇤",
-+  "larrbfs": "⤟",
-+  "larrfs": "⤝",
-+  "larrhk": "↩",
-+  "larrlp": "↫",
-+  "larrpl": "⤹",
-+  "larrsim": "⥳",
-+  "larrtl": "↢",
-+  "lat": "⪫",
-+  "latail": "⤙",
-+  "late": "⪭",
-+  "lates": "⪭︀",
-+  "lbarr": "⤌",
-+  "lbbrk": "❲",
-+  "lbrace": "{",
-+  "lbrack": "[",
-+  "lbrke": "⦋",
-+  "lbrksld": "⦏",
-+  "lbrkslu": "⦍",
-+  "lcaron": "ľ",
-+  "lcedil": "ļ",
-+  "lceil": "⌈",
-+  "lcub": "{",
-+  "lcy": "л",
-+  "ldca": "⤶",
-+  "ldquo": "“",
-+  "ldquor": "„",
-+  "ldrdhar": "⥧",
-+  "ldrushar": "⥋",
-+  "ldsh": "↲",
-+  "le": "≤",
-+  "leftarrow": "←",
-+  "leftarrowtail": "↢",
-+  "leftharpoondown": "↽",
-+  "leftharpoonup": "↼",
-+  "leftleftarrows": "⇇",
-+  "leftrightarrow": "↔",
-+  "leftrightarrows": "⇆",
-+  "leftrightharpoons": "⇋",
-+  "leftrightsquigarrow": "↭",
-+  "leftthreetimes": "⋋",
-+  "leg": "⋚",
-+  "leq": "≤",
-+  "leqq": "≦",
-+  "leqslant": "⩽",
-+  "les": "⩽",
-+  "lescc": "⪨",
-+  "lesdot": "⩿",
-+  "lesdoto": "⪁",
-+  "lesdotor": "⪃",
-+  "lesg": "⋚︀",
-+  "lesges": "⪓",
-+  "lessapprox": "⪅",
-+  "lessdot": "⋖",
-+  "lesseqgtr": "⋚",
-+  "lesseqqgtr": "⪋",
-+  "lessgtr": "≶",
-+  "lesssim": "≲",
-+  "lfisht": "⥼",
-+  "lfloor": "⌊",
-+  "lfr": "𝔩",
-+  "lg": "≶",
-+  "lgE": "⪑",
-+  "lhard": "↽",
-+  "lharu": "↼",
-+  "lharul": "⥪",
-+  "lhblk": "▄",
-+  "ljcy": "љ",
-+  "ll": "≪",
-+  "llarr": "⇇",
-+  "llcorner": "⌞",
-+  "llhard": "⥫",
-+  "lltri": "◺",
-+  "lmidot": "ŀ",
-+  "lmoust": "⎰",
-+  "lmoustache": "⎰",
-+  "lnE": "≨",
-+  "lnap": "⪉",
-+  "lnapprox": "⪉",
-+  "lne": "⪇",
-+  "lneq": "⪇",
-+  "lneqq": "≨",
-+  "lnsim": "⋦",
-+  "loang": "⟬",
-+  "loarr": "⇽",
-+  "lobrk": "⟦",
-+  "longleftarrow": "⟵",
-+  "longleftrightarrow": "⟷",
-+  "longmapsto": "⟼",
-+  "longrightarrow": "⟶",
-+  "looparrowleft": "↫",
-+  "looparrowright": "↬",
-+  "lopar": "⦅",
-+  "lopf": "𝕝",
-+  "loplus": "⨭",
-+  "lotimes": "⨴",
-+  "lowast": "∗",
-+  "lowbar": "_",
-+  "loz": "◊",
-+  "lozenge": "◊",
-+  "lozf": "⧫",
-+  "lpar": "(",
-+  "lparlt": "⦓",
-+  "lrarr": "⇆",
-+  "lrcorner": "⌟",
-+  "lrhar": "⇋",
-+  "lrhard": "⥭",
-+  "lrm": "‎",
-+  "lrtri": "⊿",
-+  "lsaquo": "‹",
-+  "lscr": "𝓁",
-+  "lsh": "↰",
-+  "lsim": "≲",
-+  "lsime": "⪍",
-+  "lsimg": "⪏",
-+  "lsqb": "[",
-+  "lsquo": "‘",
-+  "lsquor": "‚",
-+  "lstrok": "ł",
-+  "lt": "<",
-+  "ltcc": "⪦",
-+  "ltcir": "⩹",
-+  "ltdot": "⋖",
-+  "lthree": "⋋",
-+  "ltimes": "⋉",
-+  "ltlarr": "⥶",
-+  "ltquest": "⩻",
-+  "ltrPar": "⦖",
-+  "ltri": "◃",
-+  "ltrie": "⊴",
-+  "ltrif": "◂",
-+  "lurdshar": "⥊",
-+  "luruhar": "⥦",
-+  "lvertneqq": "≨︀",
-+  "lvnE": "≨︀",
-+  "mDDot": "∺",
-+  "macr": "¯",
-+  "male": "♂",
-+  "malt": "✠",
-+  "maltese": "✠",
-+  "map": "↦",
-+  "mapsto": "↦",
-+  "mapstodown": "↧",
-+  "mapstoleft": "↤",
-+  "mapstoup": "↥",
-+  "marker": "▮",
-+  "mcomma": "⨩",
-+  "mcy": "м",
-+  "mdash": "—",
-+  "measuredangle": "∡",
-+  "mfr": "𝔪",
-+  "mho": "℧",
-+  "micro": "µ",
-+  "mid": "∣",
-+  "midast": "*",
-+  "midcir": "⫰",
-+  "middot": "·",
-+  "minus": "−",
-+  "minusb": "⊟",
-+  "minusd": "∸",
-+  "minusdu": "⨪",
-+  "mlcp": "⫛",
-+  "mldr": "…",
-+  "mnplus": "∓",
-+  "models": "⊧",
-+  "mopf": "𝕞",
-+  "mp": "∓",
-+  "mscr": "𝓂",
-+  "mstpos": "∾",
-+  "mu": "μ",
-+  "multimap": "⊸",
-+  "mumap": "⊸",
-+  "nGg": "⋙̸",
-+  "nGt": "≫⃒",
-+  "nGtv": "≫̸",
-+  "nLeftarrow": "⇍",
-+  "nLeftrightarrow": "⇎",
-+  "nLl": "⋘̸",
-+  "nLt": "≪⃒",
-+  "nLtv": "≪̸",
-+  "nRightarrow": "⇏",
-+  "nVDash": "⊯",
-+  "nVdash": "⊮",
-+  "nabla": "∇",
-+  "nacute": "ń",
-+  "nang": "∠⃒",
-+  "nap": "≉",
-+  "napE": "⩰̸",
-+  "napid": "≋̸",
-+  "napos": "ŉ",
-+  "napprox": "≉",
-+  "natur": "♮",
-+  "natural": "♮",
-+  "naturals": "ℕ",
-+  "nbsp": " ",
-+  "nbump": "≎̸",
-+  "nbumpe": "≏̸",
-+  "ncap": "⩃",
-+  "ncaron": "ň",
-+  "ncedil": "ņ",
-+  "ncong": "≇",
-+  "ncongdot": "⩭̸",
-+  "ncup": "⩂",
-+  "ncy": "н",
-+  "ndash": "–",
-+  "ne": "≠",
-+  "neArr": "⇗",
-+  "nearhk": "⤤",
-+  "nearr": "↗",
-+  "nearrow": "↗",
-+  "nedot": "≐̸",
-+  "nequiv": "≢",
-+  "nesear": "⤨",
-+  "nesim": "≂̸",
-+  "nexist": "∄",
-+  "nexists": "∄",
-+  "nfr": "𝔫",
-+  "ngE": "≧̸",
-+  "nge": "≱",
-+  "ngeq": "≱",
-+  "ngeqq": "≧̸",
-+  "ngeqslant": "⩾̸",
-+  "nges": "⩾̸",
-+  "ngsim": "≵",
-+  "ngt": "≯",
-+  "ngtr": "≯",
-+  "nhArr": "⇎",
-+  "nharr": "↮",
-+  "nhpar": "⫲",
-+  "ni": "∋",
-+  "nis": "⋼",
-+  "nisd": "⋺",
-+  "niv": "∋",
-+  "njcy": "њ",
-+  "nlArr": "⇍",
-+  "nlE": "≦̸",
-+  "nlarr": "↚",
-+  "nldr": "‥",
-+  "nle": "≰",
-+  "nleftarrow": "↚",
-+  "nleftrightarrow": "↮",
-+  "nleq": "≰",
-+  "nleqq": "≦̸",
-+  "nleqslant": "⩽̸",
-+  "nles": "⩽̸",
-+  "nless": "≮",
-+  "nlsim": "≴",
-+  "nlt": "≮",
-+  "nltri": "⋪",
-+  "nltrie": "⋬",
-+  "nmid": "∤",
-+  "nopf": "𝕟",
-+  "not": "¬",
-+  "notin": "∉",
-+  "notinE": "⋹̸",
-+  "notindot": "⋵̸",
-+  "notinva": "∉",
-+  "notinvb": "⋷",
-+  "notinvc": "⋶",
-+  "notni": "∌",
-+  "notniva": "∌",
-+  "notnivb": "⋾",
-+  "notnivc": "⋽",
-+  "npar": "∦",
-+  "nparallel": "∦",
-+  "nparsl": "⫽⃥",
-+  "npart": "∂̸",
-+  "npolint": "⨔",
-+  "npr": "⊀",
-+  "nprcue": "⋠",
-+  "npre": "⪯̸",
-+  "nprec": "⊀",
-+  "npreceq": "⪯̸",
-+  "nrArr": "⇏",
-+  "nrarr": "↛",
-+  "nrarrc": "⤳̸",
-+  "nrarrw": "↝̸",
-+  "nrightarrow": "↛",
-+  "nrtri": "⋫",
-+  "nrtrie": "⋭",
-+  "nsc": "⊁",
-+  "nsccue": "⋡",
-+  "nsce": "⪰̸",
-+  "nscr": "𝓃",
-+  "nshortmid": "∤",
-+  "nshortparallel": "∦",
-+  "nsim": "≁",
-+  "nsime": "≄",
-+  "nsimeq": "≄",
-+  "nsmid": "∤",
-+  "nspar": "∦",
-+  "nsqsube": "⋢",
-+  "nsqsupe": "⋣",
-+  "nsub": "⊄",
-+  "nsubE": "⫅̸",
-+  "nsube": "⊈",
-+  "nsubset": "⊂⃒",
-+  "nsubseteq": "⊈",
-+  "nsubseteqq": "⫅̸",
-+  "nsucc": "⊁",
-+  "nsucceq": "⪰̸",
-+  "nsup": "⊅",
-+  "nsupE": "⫆̸",
-+  "nsupe": "⊉",
-+  "nsupset": "⊃⃒",
-+  "nsupseteq": "⊉",
-+  "nsupseteqq": "⫆̸",
-+  "ntgl": "≹",
-+  "ntilde": "ñ",
-+  "ntlg": "≸",
-+  "ntriangleleft": "⋪",
-+  "ntrianglelefteq": "⋬",
-+  "ntriangleright": "⋫",
-+  "ntrianglerighteq": "⋭",
-+  "nu": "ν",
-+  "num": "#",
-+  "numero": "№",
-+  "numsp": " ",
-+  "nvDash": "⊭",
-+  "nvHarr": "⤄",
-+  "nvap": "≍⃒",
-+  "nvdash": "⊬",
-+  "nvge": "≥⃒",
-+  "nvgt": ">⃒",
-+  "nvinfin": "⧞",
-+  "nvlArr": "⤂",
-+  "nvle": "≤⃒",
-+  "nvlt": "<⃒",
-+  "nvltrie": "⊴⃒",
-+  "nvrArr": "⤃",
-+  "nvrtrie": "⊵⃒",
-+  "nvsim": "∼⃒",
-+  "nwArr": "⇖",
-+  "nwarhk": "⤣",
-+  "nwarr": "↖",
-+  "nwarrow": "↖",
-+  "nwnear": "⤧",
-+  "oS": "Ⓢ",
-+  "oacute": "ó",
-+  "oast": "⊛",
-+  "ocir": "⊚",
-+  "ocirc": "ô",
-+  "ocy": "о",
-+  "odash": "⊝",
-+  "odblac": "ő",
-+  "odiv": "⨸",
-+  "odot": "⊙",
-+  "odsold": "⦼",
-+  "oelig": "œ",
-+  "ofcir": "⦿",
-+  "ofr": "𝔬",
-+  "ogon": "˛",
-+  "ograve": "ò",
-+  "ogt": "⧁",
-+  "ohbar": "⦵",
-+  "ohm": "Ω",
-+  "oint": "∮",
-+  "olarr": "↺",
-+  "olcir": "⦾",
-+  "olcross": "⦻",
-+  "oline": "‾",
-+  "olt": "⧀",
-+  "omacr": "ō",
-+  "omega": "ω",
-+  "omicron": "ο",
-+  "omid": "⦶",
-+  "ominus": "⊖",
-+  "oopf": "𝕠",
-+  "opar": "⦷",
-+  "operp": "⦹",
-+  "oplus": "⊕",
-+  "or": "∨",
-+  "orarr": "↻",
-+  "ord": "⩝",
-+  "order": "ℴ",
-+  "orderof": "ℴ",
-+  "ordf": "ª",
-+  "ordm": "º",
-+  "origof": "⊶",
-+  "oror": "⩖",
-+  "orslope": "⩗",
-+  "orv": "⩛",
-+  "oscr": "ℴ",
-+  "oslash": "ø",
-+  "osol": "⊘",
-+  "otilde": "õ",
-+  "otimes": "⊗",
-+  "otimesas": "⨶",
-+  "ouml": "ö",
-+  "ovbar": "⌽",
-+  "par": "∥",
-+  "para": "¶",
-+  "parallel": "∥",
-+  "parsim": "⫳",
-+  "parsl": "⫽",
-+  "part": "∂",
-+  "pcy": "п",
-+  "percnt": "%",
-+  "period": ".",
-+  "permil": "‰",
-+  "perp": "⊥",
-+  "pertenk": "‱",
-+  "pfr": "𝔭",
-+  "phi": "φ",
-+  "phiv": "ϕ",
-+  "phmmat": "ℳ",
-+  "phone": "☎",
-+  "pi": "π",
-+  "pitchfork": "⋔",
-+  "piv": "ϖ",
-+  "planck": "ℏ",
-+  "planckh": "ℎ",
-+  "plankv": "ℏ",
-+  "plus": "+",
-+  "plusacir": "⨣",
-+  "plusb": "⊞",
-+  "pluscir": "⨢",
-+  "plusdo": "∔",
-+  "plusdu": "⨥",
-+  "pluse": "⩲",
-+  "plusmn": "±",
-+  "plussim": "⨦",
-+  "plustwo": "⨧",
-+  "pm": "±",
-+  "pointint": "⨕",
-+  "popf": "𝕡",
-+  "pound": "£",
-+  "pr": "≺",
-+  "prE": "⪳",
-+  "prap": "⪷",
-+  "prcue": "≼",
-+  "pre": "⪯",
-+  "prec": "≺",
-+  "precapprox": "⪷",
-+  "preccurlyeq": "≼",
-+  "preceq": "⪯",
-+  "precnapprox": "⪹",
-+  "precneqq": "⪵",
-+  "precnsim": "⋨",
-+  "precsim": "≾",
-+  "prime": "′",
-+  "primes": "ℙ",
-+  "prnE": "⪵",
-+  "prnap": "⪹",
-+  "prnsim": "⋨",
-+  "prod": "∏",
-+  "profalar": "⌮",
-+  "profline": "⌒",
-+  "profsurf": "⌓",
-+  "prop": "∝",
-+  "propto": "∝",
-+  "prsim": "≾",
-+  "prurel": "⊰",
-+  "pscr": "𝓅",
-+  "psi": "ψ",
-+  "puncsp": " ",
-+  "qfr": "𝔮",
-+  "qint": "⨌",
-+  "qopf": "𝕢",
-+  "qprime": "⁗",
-+  "qscr": "𝓆",
-+  "quaternions": "ℍ",
-+  "quatint": "⨖",
-+  "quest": "?",
-+  "questeq": "≟",
-+  "quot": "\\"",
-+  "rAarr": "⇛",
-+  "rArr": "⇒",
-+  "rAtail": "⤜",
-+  "rBarr": "⤏",
-+  "rHar": "⥤",
-+  "race": "∽̱",
-+  "racute": "ŕ",
-+  "radic": "√",
-+  "raemptyv": "⦳",
-+  "rang": "⟩",
-+  "rangd": "⦒",
-+  "range": "⦥",
-+  "rangle": "⟩",
-+  "raquo": "»",
-+  "rarr": "→",
-+  "rarrap": "⥵",
-+  "rarrb": "⇥",
-+  "rarrbfs": "⤠",
-+  "rarrc": "⤳",
-+  "rarrfs": "⤞",
-+  "rarrhk": "↪",
-+  "rarrlp": "↬",
-+  "rarrpl": "⥅",
-+  "rarrsim": "⥴",
-+  "rarrtl": "↣",
-+  "rarrw": "↝",
-+  "ratail": "⤚",
-+  "ratio": "∶",
-+  "rationals": "ℚ",
-+  "rbarr": "⤍",
-+  "rbbrk": "❳",
-+  "rbrace": "}",
-+  "rbrack": "]",
-+  "rbrke": "⦌",
-+  "rbrksld": "⦎",
-+  "rbrkslu": "⦐",
-+  "rcaron": "ř",
-+  "rcedil": "ŗ",
-+  "rceil": "⌉",
-+  "rcub": "}",
-+  "rcy": "р",
-+  "rdca": "⤷",
-+  "rdldhar": "⥩",
-+  "rdquo": "”",
-+  "rdquor": "”",
-+  "rdsh": "↳",
-+  "real": "ℜ",
-+  "realine": "ℛ",
-+  "realpart": "ℜ",
-+  "reals": "ℝ",
-+  "rect": "▭",
-+  "reg": "®",
-+  "rfisht": "⥽",
-+  "rfloor": "⌋",
-+  "rfr": "𝔯",
-+  "rhard": "⇁",
-+  "rharu": "⇀",
-+  "rharul": "⥬",
-+  "rho": "ρ",
-+  "rhov": "ϱ",
-+  "rightarrow": "→",
-+  "rightarrowtail": "↣",
-+  "rightharpoondown": "⇁",
-+  "rightharpoonup": "⇀",
-+  "rightleftarrows": "⇄",
-+  "rightleftharpoons": "⇌",
-+  "rightrightarrows": "⇉",
-+  "rightsquigarrow": "↝",
-+  "rightthreetimes": "⋌",
-+  "ring": "˚",
-+  "risingdotseq": "≓",
-+  "rlarr": "⇄",
-+  "rlhar": "⇌",
-+  "rlm": "‏",
-+  "rmoust": "⎱",
-+  "rmoustache": "⎱",
-+  "rnmid": "⫮",
-+  "roang": "⟭",
-+  "roarr": "⇾",
-+  "robrk": "⟧",
-+  "ropar": "⦆",
-+  "ropf": "𝕣",
-+  "roplus": "⨮",
-+  "rotimes": "⨵",
-+  "rpar": ")",
-+  "rpargt": "⦔",
-+  "rppolint": "⨒",
-+  "rrarr": "⇉",
-+  "rsaquo": "›",
-+  "rscr": "𝓇",
-+  "rsh": "↱",
-+  "rsqb": "]",
-+  "rsquo": "’",
-+  "rsquor": "’",
-+  "rthree": "⋌",
-+  "rtimes": "⋊",
-+  "rtri": "▹",
-+  "rtrie": "⊵",
-+  "rtrif": "▸",
-+  "rtriltri": "⧎",
-+  "ruluhar": "⥨",
-+  "rx": "℞",
-+  "sacute": "ś",
-+  "sbquo": "‚",
-+  "sc": "≻",
-+  "scE": "⪴",
-+  "scap": "⪸",
-+  "scaron": "š",
-+  "sccue": "≽",
-+  "sce": "⪰",
-+  "scedil": "ş",
-+  "scirc": "ŝ",
-+  "scnE": "⪶",
-+  "scnap": "⪺",
-+  "scnsim": "⋩",
-+  "scpolint": "⨓",
-+  "scsim": "≿",
-+  "scy": "с",
-+  "sdot": "⋅",
-+  "sdotb": "⊡",
-+  "sdote": "⩦",
-+  "seArr": "⇘",
-+  "searhk": "⤥",
-+  "searr": "↘",
-+  "searrow": "↘",
-+  "sect": "§",
-+  "semi": ";",
-+  "seswar": "⤩",
-+  "setminus": "∖",
-+  "setmn": "∖",
-+  "sext": "✶",
-+  "sfr": "𝔰",
-+  "sfrown": "⌢",
-+  "sharp": "♯",
-+  "shchcy": "щ",
-+  "shcy": "ш",
-+  "shortmid": "∣",
-+  "shortparallel": "∥",
-+  "shy": "­",
-+  "sigma": "σ",
-+  "sigmaf": "ς",
-+  "sigmav": "ς",
-+  "sim": "∼",
-+  "simdot": "⩪",
-+  "sime": "≃",
-+  "simeq": "≃",
-+  "simg": "⪞",
-+  "simgE": "⪠",
-+  "siml": "⪝",
-+  "simlE": "⪟",
-+  "simne": "≆",
-+  "simplus": "⨤",
-+  "simrarr": "⥲",
-+  "slarr": "←",
-+  "smallsetminus": "∖",
-+  "smashp": "⨳",
-+  "smeparsl": "⧤",
-+  "smid": "∣",
-+  "smile": "⌣",
-+  "smt": "⪪",
-+  "smte": "⪬",
-+  "smtes": "⪬︀",
-+  "softcy": "ь",
-+  "sol": "/",
-+  "solb": "⧄",
-+  "solbar": "⌿",
-+  "sopf": "𝕤",
-+  "spades": "♠",
-+  "spadesuit": "♠",
-+  "spar": "∥",
-+  "sqcap": "⊓",
-+  "sqcaps": "⊓︀",
-+  "sqcup": "⊔",
-+  "sqcups": "⊔︀",
-+  "sqsub": "⊏",
-+  "sqsube": "⊑",
-+  "sqsubset": "⊏",
-+  "sqsubseteq": "⊑",
-+  "sqsup": "⊐",
-+  "sqsupe": "⊒",
-+  "sqsupset": "⊐",
-+  "sqsupseteq": "⊒",
-+  "squ": "□",
-+  "square": "□",
-+  "squarf": "▪",
-+  "squf": "▪",
-+  "srarr": "→",
-+  "sscr": "𝓈",
-+  "ssetmn": "∖",
-+  "ssmile": "⌣",
-+  "sstarf": "⋆",
-+  "star": "☆",
-+  "starf": "★",
-+  "straightepsilon": "ϵ",
-+  "straightphi": "ϕ",
-+  "strns": "¯",
-+  "sub": "⊂",
-+  "subE": "⫅",
-+  "subdot": "⪽",
-+  "sube": "⊆",
-+  "subedot": "⫃",
-+  "submult": "⫁",
-+  "subnE": "⫋",
-+  "subne": "⊊",
-+  "subplus": "⪿",
-+  "subrarr": "⥹",
-+  "subset": "⊂",
-+  "subseteq": "⊆",
-+  "subseteqq": "⫅",
-+  "subsetneq": "⊊",
-+  "subsetneqq": "⫋",
-+  "subsim": "⫇",
-+  "subsub": "⫕",
-+  "subsup": "⫓",
-+  "succ": "≻",
-+  "succapprox": "⪸",
-+  "succcurlyeq": "≽",
-+  "succeq": "⪰",
-+  "succnapprox": "⪺",
-+  "succneqq": "⪶",
-+  "succnsim": "⋩",
-+  "succsim": "≿",
-+  "sum": "∑",
-+  "sung": "♪",
-+  "sup1": "¹",
-+  "sup2": "²",
-+  "sup3": "³",
-+  "sup": "⊃",
-+  "supE": "⫆",
-+  "supdot": "⪾",
-+  "supdsub": "⫘",
-+  "supe": "⊇",
-+  "supedot": "⫄",
-+  "suphsol": "⟉",
-+  "suphsub": "⫗",
-+  "suplarr": "⥻",
-+  "supmult": "⫂",
-+  "supnE": "⫌",
-+  "supne": "⊋",
-+  "supplus": "⫀",
-+  "supset": "⊃",
-+  "supseteq": "⊇",
-+  "supseteqq": "⫆",
-+  "supsetneq": "⊋",
-+  "supsetneqq": "⫌",
-+  "supsim": "⫈",
-+  "supsub": "⫔",
-+  "supsup": "⫖",
-+  "swArr": "⇙",
-+  "swarhk": "⤦",
-+  "swarr": "↙",
-+  "swarrow": "↙",
-+  "swnwar": "⤪",
-+  "szlig": "ß",
-+  "target": "⌖",
-+  "tau": "τ",
-+  "tbrk": "⎴",
-+  "tcaron": "ť",
-+  "tcedil": "ţ",
-+  "tcy": "т",
-+  "tdot": "⃛",
-+  "telrec": "⌕",
-+  "tfr": "𝔱",
-+  "there4": "∴",
-+  "therefore": "∴",
-+  "theta": "θ",
-+  "thetasym": "ϑ",
-+  "thetav": "ϑ",
-+  "thickapprox": "≈",
-+  "thicksim": "∼",
-+  "thinsp": " ",
-+  "thkap": "≈",
-+  "thksim": "∼",
-+  "thorn": "þ",
-+  "tilde": "˜",
-+  "times": "×",
-+  "timesb": "⊠",
-+  "timesbar": "⨱",
-+  "timesd": "⨰",
-+  "tint": "∭",
-+  "toea": "⤨",
-+  "top": "⊤",
-+  "topbot": "⌶",
-+  "topcir": "⫱",
-+  "topf": "𝕥",
-+  "topfork": "⫚",
-+  "tosa": "⤩",
-+  "tprime": "‴",
-+  "trade": "™",
-+  "triangle": "▵",
-+  "triangledown": "▿",
-+  "triangleleft": "◃",
-+  "trianglelefteq": "⊴",
-+  "triangleq": "≜",
-+  "triangleright": "▹",
-+  "trianglerighteq": "⊵",
-+  "tridot": "◬",
-+  "trie": "≜",
-+  "triminus": "⨺",
-+  "triplus": "⨹",
-+  "trisb": "⧍",
-+  "tritime": "⨻",
-+  "trpezium": "⏢",
-+  "tscr": "𝓉",
-+  "tscy": "ц",
-+  "tshcy": "ћ",
-+  "tstrok": "ŧ",
-+  "twixt": "≬",
-+  "twoheadleftarrow": "↞",
-+  "twoheadrightarrow": "↠",
-+  "uArr": "⇑",
-+  "uHar": "⥣",
-+  "uacute": "ú",
-+  "uarr": "↑",
-+  "ubrcy": "ў",
-+  "ubreve": "ŭ",
-+  "ucirc": "û",
-+  "ucy": "у",
-+  "udarr": "⇅",
-+  "udblac": "ű",
-+  "udhar": "⥮",
-+  "ufisht": "⥾",
-+  "ufr": "𝔲",
-+  "ugrave": "ù",
-+  "uharl": "↿",
-+  "uharr": "↾",
-+  "uhblk": "▀",
-+  "ulcorn": "⌜",
-+  "ulcorner": "⌜",
-+  "ulcrop": "⌏",
-+  "ultri": "◸",
-+  "umacr": "ū",
-+  "uml": "¨",
-+  "uogon": "ų",
-+  "uopf": "𝕦",
-+  "uparrow": "↑",
-+  "updownarrow": "↕",
-+  "upharpoonleft": "↿",
-+  "upharpoonright": "↾",
-+  "uplus": "⊎",
-+  "upsi": "υ",
-+  "upsih": "ϒ",
-+  "upsilon": "υ",
-+  "upuparrows": "⇈",
-+  "urcorn": "⌝",
-+  "urcorner": "⌝",
-+  "urcrop": "⌎",
-+  "uring": "ů",
-+  "urtri": "◹",
-+  "uscr": "𝓊",
-+  "utdot": "⋰",
-+  "utilde": "ũ",
-+  "utri": "▵",
-+  "utrif": "▴",
-+  "uuarr": "⇈",
-+  "uuml": "ü",
-+  "uwangle": "⦧",
-+  "vArr": "⇕",
-+  "vBar": "⫨",
-+  "vBarv": "⫩",
-+  "vDash": "⊨",
-+  "vangrt": "⦜",
-+  "varepsilon": "ϵ",
-+  "varkappa": "ϰ",
-+  "varnothing": "∅",
-+  "varphi": "ϕ",
-+  "varpi": "ϖ",
-+  "varpropto": "∝",
-+  "varr": "↕",
-+  "varrho": "ϱ",
-+  "varsigma": "ς",
-+  "varsubsetneq": "⊊︀",
-+  "varsubsetneqq": "⫋︀",
-+  "varsupsetneq": "⊋︀",
-+  "varsupsetneqq": "⫌︀",
-+  "vartheta": "ϑ",
-+  "vartriangleleft": "⊲",
-+  "vartriangleright": "⊳",
-+  "vcy": "в",
-+  "vdash": "⊢",
-+  "vee": "∨",
-+  "veebar": "⊻",
-+  "veeeq": "≚",
-+  "vellip": "⋮",
-+  "verbar": "|",
-+  "vert": "|",
-+  "vfr": "𝔳",
-+  "vltri": "⊲",
-+  "vnsub": "⊂⃒",
-+  "vnsup": "⊃⃒",
-+  "vopf": "𝕧",
-+  "vprop": "∝",
-+  "vrtri": "⊳",
-+  "vscr": "𝓋",
-+  "vsubnE": "⫋︀",
-+  "vsubne": "⊊︀",
-+  "vsupnE": "⫌︀",
-+  "vsupne": "⊋︀",
-+  "vzigzag": "⦚",
-+  "wcirc": "ŵ",
-+  "wedbar": "⩟",
-+  "wedge": "∧",
-+  "wedgeq": "≙",
-+  "weierp": "℘",
-+  "wfr": "𝔴",
-+  "wopf": "𝕨",
-+  "wp": "℘",
-+  "wr": "≀",
-+  "wreath": "≀",
-+  "wscr": "𝓌",
-+  "xcap": "⋂",
-+  "xcirc": "◯",
-+  "xcup": "⋃",
-+  "xdtri": "▽",
-+  "xfr": "𝔵",
-+  "xhArr": "⟺",
-+  "xharr": "⟷",
-+  "xi": "ξ",
-+  "xlArr": "⟸",
-+  "xlarr": "⟵",
-+  "xmap": "⟼",
-+  "xnis": "⋻",
-+  "xodot": "⨀",
-+  "xopf": "𝕩",
-+  "xoplus": "⨁",
-+  "xotime": "⨂",
-+  "xrArr": "⟹",
-+  "xrarr": "⟶",
-+  "xscr": "𝓍",
-+  "xsqcup": "⨆",
-+  "xuplus": "⨄",
-+  "xutri": "△",
-+  "xvee": "⋁",
-+  "xwedge": "⋀",
-+  "yacute": "ý",
-+  "yacy": "я",
-+  "ycirc": "ŷ",
-+  "ycy": "ы",
-+  "yen": "¥",
-+  "yfr": "𝔶",
-+  "yicy": "ї",
-+  "yopf": "𝕪",
-+  "yscr": "𝓎",
-+  "yucy": "ю",
-+  "yuml": "ÿ",
-+  "zacute": "ź",
-+  "zcaron": "ž",
-+  "zcy": "з",
-+  "zdot": "ż",
-+  "zeetrf": "ℨ",
-+  "zeta": "ζ",
-+  "zfr": "𝔷",
-+  "zhcy": "ж",
-+  "zigrarr": "⇝",
-+  "zopf": "𝕫",
-+  "zscr": "𝓏",
-+  "zwj": "‍",
-+  "zwnj": "‌",
-+};
-diff --git a/src/helpers.ts b/src/helpers.ts
---- a/src/helpers.ts
-+++ b/src/helpers.ts
-@@ -1,4 +1,5 @@
- import { other } from './rules.ts';
-+import { namedCharacterReferences } from './entities.ts';
-\x20
- /**
-  * Helpers
-@@ -31,6 +32,31 @@
-  * character they name. Values that are zero, out of range, or a surrogate become the
-  * replacement character.
-  */
-+export function decodeCharacterReferences(text: string) {
-+  if (!other.characterReference.test(text)) {
-+    return text;
-+  }
-+  return text.replace(other.characterReferenceOrAmpersand, (ref: string, dec?: string, hex?: string, name?: string) => {
-+    if (name !== undefined) {
-+      const decoded = namedCharacterReferences[name];
-+      if (decoded === undefined) {
-+        return '&amp;' + name + ';';
-+      }
-+      return decoded === '&' || decoded === '<' || decoded === '>' || decoded === '"' || decoded === "'"
-+        ? escapeReplacements[decoded]
-+        : decoded;
-+    }
-+    if (dec === undefined && hex === undefined) {
-+      return '&amp;';
-+    }
-+    const code = dec === undefined ? Number.parseInt(hex!, 16) : Number.parseInt(dec, 10);
-+    if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
-+      return '�';
-+    }
-+    return code === 38 ? '&amp;' : String.fromCodePoint(code);
-+  });
-+}
-+
- export function decodeNumericCharacterReferences(text: string) {
-   if (!other.numericCharacterReference.test(text)) {
-     return text;
-diff --git a/src/rules.ts b/src/rules.ts
---- a/src/rules.ts
-+++ b/src/rules.ts
-@@ -96,6 +96,8 @@
-   endAngleBracket: />$/,
-   pedanticHrefTitle: /^([^'"]*[^\\s])\\s+(['"])(.*)\\2/,
-   unicodeAlphaNumeric: /[\\p{L}\\p{N}]/u,
-+  characterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&[A-Za-z][A-Za-z0-9]*;/,
-+  characterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&([A-Za-z][A-Za-z0-9]*);|&/g,
-   numericCharacterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/,
-   numericCharacterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\\w+);)/g,
-   escapeTest: /[&<>"']/,
-diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -6,7 +6,7 @@
-   expandTabs,
-   expandBlockquoteTabs,
-   normalizeLabel,
--  decodeNumericCharacterReferences,
-+  decodeCharacterReferences,
-   trimTrailingBlankLines,
-   cachedLastPossibleEmStrongCloserIndex,
-   cachedLastPossibleDelCloserIndex,
-@@ -1450,7 +1450,7 @@
-         raw: cap[0],
-         // raw HTML keeps whatever it was written with, everywhere else a numeric
-         // character reference stands for the character itself
--        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
-+        text: escaped ? cap[0] : decodeCharacterReferences(cap[0]),
-         escaped,
-       };
-     }
-diff --git a/src/Renderer.ts b/src/Renderer.ts
---- a/src/Renderer.ts
-+++ b/src/Renderer.ts
-@@ -1,6 +1,7 @@
- import { _defaults } from './defaults.ts';
- import {
-   cleanUrl,
-+  decodeCharacterReferences,
-   escapeHtmlEntities,
- } from './helpers.ts';
- import { other } from './rules.ts';
-@@ -80,7 +81,7 @@
-     }
-\x20
-     return '<pre><code class="language-'
--      + escapeHtmlEntities(langString)
-+      + escapeHtmlEntities(decodeCharacterReferences(langString))
-       + '">'
-       + (escaped ? code : escapeHtmlEntities(code, true))
-       + '</code></pre>\\n' as RendererOutput;
-@@ -209,14 +210,14 @@
-     const parsedText = autolink
-       ? escapeHtmlEntities(text, true)
-       : this.parser.parseInline(tokens) as string;
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return parsedText as RendererOutput;
-     }
-     href = escapeHtmlEntities(cleanHref, autolink);
-     let out = '<a href="' + href + '"';
-     if (title) {
--      out += ' title="' + (escapeHtmlEntities(title)) + '"';
-+      out += ' title="' + (escapeHtmlEntities(decodeCharacterReferences(title))) + '"';
-     }
-     out += '>' + parsedText + '</a>';
-     return out as RendererOutput;
-@@ -226,7 +227,7 @@
-     if (tokens) {
-       text = this.parser.parseInline(imageTextTokens(tokens), this.parser.textRenderer) as string;
-     }
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return escapeHtmlEntities(text) as RendererOutput;
-     }
-@@ -234,7 +235,7 @@
-\x20
-     let out = \`<img src="\${escapeHtmlEntities(href)}" alt="\${escapeHtmlEntities(text)}"\`;
-     if (title) {
--      out += \` title="\${escapeHtmlEntities(title)}"\`;
-+      out += \` title="\${escapeHtmlEntities(decodeCharacterReferences(title))}"\`;
-     }
-     out += '>';
-     return out as RendererOutput;
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 1453,
-    project: "marked",
-    slug: "marked-code-info-entity-decode",
-    title: "code fence info kept named character references",
-    summary: "`parse` left `&ouml;` in a code fence's info string, so the class name was wrong.",
-    example:
-      "A fence opened with ```` ``` f&ouml;&ouml; ```` produced `class='language-f&ouml;&ouml;'`, while the spec expects `class='language-föö'`.",
-    cause:
-      "The renderer escaped the info string as written. The fix decodes references in the info string before escaping it.",
-    action: "checkFence()",
-    observation: "decodesFence",
-    actual: false,
-    expected: true,
-    invariant: "keepsFence",
-    property:
-      "`checkFence` parses the fence and compares the output. `keepsFence` requires the decoded language class.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ decodesFence = FALSE
-
-State 2: <checkFence>
-/\ tested = TRUE
-/\ decodesFence = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let decodesFence = false;
-
-export const checkFence = () => {
-  tested = true;
-  decodesFence = outputs.html.includes('class="language-föö"');
-};
-
-export const keepsFence = () => !tested || decodesFence;`,
-    record: `import { marked } from "./module.js";
-
-const nl = String.fromCharCode(10);
-const html = (await marked.parse("\`\`\` f&ouml;&ouml;" + nl + "foo" + nl + "\`\`\`")).trim();
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/entities.ts b/src/entities.ts
-new file mode 100644
---- /dev/null
-+++ b/src/entities.ts
-@@ -0,0 +1,2128 @@
-+// Named character references from the HTML standard.
-+export const namedCharacterReferences: { [name: string]: string } = {
-+  "AElig": "Æ",
-+  "AMP": "&",
-+  "Aacute": "Á",
-+  "Abreve": "Ă",
-+  "Acirc": "Â",
-+  "Acy": "А",
-+  "Afr": "𝔄",
-+  "Agrave": "À",
-+  "Alpha": "Α",
-+  "Amacr": "Ā",
-+  "And": "⩓",
-+  "Aogon": "Ą",
-+  "Aopf": "𝔸",
-+  "ApplyFunction": "⁡",
-+  "Aring": "Å",
-+  "Ascr": "𝒜",
-+  "Assign": "≔",
-+  "Atilde": "Ã",
-+  "Auml": "Ä",
-+  "Backslash": "∖",
-+  "Barv": "⫧",
-+  "Barwed": "⌆",
-+  "Bcy": "Б",
-+  "Because": "∵",
-+  "Bernoullis": "ℬ",
-+  "Beta": "Β",
-+  "Bfr": "𝔅",
-+  "Bopf": "𝔹",
-+  "Breve": "˘",
-+  "Bscr": "ℬ",
-+  "Bumpeq": "≎",
-+  "CHcy": "Ч",
-+  "COPY": "©",
-+  "Cacute": "Ć",
-+  "Cap": "⋒",
-+  "CapitalDifferentialD": "ⅅ",
-+  "Cayleys": "ℭ",
-+  "Ccaron": "Č",
-+  "Ccedil": "Ç",
-+  "Ccirc": "Ĉ",
-+  "Cconint": "∰",
-+  "Cdot": "Ċ",
-+  "Cedilla": "¸",
-+  "CenterDot": "·",
-+  "Cfr": "ℭ",
-+  "Chi": "Χ",
-+  "CircleDot": "⊙",
-+  "CircleMinus": "⊖",
-+  "CirclePlus": "⊕",
-+  "CircleTimes": "⊗",
-+  "ClockwiseContourIntegral": "∲",
-+  "CloseCurlyDoubleQuote": "”",
-+  "CloseCurlyQuote": "’",
-+  "Colon": "∷",
-+  "Colone": "⩴",
-+  "Congruent": "≡",
-+  "Conint": "∯",
-+  "ContourIntegral": "∮",
-+  "Copf": "ℂ",
-+  "Coproduct": "∐",
-+  "CounterClockwiseContourIntegral": "∳",
-+  "Cross": "⨯",
-+  "Cscr": "𝒞",
-+  "Cup": "⋓",
-+  "CupCap": "≍",
-+  "DD": "ⅅ",
-+  "DDotrahd": "⤑",
-+  "DJcy": "Ђ",
-+  "DScy": "Ѕ",
-+  "DZcy": "Џ",
-+  "Dagger": "‡",
-+  "Darr": "↡",
-+  "Dashv": "⫤",
-+  "Dcaron": "Ď",
-+  "Dcy": "Д",
-+  "Del": "∇",
-+  "Delta": "Δ",
-+  "Dfr": "𝔇",
-+  "DiacriticalAcute": "´",
-+  "DiacriticalDot": "˙",
-+  "DiacriticalDoubleAcute": "˝",
-+  "DiacriticalGrave": "\`",
-+  "DiacriticalTilde": "˜",
-+  "Diamond": "⋄",
-+  "DifferentialD": "ⅆ",
-+  "Dopf": "𝔻",
-+  "Dot": "¨",
-+  "DotDot": "⃜",
-+  "DotEqual": "≐",
-+  "DoubleContourIntegral": "∯",
-+  "DoubleDot": "¨",
-+  "DoubleDownArrow": "⇓",
-+  "DoubleLeftArrow": "⇐",
-+  "DoubleLeftRightArrow": "⇔",
-+  "DoubleLeftTee": "⫤",
-+  "DoubleLongLeftArrow": "⟸",
-+  "DoubleLongLeftRightArrow": "⟺",
-+  "DoubleLongRightArrow": "⟹",
-+  "DoubleRightArrow": "⇒",
-+  "DoubleRightTee": "⊨",
-+  "DoubleUpArrow": "⇑",
-+  "DoubleUpDownArrow": "⇕",
-+  "DoubleVerticalBar": "∥",
-+  "DownArrow": "↓",
-+  "DownArrowBar": "⤓",
-+  "DownArrowUpArrow": "⇵",
-+  "DownBreve": "̑",
-+  "DownLeftRightVector": "⥐",
-+  "DownLeftTeeVector": "⥞",
-+  "DownLeftVector": "↽",
-+  "DownLeftVectorBar": "⥖",
-+  "DownRightTeeVector": "⥟",
-+  "DownRightVector": "⇁",
-+  "DownRightVectorBar": "⥗",
-+  "DownTee": "⊤",
-+  "DownTeeArrow": "↧",
-+  "Downarrow": "⇓",
-+  "Dscr": "𝒟",
-+  "Dstrok": "Đ",
-+  "ENG": "Ŋ",
-+  "ETH": "Ð",
-+  "Eacute": "É",
-+  "Ecaron": "Ě",
-+  "Ecirc": "Ê",
-+  "Ecy": "Э",
-+  "Edot": "Ė",
-+  "Efr": "𝔈",
-+  "Egrave": "È",
-+  "Element": "∈",
-+  "Emacr": "Ē",
-+  "EmptySmallSquare": "◻",
-+  "EmptyVerySmallSquare": "▫",
-+  "Eogon": "Ę",
-+  "Eopf": "𝔼",
-+  "Epsilon": "Ε",
-+  "Equal": "⩵",
-+  "EqualTilde": "≂",
-+  "Equilibrium": "⇌",
-+  "Escr": "ℰ",
-+  "Esim": "⩳",
-+  "Eta": "Η",
-+  "Euml": "Ë",
-+  "Exists": "∃",
-+  "ExponentialE": "ⅇ",
-+  "Fcy": "Ф",
-+  "Ffr": "𝔉",
-+  "FilledSmallSquare": "◼",
-+  "FilledVerySmallSquare": "▪",
-+  "Fopf": "𝔽",
-+  "ForAll": "∀",
-+  "Fouriertrf": "ℱ",
-+  "Fscr": "ℱ",
-+  "GJcy": "Ѓ",
-+  "GT": ">",
-+  "Gamma": "Γ",
-+  "Gammad": "Ϝ",
-+  "Gbreve": "Ğ",
-+  "Gcedil": "Ģ",
-+  "Gcirc": "Ĝ",
-+  "Gcy": "Г",
-+  "Gdot": "Ġ",
-+  "Gfr": "𝔊",
-+  "Gg": "⋙",
-+  "Gopf": "𝔾",
-+  "GreaterEqual": "≥",
-+  "GreaterEqualLess": "⋛",
-+  "GreaterFullEqual": "≧",
-+  "GreaterGreater": "⪢",
-+  "GreaterLess": "≷",
-+  "GreaterSlantEqual": "⩾",
-+  "GreaterTilde": "≳",
-+  "Gscr": "𝒢",
-+  "Gt": "≫",
-+  "HARDcy": "Ъ",
-+  "Hacek": "ˇ",
-+  "Hat": "^",
-+  "Hcirc": "Ĥ",
-+  "Hfr": "ℌ",
-+  "HilbertSpace": "ℋ",
-+  "Hopf": "ℍ",
-+  "HorizontalLine": "─",
-+  "Hscr": "ℋ",
-+  "Hstrok": "Ħ",
-+  "HumpDownHump": "≎",
-+  "HumpEqual": "≏",
-+  "IEcy": "Е",
-+  "IJlig": "Ĳ",
-+  "IOcy": "Ё",
-+  "Iacute": "Í",
-+  "Icirc": "Î",
-+  "Icy": "И",
-+  "Idot": "İ",
-+  "Ifr": "ℑ",
-+  "Igrave": "Ì",
-+  "Im": "ℑ",
-+  "Imacr": "Ī",
-+  "ImaginaryI": "ⅈ",
-+  "Implies": "⇒",
-+  "Int": "∬",
-+  "Integral": "∫",
-+  "Intersection": "⋂",
-+  "InvisibleComma": "⁣",
-+  "InvisibleTimes": "⁢",
-+  "Iogon": "Į",
-+  "Iopf": "𝕀",
-+  "Iota": "Ι",
-+  "Iscr": "ℐ",
-+  "Itilde": "Ĩ",
-+  "Iukcy": "І",
-+  "Iuml": "Ï",
-+  "Jcirc": "Ĵ",
-+  "Jcy": "Й",
-+  "Jfr": "𝔍",
-+  "Jopf": "𝕁",
-+  "Jscr": "𝒥",
-+  "Jsercy": "Ј",
-+  "Jukcy": "Є",
-+  "KHcy": "Х",
-+  "KJcy": "Ќ",
-+  "Kappa": "Κ",
-+  "Kcedil": "Ķ",
-+  "Kcy": "К",
-+  "Kfr": "𝔎",
-+  "Kopf": "𝕂",
-+  "Kscr": "𝒦",
-+  "LJcy": "Љ",
-+  "LT": "<",
-+  "Lacute": "Ĺ",
-+  "Lambda": "Λ",
-+  "Lang": "⟪",
-+  "Laplacetrf": "ℒ",
-+  "Larr": "↞",
-+  "Lcaron": "Ľ",
-+  "Lcedil": "Ļ",
-+  "Lcy": "Л",
-+  "LeftAngleBracket": "⟨",
-+  "LeftArrow": "←",
-+  "LeftArrowBar": "⇤",
-+  "LeftArrowRightArrow": "⇆",
-+  "LeftCeiling": "⌈",
-+  "LeftDoubleBracket": "⟦",
-+  "LeftDownTeeVector": "⥡",
-+  "LeftDownVector": "⇃",
-+  "LeftDownVectorBar": "⥙",
-+  "LeftFloor": "⌊",
-+  "LeftRightArrow": "↔",
-+  "LeftRightVector": "⥎",
-+  "LeftTee": "⊣",
-+  "LeftTeeArrow": "↤",
-+  "LeftTeeVector": "⥚",
-+  "LeftTriangle": "⊲",
-+  "LeftTriangleBar": "⧏",
-+  "LeftTriangleEqual": "⊴",
-+  "LeftUpDownVector": "⥑",
-+  "LeftUpTeeVector": "⥠",
-+  "LeftUpVector": "↿",
-+  "LeftUpVectorBar": "⥘",
-+  "LeftVector": "↼",
-+  "LeftVectorBar": "⥒",
-+  "Leftarrow": "⇐",
-+  "Leftrightarrow": "⇔",
-+  "LessEqualGreater": "⋚",
-+  "LessFullEqual": "≦",
-+  "LessGreater": "≶",
-+  "LessLess": "⪡",
-+  "LessSlantEqual": "⩽",
-+  "LessTilde": "≲",
-+  "Lfr": "𝔏",
-+  "Ll": "⋘",
-+  "Lleftarrow": "⇚",
-+  "Lmidot": "Ŀ",
-+  "LongLeftArrow": "⟵",
-+  "LongLeftRightArrow": "⟷",
-+  "LongRightArrow": "⟶",
-+  "Longleftarrow": "⟸",
-+  "Longleftrightarrow": "⟺",
-+  "Longrightarrow": "⟹",
-+  "Lopf": "𝕃",
-+  "LowerLeftArrow": "↙",
-+  "LowerRightArrow": "↘",
-+  "Lscr": "ℒ",
-+  "Lsh": "↰",
-+  "Lstrok": "Ł",
-+  "Lt": "≪",
-+  "Map": "⤅",
-+  "Mcy": "М",
-+  "MediumSpace": " ",
-+  "Mellintrf": "ℳ",
-+  "Mfr": "𝔐",
-+  "MinusPlus": "∓",
-+  "Mopf": "𝕄",
-+  "Mscr": "ℳ",
-+  "Mu": "Μ",
-+  "NJcy": "Њ",
-+  "Nacute": "Ń",
-+  "Ncaron": "Ň",
-+  "Ncedil": "Ņ",
-+  "Ncy": "Н",
-+  "NegativeMediumSpace": "​",
-+  "NegativeThickSpace": "​",
-+  "NegativeThinSpace": "​",
-+  "NegativeVeryThinSpace": "​",
-+  "NestedGreaterGreater": "≫",
-+  "NestedLessLess": "≪",
-+  "NewLine": "\\n",
-+  "Nfr": "𝔑",
-+  "NoBreak": "⁠",
-+  "NonBreakingSpace": " ",
-+  "Nopf": "ℕ",
-+  "Not": "⫬",
-+  "NotCongruent": "≢",
-+  "NotCupCap": "≭",
-+  "NotDoubleVerticalBar": "∦",
-+  "NotElement": "∉",
-+  "NotEqual": "≠",
-+  "NotEqualTilde": "≂̸",
-+  "NotExists": "∄",
-+  "NotGreater": "≯",
-+  "NotGreaterEqual": "≱",
-+  "NotGreaterFullEqual": "≧̸",
-+  "NotGreaterGreater": "≫̸",
-+  "NotGreaterLess": "≹",
-+  "NotGreaterSlantEqual": "⩾̸",
-+  "NotGreaterTilde": "≵",
-+  "NotHumpDownHump": "≎̸",
-+  "NotHumpEqual": "≏̸",
-+  "NotLeftTriangle": "⋪",
-+  "NotLeftTriangleBar": "⧏̸",
-+  "NotLeftTriangleEqual": "⋬",
-+  "NotLess": "≮",
-+  "NotLessEqual": "≰",
-+  "NotLessGreater": "≸",
-+  "NotLessLess": "≪̸",
-+  "NotLessSlantEqual": "⩽̸",
-+  "NotLessTilde": "≴",
-+  "NotNestedGreaterGreater": "⪢̸",
-+  "NotNestedLessLess": "⪡̸",
-+  "NotPrecedes": "⊀",
-+  "NotPrecedesEqual": "⪯̸",
-+  "NotPrecedesSlantEqual": "⋠",
-+  "NotReverseElement": "∌",
-+  "NotRightTriangle": "⋫",
-+  "NotRightTriangleBar": "⧐̸",
-+  "NotRightTriangleEqual": "⋭",
-+  "NotSquareSubset": "⊏̸",
-+  "NotSquareSubsetEqual": "⋢",
-+  "NotSquareSuperset": "⊐̸",
-+  "NotSquareSupersetEqual": "⋣",
-+  "NotSubset": "⊂⃒",
-+  "NotSubsetEqual": "⊈",
-+  "NotSucceeds": "⊁",
-+  "NotSucceedsEqual": "⪰̸",
-+  "NotSucceedsSlantEqual": "⋡",
-+  "NotSucceedsTilde": "≿̸",
-+  "NotSuperset": "⊃⃒",
-+  "NotSupersetEqual": "⊉",
-+  "NotTilde": "≁",
-+  "NotTildeEqual": "≄",
-+  "NotTildeFullEqual": "≇",
-+  "NotTildeTilde": "≉",
-+  "NotVerticalBar": "∤",
-+  "Nscr": "𝒩",
-+  "Ntilde": "Ñ",
-+  "Nu": "Ν",
-+  "OElig": "Œ",
-+  "Oacute": "Ó",
-+  "Ocirc": "Ô",
-+  "Ocy": "О",
-+  "Odblac": "Ő",
-+  "Ofr": "𝔒",
-+  "Ograve": "Ò",
-+  "Omacr": "Ō",
-+  "Omega": "Ω",
-+  "Omicron": "Ο",
-+  "Oopf": "𝕆",
-+  "OpenCurlyDoubleQuote": "“",
-+  "OpenCurlyQuote": "‘",
-+  "Or": "⩔",
-+  "Oscr": "𝒪",
-+  "Oslash": "Ø",
-+  "Otilde": "Õ",
-+  "Otimes": "⨷",
-+  "Ouml": "Ö",
-+  "OverBar": "‾",
-+  "OverBrace": "⏞",
-+  "OverBracket": "⎴",
-+  "OverParenthesis": "⏜",
-+  "PartialD": "∂",
-+  "Pcy": "П",
-+  "Pfr": "𝔓",
-+  "Phi": "Φ",
-+  "Pi": "Π",
-+  "PlusMinus": "±",
-+  "Poincareplane": "ℌ",
-+  "Popf": "ℙ",
-+  "Pr": "⪻",
-+  "Precedes": "≺",
-+  "PrecedesEqual": "⪯",
-+  "PrecedesSlantEqual": "≼",
-+  "PrecedesTilde": "≾",
-+  "Prime": "″",
-+  "Product": "∏",
-+  "Proportion": "∷",
-+  "Proportional": "∝",
-+  "Pscr": "𝒫",
-+  "Psi": "Ψ",
-+  "QUOT": "\\"",
-+  "Qfr": "𝔔",
-+  "Qopf": "ℚ",
-+  "Qscr": "𝒬",
-+  "RBarr": "⤐",
-+  "REG": "®",
-+  "Racute": "Ŕ",
-+  "Rang": "⟫",
-+  "Rarr": "↠",
-+  "Rarrtl": "⤖",
-+  "Rcaron": "Ř",
-+  "Rcedil": "Ŗ",
-+  "Rcy": "Р",
-+  "Re": "ℜ",
-+  "ReverseElement": "∋",
-+  "ReverseEquilibrium": "⇋",
-+  "ReverseUpEquilibrium": "⥯",
-+  "Rfr": "ℜ",
-+  "Rho": "Ρ",
-+  "RightAngleBracket": "⟩",
-+  "RightArrow": "→",
-+  "RightArrowBar": "⇥",
-+  "RightArrowLeftArrow": "⇄",
-+  "RightCeiling": "⌉",
-+  "RightDoubleBracket": "⟧",
-+  "RightDownTeeVector": "⥝",
-+  "RightDownVector": "⇂",
-+  "RightDownVectorBar": "⥕",
-+  "RightFloor": "⌋",
-+  "RightTee": "⊢",
-+  "RightTeeArrow": "↦",
-+  "RightTeeVector": "⥛",
-+  "RightTriangle": "⊳",
-+  "RightTriangleBar": "⧐",
-+  "RightTriangleEqual": "⊵",
-+  "RightUpDownVector": "⥏",
-+  "RightUpTeeVector": "⥜",
-+  "RightUpVector": "↾",
-+  "RightUpVectorBar": "⥔",
-+  "RightVector": "⇀",
-+  "RightVectorBar": "⥓",
-+  "Rightarrow": "⇒",
-+  "Ropf": "ℝ",
-+  "RoundImplies": "⥰",
-+  "Rrightarrow": "⇛",
-+  "Rscr": "ℛ",
-+  "Rsh": "↱",
-+  "RuleDelayed": "⧴",
-+  "SHCHcy": "Щ",
-+  "SHcy": "Ш",
-+  "SOFTcy": "Ь",
-+  "Sacute": "Ś",
-+  "Sc": "⪼",
-+  "Scaron": "Š",
-+  "Scedil": "Ş",
-+  "Scirc": "Ŝ",
-+  "Scy": "С",
-+  "Sfr": "𝔖",
-+  "ShortDownArrow": "↓",
-+  "ShortLeftArrow": "←",
-+  "ShortRightArrow": "→",
-+  "ShortUpArrow": "↑",
-+  "Sigma": "Σ",
-+  "SmallCircle": "∘",
-+  "Sopf": "𝕊",
-+  "Sqrt": "√",
-+  "Square": "□",
-+  "SquareIntersection": "⊓",
-+  "SquareSubset": "⊏",
-+  "SquareSubsetEqual": "⊑",
-+  "SquareSuperset": "⊐",
-+  "SquareSupersetEqual": "⊒",
-+  "SquareUnion": "⊔",
-+  "Sscr": "𝒮",
-+  "Star": "⋆",
-+  "Sub": "⋐",
-+  "Subset": "⋐",
-+  "SubsetEqual": "⊆",
-+  "Succeeds": "≻",
-+  "SucceedsEqual": "⪰",
-+  "SucceedsSlantEqual": "≽",
-+  "SucceedsTilde": "≿",
-+  "SuchThat": "∋",
-+  "Sum": "∑",
-+  "Sup": "⋑",
-+  "Superset": "⊃",
-+  "SupersetEqual": "⊇",
-+  "Supset": "⋑",
-+  "THORN": "Þ",
-+  "TRADE": "™",
-+  "TSHcy": "Ћ",
-+  "TScy": "Ц",
-+  "Tab": "	",
-+  "Tau": "Τ",
-+  "Tcaron": "Ť",
-+  "Tcedil": "Ţ",
-+  "Tcy": "Т",
-+  "Tfr": "𝔗",
-+  "Therefore": "∴",
-+  "Theta": "Θ",
-+  "ThickSpace": "  ",
-+  "ThinSpace": " ",
-+  "Tilde": "∼",
-+  "TildeEqual": "≃",
-+  "TildeFullEqual": "≅",
-+  "TildeTilde": "≈",
-+  "Topf": "𝕋",
-+  "TripleDot": "⃛",
-+  "Tscr": "𝒯",
-+  "Tstrok": "Ŧ",
-+  "Uacute": "Ú",
-+  "Uarr": "↟",
-+  "Uarrocir": "⥉",
-+  "Ubrcy": "Ў",
-+  "Ubreve": "Ŭ",
-+  "Ucirc": "Û",
-+  "Ucy": "У",
-+  "Udblac": "Ű",
-+  "Ufr": "𝔘",
-+  "Ugrave": "Ù",
-+  "Umacr": "Ū",
-+  "UnderBar": "_",
-+  "UnderBrace": "⏟",
-+  "UnderBracket": "⎵",
-+  "UnderParenthesis": "⏝",
-+  "Union": "⋃",
-+  "UnionPlus": "⊎",
-+  "Uogon": "Ų",
-+  "Uopf": "𝕌",
-+  "UpArrow": "↑",
-+  "UpArrowBar": "⤒",
-+  "UpArrowDownArrow": "⇅",
-+  "UpDownArrow": "↕",
-+  "UpEquilibrium": "⥮",
-+  "UpTee": "⊥",
-+  "UpTeeArrow": "↥",
-+  "Uparrow": "⇑",
-+  "Updownarrow": "⇕",
-+  "UpperLeftArrow": "↖",
-+  "UpperRightArrow": "↗",
-+  "Upsi": "ϒ",
-+  "Upsilon": "Υ",
-+  "Uring": "Ů",
-+  "Uscr": "𝒰",
-+  "Utilde": "Ũ",
-+  "Uuml": "Ü",
-+  "VDash": "⊫",
-+  "Vbar": "⫫",
-+  "Vcy": "В",
-+  "Vdash": "⊩",
-+  "Vdashl": "⫦",
-+  "Vee": "⋁",
-+  "Verbar": "‖",
-+  "Vert": "‖",
-+  "VerticalBar": "∣",
-+  "VerticalLine": "|",
-+  "VerticalSeparator": "❘",
-+  "VerticalTilde": "≀",
-+  "VeryThinSpace": " ",
-+  "Vfr": "𝔙",
-+  "Vopf": "𝕍",
-+  "Vscr": "𝒱",
-+  "Vvdash": "⊪",
-+  "Wcirc": "Ŵ",
-+  "Wedge": "⋀",
-+  "Wfr": "𝔚",
-+  "Wopf": "𝕎",
-+  "Wscr": "𝒲",
-+  "Xfr": "𝔛",
-+  "Xi": "Ξ",
-+  "Xopf": "𝕏",
-+  "Xscr": "𝒳",
-+  "YAcy": "Я",
-+  "YIcy": "Ї",
-+  "YUcy": "Ю",
-+  "Yacute": "Ý",
-+  "Ycirc": "Ŷ",
-+  "Ycy": "Ы",
-+  "Yfr": "𝔜",
-+  "Yopf": "𝕐",
-+  "Yscr": "𝒴",
-+  "Yuml": "Ÿ",
-+  "ZHcy": "Ж",
-+  "Zacute": "Ź",
-+  "Zcaron": "Ž",
-+  "Zcy": "З",
-+  "Zdot": "Ż",
-+  "ZeroWidthSpace": "​",
-+  "Zeta": "Ζ",
-+  "Zfr": "ℨ",
-+  "Zopf": "ℤ",
-+  "Zscr": "𝒵",
-+  "aacute": "á",
-+  "abreve": "ă",
-+  "ac": "∾",
-+  "acE": "∾̳",
-+  "acd": "∿",
-+  "acirc": "â",
-+  "acute": "´",
-+  "acy": "а",
-+  "aelig": "æ",
-+  "af": "⁡",
-+  "afr": "𝔞",
-+  "agrave": "à",
-+  "alefsym": "ℵ",
-+  "aleph": "ℵ",
-+  "alpha": "α",
-+  "amacr": "ā",
-+  "amalg": "⨿",
-+  "amp": "&",
-+  "and": "∧",
-+  "andand": "⩕",
-+  "andd": "⩜",
-+  "andslope": "⩘",
-+  "andv": "⩚",
-+  "ang": "∠",
-+  "ange": "⦤",
-+  "angle": "∠",
-+  "angmsd": "∡",
-+  "angmsdaa": "⦨",
-+  "angmsdab": "⦩",
-+  "angmsdac": "⦪",
-+  "angmsdad": "⦫",
-+  "angmsdae": "⦬",
-+  "angmsdaf": "⦭",
-+  "angmsdag": "⦮",
-+  "angmsdah": "⦯",
-+  "angrt": "∟",
-+  "angrtvb": "⊾",
-+  "angrtvbd": "⦝",
-+  "angsph": "∢",
-+  "angst": "Å",
-+  "angzarr": "⍼",
-+  "aogon": "ą",
-+  "aopf": "𝕒",
-+  "ap": "≈",
-+  "apE": "⩰",
-+  "apacir": "⩯",
-+  "ape": "≊",
-+  "apid": "≋",
-+  "apos": "'",
-+  "approx": "≈",
-+  "approxeq": "≊",
-+  "aring": "å",
-+  "ascr": "𝒶",
-+  "ast": "*",
-+  "asymp": "≈",
-+  "asympeq": "≍",
-+  "atilde": "ã",
-+  "auml": "ä",
-+  "awconint": "∳",
-+  "awint": "⨑",
-+  "bNot": "⫭",
-+  "backcong": "≌",
-+  "backepsilon": "϶",
-+  "backprime": "‵",
-+  "backsim": "∽",
-+  "backsimeq": "⋍",
-+  "barvee": "⊽",
-+  "barwed": "⌅",
-+  "barwedge": "⌅",
-+  "bbrk": "⎵",
-+  "bbrktbrk": "⎶",
-+  "bcong": "≌",
-+  "bcy": "б",
-+  "bdquo": "„",
-+  "becaus": "∵",
-+  "because": "∵",
-+  "bemptyv": "⦰",
-+  "bepsi": "϶",
-+  "bernou": "ℬ",
-+  "beta": "β",
-+  "beth": "ℶ",
-+  "between": "≬",
-+  "bfr": "𝔟",
-+  "bigcap": "⋂",
-+  "bigcirc": "◯",
-+  "bigcup": "⋃",
-+  "bigodot": "⨀",
-+  "bigoplus": "⨁",
-+  "bigotimes": "⨂",
-+  "bigsqcup": "⨆",
-+  "bigstar": "★",
-+  "bigtriangledown": "▽",
-+  "bigtriangleup": "△",
-+  "biguplus": "⨄",
-+  "bigvee": "⋁",
-+  "bigwedge": "⋀",
-+  "bkarow": "⤍",
-+  "blacklozenge": "⧫",
-+  "blacksquare": "▪",
-+  "blacktriangle": "▴",
-+  "blacktriangledown": "▾",
-+  "blacktriangleleft": "◂",
-+  "blacktriangleright": "▸",
-+  "blank": "␣",
-+  "blk12": "▒",
-+  "blk14": "░",
-+  "blk34": "▓",
-+  "block": "█",
-+  "bne": "=⃥",
-+  "bnequiv": "≡⃥",
-+  "bnot": "⌐",
-+  "bopf": "𝕓",
-+  "bot": "⊥",
-+  "bottom": "⊥",
-+  "bowtie": "⋈",
-+  "boxDL": "╗",
-+  "boxDR": "╔",
-+  "boxDl": "╖",
-+  "boxDr": "╓",
-+  "boxH": "═",
-+  "boxHD": "╦",
-+  "boxHU": "╩",
-+  "boxHd": "╤",
-+  "boxHu": "╧",
-+  "boxUL": "╝",
-+  "boxUR": "╚",
-+  "boxUl": "╜",
-+  "boxUr": "╙",
-+  "boxV": "║",
-+  "boxVH": "╬",
-+  "boxVL": "╣",
-+  "boxVR": "╠",
-+  "boxVh": "╫",
-+  "boxVl": "╢",
-+  "boxVr": "╟",
-+  "boxbox": "⧉",
-+  "boxdL": "╕",
-+  "boxdR": "╒",
-+  "boxdl": "┐",
-+  "boxdr": "┌",
-+  "boxh": "─",
-+  "boxhD": "╥",
-+  "boxhU": "╨",
-+  "boxhd": "┬",
-+  "boxhu": "┴",
-+  "boxminus": "⊟",
-+  "boxplus": "⊞",
-+  "boxtimes": "⊠",
-+  "boxuL": "╛",
-+  "boxuR": "╘",
-+  "boxul": "┘",
-+  "boxur": "└",
-+  "boxv": "│",
-+  "boxvH": "╪",
-+  "boxvL": "╡",
-+  "boxvR": "╞",
-+  "boxvh": "┼",
-+  "boxvl": "┤",
-+  "boxvr": "├",
-+  "bprime": "‵",
-+  "breve": "˘",
-+  "brvbar": "¦",
-+  "bscr": "𝒷",
-+  "bsemi": "⁏",
-+  "bsim": "∽",
-+  "bsime": "⋍",
-+  "bsol": "\\\\",
-+  "bsolb": "⧅",
-+  "bsolhsub": "⟈",
-+  "bull": "•",
-+  "bullet": "•",
-+  "bump": "≎",
-+  "bumpE": "⪮",
-+  "bumpe": "≏",
-+  "bumpeq": "≏",
-+  "cacute": "ć",
-+  "cap": "∩",
-+  "capand": "⩄",
-+  "capbrcup": "⩉",
-+  "capcap": "⩋",
-+  "capcup": "⩇",
-+  "capdot": "⩀",
-+  "caps": "∩︀",
-+  "caret": "⁁",
-+  "caron": "ˇ",
-+  "ccaps": "⩍",
-+  "ccaron": "č",
-+  "ccedil": "ç",
-+  "ccirc": "ĉ",
-+  "ccups": "⩌",
-+  "ccupssm": "⩐",
-+  "cdot": "ċ",
-+  "cedil": "¸",
-+  "cemptyv": "⦲",
-+  "cent": "¢",
-+  "centerdot": "·",
-+  "cfr": "𝔠",
-+  "chcy": "ч",
-+  "check": "✓",
-+  "checkmark": "✓",
-+  "chi": "χ",
-+  "cir": "○",
-+  "cirE": "⧃",
-+  "circ": "ˆ",
-+  "circeq": "≗",
-+  "circlearrowleft": "↺",
-+  "circlearrowright": "↻",
-+  "circledR": "®",
-+  "circledS": "Ⓢ",
-+  "circledast": "⊛",
-+  "circledcirc": "⊚",
-+  "circleddash": "⊝",
-+  "cire": "≗",
-+  "cirfnint": "⨐",
-+  "cirmid": "⫯",
-+  "cirscir": "⧂",
-+  "clubs": "♣",
-+  "clubsuit": "♣",
-+  "colon": ":",
-+  "colone": "≔",
-+  "coloneq": "≔",
-+  "comma": ",",
-+  "commat": "@",
-+  "comp": "∁",
-+  "compfn": "∘",
-+  "complement": "∁",
-+  "complexes": "ℂ",
-+  "cong": "≅",
-+  "congdot": "⩭",
-+  "conint": "∮",
-+  "copf": "𝕔",
-+  "coprod": "∐",
-+  "copy": "©",
-+  "copysr": "℗",
-+  "crarr": "↵",
-+  "cross": "✗",
-+  "cscr": "𝒸",
-+  "csub": "⫏",
-+  "csube": "⫑",
-+  "csup": "⫐",
-+  "csupe": "⫒",
-+  "ctdot": "⋯",
-+  "cudarrl": "⤸",
-+  "cudarrr": "⤵",
-+  "cuepr": "⋞",
-+  "cuesc": "⋟",
-+  "cularr": "↶",
-+  "cularrp": "⤽",
-+  "cup": "∪",
-+  "cupbrcap": "⩈",
-+  "cupcap": "⩆",
-+  "cupcup": "⩊",
-+  "cupdot": "⊍",
-+  "cupor": "⩅",
-+  "cups": "∪︀",
-+  "curarr": "↷",
-+  "curarrm": "⤼",
-+  "curlyeqprec": "⋞",
-+  "curlyeqsucc": "⋟",
-+  "curlyvee": "⋎",
-+  "curlywedge": "⋏",
-+  "curren": "¤",
-+  "curvearrowleft": "↶",
-+  "curvearrowright": "↷",
-+  "cuvee": "⋎",
-+  "cuwed": "⋏",
-+  "cwconint": "∲",
-+  "cwint": "∱",
-+  "cylcty": "⌭",
-+  "dArr": "⇓",
-+  "dHar": "⥥",
-+  "dagger": "†",
-+  "daleth": "ℸ",
-+  "darr": "↓",
-+  "dash": "‐",
-+  "dashv": "⊣",
-+  "dbkarow": "⤏",
-+  "dblac": "˝",
-+  "dcaron": "ď",
-+  "dcy": "д",
-+  "dd": "ⅆ",
-+  "ddagger": "‡",
-+  "ddarr": "⇊",
-+  "ddotseq": "⩷",
-+  "deg": "°",
-+  "delta": "δ",
-+  "demptyv": "⦱",
-+  "dfisht": "⥿",
-+  "dfr": "𝔡",
-+  "dharl": "⇃",
-+  "dharr": "⇂",
-+  "diam": "⋄",
-+  "diamond": "⋄",
-+  "diamondsuit": "♦",
-+  "diams": "♦",
-+  "die": "¨",
-+  "digamma": "ϝ",
-+  "disin": "⋲",
-+  "div": "÷",
-+  "divide": "÷",
-+  "divideontimes": "⋇",
-+  "divonx": "⋇",
-+  "djcy": "ђ",
-+  "dlcorn": "⌞",
-+  "dlcrop": "⌍",
-+  "dollar": "$",
-+  "dopf": "𝕕",
-+  "dot": "˙",
-+  "doteq": "≐",
-+  "doteqdot": "≑",
-+  "dotminus": "∸",
-+  "dotplus": "∔",
-+  "dotsquare": "⊡",
-+  "doublebarwedge": "⌆",
-+  "downarrow": "↓",
-+  "downdownarrows": "⇊",
-+  "downharpoonleft": "⇃",
-+  "downharpoonright": "⇂",
-+  "drbkarow": "⤐",
-+  "drcorn": "⌟",
-+  "drcrop": "⌌",
-+  "dscr": "𝒹",
-+  "dscy": "ѕ",
-+  "dsol": "⧶",
-+  "dstrok": "đ",
-+  "dtdot": "⋱",
-+  "dtri": "▿",
-+  "dtrif": "▾",
-+  "duarr": "⇵",
-+  "duhar": "⥯",
-+  "dwangle": "⦦",
-+  "dzcy": "џ",
-+  "dzigrarr": "⟿",
-+  "eDDot": "⩷",
-+  "eDot": "≑",
-+  "eacute": "é",
-+  "easter": "⩮",
-+  "ecaron": "ě",
-+  "ecir": "≖",
-+  "ecirc": "ê",
-+  "ecolon": "≕",
-+  "ecy": "э",
-+  "edot": "ė",
-+  "ee": "ⅇ",
-+  "efDot": "≒",
-+  "efr": "𝔢",
-+  "eg": "⪚",
-+  "egrave": "è",
-+  "egs": "⪖",
-+  "egsdot": "⪘",
-+  "el": "⪙",
-+  "elinters": "⏧",
-+  "ell": "ℓ",
-+  "els": "⪕",
-+  "elsdot": "⪗",
-+  "emacr": "ē",
-+  "empty": "∅",
-+  "emptyset": "∅",
-+  "emptyv": "∅",
-+  "emsp13": " ",
-+  "emsp14": " ",
-+  "emsp": " ",
-+  "eng": "ŋ",
-+  "ensp": " ",
-+  "eogon": "ę",
-+  "eopf": "𝕖",
-+  "epar": "⋕",
-+  "eparsl": "⧣",
-+  "eplus": "⩱",
-+  "epsi": "ε",
-+  "epsilon": "ε",
-+  "epsiv": "ϵ",
-+  "eqcirc": "≖",
-+  "eqcolon": "≕",
-+  "eqsim": "≂",
-+  "eqslantgtr": "⪖",
-+  "eqslantless": "⪕",
-+  "equals": "=",
-+  "equest": "≟",
-+  "equiv": "≡",
-+  "equivDD": "⩸",
-+  "eqvparsl": "⧥",
-+  "erDot": "≓",
-+  "erarr": "⥱",
-+  "escr": "ℯ",
-+  "esdot": "≐",
-+  "esim": "≂",
-+  "eta": "η",
-+  "eth": "ð",
-+  "euml": "ë",
-+  "euro": "€",
-+  "excl": "!",
-+  "exist": "∃",
-+  "expectation": "ℰ",
-+  "exponentiale": "ⅇ",
-+  "fallingdotseq": "≒",
-+  "fcy": "ф",
-+  "female": "♀",
-+  "ffilig": "ﬃ",
-+  "fflig": "ﬀ",
-+  "ffllig": "ﬄ",
-+  "ffr": "𝔣",
-+  "filig": "ﬁ",
-+  "fjlig": "fj",
-+  "flat": "♭",
-+  "fllig": "ﬂ",
-+  "fltns": "▱",
-+  "fnof": "ƒ",
-+  "fopf": "𝕗",
-+  "forall": "∀",
-+  "fork": "⋔",
-+  "forkv": "⫙",
-+  "fpartint": "⨍",
-+  "frac12": "½",
-+  "frac13": "⅓",
-+  "frac14": "¼",
-+  "frac15": "⅕",
-+  "frac16": "⅙",
-+  "frac18": "⅛",
-+  "frac23": "⅔",
-+  "frac25": "⅖",
-+  "frac34": "¾",
-+  "frac35": "⅗",
-+  "frac38": "⅜",
-+  "frac45": "⅘",
-+  "frac56": "⅚",
-+  "frac58": "⅝",
-+  "frac78": "⅞",
-+  "frasl": "⁄",
-+  "frown": "⌢",
-+  "fscr": "𝒻",
-+  "gE": "≧",
-+  "gEl": "⪌",
-+  "gacute": "ǵ",
-+  "gamma": "γ",
-+  "gammad": "ϝ",
-+  "gap": "⪆",
-+  "gbreve": "ğ",
-+  "gcirc": "ĝ",
-+  "gcy": "г",
-+  "gdot": "ġ",
-+  "ge": "≥",
-+  "gel": "⋛",
-+  "geq": "≥",
-+  "geqq": "≧",
-+  "geqslant": "⩾",
-+  "ges": "⩾",
-+  "gescc": "⪩",
-+  "gesdot": "⪀",
-+  "gesdoto": "⪂",
-+  "gesdotol": "⪄",
-+  "gesl": "⋛︀",
-+  "gesles": "⪔",
-+  "gfr": "𝔤",
-+  "gg": "≫",
-+  "ggg": "⋙",
-+  "gimel": "ℷ",
-+  "gjcy": "ѓ",
-+  "gl": "≷",
-+  "glE": "⪒",
-+  "gla": "⪥",
-+  "glj": "⪤",
-+  "gnE": "≩",
-+  "gnap": "⪊",
-+  "gnapprox": "⪊",
-+  "gne": "⪈",
-+  "gneq": "⪈",
-+  "gneqq": "≩",
-+  "gnsim": "⋧",
-+  "gopf": "𝕘",
-+  "grave": "\`",
-+  "gscr": "ℊ",
-+  "gsim": "≳",
-+  "gsime": "⪎",
-+  "gsiml": "⪐",
-+  "gt": ">",
-+  "gtcc": "⪧",
-+  "gtcir": "⩺",
-+  "gtdot": "⋗",
-+  "gtlPar": "⦕",
-+  "gtquest": "⩼",
-+  "gtrapprox": "⪆",
-+  "gtrarr": "⥸",
-+  "gtrdot": "⋗",
-+  "gtreqless": "⋛",
-+  "gtreqqless": "⪌",
-+  "gtrless": "≷",
-+  "gtrsim": "≳",
-+  "gvertneqq": "≩︀",
-+  "gvnE": "≩︀",
-+  "hArr": "⇔",
-+  "hairsp": " ",
-+  "half": "½",
-+  "hamilt": "ℋ",
-+  "hardcy": "ъ",
-+  "harr": "↔",
-+  "harrcir": "⥈",
-+  "harrw": "↭",
-+  "hbar": "ℏ",
-+  "hcirc": "ĥ",
-+  "hearts": "♥",
-+  "heartsuit": "♥",
-+  "hellip": "…",
-+  "hercon": "⊹",
-+  "hfr": "𝔥",
-+  "hksearow": "⤥",
-+  "hkswarow": "⤦",
-+  "hoarr": "⇿",
-+  "homtht": "∻",
-+  "hookleftarrow": "↩",
-+  "hookrightarrow": "↪",
-+  "hopf": "𝕙",
-+  "horbar": "―",
-+  "hscr": "𝒽",
-+  "hslash": "ℏ",
-+  "hstrok": "ħ",
-+  "hybull": "⁃",
-+  "hyphen": "‐",
-+  "iacute": "í",
-+  "ic": "⁣",
-+  "icirc": "î",
-+  "icy": "и",
-+  "iecy": "е",
-+  "iexcl": "¡",
-+  "iff": "⇔",
-+  "ifr": "𝔦",
-+  "igrave": "ì",
-+  "ii": "ⅈ",
-+  "iiiint": "⨌",
-+  "iiint": "∭",
-+  "iinfin": "⧜",
-+  "iiota": "℩",
-+  "ijlig": "ĳ",
-+  "imacr": "ī",
-+  "image": "ℑ",
-+  "imagline": "ℐ",
-+  "imagpart": "ℑ",
-+  "imath": "ı",
-+  "imof": "⊷",
-+  "imped": "Ƶ",
-+  "in": "∈",
-+  "incare": "℅",
-+  "infin": "∞",
-+  "infintie": "⧝",
-+  "inodot": "ı",
-+  "int": "∫",
-+  "intcal": "⊺",
-+  "integers": "ℤ",
-+  "intercal": "⊺",
-+  "intlarhk": "⨗",
-+  "intprod": "⨼",
-+  "iocy": "ё",
-+  "iogon": "į",
-+  "iopf": "𝕚",
-+  "iota": "ι",
-+  "iprod": "⨼",
-+  "iquest": "¿",
-+  "iscr": "𝒾",
-+  "isin": "∈",
-+  "isinE": "⋹",
-+  "isindot": "⋵",
-+  "isins": "⋴",
-+  "isinsv": "⋳",
-+  "isinv": "∈",
-+  "it": "⁢",
-+  "itilde": "ĩ",
-+  "iukcy": "і",
-+  "iuml": "ï",
-+  "jcirc": "ĵ",
-+  "jcy": "й",
-+  "jfr": "𝔧",
-+  "jmath": "ȷ",
-+  "jopf": "𝕛",
-+  "jscr": "𝒿",
-+  "jsercy": "ј",
-+  "jukcy": "є",
-+  "kappa": "κ",
-+  "kappav": "ϰ",
-+  "kcedil": "ķ",
-+  "kcy": "к",
-+  "kfr": "𝔨",
-+  "kgreen": "ĸ",
-+  "khcy": "х",
-+  "kjcy": "ќ",
-+  "kopf": "𝕜",
-+  "kscr": "𝓀",
-+  "lAarr": "⇚",
-+  "lArr": "⇐",
-+  "lAtail": "⤛",
-+  "lBarr": "⤎",
-+  "lE": "≦",
-+  "lEg": "⪋",
-+  "lHar": "⥢",
-+  "lacute": "ĺ",
-+  "laemptyv": "⦴",
-+  "lagran": "ℒ",
-+  "lambda": "λ",
-+  "lang": "⟨",
-+  "langd": "⦑",
-+  "langle": "⟨",
-+  "lap": "⪅",
-+  "laquo": "«",
-+  "larr": "←",
-+  "larrb": "⇤",
-+  "larrbfs": "⤟",
-+  "larrfs": "⤝",
-+  "larrhk": "↩",
-+  "larrlp": "↫",
-+  "larrpl": "⤹",
-+  "larrsim": "⥳",
-+  "larrtl": "↢",
-+  "lat": "⪫",
-+  "latail": "⤙",
-+  "late": "⪭",
-+  "lates": "⪭︀",
-+  "lbarr": "⤌",
-+  "lbbrk": "❲",
-+  "lbrace": "{",
-+  "lbrack": "[",
-+  "lbrke": "⦋",
-+  "lbrksld": "⦏",
-+  "lbrkslu": "⦍",
-+  "lcaron": "ľ",
-+  "lcedil": "ļ",
-+  "lceil": "⌈",
-+  "lcub": "{",
-+  "lcy": "л",
-+  "ldca": "⤶",
-+  "ldquo": "“",
-+  "ldquor": "„",
-+  "ldrdhar": "⥧",
-+  "ldrushar": "⥋",
-+  "ldsh": "↲",
-+  "le": "≤",
-+  "leftarrow": "←",
-+  "leftarrowtail": "↢",
-+  "leftharpoondown": "↽",
-+  "leftharpoonup": "↼",
-+  "leftleftarrows": "⇇",
-+  "leftrightarrow": "↔",
-+  "leftrightarrows": "⇆",
-+  "leftrightharpoons": "⇋",
-+  "leftrightsquigarrow": "↭",
-+  "leftthreetimes": "⋋",
-+  "leg": "⋚",
-+  "leq": "≤",
-+  "leqq": "≦",
-+  "leqslant": "⩽",
-+  "les": "⩽",
-+  "lescc": "⪨",
-+  "lesdot": "⩿",
-+  "lesdoto": "⪁",
-+  "lesdotor": "⪃",
-+  "lesg": "⋚︀",
-+  "lesges": "⪓",
-+  "lessapprox": "⪅",
-+  "lessdot": "⋖",
-+  "lesseqgtr": "⋚",
-+  "lesseqqgtr": "⪋",
-+  "lessgtr": "≶",
-+  "lesssim": "≲",
-+  "lfisht": "⥼",
-+  "lfloor": "⌊",
-+  "lfr": "𝔩",
-+  "lg": "≶",
-+  "lgE": "⪑",
-+  "lhard": "↽",
-+  "lharu": "↼",
-+  "lharul": "⥪",
-+  "lhblk": "▄",
-+  "ljcy": "љ",
-+  "ll": "≪",
-+  "llarr": "⇇",
-+  "llcorner": "⌞",
-+  "llhard": "⥫",
-+  "lltri": "◺",
-+  "lmidot": "ŀ",
-+  "lmoust": "⎰",
-+  "lmoustache": "⎰",
-+  "lnE": "≨",
-+  "lnap": "⪉",
-+  "lnapprox": "⪉",
-+  "lne": "⪇",
-+  "lneq": "⪇",
-+  "lneqq": "≨",
-+  "lnsim": "⋦",
-+  "loang": "⟬",
-+  "loarr": "⇽",
-+  "lobrk": "⟦",
-+  "longleftarrow": "⟵",
-+  "longleftrightarrow": "⟷",
-+  "longmapsto": "⟼",
-+  "longrightarrow": "⟶",
-+  "looparrowleft": "↫",
-+  "looparrowright": "↬",
-+  "lopar": "⦅",
-+  "lopf": "𝕝",
-+  "loplus": "⨭",
-+  "lotimes": "⨴",
-+  "lowast": "∗",
-+  "lowbar": "_",
-+  "loz": "◊",
-+  "lozenge": "◊",
-+  "lozf": "⧫",
-+  "lpar": "(",
-+  "lparlt": "⦓",
-+  "lrarr": "⇆",
-+  "lrcorner": "⌟",
-+  "lrhar": "⇋",
-+  "lrhard": "⥭",
-+  "lrm": "‎",
-+  "lrtri": "⊿",
-+  "lsaquo": "‹",
-+  "lscr": "𝓁",
-+  "lsh": "↰",
-+  "lsim": "≲",
-+  "lsime": "⪍",
-+  "lsimg": "⪏",
-+  "lsqb": "[",
-+  "lsquo": "‘",
-+  "lsquor": "‚",
-+  "lstrok": "ł",
-+  "lt": "<",
-+  "ltcc": "⪦",
-+  "ltcir": "⩹",
-+  "ltdot": "⋖",
-+  "lthree": "⋋",
-+  "ltimes": "⋉",
-+  "ltlarr": "⥶",
-+  "ltquest": "⩻",
-+  "ltrPar": "⦖",
-+  "ltri": "◃",
-+  "ltrie": "⊴",
-+  "ltrif": "◂",
-+  "lurdshar": "⥊",
-+  "luruhar": "⥦",
-+  "lvertneqq": "≨︀",
-+  "lvnE": "≨︀",
-+  "mDDot": "∺",
-+  "macr": "¯",
-+  "male": "♂",
-+  "malt": "✠",
-+  "maltese": "✠",
-+  "map": "↦",
-+  "mapsto": "↦",
-+  "mapstodown": "↧",
-+  "mapstoleft": "↤",
-+  "mapstoup": "↥",
-+  "marker": "▮",
-+  "mcomma": "⨩",
-+  "mcy": "м",
-+  "mdash": "—",
-+  "measuredangle": "∡",
-+  "mfr": "𝔪",
-+  "mho": "℧",
-+  "micro": "µ",
-+  "mid": "∣",
-+  "midast": "*",
-+  "midcir": "⫰",
-+  "middot": "·",
-+  "minus": "−",
-+  "minusb": "⊟",
-+  "minusd": "∸",
-+  "minusdu": "⨪",
-+  "mlcp": "⫛",
-+  "mldr": "…",
-+  "mnplus": "∓",
-+  "models": "⊧",
-+  "mopf": "𝕞",
-+  "mp": "∓",
-+  "mscr": "𝓂",
-+  "mstpos": "∾",
-+  "mu": "μ",
-+  "multimap": "⊸",
-+  "mumap": "⊸",
-+  "nGg": "⋙̸",
-+  "nGt": "≫⃒",
-+  "nGtv": "≫̸",
-+  "nLeftarrow": "⇍",
-+  "nLeftrightarrow": "⇎",
-+  "nLl": "⋘̸",
-+  "nLt": "≪⃒",
-+  "nLtv": "≪̸",
-+  "nRightarrow": "⇏",
-+  "nVDash": "⊯",
-+  "nVdash": "⊮",
-+  "nabla": "∇",
-+  "nacute": "ń",
-+  "nang": "∠⃒",
-+  "nap": "≉",
-+  "napE": "⩰̸",
-+  "napid": "≋̸",
-+  "napos": "ŉ",
-+  "napprox": "≉",
-+  "natur": "♮",
-+  "natural": "♮",
-+  "naturals": "ℕ",
-+  "nbsp": " ",
-+  "nbump": "≎̸",
-+  "nbumpe": "≏̸",
-+  "ncap": "⩃",
-+  "ncaron": "ň",
-+  "ncedil": "ņ",
-+  "ncong": "≇",
-+  "ncongdot": "⩭̸",
-+  "ncup": "⩂",
-+  "ncy": "н",
-+  "ndash": "–",
-+  "ne": "≠",
-+  "neArr": "⇗",
-+  "nearhk": "⤤",
-+  "nearr": "↗",
-+  "nearrow": "↗",
-+  "nedot": "≐̸",
-+  "nequiv": "≢",
-+  "nesear": "⤨",
-+  "nesim": "≂̸",
-+  "nexist": "∄",
-+  "nexists": "∄",
-+  "nfr": "𝔫",
-+  "ngE": "≧̸",
-+  "nge": "≱",
-+  "ngeq": "≱",
-+  "ngeqq": "≧̸",
-+  "ngeqslant": "⩾̸",
-+  "nges": "⩾̸",
-+  "ngsim": "≵",
-+  "ngt": "≯",
-+  "ngtr": "≯",
-+  "nhArr": "⇎",
-+  "nharr": "↮",
-+  "nhpar": "⫲",
-+  "ni": "∋",
-+  "nis": "⋼",
-+  "nisd": "⋺",
-+  "niv": "∋",
-+  "njcy": "њ",
-+  "nlArr": "⇍",
-+  "nlE": "≦̸",
-+  "nlarr": "↚",
-+  "nldr": "‥",
-+  "nle": "≰",
-+  "nleftarrow": "↚",
-+  "nleftrightarrow": "↮",
-+  "nleq": "≰",
-+  "nleqq": "≦̸",
-+  "nleqslant": "⩽̸",
-+  "nles": "⩽̸",
-+  "nless": "≮",
-+  "nlsim": "≴",
-+  "nlt": "≮",
-+  "nltri": "⋪",
-+  "nltrie": "⋬",
-+  "nmid": "∤",
-+  "nopf": "𝕟",
-+  "not": "¬",
-+  "notin": "∉",
-+  "notinE": "⋹̸",
-+  "notindot": "⋵̸",
-+  "notinva": "∉",
-+  "notinvb": "⋷",
-+  "notinvc": "⋶",
-+  "notni": "∌",
-+  "notniva": "∌",
-+  "notnivb": "⋾",
-+  "notnivc": "⋽",
-+  "npar": "∦",
-+  "nparallel": "∦",
-+  "nparsl": "⫽⃥",
-+  "npart": "∂̸",
-+  "npolint": "⨔",
-+  "npr": "⊀",
-+  "nprcue": "⋠",
-+  "npre": "⪯̸",
-+  "nprec": "⊀",
-+  "npreceq": "⪯̸",
-+  "nrArr": "⇏",
-+  "nrarr": "↛",
-+  "nrarrc": "⤳̸",
-+  "nrarrw": "↝̸",
-+  "nrightarrow": "↛",
-+  "nrtri": "⋫",
-+  "nrtrie": "⋭",
-+  "nsc": "⊁",
-+  "nsccue": "⋡",
-+  "nsce": "⪰̸",
-+  "nscr": "𝓃",
-+  "nshortmid": "∤",
-+  "nshortparallel": "∦",
-+  "nsim": "≁",
-+  "nsime": "≄",
-+  "nsimeq": "≄",
-+  "nsmid": "∤",
-+  "nspar": "∦",
-+  "nsqsube": "⋢",
-+  "nsqsupe": "⋣",
-+  "nsub": "⊄",
-+  "nsubE": "⫅̸",
-+  "nsube": "⊈",
-+  "nsubset": "⊂⃒",
-+  "nsubseteq": "⊈",
-+  "nsubseteqq": "⫅̸",
-+  "nsucc": "⊁",
-+  "nsucceq": "⪰̸",
-+  "nsup": "⊅",
-+  "nsupE": "⫆̸",
-+  "nsupe": "⊉",
-+  "nsupset": "⊃⃒",
-+  "nsupseteq": "⊉",
-+  "nsupseteqq": "⫆̸",
-+  "ntgl": "≹",
-+  "ntilde": "ñ",
-+  "ntlg": "≸",
-+  "ntriangleleft": "⋪",
-+  "ntrianglelefteq": "⋬",
-+  "ntriangleright": "⋫",
-+  "ntrianglerighteq": "⋭",
-+  "nu": "ν",
-+  "num": "#",
-+  "numero": "№",
-+  "numsp": " ",
-+  "nvDash": "⊭",
-+  "nvHarr": "⤄",
-+  "nvap": "≍⃒",
-+  "nvdash": "⊬",
-+  "nvge": "≥⃒",
-+  "nvgt": ">⃒",
-+  "nvinfin": "⧞",
-+  "nvlArr": "⤂",
-+  "nvle": "≤⃒",
-+  "nvlt": "<⃒",
-+  "nvltrie": "⊴⃒",
-+  "nvrArr": "⤃",
-+  "nvrtrie": "⊵⃒",
-+  "nvsim": "∼⃒",
-+  "nwArr": "⇖",
-+  "nwarhk": "⤣",
-+  "nwarr": "↖",
-+  "nwarrow": "↖",
-+  "nwnear": "⤧",
-+  "oS": "Ⓢ",
-+  "oacute": "ó",
-+  "oast": "⊛",
-+  "ocir": "⊚",
-+  "ocirc": "ô",
-+  "ocy": "о",
-+  "odash": "⊝",
-+  "odblac": "ő",
-+  "odiv": "⨸",
-+  "odot": "⊙",
-+  "odsold": "⦼",
-+  "oelig": "œ",
-+  "ofcir": "⦿",
-+  "ofr": "𝔬",
-+  "ogon": "˛",
-+  "ograve": "ò",
-+  "ogt": "⧁",
-+  "ohbar": "⦵",
-+  "ohm": "Ω",
-+  "oint": "∮",
-+  "olarr": "↺",
-+  "olcir": "⦾",
-+  "olcross": "⦻",
-+  "oline": "‾",
-+  "olt": "⧀",
-+  "omacr": "ō",
-+  "omega": "ω",
-+  "omicron": "ο",
-+  "omid": "⦶",
-+  "ominus": "⊖",
-+  "oopf": "𝕠",
-+  "opar": "⦷",
-+  "operp": "⦹",
-+  "oplus": "⊕",
-+  "or": "∨",
-+  "orarr": "↻",
-+  "ord": "⩝",
-+  "order": "ℴ",
-+  "orderof": "ℴ",
-+  "ordf": "ª",
-+  "ordm": "º",
-+  "origof": "⊶",
-+  "oror": "⩖",
-+  "orslope": "⩗",
-+  "orv": "⩛",
-+  "oscr": "ℴ",
-+  "oslash": "ø",
-+  "osol": "⊘",
-+  "otilde": "õ",
-+  "otimes": "⊗",
-+  "otimesas": "⨶",
-+  "ouml": "ö",
-+  "ovbar": "⌽",
-+  "par": "∥",
-+  "para": "¶",
-+  "parallel": "∥",
-+  "parsim": "⫳",
-+  "parsl": "⫽",
-+  "part": "∂",
-+  "pcy": "п",
-+  "percnt": "%",
-+  "period": ".",
-+  "permil": "‰",
-+  "perp": "⊥",
-+  "pertenk": "‱",
-+  "pfr": "𝔭",
-+  "phi": "φ",
-+  "phiv": "ϕ",
-+  "phmmat": "ℳ",
-+  "phone": "☎",
-+  "pi": "π",
-+  "pitchfork": "⋔",
-+  "piv": "ϖ",
-+  "planck": "ℏ",
-+  "planckh": "ℎ",
-+  "plankv": "ℏ",
-+  "plus": "+",
-+  "plusacir": "⨣",
-+  "plusb": "⊞",
-+  "pluscir": "⨢",
-+  "plusdo": "∔",
-+  "plusdu": "⨥",
-+  "pluse": "⩲",
-+  "plusmn": "±",
-+  "plussim": "⨦",
-+  "plustwo": "⨧",
-+  "pm": "±",
-+  "pointint": "⨕",
-+  "popf": "𝕡",
-+  "pound": "£",
-+  "pr": "≺",
-+  "prE": "⪳",
-+  "prap": "⪷",
-+  "prcue": "≼",
-+  "pre": "⪯",
-+  "prec": "≺",
-+  "precapprox": "⪷",
-+  "preccurlyeq": "≼",
-+  "preceq": "⪯",
-+  "precnapprox": "⪹",
-+  "precneqq": "⪵",
-+  "precnsim": "⋨",
-+  "precsim": "≾",
-+  "prime": "′",
-+  "primes": "ℙ",
-+  "prnE": "⪵",
-+  "prnap": "⪹",
-+  "prnsim": "⋨",
-+  "prod": "∏",
-+  "profalar": "⌮",
-+  "profline": "⌒",
-+  "profsurf": "⌓",
-+  "prop": "∝",
-+  "propto": "∝",
-+  "prsim": "≾",
-+  "prurel": "⊰",
-+  "pscr": "𝓅",
-+  "psi": "ψ",
-+  "puncsp": " ",
-+  "qfr": "𝔮",
-+  "qint": "⨌",
-+  "qopf": "𝕢",
-+  "qprime": "⁗",
-+  "qscr": "𝓆",
-+  "quaternions": "ℍ",
-+  "quatint": "⨖",
-+  "quest": "?",
-+  "questeq": "≟",
-+  "quot": "\\"",
-+  "rAarr": "⇛",
-+  "rArr": "⇒",
-+  "rAtail": "⤜",
-+  "rBarr": "⤏",
-+  "rHar": "⥤",
-+  "race": "∽̱",
-+  "racute": "ŕ",
-+  "radic": "√",
-+  "raemptyv": "⦳",
-+  "rang": "⟩",
-+  "rangd": "⦒",
-+  "range": "⦥",
-+  "rangle": "⟩",
-+  "raquo": "»",
-+  "rarr": "→",
-+  "rarrap": "⥵",
-+  "rarrb": "⇥",
-+  "rarrbfs": "⤠",
-+  "rarrc": "⤳",
-+  "rarrfs": "⤞",
-+  "rarrhk": "↪",
-+  "rarrlp": "↬",
-+  "rarrpl": "⥅",
-+  "rarrsim": "⥴",
-+  "rarrtl": "↣",
-+  "rarrw": "↝",
-+  "ratail": "⤚",
-+  "ratio": "∶",
-+  "rationals": "ℚ",
-+  "rbarr": "⤍",
-+  "rbbrk": "❳",
-+  "rbrace": "}",
-+  "rbrack": "]",
-+  "rbrke": "⦌",
-+  "rbrksld": "⦎",
-+  "rbrkslu": "⦐",
-+  "rcaron": "ř",
-+  "rcedil": "ŗ",
-+  "rceil": "⌉",
-+  "rcub": "}",
-+  "rcy": "р",
-+  "rdca": "⤷",
-+  "rdldhar": "⥩",
-+  "rdquo": "”",
-+  "rdquor": "”",
-+  "rdsh": "↳",
-+  "real": "ℜ",
-+  "realine": "ℛ",
-+  "realpart": "ℜ",
-+  "reals": "ℝ",
-+  "rect": "▭",
-+  "reg": "®",
-+  "rfisht": "⥽",
-+  "rfloor": "⌋",
-+  "rfr": "𝔯",
-+  "rhard": "⇁",
-+  "rharu": "⇀",
-+  "rharul": "⥬",
-+  "rho": "ρ",
-+  "rhov": "ϱ",
-+  "rightarrow": "→",
-+  "rightarrowtail": "↣",
-+  "rightharpoondown": "⇁",
-+  "rightharpoonup": "⇀",
-+  "rightleftarrows": "⇄",
-+  "rightleftharpoons": "⇌",
-+  "rightrightarrows": "⇉",
-+  "rightsquigarrow": "↝",
-+  "rightthreetimes": "⋌",
-+  "ring": "˚",
-+  "risingdotseq": "≓",
-+  "rlarr": "⇄",
-+  "rlhar": "⇌",
-+  "rlm": "‏",
-+  "rmoust": "⎱",
-+  "rmoustache": "⎱",
-+  "rnmid": "⫮",
-+  "roang": "⟭",
-+  "roarr": "⇾",
-+  "robrk": "⟧",
-+  "ropar": "⦆",
-+  "ropf": "𝕣",
-+  "roplus": "⨮",
-+  "rotimes": "⨵",
-+  "rpar": ")",
-+  "rpargt": "⦔",
-+  "rppolint": "⨒",
-+  "rrarr": "⇉",
-+  "rsaquo": "›",
-+  "rscr": "𝓇",
-+  "rsh": "↱",
-+  "rsqb": "]",
-+  "rsquo": "’",
-+  "rsquor": "’",
-+  "rthree": "⋌",
-+  "rtimes": "⋊",
-+  "rtri": "▹",
-+  "rtrie": "⊵",
-+  "rtrif": "▸",
-+  "rtriltri": "⧎",
-+  "ruluhar": "⥨",
-+  "rx": "℞",
-+  "sacute": "ś",
-+  "sbquo": "‚",
-+  "sc": "≻",
-+  "scE": "⪴",
-+  "scap": "⪸",
-+  "scaron": "š",
-+  "sccue": "≽",
-+  "sce": "⪰",
-+  "scedil": "ş",
-+  "scirc": "ŝ",
-+  "scnE": "⪶",
-+  "scnap": "⪺",
-+  "scnsim": "⋩",
-+  "scpolint": "⨓",
-+  "scsim": "≿",
-+  "scy": "с",
-+  "sdot": "⋅",
-+  "sdotb": "⊡",
-+  "sdote": "⩦",
-+  "seArr": "⇘",
-+  "searhk": "⤥",
-+  "searr": "↘",
-+  "searrow": "↘",
-+  "sect": "§",
-+  "semi": ";",
-+  "seswar": "⤩",
-+  "setminus": "∖",
-+  "setmn": "∖",
-+  "sext": "✶",
-+  "sfr": "𝔰",
-+  "sfrown": "⌢",
-+  "sharp": "♯",
-+  "shchcy": "щ",
-+  "shcy": "ш",
-+  "shortmid": "∣",
-+  "shortparallel": "∥",
-+  "shy": "­",
-+  "sigma": "σ",
-+  "sigmaf": "ς",
-+  "sigmav": "ς",
-+  "sim": "∼",
-+  "simdot": "⩪",
-+  "sime": "≃",
-+  "simeq": "≃",
-+  "simg": "⪞",
-+  "simgE": "⪠",
-+  "siml": "⪝",
-+  "simlE": "⪟",
-+  "simne": "≆",
-+  "simplus": "⨤",
-+  "simrarr": "⥲",
-+  "slarr": "←",
-+  "smallsetminus": "∖",
-+  "smashp": "⨳",
-+  "smeparsl": "⧤",
-+  "smid": "∣",
-+  "smile": "⌣",
-+  "smt": "⪪",
-+  "smte": "⪬",
-+  "smtes": "⪬︀",
-+  "softcy": "ь",
-+  "sol": "/",
-+  "solb": "⧄",
-+  "solbar": "⌿",
-+  "sopf": "𝕤",
-+  "spades": "♠",
-+  "spadesuit": "♠",
-+  "spar": "∥",
-+  "sqcap": "⊓",
-+  "sqcaps": "⊓︀",
-+  "sqcup": "⊔",
-+  "sqcups": "⊔︀",
-+  "sqsub": "⊏",
-+  "sqsube": "⊑",
-+  "sqsubset": "⊏",
-+  "sqsubseteq": "⊑",
-+  "sqsup": "⊐",
-+  "sqsupe": "⊒",
-+  "sqsupset": "⊐",
-+  "sqsupseteq": "⊒",
-+  "squ": "□",
-+  "square": "□",
-+  "squarf": "▪",
-+  "squf": "▪",
-+  "srarr": "→",
-+  "sscr": "𝓈",
-+  "ssetmn": "∖",
-+  "ssmile": "⌣",
-+  "sstarf": "⋆",
-+  "star": "☆",
-+  "starf": "★",
-+  "straightepsilon": "ϵ",
-+  "straightphi": "ϕ",
-+  "strns": "¯",
-+  "sub": "⊂",
-+  "subE": "⫅",
-+  "subdot": "⪽",
-+  "sube": "⊆",
-+  "subedot": "⫃",
-+  "submult": "⫁",
-+  "subnE": "⫋",
-+  "subne": "⊊",
-+  "subplus": "⪿",
-+  "subrarr": "⥹",
-+  "subset": "⊂",
-+  "subseteq": "⊆",
-+  "subseteqq": "⫅",
-+  "subsetneq": "⊊",
-+  "subsetneqq": "⫋",
-+  "subsim": "⫇",
-+  "subsub": "⫕",
-+  "subsup": "⫓",
-+  "succ": "≻",
-+  "succapprox": "⪸",
-+  "succcurlyeq": "≽",
-+  "succeq": "⪰",
-+  "succnapprox": "⪺",
-+  "succneqq": "⪶",
-+  "succnsim": "⋩",
-+  "succsim": "≿",
-+  "sum": "∑",
-+  "sung": "♪",
-+  "sup1": "¹",
-+  "sup2": "²",
-+  "sup3": "³",
-+  "sup": "⊃",
-+  "supE": "⫆",
-+  "supdot": "⪾",
-+  "supdsub": "⫘",
-+  "supe": "⊇",
-+  "supedot": "⫄",
-+  "suphsol": "⟉",
-+  "suphsub": "⫗",
-+  "suplarr": "⥻",
-+  "supmult": "⫂",
-+  "supnE": "⫌",
-+  "supne": "⊋",
-+  "supplus": "⫀",
-+  "supset": "⊃",
-+  "supseteq": "⊇",
-+  "supseteqq": "⫆",
-+  "supsetneq": "⊋",
-+  "supsetneqq": "⫌",
-+  "supsim": "⫈",
-+  "supsub": "⫔",
-+  "supsup": "⫖",
-+  "swArr": "⇙",
-+  "swarhk": "⤦",
-+  "swarr": "↙",
-+  "swarrow": "↙",
-+  "swnwar": "⤪",
-+  "szlig": "ß",
-+  "target": "⌖",
-+  "tau": "τ",
-+  "tbrk": "⎴",
-+  "tcaron": "ť",
-+  "tcedil": "ţ",
-+  "tcy": "т",
-+  "tdot": "⃛",
-+  "telrec": "⌕",
-+  "tfr": "𝔱",
-+  "there4": "∴",
-+  "therefore": "∴",
-+  "theta": "θ",
-+  "thetasym": "ϑ",
-+  "thetav": "ϑ",
-+  "thickapprox": "≈",
-+  "thicksim": "∼",
-+  "thinsp": " ",
-+  "thkap": "≈",
-+  "thksim": "∼",
-+  "thorn": "þ",
-+  "tilde": "˜",
-+  "times": "×",
-+  "timesb": "⊠",
-+  "timesbar": "⨱",
-+  "timesd": "⨰",
-+  "tint": "∭",
-+  "toea": "⤨",
-+  "top": "⊤",
-+  "topbot": "⌶",
-+  "topcir": "⫱",
-+  "topf": "𝕥",
-+  "topfork": "⫚",
-+  "tosa": "⤩",
-+  "tprime": "‴",
-+  "trade": "™",
-+  "triangle": "▵",
-+  "triangledown": "▿",
-+  "triangleleft": "◃",
-+  "trianglelefteq": "⊴",
-+  "triangleq": "≜",
-+  "triangleright": "▹",
-+  "trianglerighteq": "⊵",
-+  "tridot": "◬",
-+  "trie": "≜",
-+  "triminus": "⨺",
-+  "triplus": "⨹",
-+  "trisb": "⧍",
-+  "tritime": "⨻",
-+  "trpezium": "⏢",
-+  "tscr": "𝓉",
-+  "tscy": "ц",
-+  "tshcy": "ћ",
-+  "tstrok": "ŧ",
-+  "twixt": "≬",
-+  "twoheadleftarrow": "↞",
-+  "twoheadrightarrow": "↠",
-+  "uArr": "⇑",
-+  "uHar": "⥣",
-+  "uacute": "ú",
-+  "uarr": "↑",
-+  "ubrcy": "ў",
-+  "ubreve": "ŭ",
-+  "ucirc": "û",
-+  "ucy": "у",
-+  "udarr": "⇅",
-+  "udblac": "ű",
-+  "udhar": "⥮",
-+  "ufisht": "⥾",
-+  "ufr": "𝔲",
-+  "ugrave": "ù",
-+  "uharl": "↿",
-+  "uharr": "↾",
-+  "uhblk": "▀",
-+  "ulcorn": "⌜",
-+  "ulcorner": "⌜",
-+  "ulcrop": "⌏",
-+  "ultri": "◸",
-+  "umacr": "ū",
-+  "uml": "¨",
-+  "uogon": "ų",
-+  "uopf": "𝕦",
-+  "uparrow": "↑",
-+  "updownarrow": "↕",
-+  "upharpoonleft": "↿",
-+  "upharpoonright": "↾",
-+  "uplus": "⊎",
-+  "upsi": "υ",
-+  "upsih": "ϒ",
-+  "upsilon": "υ",
-+  "upuparrows": "⇈",
-+  "urcorn": "⌝",
-+  "urcorner": "⌝",
-+  "urcrop": "⌎",
-+  "uring": "ů",
-+  "urtri": "◹",
-+  "uscr": "𝓊",
-+  "utdot": "⋰",
-+  "utilde": "ũ",
-+  "utri": "▵",
-+  "utrif": "▴",
-+  "uuarr": "⇈",
-+  "uuml": "ü",
-+  "uwangle": "⦧",
-+  "vArr": "⇕",
-+  "vBar": "⫨",
-+  "vBarv": "⫩",
-+  "vDash": "⊨",
-+  "vangrt": "⦜",
-+  "varepsilon": "ϵ",
-+  "varkappa": "ϰ",
-+  "varnothing": "∅",
-+  "varphi": "ϕ",
-+  "varpi": "ϖ",
-+  "varpropto": "∝",
-+  "varr": "↕",
-+  "varrho": "ϱ",
-+  "varsigma": "ς",
-+  "varsubsetneq": "⊊︀",
-+  "varsubsetneqq": "⫋︀",
-+  "varsupsetneq": "⊋︀",
-+  "varsupsetneqq": "⫌︀",
-+  "vartheta": "ϑ",
-+  "vartriangleleft": "⊲",
-+  "vartriangleright": "⊳",
-+  "vcy": "в",
-+  "vdash": "⊢",
-+  "vee": "∨",
-+  "veebar": "⊻",
-+  "veeeq": "≚",
-+  "vellip": "⋮",
-+  "verbar": "|",
-+  "vert": "|",
-+  "vfr": "𝔳",
-+  "vltri": "⊲",
-+  "vnsub": "⊂⃒",
-+  "vnsup": "⊃⃒",
-+  "vopf": "𝕧",
-+  "vprop": "∝",
-+  "vrtri": "⊳",
-+  "vscr": "𝓋",
-+  "vsubnE": "⫋︀",
-+  "vsubne": "⊊︀",
-+  "vsupnE": "⫌︀",
-+  "vsupne": "⊋︀",
-+  "vzigzag": "⦚",
-+  "wcirc": "ŵ",
-+  "wedbar": "⩟",
-+  "wedge": "∧",
-+  "wedgeq": "≙",
-+  "weierp": "℘",
-+  "wfr": "𝔴",
-+  "wopf": "𝕨",
-+  "wp": "℘",
-+  "wr": "≀",
-+  "wreath": "≀",
-+  "wscr": "𝓌",
-+  "xcap": "⋂",
-+  "xcirc": "◯",
-+  "xcup": "⋃",
-+  "xdtri": "▽",
-+  "xfr": "𝔵",
-+  "xhArr": "⟺",
-+  "xharr": "⟷",
-+  "xi": "ξ",
-+  "xlArr": "⟸",
-+  "xlarr": "⟵",
-+  "xmap": "⟼",
-+  "xnis": "⋻",
-+  "xodot": "⨀",
-+  "xopf": "𝕩",
-+  "xoplus": "⨁",
-+  "xotime": "⨂",
-+  "xrArr": "⟹",
-+  "xrarr": "⟶",
-+  "xscr": "𝓍",
-+  "xsqcup": "⨆",
-+  "xuplus": "⨄",
-+  "xutri": "△",
-+  "xvee": "⋁",
-+  "xwedge": "⋀",
-+  "yacute": "ý",
-+  "yacy": "я",
-+  "ycirc": "ŷ",
-+  "ycy": "ы",
-+  "yen": "¥",
-+  "yfr": "𝔶",
-+  "yicy": "ї",
-+  "yopf": "𝕪",
-+  "yscr": "𝓎",
-+  "yucy": "ю",
-+  "yuml": "ÿ",
-+  "zacute": "ź",
-+  "zcaron": "ž",
-+  "zcy": "з",
-+  "zdot": "ż",
-+  "zeetrf": "ℨ",
-+  "zeta": "ζ",
-+  "zfr": "𝔷",
-+  "zhcy": "ж",
-+  "zigrarr": "⇝",
-+  "zopf": "𝕫",
-+  "zscr": "𝓏",
-+  "zwj": "‍",
-+  "zwnj": "‌",
-+};
-diff --git a/src/helpers.ts b/src/helpers.ts
---- a/src/helpers.ts
-+++ b/src/helpers.ts
-@@ -1,4 +1,5 @@
- import { other } from './rules.ts';
-+import { namedCharacterReferences } from './entities.ts';
-\x20
- /**
-  * Helpers
-@@ -31,6 +32,31 @@
-  * character they name. Values that are zero, out of range, or a surrogate become the
-  * replacement character.
-  */
-+export function decodeCharacterReferences(text: string) {
-+  if (!other.characterReference.test(text)) {
-+    return text;
-+  }
-+  return text.replace(other.characterReferenceOrAmpersand, (ref: string, dec?: string, hex?: string, name?: string) => {
-+    if (name !== undefined) {
-+      const decoded = namedCharacterReferences[name];
-+      if (decoded === undefined) {
-+        return '&amp;' + name + ';';
-+      }
-+      return decoded === '&' || decoded === '<' || decoded === '>' || decoded === '"' || decoded === "'"
-+        ? escapeReplacements[decoded]
-+        : decoded;
-+    }
-+    if (dec === undefined && hex === undefined) {
-+      return '&amp;';
-+    }
-+    const code = dec === undefined ? Number.parseInt(hex!, 16) : Number.parseInt(dec, 10);
-+    if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
-+      return '�';
-+    }
-+    return code === 38 ? '&amp;' : String.fromCodePoint(code);
-+  });
-+}
-+
- export function decodeNumericCharacterReferences(text: string) {
-   if (!other.numericCharacterReference.test(text)) {
-     return text;
-diff --git a/src/rules.ts b/src/rules.ts
---- a/src/rules.ts
-+++ b/src/rules.ts
-@@ -96,6 +96,8 @@
-   endAngleBracket: />$/,
-   pedanticHrefTitle: /^([^'"]*[^\\s])\\s+(['"])(.*)\\2/,
-   unicodeAlphaNumeric: /[\\p{L}\\p{N}]/u,
-+  characterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&[A-Za-z][A-Za-z0-9]*;/,
-+  characterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&([A-Za-z][A-Za-z0-9]*);|&/g,
-   numericCharacterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/,
-   numericCharacterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\\w+);)/g,
-   escapeTest: /[&<>"']/,
-diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -6,7 +6,7 @@
-   expandTabs,
-   expandBlockquoteTabs,
-   normalizeLabel,
--  decodeNumericCharacterReferences,
-+  decodeCharacterReferences,
-   trimTrailingBlankLines,
-   cachedLastPossibleEmStrongCloserIndex,
-   cachedLastPossibleDelCloserIndex,
-@@ -1450,7 +1450,7 @@
-         raw: cap[0],
-         // raw HTML keeps whatever it was written with, everywhere else a numeric
-         // character reference stands for the character itself
--        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
-+        text: escaped ? cap[0] : decodeCharacterReferences(cap[0]),
-         escaped,
-       };
-     }
-diff --git a/src/Renderer.ts b/src/Renderer.ts
---- a/src/Renderer.ts
-+++ b/src/Renderer.ts
-@@ -1,6 +1,7 @@
- import { _defaults } from './defaults.ts';
- import {
-   cleanUrl,
-+  decodeCharacterReferences,
-   escapeHtmlEntities,
- } from './helpers.ts';
- import { other } from './rules.ts';
-@@ -80,7 +81,7 @@
-     }
-\x20
-     return '<pre><code class="language-'
--      + escapeHtmlEntities(langString)
-+      + escapeHtmlEntities(decodeCharacterReferences(langString))
-       + '">'
-       + (escaped ? code : escapeHtmlEntities(code, true))
-       + '</code></pre>\\n' as RendererOutput;
-@@ -209,14 +210,14 @@
-     const parsedText = autolink
-       ? escapeHtmlEntities(text, true)
-       : this.parser.parseInline(tokens) as string;
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return parsedText as RendererOutput;
-     }
-     href = escapeHtmlEntities(cleanHref, autolink);
-     let out = '<a href="' + href + '"';
-     if (title) {
--      out += ' title="' + (escapeHtmlEntities(title)) + '"';
-+      out += ' title="' + (escapeHtmlEntities(decodeCharacterReferences(title))) + '"';
-     }
-     out += '>' + parsedText + '</a>';
-     return out as RendererOutput;
-@@ -226,7 +227,7 @@
-     if (tokens) {
-       text = this.parser.parseInline(imageTextTokens(tokens), this.parser.textRenderer) as string;
-     }
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return escapeHtmlEntities(text) as RendererOutput;
-     }
-@@ -234,7 +235,7 @@
-\x20
-     let out = \`<img src="\${escapeHtmlEntities(href)}" alt="\${escapeHtmlEntities(text)}"\`;
-     if (title) {
--      out += \` title="\${escapeHtmlEntities(title)}"\`;
-+      out += \` title="\${escapeHtmlEntities(decodeCharacterReferences(title))}"\`;
-     }
-     out += '>';
-     return out as RendererOutput;
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 1453,
-    project: "marked",
-    slug: "marked-link-percent-entity-decode",
-    title: "link destination mixed a percent escape with a reference",
-    summary: "`parse` kept `&auml;` beside a percent escape in a link destination.",
-    example:
-      "Parsing `[link](foo%20b&auml;)` produced a href of `foo%20b&auml;`, while the spec expects `foo%20b%C3%A4`.",
-    cause:
-      "The destination was encoded without decoding its references first. The fix decodes the reference so the character is encoded along with the rest.",
-    action: "checkPercent()",
-    observation: "decodesPercent",
-    actual: false,
-    expected: true,
-    invariant: "keepsPercent",
-    property:
-      "`checkPercent` parses the link and compares the output. `keepsPercent` requires `foo%20b%C3%A4`.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ decodesPercent = FALSE
-
-State 2: <checkPercent>
-/\ tested = TRUE
-/\ decodesPercent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let decodesPercent = false;
-
-export const checkPercent = () => {
-  tested = true;
-  decodesPercent = outputs.html === '<p><a href="foo%20b%C3%A4">link</a></p>';
-};
-
-export const keepsPercent = () => !tested || decodesPercent;`,
-    record: `import { marked } from "./module.js";
-
-const html = (await marked.parse("[link](foo%20b&auml;)")).trim();
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/entities.ts b/src/entities.ts
-new file mode 100644
---- /dev/null
-+++ b/src/entities.ts
-@@ -0,0 +1,2128 @@
-+// Named character references from the HTML standard.
-+export const namedCharacterReferences: { [name: string]: string } = {
-+  "AElig": "Æ",
-+  "AMP": "&",
-+  "Aacute": "Á",
-+  "Abreve": "Ă",
-+  "Acirc": "Â",
-+  "Acy": "А",
-+  "Afr": "𝔄",
-+  "Agrave": "À",
-+  "Alpha": "Α",
-+  "Amacr": "Ā",
-+  "And": "⩓",
-+  "Aogon": "Ą",
-+  "Aopf": "𝔸",
-+  "ApplyFunction": "⁡",
-+  "Aring": "Å",
-+  "Ascr": "𝒜",
-+  "Assign": "≔",
-+  "Atilde": "Ã",
-+  "Auml": "Ä",
-+  "Backslash": "∖",
-+  "Barv": "⫧",
-+  "Barwed": "⌆",
-+  "Bcy": "Б",
-+  "Because": "∵",
-+  "Bernoullis": "ℬ",
-+  "Beta": "Β",
-+  "Bfr": "𝔅",
-+  "Bopf": "𝔹",
-+  "Breve": "˘",
-+  "Bscr": "ℬ",
-+  "Bumpeq": "≎",
-+  "CHcy": "Ч",
-+  "COPY": "©",
-+  "Cacute": "Ć",
-+  "Cap": "⋒",
-+  "CapitalDifferentialD": "ⅅ",
-+  "Cayleys": "ℭ",
-+  "Ccaron": "Č",
-+  "Ccedil": "Ç",
-+  "Ccirc": "Ĉ",
-+  "Cconint": "∰",
-+  "Cdot": "Ċ",
-+  "Cedilla": "¸",
-+  "CenterDot": "·",
-+  "Cfr": "ℭ",
-+  "Chi": "Χ",
-+  "CircleDot": "⊙",
-+  "CircleMinus": "⊖",
-+  "CirclePlus": "⊕",
-+  "CircleTimes": "⊗",
-+  "ClockwiseContourIntegral": "∲",
-+  "CloseCurlyDoubleQuote": "”",
-+  "CloseCurlyQuote": "’",
-+  "Colon": "∷",
-+  "Colone": "⩴",
-+  "Congruent": "≡",
-+  "Conint": "∯",
-+  "ContourIntegral": "∮",
-+  "Copf": "ℂ",
-+  "Coproduct": "∐",
-+  "CounterClockwiseContourIntegral": "∳",
-+  "Cross": "⨯",
-+  "Cscr": "𝒞",
-+  "Cup": "⋓",
-+  "CupCap": "≍",
-+  "DD": "ⅅ",
-+  "DDotrahd": "⤑",
-+  "DJcy": "Ђ",
-+  "DScy": "Ѕ",
-+  "DZcy": "Џ",
-+  "Dagger": "‡",
-+  "Darr": "↡",
-+  "Dashv": "⫤",
-+  "Dcaron": "Ď",
-+  "Dcy": "Д",
-+  "Del": "∇",
-+  "Delta": "Δ",
-+  "Dfr": "𝔇",
-+  "DiacriticalAcute": "´",
-+  "DiacriticalDot": "˙",
-+  "DiacriticalDoubleAcute": "˝",
-+  "DiacriticalGrave": "\`",
-+  "DiacriticalTilde": "˜",
-+  "Diamond": "⋄",
-+  "DifferentialD": "ⅆ",
-+  "Dopf": "𝔻",
-+  "Dot": "¨",
-+  "DotDot": "⃜",
-+  "DotEqual": "≐",
-+  "DoubleContourIntegral": "∯",
-+  "DoubleDot": "¨",
-+  "DoubleDownArrow": "⇓",
-+  "DoubleLeftArrow": "⇐",
-+  "DoubleLeftRightArrow": "⇔",
-+  "DoubleLeftTee": "⫤",
-+  "DoubleLongLeftArrow": "⟸",
-+  "DoubleLongLeftRightArrow": "⟺",
-+  "DoubleLongRightArrow": "⟹",
-+  "DoubleRightArrow": "⇒",
-+  "DoubleRightTee": "⊨",
-+  "DoubleUpArrow": "⇑",
-+  "DoubleUpDownArrow": "⇕",
-+  "DoubleVerticalBar": "∥",
-+  "DownArrow": "↓",
-+  "DownArrowBar": "⤓",
-+  "DownArrowUpArrow": "⇵",
-+  "DownBreve": "̑",
-+  "DownLeftRightVector": "⥐",
-+  "DownLeftTeeVector": "⥞",
-+  "DownLeftVector": "↽",
-+  "DownLeftVectorBar": "⥖",
-+  "DownRightTeeVector": "⥟",
-+  "DownRightVector": "⇁",
-+  "DownRightVectorBar": "⥗",
-+  "DownTee": "⊤",
-+  "DownTeeArrow": "↧",
-+  "Downarrow": "⇓",
-+  "Dscr": "𝒟",
-+  "Dstrok": "Đ",
-+  "ENG": "Ŋ",
-+  "ETH": "Ð",
-+  "Eacute": "É",
-+  "Ecaron": "Ě",
-+  "Ecirc": "Ê",
-+  "Ecy": "Э",
-+  "Edot": "Ė",
-+  "Efr": "𝔈",
-+  "Egrave": "È",
-+  "Element": "∈",
-+  "Emacr": "Ē",
-+  "EmptySmallSquare": "◻",
-+  "EmptyVerySmallSquare": "▫",
-+  "Eogon": "Ę",
-+  "Eopf": "𝔼",
-+  "Epsilon": "Ε",
-+  "Equal": "⩵",
-+  "EqualTilde": "≂",
-+  "Equilibrium": "⇌",
-+  "Escr": "ℰ",
-+  "Esim": "⩳",
-+  "Eta": "Η",
-+  "Euml": "Ë",
-+  "Exists": "∃",
-+  "ExponentialE": "ⅇ",
-+  "Fcy": "Ф",
-+  "Ffr": "𝔉",
-+  "FilledSmallSquare": "◼",
-+  "FilledVerySmallSquare": "▪",
-+  "Fopf": "𝔽",
-+  "ForAll": "∀",
-+  "Fouriertrf": "ℱ",
-+  "Fscr": "ℱ",
-+  "GJcy": "Ѓ",
-+  "GT": ">",
-+  "Gamma": "Γ",
-+  "Gammad": "Ϝ",
-+  "Gbreve": "Ğ",
-+  "Gcedil": "Ģ",
-+  "Gcirc": "Ĝ",
-+  "Gcy": "Г",
-+  "Gdot": "Ġ",
-+  "Gfr": "𝔊",
-+  "Gg": "⋙",
-+  "Gopf": "𝔾",
-+  "GreaterEqual": "≥",
-+  "GreaterEqualLess": "⋛",
-+  "GreaterFullEqual": "≧",
-+  "GreaterGreater": "⪢",
-+  "GreaterLess": "≷",
-+  "GreaterSlantEqual": "⩾",
-+  "GreaterTilde": "≳",
-+  "Gscr": "𝒢",
-+  "Gt": "≫",
-+  "HARDcy": "Ъ",
-+  "Hacek": "ˇ",
-+  "Hat": "^",
-+  "Hcirc": "Ĥ",
-+  "Hfr": "ℌ",
-+  "HilbertSpace": "ℋ",
-+  "Hopf": "ℍ",
-+  "HorizontalLine": "─",
-+  "Hscr": "ℋ",
-+  "Hstrok": "Ħ",
-+  "HumpDownHump": "≎",
-+  "HumpEqual": "≏",
-+  "IEcy": "Е",
-+  "IJlig": "Ĳ",
-+  "IOcy": "Ё",
-+  "Iacute": "Í",
-+  "Icirc": "Î",
-+  "Icy": "И",
-+  "Idot": "İ",
-+  "Ifr": "ℑ",
-+  "Igrave": "Ì",
-+  "Im": "ℑ",
-+  "Imacr": "Ī",
-+  "ImaginaryI": "ⅈ",
-+  "Implies": "⇒",
-+  "Int": "∬",
-+  "Integral": "∫",
-+  "Intersection": "⋂",
-+  "InvisibleComma": "⁣",
-+  "InvisibleTimes": "⁢",
-+  "Iogon": "Į",
-+  "Iopf": "𝕀",
-+  "Iota": "Ι",
-+  "Iscr": "ℐ",
-+  "Itilde": "Ĩ",
-+  "Iukcy": "І",
-+  "Iuml": "Ï",
-+  "Jcirc": "Ĵ",
-+  "Jcy": "Й",
-+  "Jfr": "𝔍",
-+  "Jopf": "𝕁",
-+  "Jscr": "𝒥",
-+  "Jsercy": "Ј",
-+  "Jukcy": "Є",
-+  "KHcy": "Х",
-+  "KJcy": "Ќ",
-+  "Kappa": "Κ",
-+  "Kcedil": "Ķ",
-+  "Kcy": "К",
-+  "Kfr": "𝔎",
-+  "Kopf": "𝕂",
-+  "Kscr": "𝒦",
-+  "LJcy": "Љ",
-+  "LT": "<",
-+  "Lacute": "Ĺ",
-+  "Lambda": "Λ",
-+  "Lang": "⟪",
-+  "Laplacetrf": "ℒ",
-+  "Larr": "↞",
-+  "Lcaron": "Ľ",
-+  "Lcedil": "Ļ",
-+  "Lcy": "Л",
-+  "LeftAngleBracket": "⟨",
-+  "LeftArrow": "←",
-+  "LeftArrowBar": "⇤",
-+  "LeftArrowRightArrow": "⇆",
-+  "LeftCeiling": "⌈",
-+  "LeftDoubleBracket": "⟦",
-+  "LeftDownTeeVector": "⥡",
-+  "LeftDownVector": "⇃",
-+  "LeftDownVectorBar": "⥙",
-+  "LeftFloor": "⌊",
-+  "LeftRightArrow": "↔",
-+  "LeftRightVector": "⥎",
-+  "LeftTee": "⊣",
-+  "LeftTeeArrow": "↤",
-+  "LeftTeeVector": "⥚",
-+  "LeftTriangle": "⊲",
-+  "LeftTriangleBar": "⧏",
-+  "LeftTriangleEqual": "⊴",
-+  "LeftUpDownVector": "⥑",
-+  "LeftUpTeeVector": "⥠",
-+  "LeftUpVector": "↿",
-+  "LeftUpVectorBar": "⥘",
-+  "LeftVector": "↼",
-+  "LeftVectorBar": "⥒",
-+  "Leftarrow": "⇐",
-+  "Leftrightarrow": "⇔",
-+  "LessEqualGreater": "⋚",
-+  "LessFullEqual": "≦",
-+  "LessGreater": "≶",
-+  "LessLess": "⪡",
-+  "LessSlantEqual": "⩽",
-+  "LessTilde": "≲",
-+  "Lfr": "𝔏",
-+  "Ll": "⋘",
-+  "Lleftarrow": "⇚",
-+  "Lmidot": "Ŀ",
-+  "LongLeftArrow": "⟵",
-+  "LongLeftRightArrow": "⟷",
-+  "LongRightArrow": "⟶",
-+  "Longleftarrow": "⟸",
-+  "Longleftrightarrow": "⟺",
-+  "Longrightarrow": "⟹",
-+  "Lopf": "𝕃",
-+  "LowerLeftArrow": "↙",
-+  "LowerRightArrow": "↘",
-+  "Lscr": "ℒ",
-+  "Lsh": "↰",
-+  "Lstrok": "Ł",
-+  "Lt": "≪",
-+  "Map": "⤅",
-+  "Mcy": "М",
-+  "MediumSpace": " ",
-+  "Mellintrf": "ℳ",
-+  "Mfr": "𝔐",
-+  "MinusPlus": "∓",
-+  "Mopf": "𝕄",
-+  "Mscr": "ℳ",
-+  "Mu": "Μ",
-+  "NJcy": "Њ",
-+  "Nacute": "Ń",
-+  "Ncaron": "Ň",
-+  "Ncedil": "Ņ",
-+  "Ncy": "Н",
-+  "NegativeMediumSpace": "​",
-+  "NegativeThickSpace": "​",
-+  "NegativeThinSpace": "​",
-+  "NegativeVeryThinSpace": "​",
-+  "NestedGreaterGreater": "≫",
-+  "NestedLessLess": "≪",
-+  "NewLine": "\\n",
-+  "Nfr": "𝔑",
-+  "NoBreak": "⁠",
-+  "NonBreakingSpace": " ",
-+  "Nopf": "ℕ",
-+  "Not": "⫬",
-+  "NotCongruent": "≢",
-+  "NotCupCap": "≭",
-+  "NotDoubleVerticalBar": "∦",
-+  "NotElement": "∉",
-+  "NotEqual": "≠",
-+  "NotEqualTilde": "≂̸",
-+  "NotExists": "∄",
-+  "NotGreater": "≯",
-+  "NotGreaterEqual": "≱",
-+  "NotGreaterFullEqual": "≧̸",
-+  "NotGreaterGreater": "≫̸",
-+  "NotGreaterLess": "≹",
-+  "NotGreaterSlantEqual": "⩾̸",
-+  "NotGreaterTilde": "≵",
-+  "NotHumpDownHump": "≎̸",
-+  "NotHumpEqual": "≏̸",
-+  "NotLeftTriangle": "⋪",
-+  "NotLeftTriangleBar": "⧏̸",
-+  "NotLeftTriangleEqual": "⋬",
-+  "NotLess": "≮",
-+  "NotLessEqual": "≰",
-+  "NotLessGreater": "≸",
-+  "NotLessLess": "≪̸",
-+  "NotLessSlantEqual": "⩽̸",
-+  "NotLessTilde": "≴",
-+  "NotNestedGreaterGreater": "⪢̸",
-+  "NotNestedLessLess": "⪡̸",
-+  "NotPrecedes": "⊀",
-+  "NotPrecedesEqual": "⪯̸",
-+  "NotPrecedesSlantEqual": "⋠",
-+  "NotReverseElement": "∌",
-+  "NotRightTriangle": "⋫",
-+  "NotRightTriangleBar": "⧐̸",
-+  "NotRightTriangleEqual": "⋭",
-+  "NotSquareSubset": "⊏̸",
-+  "NotSquareSubsetEqual": "⋢",
-+  "NotSquareSuperset": "⊐̸",
-+  "NotSquareSupersetEqual": "⋣",
-+  "NotSubset": "⊂⃒",
-+  "NotSubsetEqual": "⊈",
-+  "NotSucceeds": "⊁",
-+  "NotSucceedsEqual": "⪰̸",
-+  "NotSucceedsSlantEqual": "⋡",
-+  "NotSucceedsTilde": "≿̸",
-+  "NotSuperset": "⊃⃒",
-+  "NotSupersetEqual": "⊉",
-+  "NotTilde": "≁",
-+  "NotTildeEqual": "≄",
-+  "NotTildeFullEqual": "≇",
-+  "NotTildeTilde": "≉",
-+  "NotVerticalBar": "∤",
-+  "Nscr": "𝒩",
-+  "Ntilde": "Ñ",
-+  "Nu": "Ν",
-+  "OElig": "Œ",
-+  "Oacute": "Ó",
-+  "Ocirc": "Ô",
-+  "Ocy": "О",
-+  "Odblac": "Ő",
-+  "Ofr": "𝔒",
-+  "Ograve": "Ò",
-+  "Omacr": "Ō",
-+  "Omega": "Ω",
-+  "Omicron": "Ο",
-+  "Oopf": "𝕆",
-+  "OpenCurlyDoubleQuote": "“",
-+  "OpenCurlyQuote": "‘",
-+  "Or": "⩔",
-+  "Oscr": "𝒪",
-+  "Oslash": "Ø",
-+  "Otilde": "Õ",
-+  "Otimes": "⨷",
-+  "Ouml": "Ö",
-+  "OverBar": "‾",
-+  "OverBrace": "⏞",
-+  "OverBracket": "⎴",
-+  "OverParenthesis": "⏜",
-+  "PartialD": "∂",
-+  "Pcy": "П",
-+  "Pfr": "𝔓",
-+  "Phi": "Φ",
-+  "Pi": "Π",
-+  "PlusMinus": "±",
-+  "Poincareplane": "ℌ",
-+  "Popf": "ℙ",
-+  "Pr": "⪻",
-+  "Precedes": "≺",
-+  "PrecedesEqual": "⪯",
-+  "PrecedesSlantEqual": "≼",
-+  "PrecedesTilde": "≾",
-+  "Prime": "″",
-+  "Product": "∏",
-+  "Proportion": "∷",
-+  "Proportional": "∝",
-+  "Pscr": "𝒫",
-+  "Psi": "Ψ",
-+  "QUOT": "\\"",
-+  "Qfr": "𝔔",
-+  "Qopf": "ℚ",
-+  "Qscr": "𝒬",
-+  "RBarr": "⤐",
-+  "REG": "®",
-+  "Racute": "Ŕ",
-+  "Rang": "⟫",
-+  "Rarr": "↠",
-+  "Rarrtl": "⤖",
-+  "Rcaron": "Ř",
-+  "Rcedil": "Ŗ",
-+  "Rcy": "Р",
-+  "Re": "ℜ",
-+  "ReverseElement": "∋",
-+  "ReverseEquilibrium": "⇋",
-+  "ReverseUpEquilibrium": "⥯",
-+  "Rfr": "ℜ",
-+  "Rho": "Ρ",
-+  "RightAngleBracket": "⟩",
-+  "RightArrow": "→",
-+  "RightArrowBar": "⇥",
-+  "RightArrowLeftArrow": "⇄",
-+  "RightCeiling": "⌉",
-+  "RightDoubleBracket": "⟧",
-+  "RightDownTeeVector": "⥝",
-+  "RightDownVector": "⇂",
-+  "RightDownVectorBar": "⥕",
-+  "RightFloor": "⌋",
-+  "RightTee": "⊢",
-+  "RightTeeArrow": "↦",
-+  "RightTeeVector": "⥛",
-+  "RightTriangle": "⊳",
-+  "RightTriangleBar": "⧐",
-+  "RightTriangleEqual": "⊵",
-+  "RightUpDownVector": "⥏",
-+  "RightUpTeeVector": "⥜",
-+  "RightUpVector": "↾",
-+  "RightUpVectorBar": "⥔",
-+  "RightVector": "⇀",
-+  "RightVectorBar": "⥓",
-+  "Rightarrow": "⇒",
-+  "Ropf": "ℝ",
-+  "RoundImplies": "⥰",
-+  "Rrightarrow": "⇛",
-+  "Rscr": "ℛ",
-+  "Rsh": "↱",
-+  "RuleDelayed": "⧴",
-+  "SHCHcy": "Щ",
-+  "SHcy": "Ш",
-+  "SOFTcy": "Ь",
-+  "Sacute": "Ś",
-+  "Sc": "⪼",
-+  "Scaron": "Š",
-+  "Scedil": "Ş",
-+  "Scirc": "Ŝ",
-+  "Scy": "С",
-+  "Sfr": "𝔖",
-+  "ShortDownArrow": "↓",
-+  "ShortLeftArrow": "←",
-+  "ShortRightArrow": "→",
-+  "ShortUpArrow": "↑",
-+  "Sigma": "Σ",
-+  "SmallCircle": "∘",
-+  "Sopf": "𝕊",
-+  "Sqrt": "√",
-+  "Square": "□",
-+  "SquareIntersection": "⊓",
-+  "SquareSubset": "⊏",
-+  "SquareSubsetEqual": "⊑",
-+  "SquareSuperset": "⊐",
-+  "SquareSupersetEqual": "⊒",
-+  "SquareUnion": "⊔",
-+  "Sscr": "𝒮",
-+  "Star": "⋆",
-+  "Sub": "⋐",
-+  "Subset": "⋐",
-+  "SubsetEqual": "⊆",
-+  "Succeeds": "≻",
-+  "SucceedsEqual": "⪰",
-+  "SucceedsSlantEqual": "≽",
-+  "SucceedsTilde": "≿",
-+  "SuchThat": "∋",
-+  "Sum": "∑",
-+  "Sup": "⋑",
-+  "Superset": "⊃",
-+  "SupersetEqual": "⊇",
-+  "Supset": "⋑",
-+  "THORN": "Þ",
-+  "TRADE": "™",
-+  "TSHcy": "Ћ",
-+  "TScy": "Ц",
-+  "Tab": "	",
-+  "Tau": "Τ",
-+  "Tcaron": "Ť",
-+  "Tcedil": "Ţ",
-+  "Tcy": "Т",
-+  "Tfr": "𝔗",
-+  "Therefore": "∴",
-+  "Theta": "Θ",
-+  "ThickSpace": "  ",
-+  "ThinSpace": " ",
-+  "Tilde": "∼",
-+  "TildeEqual": "≃",
-+  "TildeFullEqual": "≅",
-+  "TildeTilde": "≈",
-+  "Topf": "𝕋",
-+  "TripleDot": "⃛",
-+  "Tscr": "𝒯",
-+  "Tstrok": "Ŧ",
-+  "Uacute": "Ú",
-+  "Uarr": "↟",
-+  "Uarrocir": "⥉",
-+  "Ubrcy": "Ў",
-+  "Ubreve": "Ŭ",
-+  "Ucirc": "Û",
-+  "Ucy": "У",
-+  "Udblac": "Ű",
-+  "Ufr": "𝔘",
-+  "Ugrave": "Ù",
-+  "Umacr": "Ū",
-+  "UnderBar": "_",
-+  "UnderBrace": "⏟",
-+  "UnderBracket": "⎵",
-+  "UnderParenthesis": "⏝",
-+  "Union": "⋃",
-+  "UnionPlus": "⊎",
-+  "Uogon": "Ų",
-+  "Uopf": "𝕌",
-+  "UpArrow": "↑",
-+  "UpArrowBar": "⤒",
-+  "UpArrowDownArrow": "⇅",
-+  "UpDownArrow": "↕",
-+  "UpEquilibrium": "⥮",
-+  "UpTee": "⊥",
-+  "UpTeeArrow": "↥",
-+  "Uparrow": "⇑",
-+  "Updownarrow": "⇕",
-+  "UpperLeftArrow": "↖",
-+  "UpperRightArrow": "↗",
-+  "Upsi": "ϒ",
-+  "Upsilon": "Υ",
-+  "Uring": "Ů",
-+  "Uscr": "𝒰",
-+  "Utilde": "Ũ",
-+  "Uuml": "Ü",
-+  "VDash": "⊫",
-+  "Vbar": "⫫",
-+  "Vcy": "В",
-+  "Vdash": "⊩",
-+  "Vdashl": "⫦",
-+  "Vee": "⋁",
-+  "Verbar": "‖",
-+  "Vert": "‖",
-+  "VerticalBar": "∣",
-+  "VerticalLine": "|",
-+  "VerticalSeparator": "❘",
-+  "VerticalTilde": "≀",
-+  "VeryThinSpace": " ",
-+  "Vfr": "𝔙",
-+  "Vopf": "𝕍",
-+  "Vscr": "𝒱",
-+  "Vvdash": "⊪",
-+  "Wcirc": "Ŵ",
-+  "Wedge": "⋀",
-+  "Wfr": "𝔚",
-+  "Wopf": "𝕎",
-+  "Wscr": "𝒲",
-+  "Xfr": "𝔛",
-+  "Xi": "Ξ",
-+  "Xopf": "𝕏",
-+  "Xscr": "𝒳",
-+  "YAcy": "Я",
-+  "YIcy": "Ї",
-+  "YUcy": "Ю",
-+  "Yacute": "Ý",
-+  "Ycirc": "Ŷ",
-+  "Ycy": "Ы",
-+  "Yfr": "𝔜",
-+  "Yopf": "𝕐",
-+  "Yscr": "𝒴",
-+  "Yuml": "Ÿ",
-+  "ZHcy": "Ж",
-+  "Zacute": "Ź",
-+  "Zcaron": "Ž",
-+  "Zcy": "З",
-+  "Zdot": "Ż",
-+  "ZeroWidthSpace": "​",
-+  "Zeta": "Ζ",
-+  "Zfr": "ℨ",
-+  "Zopf": "ℤ",
-+  "Zscr": "𝒵",
-+  "aacute": "á",
-+  "abreve": "ă",
-+  "ac": "∾",
-+  "acE": "∾̳",
-+  "acd": "∿",
-+  "acirc": "â",
-+  "acute": "´",
-+  "acy": "а",
-+  "aelig": "æ",
-+  "af": "⁡",
-+  "afr": "𝔞",
-+  "agrave": "à",
-+  "alefsym": "ℵ",
-+  "aleph": "ℵ",
-+  "alpha": "α",
-+  "amacr": "ā",
-+  "amalg": "⨿",
-+  "amp": "&",
-+  "and": "∧",
-+  "andand": "⩕",
-+  "andd": "⩜",
-+  "andslope": "⩘",
-+  "andv": "⩚",
-+  "ang": "∠",
-+  "ange": "⦤",
-+  "angle": "∠",
-+  "angmsd": "∡",
-+  "angmsdaa": "⦨",
-+  "angmsdab": "⦩",
-+  "angmsdac": "⦪",
-+  "angmsdad": "⦫",
-+  "angmsdae": "⦬",
-+  "angmsdaf": "⦭",
-+  "angmsdag": "⦮",
-+  "angmsdah": "⦯",
-+  "angrt": "∟",
-+  "angrtvb": "⊾",
-+  "angrtvbd": "⦝",
-+  "angsph": "∢",
-+  "angst": "Å",
-+  "angzarr": "⍼",
-+  "aogon": "ą",
-+  "aopf": "𝕒",
-+  "ap": "≈",
-+  "apE": "⩰",
-+  "apacir": "⩯",
-+  "ape": "≊",
-+  "apid": "≋",
-+  "apos": "'",
-+  "approx": "≈",
-+  "approxeq": "≊",
-+  "aring": "å",
-+  "ascr": "𝒶",
-+  "ast": "*",
-+  "asymp": "≈",
-+  "asympeq": "≍",
-+  "atilde": "ã",
-+  "auml": "ä",
-+  "awconint": "∳",
-+  "awint": "⨑",
-+  "bNot": "⫭",
-+  "backcong": "≌",
-+  "backepsilon": "϶",
-+  "backprime": "‵",
-+  "backsim": "∽",
-+  "backsimeq": "⋍",
-+  "barvee": "⊽",
-+  "barwed": "⌅",
-+  "barwedge": "⌅",
-+  "bbrk": "⎵",
-+  "bbrktbrk": "⎶",
-+  "bcong": "≌",
-+  "bcy": "б",
-+  "bdquo": "„",
-+  "becaus": "∵",
-+  "because": "∵",
-+  "bemptyv": "⦰",
-+  "bepsi": "϶",
-+  "bernou": "ℬ",
-+  "beta": "β",
-+  "beth": "ℶ",
-+  "between": "≬",
-+  "bfr": "𝔟",
-+  "bigcap": "⋂",
-+  "bigcirc": "◯",
-+  "bigcup": "⋃",
-+  "bigodot": "⨀",
-+  "bigoplus": "⨁",
-+  "bigotimes": "⨂",
-+  "bigsqcup": "⨆",
-+  "bigstar": "★",
-+  "bigtriangledown": "▽",
-+  "bigtriangleup": "△",
-+  "biguplus": "⨄",
-+  "bigvee": "⋁",
-+  "bigwedge": "⋀",
-+  "bkarow": "⤍",
-+  "blacklozenge": "⧫",
-+  "blacksquare": "▪",
-+  "blacktriangle": "▴",
-+  "blacktriangledown": "▾",
-+  "blacktriangleleft": "◂",
-+  "blacktriangleright": "▸",
-+  "blank": "␣",
-+  "blk12": "▒",
-+  "blk14": "░",
-+  "blk34": "▓",
-+  "block": "█",
-+  "bne": "=⃥",
-+  "bnequiv": "≡⃥",
-+  "bnot": "⌐",
-+  "bopf": "𝕓",
-+  "bot": "⊥",
-+  "bottom": "⊥",
-+  "bowtie": "⋈",
-+  "boxDL": "╗",
-+  "boxDR": "╔",
-+  "boxDl": "╖",
-+  "boxDr": "╓",
-+  "boxH": "═",
-+  "boxHD": "╦",
-+  "boxHU": "╩",
-+  "boxHd": "╤",
-+  "boxHu": "╧",
-+  "boxUL": "╝",
-+  "boxUR": "╚",
-+  "boxUl": "╜",
-+  "boxUr": "╙",
-+  "boxV": "║",
-+  "boxVH": "╬",
-+  "boxVL": "╣",
-+  "boxVR": "╠",
-+  "boxVh": "╫",
-+  "boxVl": "╢",
-+  "boxVr": "╟",
-+  "boxbox": "⧉",
-+  "boxdL": "╕",
-+  "boxdR": "╒",
-+  "boxdl": "┐",
-+  "boxdr": "┌",
-+  "boxh": "─",
-+  "boxhD": "╥",
-+  "boxhU": "╨",
-+  "boxhd": "┬",
-+  "boxhu": "┴",
-+  "boxminus": "⊟",
-+  "boxplus": "⊞",
-+  "boxtimes": "⊠",
-+  "boxuL": "╛",
-+  "boxuR": "╘",
-+  "boxul": "┘",
-+  "boxur": "└",
-+  "boxv": "│",
-+  "boxvH": "╪",
-+  "boxvL": "╡",
-+  "boxvR": "╞",
-+  "boxvh": "┼",
-+  "boxvl": "┤",
-+  "boxvr": "├",
-+  "bprime": "‵",
-+  "breve": "˘",
-+  "brvbar": "¦",
-+  "bscr": "𝒷",
-+  "bsemi": "⁏",
-+  "bsim": "∽",
-+  "bsime": "⋍",
-+  "bsol": "\\\\",
-+  "bsolb": "⧅",
-+  "bsolhsub": "⟈",
-+  "bull": "•",
-+  "bullet": "•",
-+  "bump": "≎",
-+  "bumpE": "⪮",
-+  "bumpe": "≏",
-+  "bumpeq": "≏",
-+  "cacute": "ć",
-+  "cap": "∩",
-+  "capand": "⩄",
-+  "capbrcup": "⩉",
-+  "capcap": "⩋",
-+  "capcup": "⩇",
-+  "capdot": "⩀",
-+  "caps": "∩︀",
-+  "caret": "⁁",
-+  "caron": "ˇ",
-+  "ccaps": "⩍",
-+  "ccaron": "č",
-+  "ccedil": "ç",
-+  "ccirc": "ĉ",
-+  "ccups": "⩌",
-+  "ccupssm": "⩐",
-+  "cdot": "ċ",
-+  "cedil": "¸",
-+  "cemptyv": "⦲",
-+  "cent": "¢",
-+  "centerdot": "·",
-+  "cfr": "𝔠",
-+  "chcy": "ч",
-+  "check": "✓",
-+  "checkmark": "✓",
-+  "chi": "χ",
-+  "cir": "○",
-+  "cirE": "⧃",
-+  "circ": "ˆ",
-+  "circeq": "≗",
-+  "circlearrowleft": "↺",
-+  "circlearrowright": "↻",
-+  "circledR": "®",
-+  "circledS": "Ⓢ",
-+  "circledast": "⊛",
-+  "circledcirc": "⊚",
-+  "circleddash": "⊝",
-+  "cire": "≗",
-+  "cirfnint": "⨐",
-+  "cirmid": "⫯",
-+  "cirscir": "⧂",
-+  "clubs": "♣",
-+  "clubsuit": "♣",
-+  "colon": ":",
-+  "colone": "≔",
-+  "coloneq": "≔",
-+  "comma": ",",
-+  "commat": "@",
-+  "comp": "∁",
-+  "compfn": "∘",
-+  "complement": "∁",
-+  "complexes": "ℂ",
-+  "cong": "≅",
-+  "congdot": "⩭",
-+  "conint": "∮",
-+  "copf": "𝕔",
-+  "coprod": "∐",
-+  "copy": "©",
-+  "copysr": "℗",
-+  "crarr": "↵",
-+  "cross": "✗",
-+  "cscr": "𝒸",
-+  "csub": "⫏",
-+  "csube": "⫑",
-+  "csup": "⫐",
-+  "csupe": "⫒",
-+  "ctdot": "⋯",
-+  "cudarrl": "⤸",
-+  "cudarrr": "⤵",
-+  "cuepr": "⋞",
-+  "cuesc": "⋟",
-+  "cularr": "↶",
-+  "cularrp": "⤽",
-+  "cup": "∪",
-+  "cupbrcap": "⩈",
-+  "cupcap": "⩆",
-+  "cupcup": "⩊",
-+  "cupdot": "⊍",
-+  "cupor": "⩅",
-+  "cups": "∪︀",
-+  "curarr": "↷",
-+  "curarrm": "⤼",
-+  "curlyeqprec": "⋞",
-+  "curlyeqsucc": "⋟",
-+  "curlyvee": "⋎",
-+  "curlywedge": "⋏",
-+  "curren": "¤",
-+  "curvearrowleft": "↶",
-+  "curvearrowright": "↷",
-+  "cuvee": "⋎",
-+  "cuwed": "⋏",
-+  "cwconint": "∲",
-+  "cwint": "∱",
-+  "cylcty": "⌭",
-+  "dArr": "⇓",
-+  "dHar": "⥥",
-+  "dagger": "†",
-+  "daleth": "ℸ",
-+  "darr": "↓",
-+  "dash": "‐",
-+  "dashv": "⊣",
-+  "dbkarow": "⤏",
-+  "dblac": "˝",
-+  "dcaron": "ď",
-+  "dcy": "д",
-+  "dd": "ⅆ",
-+  "ddagger": "‡",
-+  "ddarr": "⇊",
-+  "ddotseq": "⩷",
-+  "deg": "°",
-+  "delta": "δ",
-+  "demptyv": "⦱",
-+  "dfisht": "⥿",
-+  "dfr": "𝔡",
-+  "dharl": "⇃",
-+  "dharr": "⇂",
-+  "diam": "⋄",
-+  "diamond": "⋄",
-+  "diamondsuit": "♦",
-+  "diams": "♦",
-+  "die": "¨",
-+  "digamma": "ϝ",
-+  "disin": "⋲",
-+  "div": "÷",
-+  "divide": "÷",
-+  "divideontimes": "⋇",
-+  "divonx": "⋇",
-+  "djcy": "ђ",
-+  "dlcorn": "⌞",
-+  "dlcrop": "⌍",
-+  "dollar": "$",
-+  "dopf": "𝕕",
-+  "dot": "˙",
-+  "doteq": "≐",
-+  "doteqdot": "≑",
-+  "dotminus": "∸",
-+  "dotplus": "∔",
-+  "dotsquare": "⊡",
-+  "doublebarwedge": "⌆",
-+  "downarrow": "↓",
-+  "downdownarrows": "⇊",
-+  "downharpoonleft": "⇃",
-+  "downharpoonright": "⇂",
-+  "drbkarow": "⤐",
-+  "drcorn": "⌟",
-+  "drcrop": "⌌",
-+  "dscr": "𝒹",
-+  "dscy": "ѕ",
-+  "dsol": "⧶",
-+  "dstrok": "đ",
-+  "dtdot": "⋱",
-+  "dtri": "▿",
-+  "dtrif": "▾",
-+  "duarr": "⇵",
-+  "duhar": "⥯",
-+  "dwangle": "⦦",
-+  "dzcy": "џ",
-+  "dzigrarr": "⟿",
-+  "eDDot": "⩷",
-+  "eDot": "≑",
-+  "eacute": "é",
-+  "easter": "⩮",
-+  "ecaron": "ě",
-+  "ecir": "≖",
-+  "ecirc": "ê",
-+  "ecolon": "≕",
-+  "ecy": "э",
-+  "edot": "ė",
-+  "ee": "ⅇ",
-+  "efDot": "≒",
-+  "efr": "𝔢",
-+  "eg": "⪚",
-+  "egrave": "è",
-+  "egs": "⪖",
-+  "egsdot": "⪘",
-+  "el": "⪙",
-+  "elinters": "⏧",
-+  "ell": "ℓ",
-+  "els": "⪕",
-+  "elsdot": "⪗",
-+  "emacr": "ē",
-+  "empty": "∅",
-+  "emptyset": "∅",
-+  "emptyv": "∅",
-+  "emsp13": " ",
-+  "emsp14": " ",
-+  "emsp": " ",
-+  "eng": "ŋ",
-+  "ensp": " ",
-+  "eogon": "ę",
-+  "eopf": "𝕖",
-+  "epar": "⋕",
-+  "eparsl": "⧣",
-+  "eplus": "⩱",
-+  "epsi": "ε",
-+  "epsilon": "ε",
-+  "epsiv": "ϵ",
-+  "eqcirc": "≖",
-+  "eqcolon": "≕",
-+  "eqsim": "≂",
-+  "eqslantgtr": "⪖",
-+  "eqslantless": "⪕",
-+  "equals": "=",
-+  "equest": "≟",
-+  "equiv": "≡",
-+  "equivDD": "⩸",
-+  "eqvparsl": "⧥",
-+  "erDot": "≓",
-+  "erarr": "⥱",
-+  "escr": "ℯ",
-+  "esdot": "≐",
-+  "esim": "≂",
-+  "eta": "η",
-+  "eth": "ð",
-+  "euml": "ë",
-+  "euro": "€",
-+  "excl": "!",
-+  "exist": "∃",
-+  "expectation": "ℰ",
-+  "exponentiale": "ⅇ",
-+  "fallingdotseq": "≒",
-+  "fcy": "ф",
-+  "female": "♀",
-+  "ffilig": "ﬃ",
-+  "fflig": "ﬀ",
-+  "ffllig": "ﬄ",
-+  "ffr": "𝔣",
-+  "filig": "ﬁ",
-+  "fjlig": "fj",
-+  "flat": "♭",
-+  "fllig": "ﬂ",
-+  "fltns": "▱",
-+  "fnof": "ƒ",
-+  "fopf": "𝕗",
-+  "forall": "∀",
-+  "fork": "⋔",
-+  "forkv": "⫙",
-+  "fpartint": "⨍",
-+  "frac12": "½",
-+  "frac13": "⅓",
-+  "frac14": "¼",
-+  "frac15": "⅕",
-+  "frac16": "⅙",
-+  "frac18": "⅛",
-+  "frac23": "⅔",
-+  "frac25": "⅖",
-+  "frac34": "¾",
-+  "frac35": "⅗",
-+  "frac38": "⅜",
-+  "frac45": "⅘",
-+  "frac56": "⅚",
-+  "frac58": "⅝",
-+  "frac78": "⅞",
-+  "frasl": "⁄",
-+  "frown": "⌢",
-+  "fscr": "𝒻",
-+  "gE": "≧",
-+  "gEl": "⪌",
-+  "gacute": "ǵ",
-+  "gamma": "γ",
-+  "gammad": "ϝ",
-+  "gap": "⪆",
-+  "gbreve": "ğ",
-+  "gcirc": "ĝ",
-+  "gcy": "г",
-+  "gdot": "ġ",
-+  "ge": "≥",
-+  "gel": "⋛",
-+  "geq": "≥",
-+  "geqq": "≧",
-+  "geqslant": "⩾",
-+  "ges": "⩾",
-+  "gescc": "⪩",
-+  "gesdot": "⪀",
-+  "gesdoto": "⪂",
-+  "gesdotol": "⪄",
-+  "gesl": "⋛︀",
-+  "gesles": "⪔",
-+  "gfr": "𝔤",
-+  "gg": "≫",
-+  "ggg": "⋙",
-+  "gimel": "ℷ",
-+  "gjcy": "ѓ",
-+  "gl": "≷",
-+  "glE": "⪒",
-+  "gla": "⪥",
-+  "glj": "⪤",
-+  "gnE": "≩",
-+  "gnap": "⪊",
-+  "gnapprox": "⪊",
-+  "gne": "⪈",
-+  "gneq": "⪈",
-+  "gneqq": "≩",
-+  "gnsim": "⋧",
-+  "gopf": "𝕘",
-+  "grave": "\`",
-+  "gscr": "ℊ",
-+  "gsim": "≳",
-+  "gsime": "⪎",
-+  "gsiml": "⪐",
-+  "gt": ">",
-+  "gtcc": "⪧",
-+  "gtcir": "⩺",
-+  "gtdot": "⋗",
-+  "gtlPar": "⦕",
-+  "gtquest": "⩼",
-+  "gtrapprox": "⪆",
-+  "gtrarr": "⥸",
-+  "gtrdot": "⋗",
-+  "gtreqless": "⋛",
-+  "gtreqqless": "⪌",
-+  "gtrless": "≷",
-+  "gtrsim": "≳",
-+  "gvertneqq": "≩︀",
-+  "gvnE": "≩︀",
-+  "hArr": "⇔",
-+  "hairsp": " ",
-+  "half": "½",
-+  "hamilt": "ℋ",
-+  "hardcy": "ъ",
-+  "harr": "↔",
-+  "harrcir": "⥈",
-+  "harrw": "↭",
-+  "hbar": "ℏ",
-+  "hcirc": "ĥ",
-+  "hearts": "♥",
-+  "heartsuit": "♥",
-+  "hellip": "…",
-+  "hercon": "⊹",
-+  "hfr": "𝔥",
-+  "hksearow": "⤥",
-+  "hkswarow": "⤦",
-+  "hoarr": "⇿",
-+  "homtht": "∻",
-+  "hookleftarrow": "↩",
-+  "hookrightarrow": "↪",
-+  "hopf": "𝕙",
-+  "horbar": "―",
-+  "hscr": "𝒽",
-+  "hslash": "ℏ",
-+  "hstrok": "ħ",
-+  "hybull": "⁃",
-+  "hyphen": "‐",
-+  "iacute": "í",
-+  "ic": "⁣",
-+  "icirc": "î",
-+  "icy": "и",
-+  "iecy": "е",
-+  "iexcl": "¡",
-+  "iff": "⇔",
-+  "ifr": "𝔦",
-+  "igrave": "ì",
-+  "ii": "ⅈ",
-+  "iiiint": "⨌",
-+  "iiint": "∭",
-+  "iinfin": "⧜",
-+  "iiota": "℩",
-+  "ijlig": "ĳ",
-+  "imacr": "ī",
-+  "image": "ℑ",
-+  "imagline": "ℐ",
-+  "imagpart": "ℑ",
-+  "imath": "ı",
-+  "imof": "⊷",
-+  "imped": "Ƶ",
-+  "in": "∈",
-+  "incare": "℅",
-+  "infin": "∞",
-+  "infintie": "⧝",
-+  "inodot": "ı",
-+  "int": "∫",
-+  "intcal": "⊺",
-+  "integers": "ℤ",
-+  "intercal": "⊺",
-+  "intlarhk": "⨗",
-+  "intprod": "⨼",
-+  "iocy": "ё",
-+  "iogon": "į",
-+  "iopf": "𝕚",
-+  "iota": "ι",
-+  "iprod": "⨼",
-+  "iquest": "¿",
-+  "iscr": "𝒾",
-+  "isin": "∈",
-+  "isinE": "⋹",
-+  "isindot": "⋵",
-+  "isins": "⋴",
-+  "isinsv": "⋳",
-+  "isinv": "∈",
-+  "it": "⁢",
-+  "itilde": "ĩ",
-+  "iukcy": "і",
-+  "iuml": "ï",
-+  "jcirc": "ĵ",
-+  "jcy": "й",
-+  "jfr": "𝔧",
-+  "jmath": "ȷ",
-+  "jopf": "𝕛",
-+  "jscr": "𝒿",
-+  "jsercy": "ј",
-+  "jukcy": "є",
-+  "kappa": "κ",
-+  "kappav": "ϰ",
-+  "kcedil": "ķ",
-+  "kcy": "к",
-+  "kfr": "𝔨",
-+  "kgreen": "ĸ",
-+  "khcy": "х",
-+  "kjcy": "ќ",
-+  "kopf": "𝕜",
-+  "kscr": "𝓀",
-+  "lAarr": "⇚",
-+  "lArr": "⇐",
-+  "lAtail": "⤛",
-+  "lBarr": "⤎",
-+  "lE": "≦",
-+  "lEg": "⪋",
-+  "lHar": "⥢",
-+  "lacute": "ĺ",
-+  "laemptyv": "⦴",
-+  "lagran": "ℒ",
-+  "lambda": "λ",
-+  "lang": "⟨",
-+  "langd": "⦑",
-+  "langle": "⟨",
-+  "lap": "⪅",
-+  "laquo": "«",
-+  "larr": "←",
-+  "larrb": "⇤",
-+  "larrbfs": "⤟",
-+  "larrfs": "⤝",
-+  "larrhk": "↩",
-+  "larrlp": "↫",
-+  "larrpl": "⤹",
-+  "larrsim": "⥳",
-+  "larrtl": "↢",
-+  "lat": "⪫",
-+  "latail": "⤙",
-+  "late": "⪭",
-+  "lates": "⪭︀",
-+  "lbarr": "⤌",
-+  "lbbrk": "❲",
-+  "lbrace": "{",
-+  "lbrack": "[",
-+  "lbrke": "⦋",
-+  "lbrksld": "⦏",
-+  "lbrkslu": "⦍",
-+  "lcaron": "ľ",
-+  "lcedil": "ļ",
-+  "lceil": "⌈",
-+  "lcub": "{",
-+  "lcy": "л",
-+  "ldca": "⤶",
-+  "ldquo": "“",
-+  "ldquor": "„",
-+  "ldrdhar": "⥧",
-+  "ldrushar": "⥋",
-+  "ldsh": "↲",
-+  "le": "≤",
-+  "leftarrow": "←",
-+  "leftarrowtail": "↢",
-+  "leftharpoondown": "↽",
-+  "leftharpoonup": "↼",
-+  "leftleftarrows": "⇇",
-+  "leftrightarrow": "↔",
-+  "leftrightarrows": "⇆",
-+  "leftrightharpoons": "⇋",
-+  "leftrightsquigarrow": "↭",
-+  "leftthreetimes": "⋋",
-+  "leg": "⋚",
-+  "leq": "≤",
-+  "leqq": "≦",
-+  "leqslant": "⩽",
-+  "les": "⩽",
-+  "lescc": "⪨",
-+  "lesdot": "⩿",
-+  "lesdoto": "⪁",
-+  "lesdotor": "⪃",
-+  "lesg": "⋚︀",
-+  "lesges": "⪓",
-+  "lessapprox": "⪅",
-+  "lessdot": "⋖",
-+  "lesseqgtr": "⋚",
-+  "lesseqqgtr": "⪋",
-+  "lessgtr": "≶",
-+  "lesssim": "≲",
-+  "lfisht": "⥼",
-+  "lfloor": "⌊",
-+  "lfr": "𝔩",
-+  "lg": "≶",
-+  "lgE": "⪑",
-+  "lhard": "↽",
-+  "lharu": "↼",
-+  "lharul": "⥪",
-+  "lhblk": "▄",
-+  "ljcy": "љ",
-+  "ll": "≪",
-+  "llarr": "⇇",
-+  "llcorner": "⌞",
-+  "llhard": "⥫",
-+  "lltri": "◺",
-+  "lmidot": "ŀ",
-+  "lmoust": "⎰",
-+  "lmoustache": "⎰",
-+  "lnE": "≨",
-+  "lnap": "⪉",
-+  "lnapprox": "⪉",
-+  "lne": "⪇",
-+  "lneq": "⪇",
-+  "lneqq": "≨",
-+  "lnsim": "⋦",
-+  "loang": "⟬",
-+  "loarr": "⇽",
-+  "lobrk": "⟦",
-+  "longleftarrow": "⟵",
-+  "longleftrightarrow": "⟷",
-+  "longmapsto": "⟼",
-+  "longrightarrow": "⟶",
-+  "looparrowleft": "↫",
-+  "looparrowright": "↬",
-+  "lopar": "⦅",
-+  "lopf": "𝕝",
-+  "loplus": "⨭",
-+  "lotimes": "⨴",
-+  "lowast": "∗",
-+  "lowbar": "_",
-+  "loz": "◊",
-+  "lozenge": "◊",
-+  "lozf": "⧫",
-+  "lpar": "(",
-+  "lparlt": "⦓",
-+  "lrarr": "⇆",
-+  "lrcorner": "⌟",
-+  "lrhar": "⇋",
-+  "lrhard": "⥭",
-+  "lrm": "‎",
-+  "lrtri": "⊿",
-+  "lsaquo": "‹",
-+  "lscr": "𝓁",
-+  "lsh": "↰",
-+  "lsim": "≲",
-+  "lsime": "⪍",
-+  "lsimg": "⪏",
-+  "lsqb": "[",
-+  "lsquo": "‘",
-+  "lsquor": "‚",
-+  "lstrok": "ł",
-+  "lt": "<",
-+  "ltcc": "⪦",
-+  "ltcir": "⩹",
-+  "ltdot": "⋖",
-+  "lthree": "⋋",
-+  "ltimes": "⋉",
-+  "ltlarr": "⥶",
-+  "ltquest": "⩻",
-+  "ltrPar": "⦖",
-+  "ltri": "◃",
-+  "ltrie": "⊴",
-+  "ltrif": "◂",
-+  "lurdshar": "⥊",
-+  "luruhar": "⥦",
-+  "lvertneqq": "≨︀",
-+  "lvnE": "≨︀",
-+  "mDDot": "∺",
-+  "macr": "¯",
-+  "male": "♂",
-+  "malt": "✠",
-+  "maltese": "✠",
-+  "map": "↦",
-+  "mapsto": "↦",
-+  "mapstodown": "↧",
-+  "mapstoleft": "↤",
-+  "mapstoup": "↥",
-+  "marker": "▮",
-+  "mcomma": "⨩",
-+  "mcy": "м",
-+  "mdash": "—",
-+  "measuredangle": "∡",
-+  "mfr": "𝔪",
-+  "mho": "℧",
-+  "micro": "µ",
-+  "mid": "∣",
-+  "midast": "*",
-+  "midcir": "⫰",
-+  "middot": "·",
-+  "minus": "−",
-+  "minusb": "⊟",
-+  "minusd": "∸",
-+  "minusdu": "⨪",
-+  "mlcp": "⫛",
-+  "mldr": "…",
-+  "mnplus": "∓",
-+  "models": "⊧",
-+  "mopf": "𝕞",
-+  "mp": "∓",
-+  "mscr": "𝓂",
-+  "mstpos": "∾",
-+  "mu": "μ",
-+  "multimap": "⊸",
-+  "mumap": "⊸",
-+  "nGg": "⋙̸",
-+  "nGt": "≫⃒",
-+  "nGtv": "≫̸",
-+  "nLeftarrow": "⇍",
-+  "nLeftrightarrow": "⇎",
-+  "nLl": "⋘̸",
-+  "nLt": "≪⃒",
-+  "nLtv": "≪̸",
-+  "nRightarrow": "⇏",
-+  "nVDash": "⊯",
-+  "nVdash": "⊮",
-+  "nabla": "∇",
-+  "nacute": "ń",
-+  "nang": "∠⃒",
-+  "nap": "≉",
-+  "napE": "⩰̸",
-+  "napid": "≋̸",
-+  "napos": "ŉ",
-+  "napprox": "≉",
-+  "natur": "♮",
-+  "natural": "♮",
-+  "naturals": "ℕ",
-+  "nbsp": " ",
-+  "nbump": "≎̸",
-+  "nbumpe": "≏̸",
-+  "ncap": "⩃",
-+  "ncaron": "ň",
-+  "ncedil": "ņ",
-+  "ncong": "≇",
-+  "ncongdot": "⩭̸",
-+  "ncup": "⩂",
-+  "ncy": "н",
-+  "ndash": "–",
-+  "ne": "≠",
-+  "neArr": "⇗",
-+  "nearhk": "⤤",
-+  "nearr": "↗",
-+  "nearrow": "↗",
-+  "nedot": "≐̸",
-+  "nequiv": "≢",
-+  "nesear": "⤨",
-+  "nesim": "≂̸",
-+  "nexist": "∄",
-+  "nexists": "∄",
-+  "nfr": "𝔫",
-+  "ngE": "≧̸",
-+  "nge": "≱",
-+  "ngeq": "≱",
-+  "ngeqq": "≧̸",
-+  "ngeqslant": "⩾̸",
-+  "nges": "⩾̸",
-+  "ngsim": "≵",
-+  "ngt": "≯",
-+  "ngtr": "≯",
-+  "nhArr": "⇎",
-+  "nharr": "↮",
-+  "nhpar": "⫲",
-+  "ni": "∋",
-+  "nis": "⋼",
-+  "nisd": "⋺",
-+  "niv": "∋",
-+  "njcy": "њ",
-+  "nlArr": "⇍",
-+  "nlE": "≦̸",
-+  "nlarr": "↚",
-+  "nldr": "‥",
-+  "nle": "≰",
-+  "nleftarrow": "↚",
-+  "nleftrightarrow": "↮",
-+  "nleq": "≰",
-+  "nleqq": "≦̸",
-+  "nleqslant": "⩽̸",
-+  "nles": "⩽̸",
-+  "nless": "≮",
-+  "nlsim": "≴",
-+  "nlt": "≮",
-+  "nltri": "⋪",
-+  "nltrie": "⋬",
-+  "nmid": "∤",
-+  "nopf": "𝕟",
-+  "not": "¬",
-+  "notin": "∉",
-+  "notinE": "⋹̸",
-+  "notindot": "⋵̸",
-+  "notinva": "∉",
-+  "notinvb": "⋷",
-+  "notinvc": "⋶",
-+  "notni": "∌",
-+  "notniva": "∌",
-+  "notnivb": "⋾",
-+  "notnivc": "⋽",
-+  "npar": "∦",
-+  "nparallel": "∦",
-+  "nparsl": "⫽⃥",
-+  "npart": "∂̸",
-+  "npolint": "⨔",
-+  "npr": "⊀",
-+  "nprcue": "⋠",
-+  "npre": "⪯̸",
-+  "nprec": "⊀",
-+  "npreceq": "⪯̸",
-+  "nrArr": "⇏",
-+  "nrarr": "↛",
-+  "nrarrc": "⤳̸",
-+  "nrarrw": "↝̸",
-+  "nrightarrow": "↛",
-+  "nrtri": "⋫",
-+  "nrtrie": "⋭",
-+  "nsc": "⊁",
-+  "nsccue": "⋡",
-+  "nsce": "⪰̸",
-+  "nscr": "𝓃",
-+  "nshortmid": "∤",
-+  "nshortparallel": "∦",
-+  "nsim": "≁",
-+  "nsime": "≄",
-+  "nsimeq": "≄",
-+  "nsmid": "∤",
-+  "nspar": "∦",
-+  "nsqsube": "⋢",
-+  "nsqsupe": "⋣",
-+  "nsub": "⊄",
-+  "nsubE": "⫅̸",
-+  "nsube": "⊈",
-+  "nsubset": "⊂⃒",
-+  "nsubseteq": "⊈",
-+  "nsubseteqq": "⫅̸",
-+  "nsucc": "⊁",
-+  "nsucceq": "⪰̸",
-+  "nsup": "⊅",
-+  "nsupE": "⫆̸",
-+  "nsupe": "⊉",
-+  "nsupset": "⊃⃒",
-+  "nsupseteq": "⊉",
-+  "nsupseteqq": "⫆̸",
-+  "ntgl": "≹",
-+  "ntilde": "ñ",
-+  "ntlg": "≸",
-+  "ntriangleleft": "⋪",
-+  "ntrianglelefteq": "⋬",
-+  "ntriangleright": "⋫",
-+  "ntrianglerighteq": "⋭",
-+  "nu": "ν",
-+  "num": "#",
-+  "numero": "№",
-+  "numsp": " ",
-+  "nvDash": "⊭",
-+  "nvHarr": "⤄",
-+  "nvap": "≍⃒",
-+  "nvdash": "⊬",
-+  "nvge": "≥⃒",
-+  "nvgt": ">⃒",
-+  "nvinfin": "⧞",
-+  "nvlArr": "⤂",
-+  "nvle": "≤⃒",
-+  "nvlt": "<⃒",
-+  "nvltrie": "⊴⃒",
-+  "nvrArr": "⤃",
-+  "nvrtrie": "⊵⃒",
-+  "nvsim": "∼⃒",
-+  "nwArr": "⇖",
-+  "nwarhk": "⤣",
-+  "nwarr": "↖",
-+  "nwarrow": "↖",
-+  "nwnear": "⤧",
-+  "oS": "Ⓢ",
-+  "oacute": "ó",
-+  "oast": "⊛",
-+  "ocir": "⊚",
-+  "ocirc": "ô",
-+  "ocy": "о",
-+  "odash": "⊝",
-+  "odblac": "ő",
-+  "odiv": "⨸",
-+  "odot": "⊙",
-+  "odsold": "⦼",
-+  "oelig": "œ",
-+  "ofcir": "⦿",
-+  "ofr": "𝔬",
-+  "ogon": "˛",
-+  "ograve": "ò",
-+  "ogt": "⧁",
-+  "ohbar": "⦵",
-+  "ohm": "Ω",
-+  "oint": "∮",
-+  "olarr": "↺",
-+  "olcir": "⦾",
-+  "olcross": "⦻",
-+  "oline": "‾",
-+  "olt": "⧀",
-+  "omacr": "ō",
-+  "omega": "ω",
-+  "omicron": "ο",
-+  "omid": "⦶",
-+  "ominus": "⊖",
-+  "oopf": "𝕠",
-+  "opar": "⦷",
-+  "operp": "⦹",
-+  "oplus": "⊕",
-+  "or": "∨",
-+  "orarr": "↻",
-+  "ord": "⩝",
-+  "order": "ℴ",
-+  "orderof": "ℴ",
-+  "ordf": "ª",
-+  "ordm": "º",
-+  "origof": "⊶",
-+  "oror": "⩖",
-+  "orslope": "⩗",
-+  "orv": "⩛",
-+  "oscr": "ℴ",
-+  "oslash": "ø",
-+  "osol": "⊘",
-+  "otilde": "õ",
-+  "otimes": "⊗",
-+  "otimesas": "⨶",
-+  "ouml": "ö",
-+  "ovbar": "⌽",
-+  "par": "∥",
-+  "para": "¶",
-+  "parallel": "∥",
-+  "parsim": "⫳",
-+  "parsl": "⫽",
-+  "part": "∂",
-+  "pcy": "п",
-+  "percnt": "%",
-+  "period": ".",
-+  "permil": "‰",
-+  "perp": "⊥",
-+  "pertenk": "‱",
-+  "pfr": "𝔭",
-+  "phi": "φ",
-+  "phiv": "ϕ",
-+  "phmmat": "ℳ",
-+  "phone": "☎",
-+  "pi": "π",
-+  "pitchfork": "⋔",
-+  "piv": "ϖ",
-+  "planck": "ℏ",
-+  "planckh": "ℎ",
-+  "plankv": "ℏ",
-+  "plus": "+",
-+  "plusacir": "⨣",
-+  "plusb": "⊞",
-+  "pluscir": "⨢",
-+  "plusdo": "∔",
-+  "plusdu": "⨥",
-+  "pluse": "⩲",
-+  "plusmn": "±",
-+  "plussim": "⨦",
-+  "plustwo": "⨧",
-+  "pm": "±",
-+  "pointint": "⨕",
-+  "popf": "𝕡",
-+  "pound": "£",
-+  "pr": "≺",
-+  "prE": "⪳",
-+  "prap": "⪷",
-+  "prcue": "≼",
-+  "pre": "⪯",
-+  "prec": "≺",
-+  "precapprox": "⪷",
-+  "preccurlyeq": "≼",
-+  "preceq": "⪯",
-+  "precnapprox": "⪹",
-+  "precneqq": "⪵",
-+  "precnsim": "⋨",
-+  "precsim": "≾",
-+  "prime": "′",
-+  "primes": "ℙ",
-+  "prnE": "⪵",
-+  "prnap": "⪹",
-+  "prnsim": "⋨",
-+  "prod": "∏",
-+  "profalar": "⌮",
-+  "profline": "⌒",
-+  "profsurf": "⌓",
-+  "prop": "∝",
-+  "propto": "∝",
-+  "prsim": "≾",
-+  "prurel": "⊰",
-+  "pscr": "𝓅",
-+  "psi": "ψ",
-+  "puncsp": " ",
-+  "qfr": "𝔮",
-+  "qint": "⨌",
-+  "qopf": "𝕢",
-+  "qprime": "⁗",
-+  "qscr": "𝓆",
-+  "quaternions": "ℍ",
-+  "quatint": "⨖",
-+  "quest": "?",
-+  "questeq": "≟",
-+  "quot": "\\"",
-+  "rAarr": "⇛",
-+  "rArr": "⇒",
-+  "rAtail": "⤜",
-+  "rBarr": "⤏",
-+  "rHar": "⥤",
-+  "race": "∽̱",
-+  "racute": "ŕ",
-+  "radic": "√",
-+  "raemptyv": "⦳",
-+  "rang": "⟩",
-+  "rangd": "⦒",
-+  "range": "⦥",
-+  "rangle": "⟩",
-+  "raquo": "»",
-+  "rarr": "→",
-+  "rarrap": "⥵",
-+  "rarrb": "⇥",
-+  "rarrbfs": "⤠",
-+  "rarrc": "⤳",
-+  "rarrfs": "⤞",
-+  "rarrhk": "↪",
-+  "rarrlp": "↬",
-+  "rarrpl": "⥅",
-+  "rarrsim": "⥴",
-+  "rarrtl": "↣",
-+  "rarrw": "↝",
-+  "ratail": "⤚",
-+  "ratio": "∶",
-+  "rationals": "ℚ",
-+  "rbarr": "⤍",
-+  "rbbrk": "❳",
-+  "rbrace": "}",
-+  "rbrack": "]",
-+  "rbrke": "⦌",
-+  "rbrksld": "⦎",
-+  "rbrkslu": "⦐",
-+  "rcaron": "ř",
-+  "rcedil": "ŗ",
-+  "rceil": "⌉",
-+  "rcub": "}",
-+  "rcy": "р",
-+  "rdca": "⤷",
-+  "rdldhar": "⥩",
-+  "rdquo": "”",
-+  "rdquor": "”",
-+  "rdsh": "↳",
-+  "real": "ℜ",
-+  "realine": "ℛ",
-+  "realpart": "ℜ",
-+  "reals": "ℝ",
-+  "rect": "▭",
-+  "reg": "®",
-+  "rfisht": "⥽",
-+  "rfloor": "⌋",
-+  "rfr": "𝔯",
-+  "rhard": "⇁",
-+  "rharu": "⇀",
-+  "rharul": "⥬",
-+  "rho": "ρ",
-+  "rhov": "ϱ",
-+  "rightarrow": "→",
-+  "rightarrowtail": "↣",
-+  "rightharpoondown": "⇁",
-+  "rightharpoonup": "⇀",
-+  "rightleftarrows": "⇄",
-+  "rightleftharpoons": "⇌",
-+  "rightrightarrows": "⇉",
-+  "rightsquigarrow": "↝",
-+  "rightthreetimes": "⋌",
-+  "ring": "˚",
-+  "risingdotseq": "≓",
-+  "rlarr": "⇄",
-+  "rlhar": "⇌",
-+  "rlm": "‏",
-+  "rmoust": "⎱",
-+  "rmoustache": "⎱",
-+  "rnmid": "⫮",
-+  "roang": "⟭",
-+  "roarr": "⇾",
-+  "robrk": "⟧",
-+  "ropar": "⦆",
-+  "ropf": "𝕣",
-+  "roplus": "⨮",
-+  "rotimes": "⨵",
-+  "rpar": ")",
-+  "rpargt": "⦔",
-+  "rppolint": "⨒",
-+  "rrarr": "⇉",
-+  "rsaquo": "›",
-+  "rscr": "𝓇",
-+  "rsh": "↱",
-+  "rsqb": "]",
-+  "rsquo": "’",
-+  "rsquor": "’",
-+  "rthree": "⋌",
-+  "rtimes": "⋊",
-+  "rtri": "▹",
-+  "rtrie": "⊵",
-+  "rtrif": "▸",
-+  "rtriltri": "⧎",
-+  "ruluhar": "⥨",
-+  "rx": "℞",
-+  "sacute": "ś",
-+  "sbquo": "‚",
-+  "sc": "≻",
-+  "scE": "⪴",
-+  "scap": "⪸",
-+  "scaron": "š",
-+  "sccue": "≽",
-+  "sce": "⪰",
-+  "scedil": "ş",
-+  "scirc": "ŝ",
-+  "scnE": "⪶",
-+  "scnap": "⪺",
-+  "scnsim": "⋩",
-+  "scpolint": "⨓",
-+  "scsim": "≿",
-+  "scy": "с",
-+  "sdot": "⋅",
-+  "sdotb": "⊡",
-+  "sdote": "⩦",
-+  "seArr": "⇘",
-+  "searhk": "⤥",
-+  "searr": "↘",
-+  "searrow": "↘",
-+  "sect": "§",
-+  "semi": ";",
-+  "seswar": "⤩",
-+  "setminus": "∖",
-+  "setmn": "∖",
-+  "sext": "✶",
-+  "sfr": "𝔰",
-+  "sfrown": "⌢",
-+  "sharp": "♯",
-+  "shchcy": "щ",
-+  "shcy": "ш",
-+  "shortmid": "∣",
-+  "shortparallel": "∥",
-+  "shy": "­",
-+  "sigma": "σ",
-+  "sigmaf": "ς",
-+  "sigmav": "ς",
-+  "sim": "∼",
-+  "simdot": "⩪",
-+  "sime": "≃",
-+  "simeq": "≃",
-+  "simg": "⪞",
-+  "simgE": "⪠",
-+  "siml": "⪝",
-+  "simlE": "⪟",
-+  "simne": "≆",
-+  "simplus": "⨤",
-+  "simrarr": "⥲",
-+  "slarr": "←",
-+  "smallsetminus": "∖",
-+  "smashp": "⨳",
-+  "smeparsl": "⧤",
-+  "smid": "∣",
-+  "smile": "⌣",
-+  "smt": "⪪",
-+  "smte": "⪬",
-+  "smtes": "⪬︀",
-+  "softcy": "ь",
-+  "sol": "/",
-+  "solb": "⧄",
-+  "solbar": "⌿",
-+  "sopf": "𝕤",
-+  "spades": "♠",
-+  "spadesuit": "♠",
-+  "spar": "∥",
-+  "sqcap": "⊓",
-+  "sqcaps": "⊓︀",
-+  "sqcup": "⊔",
-+  "sqcups": "⊔︀",
-+  "sqsub": "⊏",
-+  "sqsube": "⊑",
-+  "sqsubset": "⊏",
-+  "sqsubseteq": "⊑",
-+  "sqsup": "⊐",
-+  "sqsupe": "⊒",
-+  "sqsupset": "⊐",
-+  "sqsupseteq": "⊒",
-+  "squ": "□",
-+  "square": "□",
-+  "squarf": "▪",
-+  "squf": "▪",
-+  "srarr": "→",
-+  "sscr": "𝓈",
-+  "ssetmn": "∖",
-+  "ssmile": "⌣",
-+  "sstarf": "⋆",
-+  "star": "☆",
-+  "starf": "★",
-+  "straightepsilon": "ϵ",
-+  "straightphi": "ϕ",
-+  "strns": "¯",
-+  "sub": "⊂",
-+  "subE": "⫅",
-+  "subdot": "⪽",
-+  "sube": "⊆",
-+  "subedot": "⫃",
-+  "submult": "⫁",
-+  "subnE": "⫋",
-+  "subne": "⊊",
-+  "subplus": "⪿",
-+  "subrarr": "⥹",
-+  "subset": "⊂",
-+  "subseteq": "⊆",
-+  "subseteqq": "⫅",
-+  "subsetneq": "⊊",
-+  "subsetneqq": "⫋",
-+  "subsim": "⫇",
-+  "subsub": "⫕",
-+  "subsup": "⫓",
-+  "succ": "≻",
-+  "succapprox": "⪸",
-+  "succcurlyeq": "≽",
-+  "succeq": "⪰",
-+  "succnapprox": "⪺",
-+  "succneqq": "⪶",
-+  "succnsim": "⋩",
-+  "succsim": "≿",
-+  "sum": "∑",
-+  "sung": "♪",
-+  "sup1": "¹",
-+  "sup2": "²",
-+  "sup3": "³",
-+  "sup": "⊃",
-+  "supE": "⫆",
-+  "supdot": "⪾",
-+  "supdsub": "⫘",
-+  "supe": "⊇",
-+  "supedot": "⫄",
-+  "suphsol": "⟉",
-+  "suphsub": "⫗",
-+  "suplarr": "⥻",
-+  "supmult": "⫂",
-+  "supnE": "⫌",
-+  "supne": "⊋",
-+  "supplus": "⫀",
-+  "supset": "⊃",
-+  "supseteq": "⊇",
-+  "supseteqq": "⫆",
-+  "supsetneq": "⊋",
-+  "supsetneqq": "⫌",
-+  "supsim": "⫈",
-+  "supsub": "⫔",
-+  "supsup": "⫖",
-+  "swArr": "⇙",
-+  "swarhk": "⤦",
-+  "swarr": "↙",
-+  "swarrow": "↙",
-+  "swnwar": "⤪",
-+  "szlig": "ß",
-+  "target": "⌖",
-+  "tau": "τ",
-+  "tbrk": "⎴",
-+  "tcaron": "ť",
-+  "tcedil": "ţ",
-+  "tcy": "т",
-+  "tdot": "⃛",
-+  "telrec": "⌕",
-+  "tfr": "𝔱",
-+  "there4": "∴",
-+  "therefore": "∴",
-+  "theta": "θ",
-+  "thetasym": "ϑ",
-+  "thetav": "ϑ",
-+  "thickapprox": "≈",
-+  "thicksim": "∼",
-+  "thinsp": " ",
-+  "thkap": "≈",
-+  "thksim": "∼",
-+  "thorn": "þ",
-+  "tilde": "˜",
-+  "times": "×",
-+  "timesb": "⊠",
-+  "timesbar": "⨱",
-+  "timesd": "⨰",
-+  "tint": "∭",
-+  "toea": "⤨",
-+  "top": "⊤",
-+  "topbot": "⌶",
-+  "topcir": "⫱",
-+  "topf": "𝕥",
-+  "topfork": "⫚",
-+  "tosa": "⤩",
-+  "tprime": "‴",
-+  "trade": "™",
-+  "triangle": "▵",
-+  "triangledown": "▿",
-+  "triangleleft": "◃",
-+  "trianglelefteq": "⊴",
-+  "triangleq": "≜",
-+  "triangleright": "▹",
-+  "trianglerighteq": "⊵",
-+  "tridot": "◬",
-+  "trie": "≜",
-+  "triminus": "⨺",
-+  "triplus": "⨹",
-+  "trisb": "⧍",
-+  "tritime": "⨻",
-+  "trpezium": "⏢",
-+  "tscr": "𝓉",
-+  "tscy": "ц",
-+  "tshcy": "ћ",
-+  "tstrok": "ŧ",
-+  "twixt": "≬",
-+  "twoheadleftarrow": "↞",
-+  "twoheadrightarrow": "↠",
-+  "uArr": "⇑",
-+  "uHar": "⥣",
-+  "uacute": "ú",
-+  "uarr": "↑",
-+  "ubrcy": "ў",
-+  "ubreve": "ŭ",
-+  "ucirc": "û",
-+  "ucy": "у",
-+  "udarr": "⇅",
-+  "udblac": "ű",
-+  "udhar": "⥮",
-+  "ufisht": "⥾",
-+  "ufr": "𝔲",
-+  "ugrave": "ù",
-+  "uharl": "↿",
-+  "uharr": "↾",
-+  "uhblk": "▀",
-+  "ulcorn": "⌜",
-+  "ulcorner": "⌜",
-+  "ulcrop": "⌏",
-+  "ultri": "◸",
-+  "umacr": "ū",
-+  "uml": "¨",
-+  "uogon": "ų",
-+  "uopf": "𝕦",
-+  "uparrow": "↑",
-+  "updownarrow": "↕",
-+  "upharpoonleft": "↿",
-+  "upharpoonright": "↾",
-+  "uplus": "⊎",
-+  "upsi": "υ",
-+  "upsih": "ϒ",
-+  "upsilon": "υ",
-+  "upuparrows": "⇈",
-+  "urcorn": "⌝",
-+  "urcorner": "⌝",
-+  "urcrop": "⌎",
-+  "uring": "ů",
-+  "urtri": "◹",
-+  "uscr": "𝓊",
-+  "utdot": "⋰",
-+  "utilde": "ũ",
-+  "utri": "▵",
-+  "utrif": "▴",
-+  "uuarr": "⇈",
-+  "uuml": "ü",
-+  "uwangle": "⦧",
-+  "vArr": "⇕",
-+  "vBar": "⫨",
-+  "vBarv": "⫩",
-+  "vDash": "⊨",
-+  "vangrt": "⦜",
-+  "varepsilon": "ϵ",
-+  "varkappa": "ϰ",
-+  "varnothing": "∅",
-+  "varphi": "ϕ",
-+  "varpi": "ϖ",
-+  "varpropto": "∝",
-+  "varr": "↕",
-+  "varrho": "ϱ",
-+  "varsigma": "ς",
-+  "varsubsetneq": "⊊︀",
-+  "varsubsetneqq": "⫋︀",
-+  "varsupsetneq": "⊋︀",
-+  "varsupsetneqq": "⫌︀",
-+  "vartheta": "ϑ",
-+  "vartriangleleft": "⊲",
-+  "vartriangleright": "⊳",
-+  "vcy": "в",
-+  "vdash": "⊢",
-+  "vee": "∨",
-+  "veebar": "⊻",
-+  "veeeq": "≚",
-+  "vellip": "⋮",
-+  "verbar": "|",
-+  "vert": "|",
-+  "vfr": "𝔳",
-+  "vltri": "⊲",
-+  "vnsub": "⊂⃒",
-+  "vnsup": "⊃⃒",
-+  "vopf": "𝕧",
-+  "vprop": "∝",
-+  "vrtri": "⊳",
-+  "vscr": "𝓋",
-+  "vsubnE": "⫋︀",
-+  "vsubne": "⊊︀",
-+  "vsupnE": "⫌︀",
-+  "vsupne": "⊋︀",
-+  "vzigzag": "⦚",
-+  "wcirc": "ŵ",
-+  "wedbar": "⩟",
-+  "wedge": "∧",
-+  "wedgeq": "≙",
-+  "weierp": "℘",
-+  "wfr": "𝔴",
-+  "wopf": "𝕨",
-+  "wp": "℘",
-+  "wr": "≀",
-+  "wreath": "≀",
-+  "wscr": "𝓌",
-+  "xcap": "⋂",
-+  "xcirc": "◯",
-+  "xcup": "⋃",
-+  "xdtri": "▽",
-+  "xfr": "𝔵",
-+  "xhArr": "⟺",
-+  "xharr": "⟷",
-+  "xi": "ξ",
-+  "xlArr": "⟸",
-+  "xlarr": "⟵",
-+  "xmap": "⟼",
-+  "xnis": "⋻",
-+  "xodot": "⨀",
-+  "xopf": "𝕩",
-+  "xoplus": "⨁",
-+  "xotime": "⨂",
-+  "xrArr": "⟹",
-+  "xrarr": "⟶",
-+  "xscr": "𝓍",
-+  "xsqcup": "⨆",
-+  "xuplus": "⨄",
-+  "xutri": "△",
-+  "xvee": "⋁",
-+  "xwedge": "⋀",
-+  "yacute": "ý",
-+  "yacy": "я",
-+  "ycirc": "ŷ",
-+  "ycy": "ы",
-+  "yen": "¥",
-+  "yfr": "𝔶",
-+  "yicy": "ї",
-+  "yopf": "𝕪",
-+  "yscr": "𝓎",
-+  "yucy": "ю",
-+  "yuml": "ÿ",
-+  "zacute": "ź",
-+  "zcaron": "ž",
-+  "zcy": "з",
-+  "zdot": "ż",
-+  "zeetrf": "ℨ",
-+  "zeta": "ζ",
-+  "zfr": "𝔷",
-+  "zhcy": "ж",
-+  "zigrarr": "⇝",
-+  "zopf": "𝕫",
-+  "zscr": "𝓏",
-+  "zwj": "‍",
-+  "zwnj": "‌",
-+};
-diff --git a/src/helpers.ts b/src/helpers.ts
---- a/src/helpers.ts
-+++ b/src/helpers.ts
-@@ -1,4 +1,5 @@
- import { other } from './rules.ts';
-+import { namedCharacterReferences } from './entities.ts';
-\x20
- /**
-  * Helpers
-@@ -31,6 +32,31 @@
-  * character they name. Values that are zero, out of range, or a surrogate become the
-  * replacement character.
-  */
-+export function decodeCharacterReferences(text: string) {
-+  if (!other.characterReference.test(text)) {
-+    return text;
-+  }
-+  return text.replace(other.characterReferenceOrAmpersand, (ref: string, dec?: string, hex?: string, name?: string) => {
-+    if (name !== undefined) {
-+      const decoded = namedCharacterReferences[name];
-+      if (decoded === undefined) {
-+        return '&amp;' + name + ';';
-+      }
-+      return decoded === '&' || decoded === '<' || decoded === '>' || decoded === '"' || decoded === "'"
-+        ? escapeReplacements[decoded]
-+        : decoded;
-+    }
-+    if (dec === undefined && hex === undefined) {
-+      return '&amp;';
-+    }
-+    const code = dec === undefined ? Number.parseInt(hex!, 16) : Number.parseInt(dec, 10);
-+    if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
-+      return '�';
-+    }
-+    return code === 38 ? '&amp;' : String.fromCodePoint(code);
-+  });
-+}
-+
- export function decodeNumericCharacterReferences(text: string) {
-   if (!other.numericCharacterReference.test(text)) {
-     return text;
-diff --git a/src/rules.ts b/src/rules.ts
---- a/src/rules.ts
-+++ b/src/rules.ts
-@@ -96,6 +96,8 @@
-   endAngleBracket: />$/,
-   pedanticHrefTitle: /^([^'"]*[^\\s])\\s+(['"])(.*)\\2/,
-   unicodeAlphaNumeric: /[\\p{L}\\p{N}]/u,
-+  characterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&[A-Za-z][A-Za-z0-9]*;/,
-+  characterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&([A-Za-z][A-Za-z0-9]*);|&/g,
-   numericCharacterReference: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/,
-   numericCharacterReferenceOrAmpersand: /&#(?:(\\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\\w+);)/g,
-   escapeTest: /[&<>"']/,
-diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -6,7 +6,7 @@
-   expandTabs,
-   expandBlockquoteTabs,
-   normalizeLabel,
--  decodeNumericCharacterReferences,
-+  decodeCharacterReferences,
-   trimTrailingBlankLines,
-   cachedLastPossibleEmStrongCloserIndex,
-   cachedLastPossibleDelCloserIndex,
-@@ -1450,7 +1450,7 @@
-         raw: cap[0],
-         // raw HTML keeps whatever it was written with, everywhere else a numeric
-         // character reference stands for the character itself
--        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
-+        text: escaped ? cap[0] : decodeCharacterReferences(cap[0]),
-         escaped,
-       };
-     }
-diff --git a/src/Renderer.ts b/src/Renderer.ts
---- a/src/Renderer.ts
-+++ b/src/Renderer.ts
-@@ -1,6 +1,7 @@
- import { _defaults } from './defaults.ts';
- import {
-   cleanUrl,
-+  decodeCharacterReferences,
-   escapeHtmlEntities,
- } from './helpers.ts';
- import { other } from './rules.ts';
-@@ -80,7 +81,7 @@
-     }
-\x20
-     return '<pre><code class="language-'
--      + escapeHtmlEntities(langString)
-+      + escapeHtmlEntities(decodeCharacterReferences(langString))
-       + '">'
-       + (escaped ? code : escapeHtmlEntities(code, true))
-       + '</code></pre>\\n' as RendererOutput;
-@@ -209,14 +210,14 @@
-     const parsedText = autolink
-       ? escapeHtmlEntities(text, true)
-       : this.parser.parseInline(tokens) as string;
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return parsedText as RendererOutput;
-     }
-     href = escapeHtmlEntities(cleanHref, autolink);
-     let out = '<a href="' + href + '"';
-     if (title) {
--      out += ' title="' + (escapeHtmlEntities(title)) + '"';
-+      out += ' title="' + (escapeHtmlEntities(decodeCharacterReferences(title))) + '"';
-     }
-     out += '>' + parsedText + '</a>';
-     return out as RendererOutput;
-@@ -226,7 +227,7 @@
-     if (tokens) {
-       text = this.parser.parseInline(imageTextTokens(tokens), this.parser.textRenderer) as string;
-     }
--    const cleanHref = cleanUrl(href);
-+    const cleanHref = cleanUrl(decodeCharacterReferences(href));
-     if (cleanHref === null) {
-       return escapeHtmlEntities(text) as RendererOutput;
-     }
-@@ -234,7 +235,7 @@
-\x20
-     let out = \`<img src="\${escapeHtmlEntities(href)}" alt="\${escapeHtmlEntities(text)}"\`;
-     if (title) {
--      out += \` title="\${escapeHtmlEntities(title)}"\`;
-+      out += \` title="\${escapeHtmlEntities(decodeCharacterReferences(title))}"\`;
-     }
-     out += '>';
-     return out as RendererOutput;
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-thematic-breaks",
-    title: "thematic breaks kept the indentation of a line",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the thematic breaks case, which the CommonMark spec strips.",
-    example:
-      "The spec example for thematic breaks with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent()",
-    observation: "readsIndent",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent",
-    property:
-      "`checkIndent` parses the spec example for thematic breaks and normalizes the output. `keepsIndent` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent = FALSE
-
-State 2: <checkIndent>
-/\ tested = TRUE
-/\ readsIndent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent = false;
-
-export const checkIndent = () => {
-  tested = true;
-  readsIndent = outputs.html === "<p>Foo\\n***</p>\\n";
-};
-
-export const keepsIndent = () => !tested || readsIndent;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("Foo\\n    ***\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-setext-headings",
-    title: "setext headings kept the indentation of a line",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the setext headings case, which the CommonMark spec strips.",
-    example:
-      "The spec example for setext headings with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent()",
-    observation: "readsIndent",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent",
-    property:
-      "`checkIndent` parses the spec example for setext headings and normalizes the output. `keepsIndent` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent = FALSE
-
-State 2: <checkIndent>
-/\ tested = TRUE
-/\ readsIndent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent = false;
-
-export const checkIndent = () => {
-  tested = true;
-  readsIndent = outputs.html === "<p>Foo\\n---</p>\\n";
-};
-
-export const keepsIndent = () => !tested || readsIndent;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("Foo\\n    ---\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-setext-headings-2",
-    title: "setext headings kept the indentation of a line (2)",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the setext headings case, which the CommonMark spec strips.",
-    example:
-      "The spec example for setext headings with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent2()",
-    observation: "readsIndent2",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent2",
-    property:
-      "`checkIndent2` parses the spec example for setext headings and normalizes the output. `keepsIndent2` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent2 = FALSE
-
-State 2: <checkIndent2>
-/\ tested = TRUE
-/\ readsIndent2 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent2 = false;
-
-export const checkIndent2 = () => {
-  tested = true;
-  readsIndent2 = outputs.html === "<blockquote>\\n<p>foo\\nbar\\n===</p>\\n</blockquote>\\n";
-};
-
-export const keepsIndent2 = () => !tested || readsIndent2;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("> foo\\nbar\\n===\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-indented-code-blocks",
-    title: "indented code blocks kept the indentation of a line",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the indented code blocks case, which the CommonMark spec strips.",
-    example:
-      "The spec example for indented code blocks with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent()",
-    observation: "readsIndent",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent",
-    property:
-      "`checkIndent` parses the spec example for indented code blocks and normalizes the output. `keepsIndent` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent = FALSE
-
-State 2: <checkIndent>
-/\ tested = TRUE
-/\ readsIndent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent = false;
-
-export const checkIndent = () => {
-  tested = true;
-  readsIndent = outputs.html === "<p>Foo\\nbar</p>\\n";
-};
-
-export const keepsIndent = () => !tested || readsIndent;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("Foo\\n    bar\\n\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-paragraphs",
-    title: "paragraphs kept the indentation of a line",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the paragraphs case, which the CommonMark spec strips.",
-    example:
-      "The spec example for paragraphs with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent()",
-    observation: "readsIndent",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent",
-    property:
-      "`checkIndent` parses the spec example for paragraphs and normalizes the output. `keepsIndent` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent = FALSE
-
-State 2: <checkIndent>
-/\ tested = TRUE
-/\ readsIndent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent = false;
-
-export const checkIndent = () => {
-  tested = true;
-  readsIndent = outputs.html === "<p>aaa\\nbbb</p>\\n";
-};
-
-export const keepsIndent = () => !tested || readsIndent;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("  aaa\\n bbb\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-paragraphs-2",
-    title: "paragraphs kept the indentation of a line (2)",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the paragraphs case, which the CommonMark spec strips.",
-    example:
-      "The spec example for paragraphs with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent2()",
-    observation: "readsIndent2",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent2",
-    property:
-      "`checkIndent2` parses the spec example for paragraphs and normalizes the output. `keepsIndent2` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent2 = FALSE
-
-State 2: <checkIndent2>
-/\ tested = TRUE
-/\ readsIndent2 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent2 = false;
-
-export const checkIndent2 = () => {
-  tested = true;
-  readsIndent2 = outputs.html === "<p>aaa\\nbbb\\nccc</p>\\n";
-};
-
-export const keepsIndent2 = () => !tested || readsIndent2;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("aaa\\n             bbb\\n                                       ccc\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-paragraphs-3",
-    title: "paragraphs kept the indentation of a line (3)",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the paragraphs case, which the CommonMark spec strips.",
-    example:
-      "The spec example for paragraphs with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent3()",
-    observation: "readsIndent3",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent3",
-    property:
-      "`checkIndent3` parses the spec example for paragraphs and normalizes the output. `keepsIndent3` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent3 = FALSE
-
-State 2: <checkIndent3>
-/\ tested = TRUE
-/\ readsIndent3 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent3 = false;
-
-export const checkIndent3 = () => {
-  tested = true;
-  readsIndent3 = outputs.html === "<p>aaa\\nbbb</p>\\n";
-};
-
-export const keepsIndent3 = () => !tested || readsIndent3;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("   aaa\\nbbb\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-block-quotes",
-    title: "block quotes kept the indentation of a line",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the block quotes case, which the CommonMark spec strips.",
-    example:
-      "The spec example for block quotes with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent()",
-    observation: "readsIndent",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent",
-    property:
-      "`checkIndent` parses the spec example for block quotes and normalizes the output. `keepsIndent` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent = FALSE
-
-State 2: <checkIndent>
-/\ tested = TRUE
-/\ readsIndent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent = false;
-
-export const checkIndent = () => {
-  tested = true;
-  readsIndent = outputs.html === "<blockquote>\\n<p>foo\\n</p>\\n</blockquote>\\n";
-};
-
-export const keepsIndent = () => !tested || readsIndent;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse(">\\n> foo\\n>  \\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-block-quotes-2",
-    title: "block quotes kept the indentation of a line (2)",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the block quotes case, which the CommonMark spec strips.",
-    example:
-      "The spec example for block quotes with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent2()",
-    observation: "readsIndent2",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent2",
-    property:
-      "`checkIndent2` parses the spec example for block quotes and normalizes the output. `keepsIndent2` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent2 = FALSE
-
-State 2: <checkIndent2>
-/\ tested = TRUE
-/\ readsIndent2 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent2 = false;
-
-export const checkIndent2 = () => {
-  tested = true;
-  readsIndent2 = outputs.html === "<blockquote>\\n<pre><code>code\\n</code></pre>\\n</blockquote>\\n<blockquote>\\n<p>not code</p>\\n</blockquote>\\n";
-};
-
-export const keepsIndent2 = () => !tested || readsIndent2;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse(">     code\\n\\n>    not code\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-list-items",
-    title: "list items kept the indentation of a line",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
-    example:
-      "The spec example for list items with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent()",
-    observation: "readsIndent",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent",
-    property:
-      "`checkIndent` parses the spec example for list items and normalizes the output. `keepsIndent` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent = FALSE
-
-State 2: <checkIndent>
-/\ tested = TRUE
-/\ readsIndent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent = false;
-
-export const checkIndent = () => {
-  tested = true;
-  readsIndent = outputs.html === "<ul>\\n<li>one</li>\\n</ul>\\n<p>two</p>\\n";
-};
-
-export const keepsIndent = () => !tested || readsIndent;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("- one\\n\\n two\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-list-items-2",
-    title: "list items kept the indentation of a line (2)",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
-    example:
-      "The spec example for list items with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent2()",
-    observation: "readsIndent2",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent2",
-    property:
-      "`checkIndent2` parses the spec example for list items and normalizes the output. `keepsIndent2` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent2 = FALSE
-
-State 2: <checkIndent2>
-/\ tested = TRUE
-/\ readsIndent2 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent2 = false;
-
-export const checkIndent2 = () => {
-  tested = true;
-  readsIndent2 = outputs.html === "<p>foo</p>\\n<p>bar</p>\\n";
-};
-
-export const keepsIndent2 = () => !tested || readsIndent2;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("   foo\\n\\nbar\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-list-items-3",
-    title: "list items kept the indentation of a line (3)",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
-    example:
-      "The spec example for list items with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent3()",
-    observation: "readsIndent3",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent3",
-    property:
-      "`checkIndent3` parses the spec example for list items and normalizes the output. `keepsIndent3` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent3 = FALSE
-
-State 2: <checkIndent3>
-/\ tested = TRUE
-/\ readsIndent3 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent3 = false;
-
-export const checkIndent3 = () => {
-  tested = true;
-  readsIndent3 = outputs.html === "<ul>\\n<li>foo</li>\\n</ul>\\n<p>bar</p>\\n";
-};
-
-export const keepsIndent3 = () => !tested || readsIndent3;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("-    foo\\n\\n  bar\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-list-items-4",
-    title: "list items kept the indentation of a line (4)",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the list items case, which the CommonMark spec strips.",
-    example:
-      "The spec example for list items with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent4()",
-    observation: "readsIndent4",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent4",
-    property:
-      "`checkIndent4` parses the spec example for list items and normalizes the output. `keepsIndent4` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent4 = FALSE
-
-State 2: <checkIndent4>
-/\ tested = TRUE
-/\ readsIndent4 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent4 = false;
-
-export const checkIndent4 = () => {
-  tested = true;
-  readsIndent4 = outputs.html === "<ul>\\n<li></li>\\n</ul>\\n<p>foo</p>\\n";
-};
-
-export const keepsIndent4 = () => !tested || readsIndent4;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("-\\n\\n  foo\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-indent-links",
-    title: "links kept the indentation of a line",
-    summary:
-      "`parse` kept the leading spaces of a paragraph line in the links case, which the CommonMark spec strips.",
-    example: "The spec example for links with an indented line, which `parse` left in the text.",
-    cause:
-      "The paragraph tokenizer copied the captured text unchanged, so the indentation of each line stayed in the text. The fix strips leading spaces and tabs from every paragraph line.",
-    action: "checkIndent()",
-    observation: "readsIndent",
-    actual: false,
-    expected: true,
-    invariant: "keepsIndent",
-    property:
-      "`checkIndent` parses the spec example for links and normalizes the output. `keepsIndent` requires the spec's text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ readsIndent = FALSE
-
-State 2: <checkIndent>
-/\ tested = TRUE
-/\ readsIndent = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let readsIndent = false;
-
-export const checkIndent = () => {
-  tested = true;
-  readsIndent = outputs.html === "<p>[\\n]</p>\\n<p>[\\n]: /uri</p>\\n";
-};
-
-export const keepsIndent = () => !tested || readsIndent;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("[\\n ]\\n\\n[\\n ]: /uri\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/^[ \\t]+/gm, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-trailing-paragraphs",
-    title: "paragraphs kept the spaces at the end of a paragraph",
-    summary:
-      "`parse` kept trailing spaces at the end of a paragraph in the paragraphs case, which the CommonMark spec strips.",
-    example: "The spec example for paragraphs, whose paragraph ends with spaces that `parse` kept.",
-    cause:
-      "The paragraph tokenizer removed only the final newline and left the spaces before it in the text. The fix strips trailing spaces and tabs from the paragraph.",
-    action: "checkTrailing()",
-    observation: "dropsTrailing",
-    actual: false,
-    expected: true,
-    invariant: "keepsTrailing",
-    property:
-      "`checkTrailing` parses the spec example for paragraphs. `keepsTrailing` requires the spec's output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ dropsTrailing = FALSE
-
-State 2: <checkTrailing>
-/\ tested = TRUE
-/\ dropsTrailing = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let dropsTrailing = false;
-
-export const checkTrailing = () => {
-  tested = true;
-  dropsTrailing = outputs.html === "<p>aaa<br>bbb</p>\\n";
-};
-
-export const keepsTrailing = () => !tested || dropsTrailing;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("aaa     \\nbbb     \\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/[ \\t]+$/, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 960,
-    project: "marked",
-    slug: "marked-trailing-block-quotes-2",
-    title: "block quotes kept the spaces at the end of a paragraph",
-    summary:
-      "`parse` kept trailing spaces at the end of a paragraph in the block quotes case, which the CommonMark spec strips.",
-    example:
-      "The spec example for block quotes, whose paragraph ends with spaces that `parse` kept.",
-    cause:
-      "The paragraph tokenizer removed only the final newline and left the spaces before it in the text. The fix strips trailing spaces and tabs from the paragraph.",
-    action: "checkTrailing2()",
-    observation: "dropsTrailing2",
-    actual: false,
-    expected: true,
-    invariant: "keepsTrailing2",
-    property:
-      "`checkTrailing2` parses the spec example for block quotes. `keepsTrailing2` requires the spec's output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ dropsTrailing2 = FALSE
-
-State 2: <checkTrailing2>
-/\ tested = TRUE
-/\ dropsTrailing2 = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let dropsTrailing2 = false;
-
-export const checkTrailing2 = () => {
-  tested = true;
-  dropsTrailing2 = outputs.html === "<blockquote>\\n<p>foo\\n</p>\\n</blockquote>\\n";
-};
-
-export const keepsTrailing2 = () => !tested || dropsTrailing2;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse(">\\n> foo\\n>  \\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -957,9 +957,10 @@
-   paragraph(src: string): Tokens.Paragraph | undefined {
-     const cap = this.rules.block.paragraph.exec(src);
-     if (cap) {
--      const text = cap[1].charAt(cap[1].length - 1) === '\\n'
-+      const text = (cap[1].charAt(cap[1].length - 1) === '\\n'
-         ? cap[1].slice(0, -1)
--        : cap[1];
-+        : cap[1])
-+        .replace(/[ \\t]+$/, '');
-       return {
-         type: 'paragraph',
-         raw: cap[0],
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 1453,
-    project: "marked",
     slug: "marked-soft-break-space-strip",
     title: "a soft line break kept the space before it",
     summary: "`parse` kept the single space before a soft line break and the indentation after it.",
@@ -59193,146 +46533,6 @@ export const keepsSoftBreak = () => !tested || dropsSoftSpace;`,
     record: `import { marked } from "./module.js";
 
 const html = await marked.parse("foo \\n baz\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -1445,12 +1445,18 @@
-     const cap = this.rules.inline.text.exec(src);
-     if (cap) {
-       const escaped = this.lexer.state.inRawBlock;
-+      // Spaces at a soft line break are not content: a single trailing space
-+      // before the break and the indentation of the next line are stripped,
-+      // while two trailing spaces still make a hard break.
-+      const trimmed = escaped
-+        ? cap[0]
-+        : cap[0].replace(/(^|[^ ]) (?=\\n)/g, '$1').replace(/\\n[ \\t]+/g, '\\n');
-       return {
-         type: 'text',
-         raw: cap[0],
-         // raw HTML keeps whatever it was written with, everywhere else a numeric
-         // character reference stands for the character itself
--        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
-+        text: escaped ? cap[0] : decodeNumericCharacterReferences(trimmed),
-         escaped,
-       };
-     }
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 1453,
-    project: "marked",
-    slug: "marked-link-space-strip",
-    title: "a link followed by a spaced line break kept the space",
-    summary: "`parse` kept the space between a link and the text on the next line.",
-    example:
-      "A paragraph ending a link with a space before the break kept that space, while the spec drops it.",
-    cause:
-      "The inline text tokenizer kept one trailing space before a soft break. The fix strips it.",
-    action: "checkLinkSpace()",
-    observation: "dropsLinkSpace",
-    actual: false,
-    expected: true,
-    invariant: "keepsLinkSpace",
-    property:
-      "`checkLinkSpace` parses the link spec example and compares the output. `keepsLinkSpace` requires the link followed directly by the line break.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ dropsLinkSpace = FALSE
-
-State 2: <checkLinkSpace>
-/\ tested = TRUE
-/\ dropsLinkSpace = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let dropsLinkSpace = false;
-
-export const checkLinkSpace = () => {
-  tested = true;
-  dropsLinkSpace = outputs.html === "<p><a href=\\"/url\\" title=\\"title\\">foo</a>\\n[]</p>\\n";
-};
-
-export const keepsLinkSpace = () => !tested || dropsLinkSpace;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("[foo] \\n[]\\n\\n[foo]: /url \\"title\\"\\n");
-console.log(JSON.stringify({ html }));`,
-    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
---- a/src/Tokenizer.ts
-+++ b/src/Tokenizer.ts
-@@ -1445,12 +1445,18 @@
-     const cap = this.rules.inline.text.exec(src);
-     if (cap) {
-       const escaped = this.lexer.state.inRawBlock;
-+      // Spaces at a soft line break are not content: a single trailing space
-+      // before the break and the indentation of the next line are stripped,
-+      // while two trailing spaces still make a hard break.
-+      const trimmed = escaped
-+        ? cap[0]
-+        : cap[0].replace(/(^|[^ ]) (?=\\n)/g, '$1').replace(/\\n[ \\t]+/g, '\\n');
-       return {
-         type: 'text',
-         raw: cap[0],
-         // raw HTML keeps whatever it was written with, everywhere else a numeric
-         // character reference stands for the character itself
--        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
-+        text: escaped ? cap[0] : decodeNumericCharacterReferences(trimmed),
-         escaped,
-       };
-     }
-`,
-  },
-  {
-    name: "marked",
-    version: "18.4.1",
-    file: "src/Tokenizer.ts",
-    line: 1453,
-    project: "marked",
-    slug: "marked-image-space-strip",
-    title: "an image followed by a spaced line break kept the space",
-    summary: "`parse` kept the space between an image and the text on the next line.",
-    example:
-      "A paragraph ending an image with a space before the break kept that space, while the spec drops it.",
-    cause:
-      "The inline text tokenizer kept one trailing space before a soft break. The fix strips it.",
-    action: "checkImageSpace()",
-    observation: "dropsImageSpace",
-    actual: false,
-    expected: true,
-    invariant: "keepsImageSpace",
-    property:
-      "`checkImageSpace` parses the image spec example and compares the output. `keepsImageSpace` requires the image followed directly by the line break.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ dropsImageSpace = FALSE
-
-State 2: <checkImageSpace>
-/\ tested = TRUE
-/\ dropsImageSpace = FALSE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/marked.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let dropsImageSpace = false;
-
-export const checkImageSpace = () => {
-  tested = true;
-  dropsImageSpace = outputs.html === "<p><img src=\\"/url\\" alt=\\"foo\\" title=\\"title\\">\\n[]</p>\\n";
-};
-
-export const keepsImageSpace = () => !tested || dropsImageSpace;`,
-    record: `import { marked } from "./module.js";
-
-const html = await marked.parse("![foo] \\n[]\\n\\n[foo]: /url \\"title\\"\\n");
 console.log(JSON.stringify({ html }));`,
     patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
 --- a/src/Tokenizer.ts
@@ -59592,475 +46792,6 @@ console.log(JSON.stringify({ value: text }));`,
     file: "lib/loader.js",
     line: 787,
     project: "js-yaml",
-    slug: "js-yaml-flow-colon-4muz-01",
-    title: "a flow mapping with the value indicator on a new line was rejected (4MUZ/01)",
-    summary:
-      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
-    example:
-      "The YAML test suite case 4MUZ/01 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
-    cause:
-      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
-    action: "checkFlow2()",
-    observation: "parsesFlow2",
-    actual: false,
-    expected: true,
-    invariant: "keepsFlow2",
-    property:
-      "`checkFlow2` loads the YAML test suite case 4MUZ/01 and compares the JSON form of the value. `keepsFlow2` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFlow2 = FALSE
-
-State 2: <checkFlow2>
-/\ tested = TRUE
-/\ parsesFlow2 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFlow2 = false;
-
-export const checkFlow2 = () => {
-  tested = true;
-  parsesFlow2 = outputs.value === "{\\"foo\\":\\"bar\\"}";
-};
-
-export const keepsFlow2 = () => !tested || parsesFlow2;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("{\\"foo\\"\\n: bar}\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -784,7 +784,8 @@
-\x20
-     ch = state.input.charCodeAt(state.position);
-\x20
--    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
-+    // A flow mapping allows the value indicator to follow a line break.
-+    if (ch === 0x3A/* : */) {
-       isPair = true;
-       ch = state.input.charCodeAt(++state.position);
-       skipSeparationSpace(state, true, nodeIndent);
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-flow-colon-4muz-02",
-    title: "a flow mapping with the value indicator on a new line was rejected (4MUZ/02)",
-    summary:
-      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
-    example:
-      "The YAML test suite case 4MUZ/02 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
-    cause:
-      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
-    action: "checkFlow3()",
-    observation: "parsesFlow3",
-    actual: false,
-    expected: true,
-    invariant: "keepsFlow3",
-    property:
-      "`checkFlow3` loads the YAML test suite case 4MUZ/02 and compares the JSON form of the value. `keepsFlow3` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFlow3 = FALSE
-
-State 2: <checkFlow3>
-/\ tested = TRUE
-/\ parsesFlow3 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFlow3 = false;
-
-export const checkFlow3 = () => {
-  tested = true;
-  parsesFlow3 = outputs.value === "{\\"foo\\":\\"bar\\"}";
-};
-
-export const keepsFlow3 = () => !tested || parsesFlow3;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("{foo\\n: bar}\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -784,7 +784,8 @@
-\x20
-     ch = state.input.charCodeAt(state.position);
-\x20
--    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
-+    // A flow mapping allows the value indicator to follow a line break.
-+    if (ch === 0x3A/* : */) {
-       isPair = true;
-       ch = state.input.charCodeAt(++state.position);
-       skipSeparationSpace(state, true, nodeIndent);
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-flow-colon-5mud",
-    title: "a flow mapping with the value indicator on a new line was rejected (5MUD)",
-    summary:
-      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
-    example:
-      "The YAML test suite case 5MUD puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
-    cause:
-      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
-    action: "checkFlow4()",
-    observation: "parsesFlow4",
-    actual: false,
-    expected: true,
-    invariant: "keepsFlow4",
-    property:
-      "`checkFlow4` loads the YAML test suite case 5MUD and compares the JSON form of the value. `keepsFlow4` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFlow4 = FALSE
-
-State 2: <checkFlow4>
-/\ tested = TRUE
-/\ parsesFlow4 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFlow4 = false;
-
-export const checkFlow4 = () => {
-  tested = true;
-  parsesFlow4 = outputs.value === "{\\"foo\\":\\"bar\\"}";
-};
-
-export const keepsFlow4 = () => !tested || parsesFlow4;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\n{ \\"foo\\"\\n  :bar }\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -784,7 +784,8 @@
-\x20
-     ch = state.input.charCodeAt(state.position);
-\x20
--    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
-+    // A flow mapping allows the value indicator to follow a line break.
-+    if (ch === 0x3A/* : */) {
-       isPair = true;
-       ch = state.input.charCodeAt(++state.position);
-       skipSeparationSpace(state, true, nodeIndent);
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-flow-colon-9sa2",
-    title: "a flow mapping with the value indicator on a new line was rejected (9SA2)",
-    summary:
-      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
-    example:
-      "The YAML test suite case 9SA2 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
-    cause:
-      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
-    action: "checkFlow5()",
-    observation: "parsesFlow5",
-    actual: false,
-    expected: true,
-    invariant: "keepsFlow5",
-    property:
-      "`checkFlow5` loads the YAML test suite case 9SA2 and compares the JSON form of the value. `keepsFlow5` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFlow5 = FALSE
-
-State 2: <checkFlow5>
-/\ tested = TRUE
-/\ parsesFlow5 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFlow5 = false;
-
-export const checkFlow5 = () => {
-  tested = true;
-  parsesFlow5 = outputs.value === "[{\\"single line\\":\\"value\\"},{\\"multi line\\":\\"value\\"}]";
-};
-
-export const keepsFlow5 = () => !tested || parsesFlow5;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\n- { \\"single line\\": value}\\n- { \\"multi\\n  line\\": value}\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -784,7 +784,8 @@
-\x20
-     ch = state.input.charCodeAt(state.position);
-\x20
--    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
-+    // A flow mapping allows the value indicator to follow a line break.
-+    if (ch === 0x3A/* : */) {
-       isPair = true;
-       ch = state.input.charCodeAt(++state.position);
-       skipSeparationSpace(state, true, nodeIndent);
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-flow-colon-k3wx",
-    title: "a flow mapping with the value indicator on a new line was rejected (K3WX)",
-    summary:
-      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
-    example:
-      "The YAML test suite case K3WX puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
-    cause:
-      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
-    action: "checkFlow6()",
-    observation: "parsesFlow6",
-    actual: false,
-    expected: true,
-    invariant: "keepsFlow6",
-    property:
-      "`checkFlow6` loads the YAML test suite case K3WX and compares the JSON form of the value. `keepsFlow6` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFlow6 = FALSE
-
-State 2: <checkFlow6>
-/\ tested = TRUE
-/\ parsesFlow6 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFlow6 = false;
-
-export const checkFlow6 = () => {
-  tested = true;
-  parsesFlow6 = outputs.value === "{\\"foo\\":\\"bar\\"}";
-};
-
-export const keepsFlow6 = () => !tested || parsesFlow6;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\n{ \\"foo\\" # comment\\n  :bar }\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -784,7 +784,8 @@
-\x20
-     ch = state.input.charCodeAt(state.position);
-\x20
--    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
-+    // A flow mapping allows the value indicator to follow a line break.
-+    if (ch === 0x3A/* : */) {
-       isPair = true;
-       ch = state.input.charCodeAt(++state.position);
-       skipSeparationSpace(state, true, nodeIndent);
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-flow-colon-nj66",
-    title: "a flow mapping with the value indicator on a new line was rejected (NJ66)",
-    summary:
-      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
-    example:
-      "The YAML test suite case NJ66 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
-    cause:
-      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
-    action: "checkFlow7()",
-    observation: "parsesFlow7",
-    actual: false,
-    expected: true,
-    invariant: "keepsFlow7",
-    property:
-      "`checkFlow7` loads the YAML test suite case NJ66 and compares the JSON form of the value. `keepsFlow7` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFlow7 = FALSE
-
-State 2: <checkFlow7>
-/\ tested = TRUE
-/\ parsesFlow7 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFlow7 = false;
-
-export const checkFlow7 = () => {
-  tested = true;
-  parsesFlow7 = outputs.value === "[{\\"single line\\":\\"value\\"},{\\"multi line\\":\\"value\\"}]";
-};
-
-export const keepsFlow7 = () => !tested || parsesFlow7;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\n- { single line: value}\\n- { multi\\n  line: value}\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -784,7 +784,8 @@
-\x20
-     ch = state.input.charCodeAt(state.position);
-\x20
--    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
-+    // A flow mapping allows the value indicator to follow a line break.
-+    if (ch === 0x3A/* : */) {
-       isPair = true;
-       ch = state.input.charCodeAt(++state.position);
-       skipSeparationSpace(state, true, nodeIndent);
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-flow-colon-vjp3-01",
-    title: "a flow mapping with the value indicator on a new line was rejected (VJP3/01)",
-    summary:
-      "`load` threw `missed comma between flow collection entries` for a flow mapping whose `:` follows a line break.",
-    example:
-      "The YAML test suite case VJP3/01 puts the value indicator on the line after the key. The spec allows it, while js-yaml required the key and the colon on the same line.",
-    cause:
-      "The flow collection reader only accepted `:` as a pair separator when the key and the colon shared a line. The fix accepts the indicator after any separation, including a line break.",
-    action: "checkFlow8()",
-    observation: "parsesFlow8",
-    actual: false,
-    expected: true,
-    invariant: "keepsFlow8",
-    property:
-      "`checkFlow8` loads the YAML test suite case VJP3/01 and compares the JSON form of the value. `keepsFlow8` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFlow8 = FALSE
-
-State 2: <checkFlow8>
-/\ tested = TRUE
-/\ parsesFlow8 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFlow8 = false;
-
-export const checkFlow8 = () => {
-  tested = true;
-  parsesFlow8 = outputs.value === "{\\"k\\":{\\"k\\":\\"v\\"}}";
-};
-
-export const keepsFlow8 = () => !tested || parsesFlow8;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("k: {\\n k\\n :\\n v\\n }\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -784,7 +784,8 @@
-\x20
-     ch = state.input.charCodeAt(state.position);
-\x20
--    if ((isExplicitPair || state.line === _line) && ch === 0x3A/* : */) {
-+    // A flow mapping allows the value indicator to follow a line break.
-+    if (ch === 0x3A/* : */) {
-       isPair = true;
-       ch = state.input.charCodeAt(++state.position);
-       skipSeparationSpace(state, true, nodeIndent);
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
     slug: "js-yaml-fold-space-6wpf",
     title: "a folded quoted scalar kept the trailing spaces at the line break (6WPF)",
     summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
@@ -60102,318 +46833,6 @@ const yaml = require("./package/index.js");
 let text = null;
 try {
   text = JSON.stringify(yaml.load("---\\n\\"\\n  foo \\n \\n    bar\\n\\n  baz\\n\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-7a4e",
-    title: "a folded quoted scalar kept the trailing spaces at the line break (7A4E)",
-    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
-    example:
-      "The YAML test suite case 7A4E quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
-    cause:
-      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
-    action: "checkFold2()",
-    observation: "parsesFold2",
-    actual: false,
-    expected: true,
-    invariant: "keepsFold2",
-    property:
-      "`checkFold2` loads the YAML test suite case 7A4E and compares the JSON form of the value. `keepsFold2` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFold2 = FALSE
-
-State 2: <checkFold2>
-/\ tested = TRUE
-/\ parsesFold2 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFold2 = false;
-
-export const checkFold2 = () => {
-  tested = true;
-  parsesFold2 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
-};
-
-export const keepsFold2 = () => !tested || parsesFold2;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\" 1st non-empty\\n\\n 2nd non-empty \\n\\t3rd non-empty \\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-9tfx",
-    title: "a folded quoted scalar kept the trailing spaces at the line break (9TFX)",
-    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
-    example:
-      "The YAML test suite case 9TFX quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
-    cause:
-      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
-    action: "checkFold3()",
-    observation: "parsesFold3",
-    actual: false,
-    expected: true,
-    invariant: "keepsFold3",
-    property:
-      "`checkFold3` loads the YAML test suite case 9TFX and compares the JSON form of the value. `keepsFold3` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFold3 = FALSE
-
-State 2: <checkFold3>
-/\ tested = TRUE
-/\ parsesFold3 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFold3 = false;
-
-export const checkFold3 = () => {
-  tested = true;
-  parsesFold3 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
-};
-
-export const keepsFold3 = () => !tested || parsesFold3;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\n\\" 1st non-empty\\n\\n 2nd non-empty \\n 3rd non-empty \\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-de56-01",
-    title: "a folded quoted scalar kept the trailing spaces at the line break (DE56/01)",
-    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
-    example:
-      "The YAML test suite case DE56/01 quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
-    cause:
-      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
-    action: "checkFold4()",
-    observation: "parsesFold4",
-    actual: false,
-    expected: true,
-    invariant: "keepsFold4",
-    property:
-      "`checkFold4` loads the YAML test suite case DE56/01 and compares the JSON form of the value. `keepsFold4` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFold4 = FALSE
-
-State 2: <checkFold4>
-/\ tested = TRUE
-/\ parsesFold4 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFold4 = false;
-
-export const checkFold4 = () => {
-  tested = true;
-  parsesFold4 = outputs.value === "\\"2 trailing\\\\t tab\\"";
-};
-
-export const keepsFold4 = () => !tested || parsesFold4;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\"2 trailing\\\\t  \\n    tab\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 787,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-de56-03",
-    title: "a folded quoted scalar kept the trailing spaces at the line break (DE56/03)",
-    summary: "`load` folded a quoted scalar line without stripping its trailing spaces.",
-    example:
-      "The YAML test suite case DE56/03 quotes a scalar whose lines end with spaces. The spec strips them at the fold, while js-yaml kept them and added the fold space.",
-    cause:
-      "The quoted scalar reader captured the line including its trailing spaces. The fix trims them before folding the line break.",
-    action: "checkFold5()",
-    observation: "parsesFold5",
-    actual: false,
-    expected: true,
-    invariant: "keepsFold5",
-    property:
-      "`checkFold5` loads the YAML test suite case DE56/03 and compares the JSON form of the value. `keepsFold5` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesFold5 = FALSE
-
-State 2: <checkFold5>
-/\ tested = TRUE
-/\ parsesFold5 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesFold5 = false;
-
-export const checkFold5 = () => {
-  tested = true;
-  parsesFold5 = outputs.value === "\\"4 trailing\\\\t tab\\"";
-};
-
-export const keepsFold5 = () => !tested || parsesFold5;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\"4 trailing\\\\\\t  \\n    tab\\"\\n"));
 } catch {
   text = null;
 }
@@ -60517,695 +46936,6 @@ console.log(JSON.stringify({ value: text }));`,
     file: "lib/loader.js",
     line: 1407,
     project: "js-yaml",
-    slug: "js-yaml-fold-space-de56-04",
-    title: "a quoted scalar fold kept trailing spaces (DE56/04)",
-    summary: "`load` did not match the YAML test suite's expected document for case DE56/04.",
-    example:
-      "The YAML test suite case DE56/04 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase1()",
-    observation: "parsesCase1",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase1",
-    property:
-      "`checkCase1` loads the YAML test suite case DE56/04 and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase1 = FALSE
-
-State 2: <checkCase1>
-/\ tested = TRUE
-/\ parsesCase1 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase1 = false;
-
-export const checkCase1 = () => {
-  tested = true;
-  parsesCase1 = outputs.value === "\\"5 trailing tab\\"";
-};
-
-export const keepsCase1 = () => !tested || parsesCase1;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\"5 trailing\\t\\n    tab\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-de56-05",
-    title: "a quoted scalar fold kept trailing spaces (DE56/05)",
-    summary: "`load` did not match the YAML test suite's expected document for case DE56/05.",
-    example:
-      "The YAML test suite case DE56/05 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase2()",
-    observation: "parsesCase2",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase2",
-    property:
-      "`checkCase2` loads the YAML test suite case DE56/05 and compares the JSON form of the value. `keepsCase2` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase2 = FALSE
-
-State 2: <checkCase2>
-/\ tested = TRUE
-/\ parsesCase2 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase2 = false;
-
-export const checkCase2 = () => {
-  tested = true;
-  parsesCase2 = outputs.value === "\\"6 trailing tab\\"";
-};
-
-export const keepsCase2 = () => !tested || parsesCase2;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\"6 trailing\\t  \\n    tab\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-nat4",
-    title: "a quoted scalar fold kept trailing spaces (NAT4)",
-    summary: "`load` did not match the YAML test suite's expected document for case NAT4.",
-    example:
-      "The YAML test suite case NAT4 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase3()",
-    observation: "parsesCase3",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase3",
-    property:
-      "`checkCase3` loads the YAML test suite case NAT4 and compares the JSON form of the value. `keepsCase3` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase3 = FALSE
-
-State 2: <checkCase3>
-/\ tested = TRUE
-/\ parsesCase3 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase3 = false;
-
-export const checkCase3 = () => {
-  tested = true;
-  parsesCase3 = outputs.value === "{\\"a\\":\\" \\",\\"b\\":\\" \\",\\"c\\":\\" \\",\\"d\\":\\" \\",\\"e\\":\\"\\\\n\\",\\"f\\":\\"\\\\n\\",\\"g\\":\\"\\\\n\\\\n\\",\\"h\\":\\"\\\\n\\\\n\\"}";
-};
-
-export const keepsCase3 = () => !tested || parsesCase3;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\na: '\\n  '\\nb: '  \\n  '\\nc: \\"\\n  \\"\\nd: \\"  \\n  \\"\\ne: '\\n\\n  '\\nf: \\"\\n\\n  \\"\\ng: '\\n\\n\\n  '\\nh: \\"\\n\\n\\n  \\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-np9h",
-    title: "a quoted scalar fold kept trailing spaces (NP9H)",
-    summary: "`load` did not match the YAML test suite's expected document for case NP9H.",
-    example:
-      "The YAML test suite case NP9H checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase4()",
-    observation: "parsesCase4",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase4",
-    property:
-      "`checkCase4` loads the YAML test suite case NP9H and compares the JSON form of the value. `keepsCase4` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase4 = FALSE
-
-State 2: <checkCase4>
-/\ tested = TRUE
-/\ parsesCase4 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase4 = false;
-
-export const checkCase4 = () => {
-  tested = true;
-  parsesCase4 = outputs.value === "\\"folded to a space,\\\\nto a line feed, or \\\\t \\\\tnon-content\\"";
-};
-
-export const keepsCase4 = () => !tested || parsesCase4;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\"folded \\nto a space,\\t\\n \\nto a line feed, or \\t\\\\\\n \\\\ \\tnon-content\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-prh3",
-    title: "a quoted scalar fold kept trailing spaces (PRH3)",
-    summary: "`load` did not match the YAML test suite's expected document for case PRH3.",
-    example:
-      "The YAML test suite case PRH3 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase5()",
-    observation: "parsesCase5",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase5",
-    property:
-      "`checkCase5` loads the YAML test suite case PRH3 and compares the JSON form of the value. `keepsCase5` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase5 = FALSE
-
-State 2: <checkCase5>
-/\ tested = TRUE
-/\ parsesCase5 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase5 = false;
-
-export const checkCase5 = () => {
-  tested = true;
-  parsesCase5 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
-};
-
-export const keepsCase5 = () => !tested || parsesCase5;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("' 1st non-empty\\n\\n 2nd non-empty \\n\\t3rd non-empty '\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-q8ad",
-    title: "a quoted scalar fold kept trailing spaces (Q8AD)",
-    summary: "`load` did not match the YAML test suite's expected document for case Q8AD.",
-    example:
-      "The YAML test suite case Q8AD checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase6()",
-    observation: "parsesCase6",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase6",
-    property:
-      "`checkCase6` loads the YAML test suite case Q8AD and compares the JSON form of the value. `keepsCase6` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase6 = FALSE
-
-State 2: <checkCase6>
-/\ tested = TRUE
-/\ parsesCase6 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase6 = false;
-
-export const checkCase6 = () => {
-  tested = true;
-  parsesCase6 = outputs.value === "\\"folded to a space,\\\\nto a line feed, or \\\\t \\\\tnon-content\\"";
-};
-
-export const keepsCase6 = () => !tested || parsesCase6;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\n\\"folded \\nto a space,\\n \\nto a line feed, or \\t\\\\\\n \\\\ \\tnon-content\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-t4yy",
-    title: "a quoted scalar fold kept trailing spaces (T4YY)",
-    summary: "`load` did not match the YAML test suite's expected document for case T4YY.",
-    example:
-      "The YAML test suite case T4YY checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase7()",
-    observation: "parsesCase7",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase7",
-    property:
-      "`checkCase7` loads the YAML test suite case T4YY and compares the JSON form of the value. `keepsCase7` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase7 = FALSE
-
-State 2: <checkCase7>
-/\ tested = TRUE
-/\ parsesCase7 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase7 = false;
-
-export const checkCase7 = () => {
-  tested = true;
-  parsesCase7 = outputs.value === "\\" 1st non-empty\\\\n2nd non-empty 3rd non-empty \\"";
-};
-
-export const keepsCase7 = () => !tested || parsesCase7;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("---\\n' 1st non-empty\\n\\n 2nd non-empty \\n 3rd non-empty '\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-space-tl85",
-    title: "a quoted scalar fold kept trailing spaces (TL85)",
-    summary: "`load` did not match the YAML test suite's expected document for case TL85.",
-    example:
-      "The YAML test suite case TL85 checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase8()",
-    observation: "parsesCase8",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase8",
-    property:
-      "`checkCase8` loads the YAML test suite case TL85 and compares the JSON form of the value. `keepsCase8` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase8 = FALSE
-
-State 2: <checkCase8>
-/\ tested = TRUE
-/\ parsesCase8 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase8 = false;
-
-export const checkCase8 = () => {
-  tested = true;
-  parsesCase8 = outputs.value === "\\" foo\\\\nbar\\\\nbaz \\"";
-};
-
-export const keepsCase8 = () => !tested || parsesCase8;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\"\\n  foo \\n \\n  \\t bar\\n\\n  baz\\n\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -608,6 +608,10 @@
-       }
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-@@ -687,6 +691,10 @@
-       captureStart = captureEnd = state.position;
-\x20
-     } else if (is_EOL(ch)) {
-+      // Trailing white space is not content at a line fold.
-+      while (captureEnd > captureStart && (state.input.charCodeAt(captureEnd - 1) === 0x20 || state.input.charCodeAt(captureEnd - 1) === 0x09)) {
-+        captureEnd--;
-+      }
-       captureSegment(state, captureStart, captureEnd, true);
-       writeFoldedLines(state, skipSeparationSpace(state, false, nodeIndent));
-       captureStart = captureEnd = state.position;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-tagged-key-26dv",
-    title: "a tag on a mapping key was applied to the mapping (26DV)",
-    summary: "`load` did not match the YAML test suite's expected document for case 26DV.",
-    example:
-      "The YAML test suite case 26DV checks a block mapping with a tag or an anchor on its keys; js-yaml returned a different value before the fix.",
-    cause:
-      "The loader treated a tag or anchor on a mapping key as a property of the mapping node, and kept trailing spaces at a quoted scalar fold. The fix keeps each property with the key it precedes and strips the fold spaces.",
-    action: "checkCase1()",
-    observation: "parsesCase1",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase1",
-    property:
-      "`checkCase1` loads the YAML test suite case 26DV and compares the JSON form of the value. `keepsCase1` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase1 = FALSE
-
-State 2: <checkCase1>
-/\ tested = TRUE
-/\ parsesCase1 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase1 = false;
-
-export const checkCase1 = () => {
-  tested = true;
-  parsesCase1 = outputs.value === "{\\"top1\\":{\\"key1\\":\\"scalar1\\"},\\"top2\\":{\\"key2\\":\\"scalar2\\"},\\"top3\\":{\\"scalar1\\":\\"scalar3\\"},\\"top4\\":{\\"scalar2\\":\\"scalar4\\"},\\"top5\\":\\"scalar5\\",\\"top6\\":{\\"key6\\":\\"scalar6\\"}}";
-};
-
-export const keepsCase1 = () => !tested || parsesCase1;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("\\"top1\\" : \\n  \\"key1\\" : &alias1 scalar1\\n'top2' : \\n  'key2' : &alias2 scalar2\\ntop3: &node3 \\n  *alias1 : scalar3\\ntop4: \\n  *alias2 : scalar4\\ntop5   :    \\n  scalar5\\ntop6: \\n  &anchor6 'key6' : scalar6\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -1404,7 +1404,7 @@
-   }
-\x20
-   if (indentStatus === 1) {
--    while (readTagProperty(state) || readAnchorProperty(state)) {
-+    while (!(atNewLine && allowBlockCollections) && (readTagProperty(state) || readAnchorProperty(state))) {
-       if (skipSeparationSpace(state, true, -1)) {
-         atNewLine = true;
-         allowBlockCollections = allowBlockStyles;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
     slug: "js-yaml-unknown-tag-6ck3",
     title: "an application tag was rejected (6CK3)",
     summary: "`load` threw `unknown tag` for the application tag in YAML test suite case 6CK3.",
@@ -61247,564 +46977,6 @@ const yaml = require("./package/index.js");
 let text = null;
 try {
   text = JSON.stringify(yaml.load("%TAG !e! tag:example.com,2000:app/\\n---\\n- !local foo\\n- !!str bar\\n- !e!tag%21 baz\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -1518,20 +1518,24 @@
-     }
-\x20
-     if (!type) {
--      throwError(state, 'unknown tag !<' + state.tag + '>');
--    }
--
--    if (state.result !== null && type.kind !== state.kind) {
--      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
--    }
--
--    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
--      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      // An application tag is not part of the schema, so the node keeps the
-+      // value that the parser built for it.
-+      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
-+        throwError(state, 'unknown tag !<' + state.tag + '>');
-+      }
-     } else {
--      state.result = type.construct(state.result, state.tag);
--      if (state.anchor !== null) {
--        state.anchorMap[state.anchor] = state.result;
-+      if (state.result !== null && type.kind !== state.kind) {
-+        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
-       }
-+
-+      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
-+        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      } else {
-+        state.result = type.construct(state.result, state.tag);
-+        if (state.anchor !== null) {
-+          state.anchorMap[state.anchor] = state.result;
-+        }
-+      }
-     }
-   }
-\x20
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-unknown-tag-c4hz",
-    title: "an application tag was rejected (C4HZ)",
-    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case C4HZ.",
-    example:
-      "The YAML test suite case C4HZ uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
-    cause:
-      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
-    action: "checkCase2()",
-    observation: "parsesCase2",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase2",
-    property:
-      "`checkCase2` loads the YAML test suite case C4HZ and compares the JSON form of the value. `keepsCase2` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase2 = FALSE
-
-State 2: <checkCase2>
-/\ tested = TRUE
-/\ parsesCase2 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase2 = false;
-
-export const checkCase2 = () => {
-  tested = true;
-  parsesCase2 = outputs.value === "[{\\"center\\":{\\"x\\":73,\\"y\\":129},\\"radius\\":7},{\\"start\\":{\\"x\\":73,\\"y\\":129},\\"finish\\":{\\"x\\":89,\\"y\\":102}},{\\"start\\":{\\"x\\":73,\\"y\\":129},\\"color\\":16772795,\\"text\\":\\"Pretty vector drawing.\\"}]";
-};
-
-export const keepsCase2 = () => !tested || parsesCase2;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("%TAG ! tag:clarkevans.com,2002:\\n--- !shape\\n  # Use the ! handle for presenting\\n  # tag:clarkevans.com,2002:circle\\n- !circle\\n  center: &ORIGIN {x: 73, y: 129}\\n  radius: 7\\n- !line\\n  start: *ORIGIN\\n  finish: { x: 89, y: 102 }\\n- !label\\n  start: *ORIGIN\\n  color: 0xFFEEBB\\n  text: Pretty vector drawing.\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -1518,20 +1518,24 @@
-     }
-\x20
-     if (!type) {
--      throwError(state, 'unknown tag !<' + state.tag + '>');
--    }
--
--    if (state.result !== null && type.kind !== state.kind) {
--      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
--    }
--
--    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
--      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      // An application tag is not part of the schema, so the node keeps the
-+      // value that the parser built for it.
-+      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
-+        throwError(state, 'unknown tag !<' + state.tag + '>');
-+      }
-     } else {
--      state.result = type.construct(state.result, state.tag);
--      if (state.anchor !== null) {
--        state.anchorMap[state.anchor] = state.result;
-+      if (state.result !== null && type.kind !== state.kind) {
-+        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
-       }
-+
-+      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
-+        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      } else {
-+        state.result = type.construct(state.result, state.tag);
-+        if (state.anchor !== null) {
-+          state.anchorMap[state.anchor] = state.result;
-+        }
-+      }
-     }
-   }
-\x20
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-unknown-tag-cc74",
-    title: "an application tag was rejected (CC74)",
-    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case CC74.",
-    example:
-      "The YAML test suite case CC74 uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
-    cause:
-      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
-    action: "checkCase3()",
-    observation: "parsesCase3",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase3",
-    property:
-      "`checkCase3` loads the YAML test suite case CC74 and compares the JSON form of the value. `keepsCase3` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase3 = FALSE
-
-State 2: <checkCase3>
-/\ tested = TRUE
-/\ parsesCase3 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase3 = false;
-
-export const checkCase3 = () => {
-  tested = true;
-  parsesCase3 = outputs.value === "\\"bar\\"";
-};
-
-export const keepsCase3 = () => !tested || parsesCase3;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("%TAG !e! tag:example.com,2000:app/\\n---\\n!e!foo \\"bar\\"\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -1518,20 +1518,24 @@
-     }
-\x20
-     if (!type) {
--      throwError(state, 'unknown tag !<' + state.tag + '>');
--    }
--
--    if (state.result !== null && type.kind !== state.kind) {
--      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
--    }
--
--    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
--      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      // An application tag is not part of the schema, so the node keeps the
-+      // value that the parser built for it.
-+      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
-+        throwError(state, 'unknown tag !<' + state.tag + '>');
-+      }
-     } else {
--      state.result = type.construct(state.result, state.tag);
--      if (state.anchor !== null) {
--        state.anchorMap[state.anchor] = state.result;
-+      if (state.result !== null && type.kind !== state.kind) {
-+        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
-       }
-+
-+      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
-+        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      } else {
-+        state.result = type.construct(state.result, state.tag);
-+        if (state.anchor !== null) {
-+          state.anchorMap[state.anchor] = state.result;
-+        }
-+      }
-     }
-   }
-\x20
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-unknown-tag-cup7",
-    title: "an application tag was rejected (CUP7)",
-    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case CUP7.",
-    example:
-      "The YAML test suite case CUP7 uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
-    cause:
-      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
-    action: "checkCase4()",
-    observation: "parsesCase4",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase4",
-    property:
-      "`checkCase4` loads the YAML test suite case CUP7 and compares the JSON form of the value. `keepsCase4` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase4 = FALSE
-
-State 2: <checkCase4>
-/\ tested = TRUE
-/\ parsesCase4 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase4 = false;
-
-export const checkCase4 = () => {
-  tested = true;
-  parsesCase4 = outputs.value === "{\\"anchored\\":\\"value\\",\\"alias\\":\\"value\\"}";
-};
-
-export const keepsCase4 = () => !tested || parsesCase4;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("anchored: !local &anchor value\\nalias: *anchor\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -1518,20 +1518,24 @@
-     }
-\x20
-     if (!type) {
--      throwError(state, 'unknown tag !<' + state.tag + '>');
--    }
--
--    if (state.result !== null && type.kind !== state.kind) {
--      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
--    }
--
--    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
--      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      // An application tag is not part of the schema, so the node keeps the
-+      // value that the parser built for it.
-+      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
-+        throwError(state, 'unknown tag !<' + state.tag + '>');
-+      }
-     } else {
--      state.result = type.construct(state.result, state.tag);
--      if (state.anchor !== null) {
--        state.anchorMap[state.anchor] = state.result;
-+      if (state.result !== null && type.kind !== state.kind) {
-+        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
-       }
-+
-+      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
-+        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      } else {
-+        state.result = type.construct(state.result, state.tag);
-+        if (state.anchor !== null) {
-+          state.anchorMap[state.anchor] = state.result;
-+        }
-+      }
-     }
-   }
-\x20
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-unknown-tag-p76l",
-    title: "an application tag was rejected (P76L)",
-    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case P76L.",
-    example:
-      "The YAML test suite case P76L uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
-    cause:
-      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
-    action: "checkCase5()",
-    observation: "parsesCase5",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase5",
-    property:
-      "`checkCase5` loads the YAML test suite case P76L and compares the JSON form of the value. `keepsCase5` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase5 = FALSE
-
-State 2: <checkCase5>
-/\ tested = TRUE
-/\ parsesCase5 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase5 = false;
-
-export const checkCase5 = () => {
-  tested = true;
-  parsesCase5 = outputs.value === "\\"1 - 3\\"";
-};
-
-export const keepsCase5 = () => !tested || parsesCase5;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("%TAG !! tag:example.com,2000:app/\\n---\\n!!int 1 - 3 # Interval, not integer\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -1518,20 +1518,24 @@
-     }
-\x20
-     if (!type) {
--      throwError(state, 'unknown tag !<' + state.tag + '>');
--    }
--
--    if (state.result !== null && type.kind !== state.kind) {
--      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
--    }
--
--    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
--      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      // An application tag is not part of the schema, so the node keeps the
-+      // value that the parser built for it.
-+      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
-+        throwError(state, 'unknown tag !<' + state.tag + '>');
-+      }
-     } else {
--      state.result = type.construct(state.result, state.tag);
--      if (state.anchor !== null) {
--        state.anchorMap[state.anchor] = state.result;
-+      if (state.result !== null && type.kind !== state.kind) {
-+        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
-       }
-+
-+      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
-+        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      } else {
-+        state.result = type.construct(state.result, state.tag);
-+        if (state.anchor !== null) {
-+          state.anchorMap[state.anchor] = state.result;
-+        }
-+      }
-     }
-   }
-\x20
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-unknown-tag-z67p",
-    title: "an application tag was rejected (Z67P)",
-    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case Z67P.",
-    example:
-      "The YAML test suite case Z67P uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
-    cause:
-      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
-    action: "checkCase6()",
-    observation: "parsesCase6",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase6",
-    property:
-      "`checkCase6` loads the YAML test suite case Z67P and compares the JSON form of the value. `keepsCase6` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase6 = FALSE
-
-State 2: <checkCase6>
-/\ tested = TRUE
-/\ parsesCase6 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase6 = false;
-
-export const checkCase6 = () => {
-  tested = true;
-  parsesCase6 = outputs.value === "{\\"literal\\":\\"value\\\\n\\",\\"folded\\":\\"value\\\\n\\"}";
-};
-
-export const keepsCase6 = () => !tested || parsesCase6;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("literal: |2\\n  value\\nfolded: !foo >1\\n value\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -1518,20 +1518,24 @@
-     }
-\x20
-     if (!type) {
--      throwError(state, 'unknown tag !<' + state.tag + '>');
--    }
--
--    if (state.result !== null && type.kind !== state.kind) {
--      throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
--    }
--
--    if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
--      throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      // An application tag is not part of the schema, so the node keeps the
-+      // value that the parser built for it.
-+      if (state.tag.indexOf('tag:yaml.org,2002:') === 0) {
-+        throwError(state, 'unknown tag !<' + state.tag + '>');
-+      }
-     } else {
--      state.result = type.construct(state.result, state.tag);
--      if (state.anchor !== null) {
--        state.anchorMap[state.anchor] = state.result;
-+      if (state.result !== null && type.kind !== state.kind) {
-+        throwError(state, 'unacceptable node kind for !<' + state.tag + '> tag; it should be "' + type.kind + '", not "' + state.kind + '"');
-       }
-+
-+      if (!type.resolve(state.result, state.tag)) { // \`state.result\` updated in resolver if matched
-+        throwError(state, 'cannot resolve a node with !<' + state.tag + '> explicit tag');
-+      } else {
-+        state.result = type.construct(state.result, state.tag);
-+        if (state.anchor !== null) {
-+          state.anchorMap[state.anchor] = state.result;
-+        }
-+      }
-     }
-   }
-\x20
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-unknown-tag-z9m4",
-    title: "an application tag was rejected (Z9M4)",
-    summary: "`load` threw `unknown tag` for the application tag in YAML test suite case Z9M4.",
-    example:
-      "The YAML test suite case Z9M4 uses an application tag such as `!local` or a `!<tag:...>` URI. The YAML spec lets a loader keep the tagged node's value when the schema has no type for the tag, while js-yaml threw.",
-    cause:
-      "The loader threw for any tag that the schema did not define. The fix keeps the parsed value for a non-standard tag and still throws for an unknown standard `tag:yaml.org,2002:` tag.",
-    action: "checkCase7()",
-    observation: "parsesCase7",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase7",
-    property:
-      "`checkCase7` loads the YAML test suite case Z9M4 and compares the JSON form of the value. `keepsCase7` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase7 = FALSE
-
-State 2: <checkCase7>
-/\ tested = TRUE
-/\ parsesCase7 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase7 = false;
-
-export const checkCase7 = () => {
-  tested = true;
-  parsesCase7 = outputs.value === "[\\"bar\\"]";
-};
-
-export const keepsCase7 = () => !tested || parsesCase7;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("%TAG !e! tag:example.com,2000:app/\\n---\\n- !e!foo \\"bar\\"\\n"));
 } catch {
   text = null;
 }
@@ -62112,82 +47284,6 @@ const yaml = require("./package/index.js");
 let text = null;
 try {
   text = JSON.stringify(yaml.load("--- >\\nline1\\n# no comment\\nline3\\n"));
-} catch {
-  text = null;
-}
-console.log(JSON.stringify({ value: text }));`,
-    patch: `diff --git a/lib/loader.js b/lib/loader.js
---- a/lib/loader.js
-+++ b/lib/loader.js
-@@ -953,6 +953,18 @@
-     }
-\x20
-     captureSegment(state, captureStart, state.position, false);
-+
-+    // The stream ended on a folded line break: that break is chomped, not
-+    // folded into a space after the last content line.
-+    if (folding && ch === 0 && captureStart === state.position &&
-+        state.result.charAt(state.result.length - 1) === ' ') {
-+      state.result = state.result.slice(0, -1);
-+      if (chomping === CHOMPING_CLIP) {
-+        state.result += '\\n';
-+      } else if (chomping === CHOMPING_KEEP) {
-+        state.result += common.repeat('\\n', 1 + emptyLines);
-+      }
-+    }
-   }
-\x20
-   return true;
-`,
-  },
-  {
-    name: "js-yaml",
-    version: "4.1.0",
-    file: "lib/loader.js",
-    line: 1407,
-    project: "js-yaml",
-    slug: "js-yaml-fold-chomp-fp8r",
-    title: "a folded block scalar ended with a space instead of a line feed (FP8R)",
-    summary:
-      "`load` ended a folded block scalar with a space instead of the chomped line break (YAML test suite case FP8R).",
-    example:
-      "The YAML test suite case FP8R is a folded block scalar that ends at the end of the stream. js-yaml folded the last line break into a space, while clip chomping keeps one line feed.",
-    cause:
-      "The final folded line break was handled by the folding rule because the chomping step only ran when a less-indented line followed. The fix applies chomping when the stream ends on a folded break.",
-    action: "checkCase2()",
-    observation: "parsesCase2",
-    actual: false,
-    expected: true,
-    invariant: "keepsCase2",
-    property:
-      "`checkCase2` loads the YAML test suite case FP8R and compares the JSON form of the value. `keepsCase2` requires the suite's expected document.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ parsesCase2 = FALSE
-
-State 2: <checkCase2>
-/\ tested = TRUE
-/\ parsesCase2 = FALSE`,
-    states: 2,
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let parsesCase2 = false;
-
-export const checkCase2 = () => {
-  tested = true;
-  parsesCase2 = outputs.value === "\\"line1 line2 line3\\\\n\\"";
-};
-
-export const keepsCase2 = () => !tested || parsesCase2;`,
-    record: `import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
-const yaml = require("./package/index.js");
-
-let text = null;
-try {
-  text = JSON.stringify(yaml.load("--- >\\nline1\\nline2\\nline3\\n"));
 } catch {
   text = null;
 }
@@ -260741,6 +245837,7886 @@ console.log(JSON.stringify({ accepted }));`,
    'mk-MK': /^(\\+?389|0)?((?:2[2-9]\\d{6}|(?:3[1-4]|4[2-8])\\d{6}|500\\d{5}|5[2-9]\\d{6}|7[0-9][2-9]\\d{5}|8[1-9]\\d{6}|800\\d{5}|8009\\d{4}))$/,
  };
  /* eslint-enable max-len */
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 25,
+    project: "validator.js",
+    slug: "validator-mobile-by-trunk-prefix",
+    title: "a Belarussian number with the trunk prefix 8 was rejected",
+    summary:
+      "`isMobilePhone` allowed the country code `375` before a Belarussian mobile operator code but neither the `8` trunk prefix nor the `0` that follows it, so `80294911911` was rejected.",
+    example:
+      "Belarussian numbers are dialled `8 0 29 …`, so the pattern needs both the trunk digit and the operator's leading zero. The fix adds them as optional parts of the prefix.",
+    cause:
+      "The locale pattern knew only the international writing of a Belarussian number. The fix allows the trunk `8` and the operator's `0` beside the country code.",
+    action: "checkBelarussianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBelarussianNumber",
+    property:
+      "`checkBelarussianNumber` checks the number and records the answer. `keepsBelarussianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBelarussianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBelarussianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBelarussianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("80294911911", "be-BY");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -22,7 +22,7 @@
+   'az-AZ': /^(\\+994|0)(10|5[015]|7[07]|99)\\d{7}$/,
+   'ar-QA': /^(\\+?974|0)?([3567]\\d{7})$/,
+   'bs-BA': /^((((\\+|00)3876)|06))((([0-3]|[5-6])\\d{6})|(4\\d{7}))$/,
+-  'be-BY': /^(\\+?375)?(24|25|29|33|44)\\d{7}$/,
++  'be-BY': /^(\\+?375|8)?0?(24|25|29|33|44)\\d{7}$/,
+   'bg-BG': /^(\\+?359|0)?8[789]\\d{7}$/,
+   'bn-BD': /^(\\+?880|0)1[13456789][0-9]{8}$/,
+   'ca-AD': /^(\\+376)?[346]\\d{5}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 148,
+    project: "validator.js",
+    slug: "validator-mobile-so-legacy-length",
+    title: "a Somali mobile number without its prefix was rejected",
+    summary:
+      "`isMobilePhone` required `252` or `0` for Somalia and counted nine digits after it, so the eight-digit national form `71123456` was rejected.",
+    example:
+      "The prefix was mandatory and the subscriber length was fixed, while Somali numbers are also written without a prefix and in the shorter legacy form. The fix makes the prefix optional and the subscriber six or seven digits, and moves the fixture `25260123456`, which the plan treats as valid, to the valid list.",
+    cause:
+      "The locale pattern encoded one writing of a Somali number. The fix covers the national form and the shorter numbers, and corrects the fixture that the wider pattern now accepts.",
+    action: "checkSomaliNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSomaliNumber",
+    property:
+      "`checkSomaliNumber` checks the number and records the answer. `keepsSomaliNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSomaliNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSomaliNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSomaliNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("71123456", "so-SO");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -145,7 +145,7 @@
+   'si-LK': /^(?:0|94|\\+94)?(7(0|1|2|4|5|6|7|8)( |-)?)\\d{7}$/,
+   'sl-SI': /^(\\+386\\s?|0)(\\d{1}\\s?\\d{3}\\s?\\d{2}\\s?\\d{2}|\\d{2}\\s?\\d{3}\\s?\\d{3})$/,
+   'sk-SK': /^(\\+?421)? ?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$/,
+-  'so-SO': /^(\\+?252|0)((6[0-9])\\d{7}|(7[1-9])\\d{7})$/,
++  'so-SO': /^(?:\\+?252|0)?((6[0-9])\\d{6,7}|(7[1-9])\\d{6,7})$/,
+   'sq-AL': /^(\\+355|0)6[2-9]\\d{7}$/,
+   'sr-RS': /^(\\+3816|06)[- \\d]{5,9}$/,
+   'sv-SE': /^(\\+?46|0)[\\s\\-]?7[\\s\\-]?[02369]([\\s\\-]?\\d){7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -10732,13 +10732,13 @@
+           '252751234567',
+           '0601234567',
+           '0609876543',
++                  '25260123456',
+         ],
+         invalid: [
+           '',
+           'not a number',
+           '+2526012345678',
+-          '25260123456',
+-          '+252705555555',
++                    '+252705555555',
+           '+0601234567',
+           '06945454545',
+         ],
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 163,
+    project: "validator.js",
+    slug: "validator-mobile-eh-mobile-code",
+    title: "a Western Sahara mobile code was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the landline codes 5288 and 5289 for Western Sahara but no mobile code, so `0650123456` was rejected.",
+    example:
+      "The code alternation named the two landline exchanges only, so numbers from the mobile range never matched. The fix adds the four-digit mobile codes that start with `6`.",
+    cause:
+      "The locale pattern enumerated the landline codes and left out the mobile range. The fix adds it to the alternation.",
+    action: "checkWesternSaharanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsWesternSaharanNumber",
+    property:
+      "`checkWesternSaharanNumber` checks the number and records the answer. `keepsWesternSaharanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkWesternSaharanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkWesternSaharanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsWesternSaharanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0650123456", "ar-EH");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -160,7 +160,7 @@
+   'zh-TW': /^(\\+?886\\-?|0)?9\\d{8}$/,
+   'dz-BT': /^(\\+?975|0)?(17|16|77|02)\\d{6}$/,
+   'ar-YE': /^(((\\+|00)9677|0?7)[0137]\\d{7}|((\\+|00)967|0)[1-7]\\d{6})$/,
+-  'ar-EH': /^(\\+?212|0)[\\s\\-]?(5288|5289)[\\s\\-]?\\d{5}$/,
++  'ar-EH': /^(\\+?212|0)[\\s\\-]?(5288|5289|6\\d{3})[\\s\\-]?\\d{5}$/,
+   'fa-AF': /^(\\+93|0)?(2{1}[0-8]{1}|[3-5]{1}[0-4]{1})(\\d{7})$/,
+   'mk-MK': /^(\\+?389|0)?((?:2[2-9]\\d{6}|(?:3[1-4]|4[2-8])\\d{6}|500\\d{5}|5[2-9]\\d{6}|7[0-9][2-9]\\d{5}|8[1-9]\\d{6}|800\\d{5}|8009\\d{4}))$/,
+ };
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 44,
+    project: "validator.js",
+    slug: "validator-mobile-gg-mobile-range",
+    title: "a Guernsey mobile number was rejected",
+    summary:
+      "`isMobilePhone` accepted only the 1481 landline range for Guernsey, so a mobile number such as `07781123456` was rejected.",
+    example:
+      "The pattern described the island's fixed line and nothing else, although Guernsey numbers use the United Kingdom mobile ranges. The fix adds that range and moves the fixture `+447123456789`, a valid mobile number, to the valid list.",
+    cause:
+      "The locale pattern knew the landline exchange alone. The fix adds the mobile range that the island shares with the United Kingdom, and corrects the fixture that the wider pattern now accepts.",
+    action: "checkGuernseyNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGuernseyNumber",
+    property:
+      "`checkGuernseyNumber` checks the number and records the answer. `keepsGuernseyNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGuernseyNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGuernseyNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGuernseyNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("07781123456", "en-GG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -41,7 +41,7 @@
+   'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
+   'en-BS': /^(\\+?1[-\\s]?|0)?\\(?242\\)?[-\\s]?\\d{3}[-\\s]?\\d{4}$/,
+   'en-GB': /^(\\+?44|0)7[1-9]\\d{8}$/,
+-  'en-GG': /^(\\+?44|0)1481\\d{6}$/,
++  'en-GG': /^(\\+?44|0)(1481\\d{6}|7\\d{9})$/,
+   'en-GH': /^(\\+233|0)(20|50|24|54|27|57|26|56|23|53|28|55|59)\\d{7}$/,
+   'en-GY': /^(\\+592|0)6\\d{6}$/,
+   'en-HK': /^(\\+?852[-\\s]?)?[456789]\\d{3}[-\\s]?\\d{4}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -8414,12 +8414,12 @@
+           '+441481789123',
+           '441481123456',
+           '441481789123',
++                  '+447123456789',
+         ],
+         invalid: [
+           '999',
+           '+441481123456789',
+-          '+447123456789',
+-        ],
++                  ],
+       },
+       {
+         locale: 'en-GH',
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 51,
+    project: "validator.js",
+    slug: "validator-mobile-jm-country-code",
+    title: "a Jamaican number with its North American code was rejected",
+    summary:
+      "`isMobilePhone` expected `+876` for Jamaica, which is the area code without the leading `1` that the North American plan requires, so `+18762101234` was rejected.",
+    example:
+      "The pattern opened with `(?:\\+?876)?`, so a number written the way it is dialled internationally contains one digit more than the pattern allows at that position and cannot match. The fix allows the `1` before the area code.",
+    cause:
+      "The locale pattern treated the Jamaican area code as a country code. The fix accepts the area code with or without the leading `1`, which leaves the four fixtures that use `+876` working and keeps `+886…` rejected.",
+    action: "checkJamaicanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsJamaicanNumber",
+    property:
+      "`checkJamaicanNumber` checks the number and records the answer. `keepsJamaicanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkJamaicanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkJamaicanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsJamaicanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("+18762101234", "en-JM");
+
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -48,7 +48,7 @@
+   'en-MO': /^(\\+?853[-\\s]?)?[6]\\d{3}[-\\s]?\\d{4}$/,
+   'en-IE': /^(\\+?353|0)8[356789]\\d{7}$/,
+   'en-IN': /^(\\+?91|0)?[6789]\\d{9}$/,
+-  'en-JM': /^(\\+?876)?\\d{7}$/,
++  'en-JM': /^(?:\\+?1?876)?\\d{7}$/,
+   'en-KE': /^(\\+?254|0)(7|1)\\d{8}$/,
+   'fr-CF': /^(\\+?236| ?)(70|75|77|72|21|22)\\d{6}$/,
+   'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 40,
+    project: "validator.js",
+    slug: "validator-postal-ie-unspaced",
+    title: "an Irish Eircode without its space was rejected",
+    summary:
+      "`isPostalCode` required the space between the two halves of an Eircode, so the same code stored without a space, such as `A65F4E2`, was rejected.",
+    example:
+      "The pattern spelled the separator as a mandatory `\\s`, but an Eircode is also written and stored as one seven-character token, and the published format allows a hyphen in place of the space. The fix makes the separator optional and accepts either character.",
+    cause:
+      "The locale pattern treated the printed spacing as part of the code. The fix makes the separator optional so the same Eircode passes with a space, a hyphen or neither, while the invalid samples still fail.",
+    action: "checkEircode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsEircode",
+    property:
+      "`checkEircode` checks the code and records the answer. `keepsEircode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkEircode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkEircode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsEircode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("A65F4E2", "IE");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -37,7 +37,7 @@
+   HT: /^HT\\d{4}$/,
+   HU: fourDigit,
+   ID: fiveDigit,
+-  IE: /^(?!.*(?:o))[A-Za-z]\\d[\\dw]\\s\\w{4}$/i,
++  IE: /^(?!.*(?:o))[A-Za-z]\\d[\\dw][\\s-]?\\w{4}$/i,
+   IL: /^(\\d{5}|\\d{7})$/,
+   IN: /^((?!10|29|35|54|55|65|66|86|87|88|89)[1-9][0-9]{5})$/,
+   IR: /^(?!(\\d)\\1{3})[13-9]{4}[1346-9][013-9]{5}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 27,
+    project: "validator.js",
+    slug: "validator-postal-dk-prefix",
+    title: "a Danish postal code with its country prefix was rejected",
+    summary:
+      "`isPostalCode` accepted a bare four-digit Danish code but not the `DK` prefixed form that the same code carries internationally, such as `DK-1120`.",
+    example:
+      "The locale mapped to the plain four-digit pattern, so the country prefix that Danish codes are written with abroad was left out. The fix accepts the optional prefix with or without a separator, and keeps the four-digit requirement.",
+    cause:
+      "The locale pattern described the domestic writing of a Danish code only. The fix allows the country prefix in front of it, with any run of spaces or hyphens.",
+    action: "checkDanishCode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsDanishCode",
+    property:
+      "`checkDanishCode` checks the code and records the answer. `keepsDanishCode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkDanishCode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkDanishCode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsDanishCode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("DK-1120", "DK");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -24,7 +24,7 @@
+   CO: /^(05|08|11|13|15|17|18|19|20|23|25|27|41|44|47|50|52|54|63|66|68|70|73|76|81|85|86|88|91|94|95|97|99)(\\d{4})$/,
+   CZ: /^\\d{3}\\s?\\d{2}$/,
+   DE: fiveDigit,
+-  DK: fourDigit,
++  DK: /^(?:DK[ -]*)?\\d{4}$/i,
+   DO: fiveDigit,
+   DZ: fiveDigit,
+   EE: fiveDigit,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 13,
+    project: "validator.js",
+    slug: "validator-postal-az-hyphen",
+    title: "an Azerbaijani postal code with a hyphen was rejected",
+    summary:
+      "`isPostalCode` accepted `AZ1234` for Azerbaijan but not the hyphenated `AZ-1234`, which is the same code written with the separator that the published format lists as redundant.",
+    example:
+      "The pattern spelled the code as `AZ` immediately followed by four digits, so the optional separator Azerbaijani codes are written with never matched. The fix allows the hyphen.",
+    cause:
+      "The locale pattern left out the separator between the country prefix and the digits. The fix accepts it, and the invalid samples `AZ100`, `AZ34340`, `EN2020` and `AY3030` still fail.",
+    action: "checkAzerbaijaniCode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAzerbaijaniCode",
+    property:
+      "`checkAzerbaijaniCode` checks the value and records the answer. `keepsAzerbaijaniCode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAzerbaijaniCode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAzerbaijaniCode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAzerbaijaniCode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("AZ-1234", "AZ");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+index 185cd5f..1c0684a 100644
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -12,3 +12,3 @@ const patterns = {
+   AU: fourDigit,
+-  AZ: /^AZ\\d{4}$/,
++  AZ: /^AZ-?\\d{4}$/,
+   BA: /^([7-8]\\d{4}$)/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isISO4217.js",
+    line: 30,
+    project: "validator.js",
+    slug: "validator-currency-zwg",
+    title: "the Zimbabwe Gold currency code was rejected",
+    summary:
+      "`isISO4217` listed `ZWL` but not `ZWG`, the code ISO 4217 assigned to the currency that replaced it in 2024.",
+    example:
+      "The currency table is a snapshot, and the entry for Zimbabwe still named only the withdrawn dollar. The fix adds `ZWG` beside it, so both the current and the retired code are accepted.",
+    cause:
+      "The list of codes stopped at the currency Zimbabwe used before 2024. The fix adds the code that replaced it while keeping the older one.",
+    action: "checkZimbabweGold()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsZimbabweGold",
+    property:
+      "`checkZimbabweGold` checks the value and records the answer. `keepsZimbabweGold` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkZimbabweGold>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkZimbabweGold = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsZimbabweGold = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isISO4217("ZWG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isISO4217.js b/src/lib/isISO4217.js
+--- a/src/lib/isISO4217.js
++++ b/src/lib/isISO4217.js
+@@ -27,7 +27,7 @@
+   'WST',
+   'XAF', 'XAG', 'XAU', 'XBA', 'XBB', 'XBC', 'XBD', 'XCD', 'XDR', 'XOF', 'XPD', 'XPF', 'XPT', 'XSU', 'XTS', 'XUA', 'XXX',
+   'YER',
+-  'ZAR', 'ZMW', 'ZWL',
++  'ZAR', 'ZMW', 'ZWG', 'ZWL',
+ ]);
+ 
+ export default function isISO4217(str) {
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 78,
+    project: "validator.js",
+    slug: "validator-iban-sd",
+    title: "a Sudanese IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Sudan, so an eighteen-character Sudanese IBAN failed even though its account number follows the registry format.",
+    example:
+      "Sudan's IBAN is `SD` followed by two check digits and fourteen digits of account number, an eighteen-character format in the registry. The table had no `SD` entry, so the country code was unknown and the number was refused. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Sudan was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkSudaneseIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSudaneseIban",
+    property:
+      "`checkSudaneseIban` checks the account number and records the answer. `keepsSudaneseIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSudaneseIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSudaneseIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSudaneseIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("SD3911111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -77,2 +77,3 @@
+   SC: /^(SC[0-9]{2})[A-Z]{4}\\d{20}[A-Z]{3}$/,
++  SD: /^(SD[0-9]{2})\\d{14}$/,
+   SE: /^(SE[0-9]{2})\\d{20}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 82,
+    project: "validator.js",
+    slug: "validator-iban-so",
+    title: "a Somali IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Somalia, so a twenty-three-character Somali IBAN failed although its account number follows the registry format.",
+    example:
+      "Somalia's IBAN is `SO` followed by two check digits and nineteen digits, a twenty-three-character format in the registry. The table had no `SO` entry, so the country code was unknown. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Somalia was not in it. The fix adds the format.",
+    action: "checkSomaliIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSomaliIban",
+    property:
+      "`checkSomaliIban` checks the account number and records the answer. `keepsSomaliIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSomaliIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSomaliIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSomaliIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("SO171111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -81,2 +81,3 @@
+   SM: /^(SM[0-9]{2})[A-Z]{1}\\d{10}[A-Z0-9]{12}$/,
++  SO: /^(SO[0-9]{2})\\d{19}$/,
+   SV: /^(SV[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 69,
+    project: "validator.js",
+    slug: "validator-iban-om",
+    title: "an Omani IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Oman, so a twenty-three-character Omani IBAN failed although its account number follows the registry format.",
+    example:
+      "Oman's IBAN is `OM`, two check digits, three digits and sixteen alphanumeric characters, a twenty-three-character format in the registry. The table had no `OM` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Oman was not in it. The fix adds the format.",
+    action: "checkOmaniIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsOmaniIban",
+    property:
+      "`checkOmaniIban` checks the account number and records the answer. `keepsOmaniIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkOmaniIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkOmaniIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsOmaniIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("OM73111A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -68,2 +68,3 @@
+   NO: /^(NO[0-9]{2})\\d{11}$/,
++  OM: /^(OM[0-9]{2})\\d{3}[A-Z0-9]{16}$/,
+   PK: /^(PK[0-9]{2})[A-Z0-9]{4}\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 63,
+    project: "validator.js",
+    slug: "validator-iban-mn",
+    title: "a Mongolian IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Mongolia, so a twenty-character Mongolian IBAN failed although its account number follows the registry format.",
+    example:
+      "Mongolia's IBAN is `MN`, two check digits and sixteen digits, a twenty-character format in the registry. The table had no `MN` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Mongolia was not in it. The fix adds the format.",
+    action: "checkMongolianIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMongolianIban",
+    property:
+      "`checkMongolianIban` checks the account number and records the answer. `keepsMongolianIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMongolianIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMongolianIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMongolianIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("MN361111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -62,2 +62,3 @@
+   MK: /^(MK[0-9]{2})\\d{3}[A-Z0-9]{10}\\d{2}$/,
++  MN: /^(MN[0-9]{2})\\d{16}$/,
+   MR: /^(MR[0-9]{2})\\d{23}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 67,
+    project: "validator.js",
+    slug: "validator-iban-ni",
+    title: "a Nicaraguan IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Nicaragua, so a twenty-eight-character Nicaraguan IBAN failed although its account number follows the registry format.",
+    example:
+      "Nicaragua's IBAN is `NI`, two check digits, four letters and twenty digits, a twenty-eight-character format in the registry. The table had no `NI` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Nicaragua was not in it. The fix adds the format.",
+    action: "checkNicaraguanIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNicaraguanIban",
+    property:
+      "`checkNicaraguanIban` checks the account number and records the answer. `keepsNicaraguanIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNicaraguanIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNicaraguanIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNicaraguanIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("NI46BBBB11111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -66,2 +66,3 @@
+   MZ: /^(MZ[0-9]{2})\\d{21}$/,
++  NI: /^(NI[0-9]{2})[A-Z]{4}\\d{20}$/,
+   NL: /^(NL[0-9]{2})[A-Z]{4}\\d{10}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 76,
+    project: "validator.js",
+    slug: "validator-iban-ru",
+    title: "a Russian IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Russia, so a thirty-three-character Russian IBAN failed although its account number follows the registry format.",
+    example:
+      "Russia's IBAN is `RU`, two check digits, fourteen digits and fifteen alphanumeric characters, a thirty-three-character format in the registry. The table had no `RU` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Russia was not in it. The fix adds the format.",
+    action: "checkRussianIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsRussianIban",
+    property:
+      "`checkRussianIban` checks the account number and records the answer. `keepsRussianIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkRussianIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkRussianIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsRussianIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("RU8111111111111111A1A1A1A1A1A1A1A");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -75,2 +75,3 @@
+   RS: /^(RS[0-9]{2})\\d{18}$/,
++  RU: /^(RU[0-9]{2})\\d{14}[A-Z0-9]{15}$/,
+   SA: /^(SA[0-9]{2})\\d{2}[A-Z0-9]{18}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 12,
+    project: "validator.js",
+    slug: "validator-iban-ao",
+    title: "an IBAN from Angola was rejected",
+    summary:
+      "`isIBAN` had no entry for Angola, so a 25-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Angola issues 25-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{21}$`. The table had no `AO` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Angola was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkAOIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAOIban",
+    property:
+      "`checkAOIban` checks the account number and records the answer. `keepsAOIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAOIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAOIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAOIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("AO77111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -12,2 +12,3 @@
+   AL: /^(AL[0-9]{2})\\d{8}[A-Z0-9]{16}$/,
++  AO: /^(AO[0-9]{2})\\d{21}$/,
+   AT: /^(AT[0-9]{2})\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 16,
+    project: "validator.js",
+    slug: "validator-iban-bf",
+    title: "an IBAN from Burkina Faso was rejected",
+    summary:
+      "`isIBAN` had no entry for Burkina Faso, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Burkina Faso issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z0-9]{2}[0-9]{22}$`. The table had no `BF` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Burkina Faso was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkBFIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBFIban",
+    property:
+      "`checkBFIban` checks the account number and records the answer. `keepsBFIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBFIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBFIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBFIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("BF92A11111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -16,2 +16,3 @@
+   BE: /^(BE[0-9]{2})\\d{12}$/,
++  BF: /^(BF[0-9]{2})[A-Z0-9]{2}\\d{22}$/,
+   BG: /^(BG[0-9]{2})[A-Z]{4}\\d{6}[A-Z0-9]{8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 18,
+    project: "validator.js",
+    slug: "validator-iban-bi",
+    title: "an IBAN from Burundi was rejected",
+    summary:
+      "`isIBAN` had no entry for Burundi, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Burundi issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `BI` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Burundi was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkBIIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBIIban",
+    property:
+      "`checkBIIban` checks the account number and records the answer. `keepsBIIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBIIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBIIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBIIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("BI7111111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -18,2 +18,3 @@
+   BH: /^(BH[0-9]{2})[A-Z]{4}[A-Z0-9]{14}$/,
++  BI: /^(BI[0-9]{2})\\d{23}$/,
+   BR: /^(BR[0-9]{2})\\d{23}[A-Z]{1}[A-Z0-9]{1}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 18,
+    project: "validator.js",
+    slug: "validator-iban-bj",
+    title: "an IBAN from Benin was rejected",
+    summary:
+      "`isIBAN` had no entry for Benin, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Benin issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z0-9]{2}[0-9]{22}$`. The table had no `BJ` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Benin was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkBJIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBJIban",
+    property:
+      "`checkBJIban` checks the account number and records the answer. `keepsBJIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBJIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBJIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBJIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("BJ80A11111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -18,2 +18,3 @@
+   BH: /^(BH[0-9]{2})[A-Z]{4}[A-Z0-9]{14}$/,
++  BJ: /^(BJ[0-9]{2})[A-Z0-9]{2}\\d{22}$/,
+   BR: /^(BR[0-9]{2})\\d{23}[A-Z]{1}[A-Z0-9]{1}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 20,
+    project: "validator.js",
+    slug: "validator-iban-cf",
+    title: "an IBAN from Central African Republic was rejected",
+    summary:
+      "`isIBAN` had no entry for Central African Republic, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Central African Republic issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `CF` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Central African Republic was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkCFIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCFIban",
+    property:
+      "`checkCFIban` checks the account number and records the answer. `keepsCFIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCFIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCFIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCFIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("CF7111111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -20,2 +20,3 @@
+   BY: /^(BY[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  CF: /^(CF[0-9]{2})\\d{23}$/,
+   CH: /^(CH[0-9]{2})\\d{5}[A-Z0-9]{12}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 20,
+    project: "validator.js",
+    slug: "validator-iban-cg",
+    title: "an IBAN from Republic of the Congo was rejected",
+    summary:
+      "`isIBAN` had no entry for Republic of the Congo, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Republic of the Congo issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `CG` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Republic of the Congo was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkCGIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCGIban",
+    property:
+      "`checkCGIban` checks the account number and records the answer. `keepsCGIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCGIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCGIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCGIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("CG6811111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -20,2 +20,3 @@
+   BY: /^(BY[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  CG: /^(CG[0-9]{2})\\d{23}$/,
+   CH: /^(CH[0-9]{2})\\d{5}[A-Z0-9]{12}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 21,
+    project: "validator.js",
+    slug: "validator-iban-ci",
+    title: "an IBAN from Cote d'Ivoire was rejected",
+    summary:
+      "`isIBAN` had no entry for Cote d'Ivoire, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Cote d'Ivoire issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z]{1}[0-9]{23}$`. The table had no `CI` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Cote d'Ivoire was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkCIIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCIIban",
+    property:
+      "`checkCIIban` checks the account number and records the answer. `keepsCIIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCIIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCIIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCIIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("CI17B11111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -21,2 +21,3 @@
+   CH: /^(CH[0-9]{2})\\d{5}[A-Z0-9]{12}$/,
++  CI: /^(CI[0-9]{2})[A-Z]{1}\\d{23}$/,
+   CR: /^(CR[0-9]{2})\\d{18}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 21,
+    project: "validator.js",
+    slug: "validator-iban-cm",
+    title: "an IBAN from Cameroon was rejected",
+    summary:
+      "`isIBAN` had no entry for Cameroon, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Cameroon issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `CM` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Cameroon was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkCMIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCMIban",
+    property:
+      "`checkCMIban` checks the account number and records the answer. `keepsCMIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCMIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCMIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCMIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("CM5011111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -21,2 +21,3 @@
+   CH: /^(CH[0-9]{2})\\d{5}[A-Z0-9]{12}$/,
++  CM: /^(CM[0-9]{2})\\d{23}$/,
+   CR: /^(CR[0-9]{2})\\d{18}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 13,
+    project: "validator.js",
+    slug: "validator-iban-ax",
+    title: "an IBAN from Åland Islands was rejected",
+    summary:
+      "`isIBAN` had no entry for Åland Islands, so a 18-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Åland Islands issues 18-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{14}$`. The table had no `AX` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Åland Islands was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkAXIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAXIban",
+    property:
+      "`checkAXIban` checks the account number and records the answer. `keepsAXIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAXIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAXIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAXIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("AX4411111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -13,2 +13,3 @@
+   AT: /^(AT[0-9]{2})\\d{16}$/,
++  AX: /^(AX[0-9]{2})\\d{14}$/,
+   AZ: /^(AZ[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 18,
+    project: "validator.js",
+    slug: "validator-iban-bl",
+    title: "an IBAN from Saint Barthélemy was rejected",
+    summary:
+      "`isIBAN` had no entry for Saint Barthélemy, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Saint Barthélemy issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `BL` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Saint Barthélemy was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkBLIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBLIban",
+    property:
+      "`checkBLIban` checks the account number and records the answer. `keepsBLIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBLIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBLIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBLIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("BL741111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -18,2 +18,3 @@
+   BH: /^(BH[0-9]{2})[A-Z]{4}[A-Z0-9]{14}$/,
++  BL: /^(BL[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   BR: /^(BR[0-9]{2})\\d{23}[A-Z]{1}[A-Z0-9]{1}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 22,
+    project: "validator.js",
+    slug: "validator-iban-cv",
+    title: "an IBAN from Cape Verde was rejected",
+    summary:
+      "`isIBAN` had no entry for Cape Verde, so a 25-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Cape Verde issues 25-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{21}$`. The table had no `CV` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Cape Verde was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkCVIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCVIban",
+    property:
+      "`checkCVIban` checks the account number and records the answer. `keepsCVIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCVIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCVIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCVIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("CV38111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -22,2 +22,3 @@
+   CR: /^(CR[0-9]{2})\\d{18}$/,
++  CV: /^(CV[0-9]{2})\\d{21}$/,
+   CY: /^(CY[0-9]{2})\\d{8}[A-Z0-9]{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 25,
+    project: "validator.js",
+    slug: "validator-iban-dj",
+    title: "an IBAN from Djibouti was rejected",
+    summary:
+      "`isIBAN` had no entry for Djibouti, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Djibouti issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `DJ` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Djibouti was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkDJIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsDJIban",
+    property:
+      "`checkDJIban` checks the account number and records the answer. `keepsDJIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkDJIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkDJIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsDJIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("DJ5011111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -25,2 +25,3 @@
+   DE: /^(DE[0-9]{2})\\d{18}$/,
++  DJ: /^(DJ[0-9]{2})\\d{23}$/,
+   DK: /^(DK[0-9]{2})\\d{14}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 32,
+    project: "validator.js",
+    slug: "validator-iban-fk",
+    title: "an IBAN from Falkland Islands (Malvinas) was rejected",
+    summary:
+      "`isIBAN` had no entry for Falkland Islands (Malvinas), so a 18-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Falkland Islands (Malvinas) issues 18-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z]{2}[0-9]{12}$`. The table had no `FK` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Falkland Islands (Malvinas) was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkFKIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsFKIban",
+    property:
+      "`checkFKIban` checks the account number and records the answer. `keepsFKIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkFKIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkFKIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsFKIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("FK11BB111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -32,2 +32,3 @@
+   FI: /^(FI[0-9]{2})\\d{14}$/,
++  FK: /^(FK[0-9]{2})[A-Z]{2}\\d{12}$/,
+   FO: /^(FO[0-9]{2})\\d{14}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 34,
+    project: "validator.js",
+    slug: "validator-iban-ga",
+    title: "an IBAN from Gabon was rejected",
+    summary:
+      "`isIBAN` had no entry for Gabon, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Gabon issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `GA` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Gabon was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkGAIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGAIban",
+    property:
+      "`checkGAIban` checks the account number and records the answer. `keepsGAIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGAIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGAIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGAIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("GA5011111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -34,2 +34,3 @@
+   FR: /^(FR[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
++  GA: /^(GA[0-9]{2})\\d{23}$/,
+   GB: /^(GB[0-9]{2})[A-Z]{4}\\d{14}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 36,
+    project: "validator.js",
+    slug: "validator-iban-gf",
+    title: "an IBAN from French Guiana was rejected",
+    summary:
+      "`isIBAN` had no entry for French Guiana, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "French Guiana issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `GF` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and French Guiana was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkGFIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGFIban",
+    property:
+      "`checkGFIban` checks the account number and records the answer. `keepsGFIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGFIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGFIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGFIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("GF471111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -36,2 +36,3 @@
+   GE: /^(GE[0-9]{2})[A-Z0-9]{2}\\d{16}$/,
++  GF: /^(GF[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   GI: /^(GI[0-9]{2})[A-Z]{4}[A-Z0-9]{15}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 38,
+    project: "validator.js",
+    slug: "validator-iban-gp",
+    title: "an IBAN from Guadeloupe was rejected",
+    summary:
+      "`isIBAN` had no entry for Guadeloupe, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Guadeloupe issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `GP` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Guadeloupe was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkGPIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGPIban",
+    property:
+      "`checkGPIban` checks the account number and records the answer. `keepsGPIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGPIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGPIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGPIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("GP171111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -38,2 +38,3 @@
+   GL: /^(GL[0-9]{2})\\d{14}$/,
++  GP: /^(GP[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   GR: /^(GR[0-9]{2})\\d{7}[A-Z0-9]{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 38,
+    project: "validator.js",
+    slug: "validator-iban-gq",
+    title: "an IBAN from Equatorial Guinea was rejected",
+    summary:
+      "`isIBAN` had no entry for Equatorial Guinea, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Equatorial Guinea issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `GQ` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Equatorial Guinea was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkGQIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGQIban",
+    property:
+      "`checkGQIban` checks the account number and records the answer. `keepsGQIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGQIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGQIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGQIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("GQ0211111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -38,2 +38,3 @@
+   GL: /^(GL[0-9]{2})\\d{14}$/,
++  GQ: /^(GQ[0-9]{2})\\d{23}$/,
+   GR: /^(GR[0-9]{2})\\d{7}[A-Z0-9]{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 40,
+    project: "validator.js",
+    slug: "validator-iban-gw",
+    title: "an IBAN from Guinea-Bissau was rejected",
+    summary:
+      "`isIBAN` had no entry for Guinea-Bissau, so a 25-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Guinea-Bissau issues 25-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z]{2}[0-9]{19}$`. The table had no `GW` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Guinea-Bissau was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkGWIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGWIban",
+    property:
+      "`checkGWIban` checks the account number and records the answer. `keepsGWIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGWIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGWIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGWIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("GW81BB1111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -40,2 +40,3 @@
+   GT: /^(GT[0-9]{2})[A-Z0-9]{4}[A-Z0-9]{20}$/,
++  GW: /^(GW[0-9]{2})[A-Z]{2}\\d{19}$/,
+   HR: /^(HR[0-9]{2})\\d{17}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 40,
+    project: "validator.js",
+    slug: "validator-iban-hn",
+    title: "an IBAN from Honduras was rejected",
+    summary:
+      "`isIBAN` had no entry for Honduras, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Honduras issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z]{4}[0-9]{20}$`. The table had no `HN` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Honduras was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkHNIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsHNIban",
+    property:
+      "`checkHNIban` checks the account number and records the answer. `keepsHNIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkHNIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkHNIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsHNIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("HN85BBBB11111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -40,2 +40,3 @@
+   GT: /^(GT[0-9]{2})[A-Z0-9]{4}[A-Z0-9]{20}$/,
++  HN: /^(HN[0-9]{2})[A-Z]{4}\\d{20}$/,
+   HR: /^(HR[0-9]{2})\\d{17}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 49,
+    project: "validator.js",
+    slug: "validator-iban-km",
+    title: "an IBAN from Comoros was rejected",
+    summary:
+      "`isIBAN` had no entry for Comoros, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Comoros issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `KM` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Comoros was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkKMIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsKMIban",
+    property:
+      "`checkKMIban` checks the account number and records the answer. `keepsKMIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkKMIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkKMIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsKMIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("KM7511111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -49,2 +49,3 @@
+   JO: /^(JO[0-9]{2})[A-Z]{4}\\d{22}$/,
++  KM: /^(KM[0-9]{2})\\d{23}$/,
+   KW: /^(KW[0-9]{2})[A-Z]{4}[A-Z0-9]{22}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 57,
+    project: "validator.js",
+    slug: "validator-iban-ly",
+    title: "an IBAN from Libya was rejected",
+    summary:
+      "`isIBAN` had no entry for Libya, so a 25-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Libya issues 25-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{21}$`. The table had no `LY` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Libya was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkLYIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLYIban",
+    property:
+      "`checkLYIban` checks the account number and records the answer. `keepsLYIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLYIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLYIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLYIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("LY45111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -57,2 +57,3 @@
+   LV: /^(LV[0-9]{2})[A-Z]{4}[A-Z0-9]{13}$/,
++  LY: /^(LY[0-9]{2})\\d{21}$/,
+   MA: /^(MA[0-9]{26})$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 61,
+    project: "validator.js",
+    slug: "validator-iban-mf",
+    title: "an IBAN from Saint Martin (French part) was rejected",
+    summary:
+      "`isIBAN` had no entry for Saint Martin (French part), so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Saint Martin (French part) issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `MF` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Saint Martin (French part) was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkMFIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMFIban",
+    property:
+      "`checkMFIban` checks the account number and records the answer. `keepsMFIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMFIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMFIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMFIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("MF901111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -61,2 +61,3 @@
+   ME: /^(ME[0-9]{2})\\d{18}$/,
++  MF: /^(MF[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   MK: /^(MK[0-9]{2})\\d{3}[A-Z0-9]{10}\\d{2}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 61,
+    project: "validator.js",
+    slug: "validator-iban-mg",
+    title: "an IBAN from Madagascar was rejected",
+    summary:
+      "`isIBAN` had no entry for Madagascar, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Madagascar issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `MG` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Madagascar was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkMGIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMGIban",
+    property:
+      "`checkMGIban` checks the account number and records the answer. `keepsMGIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMGIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMGIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMGIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("MG7511111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -61,2 +61,3 @@
+   ME: /^(ME[0-9]{2})\\d{18}$/,
++  MG: /^(MG[0-9]{2})\\d{23}$/,
+   MK: /^(MK[0-9]{2})\\d{3}[A-Z0-9]{10}\\d{2}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 62,
+    project: "validator.js",
+    slug: "validator-iban-ml",
+    title: "an IBAN from Mali was rejected",
+    summary:
+      "`isIBAN` had no entry for Mali, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Mali issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z0-9]{2}[0-9]{22}$`. The table had no `ML` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Mali was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkMLIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMLIban",
+    property:
+      "`checkMLIban` checks the account number and records the answer. `keepsMLIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMLIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMLIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMLIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("ML72A11111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -62,2 +62,3 @@
+   MK: /^(MK[0-9]{2})\\d{3}[A-Z0-9]{10}\\d{2}$/,
++  ML: /^(ML[0-9]{2})[A-Z0-9]{2}\\d{22}$/,
+   MR: /^(MR[0-9]{2})\\d{23}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 62,
+    project: "validator.js",
+    slug: "validator-iban-mq",
+    title: "an IBAN from Martinique was rejected",
+    summary:
+      "`isIBAN` had no entry for Martinique, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Martinique issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `MQ` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Martinique was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkMQIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMQIban",
+    property:
+      "`checkMQIban` checks the account number and records the answer. `keepsMQIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMQIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMQIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMQIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("MQ571111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -62,2 +62,3 @@
+   MK: /^(MK[0-9]{2})\\d{3}[A-Z0-9]{10}\\d{2}$/,
++  MQ: /^(MQ[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   MR: /^(MR[0-9]{2})\\d{23}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 66,
+    project: "validator.js",
+    slug: "validator-iban-nc",
+    title: "an IBAN from New Caledonia was rejected",
+    summary:
+      "`isIBAN` had no entry for New Caledonia, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "New Caledonia issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `NC` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and New Caledonia was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkNCIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNCIban",
+    property:
+      "`checkNCIban` checks the account number and records the answer. `keepsNCIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNCIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNCIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNCIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("NC901111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -66,2 +66,3 @@
+   MZ: /^(MZ[0-9]{2})\\d{21}$/,
++  NC: /^(NC[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   NL: /^(NL[0-9]{2})[A-Z]{4}\\d{10}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 66,
+    project: "validator.js",
+    slug: "validator-iban-ne",
+    title: "an IBAN from Niger was rejected",
+    summary:
+      "`isIBAN` had no entry for Niger, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Niger issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z]{2}[0-9]{22}$`. The table had no `NE` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Niger was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkNEIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNEIban",
+    property:
+      "`checkNEIban` checks the account number and records the answer. `keepsNEIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNEIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNEIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNEIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("NE50BB1111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -66,2 +66,3 @@
+   MZ: /^(MZ[0-9]{2})\\d{21}$/,
++  NE: /^(NE[0-9]{2})[A-Z]{2}\\d{22}$/,
+   NL: /^(NL[0-9]{2})[A-Z]{4}\\d{10}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 68,
+    project: "validator.js",
+    slug: "validator-iban-pf",
+    title: "an IBAN from French Polynesia was rejected",
+    summary:
+      "`isIBAN` had no entry for French Polynesia, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "French Polynesia issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `PF` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and French Polynesia was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkPFIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsPFIban",
+    property:
+      "`checkPFIban` checks the account number and records the answer. `keepsPFIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkPFIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkPFIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsPFIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("PF631111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -68,2 +68,3 @@
+   NO: /^(NO[0-9]{2})\\d{11}$/,
++  PF: /^(PF[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   PK: /^(PK[0-9]{2})[A-Z0-9]{4}\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 70,
+    project: "validator.js",
+    slug: "validator-iban-pm",
+    title: "an IBAN from Saint Pierre and Miquelon was rejected",
+    summary:
+      "`isIBAN` had no entry for Saint Pierre and Miquelon, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Saint Pierre and Miquelon issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `PM` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Saint Pierre and Miquelon was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkPMIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsPMIban",
+    property:
+      "`checkPMIban` checks the account number and records the answer. `keepsPMIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkPMIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkPMIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsPMIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("PM421111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -70,2 +70,3 @@
+   PL: /^(PL[0-9]{2})\\d{24}$/,
++  PM: /^(PM[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   PS: /^(PS[0-9]{2})[A-Z]{4}[A-Z0-9]{21}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 73,
+    project: "validator.js",
+    slug: "validator-iban-re",
+    title: "an IBAN from Reunion was rejected",
+    summary:
+      "`isIBAN` had no entry for Reunion, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Reunion issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `RE` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Reunion was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkREIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsREIban",
+    property:
+      "`checkREIban` checks the account number and records the answer. `keepsREIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkREIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkREIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsREIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("RE481111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -73,2 +73,3 @@
+   QA: /^(QA[0-9]{2})[A-Z]{4}[A-Z0-9]{21}$/,
++  RE: /^(RE[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   RO: /^(RO[0-9]{2})[A-Z]{4}[A-Z0-9]{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 81,
+    project: "validator.js",
+    slug: "validator-iban-sn",
+    title: "an IBAN from Senegal was rejected",
+    summary:
+      "`isIBAN` had no entry for Senegal, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Senegal issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z]{2}[0-9]{22}$`. The table had no `SN` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Senegal was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkSNIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSNIban",
+    property:
+      "`checkSNIban` checks the account number and records the answer. `keepsSNIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSNIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSNIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSNIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("SN75BB1111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -81,2 +81,3 @@
+   SM: /^(SM[0-9]{2})[A-Z]{1}\\d{10}[A-Z0-9]{12}$/,
++  SN: /^(SN[0-9]{2})[A-Z]{2}\\d{22}$/,
+   SV: /^(SV[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 81,
+    project: "validator.js",
+    slug: "validator-iban-st",
+    title: "an IBAN from Sao Tome and Principe was rejected",
+    summary:
+      "`isIBAN` had no entry for Sao Tome and Principe, so a 25-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Sao Tome and Principe issues 25-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{21}$`. The table had no `ST` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Sao Tome and Principe was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkSTIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSTIban",
+    property:
+      "`checkSTIban` checks the account number and records the answer. `keepsSTIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSTIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSTIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSTIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("ST94111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -81,2 +81,3 @@
+   SM: /^(SM[0-9]{2})[A-Z]{1}\\d{10}[A-Z0-9]{12}$/,
++  ST: /^(ST[0-9]{2})\\d{21}$/,
+   SV: /^(SV[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 82,
+    project: "validator.js",
+    slug: "validator-iban-td",
+    title: "an IBAN from Chad was rejected",
+    summary:
+      "`isIBAN` had no entry for Chad, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Chad issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{23}$`. The table had no `TD` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Chad was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkTDIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsTDIban",
+    property:
+      "`checkTDIban` checks the account number and records the answer. `keepsTDIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkTDIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkTDIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsTDIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("TD2111111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -82,2 +82,3 @@
+   SV: /^(SV[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  TD: /^(TD[0-9]{2})\\d{23}$/,
+   TL: /^(TL[0-9]{2})\\d{19}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 82,
+    project: "validator.js",
+    slug: "validator-iban-tf",
+    title: "an IBAN from French Southern Territories was rejected",
+    summary:
+      "`isIBAN` had no entry for French Southern Territories, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "French Southern Territories issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `TF` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and French Southern Territories was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkTFIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsTFIban",
+    property:
+      "`checkTFIban` checks the account number and records the answer. `keepsTFIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkTFIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkTFIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsTFIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("TF271111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -82,2 +82,3 @@
+   SV: /^(SV[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  TF: /^(TF[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   TL: /^(TL[0-9]{2})\\d{19}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 82,
+    project: "validator.js",
+    slug: "validator-iban-tg",
+    title: "an IBAN from Togo was rejected",
+    summary:
+      "`isIBAN` had no entry for Togo, so a 28-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Togo issues 28-character IBANs: the country code, two check digits and a bank account number matching `^[A-Z]{2}[0-9]{22}$`. The table had no `TG` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Togo was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkTGIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsTGIban",
+    property:
+      "`checkTGIban` checks the account number and records the answer. `keepsTGIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkTGIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkTGIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsTGIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("TG87BB1111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -82,2 +82,3 @@
+   SV: /^(SV[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  TG: /^(TG[0-9]{2})[A-Z]{2}\\d{22}$/,
+   TL: /^(TL[0-9]{2})\\d{19}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 88,
+    project: "validator.js",
+    slug: "validator-iban-wf",
+    title: "an IBAN from Wallis and Futuna was rejected",
+    summary:
+      "`isIBAN` had no entry for Wallis and Futuna, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Wallis and Futuna issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `WF` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Wallis and Futuna was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkWFIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsWFIban",
+    property:
+      "`checkWFIban` checks the account number and records the answer. `keepsWFIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkWFIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkWFIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsWFIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("WF971111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -88,2 +88,3 @@
+   VG: /^(VG[0-9]{2})[A-Z]{4}\\d{16}$/,
++  WF: /^(WF[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+   XK: /^(XK[0-9]{2})\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 89,
+    project: "validator.js",
+    slug: "validator-iban-yt",
+    title: "an IBAN from Mayotte was rejected",
+    summary:
+      "`isIBAN` had no entry for Mayotte, so a 27-character account number from that country failed even though its bank code follows the registry format.",
+    example:
+      "Mayotte issues 27-character IBANs: the country code, two check digits and a bank account number matching `^[0-9]{10}[A-Z0-9]{11}[0-9]{2}$`. The table had no `YT` entry, so the country was treated as unknown and the number was refused.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Mayotte was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkYTIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsYTIban",
+    property:
+      "`checkYTIban` checks the account number and records the answer. `keepsYTIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkYTIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkYTIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsYTIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("YT371111111111A1A1A1A1A1A11");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -89,2 +89,3 @@
+   XK: /^(XK[0-9]{2})\\d{16}$/,
++  YT: /^(YT[0-9]{2})\\d{10}[A-Z0-9]{11}\\d{2}$/,
+ };
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 14,
+    project: "validator.js",
+    slug: "validator-iban-az-format",
+    title: "the IBAN pattern for Azerbaijan was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Azerbaijan IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Azerbaijan's 28-character IBAN has the shape `^[A-Z]{4}[A-Z0-9]{20}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `AZ92BBBBA1A1A1A1A1A1A1A1A1A1` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkAZIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAZIbanFormat",
+    property:
+      "`checkAZIbanFormat` checks the account number and records the answer. `keepsAZIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAZIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAZIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAZIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("AZ92BBBBA1A1A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -13,3 +13,3 @@
+   AT: /^(AT[0-9]{2})\\d{16}$/,
+-  AZ: /^(AZ[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  AZ: /^(AZ[0-9]{2})[A-Z]{4}[A-Z0-9]{20}$/,
+   BA: /^(BA[0-9]{2})\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 20,
+    project: "validator.js",
+    slug: "validator-iban-by-format",
+    title: "the IBAN pattern for Belarus was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Belarus IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Belarus's 28-character IBAN has the shape `^[A-Z]{4}[0-9]{4}[A-Z0-9]{16}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `BY19BBBB1111A1A1A1A1A1A1A1A1` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkBYIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBYIbanFormat",
+    property:
+      "`checkBYIbanFormat` checks the account number and records the answer. `keepsBYIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBYIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBYIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBYIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("BY19BBBB1111A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -19,3 +19,3 @@
+   BR: /^(BR[0-9]{2})\\d{23}[A-Z]{1}[A-Z0-9]{1}$/,
+-  BY: /^(BY[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  BY: /^(BY[0-9]{2})[A-Z]{4}\\d{4}[A-Z0-9]{16}$/,
+   CH: /^(CH[0-9]{2})\\d{5}[A-Z0-9]{12}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 43,
+    project: "validator.js",
+    slug: "validator-iban-ie-format",
+    title: "the IBAN pattern for Ireland was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Ireland IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Ireland's 22-character IBAN has the shape `^[A-Z0-9]{4}[0-9]{14}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `IE95A1A111111111111111` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkIEIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsIEIbanFormat",
+    property:
+      "`checkIEIbanFormat` checks the account number and records the answer. `keepsIEIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkIEIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkIEIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsIEIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("IE95A1A111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -42,3 +42,3 @@
+   HU: /^(HU[0-9]{2})\\d{24}$/,
+-  IE: /^(IE[0-9]{2})[A-Z]{4}\\d{14}$/,
++  IE: /^(IE[0-9]{2})[A-Z0-9]{4}\\d{14}$/,
+   IL: /^(IL[0-9]{2})\\d{19}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 49,
+    project: "validator.js",
+    slug: "validator-iban-jo-format",
+    title: "the IBAN pattern for Jordan was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Jordan IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Jordan's 30-character IBAN has the shape `^[A-Z]{4}[0-9]{4}[A-Z0-9]{18}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `JO12BBBB1111A1A1A1A1A1A1A1A1A1` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkJOIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsJOIbanFormat",
+    property:
+      "`checkJOIbanFormat` checks the account number and records the answer. `keepsJOIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkJOIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkJOIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsJOIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("JO12BBBB1111A1A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -48,3 +48,3 @@
+   IT: /^(IT[0-9]{2})[A-Z]{1}\\d{10}[A-Z0-9]{12}$/,
+-  JO: /^(JO[0-9]{2})[A-Z]{4}\\d{22}$/,
++  JO: /^(JO[0-9]{2})[A-Z]{4}\\d{4}[A-Z0-9]{18}$/,
+   KW: /^(KW[0-9]{2})[A-Z]{4}[A-Z0-9]{22}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 71,
+    project: "validator.js",
+    slug: "validator-iban-ps-format",
+    title: "the IBAN pattern for State of Palestine was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a State of Palestine IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "State of Palestine's 29-character IBAN has the shape `^[A-Z0-9]{4}[0-9]{21}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `PS96A1A1111111111111111111111` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkPSIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsPSIbanFormat",
+    property:
+      "`checkPSIbanFormat` checks the account number and records the answer. `keepsPSIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkPSIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkPSIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsPSIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("PS96A1A1111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -70,3 +70,3 @@
+   PL: /^(PL[0-9]{2})\\d{24}$/,
+-  PS: /^(PS[0-9]{2})[A-Z]{4}[A-Z0-9]{21}$/,
++  PS: /^(PS[0-9]{2})[A-Z0-9]{4}\\d{21}$/,
+   PT: /^(PT[0-9]{2})\\d{21}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 88,
+    project: "validator.js",
+    slug: "validator-iban-vg-format",
+    title: "the IBAN pattern for Virgin Islands, British was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Virgin Islands, British IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Virgin Islands, British's 24-character IBAN has the shape `^[A-Z0-9]{4}[0-9]{16}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `VG77A1A11111111111111111` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkVGIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsVGIbanFormat",
+    property:
+      "`checkVGIbanFormat` checks the account number and records the answer. `keepsVGIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkVGIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkVGIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsVGIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("VG77A1A11111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -87,3 +87,3 @@
+   VA: /^(VA[0-9]{2})\\d{18}$/,
+-  VG: /^(VG[0-9]{2})[A-Z]{4}\\d{16}$/,
++  VG: /^(VG[0-9]{2})[A-Z0-9]{4}\\d{16}$/,
+   XK: /^(XK[0-9]{2})\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isISO6346.js",
+    line: 6,
+    project: "validator.js",
+    slug: "validator-container-owner-anchor",
+    title: "a container number without an owner code was accepted",
+    summary:
+      "`isISO6346` accepted `J123456`, which is only an equipment category followed by six digits, because the alternative for non-freight containers was not anchored to the start of the string.",
+    example:
+      "The pattern was `^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$`: the anchor belongs to the first alternative only, so any string whose last seven or eight characters begin with `J` or `Z` and end in digits passed, with or without a three-letter owner code. `12AJ123456` and even `J123456` were accepted.",
+    cause:
+      "The regular expression grouped the two equipment categories without repeating the start anchor, so the second alternative could match a suffix. The fix anchors the whole expression and requires the three-letter owner code for both categories.",
+    action: "checkOwnerCode()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsBareCategory",
+    property:
+      "`checkOwnerCode` checks the bare category code and records the answer. `rejectsBareCategory` requires it to be refused while real container numbers still pass.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkOwnerCode>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkOwnerCode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsBareCategory = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isISO6346("J123456");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isISO6346.js b/src/lib/isISO6346.js
+--- a/src/lib/isISO6346.js
++++ b/src/lib/isISO6346.js
+@@ -5,3 +5,3 @@
+ // for other container types (J and Z)
+-const isISO6346Str = /^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$/;
++const isISO6346Str = /^[A-Z]{3}(U[0-9]{7}|[JZ][0-9]{6,7})$/;
+ const isDigit = /^[0-9]$/;
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isISO8601.js",
+    line: 6,
+    project: "validator.js",
+    slug: "validator-iso8601-leap-second",
+    title: "a timestamp with a leap second was rejected",
+    summary:
+      "`isISO8601` limited the seconds field to 59, so a timestamp that records a leap second, such as `2016-12-31T23:59:60Z`, was refused.",
+    example:
+      "ISO 8601 and RFC 3339 both allow the second to be 60 for a leap second; the pattern spelled the seconds as `[0-5]\\d`, so every such timestamp failed although the rest of the format was right.",
+    cause:
+      "The seconds field of both the plain and the strict-separator pattern was written as a two-digit class capped at 59. The fix allows 60 as well, and leaves 61 and above, the minute field and the calendar checks untouched.",
+    action: "checkLeapSecond()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLeapSecond",
+    property:
+      "`checkLeapSecond` validates the timestamp and records the answer. `keepsLeapSecond` requires it to be accepted while `23:59:61` and `23:60:00` stay rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLeapSecond>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLeapSecond = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLeapSecond = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isISO8601("2016-12-31T23:59:60Z", { strict: true });
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isISO8601.js b/src/lib/isISO8601.js
+--- a/src/lib/isISO8601.js
++++ b/src/lib/isISO8601.js
+@@ -4,5 +4,5 @@
+ // from http://goo.gl/0ejHHW
+-const iso8601 = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T\\s]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
++const iso8601 = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T\\s]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17(?:[0-5]\\d|60)([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
+ // same as above, except with a strict 'T' separator between date and time
+-const iso8601StrictSeparator = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
++const iso8601StrictSeparator = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17(?:[0-5]\\d|60)([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
+ /* eslint-enable max-len */
+`,
+  },
+  {
+    name: "tr46",
+    version: "7.0.0",
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["punycode", "regenerate", "@unicode/unicode-18.0.0"],
+    file: "index.js",
+    line: 292,
+    project: "tr46",
+    slug: "tr46-empty-label",
+    title: "a domain with an empty label was accepted",
+    summary:
+      "`toASCII` returned `a..b` unchanged, although the Unicode IDNA test vectors treat an empty label as an error for the ASCII form as well.",
+    example:
+      "IdnaTestV2 records `a..b; ; [X4_2]; ; [A4_2];`: the second field is empty and the status `A4_2` says the label between the dots is empty, so ToASCII must fail. tr46 returned the string unchanged because its only empty-label check sits behind the `verifyDNSLength` option, which is off by default.",
+    cause:
+      "The label list was built from a split on the dots and passed to the punycode step without looking for empty entries; the length verification that does check them is optional and off unless asked. The fix rejects an empty label during the conversion, keeping only the root label that follows a trailing dot.",
+    action: "checkEmptyLabel()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsEmptyLabel",
+    property:
+      "`checkEmptyLabel` converts the domain and records whether it produced a result. `rejectsEmptyLabel` requires the empty label to fail while ordinary domains and a trailing root dot still convert.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkEmptyLabel>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkEmptyLabel = () => {
+  tested = true;
+  accepts = outputs.domain !== null;
+};
+
+export const rejectsEmptyLabel = () => !tested || !accepts;`,
+    record: `import tr46 from "./module.js";
+
+const domain = tr46.toASCII("a..b");
+
+console.log(JSON.stringify({ domain }));`,
+    patch: `diff --git a/index.js b/index.js
+index 401114c..ba62b41 100644
+--- a/index.js
++++ b/index.js
+@@ -290,6 +290,15 @@ function toASCII(
+     ignoreInvalidPunycode,
+   });
+   let labels = result.string.split(".");
++
++  // A label must not be empty; only the root label that follows a trailing dot may be.
++  for (let i = 0; i < labels.length; ++i) {
++    if (labels[i].length === 0 && !(i === labels.length - 1 && labels.length > 1)) {
++      result.error = true;
++      break;
++    }
++  }
++
+   labels = labels.map((l) => {
+     if (containsNonASCII(l)) {
+       try {
+diff --git a/package-lock.json b/package-lock.json
+index 474d0d1..b4d1932 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -14,7 +14,7 @@
+       "devDependencies": {
+         "@domenic/eslint-config": "^6.1.0",
+         "@stylistic/eslint-plugin": "^5.10.0",
+-        "@unicode/unicode-18.0.0": "^2.1.0",
++        "@unicode/unicode-18.0.0": "^2.1.1",
+         "eslint": "^10.13.0",
+         "globals": "^17.13.0",
+         "oxfmt": "0.75.0",
+@@ -641,9 +641,9 @@
+       }
+     },
+     "node_modules/@unicode/unicode-18.0.0": {
+-      "version": "2.1.0",
+-      "resolved": "https://registry.npmjs.org/@unicode/unicode-18.0.0/-/unicode-18.0.0-2.1.0.tgz",
+-      "integrity": "sha512-3CunsCNUgH82OT5WOYyLcTJ0Lnimz6sLGXjslO6JqYKWPpIEPogkefMTHZD4b+XDLlI4PN2f2797cr44gfpy6w==",
++      "version": "2.1.1",
++      "resolved": "https://registry.npmjs.org/@unicode/unicode-18.0.0/-/unicode-18.0.0-2.1.1.tgz",
++      "integrity": "sha512-ZRlZWWjoEFxAQ96kUjXpT3l3e8vqREi94V+Pfu/vAfSHERgJFEwvci2P/b5LH4b2ytRAWWo97CIYE4LoriFVoA==",
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+diff --git a/package.json b/package.json
+index 43fa21d..f76c3bf 100644
+--- a/package.json
++++ b/package.json
+@@ -41,7 +41,7 @@
+   "devDependencies": {
+     "@domenic/eslint-config": "^6.1.0",
+     "@stylistic/eslint-plugin": "^5.10.0",
+-    "@unicode/unicode-18.0.0": "^2.1.0",
++    "@unicode/unicode-18.0.0": "^2.1.1",
+     "eslint": "^10.13.0",
+     "globals": "^17.13.0",
+     "oxfmt": "0.75.0",
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIdentityCard.js",
+    line: 76,
+    project: "validator.js",
+    slug: "validator-identity-fi-birth-date",
+    title: "a Finnish identity code with an impossible birth date was accepted",
+    summary:
+      "`isIdentityCard` checked the control character of a Finnish personal identity code but not the birth date in its first six characters, so `310299-1234`, the thirty-first of February 1999, passed.",
+    example:
+      "The code carries the date as `ddmmyy` followed by a separator that names the century, and the control character is computed from the date and the individual number, so a bad date with a matching control character was accepted. The fix builds the date and rejects it when the calendar rolls it into another month.",
+    cause:
+      "The validator computed the control character from the digits and never asked whether those digits form a real date. The fix reconstructs the date from the day, month, century and year, and returns false when the month or day of the reconstructed date differs.",
+    action: "checkBirthDate()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleDate",
+    property:
+      "`checkBirthDate` checks the impossible date and records the answer. `rejectsImpossibleDate` requires it to be refused while a real date, including the leap day of 2000, still passes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkBirthDate>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkBirthDate = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsImpossibleDate = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIdentityCard("310299-1234", "FI");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIdentityCard.js b/src/lib/isIdentityCard.js
+--- a/src/lib/isIdentityCard.js
++++ b/src/lib/isIdentityCard.js
+@@ -78,2 +78,13 @@
+ 
++    // The first six characters are the birth date, and a date the calendar does not have is invalid.
++    const day = Number(str.slice(0, 2));
++    const month = Number(str.slice(2, 4));
++    const century = str[6] === '+' ? 1800 : str[6] === '-' ? 1900 : 2000;
++    const year = century + Number(str.slice(4, 6));
++    const date = new Date(Date.UTC(year, month - 1, day));
++
++    if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
++      return false;
++    }
++
+     const checkDigits = '0123456789ABCDEFHJKLMNPRSTUVWXY';
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIdentityCard.js",
+    line: 181,
+    project: "validator.js",
+    slug: "validator-identity-no-birth-date",
+    title: "a Norwegian identity number with an impossible birth date was accepted",
+    summary:
+      "`isIdentityCard` checked both control digits of a Norwegian fødselsnummer but never the birth date in its first six digits, so `31029912370`, the thirty-first of February 1999, passed.",
+    example:
+      "The first six digits are the date of birth and the individual number that follows narrows the century, but the validator only recomputed the two control digits, which do not depend on whether the date exists. The fix rebuilds the date for each century the individual number allows and refuses it when the calendar rolls it into another month.",
+    cause:
+      "The validator treated the date part as opaque digits. The fix reads the day, month and two-digit year, derives the possible centuries from the individual number, and accepts only when one of them produces the same month and day again.",
+    action: "checkNorweiganDate()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleNorwegianDate",
+    property:
+      "`checkNorweiganDate` checks the impossible date and records the answer. `rejectsImpossibleNorwegianDate` requires it to be refused while real dates, including the leap day of 2000, still pass.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkNorweiganDate>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkNorweiganDate = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsImpossibleNorwegianDate = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIdentityCard("31029912370", "NO");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIdentityCard.js b/src/lib/isIdentityCard.js
+--- a/src/lib/isIdentityCard.js
++++ b/src/lib/isIdentityCard.js
+@@ -171,3 +171,19 @@
+     if (k1 !== f[9] || k2 !== f[10]) return false;
+-    return true;
++
++    // The first six digits are the birth date; the individual number narrows the century.
++    const day = f[0] * 10 + f[1];
++    const month = f[2] * 10 + f[3];
++    const yearDigits = f[4] * 10 + f[5];
++    const individual = f[6] * 100 + f[7] * 10 + f[8];
++    const centuries = [1900];
++    if (individual >= 500) centuries.push(2000);
++    if (individual >= 500 && individual <= 749) centuries.push(1800);
++
++    const hasRealDate = centuries.some((century) => {
++      const year = century + yearDigits;
++      const date = new Date(Date.UTC(year, month - 1, day));
++      return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
++    });
++
++    return hasRealDate;
+   },
+`,
+  },
+  {
+    name: "unflatten",
+    version: "1.0.4",
+    file: "lib/index.js",
+    line: 36,
+    project: "unflatten",
+    slug: "unflatten-prototype-pollution",
+    title: "a dotted __proto__ key polluted Object.prototype",
+    summary:
+      '`unflatten` of `{ "__proto__.polluted": "yes" }` wrote through the prototype chain and added the key to every object in the process.',
+    example:
+      "The function delegates each dotted path to `lodash.set`, which walks the path segment by segment. For an intermediate `__proto__` it reads the inherited `Object.prototype` and then assigns into it, so the unflattened value never appears on the result and `Object.prototype` gains a property instead. The same happens through `constructor.prototype`.",
+    cause:
+      "Every path segment was dereferenced with a plain property read, which finds inherited values. The fix gives a path containing `__proto__`, `constructor` or `prototype` its own properties through `Object.defineProperty`, so those names stay ordinary keys, while all other paths keep the original behaviour.",
+    action: "checkPrototypeKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`checkPrototypeKey` unflattens the key and records whether `Object.prototype` gained a property. `keepsPrototype` requires the prototype to stay clean while plain dotted paths and numeric segments still unflatten.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <checkPrototypeKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    dependencies: ["lodash.set@4.3.2", "lodash.setwith@4.3.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const checkPrototypeKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const unflatten = require("./package/lib/index.js");
+
+delete Object.prototype.polluted;
+unflatten({ "__proto__.polluted": "yes" });
+
+console.log(JSON.stringify({ polluted: {}.polluted === "yes" }));
+delete Object.prototype.polluted;
+`,
+    patch: `diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -21,2 +21,23 @@
+ 
++const UNSAFE_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
++
++// A path such as \`__proto__.polluted\` walks the prototype chain when it is assigned
++// segment by segment, so those segments get an own property instead.
++function setOwn (target, segments, value) {
++  let current = target
++  for (var i = 0; i < segments.length - 1; i++) {
++    var segment = segments[i]
++    if (!Object.hasOwn(current, segment) || typeof current[segment] !== 'object' || current[segment] === null) {
++      Object.defineProperty(current, segment, { value: {}, enumerable: true, configurable: true, writable: true })
++    }
++    current = current[segment]
++  }
++  Object.defineProperty(current, segments[segments.length - 1], {
++    value: value,
++    enumerable: true,
++    configurable: true,
++    writable: true
++  })
++}
++
+ function unflatten (obj, opts) {
+@@ -36,6 +57,10 @@
+   for (let path in obj) {
+-    if (objectMode) {
+-      _setWith(newObj, dotSep ? path : path.replace(re, '.'), obj[path], Object)
++    var simplePath = (dotSep ? path : path.replace(re, '.'))
++    var segments = simplePath.split('.')
++    if (segments.some(function (segment) { return UNSAFE_SEGMENTS.has(segment) })) {
++      setOwn(newObj, segments, obj[path])
++    } else if (objectMode) {
++      _setWith(newObj, simplePath, obj[path], Object)
+     } else {
+-      _set(newObj, dotSep ? path : path.replace(re, '.'), obj[path])
++      _set(newObj, simplePath, obj[path])
+     }
+`,
+  },
+  {
+    name: "minimist",
+    version: "1.2.0",
+    file: "index.js",
+    line: 73,
+    project: "minimist",
+    slug: "minimist-prototype-pollution",
+    title: "a dotted __proto__ argument polluted Object.prototype",
+    summary:
+      '`minimist` of `["--__proto__.polluted=yes"]` wrote the value into `Object.prototype` instead of the returned object.',
+    example:
+      "The parser splits each `--key` at its dots and walks the segments from the result object. For a segment named `__proto__` the read returns the inherited `Object.prototype`, so the last assignment lands there and every object in the process sees the new property.",
+    cause:
+      "`setKey` dereferenced each segment with a plain property read, which also finds inherited properties. The fix returns before walking when a segment is `__proto__`, or `constructor` while it still holds the inherited function, and leaves every other path on the original code.",
+    action: "checkPrototypeKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`checkPrototypeKey` runs the parse and records whether `Object.prototype` gained a property. `keepsPrototype` requires the prototype to stay clean while ordinary input still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <checkPrototypeKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const checkPrototypeKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const minimist = require("./package/index.js");
+
+delete Object.prototype.polluted;
+minimist(["--__proto__.polluted=yes"]);
+
+console.log(JSON.stringify({ polluted: {}.polluted === "yes" }));
+delete Object.prototype.polluted;
+`,
+    patch: `diff --git a/index.js b/index.js
+index 6a0559d..e5e1945 100644
+--- a/index.js
++++ b/index.js
+@@ -69,2 +69,6 @@ module.exports = function (args, opts) {
+     function setKey (obj, keys, value) {
++        if (keys.some(function (key) {
++            return key === '__proto__' || (key === 'constructor' && typeof obj[key] === 'function');
++        })) return;
++
+         var o = obj;
+diff --git a/test/proto.js b/test/proto.js
+new file mode 100644
+index 0000000..4ac62df
+--- /dev/null
++++ b/test/proto.js
+@@ -0,0 +1,60 @@
++var parse = require('../');
++var test = require('tape');
++
++test('proto pollution', function (t) {
++    var argv = parse(['--__proto__.x','123']);
++    t.equal({}.x, undefined);
++    t.equal(argv.__proto__.x, undefined);
++    t.equal(argv.x, undefined);
++    t.end();
++});
++
++test('proto pollution (array)', function (t) {
++    var argv = parse(['--x','4','--x','5','--x.__proto__.z','789']);
++    t.equal({}.z, undefined);
++    t.deepEqual(argv.x, [4,5]);
++    t.equal(argv.x.z, undefined);
++    t.equal(argv.x.__proto__.z, undefined);
++    t.end();
++});
++
++test('proto pollution (number)', function (t) {
++    var argv = parse(['--x','5','--x.__proto__.z','100']);
++    t.equal({}.z, undefined);
++    t.equal((4).z, undefined);
++    t.equal(argv.x, 5);
++    t.equal(argv.x.z, undefined);
++    t.end();
++});
++
++test('proto pollution (string)', function (t) {
++    var argv = parse(['--x','abc','--x.__proto__.z','def']);
++    t.equal({}.z, undefined);
++    t.equal('...'.z, undefined);
++    t.equal(argv.x, 'abc');
++    t.equal(argv.x.z, undefined);
++    t.end();
++});
++
++test('proto pollution (constructor)', function (t) {
++    var argv = parse(['--constructor.prototype.y','123']);
++    t.equal({}.y, undefined);
++    t.equal(argv.y, undefined);
++    t.end();
++});
++
++test('proto pollution (constructor function)', function (t) {
++    var argv = parse(['--_.concat.constructor.prototype.y', '123']);
++    function fnToBeTested() {}
++    t.equal(fnToBeTested.y, undefined);
++    t.equal(argv.y, undefined);
++    t.end();
++});
++
++// powered by snyk - https://github.com/backstage/backstage/issues/10343
++test('proto pollution (constructor function) snyk', function (t) {
++    var argv = parse('--_.constructor.constructor.prototype.foo bar'.split(' '));
++    t.equal((function(){}).foo, undefined);
++    t.equal(argv.y, undefined);
++    t.end();
++})
+`,
+  },
+  {
+    name: "ini",
+    version: "1.3.5",
+    file: "ini.js",
+    line: 83,
+    project: "ini",
+    slug: "ini-prototype-pollution",
+    title: "a __proto__ section polluted Object.prototype",
+    summary:
+      '`ini.parse` of a file whose section is named `__proto__` wrote its keys into `Object.prototype`, so `parse("[__proto__]\\npolluted=yes")` returned an empty object and the key appeared on every other object.',
+    example:
+      "The decoder keeps the current section in a variable and stores its keys there. For the section name `__proto__` the lookup finds the inherited `Object.prototype` instead of a fresh object, so the section keys are assigned to the prototype.",
+    cause:
+      "The section lookup treated an inherited value as an existing section. The fix gives a section named `__proto__` a detached object and keeps parsing the rest of the file, while an ordinary section still attaches to the result.",
+    action: "checkPrototypeKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`checkPrototypeKey` runs the parse and records whether `Object.prototype` gained a property. `keepsPrototype` requires the prototype to stay clean while ordinary input still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <checkPrototypeKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const checkPrototypeKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ini = require("./package/ini.js");
+
+delete Object.prototype.polluted;
+ini.parse("[__proto__]\\npolluted=yes");
+
+console.log(JSON.stringify({ polluted: {}.polluted === "yes" }));
+delete Object.prototype.polluted;
+`,
+    patch: `diff --git a/ini.js b/ini.js
+index 590195d..0401258 100644
+--- a/ini.js
++++ b/ini.js
+@@ -82,2 +82,8 @@ function decode (str) {
+       section = unsafe(match[1])
++      if (section === '__proto__') {
++        // not allowed
++        // keep parsing the section, but don't attach it.
++        p = {}
++        return
++      }
+       p = out[section] = out[section] || {}
+@@ -96,2 +102,3 @@ function decode (str) {
+       key = key.substring(0, key.length - 2)
++      if (key === '__proto__') return
+       if (!p[key]) {
+@@ -127,2 +134,3 @@ function decode (str) {
+     parts.forEach(function (part, _, __) {
++      if (part === '__proto__') return
+       if (!p[part] || typeof p[part] !== 'object') p[part] = {}
+diff --git a/test/proto.js b/test/proto.js
+new file mode 100644
+index 0000000..ab35533
+--- /dev/null
++++ b/test/proto.js
+@@ -0,0 +1,45 @@
++var ini = require('../')
++var t = require('tap')
++
++var data = \`
++__proto__ = quux
++foo = baz
++[__proto__]
++foo = bar
++[other]
++foo = asdf
++[kid.__proto__.foo]
++foo = kid
++[arrproto]
++hello = snyk
++__proto__[] = you did a good job
++__proto__[] = so you deserve arrays
++thanks = true
++\`
++var res = ini.parse(data)
++t.deepEqual(res, {
++  foo: 'baz',
++  other: {
++    foo: 'asdf',
++  },
++  kid: {
++    foo: {
++      foo: 'kid',
++    },
++  },
++  arrproto: {
++    hello: 'snyk',
++    thanks: true,
++  },
++})
++t.equal(res.__proto__, Object.prototype)
++t.equal(res.kid.__proto__, Object.prototype)
++t.equal(res.kid.foo.__proto__, Object.prototype)
++t.equal(res.arrproto.__proto__, Object.prototype)
++t.equal(Object.prototype.foo, undefined)
++t.equal(Object.prototype[0], undefined)
++t.equal(Object.prototype['0'], undefined)
++t.equal(Object.prototype[1], undefined)
++t.equal(Object.prototype['1'], undefined)
++t.equal(Array.prototype[0], undefined)
++t.equal(Array.prototype[1], undefined)
+`,
+  },
+  {
+    name: "set-value",
+    version: "2.0.0",
+    file: "index.js",
+    line: 28,
+    project: "set-value",
+    slug: "set-value-prototype-pollution",
+    title: "a __proto__ path polluted Object.prototype and lost the value",
+    summary:
+      '`setValue({}, "__proto__.polluted", "yes")` returned `{}` and added the property to `Object.prototype`, because the path walked the inherited prototype instead of the object.',
+    example:
+      "The path is split into segments and each one is read from the previous value. A segment named `__proto__` reads the inherited `Object.prototype`, so the next assignment writes to the prototype and the result keeps no own property.",
+    cause:
+      "The segment list was used as written, so a name that exists on every object resolved to the prototype. The fix drops `__proto__`, `constructor` and `prototype` from the path, which leaves the value on the object itself and keeps ordinary dotted paths and brackets as they were.",
+    action: "checkPrototypeKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`checkPrototypeKey` runs the parse and records whether `Object.prototype` gained a property. `keepsPrototype` requires the prototype to stay clean while ordinary input still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <checkPrototypeKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    dependencies: [
+      "extend-shallow@2.0.1",
+      "is-extendable@0.1.1",
+      "is-plain-object@2.0.4",
+      "split-string@3.1.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const checkPrototypeKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const setValue = require("./package/index.js");
+
+delete Object.prototype.polluted;
+setValue({}, "__proto__.polluted", "yes");
+
+console.log(JSON.stringify({ polluted: {}.polluted === "yes" }));
+delete Object.prototype.polluted;
+`,
+    patch: `diff --git a/index.js b/index.js
+index 000a77e..0b32e8f 100644
+--- a/index.js
++++ b/index.js
+@@ -27,3 +27,3 @@ module.exports = function(obj, prop, val) {
+ 
+-  var keys = split(prop, {sep: '.', brackets: true});
++  var keys = split(prop, {sep: '.', brackets: true}).filter(isValidKey);
+   var len = keys.length;
+@@ -51 +51,5 @@ module.exports = function(obj, prop, val) {
+ };
++
++function isValidKey(key) {
++  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
++}
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/se/_lib/localize/index.ts",
+    line: 57,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-se-5",
+    title: '`format` wrote "duorastat" for Thursday in the se locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `duorastat` for Thursday in the se locale, where the CLDR data gives `duorasdat`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Thursday held `duorastat`, which differs from the name CLDR lists for the same locale, so every date formatted in se printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Thursday was written as `duorastat`. The fix changes that one entry to `duorasdat`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Thursday date with the `cccc` token in the se locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { se } = await import("./package/pkgs/core/src/locale/se/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 5, 12));
+const text = format(date, "cccc", { locale: se });
+
+console.log(JSON.stringify({ matches: text === "duorasdat" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/se/_lib/localize/index.ts b/pkgs/core/src/locale/se/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/se/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/se/_lib/localize/index.ts
+@@ -56,3 +56,3 @@
+     "gaskavahkku",
+-    "duorastat",
++    "duorasdat",
+     "bearjadat",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts",
+    line: 41,
+    project: "date-fns",
+    slug: "date-fns-wide-month-uz-cyrl-9",
+    title:
+      '`format` wrote "\u0441\u0435\u043d\u0442\u0430\u0431\u0440" for September in the uz-Cyrl locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `сентабр` for September in the uz-Cyrl locale, where the CLDR data gives `сентябр`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for September held `сентабр`, which differs from the name CLDR lists for the same locale, so every date formatted in uz-Cyrl printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for September was written as `сентабр`. The fix changes that one entry to `сентябр`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a September date with the `LLLL` token in the uz-Cyrl locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { uzCyrl } = await import("./package/pkgs/core/src/locale/uz-Cyrl/index.ts");
+
+const date = new Date(Date.UTC(2023, 8, 15, 12));
+const text = format(date, "LLLL", { locale: uzCyrl });
+
+console.log(JSON.stringify({ matches: text === "сентябр" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+@@ -40,3 +40,3 @@
+     "август",
+-    "сентабр",
++    "сентябр",
+     "октабр",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts",
+    line: 42,
+    project: "date-fns",
+    slug: "date-fns-wide-month-uz-cyrl-10",
+    title:
+      '`format` wrote "\u043e\u043a\u0442\u0430\u0431\u0440" for October in the uz-Cyrl locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `октабр` for October in the uz-Cyrl locale, where the CLDR data gives `октябр`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for October held `октабр`, which differs from the name CLDR lists for the same locale, so every date formatted in uz-Cyrl printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for October was written as `октабр`. The fix changes that one entry to `октябр`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a October date with the `LLLL` token in the uz-Cyrl locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { uzCyrl } = await import("./package/pkgs/core/src/locale/uz-Cyrl/index.ts");
+
+const date = new Date(Date.UTC(2023, 9, 15, 12));
+const text = format(date, "LLLL", { locale: uzCyrl });
+
+console.log(JSON.stringify({ matches: text === "октябр" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+@@ -41,3 +41,3 @@
+     "сентабр",
+-    "октабр",
++    "октябр",
+     "ноябр",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bn/_lib/localize/index.ts",
+    line: 97,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-bn-5",
+    title:
+      '`format` wrote "\u09ac\u09c3\u09b9\u09b8\u09cd\u09aa\u09a4\u09bf\u09ac\u09be\u09b0 " for Thursday in the bn locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `বৃহস্পতিবার ` for Thursday in the bn locale, where the CLDR data gives `বৃহস্পতিবার`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Thursday held `বৃহস্পতিবার `, which differs from the name CLDR lists for the same locale, so every date formatted in bn printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Thursday was written as `বৃহস্পতিবার `. The fix changes that one entry to `বৃহস্পতিবার`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Thursday date with the `cccc` token in the bn locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { bn } = await import("./package/pkgs/core/src/locale/bn/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 5, 12));
+const text = format(date, "cccc", { locale: bn });
+
+console.log(JSON.stringify({ matches: text === "বৃহস্পতিবার" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bn/_lib/localize/index.ts b/pkgs/core/src/locale/bn/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/bn/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/bn/_lib/localize/index.ts
+@@ -96,3 +96,3 @@
+     "বুধবার",
+-    "বৃহস্পতিবার ",
++    "বৃহস্পতিবার",
+     "শুক্রবার",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bs/_lib/localize/index.ts",
+    line: 53,
+    project: "date-fns",
+    slug: "date-fns-wide-month-bs-8",
+    title: '`format` wrote "avgust" for August in the bs locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `avgust` for August in the bs locale, where the CLDR data gives `august`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for August held `avgust`, which differs from the name CLDR lists for the same locale, so every date formatted in bs printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for August was written as `avgust`. The fix changes that one entry to `august`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a August date with the `LLLL` token in the bs locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { bs } = await import("./package/pkgs/core/src/locale/bs/index.ts");
+
+const date = new Date(Date.UTC(2023, 7, 15, 12));
+const text = format(date, "LLLL", { locale: bs });
+
+console.log(JSON.stringify({ matches: text === "august" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bs/_lib/localize/index.ts b/pkgs/core/src/locale/bs/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/bs/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/bs/_lib/localize/index.ts
+@@ -52,3 +52,3 @@
+     "juli",
+-    "avgust",
++    "august",
+     "septembar",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 58,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-3",
+    title: '`format` wrote "\u0626\u0627\u062f\u0627\u0631" for March in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئادار` for March in the ckb locale, where the CLDR data gives `ئازار`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for March held `ئادار`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for March was written as `ئادار`. The fix changes that one entry to `ئازار`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a March date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 2, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "ئازار" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -57,3 +57,3 @@
+     "شوبات",
+-    "ئادار",
++    "ئازار",
+     "نیسان",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 62,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-7",
+    title: '`format` wrote "\u062a\u06d5\u0645\u0645\u0648\u0632" for July in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `تەمموز` for July in the ckb locale, where the CLDR data gives `تەمووز`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for July held `تەمموز`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for July was written as `تەمموز`. The fix changes that one entry to `تەمووز`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a July date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 6, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "تەمووز" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -61,3 +61,3 @@
+     "حوزەیران",
+-    "تەمموز",
++    "تەمووز",
+     "ئاب",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 64,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-9",
+    title: '`format` wrote "\u0626\u06d5\u06cc\u0644\u0648\u0644" for September in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئەیلول` for September in the ckb locale, where the CLDR data gives `ئەیلوول`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for September held `ئەیلول`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for September was written as `ئەیلول`. The fix changes that one entry to `ئەیلوول`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a September date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 8, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "ئەیلوول" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -63,3 +63,3 @@
+     "ئاب",
+-    "ئەیلول",
++    "ئەیلوول",
+     "تشرینی یەکەم",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 67,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-12",
+    title:
+      '`format` wrote "\u06a9\u0627\u0646\u0648\u0648\u0646\u06cc \u06cc\u06d5\u06a9\u06d5\u0645" for December in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `کانوونی یەکەم` for December in the ckb locale, where the CLDR data gives `کانونی یەکەم`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for December held `کانوونی یەکەم`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for December was written as `کانوونی یەکەم`. The fix changes that one entry to `کانونی یەکەم`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a December date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 11, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "کانونی یەکەم" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -66,3 +66,3 @@
+     "تشرینی دووەم",
+-    "کانوونی یەکەم",
++    "کانونی یەکەم",
+   ] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 84,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-1",
+    title:
+      '`format` wrote "\u06cc\u06d5\u06a9 \u0634\u06d5\u0645\u06d5" for Sunday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `یەک شەمە` for Sunday in the ckb locale, where the CLDR data gives `یەکشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Sunday held `یەک شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Sunday was written as `یەک شەمە`. The fix changes that one entry to `یەکشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Sunday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 1, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "یەکشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -83,3 +83,3 @@
+   wide: [
+-    "یەک شەمە",
++    "یەکشەممە",
+     "دوو شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 85,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-2",
+    title:
+      '`format` wrote "\u062f\u0648\u0648 \u0634\u06d5\u0645\u06d5" for Monday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `دوو شەمە` for Monday in the ckb locale, where the CLDR data gives `دووشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Monday held `دوو شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Monday was written as `دوو شەمە`. The fix changes that one entry to `دووشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Monday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 2, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "دووشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -84,3 +84,3 @@
+     "یەک شەمە",
+-    "دوو شەمە",
++    "دووشەممە",
+     "سێ شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 86,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-3",
+    title: '`format` wrote "\u0633\u06ce \u0634\u06d5\u0645\u06d5" for Tuesday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `سێ شەمە` for Tuesday in the ckb locale, where the CLDR data gives `سێشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Tuesday held `سێ شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Tuesday was written as `سێ شەمە`. The fix changes that one entry to `سێشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Tuesday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 3, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "سێشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -85,3 +85,3 @@
+     "دوو شەمە",
+-    "سێ شەمە",
++    "سێشەممە",
+     "چوار شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 87,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-4",
+    title:
+      '`format` wrote "\u0686\u0648\u0627\u0631 \u0634\u06d5\u0645\u06d5" for Wednesday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `چوار شەمە` for Wednesday in the ckb locale, where the CLDR data gives `چوارشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Wednesday held `چوار شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Wednesday was written as `چوار شەمە`. The fix changes that one entry to `چوارشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Wednesday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 4, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "چوارشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -86,3 +86,3 @@
+     "سێ شەمە",
+-    "چوار شەمە",
++    "چوارشەممە",
+     "پێنج شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 88,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-5",
+    title:
+      '`format` wrote "\u067e\u06ce\u0646\u062c \u0634\u06d5\u0645\u06d5" for Thursday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `پێنج شەمە` for Thursday in the ckb locale, where the CLDR data gives `پێنجشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Thursday held `پێنج شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Thursday was written as `پێنج شەمە`. The fix changes that one entry to `پێنجشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Thursday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 5, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "پێنجشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -87,3 +87,3 @@
+     "چوار شەمە",
+-    "پێنج شەمە",
++    "پێنجشەممە",
+     "هەینی",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 89,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-6",
+    title: '`format` wrote "\u0647\u06d5\u06cc\u0646\u06cc" for Friday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `هەینی` for Friday in the ckb locale, where the CLDR data gives `ھەینی`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Friday held `هەینی`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Friday was written as `هەینی`. The fix changes that one entry to `ھەینی`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Friday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 6, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "ھەینی" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -88,3 +88,3 @@
+     "پێنج شەمە",
+-    "هەینی",
++    "ھەینی",
+     "شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 90,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-7",
+    title: '`format` wrote "\u0634\u06d5\u0645\u06d5" for Saturday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `شەمە` for Saturday in the ckb locale, where the CLDR data gives `شەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Saturday held `شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Saturday was written as `شەمە`. The fix changes that one entry to `شەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Saturday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 7, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "شەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -89,3 +89,3 @@
+     "هەینی",
+-    "شەمە",
++    "شەممە",
+   ] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 43,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-2",
+    title:
+      '`format` wrote "\u0641\u06d0\u06cb\u0649\u0631\u0627\u0644" for February in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `فېۋىرال` for February in the ug locale, where the CLDR data gives `فېۋرال`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for February held `فېۋىرال`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for February was written as `فېۋىرال`. The fix changes that one entry to `فېۋرال`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a February date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 1, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "فېۋرال" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -42,3 +42,3 @@
+     "يانۋار",
+-    "فېۋىرال",
++    "فېۋرال",
+     "مارت",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 45,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-4",
+    title: '`format` wrote "\u0626\u0627\u067e\u0631\u0649\u0644" for April in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئاپرىل` for April in the ug locale, where the CLDR data gives `ئاپرېل`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for April held `ئاپرىل`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for April was written as `ئاپرىل`. The fix changes that one entry to `ئاپرېل`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a April date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 3, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "ئاپرېل" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -44,3 +44,3 @@
+     "مارت",
+-    "ئاپرىل",
++    "ئاپرېل",
+     "ماي",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 48,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-7",
+    title: '`format` wrote "\u0626\u0649\u064a\u0648\u0644" for July in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئىيول` for July in the ug locale, where the CLDR data gives `ئىيۇل`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for July held `ئىيول`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for July was written as `ئىيول`. The fix changes that one entry to `ئىيۇل`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a July date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 6, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "ئىيۇل" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -47,3 +47,3 @@
+     "ئىيۇن",
+-    "ئىيول",
++    "ئىيۇل",
+     "ئاۋغۇست",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 50,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-9",
+    title:
+      '`format` wrote "\u0633\u0649\u0646\u062a\u06d5\u0628\u0649\u0631" for September in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `سىنتەبىر` for September in the ug locale, where the CLDR data gives `سېنتەبىر`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for September held `سىنتەبىر`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for September was written as `سىنتەبىر`. The fix changes that one entry to `سېنتەبىر`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a September date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 8, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "سېنتەبىر" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -49,3 +49,3 @@
+     "ئاۋغۇست",
+-    "سىنتەبىر",
++    "سېنتەبىر",
+     "ئۆكتەبىر",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 53,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-12",
+    title:
+      '`format` wrote "\u062f\u0649\u0643\u0627\u0628\u0649\u0631" for December in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `دىكابىر` for December in the ug locale, where the CLDR data gives `دېكابىر`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for December held `دىكابىر`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for December was written as `دىكابىر`. The fix changes that one entry to `دېكابىر`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a December date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 11, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "دېكابىر" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -52,3 +52,3 @@
+     "نويابىر",
+-    "دىكابىر",
++    "دېكابىر",
+   ] as const,
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/asn1.js",
+    line: 448,
+    project: "node-forge",
+    slug: "node-forge-der-trailing-bytes",
+    title: "a signature with bytes after its DigestInfo was accepted",
+    summary:
+      "`node-forge` returned true for an RSASSA-PKCS1-v1_5 signature whose decrypted block carried 64 bytes after the DigestInfo, which the padding rules forbid, while OpenSSL rejected the same signature.",
+    example:
+      "Verification decodes the PKCS#1 v1.5 block and parses the DigestInfo with `asn1.fromDer`. The parser stopped after the sequence and did not report the bytes that remained in its buffer, so the check compared the digest it found and ignored the rest of the block. A block padded to the modulus size with extra bytes therefore passed.",
+    cause:
+      "`asn1.fromDer` returned a value whether or not it consumed the whole buffer. The fix makes it throw when bytes remain, which is the strict parsing that upstream 1.3.0 added for CVE-2022-24772.",
+    action: "verifySignature()",
+    observation: "accepted",
+    actual: true,
+    expected: false,
+    invariant: "rejectsTrailingBytes",
+    property:
+      "The record builds a PKCS#1 v1.5 block with 64 bytes after the DigestInfo, raises it with the private key and asks node-forge to verify it. `rejectsTrailingBytes` requires the malformed signature to be refused while a signature made with the private key still verifies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = TRUE
+/\ valid = TRUE
+
+State 2: <verifySignature>
+/\ tested = TRUE
+/\ accepted = TRUE
+/\ valid = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = true;
+let valid = true;
+
+export const verifySignature = () => {
+  tested = true;
+  accepted = outputs.accepted === true;
+  valid = outputs.valid === true;
+};
+
+export const rejectsTrailingBytes = () => !tested || (!accepted && valid);`,
+    record: `import { createRequire } from "node:module";
+import { createHash, constants, generateKeyPairSync, privateDecrypt, sign, verify } from "node:crypto";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const size = privateKey.asymmetricKeyDetails.modulusLength / 8;
+const message = Buffer.from("hello");
+const digest = createHash("sha256").update(message).digest();
+const digestInfo = Buffer.concat([Buffer.from("3031300d060960864801650304020105000420", "hex"), digest]);
+const junk = Buffer.alloc(64, 0xaa);
+const block = Buffer.concat([digestInfo, junk]);
+const padding = Buffer.alloc(size - 3 - block.length, 0xff);
+const encoded = Buffer.concat([Buffer.from([0x00, 0x01]), padding, Buffer.from([0x00]), block]);
+const malformed = privateDecrypt({ key: privateKey, padding: constants.RSA_NO_PADDING }, encoded);
+const wellFormed = sign("sha256", message, privateKey);
+
+const pem = publicKey.export({ type: "spki", format: "pem" });
+const forgeKey = forge.pki.publicKeyFromPem(pem);
+const md = forge.md.sha256.create();
+md.update("hello", "utf8");
+const accepts = (signature) => {
+  try {
+    return forgeKey.verify(md.digest().bytes(), signature.toString("binary"));
+  } catch {
+    return false;
+  }
+};
+
+console.log(
+  JSON.stringify({
+    accepted: accepts(malformed),
+    valid: accepts(wellFormed),
+    openssl: verify("sha256", message, publicKey, malformed),
+  }),
+);
+`,
+    patch: `diff --git a/lib/asn1.js b/lib/asn1.js
+index e0fea0e..cf9e938 100644
+--- a/lib/asn1.js
++++ b/lib/asn1.js
+@@ -441,2 +441,5 @@ asn1.fromDer = function(bytes, options) {
+   }
++  if(!('parseAllBytes' in options)) {
++    options.parseAllBytes = true;
++  }
+ 
+@@ -447,3 +450,7 @@ asn1.fromDer = function(bytes, options) {
+ 
+-  return _fromDer(bytes, bytes.length(), 0, options);
++  var value = _fromDer(bytes, bytes.length(), 0, options);
++  if(options.parseAllBytes && bytes.length() !== 0) {
++    throw new Error('Unparsed DER bytes remain after ASN.1 parsing.');
++  }
++  return value;
+ };
+`,
+  },
+  {
+    name: "passport",
+    version: "0.5.3",
+    file: "lib/sessionmanager.js",
+    line: 14,
+    project: "passport",
+    slug: "passport-login-keeps-session-id",
+    title: "logging in kept the session ID chosen by the visitor",
+    summary:
+      "`req.logIn` wrote the user into the session it was given and never regenerated it, so a session ID that an attacker had fixed before login stayed valid after it (CVE-2022-25896).",
+    example:
+      "The session manager serialized the user and stored it under `req.session.passport`, keeping the same session object and ID. An attacker who could set a session ID on the victim's browser before login shared that ID afterwards, and so could reuse the authenticated session.",
+    cause:
+      "`logIn` only wrote the serialized user into the current session. The fix regenerates the session first and stores the user in the new one, which is what upstream 0.6.0 does.",
+    action: "logIn()",
+    observation: "regenerated",
+    actual: false,
+    expected: true,
+    invariant: "guardsSession",
+    property:
+      "The record calls `req.logIn` on a session whose `regenerate` records the call. `guardsSession` requires the session to be regenerated and the user to be stored in the new session.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ regenerated = FALSE
+/\ stored = TRUE
+
+State 2: <logIn>
+/\ tested = TRUE
+/\ regenerated = FALSE
+/\ stored = TRUE`,
+    states: 2,
+    dependencies: ["passport-strategy@1.0.0", "pause@0.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let regenerated = false;
+let stored = true;
+
+export const logIn = () => {
+  tested = true;
+  regenerated = outputs.regenerated === true;
+  stored = outputs.stored === true;
+};
+
+export const guardsSession = () => !tested || (regenerated && stored);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const passport = require("./package/lib/index.js");
+
+const instance = new passport.Passport();
+instance.serializeUser((user, done) => done(null, user.id));
+instance.deserializeUser((id, done) => done(null, { id }));
+const middleware = instance.initialize();
+const req = { session: { id: "fixed-by-attacker" }, isAuthenticated: () => false };
+req.session.regenerate = (callback) => {
+  req.session = { id: "new-id", regenerated: true, save: (done) => done(null) };
+  callback(null);
+};
+req.session.save = (callback) => callback(null);
+middleware(req, {}, () => {});
+
+let regenerated = false;
+let stored = false;
+req.logIn({ id: 7 }, (error) => {
+  if (error) throw error;
+  regenerated = req.session.regenerated === true;
+  stored = req.session.passport !== undefined && req.session.passport.user === 7;
+});
+
+console.log(JSON.stringify({ regenerated, stored }));
+`,
+    patch: `diff --git a/lib/sessionmanager.js b/lib/sessionmanager.js
+index 3d5c51c..6aed467 100644
+--- a/lib/sessionmanager.js
++++ b/lib/sessionmanager.js
+@@ -13,3 +13,4 @@ SessionManager.prototype.logIn = function(req, user, cb) {
+   var self = this;
+-  this._serializeUser(user, req, function(err, obj) {
++  // regenerate the session to guard against forms of session fixation
++  req.session.regenerate(function(err) {
+     if (err) {
+@@ -17,11 +18,14 @@ SessionManager.prototype.logIn = function(req, user, cb) {
+     }
+-    // TODO: Error if session isn't available here.
+-    if (!req.session) {
+-      req.session = {};
+-    }
+-    if (!req.session[self._key]) {
+-      req.session[self._key] = {};
+-    }
+-    req.session[self._key].user = obj;
+-    cb();
++    self._serializeUser(user, req, function(err, obj) {
++      if (err) {
++        return cb(err);
++      }
++      if (!req.session[self._key]) {
++        req.session[self._key] = {};
++      }
++      req.session[self._key].user = obj;
++      req.session.save(function(err) {
++        cb(err);
++      });
++    });
+   });
+`,
+  },
+  {
+    name: "flat-unflatten",
+    version: "5.0.0",
+    file: "index.js",
+    line: 119,
+    project: "flat",
+    slug: "flat-unflatten-prototype-pollution",
+    title: "a dotted __proto__ key polluted Object.prototype",
+    summary:
+      '`flat.unflatten` of `{ "__proto__.polluted": "yes" }` wrote the value into `Object.prototype` instead of the returned object (CVE-2020-36632).',
+    example:
+      "`unflatten` splits each key at the delimiter and walks the segments from the result object. A segment named `__proto__` reads the inherited `Object.prototype`, so the next assignment writes to the prototype and the result keeps no own property for that path.",
+    cause:
+      "The walk dereferenced each segment with a plain property read, which also finds inherited properties. The fix stops before walking a segment named `__proto__`, which is the guard upstream added to the 5.0.x line.",
+    action: "unflattenKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "The record unflattens a `__proto__` key and a nested key. `keepsPrototype` requires `Object.prototype` to stay clean while the nested key still builds its objects.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+/\ nested = TRUE
+
+State 2: <unflattenKey>
+/\ tested = TRUE
+/\ polluted = TRUE
+/\ nested = TRUE`,
+    states: 2,
+    dependencies: ["is-buffer@2.0.5"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+let nested = true;
+
+export const unflattenKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+  nested = outputs.nested === true;
+};
+
+export const keepsPrototype = () => !tested || (!polluted && nested);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const flat = require("./package/index.js");
+
+delete Object.prototype.polluted;
+flat.unflatten({ "__proto__.polluted": "yes" });
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const nested = JSON.stringify(flat.unflatten({ "a.b.c": "d" })) === '{"a":{"b":{"c":"d"}}}';
+
+console.log(JSON.stringify({ polluted, nested }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index c8032e9..7193884 100644
+--- a/index.js
++++ b/index.js
+@@ -118,2 +118,6 @@ function unflatten (target, opts) {
+     while (key2 !== undefined) {
++      if (key1 === '__proto__') {
++        return
++      }
++
+       const type = Object.prototype.toString.call(recipient[key1])
+`,
+  },
+  {
+    name: "jws",
+    version: "3.2.2",
+    file: "lib/verify-stream.js",
+    line: 52,
+    project: "jws",
+    slug: "jws-malformed-token-typeerror",
+    title: "a token with two segments crashed the verifier",
+    summary:
+      "`jws.verify` raised a `TypeError` for a token without a signature segment instead of reporting the token as invalid, because `undefined` reached the HMAC check.",
+    example:
+      "`signatureFromJWS` returns the third segment of a token, which is `undefined` for a value such as `aaa.bbb`. The verifier passed that straight to the HMAC comparison, which asks the runtime for a buffer from a string and throws. A verifier on a request path therefore turned a malformed header into an exception instead of a failed check.",
+    cause:
+      "The signature was read without checking that the token had one. The fix returns false when the third segment is missing, so a malformed token fails verification the same way a bad signature does, and a well-formed token still verifies.",
+    action: "verifyMalformed()",
+    observation: "typeError",
+    actual: true,
+    expected: false,
+    invariant: "rejectsMalformed",
+    property:
+      "The record verifies the two-segment token `aaa.bbb` and a properly signed token. `rejectsMalformed` requires the malformed one not to raise a `TypeError` and the signed one to still verify.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ typeError = TRUE
+/\ valid = TRUE
+
+State 2: <verifyMalformed>
+/\ tested = TRUE
+/\ typeError = TRUE
+/\ valid = TRUE`,
+    states: 2,
+    dependencies: ["jwa@1.4.2", "safe-buffer@5.2.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let typeError = true;
+let valid = true;
+
+export const verifyMalformed = () => {
+  tested = true;
+  typeError = outputs.typeError === true;
+  valid = outputs.valid === true;
+};
+
+export const rejectsMalformed = () => !tested || (!typeError && valid);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const jws = require("./package/index.js");
+
+const secret = "secret";
+const token = jws.sign({ header: { alg: "HS256" }, payload: "hello", secret });
+const outcome = (input) => {
+  try {
+    return jws.verify(input, "HS256", secret);
+  } catch (error) {
+    return error.constructor.name;
+  }
+};
+
+console.log(JSON.stringify({ typeError: outcome("aaa.bbb") === "TypeError", valid: outcome(token) === true }));
+`,
+    patch: `diff --git a/lib/verify-stream.js b/lib/verify-stream.js
+index 39f7c73..066a474 100644
+--- a/lib/verify-stream.js
++++ b/lib/verify-stream.js
+@@ -51,2 +51,5 @@ function jwsVerify(jwsSig, algorithm, secretOrKey) {
+   var signature = signatureFromJWS(jwsSig);
++  if(typeof signature !== 'string') {
++    return false;
++  }
+   var securedInput = securedInputFromJWS(jwsSig);
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/util.js",
+    line: 1670,
+    project: "node-forge",
+    slug: "node-forge-decode-utf8-throw",
+    title: "invalid UTF-8 made the decoder throw instead of replacing bytes",
+    summary:
+      "`forge.util.decodeUtf8` raised `URIError: URI malformed` for bytes that are not valid UTF-8, where the platform decoder substitutes U+FFFD, so one stray byte stopped the decode.",
+    example:
+      "The decoder was `decodeURIComponent(escape(str))`, which rejects any byte sequence that is not well-formed UTF-8. A caller decoding untrusted bytes got an exception rather than a string, and forge's own ASN.1 printer had to catch the error to print a malformed value.",
+    cause:
+      "`decodeURIComponent` is strict about its input. The fix decodes through `TextDecoder`, which substitutes U+FFFD for each invalid sequence, and keeps the old path for environments without it.",
+    action: "decodeInvalid()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "replacesInvalidBytes",
+    property:
+      "The record decodes the single byte `ff`, the text `h\u00e9` and then `ff` again. `replacesInvalidBytes` requires no exception, the valid text unchanged, and the invalid byte replaced by U+FFFD.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ valid = TRUE
+/\ replaced = FALSE
+
+State 2: <decodeInvalid>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ valid = TRUE
+/\ replaced = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let valid = true;
+let replaced = false;
+
+export const decodeInvalid = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  valid = outputs.valid === true;
+  replaced = outputs.replaced === true;
+};
+
+export const replacesInvalidBytes = () => !tested || (!threw && valid && replaced);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const decode = (hex) => forge.util.decodeUtf8(forge.util.hexToBytes(hex));
+
+let threw = false;
+try {
+  decode("ff");
+} catch {
+  threw = true;
+}
+
+const valid = decode("68c3a9") === "h\\u00e9";
+let replaced = false;
+try {
+  replaced = decode("ff") === "\\uFFFD";
+} catch {
+  replaced = false;
+}
+
+console.log(JSON.stringify({ threw, valid, replaced }));
+`,
+    patch: `diff --git a/lib/util.js b/lib/util.js
+index aaede5a..f78d78d 100644
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -1670,2 +1670,9 @@ util.encodeUtf8 = function(str) {
+ util.decodeUtf8 = function(str) {
++  if(typeof TextDecoder !== 'undefined') {
++    var bytes = new Uint8Array(str.length);
++    for(var i = 0; i < str.length; ++i) {
++      bytes[i] = str.charCodeAt(i);
++    }
++    return new TextDecoder().decode(bytes);
++  }
+   return decodeURIComponent(escape(str));
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/util.js",
+    line: 1657,
+    project: "node-forge",
+    slug: "node-forge-encode-utf8-lone-surrogate",
+    title: "a lone surrogate made the encoder throw instead of encoding U+FFFD",
+    summary:
+      "`forge.util.encodeUtf8` raised `URIError: URI malformed` for a string with an unpaired surrogate, where UTF-8 encoders substitute U+FFFD, so one malformed character stopped the encoding of everything around it.",
+    example:
+      "The encoder was `unescape(encodeURIComponent(str))`, and `encodeURIComponent` rejects an unpaired surrogate. Any string carrying such a code unit, which JSON from a JavaScript peer can contain, failed to encode even when the rest of it was ordinary text, so a digest or signature over it could not be computed.",
+    cause:
+      "`encodeURIComponent` is strict about surrogate pairs. The fix encodes through `TextEncoder`, which substitutes U+FFFD for a lone surrogate, and keeps the old path for environments without it.",
+    action: "encodeLoneSurrogate()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "replacesLoneSurrogate",
+    property:
+      "The record encodes a lone surrogate, a string with one embedded, and the text `h\u00e9`. `replacesLoneSurrogate` requires no exception, the lone surrogate encoded as U+FFFD, and ordinary text unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ lone = FALSE
+/\ standard = TRUE
+
+State 2: <encodeLoneSurrogate>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ lone = FALSE
+/\ standard = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let lone = false;
+let standard = true;
+
+export const encodeLoneSurrogate = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  lone = outputs.lone === true;
+  standard = outputs.standard === true;
+};
+
+export const replacesLoneSurrogate = () => !tested || (!threw && lone && standard);`,
+    record: `import { createRequire } from "node:module";
+import { TextEncoder } from "node:util";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const encode = (text) => {
+  try {
+    return forge.util.bytesToHex(forge.util.encodeUtf8(text));
+  } catch {
+    return null;
+  }
+};
+
+const threw = encode("\\uD800") === null;
+const lone = encode("a\\uD800b") === "61efbfbd62";
+const standard = encode("h\\u00e9") === Buffer.from(new TextEncoder().encode("h\\u00e9")).toString("hex");
+
+console.log(JSON.stringify({ threw, lone, standard }));
+`,
+
+    patch: `diff --git a/lib/util.js b/lib/util.js
+index aaede5a..092cb06 100644
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -1657,2 +1657,10 @@ util.decode64 = function(input) {
+ util.encodeUtf8 = function(str) {
++  if(typeof TextEncoder !== 'undefined') {
++    var utf8 = new TextEncoder().encode(str);
++    var encoded = '';
++    for(var i = 0; i < utf8.length; ++i) {
++      encoded += String.fromCharCode(utf8[i]);
++    }
++    return encoded;
++  }
+   return unescape(encodeURIComponent(str));
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/oids.js",
+    line: 50,
+    project: "node-forge",
+    slug: "node-forge-missing-sha224-oids",
+    title: "three SHA-2 digest identifiers were missing from the OID table",
+    summary:
+      "`forge.pki.oids` had no name for the `sha224`, `sha512-224` and `sha512-256` digest identifiers, so a caller mapping a signature or DigestInfo algorithm to a name got `undefined`.",
+    example:
+      "`pki.oids` maps each dotted object identifier to the name forge uses for it. The SHA-2 family stopped at `sha512`, so the three later identifiers fell through to `undefined`, and code that reports or checks a certificate's digest algorithm had no name to compare against.",
+    cause:
+      "The table listed `md2`-era and early SHA-2 identifiers only. The fix adds the three missing identifiers with the names upstream 1.3.0 uses, and leaves every existing entry as it was.",
+    action: "lookupDigestOids()",
+    observation: "missing",
+    actual: 3,
+    expected: 0,
+    invariant: "namesEveryDigest",
+    property:
+      "The record looks up the three SHA-2 identifiers and one identifier that was already present. `namesEveryDigest` requires every lookup to return a name while `sha256` still resolves.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ missing = 3
+/\ known = TRUE
+
+State 2: <lookupDigestOids>
+/\ tested = TRUE
+/\ missing = 3
+/\ known = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let missing = 3;
+let known = true;
+
+export const lookupDigestOids = () => {
+  tested = true;
+  missing = outputs.missing;
+  known = outputs.known === true;
+};
+
+export const namesEveryDigest = () => !tested || (missing === 0 && known);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const names = ["2.16.840.1.101.3.4.2.4", "2.16.840.1.101.3.4.2.5", "2.16.840.1.101.3.4.2.6"].map(
+  (oid) => forge.pki.oids[oid],
+);
+const known = forge.pki.oids["2.16.840.1.101.3.4.2.1"] === "sha256";
+
+console.log(JSON.stringify({ missing: names.filter((name) => name === undefined).length, known }));
+`,
+    patch: `diff --git a/lib/oids.js b/lib/oids.js
+index 0ca96e9..34800a0 100644
+--- a/lib/oids.js
++++ b/lib/oids.js
+@@ -49,2 +49,5 @@ _IN('2.16.840.1.101.3.4.2.2', 'sha384');
+ _IN('2.16.840.1.101.3.4.2.3', 'sha512');
++_IN('2.16.840.1.101.3.4.2.4', 'sha224');
++_IN('2.16.840.1.101.3.4.2.5', 'sha512-224');
++_IN('2.16.840.1.101.3.4.2.6', 'sha512-256');
+ _IN('1.2.840.113549.2.5', 'md5');
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 519,
+    project: "node-forge",
+    slug: "node-forge-utf8-subject-mojibake",
+    title: "a UTF-8 subject name was decoded as Latin-1",
+    summary:
+      "`certificateFromPem` returned `B\u00c3\u00bccher.example` for a subject encoded as a UTF8String with `B\u00fccher.example`, because the name parser kept the raw bytes of the string instead of decoding them.",
+    example:
+      "The certificate's subject uses `UTF8String` for its common name and organisation. The parser copied the attribute bytes into the value and recorded the tag, but never decoded them, so the two-byte UTF-8 sequence for `u with diaeresis` reached callers as two Latin-1 characters and any comparison with the real name failed.",
+    cause:
+      "The parser recorded the string type and then ignored it. The fix decodes the value with `forge.util.decodeUtf8` when the tag is `UTF8`, and leaves PrintableString and IA5String values as they were.",
+    action: "parseSubject()",
+    observation: "decodes",
+    actual: false,
+    expected: true,
+    invariant: "decodesUtf8",
+    property:
+      "The record parses an embedded self-signed certificate whose common name and organisation are UTF8Strings and compares both values with the text they encode. `decodesUtf8` requires both to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodes = FALSE
+
+State 2: <parseSubject>
+/\ tested = TRUE
+/\ decodes = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodes = false;
+
+export const parseSubject = () => {
+  tested = true;
+  decodes = outputs.decodes === true;
+};
+
+export const decodesUtf8 = () => !tested || decodes;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUMrakNDQWVLZ0F3SUJBZ0lVQU1nazMxZ0orbDJYRHUxc2FtdjhaUHlKQUp3d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0xqRVlNQllHQTFVRUF3d1BRc084WTJobGNpNWxlR0Z0Y0d4bE1SSXdFQVlEVlFRS0RBbFV3NnR6ZENCUApjbWN3SGhjTk1qWXhNakUxTURJek1EUXdXaGNOTXpZeE1qRXlNREl6TURRd1dqQXVNUmd3RmdZRFZRUUREQTlDCnc3eGphR1Z5TG1WNFlXMXdiR1V4RWpBUUJnTlZCQW9NQ1ZURHEzTjBJRTl5WnpDQ0FTSXdEUVlKS29aSWh2Y04KQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQU1ZQnViQkc5ZjNrUnpIQzNWd0NiM2lnRFZXQjBudDNmQmUrUlVOcQpXTWZRclpSUi9ZM1lkcVgrL0R6bnFLRyt6b0h4YzVBbzBESmRmekUyc1p4cHo1UUJIRjhVRExlNjJpeGkwalFHCkRzbzd0SSt1YWFaQTJZYzJhWXpyZFgvQTFQR3Vrd1ZoQmNKR1hENUk2emRKdlJjdWJlU3F0R0cxV3JxbTFKNTcKbk5LdXdqYWN4QVI0dVp4d3pSR1ByQUppTWFXRSt5RVRaTGZFdUxjK3dYZ3B5NjMyTTVPVGtheFdQN0NCMmkxcgowMFNxM1dCOHFhVjVtWUVLZFhJanVSLzk0Q3piSFQyWTRtNGErWkpucVJ1eC9Dc0doclQvTVZUQjNKWXVJcldOCkt3alpRWkpIaFRNdEdDbnBwRFd2ME42QmdadGdaeDE1Yng2RE1YUDVWMTJaYzcwQ0F3RUFBYU1RTUE0d0RBWUQKVlIwVEFRSC9CQUl3QURBTkJna3Foa2lHOXcwQkFRc0ZBQU9DQVFFQUF5aWY5eEY5bHRQTWtFTTlhcTh3OGZjNgo2dnlBbTJya2w1dldXZGI4bGdvcDFVSm8xdnkrY3J1OEtOY3kxVkJwOXNqSVdLb1dEODdZcTJmQStvVG5GL3FNCkRGMjFSRXVBZ3grV0ZJcEZ0MHlidDZ1YlloelZRWlFQb21WUmNRVHg4NGN6SDlEenFKYXVvVWZySWJhZDNST2IKaHVZTkRXQnhrN1dzMlVxb2VQYXpQWGpMMzVBWEl1WWQ0eGpjOUx0T3Qzek1TeEVMUlNqWnZXQnlpMm51WU1Wdgo0OUk1dDhKK045dDY3NUg5Z2YrcFVtM3hTcG92NE4yZXVha2gva0dwQnZBSkpEWGh6cUhHdlBCTGczeUhCOThJCmRscWIvamtRSGx4dU9qVkN0aFpNN2haaWNKNWU2VkNHandOMGwrbVFPRGJhNFFiQ28vOW1iWVBzTHJUbSt3PT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+
+const commonName = cert.subject.getField("CN").value;
+const organization = cert.subject.getField("O").value;
+
+console.log(
+  JSON.stringify({ decodes: commonName === "B\\u00fccher.example" && organization === "T\\u00ebst Org" }),
+);
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..fc05094 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -520,2 +520,5 @@ pki.RDNAttributesAsArray = function(rdn, md) {
+       obj.valueTagClass = attr.value[1].type;
++      if(obj.valueTagClass === asn1.Type.UTF8) {
++        obj.value = forge.util.decodeUtf8(obj.value);
++      }
+       // if the OID is known, get its name and short name
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-name-constraints-unparsed",
+    title: "a Name Constraints extension was named but never decoded",
+    summary:
+      "`certificateFromPem` gave the Name Constraints extension its name and critical flag but no permitted or excluded subtrees, so the names a CA is restricted to stayed locked in the raw DER.",
+    example:
+      "The certificate is a CA that may only certify names under `.example.com` and must not certify names under `.bad.example`. The extension parser decodes key usage, basic constraints, extended key usage, alternative names and subject key identifiers; for name constraints it kept `{id, critical, value, name}` and nothing else, so a caller checking a certificate against the CA's permitted names had to parse the extension again.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix decodes the sequence, reads the `[0]` and `[1]` subtree lists and records each base name as `{type, value}`, the shape the alternative name extension already uses for its DNS entries.",
+    action: "readConstraints()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsConstraints",
+    property:
+      "The record parses an embedded CA certificate with one permitted and one excluded DNS subtree and reads the extension. `readsConstraints` requires the critical flag to stay set and both subtrees to carry the right type and name.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readConstraints>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readConstraints = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsConstraints = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURIRENDQWdTZ0F3SUJBZ0lVWk9vQnhCajRzNTNKYWZMVWJURE5QeFREcUFJd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZURVRNQkVHQTFVRUF3d0tibU11WlhoaGJYQnNaVEFlRncweU5qRXlNVFV3TWpNeU16QmFGdzB6TmpFeQpNVEl3TWpNeU16QmFNQlV4RXpBUkJnTlZCQU1NQ201akxtVjRZVzF3YkdVd2dnRWlNQTBHQ1NxR1NJYjNEUUVCCkFRVUFBNElCRHdBd2dnRUtBb0lCQVFEWit0ZjlRdXVvV1V6RlRYeWw0WGJnWlpuQTNlemdMZFU5cmdrOGFYYUcKYTdXaUxDcVM0b1FuaElaTWpTeW5JejdGakR5TC8rYitucDRpMU1kQk9QSHRuQS8zMlFON1poOW9jWi9RM2plTApQd29TTUZuWmV2TGN0UFhuRDNVZjVEUXZPS2p6Z2lsOUNrekhRYmMzSzdMSFlTY2xkYWdEYktvay9teExjSE45ClZEZlpGVDZpWkRpdXFZQisvb1ZTOUg3WXJWaXZQbDNkZjQ4YWpieTJUOVNyU0J4SVJBbEEydjZ6V3BqTWhqNTUKQ1Y0OUpkaDJMSnU4MTNCK3M1SUJ3Y2EzejZBTmdtaHJiWkVlSDcvMXp0bUJlTU5NOU5HV0xZLythNW1MRmFGbApxY2hWQkxXclF5L3Y0VC9kZnVWSXFLL0pRbzJXNW5vdVJjWmlSWENXS0t2ekFnTUJBQUdqWkRCaU1CMEdBMVVkCkRnUVdCQlJwam9mcTVKV1NrMm9raEFiclVMdC9VUFh3QURBUEJnTlZIUk1CQWY4RUJUQURBUUgvTURBR0ExVWQKSGdFQi93UW1NQ1NnRURBT2dnd3VaWGhoYlhCc1pTNWpiMjJoRURBT2dnd3VZbUZrTG1WNFlXMXdiR1V3RFFZSgpLb1pJaHZjTkFRRUxCUUFEZ2dFQkFMb0pDNlpZeU5DOVg5WVl4bFMxQXZ5cVplUHl4SnFXSE9xcko5TCtvbmc2CjVMZUhMZ1dnVjExRjR3SllERkJ2cnMzN2dLQWFVM0JjWFNUNWV5S3F2d00xSTc2T2FQNXJFRHdBdEVZQjNmQUMKZmpmVXpKQUFCOW40MG45NVVGRGU0bWpURW5lc281cW1lVXlJT0dKUUxCZGE3VDhQeEErQ25MQU9SWlpqdU9OSwpJM0Y0empJWkVpazcrNWs5MWEwRXJHY0dpMlgzRCtmakU0SXFyRkhkUGVDY3FtRSs4TzkvRzU5ZVliSFJyUUFPCllOZWZ6QzJuaGhqcFl3VGFjc2h6dFFiTTY1M0FUUW1WYmJIc0ZmM1ZCb3lhdy9mOEVHRVdCK29CRDdaY3pJanYKS0lHR3F0bWw3K0JPQmFXNG1pMkJ3dHBoZjN5NFBrY0NEYVNSV0dtK2NKZz0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("nameConstraints");
+
+const dns = (entry) => entry !== undefined && entry.type === 2 && entry.value === ".example.com";
+const excludedDns = (entry) => entry !== undefined && entry.type === 2 && entry.value === ".bad.example";
+const parsed =
+  extension !== undefined &&
+  extension.critical === true &&
+  Array.isArray(extension.permitted) &&
+  extension.permitted.length === 1 &&
+  dns(extension.permitted[0]) &&
+  Array.isArray(extension.excluded) &&
+  extension.excluded.length === 1 &&
+  excludedDns(extension.excluded[0]);
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..eb5c490 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,16 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'nameConstraints') {
++      // handle nameConstraints
++      e.permitted = [];
++      e.excluded = [];
++      var ev = asn1.fromDer(e.value);
++      for(var nci = 0; nci < ev.value.length; ++nci) {
++        var subtree = ev.value[nci];
++        var list = subtree.type === 0 ? e.permitted : e.excluded;
++        for(var si = 0; si < subtree.value.length; ++si) {
++          // each GeneralSubtree starts with its base GeneralName
++          var base = subtree.value[si].value[0];
++          list.push({type: base.type, value: base.value});
++        }
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-authority-key-identifier-unparsed",
+    title: "an Authority Key Identifier was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the Authority Key Identifier extension and kept its critical flag but not the key identifier inside it, so the key that issued a certificate was only present as raw DER.",
+    example:
+      "The extension records the identifier of the key that signed the certificate, which chain building and revocation lookups compare against a candidate issuer's subject key identifier. The parser decodes the subject key identifier into hexadecimal but left the authority key identifier at `{id, critical, value, name}`, so the two identifiers could not be compared through the parsed view.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix decodes the sequence and reads the `[0]` field into `keyIdentifier` as hexadecimal, the form the subject key identifier already uses.",
+    action: "readKeyIdentifier()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsKeyIdentifier",
+    property:
+      "The record parses an embedded self-signed certificate and reads its authority key identifier. `readsKeyIdentifier` requires the parsed value to equal the identifier the certificate carries.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readKeyIdentifier>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readKeyIdentifier = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsKeyIdentifier = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVZakNDQTBxZ0F3SUJBZ0lDQVA4d0RRWUpLb1pJaHZjTkFRRUxCUUF3Y3pFZk1CMEdBMVVFQXd3V1ZWUkcKT0RwQ3c0UEN2R05vWlhJdVpYaGhiWEJzWlRFWk1CY0dBMVVFQ2d3UVZWUkdPRHBVdzRQQ3EzTjBJRTl5WnpFVApNQkVHQTFVRUN3d0tVR3hoYVc0Z1ZXNXBkREVnTUI0R0NTcUdTSWIzRFFFSkFSWVJZV1J0YVc1QVpYaGhiWEJzClpTNWpiMjB3SGhjTk1qWXhNakUxTURJek1ETTJXaGNOTXpZeE1qRTBNREl6TURNMldqQnpNUjh3SFFZRFZRUUQKREJaVlZFWTRPa0xEZzhLOFkyaGxjaTVsZUdGdGNHeGxNUmt3RndZRFZRUUtEQkJWVkVZNE9sVERnOEtyYzNRZwpUM0puTVJNd0VRWURWUVFMREFwUWJHRnBiaUJWYm1sME1TQXdIZ1lKS29aSWh2Y05BUWtCRmhGaFpHMXBia0JsCmVHRnRjR3hsTG1OdmJUQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQUtTTUJlSmUKL1RGTVprRW53RTVYSE1aTXFCYmxGWmoyZ20wUWs4NzUzaUtIaVI0WE5OUm5Rcm9vR0JOMTBLOFlGTGtON21XdgpLVHZJaW9KQ1RZSzdyaWU4c0JzOWdWMVJtOTduMFRyNGJrd0ErQzBFdE01ZU5aWUVianlQa200ZTBsOFB1ekY0CkFuTFZiN3VhWUc1N2YyV3dmM2pmY3RkSnE4OUtXVGZNVXJHT3dsM0FYakFnK0NiTUtKZlV2ZWdqbUk5M0ZQUVUKRTNFTUxXV1ZjOGF0U3ZTRUJObk9JeVR3MTI2UjhHMXZUWkhpVHFjRkV2QitZaVlSamRySXMyMkRkZ0J3OVNXcAp4OHJGeEd3YlBWZkdXQkwybVBCNTZJREo5b2ZCdk1USU5VM0hiNkVJZTV6R096R0VhWHpvWTVpdzVrS2gxS0pJCnd6SUxNUVFPeEhQVGJXRUNBd0VBQWFPQi96Q0IvREJyQmdOVkhSRUVaREJpZ2cwcUxtVjRZVzF3YkdVdVkyOXQKZ2c5aXc3eGphR1Z5TG1WNFlXMXdiR1dIQk1BQUFnZUhFQ0FCRGJnQUFBQUFBQUFBQUFBQUFBR0JFV0ZrYldsdQpRR1Y0WVcxd2JHVXVZMjl0aGhWb2RIUndjem92TDJWNFlXMXdiR1V1WTI5dEwzZ3dEZ1lEVlIwUEFRSC9CQVFECkFnV2dNQjBHQTFVZEpRUVdNQlFHQ0NzR0FRVUZCd01CQmdnckJnRUZCUWNEQWpBTUJnTlZIUk1CQWY4RUFqQUEKTUJBR0ExVWRJQVFKTUFjd0JRWURLZ01FTUIwR0ExVWREZ1FXQkJRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrLwpxekFmQmdOVkhTTUVHREFXZ0JRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrL3F6QU5CZ2txaGtpRzl3MEJBUXNGCkFBT0NBUUVBbk03aVNsUG1nc0RjVnNhVHNjME1UVUFldmIrTy9DcmdhZWprQk5jZzZJaFM0VElsZ3VXVzJpSUIKZTJVMlF5Mk1mR05CRVh3RFNSbk1LRDRsL1QvOEVwOWdwR1R1MXNPdE04dkxReFFhVS9kV3hpSy85Z1VuYUpKdQpwd01ZQnMrV3ZScG1hRENwQlZLOG15MXU1YUxkSkduQVo2MlQwTDR0T1dpby9aY2drb3pBYUdZRGhLY0U3S3lhCkhsSWtVM2NpU2ZZeTIxdHdOaWRwdnpjUUNqUUJROExrdlJqTGNOVnVsaVgrU1lXNUVCbURiZFFJMHpLNklxMzcKRjVoZTMyMDR6RXRCU09JTnlhdUpTajZkdk9IZ1V5akl1bm5BZ1BBajJQTEQybkhuQTBTMEFtSnREUTU4a1hidwpxREVnSktxSStxa0Jza2xCNkhFUExLTXNxMWtKSlE9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("authorityKeyIdentifier");
+
+const parsed =
+  extension !== undefined &&
+  extension.keyIdentifier === "0f42a776a9dfe54b93877831f18707500da93fab";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..a535d5a 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,12 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'authorityKeyIdentifier') {
++      // handle authorityKeyIdentifier
++      var ev = asn1.fromDer(e.value);
++      for(var aki = 0; aki < ev.value.length; ++aki) {
++        var field = ev.value[aki];
++        // keyIdentifier is the only field this parser reads
++        if(field.type === 0) {
++          e.keyIdentifier = forge.util.bytesToHex(field.value);
++        }
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-certificate-policies-unparsed",
+    title: "a Certificate Policies extension was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the Certificate Policies extension and kept its critical flag but not the policy identifiers it carries, so the policies a certificate asserts were only present as raw DER.",
+    example:
+      "The extension lists the policy identifiers under which a certificate was issued, and a verifier compares them with the policies it accepts before trusting a chain. The parser decodes key usage, basic constraints, alternative names and key identifiers; for certificate policies it kept `{id, critical, value, name}`, so the identifiers could not be read through the parsed view.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix decodes the sequence, takes the identifier from each policy information entry and records it as `policyIdentifier`, leaving the qualifiers in the raw value.",
+    action: "readPolicies()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsPolicies",
+    property:
+      "The record parses an embedded certificate that asserts the policy `1.2.3.4` and reads the extension. `readsPolicies` requires exactly that policy identifier to be returned.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readPolicies>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readPolicies = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsPolicies = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVZakNDQTBxZ0F3SUJBZ0lDQVA4d0RRWUpLb1pJaHZjTkFRRUxCUUF3Y3pFZk1CMEdBMVVFQXd3V1ZWUkcKT0RwQ3c0UEN2R05vWlhJdVpYaGhiWEJzWlRFWk1CY0dBMVVFQ2d3UVZWUkdPRHBVdzRQQ3EzTjBJRTl5WnpFVApNQkVHQTFVRUN3d0tVR3hoYVc0Z1ZXNXBkREVnTUI0R0NTcUdTSWIzRFFFSkFSWVJZV1J0YVc1QVpYaGhiWEJzClpTNWpiMjB3SGhjTk1qWXhNakUxTURJek1ETTJXaGNOTXpZeE1qRTBNREl6TURNMldqQnpNUjh3SFFZRFZRUUQKREJaVlZFWTRPa0xEZzhLOFkyaGxjaTVsZUdGdGNHeGxNUmt3RndZRFZRUUtEQkJWVkVZNE9sVERnOEtyYzNRZwpUM0puTVJNd0VRWURWUVFMREFwUWJHRnBiaUJWYm1sME1TQXdIZ1lKS29aSWh2Y05BUWtCRmhGaFpHMXBia0JsCmVHRnRjR3hsTG1OdmJUQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQUtTTUJlSmUKL1RGTVprRW53RTVYSE1aTXFCYmxGWmoyZ20wUWs4NzUzaUtIaVI0WE5OUm5Rcm9vR0JOMTBLOFlGTGtON21XdgpLVHZJaW9KQ1RZSzdyaWU4c0JzOWdWMVJtOTduMFRyNGJrd0ErQzBFdE01ZU5aWUVianlQa200ZTBsOFB1ekY0CkFuTFZiN3VhWUc1N2YyV3dmM2pmY3RkSnE4OUtXVGZNVXJHT3dsM0FYakFnK0NiTUtKZlV2ZWdqbUk5M0ZQUVUKRTNFTUxXV1ZjOGF0U3ZTRUJObk9JeVR3MTI2UjhHMXZUWkhpVHFjRkV2QitZaVlSamRySXMyMkRkZ0J3OVNXcAp4OHJGeEd3YlBWZkdXQkwybVBCNTZJREo5b2ZCdk1USU5VM0hiNkVJZTV6R096R0VhWHpvWTVpdzVrS2gxS0pJCnd6SUxNUVFPeEhQVGJXRUNBd0VBQWFPQi96Q0IvREJyQmdOVkhSRUVaREJpZ2cwcUxtVjRZVzF3YkdVdVkyOXQKZ2c5aXc3eGphR1Z5TG1WNFlXMXdiR1dIQk1BQUFnZUhFQ0FCRGJnQUFBQUFBQUFBQUFBQUFBR0JFV0ZrYldsdQpRR1Y0WVcxd2JHVXVZMjl0aGhWb2RIUndjem92TDJWNFlXMXdiR1V1WTI5dEwzZ3dEZ1lEVlIwUEFRSC9CQVFECkFnV2dNQjBHQTFVZEpRUVdNQlFHQ0NzR0FRVUZCd01CQmdnckJnRUZCUWNEQWpBTUJnTlZIUk1CQWY4RUFqQUEKTUJBR0ExVWRJQVFKTUFjd0JRWURLZ01FTUIwR0ExVWREZ1FXQkJRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrLwpxekFmQmdOVkhTTUVHREFXZ0JRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrL3F6QU5CZ2txaGtpRzl3MEJBUXNGCkFBT0NBUUVBbk03aVNsUG1nc0RjVnNhVHNjME1UVUFldmIrTy9DcmdhZWprQk5jZzZJaFM0VElsZ3VXVzJpSUIKZTJVMlF5Mk1mR05CRVh3RFNSbk1LRDRsL1QvOEVwOWdwR1R1MXNPdE04dkxReFFhVS9kV3hpSy85Z1VuYUpKdQpwd01ZQnMrV3ZScG1hRENwQlZLOG15MXU1YUxkSkduQVo2MlQwTDR0T1dpby9aY2drb3pBYUdZRGhLY0U3S3lhCkhsSWtVM2NpU2ZZeTIxdHdOaWRwdnpjUUNqUUJROExrdlJqTGNOVnVsaVgrU1lXNUVCbURiZFFJMHpLNklxMzcKRjVoZTMyMDR6RXRCU09JTnlhdUpTajZkdk9IZ1V5akl1bm5BZ1BBajJQTEQybkhuQTBTMEFtSnREUTU4a1hidwpxREVnSktxSStxa0Jza2xCNkhFUExLTXNxMWtKSlE9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("certificatePolicies");
+
+const parsed =
+  extension !== undefined &&
+  Array.isArray(extension.policies) &&
+  extension.policies.length === 1 &&
+  extension.policies[0].policyIdentifier === "1.2.3.4";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..c842395 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,10 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'certificatePolicies') {
++      // handle certificatePolicies
++      e.policies = [];
++      var ev = asn1.fromDer(e.value);
++      for(var pi = 0; pi < ev.value.length; ++pi) {
++        var information = ev.value[pi].value[0];
++        e.policies.push({policyIdentifier: asn1.derToOid(information.value)});
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-crl-distribution-points-unparsed",
+    title: "a CRL Distribution Points extension was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the CRL Distribution Points extension and kept its critical flag but not the URI it carries, so the address of a certificate's revocation list stayed in the raw DER.",
+    example:
+      "The extension names where the issuing CA publishes the list a verifier must check before trusting a certificate. The parser decodes key usage, basic constraints, alternative names and key identifiers; for distribution points it kept `{id, critical, value, name}`, so a caller could not fetch the list without decoding the extension again.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix walks the distribution point, its `[0]` wrapper and the `fullName` general names, and records each URI under `distributionPoints`.",
+    action: "readDistributionPoints()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsDistributionPoints",
+    property:
+      "The record parses an embedded certificate whose distribution point is `http://example.com/crl.pem` and reads the extension. `readsDistributionPoints` requires that URI to be returned for the single distribution point.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readDistributionPoints>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readDistributionPoints = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsDistributionPoints = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURWVENDQWoyZ0F3SUJBZ0lVZG8rNGZJYXlaSmJpcHlIUVRvUWs0TmNaN1Q0d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZqRVVNQklHQTFVRUF3d0xZMlJ3TG1WNFlXMXdiR1V3SGhjTk1qWXhNakUxTURJek5EVTBXaGNOTXpZeApNakV5TURJek5EVTBXakFXTVJRd0VnWURWUVFEREF0alpIQXVaWGhoYlhCc1pUQ0NBU0l3RFFZSktvWklodmNOCkFRRUJCUUFEZ2dFUEFEQ0NBUW9DZ2dFQkFMZTEvVU00MHR6MmRtdXA4OVJIM1dhTDJSc3VTQ3B5TTUvWDZEYXAKWkN5bC9HeTdIZy9MWGF1c0JOT00rWGxRSWorR1FlZGFHRVR0Vkt0L0VmQzN2NUtWSm45N2xXdEg3d1oyS2hZNQpSdlp0NG1HOXE1TnlUa0FVbEZ3MUxKNm5mSlpIalVyVUM4OHBQRHFic3dSanA4N3Vyb0x4OHNwRmszMEh4TXRYCkdvNUh1empBOVlOcEsyako2ZnhmblpwMzIrYytOaEZWVUJWRkQ0OGlnWlNVNk5kU3NqbjVYTWc3a0hraUpaSEMKaW9uSitMMUhpb2VKdzYxUy9tNjdPYTJDb09JMXZhZUNFOWdtKzd0TFc2bGpqbmx6T1ZrdGRkMUxDdXBtRjhocQpQNDlWUHZPQUZWeFltUHpod2VCeU10RmJUdlJnQXE4UzBjdUpUOGE5WUxmUWFoOENBd0VBQWFPQm1qQ0JsekFNCkJnTlZIUk1CQWY4RUFqQUFNQ3NHQTFVZEh3UWtNQ0l3SUtBZW9CeUdHbWgwZEhBNkx5OWxlR0Z0Y0d4bExtTnYKYlM5amNtd3VjR1Z0TUZvR0NDc0dBUVVGQndFQkJFNHdUREFqQmdnckJnRUZCUWN3QVlZWGFIUjBjRG92TDI5agpjM0F1WlhoaGJYQnNaUzVqYjIwd0pRWUlLd1lCQlFVSE1BS0dHV2gwZEhBNkx5OWxlR0Z0Y0d4bExtTnZiUzlqCllTNWpaWEl3RFFZSktvWklodmNOQVFFTEJRQURnZ0VCQUhpbnZZTk4zMWFYMU5LcGIxSFlXaFJJUVBvRmxQcDMKSE1yMXFFRDRLSnlkcC90RUQ4SGQ4YUhEVWNiSTV5YS9ScWd4UGtxOFFDMXhERW1ZbVhrRUMvc3FETFFVeEVhRwpjK0xzZDdJU1crcG11a2liVzE2K0lEblREWGx5S2o5eXpqOEFiRlpsVi9LYkxrRkoyZkZGRWhwOWZmQ2o4cjA0ClcySHRxMDArLzQzYWhHYkdtSnIrdHBpWDFvYytxK1JMUFlmT0JVK0xXVDZHaU5QV0xYVmQwTTQxeFp4NUpaY1UKRUpvWkdBTkJJK3p5dEVZZlYyZ3I3a2FOQnEzSTAwUnVNUTZzMlAyb3pZV21wMmd5aGo1MDRYZkEraVhvMDk0MApoODUrVGJ2TzAvQXBIVHZudTcyVlBuSnk5Nm5QeUFsVXp6VXl3V21YaUthWjRoT3d5cG9yNlYwPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("cRLDistributionPoints");
+
+const parsed =
+  extension !== undefined &&
+  Array.isArray(extension.distributionPoints) &&
+  extension.distributionPoints.length === 1 &&
+  Array.isArray(extension.distributionPoints[0].uris) &&
+  extension.distributionPoints[0].uris[0] === "http://example.com/crl.pem";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..e90b722 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,23 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'cRLDistributionPoints') {
++      // handle cRLDistributionPoints
++      e.distributionPoints = [];
++      var ev = asn1.fromDer(e.value);
++      for(var di = 0; di < ev.value.length; ++di) {
++        var point = ev.value[di];
++        var uris = [];
++        for(var pi = 0; pi < point.value.length; ++pi) {
++          var distributionPoint = point.value[pi];
++          if(distributionPoint.type !== 0) { continue; }
++          for(var fi = 0; fi < distributionPoint.value.length; ++fi) {
++            var fullName = distributionPoint.value[fi];
++            if(fullName.type !== 0) { continue; }
++            for(var gi = 0; gi < fullName.value.length; ++gi) {
++              var general = fullName.value[gi];
++              if(general.type === 6) { uris.push(general.value); }
++            }
++          }
++        }
++        e.distributionPoints.push({uris: uris});
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-authority-info-access-unparsed",
+    title: "an Authority Information Access extension was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the Authority Information Access extension but not the access descriptions inside it, so the OCSP responder and CA issuer addresses could not be read from the parsed view.",
+    example:
+      "The extension tells a verifier where to ask whether a certificate was revoked and where to fetch the issuer's certificate. The parser decodes key usage, basic constraints, alternative names and key identifiers; for authority information access it kept `{id, critical, value, name}`, so both addresses stayed in the raw DER.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix reads each access description's method identifier and general name and records them under `accessDescriptions`.",
+    action: "readAccessDescriptions()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsAccessDescriptions",
+    property:
+      "The record parses an embedded certificate that names an OCSP responder and a CA issuer and reads the extension. `readsAccessDescriptions` requires both method identifiers and both URIs to be returned.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readAccessDescriptions>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readAccessDescriptions = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsAccessDescriptions = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURWVENDQWoyZ0F3SUJBZ0lVZG8rNGZJYXlaSmJpcHlIUVRvUWs0TmNaN1Q0d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZqRVVNQklHQTFVRUF3d0xZMlJ3TG1WNFlXMXdiR1V3SGhjTk1qWXhNakUxTURJek5EVTBXaGNOTXpZeApNakV5TURJek5EVTBXakFXTVJRd0VnWURWUVFEREF0alpIQXVaWGhoYlhCc1pUQ0NBU0l3RFFZSktvWklodmNOCkFRRUJCUUFEZ2dFUEFEQ0NBUW9DZ2dFQkFMZTEvVU00MHR6MmRtdXA4OVJIM1dhTDJSc3VTQ3B5TTUvWDZEYXAKWkN5bC9HeTdIZy9MWGF1c0JOT00rWGxRSWorR1FlZGFHRVR0Vkt0L0VmQzN2NUtWSm45N2xXdEg3d1oyS2hZNQpSdlp0NG1HOXE1TnlUa0FVbEZ3MUxKNm5mSlpIalVyVUM4OHBQRHFic3dSanA4N3Vyb0x4OHNwRmszMEh4TXRYCkdvNUh1empBOVlOcEsyako2ZnhmblpwMzIrYytOaEZWVUJWRkQ0OGlnWlNVNk5kU3NqbjVYTWc3a0hraUpaSEMKaW9uSitMMUhpb2VKdzYxUy9tNjdPYTJDb09JMXZhZUNFOWdtKzd0TFc2bGpqbmx6T1ZrdGRkMUxDdXBtRjhocQpQNDlWUHZPQUZWeFltUHpod2VCeU10RmJUdlJnQXE4UzBjdUpUOGE5WUxmUWFoOENBd0VBQWFPQm1qQ0JsekFNCkJnTlZIUk1CQWY4RUFqQUFNQ3NHQTFVZEh3UWtNQ0l3SUtBZW9CeUdHbWgwZEhBNkx5OWxlR0Z0Y0d4bExtTnYKYlM5amNtd3VjR1Z0TUZvR0NDc0dBUVVGQndFQkJFNHdUREFqQmdnckJnRUZCUWN3QVlZWGFIUjBjRG92TDI5agpjM0F1WlhoaGJYQnNaUzVqYjIwd0pRWUlLd1lCQlFVSE1BS0dHV2gwZEhBNkx5OWxlR0Z0Y0d4bExtTnZiUzlqCllTNWpaWEl3RFFZSktvWklodmNOQVFFTEJRQURnZ0VCQUhpbnZZTk4zMWFYMU5LcGIxSFlXaFJJUVBvRmxQcDMKSE1yMXFFRDRLSnlkcC90RUQ4SGQ4YUhEVWNiSTV5YS9ScWd4UGtxOFFDMXhERW1ZbVhrRUMvc3FETFFVeEVhRwpjK0xzZDdJU1crcG11a2liVzE2K0lEblREWGx5S2o5eXpqOEFiRlpsVi9LYkxrRkoyZkZGRWhwOWZmQ2o4cjA0ClcySHRxMDArLzQzYWhHYkdtSnIrdHBpWDFvYytxK1JMUFlmT0JVK0xXVDZHaU5QV0xYVmQwTTQxeFp4NUpaY1UKRUpvWkdBTkJJK3p5dEVZZlYyZ3I3a2FOQnEzSTAwUnVNUTZzMlAyb3pZV21wMmd5aGo1MDRYZkEraVhvMDk0MApoODUrVGJ2TzAvQXBIVHZudTcyVlBuSnk5Nm5QeUFsVXp6VXl3V21YaUthWjRoT3d5cG9yNlYwPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("authorityInfoAccess");
+
+const descriptions = extension === undefined ? [] : (extension.accessDescriptions ?? []);
+const method = (entry, oid) => entry !== undefined && entry.method === oid;
+
+const parsed =
+  descriptions.length === 2 &&
+  method(descriptions[0], "1.3.6.1.5.5.7.48.1") &&
+  descriptions[0].location.value === "http://ocsp.example.com" &&
+  method(descriptions[1], "1.3.6.1.5.5.7.48.2") &&
+  descriptions[1].location.value === "http://example.com/ca.cer";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..579b157 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,16 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'authorityInfoAccess') {
++      // handle authorityInfoAccess
++      e.accessDescriptions = [];
++      var ev = asn1.fromDer(e.value);
++      for(var ai = 0; ai < ev.value.length; ++ai) {
++        var description = ev.value[ai];
++        e.accessDescriptions.push({
++          method: asn1.derToOid(description.value[0].value),
++          location: {
++            type: description.value[1].type,
++            value: description.value[1].value
++          }
++        });
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/tr/_lib/match/index.ts",
+    line: 78,
+    project: "date-fns",
+    slug: "date-fns-tr-short-monday-parse",
+    title: "the Turkish short Monday name parsed as Sunday",
+    summary:
+      "parsing the Turkish short weekday `Pzt` returned Sunday, because the shortened name matched the pattern written for `Paz` first.",
+    example:
+      "the locale writes `Paz` for Sunday and `Pzt` for Monday in its abbreviated and short widths. The parser reads a name by testing the prefixes in table order, and the first entry `^pz` matches both words, so `Pzt` never reached the entry for Monday and January 2, 2023 was read back as a Sunday.",
+    cause:
+      "the parse table for the shortened widths used `^pz` and `^pt`, which do not separate `Paz`, `Pzt` and the two-letter `pt`. The fix matches `pa?z` that is not followed by `t` for Sunday and `pzt` or `pt` for Monday.",
+    action: "parseMonday()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonday",
+    property:
+      "the record formats a Monday with the short weekday token in the Turkish locale and parses the text back with the same token. `readsMonday` requires the parsed day to be Monday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonday>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonday = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { tr } = await import("./package/pkgs/core/src/locale/tr/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const monday = new Date(Date.UTC(2023, 0, 2, 12));
+const text = format(monday, "EEE", { locale: tr });
+const back = parse(text, "EEE", reference, { locale: tr });
+
+console.log(JSON.stringify({ matches: back.getDay() === 1 }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/tr/_lib/match/index.ts b/pkgs/core/src/locale/tr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/tr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/tr/_lib/match/index.ts
+@@ -77,3 +77,3 @@
+   narrow: [/^p/i, /^p/i, /^s/i, /^ç/i, /^p/i, /^c/i, /^c/i] as const,
+-  any: [/^pz/i, /^pt/i, /^sa/i, /^ça/i, /^pe/i, /^cu/i, /^ct/i] as const,
++  any: [/^pa?z(?!t)/i, /^(pzt|pt)/i, /^sa/i, /^ça/i, /^pe/i, /^cu/i, /^ct/i] as const,
+   wide: [
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sr-Latn/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    slug: "date-fns-sr-latn-weekday-parse",
+    title: "the Serbian Latin weekday parser used English prefixes",
+    summary:
+      "parsing the Serbian Latin weekday names read `subota` as Sunday and `nedelja` as nothing, because the parse table held the English prefixes `Su`, `M`, `Tu`, `W`, `Th`, `F`, `Sa`.",
+    example:
+      "the locale formats `subota` for Saturday and `nedelja` for Sunday. Parsing tests the prefixes in order, so `subota` matched the first entry intended for Sunday and `nedelja` matched none of them, and a round trip through the same token changed or lost the day.",
+    cause:
+      "the parse table was written with the prefixes of an English locale instead of the Serbian names. The fix matches `ne`, `po`, `ut`, `sr`, `ce`, `pe` and `su`, and the narrow table uses the initial letters `n`, `p`, `u`, `s`, `c` and `s`.",
+    action: "parseSaturday()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsSaturday",
+    property:
+      "the record formats a Saturday with the wide weekday token in the Serbian Latin locale and parses it back. `readsSaturday` requires the parsed day to be Saturday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseSaturday>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseSaturday = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsSaturday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { srLatn } = await import("./package/pkgs/core/src/locale/sr-Latn/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const saturday = new Date(Date.UTC(2023, 0, 7, 12));
+const text = format(saturday, "EEEE", { locale: srLatn });
+const back = parse(text, "EEEE", reference, { locale: srLatn });
+
+console.log(JSON.stringify({ matches: back.getDay() === 6 }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts b/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sr-Latn/_lib/match/index.ts
+@@ -69,4 +69,4 @@
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^n/i, /^p/i, /^u/i, /^s/i, /^č/i, /^p/i, /^s/i] as const,
++  any: [/^ne/i, /^po/i, /^ut/i, /^sr/i, /^(č|c)e/i, /^pe/i, /^su/i] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/af/_lib/match/index.ts",
+    line: 29,
+    project: "date-fns",
+    slug: "date-fns-af-month-parse",
+    title: "the Afrikaans parser could not read Maart or Des",
+    summary:
+      "parsing the Afrikaans month names failed for `Maart` and `Des`, because the tables still held `Mrt` and `Dec` from an earlier abbreviation while the locale writes `Maart` and `Des`.",
+    example:
+      "the locale formats `Maart` for March and `Des` for December. The abbreviated match pattern listed `Dec`, so `Des` never matched a name, and the month parse table used `^Mrt` and `^Dec`, which do not accept `Maart` or `Desember`, so all three texts came back as an invalid date.",
+    cause:
+      "the match and parse tables disagreed with the names the locale formats. The fix lists `Des` in the abbreviated pattern and accepts `Maa` or `Mrt` for March and `Des` for December.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats March with the wide month token and December with the abbreviated token in the Afrikaans locale and parses both back. `readsMonths` requires March and December.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { af } = await import("./package/pkgs/core/src/locale/af/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const march = format(new Date(Date.UTC(2023, 2, 15, 12)), "MMMM", { locale: af });
+const december = format(new Date(Date.UTC(2023, 11, 15, 12)), "MMM", { locale: af });
+
+console.log(
+  JSON.stringify({
+    matches:
+      parse(march, "MMMM", reference, { locale: af }).getMonth() === 2 &&
+      parse(december, "MMM", reference, { locale: af }).getMonth() === 11,
+  }),
+);
+`,
+    patch: `diff --git a/pkgs/core/src/locale/af/_lib/match/index.ts b/pkgs/core/src/locale/af/_lib/match/index.ts
+--- a/pkgs/core/src/locale/af/_lib/match/index.ts
++++ b/pkgs/core/src/locale/af/_lib/match/index.ts
+@@ -28,3 +28,3 @@
+   narrow: /^[jfmasond]/i,
+-  abbreviated: /^(Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Dec)\\.?/i,
++  abbreviated: /^(Jan|Feb|Mrt|Apr|Mei|Jun|Jul|Aug|Sep|Okt|Nov|Des)\\.?/i,
+   wide: /^(Januarie|Februarie|Maart|April|Mei|Junie|Julie|Augustus|September|Oktober|November|Desember)/i,
+@@ -49,3 +49,3 @@
+     /^Feb/i,
+-    /^Mrt/i,
++    /^(Maa|Mrt)/i,
+     /^Apr/i,
+@@ -58,3 +58,3 @@
+     /^Nov/i,
+-    /^Dec/i,
++    /^Des/i,
+   ] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-MA/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-ar-ma-month-parse",
+    title: "the Moroccan Arabic month patterns stopped inside the name",
+    summary:
+      "parsing a Moroccan Arabic month returned an invalid date because the match patterns listed only the first two or three letters of each name, so the rest of the name was left unconsumed.",
+    example:
+      "the locale formats `\u0645\u0627\u0631\u0633` for March and `\u064a\u0646\u0627` for January. The wide and abbreviated patterns were `(\u064a\u0646|\u0641|\u0645\u0627\u0631|\u0623\u0628|\u0645\u0627\u064a|\u064a\u0648\u0646|\u064a\u0648\u0644|\u063a\u0634|\u0634\u062a|\u0623\u0643|\u0646|\u062f)`, which match `\u0645\u0627\u0631` and `\u064a\u0646` and leave `\u0633` and `\u0627` behind, so the parser reported text it could not read and produced an invalid date.",
+    cause:
+      "the patterns were written as prefixes of the month names instead of the names. The fix lists the twelve abbreviated names, with the tatweel the locale writes, and the twelve wide names.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats March with the wide month token and January with the abbreviated token in the Moroccan Arabic locale and parses both back. `readsMonths` requires March and January.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arMA } = await import("./package/pkgs/core/src/locale/ar-MA/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const parseMonth = (iso, token) => {
+  const text = format(new Date(iso), token, { locale: arMA });
+  return parse(text, token, reference, { locale: arMA }).getMonth();
+};
+
+const matches = parseMonth("2023-03-15T12:00:00Z", "MMMM") === 2 &&
+  parseMonth("2023-01-15T12:00:00Z", "MMM") === 0;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+@@ -28,4 +28,4 @@
+   narrow: /^[يفمأمسند]/i,
+-  abbreviated: /^(ين|ف|مار|أب|ماي|يون|يول|غش|شت|أك|ن|د)/i,
+-  wide: /^(ين|ف|مار|أب|ماي|يون|يول|غش|شت|أك|ن|د)/i,
++  abbreviated: /^(ينا|فبر|مارس|أبريل|ماي|يونـ|يولـ|غشت|شتنـ|أكتـ|نونـ|دجنـ)/i,
++  wide: /^(يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-DZ/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-ar-dz-month-parse",
+    title: "the Algerian Arabic parser dropped the tatweel from its month names",
+    summary:
+      "parsing an Algerian Arabic abbreviated month returned an invalid date because the pattern listed `\u062c\u0627\u0646` where the locale formats `\u062c\u0627\u0646\u0640`, leaving the tatweel unconsumed.",
+    example:
+      "nine of the twelve abbreviated names end in a tatweel, `\u062c\u0627\u0646\u0640`, `\u0641\u064a\u0641\u0640`, `\u0645\u0627\u064a\u0640` and so on. The match pattern listed the same words without it, so the parser consumed the word, found one character left and reported the text as unreadable.",
+    cause:
+      "the abbreviated pattern was copied without the tatweel the locale formats. The fix lists the names with it, which is what the locale's own localize table returns.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats January and September with the abbreviated month token in the Algerian Arabic locale and parses both back. `readsMonths` requires January and September.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arDZ } = await import("./package/pkgs/core/src/locale/ar-DZ/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const parseMonth = (iso, token) => {
+  const text = format(new Date(iso), token, { locale: arDZ });
+  return parse(text, token, reference, { locale: arDZ }).getMonth();
+};
+
+const matches = parseMonth("2023-01-15T12:00:00Z", "MMM") === 0 &&
+  parseMonth("2023-09-15T12:00:00Z", "MMM") === 8;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+@@ -28,3 +28,3 @@
+   narrow: /^[جفمأسند]/i,
+-  abbreviated: /^(جان|فيف|مار|أفر|ماي|جوا|جوي|أوت|سبت|أكت|نوف|ديس)/i,
++  abbreviated: /^(جانـ|فيفـ|مارس|أفريل|مايـ|جوانـ|جويـ|أوت|سبتـ|أكتـ|نوفـ|ديسـ)/i,
+   wide: /^(جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/te/_lib/match/index.ts",
+    line: 26,
+    project: "date-fns",
+    slug: "date-fns-te-abbreviation-parse",
+    title: "the Telugu parser stopped in the middle of its abbreviations",
+    summary:
+      "parsing the Telugu abbreviations for September, November and Tuesday returned an invalid date because the patterns ended before the names did.",
+    example:
+      "the locale formats `\u0c38\u0c46\u0c2a\u0c4d\u0c1f\u0c46\u0c02` for September, `\u0c28\u0c35\u0c02` for November and `\u0c2e\u0c02\u0c17\u0c33` for Tuesday. The patterns listed `\u0c38\u0c46\u0c2a\u0c4d`, `\u0c28\u0c35` and `\u0c2e\u0c02`, so each match stopped early, the remaining letters were reported as text the parser could not read, and the result was an invalid date.",
+    cause:
+      "the abbreviated month and weekday patterns were written from the stems of the names instead of the names themselves. The fix lists `\u0c38\u0c46\u0c2a\u0c4d\u0c1f\u0c46\u0c02`, `\u0c28\u0c35\u0c02` and `\u0c21\u0c3f\u0c38\u0c46\u0c02` for the months and `\u0c2e\u0c02\u0c17\u0c33` for the weekday.",
+    action: "parseAbbreviations()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsAbbreviations",
+    property:
+      "the record formats September and November with the abbreviated month token and a Tuesday with the abbreviated weekday token in the Telugu locale and parses all three back. `readsAbbreviations` requires September, November and Tuesday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseAbbreviations>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseAbbreviations = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsAbbreviations = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { te } = await import("./package/pkgs/core/src/locale/te/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const month = (iso) => {
+  const text = format(new Date(iso), "MMM", { locale: te });
+  return parse(text, "MMM", reference, { locale: te }).getMonth();
+};
+const tuesday = new Date(Date.UTC(2023, 0, 3, 12));
+const dayText = format(tuesday, "EEE", { locale: te });
+const day = parse(dayText, "EEE", reference, { locale: te }).getDay();
+
+console.log(
+  JSON.stringify({ matches: month("2023-09-15T12:00:00Z") === 8 && month("2023-11-15T12:00:00Z") === 10 && day === 2 }),
+);
+`,
+    patch: `diff --git a/pkgs/core/src/locale/te/_lib/match/index.ts b/pkgs/core/src/locale/te/_lib/match/index.ts
+--- a/pkgs/core/src/locale/te/_lib/match/index.ts
++++ b/pkgs/core/src/locale/te/_lib/match/index.ts
+@@ -29,3 +29,3 @@
+   narrow: /^(జూ|జు|జ|ఫి|మా|ఏ|మే|ఆ|సె|అ|న|డి)/i,
+-  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్|అక్టో|నవ|డిసె)/i,
++  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్టెం|అక్టో|నవం|డిసెం)/i,
+   wide: /^(జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|మే|జూన్|జులై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్)/i,
+@@ -65,4 +65,4 @@
+   narrow: /^(ఆ|సో|మ|బు|గు|శు|శ)/i,
+-  short: /^(ఆది|సోమ|మం|బుధ|గురు|శుక్ర|శని)/i,
+-  abbreviated: /^(ఆది|సోమ|మం|బుధ|గురు|శుక్ర|శని)/i,
++  short: /^(ఆది|సోమ|మంగళ|బుధ|గురు|శుక్ర|శని)/i,
++  abbreviated: /^(ఆది|సోమ|మంగళ|బుధ|గురు|శుక్ర|శని)/i,
+   wide: /^(ఆదివారం|సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gd/_lib/match/index.ts",
+    line: 51,
+    project: "date-fns",
+    slug: "date-fns-gd-month-parse",
+    title: "the Gaelic parser read the month names without the article it writes",
+    summary:
+      "parsing a Gaelic month name returned an invalid date because the match pattern consumed `Am Faoilleach` while the parse patterns expected a bare stem such as `fa`.",
+    example:
+      "the locale writes `Am Faoilleach`, `An D\u00f9bhlachd` and ten other names with `Am `, `An ` or `An t-` in front. The parse table tested `^fa`, `^ge`, `^m\u00e0` and so on against the whole matched text, so none of the names reached its month, and the October and December stems were also indistinguishable.",
+    cause:
+      "the parse patterns were written for the stems rather than the names the locale formats. The fix lets each pattern start with the article, and separates `d\u00e0` from `d\u00f9` so December is not read as October.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats January and December with the wide month token in the Gaelic locale and parses both back. `readsMonths` requires January and December.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gd } = await import("./package/pkgs/core/src/locale/gd/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "MMMM", { locale: gd });
+  const back = parse(text, "MMMM", reference, { locale: gd });
+  return back.getMonth();
+};
+
+const matches = read("2023-01-15T12:00:00Z") === 0 &&
+  read("2023-12-15T12:00:00Z") === 11;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/gd/_lib/match/index.ts b/pkgs/core/src/locale/gd/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gd/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gd/_lib/match/index.ts
+@@ -47,14 +47,14 @@
+   any: [
+-    /^fa/i,
+-    /^ge/i,
+-    /^mà/i,
+-    /^gi/i,
+-    /^c/i,
+-    /^ò/i,
+-    /^i/i,
+-    /^l/i,
+-    /^su/i,
+-    /^d/i,
+-    /^sa/i,
+-    /^d/i,
++    /^(am |an t-|an )?fa/i,
++    /^(am |an t-|an )?ge/i,
++    /^(am |an t-|an )?mà/i,
++    /^(am |an t-|an )?gi/i,
++    /^(am |an t-|an )?c/i,
++    /^(am |an t-|an )?ò/i,
++    /^(am |an t-|an )?i/i,
++    /^(am |an t-|an )?l/i,
++    /^(am |an t-|an )?su/i,
++    /^(am |an t-|an )?dà/i,
++    /^(am |an t-|an )?sa/i,
++    /^(am |an t-|an )?dù/i,
+   ] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ka/_lib/match/index.ts",
+    line: 15,
+    project: "date-fns",
+    slug: "date-fns-ka-month-parse",
+    title: "the Georgian parser matched only the narrow month prefixes",
+    summary:
+      "parsing a Georgian month returned an invalid date because the only match pattern listed the two-letter narrow names, so `\u10d8\u10d0\u10dc\u10d5\u10d0\u10e0\u10d8` matched `\u10d8\u10d0` and the rest of the name was left unread.",
+    example:
+      "the locale formats `\u10d8\u10d0\u10dc\u10d5\u10d0\u10e0\u10d8` for January, `\u10db\u10d0\u10e0` for March and full names for the other months. The match table held a single `any` pattern with `\u10d8\u10d0`, `\u10d7\u10d4`, `\u10db\u10d0` and the other narrow forms, which consumed only the first two letters and reported the remainder as text it could not read.",
+    cause:
+      "the match table had no patterns for the abbreviated and wide widths. The fix adds both, listing the twelve names the locale formats, and keeps the narrow pattern for the narrow token.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats January with the wide month token and March with the abbreviated token in the Georgian locale and parses both back. `readsMonths` requires January and March.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ka } = await import("./package/pkgs/core/src/locale/ka/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "MMMM", { locale: ka });
+  const back = parse(text, "MMMM", reference, { locale: ka });
+  return back.getMonth();
+};
+
+const abbreviated = (() => {
+  const text = format(new Date("2023-03-15T12:00:00Z"), "MMM", { locale: ka });
+  return parse(text, "MMM", reference, { locale: ka }).getMonth();
+})();
+
+const matches = read("2023-01-15T12:00:00Z") === 0 && abbreviated === 2;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ka/_lib/match/index.ts b/pkgs/core/src/locale/ka/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ka/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ka/_lib/match/index.ts
+@@ -30,3 +30,5 @@
+ const matchMonthPatterns = {
+-  any: /^(ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
++  narrow: /^(ია|თე|მა|აპ|მს|ვნ|ვლ|აგ|სე|ოქ|ნო|დე)/i,
++  abbreviated: /^(იან|თებ|მარ|აპრ|მაი|ივნ|ივლ|აგვ|სექ|ოქტ|ნოე|დეკ)/i,
++  wide: /^(იანვარი|თებერვალი|მარტი|აპრილი|მაისი|ივნისი|ივლისი|აგვისტო|სექტემბერი|ოქტომბერი|ნოემბერი|დეკემბერი)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/vi/_lib/match/index.ts",
+    line: 29,
+    project: "date-fns",
+    slug: "date-fns-vi-abbreviated-weekday-parse",
+    title: "the Vietnamese abbreviated weekday names were unreadable",
+    summary:
+      "parsing `Th\u1ee9 2` and the other Vietnamese abbreviated weekdays returned an invalid date because the pattern read `Th ?2`, without the `\u1ee9` the locale writes.",
+    example:
+      "the locale formats `Th 2` for its short width and `Th\u1ee9 2` for its abbreviated one. Both widths shared the pattern `Th ?2`, which matches `Th 2` and stops after `Th ` in `Th\u1ee9 2`, so the remaining `\u1ee9 2` was reported as unreadable.",
+    cause:
+      "the abbreviated width reused the short pattern. The fix gives the abbreviated width its own pattern with `Th\u1ee9` for Monday through Saturday, keeping `CN` for Sunday and the short pattern unchanged.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Monday and a Saturday with the abbreviated weekday token in the Vietnamese locale and parses both back. `readsWeekdays` requires Monday and Saturday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { vi } = await import("./package/pkgs/core/src/locale/vi/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "EEE", { locale: vi });
+  const back = parse(text, "EEE", reference, { locale: vi });
+  return back.getDay();
+};
+
+const matches = read("2023-01-02T12:00:00Z") === 1 &&
+  read("2023-01-07T12:00:00Z") === 6;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/vi/_lib/match/index.ts b/pkgs/core/src/locale/vi/_lib/match/index.ts
+--- a/pkgs/core/src/locale/vi/_lib/match/index.ts
++++ b/pkgs/core/src/locale/vi/_lib/match/index.ts
+@@ -83,3 +83,3 @@
+   short: /^(CN|Th ?2|Th ?3|Th ?4|Th ?5|Th ?6|Th ?7)/i,
+-  abbreviated: /^(CN|Th ?2|Th ?3|Th ?4|Th ?5|Th ?6|Th ?7)/i,
++  abbreviated: /^(CN|Thứ ?2|Thứ ?3|Thứ ?4|Thứ ?5|Thứ ?6|Thứ ?7)/i,
+   wide: /^(Chủ ?Nhật|Chúa ?Nhật|thứ ?Hai|thứ ?Ba|thứ ?Tư|thứ ?Năm|thứ ?Sáu|thứ ?Bảy)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ro/_lib/match/index.ts",
+    line: 28,
+    project: "date-fns",
+    slug: "date-fns-ro-weekday-diacritics",
+    title: "the Romanian weekday pattern used the wrong diacritics",
+    summary:
+      "parsing the Romanian wide weekday names failed for Sunday and Tuesday because the pattern held `duminica` and `mar\u0163i` while the locale writes `duminic\u0103` and `mar\u021bi`.",
+    example:
+      "the match pattern listed `mar\u0163i` with a cedilla and the parse table listed `duminica` without any accent, while the localize table returns `mar\u021bi` with a comma below and `duminic\u0103` with a breve. A round trip through the same token therefore returned an invalid date for both days.",
+    cause:
+      "the match pattern was written with the plain and cedilla spellings. The fix accepts `duminic[\u0103a]` and `mar[\u021b\u0163t]i`, the comma-below form the locale produces, and keeps the rest of the pattern unchanged.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Sunday and a Tuesday with the wide weekday token in the Romanian locale and parses both back. `readsWeekdays` requires Sunday and Tuesday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ro } = await import("./package/pkgs/core/src/locale/ro/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "EEEE", { locale: ro });
+  return parse(text, "EEEE", reference, { locale: ro }).getDay();
+};
+
+const matches = read("2023-01-01T12:00:00Z") === 0 &&
+  read("2023-01-03T12:00:00Z") === 2;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ro/_lib/match/index.ts b/pkgs/core/src/locale/ro/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ro/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ro/_lib/match/index.ts
+@@ -71,3 +71,3 @@
+   abbreviated: /^(dum|lun|mar|mie|jo|vi|sâ)/i,
+-  wide: /^(duminica|luni|marţi|miercuri|joi|vineri|sâmbătă)/i,
++  wide: /^(duminic[ăa]|luni|mar[țţt]i|miercuri|joi|vineri|sâmb[ăa]t[ăa])/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sk/_lib/match/index.ts",
+    line: 33,
+    project: "date-fns",
+    slug: "date-fns-sk-stray-bracket",
+    title: "the Slovak weekday pattern contained a stray bracket",
+    summary:
+      "parsing the Slovak wide weekday `sobota` failed because the pattern ended with `sobota]`, so the alternative required a literal closing bracket after the name.",
+    example:
+      "the wide pattern was `(nede[\u013el]a|pondelok|utorok|streda|[\u0161s]tvrtok|piatok|sobota])`. The bracket after `sobota` is not part of the closing group, so the last alternative only matched the text `sobota]` and Saturday never matched at all.",
+    cause:
+      "a closing bracket was written after the last alternative. The fix removes it, leaving the six other alternatives untouched.",
+    action: "parseWeekday()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsSaturday",
+    property:
+      "the record formats a Saturday with the wide weekday token in the Slovak locale and parses it back. `readsSaturday` requires Saturday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekday>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekday = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsSaturday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sk } = await import("./package/pkgs/core/src/locale/sk/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "EEEE", { locale: sk });
+  return parse(text, "EEEE", reference, { locale: sk }).getDay();
+};
+
+const matches = read("2023-01-07T12:00:00Z") === 6;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/sk/_lib/match/index.ts b/pkgs/core/src/locale/sk/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sk/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sk/_lib/match/index.ts
+@@ -66,3 +66,3 @@
+   abbreviated: /^(ne|po|ut|st|št|pi|so)/i,
+-  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota])/i,
++  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/pt-BR/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-pt-br-abbreviated-weekday",
+    title: "the Brazilian Portuguese abbreviated weekday pattern stopped after three letters",
+    summary:
+      "parsing the Brazilian Portuguese abbreviated weekday names failed for every day because the pattern matched three letters while the locale formats the whole word.",
+    example:
+      "the abbreviated width of the locale is `domingo`, `segunda`, `ter\u00e7a` and so on, the same words as the wide width without `-feira`. The match pattern listed `dom|seg|ter|qua|qui|sex|s[a\u00e1]b`, so each name matched its first three letters and the remainder was reported as unreadable.",
+    cause:
+      "the pattern was written for three-letter abbreviations that the locale does not use for this width. The fix makes the endings optional, so both `domingo` and `dom` match.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekends",
+    property:
+      "the record formats a Saturday and a Sunday with the abbreviated weekday token in the Brazilian Portuguese locale and parses both back. `readsWeekends` requires Saturday and Sunday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekends = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ptBR } = await import("./package/pkgs/core/src/locale/pt-BR/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "EEE", { locale: ptBR });
+  return parse(text, "EEE", reference, { locale: ptBR }).getDay();
+};
+
+const matches = read("2023-01-07T12:00:00Z") === 6 &&
+  read("2023-01-01T12:00:00Z") === 0;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/pt-BR/_lib/match/index.ts b/pkgs/core/src/locale/pt-BR/_lib/match/index.ts
+--- a/pkgs/core/src/locale/pt-BR/_lib/match/index.ts
++++ b/pkgs/core/src/locale/pt-BR/_lib/match/index.ts
+@@ -66,3 +66,3 @@
+   short: /^(dom|[23456]ª?|s[aá]b)/i,
+-  abbreviated: /^(dom|seg|ter|qua|qui|sex|s[aá]b)/i,
++  abbreviated: /^(dom(?:ingo)?|seg(?:unda)?|ter(?:ça)?|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?|s[aá]b(?:ado)?)/i,
+   wide: /^(domingo|(segunda|ter[cç]a|quarta|quinta|sexta)([- ]feira)?|s[aá]bado)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/zh-TW/_lib/localize/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-zh-tw-quarter-names",
+    title: "the Traditional Chinese quarter names called a quarter a quarter of an hour",
+    summary:
+      "formatting a quarter in the Traditional Chinese locale printed `\u7b2c\u4e00\u523b\u9418`, which names a fifteen-minute interval, where the quarter of a year is `\u7b2c\u4e00\u5b63\u5ea6`.",
+    example:
+      "the wide quarter names were `\u7b2c\u4e00\u523b\u9418`, `\u7b2c\u4e8c\u523b\u9418`, `\u7b2c\u4e09\u523b\u9418` and `\u7b2c\u56db\u523b\u9418`, and the abbreviated names ended in `\u523b` instead of `\u5b63`. CLDR and the other Chinese locales use `\u5b63\u5ea6`, as in `\u7b2c\u4e00\u5b63\u5ea6`, and `\u4e00\u523b\u9418` is specifically a quarter of an hour.",
+    cause:
+      "the quarter table used the time-of-day sense of the word. The fix writes `\u7b2c\u4e00\u5b63` to `\u7b2c\u56db\u5b63` for the abbreviated width and `\u7b2c\u4e00\u5b63\u5ea6` to `\u7b2c\u56db\u5b63\u5ea6` for the wide width.",
+    action: "formatQuarters()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "namesQuarters",
+    property:
+      "the record formats the first and the fourth quarter with the wide quarter token in the Traditional Chinese locale. `namesQuarters` requires the two season names.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <formatQuarters>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const formatQuarters = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const namesQuarters = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { zhTW } = await import("./package/pkgs/core/src/locale/zh-TW/index.ts");
+
+const first = format(new Date(Date.UTC(2023, 0, 15, 12)), "QQQQ", { locale: zhTW });
+const fourth = format(new Date(Date.UTC(2023, 9, 15, 12)), "QQQQ", { locale: zhTW });
+
+console.log(JSON.stringify({ matches: first === "第一季度" && fourth === "第四季度" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts b/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts
+@@ -11,4 +11,4 @@
+   narrow: ["1", "2", "3", "4"] as const,
+-  abbreviated: ["第一刻", "第二刻", "第三刻", "第四刻"] as const,
+-  wide: ["第一刻鐘", "第二刻鐘", "第三刻鐘", "第四刻鐘"] as const,
++  abbreviated: ["第一季", "第二季", "第三季", "第四季"] as const,
++  wide: ["第一季度", "第二季度", "第三季度", "第四季度"] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-az-august-and-sunday",
+    title: "the Azerbaijani tables spelled August and Sunday differently from the formatter",
+    summary:
+      "parsing the Azerbaijani August names and the short Sunday name failed because the match and parse tables spelled them `Avgust`, `Avg` and `Baz.e` while the locale formats `Avqust`, `Avq` and `Baz`.",
+    example:
+      "the wide month table writes `Avqust`, the abbreviated one `Avq`, and the short weekday for Sunday is `Baz`. The patterns held `Avgust`, `^Avg$` and `Baz\\.e` for the same entries, so August and Sunday never matched the text the formatter produced.",
+    cause:
+      "three entries were written with a different spelling from the localize table. The fix uses `Avqust` in the wide match pattern, `^Avq$` in the abbreviated parse pattern and makes the `.e` in the Sunday abbreviation optional.",
+    action: "parseAugustAndSunday()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsNames",
+    property:
+      "the record formats August with the wide and abbreviated month tokens and a Sunday with the abbreviated weekday token in the Azerbaijani locale, then parses all three back. `readsNames` requires August, August and Sunday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseAugustAndSunday>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseAugustAndSunday = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsNames = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: az });
+  return parse(text, formatToken, reference, { locale: az }).getMonth();
+};
+
+const matches = read("2023-08-15T12:00:00Z", "MMMM") === 7 &&
+  read("2023-08-15T12:00:00Z", "MMM") === 7;
+
+const sunday = parse(format(new Date("2023-01-01T12:00:00Z"), "EEE", { locale: az }), "EEE", reference, { locale: az }).getDay();
+
+console.log(JSON.stringify({ matches: matches && sunday === 0 }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/match/index.ts b/pkgs/core/src/locale/az/_lib/match/index.ts
+--- a/pkgs/core/src/locale/az/_lib/match/index.ts
++++ b/pkgs/core/src/locale/az/_lib/match/index.ts
+@@ -29,3 +29,3 @@
+   abbreviated: /^(Yan|Fev|Mar|Apr|May|İyun|İyul|Avq|Sen|Okt|Noy|Dek)$/i,
+-  wide: /^(Yanvar|Fevral|Mart|Aprel|May|İyun|İyul|Avgust|Sentyabr|Oktyabr|Noyabr|Dekabr)$/i,
++  wide: /^(Yanvar|Fevral|Mart|Aprel|May|İyun|İyul|Avqust|Sentyabr|Oktyabr|Noyabr|Dekabr)$/i,
+ };
+@@ -54,3 +54,3 @@
+     /^İyul$/i,
+-    /^Avg$/i,
++    /^Avq$/i,
+     /^Sen$/i,
+@@ -68,3 +68,3 @@
+     /^İyul$/i,
+-    /^Avgust$/i,
++    /^Avqust$/i,
+     /^Sentyabr$/i,
+@@ -79,3 +79,3 @@
+   short: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)$/i,
+-  abbreviated: /^(Baz\\.e|Çər|Çər\\.a|Cüm|Cüm\\.a|Şə)$/i,
++  abbreviated: /^(Baz(?:\\.e)?|Çər|Çər\\.a|Cüm|Cüm\\.a|Şə)$/i,
+   wide: /^(Bazar|Bazar ertəsi|Çərşənbə axşamı|Çərşənbə|Cümə axşamı|Cümə|Şənbə)$/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bs/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    slug: "date-fns-bs-weekday-parse",
+    title: "the Bosnian weekday parser used the English prefixes",
+    summary:
+      "parsing the Bosnian weekday names read `subota` as Sunday and `nedjelja` as nothing, because the parse table held `Su`, `M`, `Tu`, `W`, `Th`, `F`, `Sa` instead of the Bosnian beginnings.",
+    example:
+      "the locale formats `nedjelja`, `ponedjeljak`, `utorak`, `srijeda`, `\u010detvrtak`, `petak` and `subota`. The parse table tested `^su`, `^m`, `^tu`, `^w`, `^th`, `^f` and `^sa`, so `subota` matched the first entry meant for Sunday and the other names matched nothing.",
+    cause:
+      "the parse table was written with the prefixes of an English locale. The fix matches `ne`, `po`, `ut`, `sr`, `ce`, `pe` and `su`, and the narrow table uses the initial letters `n`, `p`, `u`, `s`, `c` and `s`.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Saturday with the wide weekday token and a Monday with the abbreviated one in the Bosnian locale and parses both back. `readsWeekdays` requires Saturday and Monday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bs } = await import("./package/pkgs/core/src/locale/bs/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: bs });
+  return parse(text, formatToken, reference, { locale: bs }).getDay();
+};
+
+const matches = read("2023-01-07T12:00:00Z", "EEEE") === 6 &&
+  read("2023-01-02T12:00:00Z", "EEE") === 1;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bs/_lib/match/index.ts b/pkgs/core/src/locale/bs/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bs/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bs/_lib/match/index.ts
+@@ -69,4 +69,4 @@
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^n/i, /^p/i, /^u/i, /^s/i, /^č/i, /^p/i, /^s/i] as const,
++  any: [/^ne/i, /^po/i, /^ut/i, /^sr/i, /^(č|c)e/i, /^pe/i, /^su/i] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    slug: "date-fns-ckb-weekday-parse",
+    title: "the Sorani weekday parser used the English prefixes",
+    summary:
+      "parsing the Sorani weekday names read `\u0634\u06d5\u0645\u06d5` as Sunday and the other days as nothing, because the parse table held `Su`, `M`, `Tu`, `W`, `Th`, `F`, `Sa`.",
+    example:
+      "the locale formats `\u06cc\u06d5\u06a9 \u0634\u06d5\u0645\u06d5` for Sunday, `\u062f\u0648\u0648 \u0634\u06d5\u0645\u06d5` for Monday and `\u0634\u06d5\u0645\u06d5` for Saturday. The parse table tested English prefixes, so `\u0634\u06d5\u0645\u06d5` matched the Sunday entry through its `^su` pattern and the rest of the names matched nothing at all.",
+    cause:
+      "the parse table was written with the prefixes of an English locale. The fix matches `\u06cc\u06d5`, `\u062f\u0648\u0648`, `\u0633\u06ce`, `\u0686\u0648\u0627\u0631`, `\u067e\u06ce\u0646\u062c`, `\u0647\u06d5` and `\u0634\u06d5`, and the narrow table uses the first letters the locale writes.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Sunday and a Saturday with the wide weekday token in the Sorani locale and parses both back. `readsWeekdays` requires Sunday and Saturday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: ckb });
+  return parse(text, formatToken, reference, { locale: ckb }).getDay();
+};
+
+const matches = read("2023-01-01T12:00:00Z", "EEEE") === 0 &&
+  read("2023-01-07T12:00:00Z", "EEEE") === 6;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+@@ -76,4 +76,4 @@
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
++  any: [/^یە/i, /^دوو/i, /^سێ/i, /^چوار/i, /^پێنج/i, /^هە/i, /^شە/i] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-SA/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-ar-sa-month-parse",
+    title: "the Saudi Arabic month patterns stopped inside the name",
+    summary:
+      "parsing a Saudi Arabic month returned an invalid date because the match patterns listed only the first letters of each name, so the rest of the name was left unread.",
+    example:
+      "the locale formats `\u064a\u0646\u0627\u064a\u0631` for January and `\u062f\u064a\u0633\u0640` for December. The wide and abbreviated patterns were `(\u064a\u0646|\u0641|\u0645\u0627\u0631|\u0623\u0628|\u0645\u0627\u064a|\u064a\u0648\u0646|\u064a\u0648\u0644|\u0623\u063a|\u0633|\u0623\u0643|\u0646|\u062f)`, which consume `\u064a\u0646` from `\u064a\u0646\u0627\u064a\u0631` and `\u062f` from `\u062f\u064a\u0633\u0640`, leaving the remainder as text the parser could not read.",
+    cause:
+      "the patterns were written as prefixes of the month names instead of the names. The fix lists the twelve abbreviated names with the tatweel the locale writes and the twelve wide names.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats January with the wide month token and December with the abbreviated token in the Saudi Arabic locale and parses both back. `readsMonths` requires January and December.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arSA } = await import("./package/pkgs/core/src/locale/ar-SA/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: arSA });
+  return parse(text, formatToken, reference, { locale: arSA }).getMonth();
+};
+
+const matches = read("2023-01-15T12:00:00Z", "MMMM") === 0 &&
+  read("2023-12-15T12:00:00Z", "MMM") === 11;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+@@ -28,4 +28,4 @@
+   narrow: /^[يفمأمسند]/i,
+-  abbreviated: /^(ين|ف|مار|أب|ماي|يون|يول|أغ|س|أك|ن|د)/i,
+-  wide: /^(ين|ف|مار|أب|ماي|يون|يول|أغ|س|أك|ن|د)/i,
++  abbreviated: /^(ينا|فبر|مارس|أبريل|مايو|يونـ|يولـ|أغسـ|سبتـ|أكتـ|نوفـ|ديسـ)/i,
++  wide: /^(يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/da/_lib/match/index.ts",
+    line: 31,
+    project: "date-fns",
+    slug: "date-fns-da-abbreviated-day-period",
+    title: "the Danish abbreviated weekday pattern dropped the period the locale writes",
+    summary:
+      "parsing the Danish abbreviated weekday names failed for every day because the locale formats `s\u00f8n.`, `man.` and the rest with a trailing period that the pattern did not include.",
+    example:
+      "the abbreviated width of the locale is `s\u00f8n.`, `man.`, `tir.`, `ons.`, `tor.`, `fre.` and `l\u00f8r.`, while the pattern listed the same words without the period. Each match consumed the letters, left the period behind and the parser reported the remaining text as unreadable.",
+    cause:
+      "the abbreviated pattern was written from the short names, which do carry the period, without it. The fix adds `\\.` to each of the seven alternatives.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Sunday with the abbreviated weekday token in the Danish locale and parses it back. `readsWeekdays` requires Sunday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { da } = await import("./package/pkgs/core/src/locale/da/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: da });
+  const back = parse(text, token, reference, { locale: da });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-01-01T12:00:00Z", "EEE", "day") === 0;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/da/_lib/match/index.ts b/pkgs/core/src/locale/da/_lib/match/index.ts
+--- a/pkgs/core/src/locale/da/_lib/match/index.ts
++++ b/pkgs/core/src/locale/da/_lib/match/index.ts
+@@ -65,3 +65,3 @@
+   short: /^(søn.|man.|tir.|ons.|tor.|fre.|lør.)/i,
+-  abbreviated: /^(søn|man|tir|ons|tor|fre|lør)/i,
++  abbreviated: /^(søn\\.|man\\.|tir\\.|ons\\.|tor\\.|fre\\.|lør\\.)/i,
+   wide: /^(søndag|mandag|tirsdag|onsdag|torsdag|fredag|lørdag)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ro/_lib/match/index.ts",
+    line: 32,
+    project: "date-fns",
+    slug: "date-fns-ro-abbreviated-weekday",
+    title: "the Romanian abbreviated weekday pattern stopped mid-word",
+    summary:
+      "parsing the abbreviated Romanian Thursday, Friday and Saturday failed because the pattern listed `jo`, `vi` and `s\u00e2` while the locale formats `joi`, `vin` and `s\u00e2m`.",
+    example:
+      "three of the seven abbreviated names are longer than the pattern that reads them. A Thursday formatted as `joi` matched `jo` and left `i`, a Friday left `n` and a Saturday left `m`, so each of the three parsed as an invalid date.",
+    cause:
+      "the pattern was written from the first two letters instead of the names. The fix lists `joi`, `vin` and `s\u00e2m` and keeps the four other alternatives.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsThursday",
+    property:
+      "the record formats a Thursday with the abbreviated weekday token in the Romanian locale and parses it back. `readsThursday` requires Thursday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsThursday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ro } = await import("./package/pkgs/core/src/locale/ro/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: ro });
+  const back = parse(text, token, reference, { locale: ro });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-01-05T12:00:00Z", "EEE", "day") === 4;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ro/_lib/match/index.ts b/pkgs/core/src/locale/ro/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ro/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ro/_lib/match/index.ts
+@@ -70,3 +70,3 @@
+   short: /^(d|l|ma|mi|j|v|s)/i,
+-  abbreviated: /^(dum|lun|mar|mie|jo|vi|sâ)/i,
++  abbreviated: /^(dum|lun|mar|mie|joi|vin|sâm)/i,
+   wide: /^(duminica|luni|marţi|miercuri|joi|vineri|sâmbătă)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/match/index.ts",
+    line: 27,
+    project: "date-fns",
+    slug: "date-fns-hr-month-prefix-shadow",
+    title: "the Croatian month pattern matched the shorter name first",
+    summary:
+      "parsing `kolovoza` and `listopada` failed because the pattern listed the nominative `kolovoz` and `listopad` before the genitive forms, and the shorter alternative matched their first letters.",
+    example:
+      "the wide names table lists both cases for every month. For August and October the nominative is a prefix of the genitive (`kolovoz` of `kolovoza`, `listopad` of `listopada`), so the regular expression took the first alternative, consumed seven letters and left the final `a` as unreadable text.",
+    cause:
+      "the alternatives were ordered shortest first for the two months whose nominative is a prefix. The fix lists the genitive form first, which is the form the formatter writes.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats August and October with the wide month token in the Croatian locale and parses both back. `readsMonths` requires August and October.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: hr });
+  const back = parse(text, token, reference, { locale: hr });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-08-15T12:00:00Z", "MMMM", "month") === 7 &&
+  read("2023-10-15T12:00:00Z", "MMMM", "month") === 9;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/match/index.ts b/pkgs/core/src/locale/hr/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/match/index.ts
+@@ -29,3 +29,3 @@
+   abbreviated: /^(sij|velj|(ožu|ozu)|tra|svi|lip|srp|kol|ruj|lis|stu|pro)/i,
+-  wide: /^((siječanj|siječnja|sijecanj|sijecnja)|(veljača|veljače|veljaca|veljace)|(ožujak|ožujka|ozujak|ozujka)|(travanj|travnja)|(svibanj|svibnja)|(lipanj|lipnja)|(srpanj|srpnja)|(kolovoz|kolovoza)|(rujan|rujna)|(listopad|listopada)|(studeni|studenog)|(prosinac|prosinca))/i,
++  wide: /^((siječanj|siječnja|sijecanj|sijecnja)|(veljača|veljače|veljaca|veljace)|(ožujak|ožujka|ozujak|ozujka)|(travanj|travnja)|(svibanj|svibnja)|(lipanj|lipnja)|(srpanj|srpnja)|(kolovoza|kolovoz)|(rujan|rujna)|(listopada|listopad)|(studeni|studenog)|(prosinac|prosinca))/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-is-month-spellings",
+    title: "the Icelandic month tables disagreed with the names the locale formats",
+    summary:
+      "parsing January and August failed because the patterns spelled them `januar` and `\u00e1gust` while the locale formats `jan\u00faar` and `\u00e1g\u00fast`, and four abbreviated months carried periods the locale does not write.",
+    example:
+      "the wide table writes `jan\u00faar`, `febr\u00faar` and `\u00e1g\u00fast` with accents, and the abbreviated table writes `mars`, `apr\u00edl`, `sept.`, `okt.`, `n\u00f3v.` and `des.`. The patterns held `januar`, `\u00e1gust`, `sep.`, `oct.`, `nov.` and `dec.`, so January and August never matched, and the parse entry for August was `/^\u00e1u/`, which matches neither spelling.",
+    cause:
+      "the patterns were written from an earlier spelling of the table and were never updated when the names changed. The fix writes the two wide accents, the six abbreviated forms and the August parse stem from the localize table.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats January with the wide month token and August with the abbreviated token in the Icelandic locale and parses both back. `readsMonths` requires January and August.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: is });
+  const back = parse(text, token, reference, { locale: is });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-01-15T12:00:00Z", "MMMM", "month") === 0 &&
+  read("2023-08-15T12:00:00Z", "MMM", "month") === 7;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/match/index.ts b/pkgs/core/src/locale/is/_lib/match/index.ts
+--- a/pkgs/core/src/locale/is/_lib/match/index.ts
++++ b/pkgs/core/src/locale/is/_lib/match/index.ts
+@@ -29,4 +29,4 @@
+   abbreviated:
+-    /^(jan\\.|feb\\.|mars\\.|apríl\\.|maí|júní|júlí|águst|sep\\.|oct\\.|nov\\.|dec\\.)/i,
+-  wide: /^(januar|febrúar|mars|apríl|maí|júní|júlí|águst|september|október|nóvember|desember)/i,
++    /^(jan\\.|feb\\.|mars|apríl|maí|júní|júlí|ágúst|sept\\.|okt\\.|nóv\\.|des\\.)/i,
++  wide: /^(janúar|febrúar|mars|apríl|maí|júní|júlí|ágúst|september|október|nóvember|desember)/i,
+ };
+@@ -56,3 +56,3 @@
+     /^júl/i,
+-    /^áu/i,
++    /^ág/i,
+     /^s/i,
 `,
   },
 ];
