@@ -1030,12 +1030,10 @@ const visitApplication = (
     case "And": {
       const operands = expression.operands;
       if (expression.isBulleted || operands.length === 2) {
-        const rest = operands
-          .slice(1)
-          .reduceRight<ActionItem | undefined>(
-            (tail, operand) => createItem(replay, "Predicate", operand, scope, node, tail),
-            items,
-          );
+        let rest = items;
+        for (let index = operands.length - 1; index > 0; index--) {
+          rest = createItem(replay, "Predicate", operands[index], scope, node, rest);
+        }
         return visit(replay, operands[0], rest, scope, partial, node);
       }
       const last = operands[operands.length - 1];
@@ -1083,11 +1081,11 @@ const visitApplication = (
         return isProduced;
       }
       if (isWhole) {
-        return operands.reduce(
-          (isProduced, operand) =>
-            visit(replay, operand, items, scope, partial, node) || isProduced,
-          false,
-        );
+        let isProduced = false;
+        for (let index = 0; index < operands.length; index++) {
+          isProduced = visit(replay, operands[index], items, scope, partial, node) || isProduced;
+        }
+        return isProduced;
       }
       const isPrefixProduced = visitAt(
         replay,
@@ -1319,15 +1317,15 @@ const visitUnchanged = (
       return proceedWithValue(replay, items, partial, index, value, node);
     }
     if (expression.kind === "Tuple") {
-      const [first, ...others] = expression.elements;
-      if (first === undefined) return proceed(replay, items, partial, node);
-      const prepend = (tail: ActionItem | undefined, element: Expression) =>
-        createItem(replay, "Unchanged", element, scope, node, tail);
+      const elements = expression.elements;
+      if (elements.length === 0) return proceed(replay, items, partial, node);
+      let rest = items;
       // TLC's enabledUnchanged conses the other elements first to last, so it checks them last to first.
-      const rest = replay.isEnabled
-        ? others.reduce(prepend, items)
-        : others.reduceRight(prepend, items);
-      return visitUnchanged(replay, first, rest, scope, partial, node);
+      for (let remaining = elements.length - 1; remaining > 0; remaining--) {
+        const position = replay.isEnabled ? elements.length - remaining : remaining;
+        rest = createItem(replay, "Unchanged", elements[position], scope, node, rest);
+      }
+      return visitUnchanged(replay, elements[0], rest, scope, partial, node);
     }
     if (expression.kind === "Identifier") {
       const binding = lookupScope(scope, expression.name);
@@ -1452,14 +1450,14 @@ export const replayInitialStates = (
   onState: (state: Value[]) => void,
   onIncomplete?: (state: State) => boolean,
 ) => {
-  const [first, ...others] = inits;
+  const first = inits[0];
   if (first === undefined) return;
   const replay = createReplay(environment, "init", undefined, onState, onIncomplete);
-  const rest = others.reduceRight<ActionItem | undefined>(
-    (tail, init) =>
-      createItem(replay, "Predicate", init.expression, init.scope, init.node ?? -1, tail),
-    undefined,
-  );
+  let rest: ActionItem | undefined;
+  for (let index = inits.length - 1; index > 0; index--) {
+    const init = inits[index];
+    rest = createItem(replay, "Predicate", init.expression, init.scope, init.node ?? -1, rest);
+  }
   visit(replay, first.expression, rest, first.scope, getEmptyState(environment), first.node ?? -1);
 };
 
