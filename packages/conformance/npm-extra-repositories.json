@@ -1038,5 +1038,15 @@
     "name": "jsdom-nested-old",
     "repository": "https://github.com/jsdom/jsdom.git",
     "commit": "9ee247c02ae693a29eff4ecd1f610b313d62790b"
+  },
+  {
+    "name": "express-backslash-old",
+    "repository": "https://github.com/expressjs/express.git",
+    "commit": "cf6722bf89a86905281d9160b6482e08166b5ef0"
+  },
+  {
+    "name": "graphql-print-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
   }
 ]

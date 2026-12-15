@@ -271511,4 +271511,323 @@ index 104d2996..01df5962 100644
        this._update();
 `,
   },
+  {
+    name: "express-backslash-old",
+    version: "5.3.0",
+    file: "lib/response.js",
+    line: 797,
+    project: "express",
+    slug: "express-location-backslash",
+    title: "a redirect target holding a backslash leaves the origin",
+    summary:
+      "`res.redirect('/\\evil.com')` writes `Location: /\\evil.com`, and every WHATWG URL parser reads a backslash as a path separator, so the client resolves the header to `http://evil.com/`. A target that passed the usual `startsWith('/')` check and is not a network path still leaves the site, which makes any app that redirects to a validated query parameter an open redirect. No CVE covers 5.3.0.",
+    example:
+      "the record serves an app whose redirect handler accepts only a same-origin path and asks it for `next=/\\evil.com`, then checks where the header resolves, plus three ordinary targets. On 5.3.0 the header resolves to another origin; with the record's patch it emits `/%5Cevil.com`, which stays on the site, while a plain path, the app's own rejection of `//evil.com` and a schemed target keep their results.",
+    cause:
+      "the target is handed to `encodeurl`, which escapes control and non-ASCII characters but leaves the backslash byte alone, so the header and the URL the client resolves disagree about the origin. The patch percent-encodes a backslash in a path-absolute target, which is the one place the ambiguity exists, and leaves every other target byte-identical.",
+    action: "RedirectNext()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "locationStaysOnOrigin",
+    property:
+      "the record redirects to a path holding a backslash and to three ordinary targets, and `locationStaysOnOrigin` requires the backslash target to resolve to the same origin while the others keep their headers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RedirectNext>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "accepts@2.0.0",
+      "body-parser@2.4.0",
+      "content-disposition@2.0.1",
+      "content-type@2.1.0",
+      "cookie-signature@1.2.2",
+      "cookie@0.7.2",
+      "debug@4.4.3",
+      "depd@2.0.0",
+      "encodeurl@2.0.3",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "finalhandler@2.1.1",
+      "fresh@2.0.0",
+      "http-errors@2.0.1",
+      "merge-descriptors@2.0.0",
+      "mime-types@3.0.2",
+      "on-finished@2.4.2",
+      "once@1.4.0",
+      "parseurl@1.3.3",
+      "proxy-addr@2.0.8",
+      "qs@6.17.1",
+      "range-parser@1.3.0",
+      "router@2.3.0",
+      "send@1.2.1",
+      "serve-static@2.2.1",
+      "statuses@2.0.2",
+      "type-is@2.1.0",
+      "vary@1.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RedirectNext = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const locationStaysOnOrigin = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import expressModule from "./module.js";
+
+const express = expressModule.default ?? expressModule;
+const app = express();
+
+const isAllowedPath = (target) =>
+  typeof target === "string" && target[0] === "/" && target[1] !== "/";
+
+app.get("/login", (req, res) => {
+  const next = req.query.next;
+  res.redirect(isAllowedPath(next) ? next : "/");
+});
+
+app.get("/anywhere", (req, res) => {
+  res.redirect(req.query.to);
+});
+
+const server = app.listen(0, "127.0.0.1");
+await new Promise((resolve) => server.once("listening", resolve));
+const port = server.address().port;
+const base = "http://127.0.0.1:" + port;
+
+const getLocation = (pathname) =>
+  new Promise((resolve, reject) => {
+    http
+      .get({ host: "127.0.0.1", port, path: pathname }, (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.headers.location));
+      })
+      .on("error", reject);
+  });
+
+const isSameOrigin = (location) => {
+  try {
+    return new URL(location, base + "/").origin === base;
+  } catch (error) {
+    return false;
+  }
+};
+
+const location = await getLocation("/login?next=" + encodeURIComponent("/\\\\evil.com"));
+
+const escaped = !isSameOrigin(location);
+const fixed = !escaped && location === "/%5Cevil.com";
+
+const dashboard = await getLocation("/login?next=" + encodeURIComponent("/dashboard"));
+const networkPath = await getLocation("/login?next=" + encodeURIComponent("//evil.com"));
+const schemed = await getLocation("/anywhere?to=" + encodeURIComponent("https://example.com/a\\\\b"));
+const relative = await getLocation("/anywhere?to=" + encodeURIComponent("/deep/path"));
+
+const controls =
+  isSameOrigin(dashboard) &&
+  new URL(dashboard, base + "/").pathname === "/dashboard" &&
+  isSameOrigin(networkPath) &&
+  schemed === "https://example.com/a\\\\b" &&
+  relative === "/deep/path";
+
+server.close();
+console.log(JSON.stringify({ leaked: escaped, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/response.js b/lib/response.js
+index 0d5a4ae4..c417c412 100644
+--- a/lib/response.js
++++ b/lib/response.js
+@@ -797,3 +797,11 @@ res.cookie = function (name, value, options) {
+ res.location = function location(url) {
+-  return this.set('Location', encodeUrl(url));
++  // Every WHATWG URL parser reads a backslash as a path separator, so the
++  // path-absolute "/\\example.com" resolves to the network-path reference
++  // "//example.com" and the redirect leaves the origin.
++  var loc =
++    typeof url === 'string' && url[0] === '/' && url[1] !== '/'
++      ? url.replace(/\\\\/g, '%5C')
++      : url;
++
++  return this.set('Location', encodeUrl(loc));
+ };
+`,
+  },
+  {
+    name: "graphql-print-old",
+    version: "17.1.0",
+    file: "src/language/printer.ts",
+    line: 146,
+    project: "graphql",
+    slug: "graphql-print-shorthand",
+    title: "printing an empty type definition followed by an unnamed query loses the query",
+    summary:
+      "`print(parse('type A\\n\\nquery { a: b }'))` returns `type A\\n\\n{\\n  a: b\\n}`, and parsing that text back gives a single definition: an object type `A` whose only field is `a: b`. The query is gone, and with an enum or a schema extension in front the printed text does not parse at all, so a document that went through a print-and-reparse cycle is not the document that went in. No CVE covers 17.1.0.",
+    example:
+      "the record prints a document holding an empty type definition and an anonymous query, re-parses the result and looks for the operation, then checks four documents whose output must not change. On 17.1.0 the operation is missing from the re-parsed document; with the record's patch it survives, the printed form keeps the `query` keyword, and the four controls keep their output.",
+    cause:
+      "an anonymous query with no variables and no directives prints in shorthand, and the printer decides that per node, so it cannot see that the definition before it printed without a body and will absorb the following braces. The patch prints definitions one at a time, knows which kinds may omit a body, and adds the `query` keyword to a shorthand operation that follows one.",
+    action: "PrintDocument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "operationSurvives",
+    property:
+      "the record prints an empty type definition followed by an anonymous query, re-parses it and checks four other documents, and `operationSurvives` requires the operation to come back while the other documents keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <PrintDocument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const PrintDocument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const operationSurvives = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { parse, print } from "./module.js";
+
+const source = "type A\\n\\nquery { a: b }";
+const document = parse(source);
+const printed = print(document);
+
+let reparsed = null;
+let isSyntaxError = false;
+try {
+  reparsed = parse(printed);
+} catch (error) {
+  isSyntaxError = true;
+}
+
+const hasOperation = (node) =>
+  node !== null &&
+  node.definitions.length === 2 &&
+  node.definitions[1].kind === "OperationDefinition" &&
+  node.definitions[1].operation === "query" &&
+  node.definitions[1].selectionSet.selections.length === 1 &&
+  node.definitions[1].selectionSet.selections[0].alias.value === "a" &&
+  node.definitions[1].selectionSet.selections[0].name.value === "b";
+
+const printsBack = (node) => !isSyntaxError && print(node) === printed;
+
+const operationSurvives = hasOperation(reparsed);
+const leaked = !operationSurvives;
+const fixed =
+  operationSurvives &&
+  printsBack(reparsed) &&
+  printed === "type A\\n\\nquery {\\n  a: b\\n}";
+
+const loneShorthand = print(parse("{ a: b }")) === "{\\n  a: b\\n}";
+const afterTypeWithBody =
+  print(parse("type A {\\n  x: Int\\n}\\n\\n{ a }")) === "type A {\\n  x: Int\\n}\\n\\n{\\n  a\\n}";
+const afterScalar = print(parse("scalar A\\n\\n{ a }")) === "scalar A\\n\\n{\\n  a\\n}";
+const namedOperation = print(parse("query Q { a }")) === "query Q {\\n  a\\n}";
+
+const controls = loneShorthand && afterTypeWithBody && afterScalar && namedOperation;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/language/printer.ts b/src/language/printer.ts
+index 1a37fc0db..208c54952 100644
+--- a/src/language/printer.ts
++++ b/src/language/printer.ts
+@@ -4,3 +4,3 @@ import type { Maybe } from '../jsutils/Maybe.ts';
+ 
+-import type { ASTNode } from './ast.ts';
++import type { ASTNode, DefinitionNode } from './ast.ts';
+ import { printBlockString } from './blockString.ts';
+@@ -48,6 +48,22 @@ export function print(
+ ): string {
+-  return render(
+-    reduce(ast, printDocASTReducer),
+-    options?.maxIndentDepth ?? Infinity,
+-  );
++  const maxIndentDepth = options?.maxIndentDepth ?? Infinity;
++
++  if (ast.kind !== 'Document') {
++    return render(reduce(ast, printDocASTReducer), maxIndentDepth);
++  }
++
++  const printed: Array<string> = [];
++  let isPreviousTakingBody = false;
++  for (const definition of ast.definitions) {
++    const text = render(reduce(definition, printDocASTReducer), maxIndentDepth);
++    printed.push(
++      isPreviousTakingBody &&
++        definition.kind === 'OperationDefinition' &&
++        text.startsWith('{')
++        ? 'query ' + text
++        : text,
++    );
++    isPreviousTakingBody = takesOptionalSelectionSet(definition);
++  }
++  return printed.join('\\n\\n');
+ }
+@@ -59,2 +75,24 @@ export function printForError(ast: ASTNode): string {
+ 
++function takesOptionalSelectionSet(definition: DefinitionNode): boolean {
++  switch (definition.kind) {
++    case 'SchemaExtension':
++      return (
++        definition.operationTypes == null ||
++        definition.operationTypes.length === 0
++      );
++    case 'ObjectTypeDefinition':
++    case 'ObjectTypeExtension':
++    case 'InterfaceTypeDefinition':
++    case 'InterfaceTypeExtension':
++    case 'InputObjectTypeDefinition':
++    case 'InputObjectTypeExtension':
++      return definition.fields == null || definition.fields.length === 0;
++    case 'EnumTypeDefinition':
++    case 'EnumTypeExtension':
++      return definition.values == null || definition.values.length === 0;
++    default:
++      return false;
++  }
++}
++
+ // The wrapping limit applies to total string length, including newlines.
+`,
+  },
 ];
