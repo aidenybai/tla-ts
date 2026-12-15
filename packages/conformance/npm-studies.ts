@@ -272400,4 +272400,118 @@ index 0442b1c..b096b78 100644
      });
 `,
   },
+  {
+    name: "preact-ssr-old",
+    version: "6.8.4",
+    file: "src/index.js",
+    line: 923,
+    project: "preact-render-to-string",
+    slug: "preact-script-text-escaping",
+    title: "script and style text children are escaped, which those elements never decode",
+    summary:
+      "`renderToString` runs every text child through the entity encoder, including children of `<script>` and `<style>`. The HTML parser does not decode character references in those two raw-text states, so the references reach the page literally: a JSON state payload comes out as `{&quot;user&quot;:&quot;a &amp; b&quot;}` and `JSON.parse` throws, losing the whole hydration payload, and CSS containing `&` or a quote is corrupted. No CVE covers 6.8.4.",
+    example:
+      "the record renders a JSON state payload as a single child and as an array child, a style block containing a quote and an ampersand, and three ordinary renders. On 6.8.4 both scripts fail to parse and the style text differs; with the record's patch both payloads and the style text come through verbatim, while the escaped text, the escaped attribute and the raw inner html are unchanged.",
+    cause:
+      "two places encode a string child without looking at the parent element: the text-vnode branch and the single-text-child branch of element serialisation. Character references are only decoded in normal data and in `textarea` and `title`, so the encoding has to be skipped for the two raw-text elements. The patch adds that set and leaves every other element encoded.",
+    action: "RenderJsonScript()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noEscapedRawText",
+    property:
+      "the record renders two script payloads, a style block and three ordinary renders, and `noEscapedRawText` requires the raw-text children to arrive verbatim while the escaped text, attribute and inner html keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderJsonScript>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["preact@10.29.8"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderJsonScript = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noEscapedRawText = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { h } from "preact";
+import { renderToString } from "./module.js";
+
+const innerText = (html, close) => html.slice(html.indexOf(">") + 1, html.lastIndexOf(close));
+const parses = (html) => {
+  try {
+    JSON.parse(innerText(html, "</script>"));
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+const state = JSON.stringify({ user: "a & b", note: "<b>x</b>" });
+const css = '.a::after{content:"&"}';
+
+const script = renderToString(h("script", { type: "application/json" }, state));
+const scriptArray = renderToString(h("script", { type: "application/json" }, [state]));
+const style = renderToString(h("style", null, css));
+const div = renderToString(h("div", null, '<i>&"'));
+const attr = renderToString(h("div", { title: '<i>&"' }));
+const raw = renderToString(h("div", { dangerouslySetInnerHTML: { __html: '<i>&"' } }));
+
+const leaked =
+  !parses(script) || !parses(scriptArray) || innerText(style, "</style>") !== css;
+const fixed =
+  innerText(script, "</script>") === state &&
+  innerText(scriptArray, "</script>") === state &&
+  innerText(style, "</style>") === css;
+const controls =
+  div === "<div>&lt;i>&amp;&quot;</div>" &&
+  attr === '<div title="&lt;i>&amp;&quot;"></div>' &&
+  raw === '<div><i>&"</div>';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 93d0882..bf57c01 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -39,2 +39,5 @@ const BEGIN_SUSPENSE_DENOMINATOR = '<!--$s-->';
+ const END_SUSPENSE_DENOMINATOR = '<!--/$s-->';
++// The HTML parser does not decode character references inside these, so their
++// text children are emitted verbatim.
++const RAW_TEXT_ELEMENTS = new Set(['script', 'style']);
+ 
+@@ -386,3 +389,6 @@ function _renderToString(
+ 		if (vnodeType == 'function') return EMPTY_STR;
+-		return vnodeType == 'string' ? encodeEntities(vnode) : vnode + EMPTY_STR;
++		if (vnodeType == 'string' && !RAW_TEXT_ELEMENTS.has(parent.type)) {
++			return encodeEntities(vnode);
++		}
++		return vnode + EMPTY_STR;
+ 	}
+@@ -922,3 +928,3 @@ function _renderToString(
+ 		// single text child
+-		html = encodeEntities(children);
++		html = RAW_TEXT_ELEMENTS.has(type) ? children : encodeEntities(children);
+ 	} else if (children != null && children !== false && children !== true) {
+`,
+  },
 ];

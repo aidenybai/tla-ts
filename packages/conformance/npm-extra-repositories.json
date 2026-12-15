@@ -1068,5 +1068,10 @@
     "name": "needle-truncated-old",
     "repository": "https://github.com/tomas/needle.git",
     "commit": "14d65660734d5ec880e5ecfac801454ba22eb0c1"
+  },
+  {
+    "name": "preact-ssr-old",
+    "repository": "https://github.com/preactjs/preact-render-to-string.git",
+    "commit": "8db784e102fc79fe115f2fba37308bca08f41fb1"
   }
 ]
