@@ -259225,4 +259225,182 @@ index b2ca8f1..09209c3 100644
    }
 `,
   },
+  {
+    name: "dompurify-old",
+    version: "3.1.2",
+    file: "dist/purify.js",
+    line: 240,
+    project: "DOMPurify",
+    slug: "dompurify-malformed-start-tag",
+    title: "a malformed `<!` start swallowed the rest of the markup into an attribute",
+    summary:
+      "sanitizing `'<![><img src=\"]><img src=x onerror=alert(39)//\">'` returned one `<img>` whose `src` contained the rest of the input, where 3.1.3 returns a plain `<img>` (CVE-2024-47875).",
+    example:
+      "the input starts with a bogus `<!` declaration. The 3.1.2 tree walker treated the following text as part of the same token and kept it inside the `src` attribute, so the sanitized string no longer described the DOM that was checked. 3.1.3 checks node types before reading and collapses the whole construct to an empty element.",
+    cause:
+      "the sanitizer read the node tree without confirming the node type it was looking at, so a parser quirk could move content into an attribute after the check. The fix adds the node-type checks and the clobbering guards that upstream 3.1.3 ships.",
+    action: "sanitize()",
+    observation: "collapsed",
+    actual: false,
+    expected: true,
+    invariant: "readsWholeInput",
+    property:
+      "the record sanitizes the malformed input and an ordinary paragraph. `readsWholeInput` requires the malformed one to collapse to `<img>` while the paragraph is untouched.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ collapsed = FALSE
+/\ plain = TRUE
+
+State 2: <sanitize>
+/\ tested = TRUE
+/\ collapsed = FALSE
+/\ plain = TRUE`,
+    states: 2,
+    dependencies: ["jsdom@24.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let collapsed = false;
+let plain = true;
+
+export const sanitize = () => {
+  tested = true;
+  collapsed = outputs.collapsed === true;
+  plain = outputs.plain === true;
+};
+
+export const readsWholeInput = () => !tested || (collapsed && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { JSDOM } = require("jsdom");
+
+const window = new JSDOM("").window;
+const createDOMPurify = require("./package/dist/purify.js");
+const DOMPurify = createDOMPurify(window);
+
+const dirty = '<![><img src="]><img src=x onerror=alert(39)//">';
+const clean = DOMPurify.sanitize(dirty);
+const plain = DOMPurify.sanitize("<div><p>ok</p></div>");
+
+console.log(JSON.stringify({ collapsed: clean === "<img>", plain: plain === "<div><p>ok</p></div>" }));
+`,
+    patch: `diff --git a/dist/purify.js b/dist/purify.js
+index f4f352df..8d5b64ac 100644
+--- a/dist/purify.js
++++ b/dist/purify.js
+@@ -1,2 +1,2 @@
+-/*! @license DOMPurify 3.1.2 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.1.2/LICENSE */
++/*! @license DOMPurify 3.1.3 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.1.3/LICENSE */
+ 
+@@ -56,2 +56,3 @@
+   const typeErrorCreate = unconstruct(TypeError);
++  const numberIsNaN = unapply(Number.isNaN);
+ 
+@@ -239,2 +240,20 @@
+ 
++  // https://developer.mozilla.org/en-US/docs/Web/API/Node/nodeType
++  const NODE_TYPE = {
++    element: 1,
++    attribute: 2,
++    text: 3,
++    cdataSection: 4,
++    entityReference: 5,
++    // Deprecated
++    entityNode: 6,
++    // Deprecated
++    progressingInstruction: 7,
++    comment: 8,
++    document: 9,
++    documentType: 10,
++    documentFragment: 11,
++    notation: 12 // Deprecated
++  };
++
+   const getGlobal = function getGlobal() {
+@@ -290,3 +309,3 @@
+      */
+-    DOMPurify.version = '3.1.2';
++    DOMPurify.version = '3.1.3';
+ 
+@@ -297,3 +316,3 @@
+     DOMPurify.removed = [];
+-    if (!window || !window.document || window.document.nodeType !== 9) {
++    if (!window || !window.document || window.document.nodeType !== NODE_TYPE.document) {
+       // Not running in a browser, provide a factory function
+@@ -1008,3 +1027,3 @@
+       /* Remove any ocurrence of processing instructions */
+-      if (currentNode.nodeType === 7) {
++      if (currentNode.nodeType === NODE_TYPE.progressingInstruction) {
+         _forceRemove(currentNode);
+@@ -1014,3 +1033,3 @@
+       /* Remove any kind of possibly harmful comments */
+-      if (SAFE_FOR_XML && currentNode.nodeType === 8 && regExpTest(/<[/\\w]/g, currentNode.data)) {
++      if (SAFE_FOR_XML && currentNode.nodeType === NODE_TYPE.comment && regExpTest(/<[/\\w]/g, currentNode.data)) {
+         _forceRemove(currentNode);
+@@ -1061,3 +1080,3 @@
+       /* Sanitize element content to be template-safe */
+-      if (SAFE_FOR_TEMPLATES && currentNode.nodeType === 3) {
++      if (SAFE_FOR_TEMPLATES && currentNode.nodeType === NODE_TYPE.text) {
+         /* Get the element's text content */
+@@ -1091,3 +1110,3 @@
+       /* Make sure attribute cannot clobber */
+-      if (SANITIZE_DOM && (lcName === 'id' || lcName === 'name') && (value in document || value in formElement)) {
++      if (SANITIZE_DOM && (lcName === 'id' || lcName === 'name') && (value in document || value in formElement || value === '__depth' || value === '__removalCount')) {
+         return false;
+@@ -1195,2 +1214,8 @@
+ 
++        /* Work around a security issue with comments inside attributes */
++        if (SAFE_FOR_XML && regExpTest(/((--!?|])>)|<\\/(style|title)/i, value)) {
++          _removeAttribute(name, currentNode);
++          continue;
++        }
++
+         /* Sanitize attribute content to be template-safe */
+@@ -1245,3 +1270,7 @@
+           }
+-          arrayPop(DOMPurify.removed);
++          if (_isClobbered(currentNode)) {
++            _forceRemove(currentNode);
++          } else {
++            arrayPop(DOMPurify.removed);
++          }
+         } catch (_) {}
+@@ -1275,3 +1304,3 @@
+         /* Set the nesting depth of an element */
+-        if (shadowNode.nodeType === 1) {
++        if (shadowNode.nodeType === NODE_TYPE.element) {
+           if (parentNode && parentNode.__depth) {
+@@ -1287,4 +1316,7 @@
+ 
+-        /* Remove an element if nested too deeply to avoid mXSS */
+-        if (shadowNode.__depth >= MAX_NESTING_DEPTH) {
++        /*
++         * Remove an element if nested too deeply to avoid mXSS
++         * or if the __depth might have been tampered with
++         */
++        if (shadowNode.__depth >= MAX_NESTING_DEPTH || shadowNode.__depth < 0 || numberIsNaN(shadowNode.__depth)) {
+           _forceRemove(shadowNode);
+@@ -1370,3 +1402,3 @@
+         importedNode = body.ownerDocument.importNode(dirty, true);
+-        if (importedNode.nodeType === 1 && importedNode.nodeName === 'BODY') {
++        if (importedNode.nodeType === NODE_TYPE.element && importedNode.nodeName === 'BODY') {
+           /* Node is already a body, use as is */
+@@ -1413,3 +1445,3 @@
+         /* Set the nesting depth of an element */
+-        if (currentNode.nodeType === 1) {
++        if (currentNode.nodeType === NODE_TYPE.element) {
+           if (parentNode && parentNode.__depth) {
+@@ -1425,4 +1457,7 @@
+ 
+-        /* Remove an element if nested too deeply to avoid mXSS */
+-        if (currentNode.__depth >= MAX_NESTING_DEPTH) {
++        /*
++         * Remove an element if nested too deeply to avoid mXSS
++         * or if the __depth might have been tampered with
++         */
++        if (currentNode.__depth >= MAX_NESTING_DEPTH || currentNode.__depth < 0 || numberIsNaN(currentNode.__depth)) {
+           _forceRemove(currentNode);
+`,
+  },
 ];

@@ -403,5 +403,10 @@
     "name": "body-parser",
     "repository": "https://github.com/expressjs/body-parser.git",
     "commit": "ee91374eae1555af679550b1d2fb5697d9924109"
+  },
+  {
+    "name": "dompurify-old",
+    "repository": "https://github.com/cure53/DOMPurify.git",
+    "commit": "5b2e3171e403535656270e3aa1842ff030f136e4"
   }
 ]
