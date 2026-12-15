@@ -46,7 +46,18 @@ const balance = <Key, Value>(
   left: Node<Key, Value>,
   right: Node<Key, Value>,
 ): Node<Key, Value> => {
-  const difference = getHeight(left) - getHeight(right);
+  const leftHeight = left !== undefined ? left.height : 0;
+  const rightHeight = right !== undefined ? right.height : 0;
+  const difference = leftHeight - rightHeight;
+  if (difference >= -1 && difference <= 1) {
+    return {
+      key,
+      value,
+      left,
+      right,
+      height: (leftHeight > rightHeight ? leftHeight : rightHeight) + 1,
+    };
+  }
   if (difference > 1 && left) {
     if (getHeight(left.left) >= getHeight(left.right))
       return makeNode(left.key, left.value, left.left, makeNode(key, value, left.right, right));

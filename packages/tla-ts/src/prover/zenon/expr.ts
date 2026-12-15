@@ -432,6 +432,7 @@ interface PendingPathLambda {
   kind: "pending";
   steps: readonly FrameStep[];
   holeIndex: number;
+  exactHash2: number;
   structHash: number;
   freeVarsMask: number;
   materialized: BinderExpr | undefined;
@@ -440,25 +441,31 @@ interface PendingPathLambda {
 export type PathLambdaHandle = BinderExpr | PendingPathLambda;
 
 const isSameSteps = (left: readonly FrameStep[], right: readonly FrameStep[]): boolean => {
-  if (left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index++) {
+  const length = left.length;
+  if (length !== right.length) return false;
+  for (let index = length - 1; index >= 0; index--) {
     const leftStep = left[index];
     const rightStep = right[index];
     if (leftStep.kind !== rightStep.kind) return false;
     if (leftStep.kind === "app" && rightStep.kind === "app") {
       if (
         leftStep.symbolId !== rightStep.symbolId ||
-        leftStep.position !== rightStep.position ||
-        leftStep.args.length !== rightStep.args.length
+        leftStep.position !== rightStep.position
       ) {
         return false;
       }
-      for (let argIndex = 0; argIndex < leftStep.args.length; argIndex++) {
-        if (
-          argIndex !== leftStep.position &&
-          leftStep.args[argIndex] !== rightStep.args[argIndex]
-        ) {
-          return false;
+      const leftArgs = leftStep.args;
+      const rightArgs = rightStep.args;
+      const argLen = leftArgs.length;
+      if (argLen !== rightArgs.length) return false;
+      if (argLen === 2) {
+        const other = 1 - leftStep.position;
+        if (leftArgs[other] !== rightArgs[other]) return false;
+      } else {
+        for (let argIndex = 0; argIndex < argLen; argIndex++) {
+          if (argIndex !== leftStep.position && leftArgs[argIndex] !== rightArgs[argIndex]) {
+            return false;
+          }
         }
       }
     }
@@ -1227,19 +1234,35 @@ export const createExpressions = () => {
   let identityLambda: PathLambdaHandle | undefined;
 
   const registerPathLambda = (steps: readonly FrameStep[], holeIndex: number): PathLambdaHandle => {
-    if (steps.length === 0 && identityLambda !== undefined) return identityLambda;
-    let exactHash = steps.length;
-    for (let index = 0; index < steps.length; index++) {
+    const length = steps.length;
+    if (length === 0 && identityLambda !== undefined) return identityLambda;
+    let exactHash = length;
+    let exactHash2 = length ^ 0x9e3779b9;
+    for (let index = 0; index < length; index++) {
       const step = steps[index];
       if (step.kind === "not") {
         exactHash = Math.imul(exactHash, FNV_PRIME) ^ STRUCT_TAGS.not;
+        exactHash2 = Math.imul(exactHash2 ^ STRUCT_TAGS.not, 0x85ebca6b);
       } else {
-        exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.symbolId;
-        exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.position;
-        exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.args.length;
-        for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
-          if (argIndex !== step.position) {
-            exactHash = Math.imul(exactHash, FNV_PRIME) ^ step.args[argIndex].id;
+        const sid = step.symbolId;
+        const pos = step.position;
+        const args = step.args;
+        const argLen = args.length;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ sid;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ pos;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ argLen;
+        exactHash2 = Math.imul(exactHash2 ^ ((sid << 4) | pos), 0x85ebca6b) ^ argLen;
+        if (argLen === 2) {
+          const otherId = args[1 - pos].id;
+          exactHash = Math.imul(exactHash, FNV_PRIME) ^ otherId;
+          exactHash2 = Math.imul(exactHash2 ^ otherId, 0x27d4eb2d);
+        } else {
+          for (let argIndex = 0; argIndex < argLen; argIndex++) {
+            if (argIndex !== pos) {
+              const argId = args[argIndex].id;
+              exactHash = Math.imul(exactHash, FNV_PRIME) ^ argId;
+              exactHash2 = Math.imul(exactHash2 ^ argId, 0x27d4eb2d);
+            }
           }
         }
       }
@@ -1248,22 +1271,25 @@ export const createExpressions = () => {
     if (exactBucket !== undefined) {
       for (let index = 0; index < exactBucket.length; index++) {
         const existing = exactBucket[index];
-        if (isSameSteps(existing.steps, steps)) return existing.materialized ?? existing;
+        if (existing.exactHash2 === exactHash2 && isSameSteps(existing.steps, steps)) {
+          return existing.materialized ?? existing;
+        }
       }
     }
     let bodyStructHash = STRUCT_TAGS.var;
     let freeVarsMask = 0;
-    for (let index = steps.length - 1; index >= 0; index--) {
+    for (let index = length - 1; index >= 0; index--) {
       const step = steps[index];
       if (step.kind === "not") {
         bodyStructHash = Math.imul(STRUCT_TAGS.not, FNV_PRIME) ^ bodyStructHash;
       } else {
         let appStructHash = step.symbolId;
-        for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
+        const args = step.args;
+        for (let argIndex = 0; argIndex < args.length; argIndex++) {
           if (argIndex === step.position) {
             appStructHash = Math.imul(appStructHash, FNV_PRIME) ^ bodyStructHash;
           } else {
-            const arg = step.args[argIndex];
+            const arg = args[argIndex];
             appStructHash = Math.imul(appStructHash, FNV_PRIME) ^ arg.structHash;
             freeVarsMask |= arg.freeVarsMask;
           }
@@ -1290,6 +1316,7 @@ export const createExpressions = () => {
       kind: "pending",
       steps: steps.slice(),
       holeIndex,
+      exactHash2,
       structHash,
       freeVarsMask,
       materialized: undefined,

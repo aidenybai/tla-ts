@@ -63,7 +63,9 @@ import {
 
 export interface HypsubstData {
   readonly destTrueprop: (term: Term) => Term;
+  readonly tryDestTrueprop?: (term: Term) => Term | undefined;
   readonly destEq: (term: Term) => [Term, Term];
+  readonly tryDestEq?: (term: Term) => [Term, Term] | undefined;
   readonly destImp: (term: Term) => [Term, Term];
   readonly eqReflection: Thm;
   readonly revEqReflection: Thm;
@@ -79,8 +81,20 @@ interface HypsubstContext {
   readonly data: HypsubstData;
 }
 
-class NoMatch {}
 class EqVar {}
+
+const tryDestTruepropEq = (data: HypsubstData, term: Term): [Term, Term] | undefined => {
+  if (data.tryDestTrueprop !== undefined && data.tryDestEq !== undefined) {
+    const inner = data.tryDestTrueprop(term);
+    return inner === undefined ? undefined : data.tryDestEq(inner);
+  }
+  try {
+    return data.destEq(data.destTrueprop(term));
+  } catch (error) {
+    if (isIsabelleError(error, "TERM")) return undefined;
+    throw error;
+  }
+};
 
 const inspectContract = (term: Term) => {
   const contracted = etaContract(term);
@@ -95,28 +109,27 @@ const inspectPair = (
   isNoVars: boolean,
   left: Term,
   right: Term,
-): [boolean, Term] => {
-  if (isNoVars && (hasTVars(left) || hasTVars(right))) throw new NoMatch();
+): [boolean, Term] | undefined => {
+  if (isNoVars && (hasTVars(left) || hasTVars(right))) return undefined;
   const leftContracted = inspectContract(left);
   const rightContracted = inspectContract(right);
   if (leftContracted.kind === "Bound") {
-    if (looseBvar1(right, leftContracted.index) || (isNoVars && hasVars(right)))
-      throw new NoMatch();
+    if (looseBvar1(right, leftContracted.index) || (isNoVars && hasVars(right))) return undefined;
     return [true, leftContracted];
   }
   if (rightContracted.kind === "Bound") {
-    if (looseBvar1(left, rightContracted.index) || (isNoVars && hasVars(left))) throw new NoMatch();
+    if (looseBvar1(left, rightContracted.index) || (isNoVars && hasVars(left))) return undefined;
     return [false, rightContracted];
   }
   if (leftContracted.kind === "Free") {
-    if (isBound || occs(leftContracted, right) || (isNoVars && hasVars(right))) throw new NoMatch();
+    if (isBound || occs(leftContracted, right) || (isNoVars && hasVars(right))) return undefined;
     return [true, leftContracted];
   }
   if (rightContracted.kind === "Free") {
-    if (isBound || occs(rightContracted, left) || (isNoVars && hasVars(left))) throw new NoMatch();
+    if (isBound || occs(rightContracted, left) || (isNoVars && hasVars(left))) return undefined;
     return [false, rightContracted];
   }
-  throw new NoMatch();
+  return undefined;
 };
 
 const eqVar = (
@@ -125,38 +138,46 @@ const eqVar = (
   isNoVars: boolean,
   isCheckingFrees: boolean,
   goal: Term,
-) => {
+): [number, [boolean, boolean]] | undefined => {
   const checkFree = (
-    terms: readonly Term[],
+    conclusion: Term,
+    hyps: readonly Term[],
     isOriented: boolean,
     variable: Term,
-  ): [boolean, boolean] => {
+  ): [boolean, boolean] | undefined => {
     if (variable.kind !== "Free") return [isOriented, false];
-    if (!isCheckingFrees || !isOriented || terms.some((term) => occs(variable, term)))
-      return [isOriented, true];
-    throw new NoMatch();
-  };
-  const visit = (
-    count: number,
-    term: Term,
-    hyps: readonly Term[],
-  ): [number, [boolean, boolean]] => {
-    if (isAllAbs(term)) return visit(count, term.arg.body, hyps);
-    if (isImplies(term)) {
-      const premise = term.fun.arg;
-      const conclusion = term.arg;
-      try {
-        const [left, right] = data.destEq(data.destTrueprop(premise));
-        const [orientation, variable] = inspectPair(isBound, isNoVars, left, right);
-        return [count, checkFree([conclusion, ...hyps], orientation, variable)];
-      } catch (error) {
-        if (!isIsabelleError(error, "TERM") && !(error instanceof NoMatch)) throw error;
-        return visit(count + 1, conclusion, [premise, ...hyps]);
-      }
+    if (!isCheckingFrees || !isOriented || occs(variable, conclusion)) return [isOriented, true];
+    for (let index = 0; index < hyps.length; index++) {
+      if (occs(variable, hyps[index])) return [isOriented, true];
     }
-    throw new EqVar();
+    return undefined;
   };
-  return visit(0, goal, []);
+  let count = 0;
+  let current = goal;
+  const hyps: Term[] = [];
+  for (;;) {
+    if (isAllAbs(current)) {
+      current = current.arg.body;
+      continue;
+    }
+    if (isImplies(current)) {
+      const premise = current.fun.arg;
+      const conclusion = current.arg;
+      const pair = tryDestTruepropEq(data, premise);
+      if (pair !== undefined) {
+        const inspected = inspectPair(isBound, isNoVars, pair[0], pair[1]);
+        if (inspected !== undefined) {
+          const checked = checkFree(conclusion, hyps, inspected[0], inspected[1]);
+          if (checked !== undefined) return [count, checked];
+        }
+      }
+      hyps.push(premise);
+      count++;
+      current = conclusion;
+      continue;
+    }
+    return undefined;
+  }
 };
 
 const withEqVar = (build: (goal: Term, index: number) => Tactic): GoalTactic =>
@@ -170,20 +191,20 @@ const withEqVar = (build: (goal: Term, index: number) => Tactic): GoalTactic =>
   });
 
 const mkEqs = (data: HypsubstData, isBound: boolean, thm: Thm): Thm[] => {
-  try {
-    const [left, right] = data.destEq(data.destTrueprop(thm.prop));
-    return inspectPair(isBound, false, left, right)[0]
-      ? [rs(thm, data.eqReflection)]
-      : [symmetric(rs(thm, data.eqReflection))];
-  } catch (error) {
-    if (isIsabelleError(error, "TERM") || error instanceof NoMatch) return [];
-    throw error;
-  }
+  const pair = tryDestTruepropEq(data, thm.prop);
+  if (pair === undefined) return [];
+  const inspected = inspectPair(isBound, false, pair[0], pair[1]);
+  if (inspected === undefined) return [];
+  return inspected[0]
+    ? [rs(thm, data.eqReflection)]
+    : [symmetric(rs(thm, data.eqReflection))];
 };
 
 const genHypSubstTac = (context: HypsubstContext, isBound: boolean): GoalTactic =>
   withEqVar((goal, index) => {
-    const [count, [orientation, isFree]] = eqVar(context.data, isBound, true, true, goal);
+    const found = eqVar(context.data, isBound, true, true, goal);
+    if (found === undefined) return noTac;
+    const [count, [orientation, isFree]] = found;
     const simpContext: SimpContext = {
       limits: context.limits,
       simpset: {
@@ -210,20 +231,11 @@ const getSsubst = (data: HypsubstData) => zeroVarIndexes(rs(data.sym, data.subst
 const instSubstTac = (context: HypsubstContext, isLeft: boolean, rule: Thm): GoalTactic =>
   subgoal((goal, index) => (state) => {
     const data = context.data;
-    const sides = (() => {
-      try {
-        const hyp = stripAssumsHyp(goal)[0];
-        if (hyp === undefined) return undefined;
-        const [left, right] = data.destEq(data.destTrueprop(hyp));
-        return [etaContract(left), etaContract(right)] as const;
-      } catch (error) {
-        if (isIsabelleError(error, "TERM")) return undefined;
-        throw error;
-      }
-    })();
-    if (sides === undefined) return noTac(state);
-    const left = sides[0];
-    const right = sides[1];
+    const hyp = stripAssumsHyp(goal)[0];
+    const rawPair = hyp === undefined ? undefined : tryDestTruepropEq(data, hyp);
+    if (rawPair === undefined) return noTac(state);
+    const left = etaContract(rawPair[0]);
+    const right = etaContract(rawPair[1]);
     const params = stripParams(goal);
     const paramType = fastypeOf1(
       [...params].reverse().map((param) => param.type),
@@ -311,7 +323,9 @@ const instSubstTac = (context: HypsubstContext, isLeft: boolean, rule: Thm): Goa
 const varsGenHypSubstTac = (context: HypsubstContext, isBound: boolean): GoalTactic =>
   withEqVar((goal, index) => {
     const count = stripAssumsHyp(goal).length - 1;
-    const [position, [orientation, isFree]] = eqVar(context.data, isBound, false, true, goal);
+    const found = eqVar(context.data, isBound, false, true, goal);
+    if (found === undefined) return noTac;
+    const [position, [orientation, isFree]] = found;
     const ssubst = getSsubst(context.data);
     const base = isFree ? revDupElim(ssubst) : ssubst;
     const rule = orientation ? base : rs(context.data.sym, base);
@@ -387,7 +401,9 @@ const allImpIntrTac = (context: HypsubstContext, hyps: readonly Term[], index: n
 
 export const blastHypSubstTac = (context: HypsubstContext): GoalTactic =>
   withEqVar((goal, index) => {
-    const [count, [orientation]] = eqVar(context.data, false, false, false, goal);
+    const found = eqVar(context.data, false, false, false, goal);
+    if (found === undefined) return noTac;
+    const [count, [orientation]] = found;
     const allHyps = stripAssumsHyp(goal).map(context.data.destTrueprop);
     const hyps = [...allHyps.slice(0, count), ...allHyps.slice(count + 1)];
     return determ(

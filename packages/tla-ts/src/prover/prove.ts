@@ -527,9 +527,11 @@ const proveWithBackends = async (
       const timeLimitMs = Math.max(method.timeLimitMs, BACKEND_WAIT_MS);
       if (method.prover === "zenon" && run.isInProcess && run.settings.onInput === undefined) {
         const directShipped = getShipped();
-        const directResult = (() => {
+        const directResult = await (async () => {
           try {
-            return { decision: decideZenonDirect(directShipped, { timeLimitMs, signal }) };
+            return {
+              decision: await decideZenonDirect(directShipped, { timeLimitMs, signal }),
+            };
           } catch (error: unknown) {
             return { error };
           }

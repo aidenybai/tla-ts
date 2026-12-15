@@ -36,23 +36,23 @@ const makeNode = <Item>(): Extract<Net<Item>, { kind: "Net" }> => ({
 
 export const keyOfTerm = (term: Term): NetKey[] => {
   const keys: NetKey[] = [];
+  const rands = (inner: Term) => {
+    if (inner.kind === "App") {
+      keys.push(combKey);
+      rands(inner.fun);
+      add(inner.arg);
+      return;
+    }
+    if (inner.kind === "Const" || inner.kind === "Free")
+      keys.push({ kind: "Atom", name: inner.name });
+    else if (inner.kind === "Bound") keys.push({ kind: "Atom", name: boundName(inner.index) });
+  };
   const add = (current: Term) => {
     const head = headOf(current);
     if (head.kind === "Var" || head.kind === "Abs") {
       keys.push(varKey);
       return;
     }
-    const rands = (inner: Term) => {
-      if (inner.kind === "App") {
-        keys.push(combKey);
-        rands(inner.fun);
-        add(inner.arg);
-        return;
-      }
-      if (inner.kind === "Const" || inner.kind === "Free")
-        keys.push({ kind: "Atom", name: inner.name });
-      else if (inner.kind === "Bound") keys.push({ kind: "Atom", name: boundName(inner.index) });
-    };
     rands(current);
   };
   add(term);

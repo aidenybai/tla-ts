@@ -11,7 +11,6 @@ import {
 } from "./expr";
 import { getLimitFailure, type Limits } from "./limits";
 import { EMPTY_QUEUE, getQueueHead, removeNode, type Node, type Queue } from "./node";
-import { stableSort } from "./ocaml";
 import type { Definition } from "./parse";
 import type { Hypothesis } from "./phrase";
 import type { Proof, Rule } from "./proof";
@@ -25,11 +24,34 @@ const isTrivial = (context: SearchContext, formula: Expr) =>
     context.relations.isReflexive(formula.symbol));
 
 const reduceBranch = (context: SearchContext, branch: Expr[]) => {
+  const length = branch.length;
   const exprs = context.exprs;
   const index = context.index;
   const relations = context.relations;
+  if (length === 1) {
+    const formula = branch[0];
+    if (
+      isTrivial(context, formula) ||
+      (formula.kind === "not" &&
+        formula.args[0].kind === "app" &&
+        formula.args[0].symbolId === IN_ID &&
+        formula.args[0].args.length === 2 &&
+        formula.args[0].args[1].kind === "var" &&
+        formula.args[0].args[1].symbol === "TLA.emptyset") ||
+      index.isMember(formula)
+    ) {
+      return [];
+    }
+    const atom = formula.kind === "not" ? formula.args[0] : formula;
+    if (isRelation(atom) && relations.isSymmetric(atom.symbol)) {
+      const swapped = exprs.eapp2ById(atom.symbol, atom.symbolId, atom.args[1], atom.args[0]);
+      const reversed = formula.kind === "not" ? exprs.enot(swapped) : swapped;
+      return index.isMember(reversed) ? [] : [formula];
+    }
+    return [formula];
+  }
   const kept: Expr[] = [];
-  for (let position = 0; position < branch.length; position++) {
+  for (let position = 0; position < length; position++) {
     const formula = branch[position];
     if (
       isTrivial(context, formula) ||
@@ -83,8 +105,31 @@ const isNotTrivial = (formula: Expr): boolean => {
 };
 
 const countMetas = (formulas: Expr[]) => {
-  const metas = new Set(formulas.filter(isNotMetaEquality).flatMap((formula) => formula.metas));
-  return [...metas].filter((meta) => meta.metas.length === 0).length;
+  let seenSingle: Expr | undefined;
+  let seenSet: Set<Expr> | undefined;
+  let count = 0;
+  for (let position = 0; position < formulas.length; position++) {
+    const formula = formulas[position];
+    const metas = formula.metas;
+    if (metas.length === 0 || !isNotMetaEquality(formula)) continue;
+    for (let metaIndex = 0; metaIndex < metas.length; metaIndex++) {
+      const meta = metas[metaIndex];
+      if (meta.metas.length !== 0) continue;
+      if (seenSet !== undefined) {
+        if (!seenSet.has(meta)) {
+          seenSet.add(meta);
+          count++;
+        }
+      } else if (seenSingle === undefined) {
+        seenSingle = meta;
+        count = 1;
+      } else if (seenSingle !== meta) {
+        seenSet = new Set([seenSingle, meta]);
+        count = 2;
+      }
+    }
+  }
+  return count;
 };
 
 type BranchState = "open" | Proof;
@@ -92,28 +137,53 @@ type BranchState = "open" | Proof;
 const findOpenBranch = (searchNode: Node, states: BranchState[]) => {
   const last = states.length - 1;
   if (last < 0) return undefined;
-  if (states[last] === "open" && searchNode.branches[last].some(isNotMetaEquality)) return last;
-  const open: number[] = [];
-  for (let index = 0; index <= last; index++) if (states[index] === "open") open.push(index);
-  if (open.length <= 1) return open[0];
-  const scores = open
-    .map((index) => {
-      const formulas = searchNode.branches[index];
-      return {
-        index,
-        nontrivial: formulas.filter(isNotTrivial).length,
-        metas: countMetas(formulas),
-        size: formulas.reduce((total, formula) => total + formula.size, 0),
-      };
-    })
-    .reverse();
-  const sorted = stableSort(scores, (left, right) => {
-    if (left.nontrivial === 0) return 1;
-    if (right.nontrivial === 0) return -1;
-    if (left.metas !== right.metas) return right.metas - left.metas;
-    return left.size - right.size;
-  });
-  return sorted[0].index;
+  const branches = searchNode.branches;
+  if (states[last] === "open") {
+    const lastBranch = branches[last];
+    for (let position = 0; position < lastBranch.length; position++) {
+      if (isNotMetaEquality(lastBranch[position])) return last;
+    }
+  }
+  let openCount = 0;
+  let firstOpen = -1;
+  for (let index = last; index >= 0; index--) {
+    if (states[index] === "open") {
+      if (firstOpen === -1) firstOpen = index;
+      openCount++;
+    }
+  }
+  if (openCount === 0) return undefined;
+  if (openCount === 1) return firstOpen;
+  let bestIndex = -1;
+  let bestNontrivial = 0;
+  let bestMetas = 0;
+  let bestSize = 0;
+  for (let index = last; index >= 0; index--) {
+    if (states[index] !== "open") continue;
+    const formulas = branches[index];
+    let nontrivial = 0;
+    let size = 0;
+    for (let position = 0; position < formulas.length; position++) {
+      const formula = formulas[position];
+      size += formula.size;
+      if (isNotTrivial(formula)) nontrivial++;
+    }
+    const metas = countMetas(formulas);
+    if (bestIndex === -1 || bestNontrivial === 0) {
+      bestIndex = index;
+      bestNontrivial = nontrivial;
+      bestMetas = metas;
+      bestSize = size;
+      continue;
+    }
+    if (nontrivial > 0 && (metas > bestMetas || (metas === bestMetas && size < bestSize))) {
+      bestIndex = index;
+      bestNontrivial = nontrivial;
+      bestMetas = metas;
+      bestSize = size;
+    }
+  }
+  return bestIndex;
 };
 
 const isGoodLemma = (rule: Rule) =>

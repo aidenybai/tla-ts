@@ -187,7 +187,6 @@ const collectLocalFacts = (
   const hasSubstitutions = environment.substitutions.size > 0;
   const hasConstants = environment.constants.size > 0;
   const hasVariables = environment.variableIndex.size > 0;
-  const hasBoundLets = environment.boundSubstitutions.lets.size > 0;
   let curLevel = true;
   let curOpArg = false;
   let curSubs: ReadonlyMap<string, Substitute> | undefined;
@@ -312,12 +311,12 @@ const collectLocalFacts = (
     // TLC's SubstInNode binds an instance's substitute lazily, so its level counts only where the instanced definition reads it.
     if (
       kind === "Let" &&
-      ((hasBoundLets && environment.boundSubstitutions.lets.has(node)) ||
+      (environment.boundSubstitutions.lets.has(node) ||
         node.definitions.some(
           (definition) => isLetSubstitute(definition) || "standardDefinition" in definition,
         ))
     ) {
-      const isBound = hasBoundLets && environment.boundSubstitutions.lets.has(node);
+      const isBound = environment.boundSubstitutions.lets.has(node);
       const innerSubstitutes = new Map(substitutes);
       for (const definition of node.definitions) {
         if (isBound || isLetSubstitute(definition)) {
@@ -1054,23 +1053,12 @@ const collectReachedBodies = (
   const isEffectfulDefinition = (id: number) => (effectRows.effects[id] & EFFECT_MASK) !== 0;
   const hasSubstitutions = environment.substitutions.size > 0;
   const hasConstants = environment.constants.size > 0;
-  const hasBoundLets = environment.boundSubstitutions.lets.size > 0;
   const hasEffect = (expressions: Expression[]) => {
-    if (hasBoundLets) {
-      const facts = collectLocalFacts(expressions, environment, words);
-      return (
-        (facts.row[0] & EFFECT_MASK) !== 0 ||
-        facts.callees.some(
-          (callee, edge) =>
-            (facts.edgeFlags[edge] & OVERRIDDEN_EDGE) === 0 &&
-            isEffectfulDefinition(effectRows.ids.get(callee) ?? -1),
-        )
-      );
-    }
     const visitNode = (node: Expression): boolean => {
       if (
         node.kind === "Let" &&
-        node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d)
+        (environment.boundSubstitutions.lets.has(node) ||
+          node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d))
       ) {
         const facts = collectLocalFacts([node], environment, words);
         return (
@@ -1114,20 +1102,11 @@ const collectReachedBodies = (
     return false;
   };
   const hasStream = (expressions: Expression[]) => {
-    if (hasBoundLets) {
-      const facts = collectLocalFacts(expressions, environment, words);
-      return (
-        (facts.row[0] & STREAMED) !== 0 ||
-        facts.callees.some((callee, edge) => {
-          const flags = effectRows.rows[(effectRows.ids.get(callee) ?? -1) * words];
-          return isPurityInherited(callee, facts.edgeFlags[edge], flags) && (flags & STREAMED) !== 0;
-        })
-      );
-    }
     const visitNode = (node: Expression): boolean => {
       if (
         node.kind === "Let" &&
-        node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d)
+        (environment.boundSubstitutions.lets.has(node) ||
+          node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d))
       ) {
         const facts = collectLocalFacts([node], environment, words);
         return (
