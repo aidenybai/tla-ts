@@ -21,7 +21,7 @@ import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
 import { getBugReplay } from "./scripts/bug-replay";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
-import { NPM_BUGS } from "./scripts/npm-bugs";
+import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
@@ -286,11 +286,16 @@ const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 const BUGS_MODULE = "virtual:bugs";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
 const FEATURED_BUGS = [
-  { slug: "t3code", project: "t3code" },
-  { slug: "effect", project: "Effect" },
-  { slug: "solid", project: "SolidJS" },
-  { slug: "ink", project: "Ink" },
-  { slug: "typescript", project: "TypeScript", file: "packages/typescript/src/api/path.ts" },
+  { slug: "t3code", project: "t3code", name: "t3code" },
+  { slug: "effect", project: "Effect", name: "effect" },
+  { slug: "solid", project: "SolidJS", name: "solid-js" },
+  { slug: "ink", project: "Ink", name: "ink" },
+  {
+    slug: "typescript",
+    project: "TypeScript",
+    name: "typescript",
+    file: "packages/typescript/src/api/path.ts",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
@@ -445,7 +450,7 @@ const siteData = (): Plugin => ({
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map(getBugListing))};`,
+      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] })))};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
