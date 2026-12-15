@@ -3,6 +3,15 @@ import { createContext, getBoundName, popNames, pushName } from "../../obligatio
 import type { Bound, Builtin, Expr, Hyp, Sequent } from "../../obligations/expression";
 import { format, formatDelimited, renderDoc, text, type Doc } from "../../obligations/format";
 import { getUnprintableError, pickle, printFact, splitFirstBound } from "../first-order";
+import {
+  FALSE,
+  GOAL_NAME,
+  TRUE,
+  UNIVERSE,
+  type Expr as ZenonExpr,
+  type Expressions,
+} from "./expr";
+import type { Phrase } from "./parse";
 
 const SPACE = format("@ ");
 
@@ -366,4 +375,431 @@ export const encodeZenon = (id: number, sequent: Sequent) => {
     }
   })();
   return renderDoc([format(";; obligation #%s@\n", String(id)), doc]);
+};
+
+const ZENON_DOTTED_KEYWORDS = new Set(["T.", "F.", "A.", "E.", "t."]);
+
+const isSafeZenonString = (value: string): boolean => {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code < 32 || code >= 127 || code === 34 || code === 92) return false;
+  }
+  return true;
+};
+
+const isSafeZenonIdent = (value: string): boolean => {
+  if (value.length === 0 || ZENON_DOTTED_KEYWORDS.has(value)) return false;
+  const first = value.charCodeAt(0);
+  if (
+    !(
+      (first >= 65 && first <= 90) ||
+      (first >= 97 && first <= 122) ||
+      (first >= 48 && first <= 57) ||
+      first === 95
+    )
+  ) {
+    return false;
+  }
+  for (let index = 1; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (
+      !(
+        (code >= 65 && code <= 90) ||
+        (code >= 97 && code <= 122) ||
+        (code >= 48 && code <= 57) ||
+        code === 95 ||
+        code === 39 ||
+        code === 46
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const foldRightZenon = (
+  combine: (left: ZenonExpr, right: ZenonExpr) => ZenonExpr,
+  items: ZenonExpr[],
+): ZenonExpr => {
+  let result = items[items.length - 1];
+  for (let index = items.length - 2; index >= 0; index--) {
+    result = combine(items[index], result);
+  }
+  return result;
+};
+
+class FallbackZenonEncode extends Error {}
+
+export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase[] | undefined => {
+  const context = createContext();
+  const adjoin = (name: string) => {
+    const bound = pushName(context, pickle(name));
+    if (!isSafeZenonIdent(bound)) throw new FallbackZenonEncode();
+    return bound;
+  };
+  const bump = () => pushName(context, "");
+
+  const makeString = (value: string): ZenonExpr => {
+    if (!isSafeZenonString(value)) throw new FallbackZenonEncode();
+    return exprs.eapp("$string", [exprs.evar(`"${value}"`)]);
+  };
+
+  const buildArgs = (args: Expr[]): ZenonExpr[] => {
+    const result: ZenonExpr[] = [];
+    for (let index = 0; index < args.length; index++) result.push(buildExpr(args[index]));
+    return result;
+  };
+
+  const buildInternal = (builtin: Builtin, args: Expr[]): ZenonExpr => {
+    if (args.length === 0) {
+      switch (builtin) {
+        case "TRUE":
+          return TRUE;
+        case "FALSE":
+          return FALSE;
+        case "BOOLEAN":
+          return exprs.eapp("TLA.set", [TRUE, FALSE]);
+        default: {
+          const atom = ATOMS[builtin];
+          if (atom !== undefined) return exprs.evar(atom);
+        }
+      }
+    }
+    const operator = OPERATORS[builtin];
+    if (operator && operator[1] === args.length) {
+      const symbol = operator[0];
+      switch (symbol) {
+        case "=>":
+          return exprs.eimply(buildExpr(args[0]), buildExpr(args[1]));
+        case "<=>":
+          return exprs.eequiv(buildExpr(args[0]), buildExpr(args[1]));
+        case "/\\":
+          return exprs.eand(buildExpr(args[0]), buildExpr(args[1]));
+        case "\\/":
+          return exprs.eor(buildExpr(args[0]), buildExpr(args[1]));
+        case "-.":
+          return exprs.enot(buildExpr(args[0]));
+        case "=":
+          return exprs.eapp("=", [buildExpr(args[0]), buildExpr(args[1])]);
+        default:
+          return exprs.eapp(symbol, buildArgs(args));
+      }
+    }
+    if (args.length === 2) {
+      switch (builtin) {
+        case "Neq":
+          return exprs.enot(exprs.eapp("=", [buildExpr(args[0]), buildExpr(args[1])]));
+        case "Notmem":
+          return exprs.enot(exprs.eapp("TLA.in", [buildExpr(args[0]), buildExpr(args[1])]));
+        case "Minus":
+          return exprs.eapp("arith.add", [
+            buildExpr(args[0]),
+            exprs.eapp("arith.minus", [buildExpr(args[1])]),
+          ]);
+        case "Gteq":
+          return exprs.eapp("arith.le", [buildExpr(args[1]), buildExpr(args[0])]);
+        case "Gt":
+          return exprs.eapp("arith.lt", [buildExpr(args[1]), buildExpr(args[0])]);
+      }
+    }
+    if (builtin === "Unprimable" && args.length === 1) return buildExpr(args[0]);
+    throw getUnprintableError(builtin, args.length, "Backend.Zenon.fmt_apply");
+  };
+
+  const buildApply = (operator: Expr, args: Expr[]): ZenonExpr => {
+    switch (operator.kind) {
+      case "Ix": {
+        const name = getBoundName(context, operator.index);
+        if (operator.index <= 0 || name === undefined) throw new TlapmBugError();
+        if (!isSafeZenonIdent(name)) throw new FallbackZenonEncode();
+        return args.length === 0 ? exprs.evar(name) : exprs.eapp(name, buildArgs(args));
+      }
+      case "Opaque": {
+        const name = pickle(operator.name);
+        if (!isSafeZenonIdent(name)) throw new FallbackZenonEncode();
+        return args.length === 0 ? exprs.evar(name) : exprs.eapp(name, buildArgs(args));
+      }
+      case "Internal":
+        return buildInternal(operator.builtin, args);
+      case "Lambda": {
+        const names: string[] = [];
+        for (let index = 0; index < operator.params.length; index++) {
+          names.push(adjoin(operator.params[index].name));
+        }
+        let body = buildExpr(operator.body);
+        popNames(context, operator.params.length);
+        for (let index = names.length - 1; index >= 0; index--) {
+          body = exprs.elam(exprs.evar(names[index]), UNIVERSE, body);
+        }
+        return body;
+      }
+      default:
+        throw new TlapmBugError();
+    }
+  };
+
+  const buildQuant = (quantifier: "Forall" | "Exists", bounds: Bound[], body: Expr): ZenonExpr => {
+    if (bounds.length === 0) return buildExpr(body);
+    const split = splitFirstBound(quantifier, bounds, body);
+    const isForall = quantifier === "Forall";
+    if (split.first.domain.kind === "NoDomain") {
+      const bound = adjoin(split.first.name);
+      const inner = buildExpr(split.inner);
+      popNames(context, 1);
+      return isForall
+        ? exprs.eall(exprs.evar(bound), UNIVERSE, inner)
+        : exprs.eex(exprs.evar(bound), UNIVERSE, inner);
+    }
+    if (split.first.domain.kind !== "Domain") throw new TlapmBugError();
+    const domain = buildExpr(split.first.domain.expression);
+    const bound = adjoin(split.first.name);
+    const inner = buildExpr(split.inner);
+    popNames(context, 1);
+    return exprs.eapp(isForall ? "TLA.bAll" : "TLA.bEx", [
+      domain,
+      exprs.elam(exprs.evar(bound), UNIVERSE, inner),
+    ]);
+  };
+
+  const buildOneBound = (name: string, bounds: Bound[], body: Expr, what: string): ZenonExpr => {
+    if (bounds.length !== 1) throw new TlaUnsupportedError(`${what} (multiple declared constants)`);
+    const bound = bounds[0];
+    if (bound.domain.kind !== "Domain") throw new TlapmBugError();
+    const domain = buildExpr(bound.domain.expression);
+    const boundName = adjoin(bound.name);
+    const inner = buildExpr(body);
+    popNames(context, 1);
+    return exprs.eapp(name, [domain, exprs.elam(exprs.evar(boundName), UNIVERSE, inner)]);
+  };
+
+  const buildNestedSequent = (innerSequent: Sequent, offset: number): ZenonExpr => {
+    if (offset >= innerSequent.context.length) return buildExpr(innerSequent.active);
+    const hyp = innerSequent.context[offset];
+    if (hyp.kind === "Fact") {
+      const fact = hyp.visibility === "Visible" ? buildExpr(hyp.expression) : undefined;
+      bump();
+      const rest = buildNestedSequent(innerSequent, offset + 1);
+      popNames(context, 1);
+      return fact === undefined ? rest : exprs.eimply(fact, rest);
+    }
+    if (hyp.kind === "Defn") throw new TlapmBugError();
+    const domain =
+      hyp.kind === "Fresh" && hyp.domain && hyp.domainVisibility === "Visible"
+        ? buildExpr(hyp.domain)
+        : undefined;
+    const name = adjoin(hyp.name);
+    const rest = buildNestedSequent(innerSequent, offset + 1);
+    popNames(context, 1);
+    if (hyp.kind === "Flex") {
+      return exprs.eall(
+        exprs.evar(name),
+        UNIVERSE,
+        exprs.eall(exprs.evar(`${name}'`), UNIVERSE, rest),
+      );
+    }
+    return domain === undefined
+      ? exprs.eall(exprs.evar(name), UNIVERSE, rest)
+      : exprs.eapp("TLA.bAll", [domain, exprs.elam(exprs.evar(name), UNIVERSE, rest)]);
+  };
+
+  const buildExpr = (expression: Expr): ZenonExpr => {
+    switch (expression.kind) {
+      case "Ix":
+      case "Internal":
+      case "Opaque":
+      case "Lambda":
+        return buildApply(expression, []);
+      case "Apply":
+        return buildApply(expression.operator, expression.args);
+      case "Sequent":
+        return buildNestedSequent(expression.sequent, 0);
+      case "With":
+      case "Parens":
+        return buildExpr(expression.expression);
+      case "If":
+        return exprs.eapp("TLA.cond", [
+          buildExpr(expression.condition),
+          buildExpr(expression.consequent),
+          buildExpr(expression.alternative),
+        ]);
+      case "List": {
+        if (expression.bullet === "Refs" && expression.items.length === 0)
+          throw new TlapmBugError();
+        if (expression.bullet === "Refs" && expression.items.length === 1)
+          return buildExpr(expression.items[0]);
+        if (expression.items.length === 0) throw new FallbackZenonEncode();
+        return foldRightZenon(
+          expression.bullet === "Or" ? exprs.eor : exprs.eand,
+          buildArgs(expression.items),
+        );
+      }
+      case "Quant":
+        return buildQuant(expression.quantifier, expression.bounds, expression.body);
+      case "Tquant":
+        throw new TlaUnsupportedError("\\AA or \\EE");
+      case "Choose": {
+        if (expression.domain) {
+          const domain = buildExpr(expression.domain);
+          const bound = adjoin(expression.name);
+          const body = buildExpr(expression.body);
+          popNames(context, 1);
+          return exprs.eapp("TLA.bChoice", [
+            domain,
+            exprs.elam(exprs.evar(bound), UNIVERSE, body),
+          ]);
+        }
+        const bound = adjoin(expression.name);
+        const body = buildExpr(expression.body);
+        popNames(context, 1);
+        return exprs.etau(exprs.evar(bound), UNIVERSE, body);
+      }
+      case "SetSt": {
+        const domain = buildExpr(expression.domain);
+        const bound = adjoin(expression.name);
+        const body = buildExpr(expression.body);
+        popNames(context, 1);
+        return exprs.eapp("TLA.subsetOf", [domain, exprs.elam(exprs.evar(bound), UNIVERSE, body)]);
+      }
+      case "SetOf":
+        return buildOneBound("TLA.setOfAll", expression.bounds, expression.element, "Setof");
+      case "Fcn":
+        return buildOneBound("TLA.Fcn", expression.bounds, expression.body, "Fcn");
+      case "SetEnum":
+        return expression.elements.length === 0
+          ? exprs.evar("TLA.emptyset")
+          : exprs.eapp("TLA.set", buildArgs(expression.elements));
+      case "FcnApp": {
+        const target = buildExpr(expression.function);
+        return expression.args.length === 1
+          ? exprs.eapp("TLA.fapply", [target, buildExpr(expression.args[0])])
+          : exprs.eapp("TLA.fapply", [target, exprs.eapp("TLA.tuple", buildArgs(expression.args))]);
+      }
+      case "Arrow":
+        return exprs.eapp("TLA.FuncSet", [
+          buildExpr(expression.domain),
+          buildExpr(expression.range),
+        ]);
+      case "Rect":
+      case "Record": {
+        const args: ZenonExpr[] = [];
+        for (let index = 0; index < expression.fields.length; index++) {
+          const field = expression.fields[index];
+          args.push(makeString(field.name), buildExpr(field.value));
+        }
+        return exprs.eapp(expression.kind === "Rect" ? "TLA.recordset" : "TLA.record", args);
+      }
+      case "Except": {
+        const spec = expression.specs[0];
+        if (expression.specs.length !== 1 || spec.trail.length !== 1)
+          throw new TlaUnsupportedError("complex EXCEPT");
+        const point = spec.trail[0];
+        const argument =
+          point.kind === "Dot" ? makeString(point.field) : buildExpr(point.expression);
+        return exprs.eapp("TLA.except", [
+          buildExpr(expression.function),
+          argument,
+          buildExpr(spec.value),
+        ]);
+      }
+      case "Dot":
+        return exprs.eapp("TLA.fapply", [
+          buildExpr(expression.expression),
+          makeString(expression.field),
+        ]);
+      case "Tuple":
+        return exprs.eapp("TLA.tuple", buildArgs(expression.elements));
+      case "Product":
+        return expression.factors.length === 2
+          ? exprs.eapp("TLA.prod", [
+              buildExpr(expression.factors[0]),
+              buildExpr(expression.factors[1]),
+            ])
+          : exprs.eapp("TLA.Product", [exprs.eapp("TLA.tuple", buildArgs(expression.factors))]);
+      case "Sub":
+      case "Tsub":
+      case "Fair":
+        throw new TlaUnsupportedError(expression.kind);
+      case "Case": {
+        const args: ZenonExpr[] = [];
+        for (let index = 0; index < expression.arms.length; index++) {
+          const arm = expression.arms[index];
+          args.push(buildExpr(arm.condition), buildExpr(arm.body));
+        }
+        if (expression.other !== undefined) args.push(buildExpr(expression.other));
+        return exprs.eapp("TLA.CASE", args);
+      }
+      case "String":
+        return makeString(expression.value);
+      case "Num": {
+        if (expression.fraction !== "") throw new TlaUnsupportedError("Real number constants");
+        const count = Number.parseInt(expression.integer, 10);
+        if (!Number.isSafeInteger(count) || count < 0) throw new FallbackZenonEncode();
+        let current: ZenonExpr = exprs.evar("0");
+        if (count > 0) {
+          const succ = exprs.evar("TLA.Succ");
+          for (let index = 0; index < count; index++) {
+            current = exprs.eapp("TLA.fapply", [succ, current]);
+          }
+        }
+        return current;
+      }
+      case "Bang":
+      case "Let":
+      case "At":
+        throw new TlapmBugError();
+    }
+  };
+
+  try {
+    const phrases: Phrase[] = [];
+    for (let index = 0; index < sequent.context.length; index++) {
+      const hyp = sequent.context[index];
+      switch (hyp.kind) {
+        case "Fresh": {
+          const domain =
+            hyp.domain && hyp.domainVisibility === "Visible" ? buildExpr(hyp.domain) : undefined;
+          const name = adjoin(hyp.name);
+          if (domain !== undefined) {
+            phrases.push({
+              kind: "hyp",
+              name: `${name}_in`,
+              formula: exprs.eapp("TLA.in", [exprs.evar(name), domain]),
+              goalness: 1,
+            });
+          }
+          break;
+        }
+        case "Flex":
+          adjoin(hyp.name);
+          break;
+        case "Defn":
+          adjoin(hyp.definition.name);
+          break;
+        case "Fact": {
+          const count = String(context.stack.length);
+          const fact =
+            hyp.visibility === "Visible"
+              ? printFact(context, () => buildExpr(hyp.expression))
+              : undefined;
+          bump();
+          if (fact !== undefined && !(fact instanceof TlaUnsupportedError)) {
+            phrases.push({ kind: "hyp", name: `v'${count}`, formula: fact, goalness: 1 });
+          }
+          break;
+        }
+      }
+    }
+    phrases.push({
+      kind: "hyp",
+      name: GOAL_NAME,
+      formula: exprs.enot(buildExpr(sequent.active)),
+      goalness: 0,
+    });
+    return phrases;
+  } catch (error) {
+    if (error instanceof FallbackZenonEncode) return undefined;
+    if (!(error instanceof TlaUnsupportedError)) throw error;
+    throw new TlaProverError(`Zenon: unsupported operator ${error.message}`);
+  }
 };
