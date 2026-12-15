@@ -46,6 +46,7 @@ import {
   getDrawnSet,
   getLazySubsetCount,
   getMaximumSetSize,
+  getProductComponent,
   getStreamedElements,
   getValueNode,
   isChargedMember,
@@ -62,6 +63,7 @@ import {
   someStreamedElement,
   toFiniteSet,
   toSetEnumLikeTlc,
+  type CartesianProduct,
   type ChargeTable,
   type CostedSetValue,
   type IntervalValue,
@@ -1259,13 +1261,8 @@ const createListEnumerator = (coverage: Coverage, node: number | undefined, size
 const createProductEnumerator = (
   coverage: Coverage,
   node: number,
-  sets: Value[],
-  sizes: number[],
+  enumerators: ChargedEnumerator[],
 ): ChargedEnumerator => {
-  if (sizes.includes(0)) return EMPTY_ENUMERATOR;
-  const enumerators = sets.map((set, index) =>
-    createEnumerator(coverage, set, sizes[index], false),
-  );
   const advance = () => {
     for (let index = enumerators.length - 1; index > 0; index--) {
       if (enumerators[index].next()) return true;
@@ -1292,29 +1289,34 @@ const createProductEnumerator = (
   };
 };
 
-const getComponentSizes = (sets: Value[], size: number | undefined) => {
+const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
+  const width =
+    set.kind === "FunctionSet"
+      ? getEnumeratedDomainSize(set)
+      : set.kind === "RecordSet"
+        ? set.sets.length
+        : set.factors.length;
   // eslint-disable-next-line unicorn/no-new-array
-  const sizes = new Array<number>(sets.length);
+  const sizes = new Array<number>(width);
   let unknown: Value | undefined;
   let unknownCount = 0;
   let isUnsized = false;
   let knownProduct = 1;
-  for (let index = 0; index < sets.length; index++) {
-    const known = getKnownSize(sets[index]);
+  for (let index = 0; index < sizes.length; index++) {
+    const component = getProductComponent(set, index);
+    const known = getKnownSize(component);
     sizes[index] = known ?? -1;
     if (known !== undefined) {
       knownProduct *= known;
       continue;
     }
-    if (unknownCount > 0 && sets[index] !== unknown) isUnsized = true;
-    if (unknownCount === 0) unknown = sets[index];
+    if (unknownCount > 0 && component !== unknown) isUnsized = true;
+    if (unknownCount === 0) unknown = component;
     unknownCount++;
   }
-  if (isUnsized || (unknownCount > 0 && size === undefined)) return undefined;
-  const derived =
-    unknownCount === 0 || knownProduct === 0
-      ? 0
-      : Math.round(((size ?? 0) / knownProduct) ** (1 / unknownCount));
+  if (unknownCount === 0) return sizes;
+  if (isUnsized || size === undefined) return undefined;
+  const derived = knownProduct === 0 ? 0 : Math.round((size / knownProduct) ** (1 / unknownCount));
   for (let index = 0; index < sizes.length; index++) {
     if (sizes[index] < 0) sizes[index] = derived;
   }
@@ -1332,19 +1334,18 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
     chargeIsEmpty(coverage, set);
     return EMPTY_ENUMERATOR;
   }
-  const sets =
-    set.kind === "RecordSet"
-      ? set.sets
-      : set.kind === "ProductSet"
-        ? set.factors
-        : Array.from({ length: getEnumeratedDomainSize(set) }, () => set.range);
-  const sizes = getComponentSizes(sets, size);
+  const sizes = getComponentSizes(set, size);
   if (sizes === undefined) return undefined;
   chargeIsEmpty(coverage, set);
-  const domain =
-    set.kind === "FunctionSet" && !sizes.includes(0) ? getChargedSet(set.domain) : undefined;
-  if (domain) chargeSetEnumeration(coverage, domain);
-  return createProductEnumerator(coverage, node, sets, sizes);
+  if (sizes.includes(0)) return EMPTY_ENUMERATOR;
+  if (set.kind === "FunctionSet") {
+    const domain = getChargedSet(set.domain);
+    if (domain) chargeSetEnumeration(coverage, domain);
+  }
+  const enumerators = sizes.map((componentSize, index) =>
+    createEnumerator(coverage, getProductComponent(set, index), componentSize, false),
+  );
+  return createProductEnumerator(coverage, node, enumerators);
 };
 
 export const createFilterBaseEnumerator = (

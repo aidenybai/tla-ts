@@ -104,7 +104,7 @@ interface ProductSetValue extends LazySet, CostedSet {
   hasFilter: boolean;
 }
 
-type CartesianProduct = FunctionSetValue | RecordSetValue | ProductSetValue;
+export type CartesianProduct = FunctionSetValue | RecordSetValue | ProductSetValue;
 
 interface SequenceSetValue extends LazySet {
   kind: "SequenceSet";
@@ -3321,10 +3321,16 @@ const describeUnenumerableComponent = (value: RecordSetValue | ProductSetValue, 
     ? `Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the \`${value.names[index]}' field:\n${prettyPrint(formatValue(value.sets[index]))}`
     : `Attempted to enumerate a set of the form s1 \\X s2 ... \\X sn,\nbut can't enumerate s${index}:\n${prettyPrint(formatValue(value.factors[index]))}`;
 
-const getProductComponent = (value: CartesianProduct, index: number) => {
-  if (value.kind === "FunctionSet") return value.range;
-  const set = value.kind === "RecordSet" ? value.sets[index] : value.factors[index];
-  if (isOverriddenSet(set)) {
+export const getProductComponent = (value: CartesianProduct, index: number) =>
+  value.kind === "FunctionSet"
+    ? value.range
+    : value.kind === "RecordSet"
+      ? value.sets[index]
+      : value.factors[index];
+
+const getEnumerableComponent = (value: CartesianProduct, index: number) => {
+  const set = getProductComponent(value, index);
+  if (value.kind !== "FunctionSet" && isOverriddenSet(set)) {
     throw createAttemptError(describeUnenumerableComponent, value, index);
   }
   return set;
@@ -3339,7 +3345,7 @@ const getComponentElements = (
   const lists: (Value[] | LazySubsets)[] = [];
   let isPastBound = false;
   for (let index = 0; index < sets.length; index++) {
-    const set = getProductComponent(value, index);
+    const set = getEnumerableComponent(value, index);
     markSortedSet(set);
     if (isBounded && isStreamedPastBound(set)) {
       isPastBound = true;
@@ -4130,7 +4136,7 @@ const openProductStream = (value: CartesianProduct): ElementStream => {
   };
   const count = openProductParts(stream);
   for (let index = 0; index < count; index++) {
-    const part = openPart(getProductComponent(value, index));
+    const part = openPart(getEnumerableComponent(value, index));
     const element = getNextElement(part);
     if (element === undefined) return EMPTY_STREAM;
     stream.parts.push(part);
@@ -4621,7 +4627,7 @@ const openChargedProduct = (
   };
   const count = openProductParts(stream);
   for (let index = 0; index < count; index++) {
-    const part = openChargedPart(charges, getProductComponent(value, index));
+    const part = openChargedPart(charges, getEnumerableComponent(value, index));
     const element = getNextChargedElement(charges, part);
     if (element === undefined) return EMPTY_CHARGED_STREAM;
     stream.parts.push(part);
@@ -4945,7 +4951,7 @@ const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
       if (value.enumerated || (!isVersion174 && isEmptySet(value))) return;
       const sets = value.kind === "RecordSet" ? value.sets : value.factors;
       for (let index = 0; index < sets.length; index++) {
-        const component = getProductComponent(value, index);
+        const component = getEnumerableComponent(value, index);
         openOperandStream(component, true);
         if (isVersion174 && isEmptySet(component)) return;
       }
