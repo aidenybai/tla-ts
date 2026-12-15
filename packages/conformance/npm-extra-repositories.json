@@ -1193,5 +1193,15 @@
     "name": "negotiator-dupqa-old",
     "repository": "https://github.com/jshttp/negotiator.git",
     "commit": "14b0a7b88e7e7bb1cae38681195951bff29ca2fd"
+  },
+  {
+    "name": "linkify-host-old",
+    "repository": "https://github.com/markdown-it/linkify-it.git",
+    "commit": "70b3a9977c6927b5207a1360a81c8b1b1ea42b30"
+  },
+  {
+    "name": "mdit-refs-old",
+    "repository": "https://github.com/markdown-it/markdown-it.git",
+    "commit": "bafa1c281bc6c58700c7df5d06a0c7fdb0bb05e0"
   }
 ]
