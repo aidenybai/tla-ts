@@ -62,6 +62,7 @@ import {
   someStreamedElement,
   toFiniteSet,
   toSetEnumLikeTlc,
+  type ChargeTable,
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
@@ -70,7 +71,6 @@ import {
   type SubsetValue,
   type UnionValue,
   type Value,
-  type ValueCostModel,
 } from "./values";
 import { withRangeEnd } from "./source-location";
 
@@ -84,7 +84,7 @@ interface CoverageRelation {
   node: number;
 }
 
-export interface Coverage {
+export interface Coverage extends ChargeTable {
   current: number;
   expressions: (Expression | undefined)[];
   ranges: (SourceRange | undefined)[];
@@ -102,25 +102,13 @@ export interface Coverage {
   children: (Map<Expression, number> | undefined)[];
   roots: number[];
   primary: number[];
-  secondary: number[];
-  costModels: ValueCostModel[];
   covered: WeakSet<Expression>;
-  values: WeakMap<object, number>;
   registers: Uint8Array;
   relations: CoverageRelation[];
   substitutionNodes: Map<number, Map<Substitution, number>>;
   frames: CoverageFrame[];
   hiddenFrames: CoverageFrame[];
   nextState: NextStateMode;
-  isMember: typeof isElementOf;
-  convertCharged: (
-    set: CostedSetValue,
-    convert: (value: Value, isSortedRead: boolean) => SetValue,
-    isSortedRead: boolean,
-  ) => SetValue;
-  chargeSubsetElements: (set: SubsetValue) => void;
-  chargePrintedSize: (set: Value) => void;
-  chargeIsEmpty: (set: Value) => void;
 }
 
 interface AppliedBody {
@@ -205,7 +193,43 @@ const STANDARD_MODULES = new Set([
 const REGISTER_BITS = 10;
 const REGISTERS = 1 << REGISTER_BITS;
 
+const COMPOSITE_SET_KINDS = new Set<string>([
+  "FunctionSet",
+  "RecordSet",
+  "ProductSet",
+  "FilteredSet",
+  "SetOperation",
+  "SequenceSet",
+]);
+
 export const createCoverage = (variableCount: number): Coverage => {
+  // TLC enumerates until it decides membership, then once more to find the end.
+  const isMember = (element: Value, set: Value): boolean => {
+    if (typeof set !== "object") return isElementOf(element, set);
+    if (set.kind === "Set" && isCostedSet(coverage, element))
+      return isElementOfSetLikeTlc(element, set);
+    if (set.kind !== "Subset" && set.kind !== "Union") {
+      return COMPOSITE_SET_KINDS.has(set.kind)
+        ? isElementOfWith(element, set, isMember)
+        : isElementOf(element, set);
+    }
+    const isDrawnMember = isChargedMember(coverage, element, set);
+    if (isDrawnMember !== undefined) return isDrawnMember;
+    const isSubset = set.kind === "Subset";
+    let drawn = 0;
+    let isElement: boolean | undefined;
+    try {
+      isElement = isElementOfWith(element, set, (item, inner) => {
+        drawn++;
+        return isMember(item, inner);
+      });
+      return isElement;
+    } finally {
+      const enumerator = createEnumerator(coverage, isSubset ? element : set.base, drawn, false);
+      for (let index = 0; index < drawn; index++) enumerator.next();
+      if (isElement === isSubset) enumerator.next();
+    }
+  };
   const coverage: Coverage = {
     current: -1,
     expressions: [],
@@ -234,18 +258,13 @@ export const createCoverage = (variableCount: number): Coverage => {
     frames: [],
     hiddenFrames: [],
     nextState: "given",
-    isMember: isElementOf,
-    convertCharged: (set, convert, isSortedRead) => convert(set, isSortedRead),
-    chargeSubsetElements: () => {},
-    chargePrintedSize: () => {},
-    chargeIsEmpty: () => {},
+    isMember,
+    convertCharged: (set, convert, isSortedRead) =>
+      convertCharged(coverage, set, convert, isSortedRead),
+    chargeSubsetElements: (set) => chargeSubsetElements(coverage, set),
+    chargePrintedSize: (set) => chargePrintedSize(coverage, set),
+    chargeIsEmpty: (set) => chargeIsEmpty(coverage, set),
   };
-  coverage.isMember = createChargedMembership(coverage);
-  coverage.convertCharged = (set, convert, isSortedRead) =>
-    convertCharged(coverage, set, convert, isSortedRead);
-  coverage.chargeSubsetElements = (set) => chargeSubsetElements(coverage, set);
-  coverage.chargePrintedSize = (set) => chargePrintedSize(coverage, set);
-  coverage.chargeIsEmpty = (set) => chargeIsEmpty(coverage, set);
   return coverage;
 };
 
@@ -2004,46 +2023,6 @@ export const chargeFunctionConstruction = (
   const advances = drawn === undefined ? size : sets.length > 1 ? drawn : drawn - 1;
   for (let index = 0; index < advances; index++) advance();
   if (node >= 0 && drawn === undefined) coverage.secondary[node] += size;
-};
-
-const COMPOSITE_SET_KINDS = new Set<string>([
-  "FunctionSet",
-  "RecordSet",
-  "ProductSet",
-  "FilteredSet",
-  "SetOperation",
-  "SequenceSet",
-]);
-
-// TLC enumerates until it decides membership, then once more to find the end.
-const createChargedMembership = (coverage: Coverage) => {
-  const isMember = (element: Value, set: Value): boolean => {
-    if (typeof set !== "object") return isElementOf(element, set);
-    if (set.kind === "Set" && isCostedSet(coverage, element))
-      return isElementOfSetLikeTlc(element, set);
-    if (set.kind !== "Subset" && set.kind !== "Union") {
-      return COMPOSITE_SET_KINDS.has(set.kind)
-        ? isElementOfWith(element, set, isMember)
-        : isElementOf(element, set);
-    }
-    const isDrawnMember = isChargedMember(coverage, element, set);
-    if (isDrawnMember !== undefined) return isDrawnMember;
-    const isSubset = set.kind === "Subset";
-    let drawn = 0;
-    let isElement: boolean | undefined;
-    try {
-      isElement = isElementOfWith(element, set, (item, inner) => {
-        drawn++;
-        return isMember(item, inner);
-      });
-      return isElement;
-    } finally {
-      const enumerator = createEnumerator(coverage, isSubset ? element : set.base, drawn, false);
-      for (let index = 0; index < drawn; index++) enumerator.next();
-      if (isElement === isSubset) enumerator.next();
-    }
-  };
-  return isMember;
 };
 
 const getLeadingZeros = (value: bigint) => {

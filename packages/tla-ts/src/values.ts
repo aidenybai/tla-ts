@@ -4344,7 +4344,7 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
   return false;
 };
 
-interface ChargeTable {
+export interface ChargeTable {
   values: WeakMap<object, number>;
   secondary: number[];
   costModels: ValueCostModel[];
