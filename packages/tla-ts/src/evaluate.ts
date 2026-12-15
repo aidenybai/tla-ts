@@ -2748,12 +2748,16 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      // TLC's CallStackTool#eval hands out each FcnLambdaValue as a copy.
+      // TLC's CallStackTool#eval hands out each FcnLambdaValue as a copy, and \cap and \ a new value, so their source never lands on an operand.
       const value = isRebindable(computed)
         ? computed.rebind(environment)
         : typeof computed === "object" &&
-            computed.kind === "LazyFunction" &&
-            computed.isApplicationObserved
+            ((computed.kind === "LazyFunction" && computed.isApplicationObserved) ||
+              (expression.kind === "Apply" &&
+                (expression.operator === "\\cap" || expression.operator === "\\") &&
+                expression.args.some(
+                  (argument) => getChildValue(callStack, argument) === computed,
+                )))
           ? { ...computed }
           : computed;
       const coverage = environment.coverage;
