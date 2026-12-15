@@ -2781,6 +2781,27 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    ["CONSTRAINT", 3, 1],
+    ["ACTION_CONSTRAINT", 4, 2],
+  ])(
+    "covers an operator named as a %s that an invariant also uses, which TLC's CostModelCreator leaves undefined",
+    async (kind, checks, fallbacks) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nSmall == x < 2\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == Small \\/ x >= 0\n====",
+        `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${kind} Small\nINVARIANT Inv`,
+      );
+      expect(lines?.slice(2)).toEqual([
+        [
+          `line 7, col 8 to line 7, col 22 of module M: ${checks}`,
+          `|line 7, col 8 to line 7, col 12 of module M: ${checks}`,
+          `|line 7, col 17 to line 7, col 22 of module M: ${fallbacks}`,
+        ],
+        ["line 4, col 10 to line 4, col 14 of module M: 3"],
+      ]);
+    },
+  );
+
   it("covers an operator that is both an action constraint and a state constraint once for each, where TLC's CostModelCreator crashes", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nBelow == x < 2\n====",
