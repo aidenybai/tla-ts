@@ -225,6 +225,51 @@
     "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
   },
   {
+    "name": "fp-ts",
+    "repository": "https://github.com/gcanti/fp-ts.git",
+    "commit": "c0a6472121c67a2b083e62fcff13e7d022e39d8f"
+  },
+  {
+    "name": "simple-statistics",
+    "repository": "https://github.com/simple-statistics/simple-statistics.git",
+    "commit": "cc130a5adac67d13fe775d98739b6692aaee379a"
+  },
+  {
+    "name": "d3-hierarchy",
+    "repository": "https://github.com/d3/d3-hierarchy.git",
+    "commit": "41f11f82647566c90150272210c50188dec4071b"
+  },
+  {
+    "name": "d3-shape",
+    "repository": "https://github.com/d3/d3-shape.git",
+    "commit": "48978638595cf677f6e6c0bdf195e132568fca58"
+  },
+  {
+    "name": "ml-matrix",
+    "repository": "https://github.com/mljs/matrix.git",
+    "commit": "da8f1f605ba315613f53de179cdb960b1bef5747"
+  },
+  {
+    "name": "three",
+    "repository": "https://github.com/mrdoob/three.js.git",
+    "commit": "ede1556b8c9f2f5332fa8ccf9be2254db3b54d93"
+  },
+  {
+    "name": "chart.js",
+    "repository": "https://github.com/chartjs/Chart.js.git",
+    "commit": "027cc91d6ef936d545bb4eb630aecf298240c02a"
+  },
+  {
+    "name": "@tanstack/virtual-core",
+    "repository": "https://github.com/TanStack/virtual.git",
+    "commit": "9019fbfea5c32d3e678b596d133b6d8e37ea0b2f"
+  },
+  {
+    "name": "mathjs",
+    "repository": "https://github.com/josdejong/mathjs.git",
+    "commit": "0f5c9095c38db71180a175990c73407db4a0db70"
+  },
+  {
     "name": "ip",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
@@ -688,50 +733,5 @@
     "name": "cookie-prefix-old",
     "repository": "https://github.com/jshttp/cookie.git",
     "commit": "a437ef03993af559900010f62c294647589c29db"
-  },
-  {
-    "name": "fp-ts",
-    "repository": "https://github.com/gcanti/fp-ts.git",
-    "commit": "c0a6472121c67a2b083e62fcff13e7d022e39d8f"
-  },
-  {
-    "name": "simple-statistics",
-    "repository": "https://github.com/simple-statistics/simple-statistics.git",
-    "commit": "cc130a5adac67d13fe775d98739b6692aaee379a"
-  },
-  {
-    "name": "d3-hierarchy",
-    "repository": "https://github.com/d3/d3-hierarchy.git",
-    "commit": "41f11f82647566c90150272210c50188dec4071b"
-  },
-  {
-    "name": "d3-shape",
-    "repository": "https://github.com/d3/d3-shape.git",
-    "commit": "48978638595cf677f6e6c0bdf195e132568fca58"
-  },
-  {
-    "name": "ml-matrix",
-    "repository": "https://github.com/mljs/matrix.git",
-    "commit": "da8f1f605ba315613f53de179cdb960b1bef5747"
-  },
-  {
-    "name": "three",
-    "repository": "https://github.com/mrdoob/three.js.git",
-    "commit": "ede1556b8c9f2f5332fa8ccf9be2254db3b54d93"
-  },
-  {
-    "name": "chart.js",
-    "repository": "https://github.com/chartjs/Chart.js.git",
-    "commit": "027cc91d6ef936d545bb4eb630aecf298240c02a"
-  },
-  {
-    "name": "@tanstack/virtual-core",
-    "repository": "https://github.com/TanStack/virtual.git",
-    "commit": "9019fbfea5c32d3e678b596d133b6d8e37ea0b2f"
-  },
-  {
-    "name": "mathjs",
-    "repository": "https://github.com/josdejong/mathjs.git",
-    "commit": "0f5c9095c38db71180a175990c73407db4a0db70"
   }
 ]
