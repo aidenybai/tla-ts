@@ -284208,4 +284208,693 @@ index e71b283..7226e61 100644
      node.setAttribute("style", \`color:\${options.errorColor}\`);
 `,
   },
+  {
+    name: "imf-protoarg-old",
+    version: "12.2.1",
+    file: "packages/intl-messageformat/formatters.ts",
+    line: 160,
+    project: "intl-messageformat",
+    slug: "intl-messageformat-prototype-arg",
+    title: "an argument named after an object prototype member is filled from the prototype",
+    summary:
+      "a message that names an argument whose name the object prototype already provides returns that inherited member instead of reporting the argument missing, so a translation renders a function or the prototype object where text belongs. The same file already guards its select and plural lookups with an own property test, so the plain argument path is the one that leaks. No CVE covers 12.2.1.",
+    example:
+      "the record formats messages that name two built in properties with no values, one with an own value, a plain interpolation, a missing argument and a plural. On 12.2.1 the two built in names yield the prototype member and no error; with the record's patch both report a missing value, and the own value, plain text, missing case and plural keep their output.",
+    cause:
+      "the presence test walks the prototype chain, so every name the prototype provides counts as supplied, and the value is read from the same walk. The patch tests for an own property, as the sibling branches do.",
+    action: "FormatArgument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "reportsMissingArgument",
+    property:
+      "the record formats six messages, and `reportsMissingArgument` requires the two built in names to report a missing value while the own value, plain text, missing argument and plural keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <FormatArgument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/intl-messageformat/index.ts",
+    dependencies: [
+      "@formatjs/fast-memoize@3.1.8",
+      "@formatjs/icu-messageformat-parser@3.5.23",
+      "@formatjs/icu-skeleton-parser@2.1.13",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const FormatArgument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const reportsMissingArgument = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const IntlMessageFormat = loaded.default ?? loaded;
+
+const run = (message, values) => {
+  try {
+    return { ok: true, value: new IntlMessageFormat(message, "en").format(values) };
+  } catch (error) {
+    return { ok: false, code: error.code, name: error.name };
+  }
+};
+
+const inheritedFunction = run("{toString}", {});
+const inheritedObject = run("{__proto__}", {});
+const ownValue = run("{toString}", { toString: "own" });
+const plain = run("Hi {name}", { name: "Ann" });
+const missing = run("{name}", {});
+const plural = run("{count, plural, one {# item} other {# items}}", { count: 2 });
+
+const leaked =
+  inheritedFunction.ok === true &&
+  typeof inheritedFunction.value === "function" &&
+  inheritedObject.ok === true &&
+  inheritedObject.value !== null &&
+  typeof inheritedObject.value === "object";
+
+const fixed =
+  inheritedFunction.ok === false &&
+  inheritedFunction.code === "MISSING_VALUE" &&
+  inheritedObject.ok === false &&
+  inheritedObject.code === "MISSING_VALUE";
+
+const controls =
+  ownValue.ok === true &&
+  ownValue.value === "own" &&
+  plain.ok === true &&
+  plain.value === "Hi Ann" &&
+  missing.ok === false &&
+  missing.code === "MISSING_VALUE" &&
+  plural.ok === true &&
+  plural.value === "2 items";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/intl-messageformat/formatters.ts b/packages/intl-messageformat/formatters.ts
+index 6d4e531..5a8e990 100644
+--- a/packages/intl-messageformat/formatters.ts
++++ b/packages/intl-messageformat/formatters.ts
+@@ -159,3 +159,3 @@ export function formatToParts<T>(
+     // Enforce that all required values are provided by the caller.
+-    if (!(values && varName in values)) {
++    if (!(values && Object.prototype.hasOwnProperty.call(values, varName))) {
+       throw new MissingValueError(varName, originalMessage)
+`,
+  },
+  {
+    name: "i18next-proto-old",
+    version: "27.2.13",
+    file: "src/utils.js",
+    line: 84,
+    project: "i18next",
+    slug: "i18next-write-proto-key",
+    title: "a resource stored under a key named double underscore proto is lost",
+    summary:
+      "the resource writers assign each key with a plain write, so a key named double underscore proto reaches the accessor every object inherits and sets the prototype instead of adding a key: the translation is dropped, reading it returns the key, and a bundle parsed from json skips the same key on the way in. A key that is legal json therefore silently disappears from a translation file. No CVE covers 27.2.13.",
+    example:
+      "the record adds a flat key, a nested key, a bundle parsed from json and a bulk addition under the built in name, then checks five ordinary resources and the prototype. On 27.2.13 every built in write is lost; with the record's patch all four resolve, and the ordinary keys, interpolation and the untouched prototype keep their results.",
+    cause:
+      "the parent creation, the leaf write, the array push and the deep merge all assign into plain objects, and two loaders skip the key outright because of the same hazard. The patch defines that one key as an own property at each write and stops skipping it.",
+    action: "WriteProtoKey()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "storesEveryKey",
+    property:
+      "the record writes four resources under the built in name and checks five ordinary ones, and `storesEveryKey` requires the built in writes to resolve while the ordinary resources and the prototype keep their state.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WriteProtoKey>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WriteProtoKey = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const storesEveryKey = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const i18next = loaded.default ?? loaded;
+
+const resources = () => ({ en: { translation: { greet: "hi {{name}}" } } });
+
+const create = async () => {
+  const instance = i18next.createInstance();
+  await instance.init({ lng: "en", resources: resources() });
+  return instance;
+};
+
+const flat = await create();
+flat.addResource("en", "translation", "__proto__", "flat value");
+
+const nested = await create();
+nested.addResource("en", "translation", "__proto__.deep", "deep value");
+
+const merged = await create();
+merged.addResourceBundle(
+  "en",
+  "translation",
+  JSON.parse('{"__proto__": {"x": "from json"}, "plain": "yes"}'),
+  true,
+  true,
+);
+
+const added = await create();
+added.addResources("en", "translation", JSON.parse('{"__proto__": "from addResources"}'));
+
+const control = await create();
+control.addResource("en", "translation", "constructor", "ctor value");
+control.addResource("en", "translation", "nested.key", "nested value");
+control.addResourceBundle("en", "translation", { more: "more value" }, true, true);
+control.addResource("en", "translation", "__proto__.after", "after value");
+
+const flatText = flat.t("__proto__");
+const flatExists = flat.exists("__proto__");
+const nestedText = nested.t("__proto__.deep");
+const mergedText = merged.t("__proto__.x");
+const addedText = added.t("__proto__");
+
+const leaked =
+  flatText === "__proto__" &&
+  flatExists === false &&
+  nestedText === "__proto__.deep" &&
+  mergedText === "__proto__.x" &&
+  addedText === "__proto__";
+
+const fixed =
+  flatText === "flat value" &&
+  flatExists === true &&
+  nestedText === "deep value" &&
+  mergedText === "from json" &&
+  addedText === "from addResources";
+
+const controls =
+  control.t("constructor") === "ctor value" &&
+  control.t("nested.key") === "nested value" &&
+  control.t("more") === "more value" &&
+  control.t("greet", { name: "Ann" }) === "hi Ann" &&
+  control.exists("greet") === true &&
+  merged.t("plain") === "yes" &&
+  added.exists("greet") === true &&
+  Object.prototype.x === undefined &&
+  Object.prototype.after === undefined;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/ResourceStore.js b/src/ResourceStore.js
+index dc37083..4c782e3 100644
+--- a/src/ResourceStore.js
++++ b/src/ResourceStore.js
+@@ -100,3 +100,2 @@ class ResourceStore extends EventEmitter {
+     Object.keys(resources || {}).forEach((m) => {
+-      if (m === '__proto__' || m === 'constructor') return;
+       this.addResource(lng, ns, m, resources[m], { silent: true });
+diff --git a/src/utils.js b/src/utils.js
+index 00084e5..50ec465 100644
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -54,2 +54,15 @@ const canNotTraverseDeeper = (object) =>
+ 
++const setOwnKey = (object, key, value) => {
++  if (key !== '__proto__') {
++    object[key] = value;
++    return;
++  }
++  Object.defineProperty(object, key, {
++    value,
++    writable: true,
++    enumerable: true,
++    configurable: true,
++  });
++};
++
+ const getLastOfPath = (object, path, Empty) => {
+@@ -62,3 +75,3 @@ const getLastOfPath = (object, path, Empty) => {
+     const key = cleanKey(stack[stackIndex]);
+-    if (!object[key] && Empty) object[key] = new Empty();
++    if ((key === '__proto__' || !object[key]) && Empty) setOwnKey(object, key, new Empty());
+     // prevent prototype pollution
+@@ -83,3 +96,3 @@ export const setPath = (object, path, newValue) => {
+   if ((obj !== undefined && !(Array.isArray(obj) && k === 'length')) || path.length === 1) {
+-    obj[k] = newValue;
++    setOwnKey(obj, k, newValue);
+     return;
+@@ -98,3 +111,3 @@ export const setPath = (object, path, newValue) => {
+   }
+-  last.obj[\`\${last.k}.\${e}\`] = newValue;
++  setOwnKey(last.obj, \`\${last.k}.\${e}\`, newValue);
+ };
+@@ -105,3 +118,3 @@ export const pushPath = (object, path, newValue, concat) => {
+   // own keys only: a language code from a request can name an inherited property (\`hasOwnProperty\`)
+-  if (!Object.prototype.hasOwnProperty.call(obj, k) || !obj[k]) obj[k] = [];
++  if (!Object.prototype.hasOwnProperty.call(obj, k) || !obj[k]) setOwnKey(obj, k, []);
+   if (concat) obj[k] = obj[k].concat(newValue);
+@@ -131,3 +144,3 @@ export const deepExtend = (target, source, overwrite) => {
+   for (const prop in source) {
+-    if (prop !== '__proto__' && prop !== 'constructor') {
++    if (prop !== 'constructor') {
+       if (Object.prototype.hasOwnProperty.call(target, prop)) {
+@@ -135,3 +148,3 @@ export const deepExtend = (target, source, overwrite) => {
+         if (isLeaf(target[prop]) || isLeaf(source[prop])) {
+-          if (overwrite) target[prop] = source[prop];
++          if (overwrite) setOwnKey(target, prop, source[prop]);
+         } else {
+@@ -140,3 +153,3 @@ export const deepExtend = (target, source, overwrite) => {
+       } else {
+-        target[prop] = source[prop];
++        setOwnKey(target, prop, source[prop]);
+       }
+`,
+  },
+  {
+    name: "globparent-neg-old",
+    version: "7.0.0",
+    file: "index.js",
+    line: 14,
+    project: "glob-parent",
+    slug: "glob-parent-extglob-base",
+    title: "the base of a negated extglob names a directory that holds none of the matches",
+    summary:
+      "asking for the base of a pattern that starts with a negated extglob returns the negation body in parentheses as if it were a directory, so every file the pattern matches sits outside the base a watcher or scanner is told to start from. The matcher that consumes the same pattern reads the leading bang as an extglob, not as negation, and the sibling prefixes all return the current directory. No CVE covers 7.0.0.",
+    example:
+      "the record asks for the base of a negated extglob and of five ordinary patterns. On 7.0.0 the negated extglob returns a parenthesised name; with the record's patch it returns the current directory, and the other prefixes and plain patterns keep their bases.",
+    cause:
+      "the pattern is parsed with the minimatch negation flag left on, so a leading bang turns the first segment into the negation body, while the matcher that consumes the same pattern parses it as an extglob. The patch parses the body without the negation flag and keeps the parentheses.",
+    action: "GlobParent()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsExtglobBase",
+    property:
+      "the record asks for six bases, and `keepsExtglobBase` requires the negated extglob to return the current directory while the other prefixes and plain patterns keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <GlobParent>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["minimatch@10.2.6", "brace-expansion@5.1.4", "balanced-match@4.0.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const GlobParent = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsExtglobBase = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const globParent = loaded.default ?? loaded;
+
+const leaked = globParent("!(node_modules)/**/*.js") === "(node_modules)";
+const fixed = globParent("!(node_modules)/**/*.js") === ".";
+
+const controls =
+  globParent("+(a)/**/*.js") === "." &&
+  globParent("a/!(b)/*.js") === "a" &&
+  globParent("!(a)") === "." &&
+  globParent("!a/b") === "a" &&
+  globParent("a/*.js") === "a";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index e771510..a73f85b 100644
+--- a/index.js
++++ b/index.js
+@@ -13,3 +13,7 @@ const slash = "/";
+ export default function globParent(glob) {
+-  const mm = new Minimatch(glob, { optimizationLevel: 0 });
++  const body = glob.replace(/^!+/, "");
++  const mm = new Minimatch(body.startsWith("(") ? glob : body, {
++    optimizationLevel: 0,
++    nonegate: true,
++  });
+ 
+`,
+  },
+  {
+    name: "isglob-question-old",
+    version: "4.0.3",
+    file: "index.js",
+    line: 25,
+    project: "is-glob",
+    slug: "is-glob-question-wildcard",
+    title: "the question mark wildcard is reported as a literal path",
+    summary:
+      "asking whether a pattern that holds a question mark wildcard is a glob returns false, while every matcher the package fronts treats that character as a single character wildcard and matches files with it. Tools that ask exactly this question, such as a file watcher, then watch the pattern as a literal path and never see the files that match it. No CVE covers 4.0.3.",
+    example:
+      "the record asks about a pattern holding a wildcard and about six controls. On 4.0.3 the wildcard pattern is not a glob; with the record's patch it is, and the star, bracket, brace, extglob, plain and escaped patterns keep their answers.",
+    cause:
+      "the check looks at the character before a question mark and accepts only the four characters that can precede one inside a regex group, so a standalone wildcard is missed. The patch accepts a question mark that does not follow an opening parenthesis.",
+    action: "IsGlob()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "detectsQuestionWildcard",
+    property:
+      "the record asks about one wildcard pattern and six controls, and `detectsQuestionWildcard` requires the wildcard to be reported while the star, bracket, brace, extglob, plain and escaped patterns keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <IsGlob>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["is-extglob@2.1.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const IsGlob = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const detectsQuestionWildcard = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const isGlob = loaded.default ?? loaded;
+
+const leaked = isGlob("file?.js") === false;
+const fixed = isGlob("file?.js") === true;
+
+const controls =
+  isGlob("*.js") === true &&
+  isGlob("a[bc].js") === true &&
+  isGlob("a{b,c}.js") === true &&
+  isGlob("a?(b)") === true &&
+  isGlob("a.js") === false &&
+  isGlob("a\\\\*.js") === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 620f563..15d9ac9 100644
+--- a/index.js
++++ b/index.js
+@@ -24,3 +24,3 @@ var strictCheck = function(str) {
+ 
+-    if (str[index + 1] === '?' && /[\\].+)]/.test(str[index])) {
++    if (str[index] === '?' && str[index - 1] !== '(') {
+       return true;
+`,
+  },
+  {
+    name: "elliptic-recover-old",
+    version: "6.6.1",
+    file: "lib/elliptic/ec/index.js",
+    line: 236,
+    project: "elliptic",
+    slug: "elliptic-recover-long-digest",
+    title: "a public key recovered from a long digest is not the signer's",
+    summary:
+      "with a digest longer than thirty two bytes the signer truncates it as the standard requires, while the recovery helper keeps every bit, so recovering a public key from that signature returns a different key even though verification of the same signature succeeds. A caller that identifies the signer by recovery therefore authenticates the wrong key. No CVE covers 6.6.1.",
+    example:
+      "the record signs a thirty two byte digest and a thirty three byte one with one key, recovers both public keys and verifies both signatures. On 6.6.1 the short digest recovers the signer and the long one does not, while both signatures verify; with the record's patch both recover the signer, and the short recovery and both verifications keep their results.",
+    cause:
+      "the recovery helper converts the digest with a plain big number constructor, which ignores the digest length, while the signing helper truncates it to the curve width first. The patch uses the same truncation the signing and verification paths use.",
+    action: "RecoverKey()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "recoversSigner",
+    property:
+      "the record signs and recovers a short and a long digest, and `recoversSigner` requires the long digest to recover the signer while the short digest and both signatures keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecoverKey>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/elliptic.js",
+    dependencies: [
+      "bn.js@4.11.9",
+      "brorand@1.1.0",
+      "hash.js@1.1.7",
+      "hmac-drbg@1.0.1",
+      "inherits@2.0.4",
+      "minimalistic-assert@1.0.1",
+      "minimalistic-crypto-utils@1.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecoverKey = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const recoversSigner = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import elliptic from "./module.js";
+
+const ec = elliptic.ec("secp256k1");
+const key = ec.keyFromPrivate(
+  "1e99423a4ed27608a15a2616a2b0e9e52ced330ac530edcc32c8ffc6a526aedd",
+  16,
+);
+const pub = key.getPublic();
+
+const digest = Buffer.from(
+  "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  "hex",
+);
+const longDigest = Buffer.concat([digest, Buffer.from([0x42])]);
+
+const shortSignature = key.sign(digest);
+const longSignature = key.sign(longDigest);
+
+const shortRecovered = ec.recoverPubKey(digest, shortSignature, shortSignature.recoveryParam);
+const longRecovered = ec.recoverPubKey(longDigest, longSignature, longSignature.recoveryParam);
+
+const controls =
+  ec.verify(digest, shortSignature, pub) &&
+  ec.verify(longDigest, longSignature, pub) &&
+  shortRecovered.eq(pub);
+
+const leaked = !longRecovered.eq(pub);
+const fixed = longRecovered.eq(pub) && controls;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/elliptic/ec/index.js b/lib/elliptic/ec/index.js
+index a3fe37e..4d9fb39 100644
+--- a/lib/elliptic/ec/index.js
++++ b/lib/elliptic/ec/index.js
+@@ -235,3 +235,3 @@ EC.prototype.recoverPubKey = function(msg, signature, j, enc) {
+   var n = this.n;
+-  var e = new BN(msg);
++  var e = this._truncateToN(msg, false);
+   var r = signature.r;
+`,
+  },
+  {
+    name: "elliptic-eddsa-old",
+    version: "6.6.1",
+    file: "lib/elliptic/eddsa/signature.js",
+    line: 23,
+    project: "elliptic",
+    slug: "elliptic-eddsa-buffer",
+    title: "an eddsa signature that arrives as a buffer throws instead of verifying",
+    summary:
+      "the edwards curve verifier accepts a signature or a public key as an array or a hex string but throws on the byte views that node and the web crypto api produce, so a valid signature never returns true on that path. A service that passes the raw bytes it received therefore rejects every valid signature, and the failure is a thrown error rather than a false answer. No CVE covers 6.6.1.",
+    example:
+      "the record signs a message, checks the signature as an array, as a hex string and through node's own verifier, then checks the same bytes as a buffer for both the signature and the key. On 6.6.1 the buffer path throws; with the record's patch it verifies, and the array, hex and node checks keep their results.",
+    cause:
+      "the splitter only recognises an array before slicing the signature and the point decoder keeps whatever byte view it was given, so a buffer is read by the wrong branch and its slices are not arrays. The patch converts a byte view to a plain array before both splittings.",
+    action: "VerifySignature()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "acceptsByteViews",
+    property:
+      "the record verifies one signature as an array, a hex string, a buffer and through node, and `acceptsByteViews` requires the buffer forms to verify while the other three keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <VerifySignature>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/elliptic.js",
+    dependencies: [
+      "bn.js@4.11.9",
+      "brorand@1.1.0",
+      "hash.js@1.1.7",
+      "hmac-drbg@1.0.1",
+      "inherits@2.0.4",
+      "minimalistic-assert@1.0.1",
+      "minimalistic-crypto-utils@1.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const VerifySignature = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const acceptsByteViews = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import crypto from "node:crypto";
+import elliptic from "./module.js";
+
+const seed = Buffer.from(
+  "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+  "hex",
+);
+const publicKey = Buffer.from(
+  "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "hex",
+);
+const message = Buffer.from("ed25519 bytes");
+const eddsa = elliptic.eddsa("ed25519");
+const key = eddsa.keyFromSecret(seed);
+const signature = key.sign(message).toBytes();
+
+const nodeKey = crypto.createPublicKey({
+  key: { kty: "OKP", crv: "Ed25519", x: publicKey.toString("base64url") },
+  format: "jwk",
+});
+
+const controls =
+  eddsa.verify(message, signature, publicKey.toString("hex")) === true &&
+  eddsa.verify(message, key.sign(message).toHex(), publicKey.toString("hex")) === true &&
+  crypto.verify(null, message, nodeKey, Buffer.from(signature)) === true;
+
+let verified = false;
+try {
+  verified =
+    eddsa.verify(message, Buffer.from(signature), publicKey.toString("hex")) === true &&
+    eddsa.verify(message, signature, publicKey) === true;
+} catch (error) {
+  verified = false;
+}
+
+const leaked = !verified;
+const fixed = verified && controls;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/elliptic/eddsa/index.js b/lib/elliptic/eddsa/index.js
+index cb703a7..b5cfc4a 100644
+--- a/lib/elliptic/eddsa/index.js
++++ b/lib/elliptic/eddsa/index.js
+@@ -100,3 +100,3 @@ EDDSA.prototype.encodePoint = function encodePoint(point) {
+ EDDSA.prototype.decodePoint = function decodePoint(bytes) {
+-  bytes = utils.parseBytes(bytes);
++  bytes = utils.toArray(utils.parseBytes(bytes));
+ 
+diff --git a/lib/elliptic/eddsa/signature.js b/lib/elliptic/eddsa/signature.js
+index b224ad1..84a4571 100644
+--- a/lib/elliptic/eddsa/signature.js
++++ b/lib/elliptic/eddsa/signature.js
+@@ -22,7 +22,7 @@ function Signature(eddsa, sig) {
+ 
+-  if (Array.isArray(sig)) {
++  if (Array.isArray(sig) || ArrayBuffer.isView(sig)) {
+     assert(sig.length === eddsa.encodingLength * 2, 'Signature has invalid size');
+     sig = {
+-      R: sig.slice(0, eddsa.encodingLength),
+-      S: sig.slice(eddsa.encodingLength),
++      R: utils.toArray(sig.slice(0, eddsa.encodingLength)),
++      S: utils.toArray(sig.slice(eddsa.encodingLength)),
+     };
+`,
+  },
 ];

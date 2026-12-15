@@ -1528,5 +1528,35 @@
     "name": "katex-nesting-old",
     "repository": "https://github.com/KaTeX/KaTeX.git",
     "commit": "8000fbd4e29cca2c0cb1e88b745af3ed2f436b66"
+  },
+  {
+    "name": "imf-protoarg-old",
+    "repository": "https://github.com/formatjs/formatjs.git",
+    "commit": "f9ce3f8aabd9a452524c29052f47a7f4171cc546"
+  },
+  {
+    "name": "i18next-proto-old",
+    "repository": "https://github.com/i18next/i18next.git",
+    "commit": "a51f84adf3896424b4ad7d97b579579b0dadb6e3"
+  },
+  {
+    "name": "globparent-neg-old",
+    "repository": "https://github.com/gulpjs/glob-parent.git",
+    "commit": "14213ad96719c9035b94613709dea4f1687933a4"
+  },
+  {
+    "name": "isglob-question-old",
+    "repository": "https://github.com/micromatch/is-glob.git",
+    "commit": "627ca7e552c69e8d62d620b4715a2658267b3d17"
+  },
+  {
+    "name": "elliptic-recover-old",
+    "repository": "https://github.com/indutny/elliptic.git",
+    "commit": "9b77436a59cc35eccf4ffb848259c8762a492ee7"
+  },
+  {
+    "name": "elliptic-eddsa-old",
+    "repository": "https://github.com/indutny/elliptic.git",
+    "commit": "9b77436a59cc35eccf4ffb848259c8762a492ee7"
   }
 ]
