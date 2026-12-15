@@ -264131,4 +264131,98 @@ index 005b07d..070903a 100644
      str += "; Partitioned";
 `,
   },
+  {
+    name: "ip-expanded-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 307,
+    project: "ip",
+    slug: "ip-expanded-mapped",
+    title: "the fully expanded IPv4-mapped spelling is reported public",
+    summary:
+      "`isPrivate('0:0:0:0:0:ffff:7f00:1')` and `isPrivate('0:0:0:0:0:ffff:a00:1')` are false, although they denote 127.0.0.1 and 10.0.0.1 and the compressed `::ffff:…` forms are handled; the eight-group spelling is legal and produced by some resolvers and libraries. No CVE covers it.",
+    example:
+      "the record asks about the expanded loopback and 10/8 forms, the compressed dotted and `::1` forms, and a public address. In 2.0.1 the expanded forms are public; with the record's patch they are private, the mapped public address stays public, and the compressed forms are unchanged.",
+    cause:
+      "the checks match `::ffff:` prefixes and dotted text, and the fully expanded mapped address matches neither. The patch converts both compressed and expanded mapped forms through `fromLong` before classification in `isPrivate` and `isLoopback`.",
+    action: "isPrivate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "seesExpanded",
+    property:
+      "the record classifies expanded loopback, expanded 10/8 and expanded public mapped addresses plus the compressed and plain forms, and `seesExpanded` requires the expanded forms to classify while the controls stay unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ expanded = FALSE
+/\ dotted = TRUE
+/\ publicAddress = TRUE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ expanded = FALSE
+/\ dotted = TRUE
+/\ publicAddress = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let expanded = false;
+let dotted = true;
+let publicAddress = true;
+
+export const isPrivate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  expanded = outputs.expanded === true;
+  dotted = outputs.dotted === true;
+  publicAddress = outputs.publicAddress === true;
+};
+
+export const seesExpanded = () => !tested || (!leaked && expanded && dotted && publicAddress);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+const leaked =
+  ip.isPrivate("0:0:0:0:0:ffff:7f00:1") !== true ||
+  ip.isPrivate("0:0:0:0:0:ffff:a00:1") !== true;
+const expanded =
+  ip.isPrivate("0:0:0:0:0:ffff:7f00:1") === true &&
+  ip.isPrivate("0:0:0:0:0:ffff:a00:1") === true &&
+  ip.isPrivate("0:0:0:0:0:ffff:808:808") === false;
+const dotted = ip.isPrivate("::ffff:127.0.0.1") === true && ip.isPrivate("::1") === true;
+const publicAddress = ip.isPrivate("8.8.8.8") === false;
+
+console.log(JSON.stringify({ leaked, expanded, dotted, publicAddress }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..c60f2f5 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -307,3 +307,14 @@ ip.isEqual = function (a, b) {
+ 
++ip.normalizeMapped = function (addr) {
++  const match = /^(?:0:0:0:0:0:ffff:|::ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(addr);
++  if (!match) {
++    return addr;
++  }
++  const high = parseInt(match[1], 16);
++  const low = parseInt(match[2], 16);
++  return ip.fromLong(((high << 16) | low) >>> 0);
++};
++
+ ip.isPrivate = function (addr) {
++  addr = ip.normalizeMapped(addr);
+   // check loopback addresses first
+@@ -340,2 +351,3 @@ ip.isPublic = function (addr) {
+ ip.isLoopback = function (addr) {
++  addr = ip.normalizeMapped(addr);
+   // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
+`,
+  },
 ];

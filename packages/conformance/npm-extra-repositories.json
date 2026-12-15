@@ -698,5 +698,10 @@
     "name": "cookie-partlax-old",
     "repository": "https://github.com/jshttp/cookie.git",
     "commit": "a437ef03993af559900010f62c294647589c29db"
+  },
+  {
+    "name": "ip-expanded-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
   }
 ]
