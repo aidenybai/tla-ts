@@ -137,8 +137,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const segmentStarts: number[] = [];
   const deferredShapes = new Set<number>();
   const sharedIds = new Map<object, number>();
-  let localIds = new Map<object, number>();
-  let isSegment = false;
+  let localIds: Map<object, number> | undefined;
   const getStringId = (text: string) => {
     const known = stringIds.get(text);
     if (known !== undefined) return known;
@@ -198,13 +197,13 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       stream.push(REFERENCE, known);
       return;
     }
-    const local = localIds.get(value);
+    const local = localIds?.get(value);
     if (local !== undefined) {
       stream.push(LOCAL, local);
       return;
     }
     if ((counts.get(value) ?? 0) > 1) {
-      if (isSegment && !pool.has(value)) localIds.set(value, localIds.size);
+      if (localIds && !pool.has(value)) localIds.set(value, localIds.size);
       else sharedIds.set(value, sharedIds.size);
       stream.push(SHARED);
     }
@@ -286,7 +285,6 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   stream.push(pool.size);
   for (const value of pool) write(value);
   write(root);
-  isSegment = true;
   for (let segment = 0; segment < segments.length; segment++) {
     localIds = new Map();
     segmentStarts.push(stream.length);
