@@ -3740,6 +3740,40 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    ["({} \\X {Nat, {x}})", 31],
+    ["({Nat, {x}} \\X {})", 31],
+    ["[a : {}, b : {Nat, {x}}]", 37],
+  ])(
+    "sorts no component of the empty set x' = %s fingerprints under coverage, as TLC's SetOfTuplesValue#elements stops at isEmpty",
+    async (set, column) => {
+      expect(await getNextCoverageLines(`x' = ${set}`)).toEqual([
+        `line 5, col 9 to line 5, col ${column} of module M: 2`,
+      ]);
+    },
+  );
+
+  it("charges no component of an empty product a state holds, as TLC's SetOfTuplesValue#elements stops at isEmpty", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES p, r\nIds == UNION {[a : {q}] : q \\in 1..r}\nInit == p = {} /\\ r = 0\nNext == r < 2 /\\ r' = r + 1 /\\ p' = ({} \\X Ids')\n====",
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "|line 6, col 9 to line 6, col 9 of module M: 3",
+      "line 6, col 18 to line 6, col 27 of module M: 2",
+      "line 6, col 32 to line 6, col 48 of module M: 2",
+      "|line 6, col 38 to line 6, col 47 of module M: 2",
+      "||line 6, col 38 to line 6, col 39 of module M: 2",
+      "||line 6, col 44 to line 6, col 47 of module M: 2",
+      "|||line 6, col 44 to line 6, col 46 of module M: 2",
+      "||||line 4, col 8 to line 4, col 37 of module M: 2",
+      "|||||line 4, col 14 to line 4, col 37 of module M: 2",
+      "||||||line 4, col 15 to line 4, col 23 of module M: 3",
+      "||||||line 4, col 33 to line 4, col 36 of module M: 2",
+    ]);
+  });
+
   it("reports the coverage of a substitute an instance names through its constant into the application, as TLC's CostModelCreator follows no OpArgNode to it", async () => {
     const result = await check({
       source:
