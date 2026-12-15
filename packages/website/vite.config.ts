@@ -296,7 +296,10 @@ const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
 );
 const LISTED_NPM_BUGS = [
-  ...Map.groupBy(NPM_BUGS, (entry) => `${entry[1].project}:${entry[1].file}`),
+  ...Map.groupBy(
+    [...NPM_BUGS].filter((entry) => !entry[1].isFixed),
+    (entry) => `${entry[1].project}:${entry[1].file}`,
+  ),
 ].flatMap((group) =>
   FEATURED_FILES.has(group[0])
     ? []
