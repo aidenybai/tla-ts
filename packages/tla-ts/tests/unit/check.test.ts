@@ -12145,6 +12145,27 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
   );
 
   it.each([
+    ["x' = x /\\ LET S == {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {}) = {})", "success"],
+    ["x' = x /\\ LET S == {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {x}) # {})", "error"],
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..31) : TRUE} IN PrintT((S \\X {}) = {})",
+      "success",
+    ],
+  ])("charges a filter without sizing the entire power set in %s", async (next, status) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      maxSetSize: 12,
+    });
+    expect(result.status).toBe(status);
+    if (status === "error")
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>12).",
+      );
+  });
+
+  it.each([
     ["1.7.4", ["{}", "{0}", "101", "{}", "{0}", "TRUE"]],
     ["master", ["{}", "{0}", "{}", "{0}", "101", "{}", "{0}", "{}", "{0}", "TRUE"]],
   ] as const)(

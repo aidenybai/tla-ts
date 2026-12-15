@@ -1366,6 +1366,10 @@ export const createFilterBaseEnumerator = (
   set: Value,
   isMaterialized: boolean,
 ) => {
+  if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
+    if (getKnownSize(set.base) !== undefined) chargeSubsetElements(coverage, set);
+    return undefined;
+  }
   if (
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union" || set.kind === "Subset")
