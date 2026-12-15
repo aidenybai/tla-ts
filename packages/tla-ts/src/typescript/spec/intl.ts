@@ -1,6 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getUnitsOf } from "./units";
-import { joinInHalves } from "./units";
+import { getUnitsOf, joinInHalves, parsePrintedUnits } from "./units";
 import { formatValue, getSequenceElements, isModelValue, type Value } from "../../values";
 
 type Validator = (value: unknown) => boolean;
@@ -1849,9 +1848,7 @@ export const getHostIntl = (
   const learnedTables = getTables(learnedEntries, "IntlLearned");
   const strings = new Set(
     [...entries.values()].flatMap((answer) =>
-      [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) =>
-        String.fromCharCode(...(match[1].match(/\d+/g) ?? []).map(Number)),
-      ),
+      [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) => parsePrintedUnits(match[1])),
     ),
   );
   const tableKey = defaultLocales.size === 0 ? "key" : "read";

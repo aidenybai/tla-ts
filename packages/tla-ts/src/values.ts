@@ -2951,6 +2951,17 @@ export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
     : elements;
 };
 
+const UNITS_CHUNK = 8192;
+
+export const decodeCodeUnits = (elements: readonly number[]): string => {
+  if (elements.length <= UNITS_CHUNK) return String.fromCharCode(...elements);
+  let text = "";
+  for (let start = 0; start < elements.length; start += UNITS_CHUNK) {
+    text += String.fromCharCode(...elements.slice(start, start + UNITS_CHUNK));
+  }
+  return text;
+};
+
 const getCodeUnits = (text: string) => {
   // eslint-disable-next-line unicorn/no-new-array
   const units = new Array<Value>(text.length);

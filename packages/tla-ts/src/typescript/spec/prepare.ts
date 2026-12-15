@@ -42,6 +42,7 @@ import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { CLOCK_STOP, getClockDefinitions, getClockRuns } from "./clock";
 import { getRandomDefinitions } from "./random";
+import { parsePrintedUnits } from "./units";
 import {
   getRealmQuery,
   getRuntimeRealmKey,
@@ -281,12 +282,11 @@ export const getSchedulingReason = (
   const fields = /^\[\s*name \|->\s*<<([^>]*)>>,\s*message \|->\s*<<([^>]*)>>/.exec(
     prints.at(-1) ?? "",
   );
-  const getText = (units = "") => String.fromCharCode(...(units.match(/\d+/g) ?? []).map(Number));
   const outcome =
     status === "liveness-violation"
       ? "the main agent ends"
       : message?.includes("the script threw an exception") === true
-        ? `the test throws ${getText(fields?.[2]) || getText(fields?.[1])}`
+        ? `the test throws ${parsePrintedUnits(fields?.[2]) || parsePrintedUnits(fields?.[1])}`
         : `the test fails with "${message ?? status}"`;
   return `tla-ts can't tell whether ${outcome}, which the host's scheduling decides`;
 };

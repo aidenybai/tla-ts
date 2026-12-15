@@ -1,3 +1,4 @@
+import { decodeCodeUnits } from "../../values";
 import {
   apply,
   boundIn,
@@ -83,6 +84,9 @@ export const getPatchedUnits = (text: string) => {
         ),
       );
 };
+
+export const parsePrintedUnits = (text = ""): string =>
+  decodeCodeUnits((text.match(/\d+/g) ?? []).map(Number));
 
 export const getUnitsOf = (text: string) =>
   `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
