@@ -84,6 +84,30 @@ describe("tlapm reads subexpression selectors", () => {
   });
 });
 
+describe("tlapm checks which operators can be declared in prefix position", () => {
+  it.each(["+", "^+", "\\leq", "\\land"])("rejects CONSTANT %s _", (operator) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nCONSTANT ${operator} _\nTHEOREM TRUE OBVIOUS\n====\n`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      `File "./Test.tla", line 2, character 9\nUnexpected operator ${operator}\n`,
+    );
+  });
+
+  it.each(["-", "\\X", "\\times"])("accepts the prefix definition %s x == x", (operator) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\n${operator} x == x\nTHEOREM TRUE OBVIOUS\n====\n`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+  });
+});
+
 describe("tlapm reads optional operator parameters and arguments", () => {
   it.each([
     ["F(a: b) == TRUE\nTHEOREM TRUE OBVIOUS", "2, character 2\nUnexpected ("],

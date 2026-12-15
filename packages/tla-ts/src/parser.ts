@@ -652,11 +652,17 @@ export const parse = (
     if (token.kind === "String") return `"${token.text}"`;
     if (/^-{4,}$/.test(token.text)) return "----";
     if (/^={4,}$/.test(token.text)) return "====";
-    if (TLAPM_PUNCTUATION.has(token.text) || token.kind === "Number" || token.kind === "Decimal")
-      return token.text;
-    if (token.kind === "Step") return token.text;
-    if (isTlapmKeyword(token)) return `keyword ${token.text}`;
-    return token.kind === "Identifier" ? `identifier ${token.text}` : `operator ${token.text}`;
+    const spelling = token.spelling ?? token.text;
+    if (
+      TLAPM_PUNCTUATION.has(token.text) ||
+      token.kind === "Number" ||
+      token.kind === "Decimal" ||
+      token.kind === "Step"
+    )
+      return spelling;
+    if (isTlapmKeyword(token) && !TLAPM_PREFIX_OPERATORS.has(token.text))
+      return `keyword ${token.text}`;
+    return token.kind === "Identifier" ? `identifier ${token.text}` : `operator ${spelling}`;
   };
 
   const createError = (message: string, token: Point = peekRaw(), unexpected?: Token) => {
@@ -811,13 +817,18 @@ export const parse = (
     ranges: names.map((named) => named.range),
   });
 
+  const isDefinablePrefix = (token: Token) =>
+    token.kind !== "String" &&
+    (isTlapm
+      ? TLAPM_PREFIX_OPERATORS.has(token.text) || token.text === "\\X"
+      : DEFINABLE_PREFIX_OPERATORS.has(token.text));
+
   const expectSubstitutionTarget = () => {
     const token = peek();
     const isOperator =
-      token.kind !== "String" &&
-      (DEFINABLE_PREFIX_OPERATORS.has(token.text) ||
-        INFIX_OPERATORS.has(token.text) ||
-        DEFINABLE_POSTFIX_OPERATORS.has(token.text));
+      isDefinablePrefix(token) ||
+      (token.kind === "Operator" &&
+        (INFIX_OPERATORS.has(token.text) || DEFINABLE_POSTFIX_OPERATORS.has(token.text)));
     if (!isOperator) return expectIdentifier();
     cursor++;
     return token.text;
@@ -1030,10 +1041,7 @@ export const parse = (
     const isTlapmIncomplete =
       isTlapm &&
       token.kind !== "String" &&
-      (PREFIX_OPERATOR_REFERENCES.has(token.text) ||
-        (OPERATOR_ARGUMENTS.has(token.text) &&
-          token.text !== "'" &&
-          !POSTFIX_OPERATORS.has(token.text)) ||
+      (TLAPM_PREFIX_OPERATORS.has(token.text) ||
         (CIRCLED_OPERATORS.has(token.text) &&
           peek(-1).text === "(" &&
           peek(-1).line === token.line &&
@@ -2097,8 +2105,7 @@ export const parse = (
       expect("==");
       return parseOperator(operator, [toParam(left), toParam(right)]);
     }
-    const isPrefixDefinition =
-      token.kind !== "String" && DEFINABLE_PREFIX_OPERATORS.has(token.text);
+    const isPrefixDefinition = isDefinablePrefix(token);
     const isPostfixDefinition =
       token.kind === "Identifier" &&
       peek(1).kind === "Operator" &&
@@ -2187,10 +2194,7 @@ export const parse = (
       if (isInfix) expect("_");
       return { name, arity: isInfix ? 2 : 1, location };
     }
-    const isPrefixOperator =
-      peek().kind !== "String" &&
-      (DEFINABLE_PREFIX_OPERATORS.has(peek().text) || (isTlapm && peek().kind === "Operator"));
-    if (isPrefixOperator && isAt("_", 1)) {
+    if (isDefinablePrefix(peek()) && isAt("_", 1)) {
       const operator = advance().text;
       advance();
       return { name: operator === "-" ? "-." : operator, arity: 1, location };
@@ -2228,12 +2232,7 @@ export const parse = (
     const token = peek();
     const next = peek(1);
     if (token.kind !== "Identifier") {
-      return (
-        token.kind !== "String" &&
-        DEFINABLE_PREFIX_OPERATORS.has(token.text) &&
-        next.kind === "Identifier" &&
-        isAt("==", 2)
-      );
+      return isDefinablePrefix(token) && next.kind === "Identifier" && isAt("==", 2);
     }
     // Deviation from SANY: TLAplusParser#belchDEF marks the definition at the first == it meets, so SANY rejects F[x \in LET y == 1 IN {y}] == x.
     if (isAt("(", 1) || isAt("[", 1)) return isAt("==", getClosingOffset(1));
