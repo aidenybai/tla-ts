@@ -261327,4 +261327,340 @@ console.log(JSON.stringify({ accepted }));`,
  export default function isISO4217(str) {
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 78,
+    project: "validator.js",
+    slug: "validator-iban-sd",
+    title: "a Sudanese IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Sudan, so an eighteen-character Sudanese IBAN failed even though its account number follows the registry format.",
+    example:
+      "Sudan's IBAN is `SD` followed by two check digits and fourteen digits of account number, an eighteen-character format in the registry. The table had no `SD` entry, so the country code was unknown and the number was refused. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Sudan was not in it. The fix adds the format beside the neighbouring entries.",
+    action: "checkSudaneseIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSudaneseIban",
+    property:
+      "`checkSudaneseIban` checks the account number and records the answer. `keepsSudaneseIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSudaneseIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSudaneseIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSudaneseIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("SD3911111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -77,2 +77,3 @@
+   SC: /^(SC[0-9]{2})[A-Z]{4}\\d{20}[A-Z]{3}$/,
++  SD: /^(SD[0-9]{2})\\d{14}$/,
+   SE: /^(SE[0-9]{2})\\d{20}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 82,
+    project: "validator.js",
+    slug: "validator-iban-so",
+    title: "a Somali IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Somalia, so a twenty-three-character Somali IBAN failed although its account number follows the registry format.",
+    example:
+      "Somalia's IBAN is `SO` followed by two check digits and nineteen digits, a twenty-three-character format in the registry. The table had no `SO` entry, so the country code was unknown. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Somalia was not in it. The fix adds the format.",
+    action: "checkSomaliIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSomaliIban",
+    property:
+      "`checkSomaliIban` checks the account number and records the answer. `keepsSomaliIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSomaliIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSomaliIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSomaliIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("SO171111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -81,2 +81,3 @@
+   SM: /^(SM[0-9]{2})[A-Z]{1}\\d{10}[A-Z0-9]{12}$/,
++  SO: /^(SO[0-9]{2})\\d{19}$/,
+   SV: /^(SV[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 69,
+    project: "validator.js",
+    slug: "validator-iban-om",
+    title: "an Omani IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Oman, so a twenty-three-character Omani IBAN failed although its account number follows the registry format.",
+    example:
+      "Oman's IBAN is `OM`, two check digits, three digits and sixteen alphanumeric characters, a twenty-three-character format in the registry. The table had no `OM` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Oman was not in it. The fix adds the format.",
+    action: "checkOmaniIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsOmaniIban",
+    property:
+      "`checkOmaniIban` checks the account number and records the answer. `keepsOmaniIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkOmaniIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkOmaniIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsOmaniIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("OM73111A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -68,2 +68,3 @@
+   NO: /^(NO[0-9]{2})\\d{11}$/,
++  OM: /^(OM[0-9]{2})\\d{3}[A-Z0-9]{16}$/,
+   PK: /^(PK[0-9]{2})[A-Z0-9]{4}\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 63,
+    project: "validator.js",
+    slug: "validator-iban-mn",
+    title: "a Mongolian IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Mongolia, so a twenty-character Mongolian IBAN failed although its account number follows the registry format.",
+    example:
+      "Mongolia's IBAN is `MN`, two check digits and sixteen digits, a twenty-character format in the registry. The table had no `MN` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Mongolia was not in it. The fix adds the format.",
+    action: "checkMongolianIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMongolianIban",
+    property:
+      "`checkMongolianIban` checks the account number and records the answer. `keepsMongolianIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMongolianIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMongolianIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMongolianIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("MN361111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -62,2 +62,3 @@
+   MK: /^(MK[0-9]{2})\\d{3}[A-Z0-9]{10}\\d{2}$/,
++  MN: /^(MN[0-9]{2})\\d{16}$/,
+   MR: /^(MR[0-9]{2})\\d{23}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 67,
+    project: "validator.js",
+    slug: "validator-iban-ni",
+    title: "a Nicaraguan IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Nicaragua, so a twenty-eight-character Nicaraguan IBAN failed although its account number follows the registry format.",
+    example:
+      "Nicaragua's IBAN is `NI`, two check digits, four letters and twenty digits, a twenty-eight-character format in the registry. The table had no `NI` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Nicaragua was not in it. The fix adds the format.",
+    action: "checkNicaraguanIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNicaraguanIban",
+    property:
+      "`checkNicaraguanIban` checks the account number and records the answer. `keepsNicaraguanIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNicaraguanIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNicaraguanIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNicaraguanIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("NI46BBBB11111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -66,2 +66,3 @@
+   MZ: /^(MZ[0-9]{2})\\d{21}$/,
++  NI: /^(NI[0-9]{2})[A-Z]{4}\\d{20}$/,
+   NL: /^(NL[0-9]{2})[A-Z]{4}\\d{10}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 76,
+    project: "validator.js",
+    slug: "validator-iban-ru",
+    title: "a Russian IBAN was rejected",
+    summary:
+      "`isIBAN` had no entry for Russia, so a thirty-three-character Russian IBAN failed although its account number follows the registry format.",
+    example:
+      "Russia's IBAN is `RU`, two check digits, fourteen digits and fifteen alphanumeric characters, a thirty-three-character format in the registry. The table had no `RU` entry. The fix adds the entry.",
+    cause:
+      "The country table is a snapshot of the IBAN registry and Russia was not in it. The fix adds the format.",
+    action: "checkRussianIban()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsRussianIban",
+    property:
+      "`checkRussianIban` checks the account number and records the answer. `keepsRussianIban` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkRussianIban>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkRussianIban = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsRussianIban = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("RU8111111111111111A1A1A1A1A1A1A1A");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -75,2 +75,3 @@
+   RS: /^(RS[0-9]{2})\\d{18}$/,
++  RU: /^(RU[0-9]{2})\\d{14}[A-Z0-9]{15}$/,
+   SA: /^(SA[0-9]{2})\\d{2}[A-Z0-9]{18}$/,
+`,
+  },
 ];
