@@ -260556,4 +260556,79 @@ index cbcc8f3..a87bde2 100644
                obj[nodeName] = old;
 `,
   },
+  {
+    name: "loader-utils-old",
+    version: "1.4.0",
+    file: "lib/parseQuery.js",
+    line: 29,
+    project: "loader-utils",
+    slug: "loader-utils-proto-array-query",
+    title: "a __proto__[] query argument became the prototype array instead of a property",
+    summary:
+      "`parseQuery` returned a plain object, so the `__proto__[]` argument assigned an array to the prototype accessor: the argument vanished from the object and its value surfaced under numeric keys (CVE-2022-37601).",
+    example:
+      '`parseQuery(\'?__proto__[]=a&a=1\')` in 1.4.0 returns an object whose own keys are only `a`, whose `JSON.stringify` is `{"a":"1"}`, and whose `[0]` is `"a"` through the array that replaced the prototype. In 1.4.1 the result has own keys `__proto__` and `a`, `[0]` is undefined and the array value is stored where the caller asked for it.',
+    cause:
+      "the accumulator was `{}`, so `result['__proto__'] = []` hit the accessor that exists on every plain object, and the following `push` wrote into the prototype. The fix creates the result with `Object.create(null)`, which has no inherited `__proto__`, as upstream commit 4504e34 and release 1.4.1 do.",
+    action: "parseQuery()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsArgument",
+    property:
+      "the record parses `?__proto__[]=a&a=1` and `keepsArgument` requires no value under `[0]`, `__proto__` to be an own key, and the ordinary `a` argument to survive.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ ownKey = FALSE
+/\ kept = TRUE
+
+State 2: <parseQuery>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ ownKey = FALSE
+/\ kept = TRUE`,
+    states: 2,
+    dependencies: ["json5@1.0.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let ownKey = false;
+let kept = true;
+
+export const parseQuery = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  ownKey = outputs.ownKey === true;
+  kept = outputs.kept === true;
+};
+
+export const keepsArgument = () => !tested || (!leaked && ownKey && kept);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const parseQuery = require("./package/lib/parseQuery.js");
+
+const parsed = parseQuery("?__proto__[]=a&a=1");
+
+console.log(
+  JSON.stringify({
+    leaked: parsed[0] === "a",
+    ownKey: Object.prototype.hasOwnProperty.call(parsed, "__proto__"),
+    kept: parsed.a === "1",
+  }),
+);
+`,
+    patch: `diff --git a/lib/parseQuery.js b/lib/parseQuery.js
+index 12b3efc..3dd7cb9 100644
+--- a/lib/parseQuery.js
++++ b/lib/parseQuery.js
+@@ -28,3 +28,3 @@ function parseQuery(query) {
+   const queryArgs = query.split(/[,&]/g);
+-  const result = {};
++  const result = Object.create(null);
+ 
+`,
+  },
 ];
