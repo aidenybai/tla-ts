@@ -1688,6 +1688,9 @@ export const createSearch = (
       try {
         const value = evaluateCovered(coverage, covered, state, undefined);
         if (typeof value === "boolean") return !value;
+        if (predicate.expression === predicate.predicate) {
+          throw new TlaEvaluationError(getExpectedBoolean(predicate.expression, environment));
+        }
       } catch (error) {
         throw getInvariantError(error, predicate.name, parent);
       }
