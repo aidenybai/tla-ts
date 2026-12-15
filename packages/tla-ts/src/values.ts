@@ -241,6 +241,9 @@ type ConvertibleSetValue =
   | FilteredSetValue
   | UnionValue;
 
+const isCartesianProduct = (value: ObjectValue) =>
+  value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet";
+
 const isLazySet = (value: ObjectValue): value is ConvertibleSetValue =>
   value.kind !== "ModelValue" &&
   value.kind !== "Set" &&
@@ -4082,23 +4085,7 @@ export const createUnion = (base: Value, cost: SetCost | undefined): UnionValue 
 });
 
 const getPredicatedProduct = (value: ObjectValue) =>
-  (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-  isPredicatedProduct(value)
-    ? value
-    : undefined;
-
-// TLC's elements() streams [S -> T], [l : S], S \X T and SUBSET S, so a part past -maxSetSize is streamed, not built.
-const getPastBoundProduct = (value: ObjectValue) =>
-  (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-  !value.enumerated &&
-  isStreamedPastBound(value)
-    ? value
-    : undefined;
-
-const openPastBoundSubsets = (value: Value): SubsetStream | undefined => {
-  const subsets = isStreamedPastBound(value) ? getPastBoundSubsets(value) : undefined;
-  return subsets === undefined ? undefined : { kind: "Subsets", subsets, position: 0 };
-};
+  isCartesianProduct(value) && isPredicatedProduct(value) ? value : undefined;
 
 const EMPTY_STREAM: ListStream = { kind: "List", elements: [], position: 0 };
 
@@ -4153,11 +4140,12 @@ const openProductStream = (value: CartesianProduct): ElementStream => {
 };
 
 const openPart = (value: Value): ElementStream => {
-  if (typeof value === "object" && value.kind === "Interval") {
+  if (typeof value !== "object") return openListPart(value);
+  if (value.kind === "Interval") {
     return { kind: "Interval", low: value.low, high: value.high, next: value.low };
   }
   const sets = setTrace.sets;
-  if (typeof value === "object" && value.kind === "FilteredSet" && !isCachedSet(value)) {
+  if (value.kind === "FilteredSet" && !isCachedSet(value)) {
     sets?.push(value);
     if (!isTlcEnumerable(value.base)) toFiniteSet(value);
     const base = openPart(value.base);
@@ -4172,24 +4160,25 @@ const openPart = (value: Value): ElementStream => {
     sets?.pop();
     return stream;
   }
-  if (
-    typeof value === "object" &&
-    (value.kind === "SetOperation" || value.kind === "Union") &&
-    isPredicated(value)
-  ) {
+  if ((value.kind === "SetOperation" || value.kind === "Union") && isPredicated(value)) {
     return hasObservedFilter(value) || setTrace.sets !== undefined
       ? openStreamedPart(value)
       : computeLikeTlcOnFailure(openListPart, openStreamedPart, value, undefined);
   }
-  const product =
-    typeof value === "object"
-      ? (getPredicatedProduct(value) ?? getPastBoundProduct(value))
-      : undefined;
-  if (product === undefined) return openPastBoundSubsets(value) ?? openListPart(value);
-  sets?.push(product);
-  const stream = openProductStream(product);
-  sets?.pop();
-  return stream;
+  if (
+    isCartesianProduct(value) &&
+    (isPredicatedProduct(value) || (!value.enumerated && isStreamedPastBound(value)))
+  ) {
+    sets?.push(value);
+    const stream = openProductStream(value);
+    sets?.pop();
+    return stream;
+  }
+  if (value.kind === "Subset" && isStreamedPastBound(value)) {
+    const subsets = getPastBoundSubsets(value);
+    if (subsets) return { kind: "Subsets", subsets, position: 0 };
+  }
+  return openListPart(value);
 };
 
 const openListPart = (value: Value): ElementStream => ({
@@ -5074,15 +5063,6 @@ const getOpenedElements = (value: Value, opened: OpenedStream | undefined) => {
 
 export const getStreamedElements = (value: Value) => getOpenedElements(value, openSetStream(value));
 
-const getCombinedSets = (value: ObjectValue) =>
-  value.kind === "ProductSet"
-    ? value.factors
-    : value.kind === "RecordSet"
-      ? value.sets
-      : value.kind === "FunctionSet"
-        ? [value.range]
-        : undefined;
-
 export const isSettledValue = (value: Value): boolean => {
   if (typeof value !== "object") return true;
   switch (value.kind) {
@@ -5110,6 +5090,11 @@ export const isSettledValue = (value: Value): boolean => {
   }
 };
 
+const isProductStreamedApart = (value: CartesianProduct): boolean =>
+  value.kind === "FunctionSet"
+    ? isStreamedApart(value.range)
+    : (value.kind === "RecordSet" ? value.sets : value.factors).some(isStreamedApart);
+
 const isStreamedApart = (value: Value): boolean => {
   if (typeof value !== "object" || isCachedSet(value)) return false;
   if (value.kind === "Union") return true;
@@ -5119,7 +5104,7 @@ const isStreamedApart = (value: Value): boolean => {
       value.operator === "\\cup" || isStreamedApart(value.left) || isStreamedApart(value.right)
     );
   }
-  return getCombinedSets(value)?.some(isStreamedApart) ?? false;
+  return isCartesianProduct(value) && isProductStreamedApart(value);
 };
 
 const getOpenedUnionSets = (value: UnionValue, opened: OpenedStream | undefined) =>
@@ -5158,15 +5143,20 @@ const someElementOfStream = (
       (element) => value.test(element, false) && visit(element),
     );
   }
-  if (
-    (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-    opened !== undefined
-  ) {
-    return somePulledElement(getProductStream(value, opened), visit);
-  }
-  const components = getCombinedSets(value);
-  if (components?.some(isStreamedApart)) {
-    return enumerateSet(value, false, getStreamedElements).some(visit);
+  if (isCartesianProduct(value)) {
+    if (opened !== undefined) return somePulledElement(getProductStream(value, opened), visit);
+    if (isProductStreamedApart(value)) {
+      return enumerateSet(value, false, getStreamedElements).some(visit);
+    }
+    if (!value.enumerated) {
+      return isSortedLikeTlc(value, false) && !isStreamedPastBound(value)
+        ? collectUnboundedSet(
+            value,
+            setTrace.sets ? openOperandStream(value, false) : undefined,
+            true,
+          ).some(visit)
+        : somePulledElement(openProductStream(value), visit);
+    }
   }
   if (
     value.kind === "Subset" &&
@@ -5174,18 +5164,6 @@ const someElementOfStream = (
     getSubsetBaseSize(value) > MAXIMUM_BUILT_SUBSET_BASE
   ) {
     return someSubset(getSubsetBase(value), visit, value.cost?.node);
-  }
-  if (
-    (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-    !value.enumerated
-  ) {
-    return isSortedLikeTlc(value, false) && !isStreamedPastBound(value)
-      ? collectUnboundedSet(
-          value,
-          setTrace.sets ? openOperandStream(value, false) : undefined,
-          true,
-        ).some(visit)
-      : somePulledElement(openProductStream(value), visit);
   }
   if (value.kind !== "SetOperation") return getUnboundedElements(value).some(visit);
   if (value.operator === "\\cup") {
