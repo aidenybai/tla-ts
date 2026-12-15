@@ -6263,15 +6263,15 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
   if (typeof argument === "number" && typeof first === "number") {
     const offset = argument - first;
     if (domain[offset] === argument) return offset;
-    const len = domain.length;
-    if (len <= 8) {
-      for (let i = 0; i < len; i++) {
-        if (domain[i] === argument) return i;
+    const length = domain.length;
+    if (length <= 8) {
+      for (let index = 0; index < length; index++) {
+        if (domain[index] === argument) return index;
       }
       return -1;
     }
     let low = 0;
-    let high = len - 1;
+    let high = length - 1;
     while (low <= high) {
       const mid = (low + high) >> 1;
       const probe = domain[mid];
@@ -6282,10 +6282,10 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
     }
     return -1;
   }
-  const len = domain.length;
-  if (len <= 8) {
-    for (let i = 0; i < len; i++) {
-      if (domain[i] === argument) return i;
+  const length = domain.length;
+  if (length <= 8) {
+    for (let index = 0; index < length; index++) {
+      if (domain[index] === argument) return index;
     }
   }
   return -1;
@@ -6943,9 +6943,7 @@ export const setFunctionValue = (finite: FunctionValue, position: number, next: 
   if (finite.fingerprint !== 0) {
     const key = finite.domain[position];
     updated.fingerprint =
-      (finite.fingerprint -
-        getEntryFingerprint(key, previous) +
-        getEntryFingerprint(key, next)) |
+      (finite.fingerprint - getEntryFingerprint(key, previous) + getEntryFingerprint(key, next)) |
       0;
   }
   return updated;

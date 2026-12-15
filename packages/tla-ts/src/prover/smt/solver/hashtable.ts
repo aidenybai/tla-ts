@@ -143,13 +143,21 @@ export class ObjMap<V> {
   }
 
   *entries(): IterableIterator<[number, V]> {
-    for (let slot = 0; slot < this.capacity; slot++)
-      if (this.states[slot] === USED) yield [this.slotKeys[slot], this.slotValues[slot] as V];
+    for (let slot = 0; slot < this.capacity; slot++) {
+      if (this.states[slot] === USED) {
+        const value = this.slotValues[slot];
+        if (value !== undefined) yield [this.slotKeys[slot], value];
+      }
+    }
   }
 
   *values(): IterableIterator<V> {
-    for (let slot = 0; slot < this.capacity; slot++)
-      if (this.states[slot] === USED) yield this.slotValues[slot] as V;
+    for (let slot = 0; slot < this.capacity; slot++) {
+      if (this.states[slot] === USED) {
+        const value = this.slotValues[slot];
+        if (value !== undefined) yield value;
+      }
+    }
   }
 
   *keys(): IterableIterator<number> {

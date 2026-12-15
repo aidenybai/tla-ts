@@ -234,7 +234,10 @@ export const insertNode = (queue: Queue, node: Node): void => {
     quantified !== undefined &&
     canInstantiate(quantified, rule.args[1])
   ) {
-    queue.instSize = insertByGoalness(queue.instSize, { node, size: getInstanceSize(rule.args[1]) });
+    queue.instSize = insertByGoalness(queue.instSize, {
+      node,
+      size: getInstanceSize(rule.args[1]),
+    });
   }
   queue.instBack = cons(node, queue.instBack);
   if (queue.instBackLast === undefined) queue.instBackLast = node;

@@ -238,6 +238,7 @@ export const difference = (left: Expr[], right: Expr[]) =>
 
 const NO_STRINGS: string[] = [];
 const NO_EXPRS: Expr[] = [];
+const NO_ARGS: [] = [];
 const EMPTY_INT32 = new Int32Array(0);
 const BINARY_KEYS = { and: -1, or: -2, imply: -3, equiv: -4 };
 
@@ -742,7 +743,7 @@ export const createExpressions = () => {
       kind: "var",
       symbol: name,
       symbolId: getSymbolId(name),
-      args: NO_EXPRS as [],
+      args: NO_ARGS,
       id: nextId++,
       ocamlHash: -1,
       structHash: STRUCT_TAGS.var,
@@ -1312,7 +1313,8 @@ export const createExpressions = () => {
       if (parentPlus1 === 0) continue;
       const symPos = oldEdges[oldBase + 1];
       const otherId = oldEdges[oldBase + 2];
-      let slot = (Math.imul(Math.imul(parentPlus1, FNV_PRIME) ^ symPos, FNV_PRIME) ^ otherId) & mask;
+      let slot =
+        (Math.imul(Math.imul(parentPlus1, FNV_PRIME) ^ symPos, FNV_PRIME) ^ otherId) & mask;
       while (nextEdges[slot << 2] !== 0) slot = (slot + 1) & mask;
       const nextBase = slot << 2;
       nextEdges[nextBase] = parentPlus1;
@@ -1389,7 +1391,11 @@ export const createExpressions = () => {
 
   const getPathHandle = (nodeId: number): PathLambdaHandle => pathHandles[nodeId];
 
-  const stepPathNot = (parentId: number, steps: readonly FrameStep[], holeIndex: number): number => {
+  const stepPathNot = (
+    parentId: number,
+    steps: readonly FrameStep[],
+    holeIndex: number,
+  ): number => {
     if (parentId < 0) return -1;
     const existing = pathNotChildren[parentId];
     if (existing !== -1) return existing;

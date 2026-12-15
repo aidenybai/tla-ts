@@ -336,8 +336,7 @@ export const createIndex = (exprs: Expressions) => {
       if (inner.kind === "app" && inner.symbolId === eqSymbolId && inner.args.length === 2) {
         const left = inner.args[0];
         const right = inner.args[1];
-        if (left.id >= neqLeftSlot.length)
-          neqLeftSlot = growNegOneArray(neqLeftSlot, left.id, 128);
+        if (left.id >= neqLeftSlot.length) neqLeftSlot = growNegOneArray(neqLeftSlot, left.id, 128);
         if (right.id >= neqRightSlot.length)
           neqRightSlot = growNegOneArray(neqRightSlot, right.id, 128);
         pushSlot(neqLeftSlot, neqLeftPool, left.id, right);

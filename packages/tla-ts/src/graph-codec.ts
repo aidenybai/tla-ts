@@ -50,19 +50,30 @@ export interface EncodedGraph {
   rawBytes?: Uint8Array;
 }
 
+export interface BinaryStreamConversion {
+  bytes: Uint8Array;
+  starts: number[] | undefined;
+  lazyStarts: number[] | undefined;
+}
+
+export interface AsciiStreamConversion {
+  stream: string;
+  starts: number[] | undefined;
+  lazyStarts: number[] | undefined;
+}
+
 export const convertStreamToBinary = (
   stream: string,
   segmentStarts?: number[],
   lazyPoolStarts?: number[],
-): { bytes: Uint8Array; starts: number[] | undefined; lazyStarts: number[] | undefined } => {
+): BinaryStreamConversion => {
   const out = new Uint8Array(stream.length);
   const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
   const lazyStarts = lazyPoolStarts === undefined ? undefined : lazyPoolStarts.slice();
   let startIndex = 0;
   let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
   let lazyIndex = 0;
-  let nextLazy =
-    lazyPoolStarts !== undefined && lazyPoolStarts.length > 0 ? lazyPoolStarts[0] : -1;
+  let nextLazy = lazyPoolStarts !== undefined && lazyPoolStarts.length > 0 ? lazyPoolStarts[0] : -1;
   let pos = 0;
   let outPos = 0;
   const len = stream.length;
@@ -123,15 +134,14 @@ export const convertBinaryToAsciiStream = (
   bytes: Uint8Array,
   segmentStarts?: number[],
   lazyPoolStarts?: number[],
-): { stream: string; starts: number[] | undefined; lazyStarts: number[] | undefined } => {
+): AsciiStreamConversion => {
   const digits: string[] = [];
   const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
   const lazyStarts = lazyPoolStarts === undefined ? undefined : lazyPoolStarts.slice();
   let startIndex = 0;
   let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
   let lazyIndex = 0;
-  let nextLazy =
-    lazyPoolStarts !== undefined && lazyPoolStarts.length > 0 ? lazyPoolStarts[0] : -1;
+  let nextLazy = lazyPoolStarts !== undefined && lazyPoolStarts.length > 0 ? lazyPoolStarts[0] : -1;
   let pos = 0;
   const len = bytes.length;
   while (pos < len) {
@@ -302,9 +312,8 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       lazyPool.push(item);
     }
   }
-  // Any shared descendant inside a lazyPool entry that also has an incoming edge outside that entry must itself be pooled so reference identity is preserved across owners.
-  for (let i = 0; i < lazyPool.length; i++) {
-    const item = lazyPool[i];
+  for (let poolIndex = 0; poolIndex < lazyPool.length; poolIndex++) {
+    const item = lazyPool[poolIndex];
     const localCounts = new Map<object, number>();
     const walk: unknown[] = [];
     const enqueueChildren = (node: object) => {
@@ -342,14 +351,13 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       }
     }
   }
-  // Keep any cyclic lazyPool entries in eagerPool so lazy decoding never encounters a cycle.
   if (lazyPool.length > 0) {
     const state = new Map<object, number>();
     const cyclic = new Set<object>();
     const visit = (node: object): boolean => {
-      const s = state.get(node);
-      if (s === 1) return true;
-      if (s === 2) return false;
+      const visitState = state.get(node);
+      if (visitState === 1) return true;
+      if (visitState === 2) return false;
       state.set(node, 1);
       const stack: unknown[] = [];
       const pushChildren = (target: object) => {
@@ -388,8 +396,8 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     for (const item of lazyPool) visit(item);
     if (cyclic.size > 0) {
       let writeIndex = 0;
-      for (let i = 0; i < lazyPool.length; i++) {
-        const item = lazyPool[i];
+      for (let poolIndex = 0; poolIndex < lazyPool.length; poolIndex++) {
+        const item = lazyPool[poolIndex];
         if (cyclic.has(item)) {
           lazyPooled.delete(item);
           if (!eagerPooled.has(item)) {
@@ -409,7 +417,8 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const deferredShapes = new Set<number>();
   const sharedIds = new Map<object, number>();
   const lazyPoolIds = new Map<object, number>();
-  for (let i = 0; i < lazyPool.length; i++) lazyPoolIds.set(lazyPool[i], i);
+  for (let poolIndex = 0; poolIndex < lazyPool.length; poolIndex++)
+    lazyPoolIds.set(lazyPool[poolIndex], poolIndex);
   let localIds = new Map<object, number>();
   let isSegment = false;
   let currentLazyPool: object | undefined;
@@ -590,7 +599,10 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     while (starts.length < segmentStarts.length && index === segmentStarts[starts.length]) {
       starts.push(digits.length);
     }
-    while (lazyStarts.length < lazyPoolStarts.length && index === lazyPoolStarts[lazyStarts.length]) {
+    while (
+      lazyStarts.length < lazyPoolStarts.length &&
+      index === lazyPoolStarts[lazyStarts.length]
+    ) {
       lazyStarts.push(digits.length);
     }
     for (let rest = value; ; rest = Math.floor(rest / 32)) {
@@ -635,14 +647,8 @@ export const decodeGraph = (
   reviver?: GraphReviver,
   options?: DecodeGraphOptions,
 ): unknown => {
-  const [
-    strings,
-    shapes,
-    numbers,
-    segmentStarts = [],
-    deferredShapes = [],
-    lazyPoolStarts = [],
-  ] = encoded.tables;
+  const [strings, shapes, numbers, segmentStarts = [], deferredShapes = [], lazyPoolStarts = []] =
+    encoded.tables;
   const onDeferred = options?.onDeferred;
   const deferredObjects = options?.deferredObjects;
   const isDeferredShape = new Uint8Array(shapes.length);
@@ -788,44 +794,46 @@ export const decodeGraph = (
   };
 
   if (isBinaryStream) {
-    const bytes = streamBytes;
-    const readVarintSlow = (b0: number, b1: number): number => {
-      let value = (b0 & 127) | ((b1 & 127) << 7);
+    const readVarintSlow = (firstByte: number, secondByte: number): number => {
+      let value = (firstByte & 127) | ((secondByte & 127) << 7);
       for (let mult = 16384; ; mult *= 128) {
-        const byte = bytes[position++];
+        const byte = streamBytes[position++];
         if (byte < 128) return value + byte * mult;
         value += (byte & 127) * mult;
       }
     };
     const nextBinary = (): number => {
-      const b0 = bytes[position++];
-      if (b0 < 128) return b0;
-      const b1 = bytes[position++];
-      if (b1 < 128) return (b0 & 127) | (b1 << 7);
-      return readVarintSlow(b0, b1);
+      const firstByte = streamBytes[position++];
+      if (firstByte < 128) return firstByte;
+      const secondByte = streamBytes[position++];
+      if (secondByte < 128) return (firstByte & 127) | (secondByte << 7);
+      return readVarintSlow(firstByte, secondByte);
     };
     const readNumberBinary = (): number => {
-      let tag = bytes[position++];
+      let tag = streamBytes[position++];
       if (tag >= 128) {
-        const b1 = bytes[position++];
-        tag = b1 < 128 ? (tag & 127) | (b1 << 7) : readVarintSlow(tag, b1);
+        const secondByte = streamBytes[position++];
+        tag = secondByte < 128 ? (tag & 127) | (secondByte << 7) : readVarintSlow(tag, secondByte);
       }
       if (tag >= SMALL_START) return tag - SMALL_START;
       if (tag === NUMBER) return numbers[nextBinary()];
       throw new TlaGraphError(`Expected number tag, got ${tag}`);
     };
     const readSharedBinary = (): unknown => {
-      let tag = bytes[position++];
+      let tag = streamBytes[position++];
       if (tag >= 128) {
-        const b1 = bytes[position++];
-        tag = b1 < 128 ? (tag & 127) | (b1 << 7) : readVarintSlow(tag, b1);
+        const secondByte = streamBytes[position++];
+        tag = secondByte < 128 ? (tag & 127) | (secondByte << 7) : readVarintSlow(tag, secondByte);
       }
       switch (tag) {
         case OBJECT: {
-          let shape = bytes[position++];
+          let shape = streamBytes[position++];
           if (shape >= 128) {
-            const b1 = bytes[position++];
-            shape = b1 < 128 ? (shape & 127) | (b1 << 7) : readVarintSlow(shape, b1);
+            const secondByte = streamBytes[position++];
+            shape =
+              secondByte < 128
+                ? (shape & 127) | (secondByte << 7)
+                : readVarintSlow(shape, secondByte);
           }
           if (reviver !== undefined && isRevivedShape[shape] === 1) {
             const slot = local.length;
@@ -850,10 +858,13 @@ export const decodeGraph = (
           return object;
         }
         case ARRAY: {
-          let length = bytes[position++];
+          let length = streamBytes[position++];
           if (length >= 128) {
-            const b1 = bytes[position++];
-            length = b1 < 128 ? (length & 127) | (b1 << 7) : readVarintSlow(length, b1);
+            const secondByte = streamBytes[position++];
+            length =
+              secondByte < 128
+                ? (length & 127) | (secondByte << 7)
+                : readVarintSlow(length, secondByte);
           }
           const array: unknown[] = [];
           array.length = length;
@@ -939,50 +950,65 @@ export const decodeGraph = (
       }
     };
     const readBinary = (): unknown => {
-      let tag = bytes[position++];
+      let tag = streamBytes[position++];
       if (tag >= 128) {
-        const b1 = bytes[position++];
-        tag = b1 < 128 ? (tag & 127) | (b1 << 7) : readVarintSlow(tag, b1);
+        const secondByte = streamBytes[position++];
+        tag = secondByte < 128 ? (tag & 127) | (secondByte << 7) : readVarintSlow(tag, secondByte);
       }
       if (tag >= SMALL_START) return tag - SMALL_START;
       switch (tag) {
         case STRING: {
-          let index = bytes[position++];
+          let index = streamBytes[position++];
           if (index >= 128) {
-            const b1 = bytes[position++];
-            index = b1 < 128 ? (index & 127) | (b1 << 7) : readVarintSlow(index, b1);
+            const secondByte = streamBytes[position++];
+            index =
+              secondByte < 128
+                ? (index & 127) | (secondByte << 7)
+                : readVarintSlow(index, secondByte);
           }
           return strings[index];
         }
         case REFERENCE: {
-          let index = bytes[position++];
+          let index = streamBytes[position++];
           if (index >= 128) {
-            const b1 = bytes[position++];
-            index = b1 < 128 ? (index & 127) | (b1 << 7) : readVarintSlow(index, b1);
+            const secondByte = streamBytes[position++];
+            index =
+              secondByte < 128
+                ? (index & 127) | (secondByte << 7)
+                : readVarintSlow(index, secondByte);
           }
           return shared[index];
         }
         case LOCAL: {
-          let index = bytes[position++];
+          let index = streamBytes[position++];
           if (index >= 128) {
-            const b1 = bytes[position++];
-            index = b1 < 128 ? (index & 127) | (b1 << 7) : readVarintSlow(index, b1);
+            const secondByte = streamBytes[position++];
+            index =
+              secondByte < 128
+                ? (index & 127) | (secondByte << 7)
+                : readVarintSlow(index, secondByte);
           }
           return local[index];
         }
         case LAZY_REF: {
-          let index = bytes[position++];
+          let index = streamBytes[position++];
           if (index >= 128) {
-            const b1 = bytes[position++];
-            index = b1 < 128 ? (index & 127) | (b1 << 7) : readVarintSlow(index, b1);
+            const secondByte = streamBytes[position++];
+            index =
+              secondByte < 128
+                ? (index & 127) | (secondByte << 7)
+                : readVarintSlow(index, secondByte);
           }
           return decodeLazyPool(index);
         }
         case OBJECT: {
-          let shape = bytes[position++];
+          let shape = streamBytes[position++];
           if (shape >= 128) {
-            const b1 = bytes[position++];
-            shape = b1 < 128 ? (shape & 127) | (b1 << 7) : readVarintSlow(shape, b1);
+            const secondByte = streamBytes[position++];
+            shape =
+              secondByte < 128
+                ? (shape & 127) | (secondByte << 7)
+                : readVarintSlow(shape, secondByte);
           }
           if (isDeferredShape[shape] === 0) {
             const maker = makers[shape] ?? getMaker(shape);
@@ -1002,10 +1028,13 @@ export const decodeGraph = (
           return object;
         }
         case ARRAY: {
-          let length = bytes[position++];
+          let length = streamBytes[position++];
           if (length >= 128) {
-            const b1 = bytes[position++];
-            length = b1 < 128 ? (length & 127) | (b1 << 7) : readVarintSlow(length, b1);
+            const secondByte = streamBytes[position++];
+            length =
+              secondByte < 128
+                ? (length & 127) | (secondByte << 7)
+                : readVarintSlow(length, secondByte);
           }
           const array: unknown[] = [];
           array.length = length;

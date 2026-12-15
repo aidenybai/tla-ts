@@ -897,13 +897,14 @@ const getStringOrder = (
   const dependencies = new Map<string | undefined, string[]>();
   // Without source text, only string literals are interned, unlike TLC reading the text.
   if (typeof source !== "string") {
-    for (let i = 0; i < SANY_NODE_NAMES.length; i++) order.add(SANY_NODE_NAMES[i]);
+    for (let index = 0; index < SANY_NODE_NAMES.length; index++) order.add(SANY_NODE_NAMES[index]);
   }
   getParsed(undefined).getModule();
   const rootTokenTexts = getTokenTexts(getUnitTokens(undefined));
   for (let index = 0; index < rootTokenTexts.length; index++) {
     if (index === 3) {
-      for (let j = 0; j < SANY_NODE_NAMES.length; j++) order.add(SANY_NODE_NAMES[j]);
+      for (let nameIndex = 0; nameIndex < SANY_NODE_NAMES.length; nameIndex++)
+        order.add(SANY_NODE_NAMES[nameIndex]);
     }
     order.add(rootTokenTexts[index]);
   }
@@ -926,9 +927,9 @@ const getStringOrder = (
     }
     getParsed(name).getModule();
     const parsedTexts = getUnitParsedTexts(name);
-    for (let i = 0; i < parsedTexts.length; i++) order.add(parsedTexts[i]);
+    for (let index = 0; index < parsedTexts.length; index++) order.add(parsedTexts[index]);
   }
-  for (let i = 0; i < SEMANTIC_PRELUDE.length; i++) order.add(SEMANTIC_PRELUDE[i]);
+  for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) order.add(SEMANTIC_PRELUDE[index]);
   const analyzed = new Set<string | undefined>();
   const analyze = (name: string | undefined) => {
     if (analyzed.has(name)) return;
@@ -945,15 +946,15 @@ const getStringOrder = (
       return;
     }
     const unitStrings = getUnitStrings(name);
-    for (let i = 0; i < unitStrings.length; i++) order.add(unitStrings[i]);
+    for (let index = 0; index < unitStrings.length; index++) order.add(unitStrings[index]);
   };
   analyze(undefined);
   for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
     const tokenTexts = getTokenTexts(tokens);
-    for (let i = 0; i < tokenTexts.length; i++) order.add(tokenTexts[i]);
+    for (let index = 0; index < tokenTexts.length; index++) order.add(tokenTexts[index]);
     const tokenStrings = getStrings(tokens);
-    for (let i = 0; i < tokenStrings.length; i++) order.add(tokenStrings[i]);
+    for (let index = 0; index < tokenStrings.length; index++) order.add(tokenStrings[index]);
   }
   return [...order];
 };

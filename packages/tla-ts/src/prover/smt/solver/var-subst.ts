@@ -153,8 +153,9 @@ const collectFreeVarSortsInto = (
   const argPool = manager.argPool;
   const numNodes = kinds.length;
   while (exprs.length > 0) {
-    const current = exprs.pop()!;
-    const delta = deltas.pop()!;
+    const current = exprs.pop();
+    const delta = deltas.pop();
+    if (current === undefined || delta === undefined) break;
     if (freeVarBounds[current] <= delta) continue;
     if (manager.getRefCount(current) > 1) {
       const key = delta * numNodes + current;

@@ -320,7 +320,9 @@ export const addUnfold: SearchRule = (context, queue, formula, goalness) => {
   const negate = (inner: Expr) => (isNegated ? exprs.enot(inner) : inner);
   const tryUnfold = (term: Expr, wrap: (unfolded: Expr) => Expr) => {
     const definition =
-      term.kind === "app" || term.kind === "var" ? index.getDefinitionById(term.symbolId) : undefined;
+      term.kind === "app" || term.kind === "var"
+        ? index.getDefinitionById(term.symbolId)
+        : undefined;
     return definition === undefined
       ? undefined
       : unfold(

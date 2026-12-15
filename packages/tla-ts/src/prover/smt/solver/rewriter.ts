@@ -325,7 +325,9 @@ export class Rewriter extends RewriterTpl {
       let same =
         body === data.body &&
         nextPatterns.length === data.patterns.length &&
-        (nextPatterns.length > 0 ? data.noPatterns.length === 0 : nextNoPatterns.length === data.noPatterns.length);
+        (nextPatterns.length > 0
+          ? data.noPatterns.length === 0
+          : nextNoPatterns.length === data.noPatterns.length);
       if (same) {
         for (let i = 0; i < nextPatterns.length; i++) {
           if (nextPatterns[i] !== data.patterns[i]) {

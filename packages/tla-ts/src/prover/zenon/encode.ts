@@ -11,11 +11,12 @@ import {
   STRING_ID,
   TRUE,
   UNIVERSE,
-  type Expr as ZenonExpr,
   type Expressions,
   type VarExpr,
 } from "./expr";
 import type { Phrase } from "./parse";
+
+type ZenonExpr = Parameters<Expressions["enot"]>[0];
 
 const SPACE = format("@ ");
 
@@ -755,7 +756,11 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
         return exprs.eapp("TLA.tuple", buildArgs(expression.elements));
       case "Product":
         return expression.factors.length === 2
-          ? exprs.eapp2("TLA.prod", buildExpr(expression.factors[0]), buildExpr(expression.factors[1]))
+          ? exprs.eapp2(
+              "TLA.prod",
+              buildExpr(expression.factors[0]),
+              buildExpr(expression.factors[1]),
+            )
           : exprs.eapp1("TLA.Product", exprs.eapp("TLA.tuple", buildArgs(expression.factors)));
       case "Sub":
       case "Tsub":

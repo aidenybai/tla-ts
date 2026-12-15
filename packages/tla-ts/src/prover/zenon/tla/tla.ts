@@ -3,6 +3,7 @@ import {
   FALSE,
   isApp,
   TRUE,
+  type AppExpr,
   type Expr,
   type Expressions,
   type NegatedRelationExpr,
@@ -427,13 +428,13 @@ class LazyPropEqNode implements Node {
   readonly exprs: Expressions;
   readonly flags: number;
   readonly formula: Expr;
-  readonly equality: RelationExpr;
+  readonly equality: AppExpr;
 
   constructor(
     exprs: Expressions,
     flags: number,
     formula: Expr,
-    equality: RelationExpr,
+    equality: AppExpr,
     goalness: number,
   ) {
     this.exprs = exprs;
@@ -472,7 +473,6 @@ LazyPropEqNode.prototype.rule = LAZY_GOOD_RULE;
 LazyPropEqNode.prototype.priority = "arity_eq";
 LazyPropEqNode.prototype.branches = EMPTY_NODE_BRANCHES;
 LazyPropEqNode.prototype.branchCount = 2;
-// 3 + 6 + 3*2 + 1 + 7 + 0 + 1 + 2 + 3*1 + 3*1 = 32
 LazyPropEqNode.prototype.words = 32;
 
 const EMPTY_NODES: Node[] = [];
@@ -531,20 +531,19 @@ const getEqualityPropositionNodes = (
     return EMPTY_NODES;
   }
   const exprs = context.exprs;
-  const eq = formula as RelationExpr;
   const leftBit = isLeft ? 2 : 0;
   const result: Node[] = [];
   if (posList !== undefined) {
     for (let position = posList.length - 1; position >= 0; position--) {
       const entry = posList[position];
-      result.push(new LazyPropEqNode(exprs, leftBit, entry, eq, index.getGoalness(entry)));
+      result.push(new LazyPropEqNode(exprs, leftBit, entry, formula, index.getGoalness(entry)));
     }
   }
   if (negList !== undefined) {
     const negFlags = leftBit | 1;
     for (let position = negList.length - 1; position >= 0; position--) {
       const entry = negList[position];
-      result.push(new LazyPropEqNode(exprs, negFlags, entry, eq, index.getGoalness(entry)));
+      result.push(new LazyPropEqNode(exprs, negFlags, entry, formula, index.getGoalness(entry)));
     }
   }
   return result;

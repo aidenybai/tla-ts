@@ -425,7 +425,6 @@ LazyTransNode.prototype.conclusions = EMPTY_NODE_EXPRS;
 LazyTransNode.prototype.rule = LAZY_GOOD_RULE;
 LazyTransNode.prototype.branches = EMPTY_NODE_BRANCHES;
 LazyTransNode.prototype.branchCount = 2;
-// 3 + 6 + 3*2 + 1 + 2 + 0 + 1 + 2 + 3*2 + 3*2 = 33
 LazyTransNode.prototype.words = 33;
 
 const makeTransNode = (
@@ -512,7 +511,6 @@ LazyTransEqualityNode.prototype.conclusions = EMPTY_NODE_EXPRS;
 LazyTransEqualityNode.prototype.rule = LAZY_GOOD_RULE;
 LazyTransEqualityNode.prototype.branches = EMPTY_NODE_BRANCHES;
 LazyTransEqualityNode.prototype.branchCount = 3;
-// 3 + 6 + 3*2 + 1 + 3 + 0 + 1 + 3 + 3*(2+2+2) = 41
 LazyTransEqualityNode.prototype.words = 41;
 
 const makeTransEqualityNode = (

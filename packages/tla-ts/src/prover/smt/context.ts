@@ -69,22 +69,15 @@ const stripSuffix = (raw: string): string => {
   let end = hash;
   const colon = raw.lastIndexOf(":", hash - 1);
   if (colon !== -1 && colon < hash - 1) {
-    let allWord = true;
+    let isAllWord = true;
     for (let i = colon + 1; i < hash; i++) {
       const c = raw.charCodeAt(i);
-      if (
-        !(
-          (c >= 48 && c <= 57) ||
-          (c >= 65 && c <= 90) ||
-          (c >= 97 && c <= 122) ||
-          c === 95
-        )
-      ) {
-        allWord = false;
+      if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95)) {
+        isAllWord = false;
         break;
       }
     }
-    if (allWord) end = colon;
+    if (isAllWord) end = colon;
   }
   return raw.slice(0, end);
 };
@@ -231,7 +224,7 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
         const topIdx = scopeDepths.length - 1;
         if (topIdx >= 0 && scopeDepths[topIdx] === depth) {
           scopeDepths.pop();
-          const exitStart = scopeExitStarts.pop()!;
+          const exitStart = scopeExitStarts.pop() ?? 0;
           for (let e = exitNames.length - 1; e >= exitStart; e--) {
             exitStacks[e].pop();
             names.delete(exitNames[e]);

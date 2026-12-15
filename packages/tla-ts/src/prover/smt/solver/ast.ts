@@ -1109,7 +1109,8 @@ export class AstManager {
     const worklist = this.decWorklist;
     worklist.push(expr);
     while (worklist.length > 0) {
-      const node = worklist.pop()!;
+      const node = worklist.pop();
+      if (node === undefined) break;
       if (node < 0) {
         this.freeSmallIds.push(-1 - node);
         this.numDecls--;
@@ -2472,28 +2473,28 @@ export class AstManager {
       ) {
         continue;
       }
-      let same = true;
+      let isSame = true;
       for (let i = 0; i < numSorts; i++) {
         if (old.sorts[i] !== sorts[i] || old.names[i] !== names[i]) {
-          same = false;
+          isSame = false;
           break;
         }
       }
-      if (!same) continue;
+      if (!isSame) continue;
       for (let i = 0; i < numPatterns; i++) {
         if (old.patterns[i] !== patterns[i]) {
-          same = false;
+          isSame = false;
           break;
         }
       }
-      if (!same) continue;
+      if (!isSame) continue;
       for (let i = 0; i < numNoPatterns; i++) {
         if (old.noPatterns[i] !== noPatterns[i]) {
-          same = false;
+          isSame = false;
           break;
         }
       }
-      if (!same) continue;
+      if (!isSame) continue;
       // A dead quantifier comes back as the new one Z3 makes, with its skolem id.
       if (this.ids[candidate] === -1) {
         quantifiers[qIdx] = { ...old, skid: data.skid };

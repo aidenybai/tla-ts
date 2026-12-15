@@ -281,8 +281,8 @@ export const search = (
       const open = findOpenBranch(currentNode, currentStates);
       if (open !== undefined) {
         let hasOtherOpen = false;
-        for (let index = 0; index < currentStates.length; index++) {
-          if (index !== open && currentStates[index] === "open") {
+        for (let branchIndex = 0; branchIndex < currentStates.length; branchIndex++) {
+          if (branchIndex !== open && currentStates[branchIndex] === "open") {
             hasOtherOpen = true;
             break;
           }

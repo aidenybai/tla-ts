@@ -146,12 +146,12 @@ const shiftDefnAt = (amount: number, cutoff: number, definition: Defn): Defn => 
       const innerCutoff = cutoff + definition.instance.args.length;
       const subs = definition.instance.substitutions;
       let mappedSubs: typeof subs | undefined;
-      for (let i = 0; i < subs.length; i++) {
-        const entry = subs[i];
+      for (let index = 0; index < subs.length; index++) {
+        const entry = subs[index];
         const expression = shiftAt(amount, innerCutoff, entry.expression);
         if (expression !== entry.expression) {
           if (mappedSubs === undefined) mappedSubs = subs.slice();
-          mappedSubs[i] = { ...entry, expression };
+          mappedSubs[index] = { ...entry, expression };
         }
       }
       return mappedSubs === undefined
@@ -462,12 +462,12 @@ const substituteDefnAt = (substitution: Substitution, cutoff: number, definition
       const innerCutoff = cutoff + definition.instance.args.length;
       const subs = definition.instance.substitutions;
       let mappedSubs: typeof subs | undefined;
-      for (let i = 0; i < subs.length; i++) {
-        const entry = subs[i];
+      for (let index = 0; index < subs.length; index++) {
+        const entry = subs[index];
         const expression = substituteExprAt(substitution, innerCutoff, entry.expression);
         if (expression !== entry.expression) {
           if (mappedSubs === undefined) mappedSubs = subs.slice();
-          mappedSubs[i] = { ...entry, expression };
+          mappedSubs[index] = { ...entry, expression };
         }
       }
       return mappedSubs === undefined

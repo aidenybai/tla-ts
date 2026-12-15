@@ -9776,7 +9776,7 @@ const compileSpec = (
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
-  const getUnchanged = (body: string, hasParentVar?: string, useUnpacked?: boolean) => {
+  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
     const reads = new Set(
       [...body.matchAll(/\bv(\d+)\b/g)]
         .map((match) => Number(match[1]))
@@ -9785,7 +9785,7 @@ const compileSpec = (
     const parentCheck = hasParentVar ?? "parent !== undefined";
     return /\b(state|parent|J)\b/.test(body)
       ? undefined
-      : `${parentCheck}${[...reads].map((index) => ` && ${useUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
+      : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
   const unwrapIife = (expression: string): string | undefined => {
     if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
@@ -10162,7 +10162,7 @@ const compileSpec = (
   const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
-  const canFastWorkerEmit = !isHashUsingArena && !/\bW\b/.test(stateWriterCode);
+  const isFastWorkerEmit = !isHashUsingArena && !/\bW\b/.test(stateWriterCode);
   const decodeBody = isStateSliceUsed
     ? `Y = d; e++; X[0] = i; ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")} cursor.position = (i + 3) & ~3; ${
         isDecodeInPlace
@@ -10173,7 +10173,7 @@ const compileSpec = (
       ? `${readers.map((reader, index) => `E[${index}] = ${reader};`).join(" ")} cursor.position = (i + 3) & ~3; return E;`
       : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`;
   const workerEmitCode =
-    !hasWorkers || !canFastWorkerEmit
+    !hasWorkers || !isFastWorkerEmit
       ? "undefined"
       : `(_ctx) => {
       const _sent = _ctx.sent;
@@ -10401,7 +10401,7 @@ const compileSpec = (
     },
   };`;
   const isMinimalWorker =
-    canFastWorkerEmit &&
+    isFastWorkerEmit &&
     images.length === 0 &&
     check.view === undefined &&
     constraintCodes.length === 0 &&
@@ -10535,15 +10535,16 @@ const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
   const hasIndices = oldIndices.length > 0;
-  const isShared =
-    typeof SharedArrayBuffer === "function" && oldHashes.buffer instanceof SharedArrayBuffer;
-  const hashes = isShared
-    ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
-    : new Int32Array(oldHashes.length * 2);
+  const sharedHashes =
+    table.sharedHashes !== undefined
+      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
+      : undefined;
+  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
   const indices = hasIndices ? new Int32Array(oldIndices.length * 2) : oldIndices;
   const mask = table.mask * 2 + 1;
   const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
+  table.sharedHashes = sharedHashes;
   table.indices = indices;
   table.mask = mask;
   if (!hasIndices) {
@@ -10882,11 +10883,13 @@ const search = (
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
   const isIndexReadOnAdd = check.liveness !== undefined;
-  const useSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
+  const isSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
+  const initialSharedHashes = isSharedHashes
+    ? new Int32Array(new SharedArrayBuffer((2 << 17) * 4))
+    : undefined;
   const table: StateTable = {
-    hashes: useSharedHashes
-      ? new Int32Array(new SharedArrayBuffer((2 << 17) * 4))
-      : new Int32Array(2 << 17),
+    hashes: initialSharedHashes ?? new Int32Array(2 << 17),
+    sharedHashes: initialSharedHashes,
     indices: new Int32Array(hasTableIndices ? 1 << 17 : 0),
     mask: (1 << 17) - 1,
     zeroIndex: -1,
@@ -11358,8 +11361,8 @@ const search = (
           depth: startDepth + dispatchLevel,
           bytes: inputBytes,
           byteLength,
-          ...(useSharedHashes && {
-            coordHashes: table.hashes as Int32Array<SharedArrayBuffer>,
+          ...(table.sharedHashes !== undefined && {
+            coordHashes: table.sharedHashes,
             coordMask: table.mask,
           }),
           ...(recycledOutput !== undefined && {

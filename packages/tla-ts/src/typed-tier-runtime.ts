@@ -88,6 +88,7 @@ export interface FingerprinterCode {
 
 export interface StateTable {
   hashes: Int32Array;
+  sharedHashes?: Int32Array<SharedArrayBuffer>;
   indices: Int32Array;
   mask: number;
   zeroIndex: number;
@@ -1854,12 +1855,14 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
   };
-  const useFastWorkerEmit =
+  const createWorkerEmit = compiled.createWorkerEmit;
+  const fastWorkerEmit =
     worker.isEncoded &&
     !hasModelConstraints &&
     !hasActionProperties &&
-    compiled.createWorkerEmit !== undefined;
-  const fastWorkerEmit = useFastWorkerEmit ? compiled.createWorkerEmit!(workerCtx) : undefined;
+    createWorkerEmit !== undefined
+      ? createWorkerEmit(workerCtx)
+      : undefined;
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   const isSent = (low: number, high: number) => {
     if (low === 0 && high === 0) {

@@ -197,19 +197,19 @@ export const blastAconv = (left: BlastTerm, right: BlastTerm): boolean => {
   if (l.kind !== r.kind) return false;
   switch (l.kind) {
     case "Const":
-      return l.name === (r as typeof l).name && blastAconvs(l.typargs, (r as typeof l).typargs);
+      return r.kind === "Const" && l.name === r.name && blastAconvs(l.typargs, r.typargs);
     case "Skolem":
-      return l.index === (r as typeof l).index;
+      return r.kind === "Skolem" && l.index === r.index;
     case "Free":
-      return l.name === (r as typeof l).name;
+      return r.kind === "Free" && l.name === r.name;
     case "Var":
-      return l.ref === (r as typeof l).ref;
+      return r.kind === "Var" && l.ref === r.ref;
     case "Bound":
-      return l.index === (r as typeof l).index;
+      return r.kind === "Bound" && l.index === r.index;
     case "Abs":
-      return blastAconv(l.body, (r as typeof l).body);
+      return r.kind === "Abs" && blastAconv(l.body, r.body);
     case "App":
-      return blastAconv(l.fun, (r as typeof l).fun) && blastAconv(l.arg, (r as typeof l).arg);
+      return r.kind === "App" && blastAconv(l.fun, r.fun) && blastAconv(l.arg, r.arg);
   }
 };
 
@@ -236,59 +236,59 @@ export const sameVars = (left: readonly VarRef[], right: readonly VarRef[]) => {
   return true;
 };
 
-let varStamp = 0;
-
-const collectTermVars = (term: BlastTerm, stamp: number, added: VarRef[]): void => {
+const collectTermVars = (term: BlastTerm, added: VarRef[]): void => {
   if ((term.flags & BLAST_VAR_OR_SKOLEM_VARS) === 0) return;
   switch (term.kind) {
     case "Skolem":
-      collectVarsVars(term.args, stamp, added);
+      collectVarsVars(term.args, added);
       return;
     case "Var": {
       const ref = term.ref;
       if (ref.value === undefined) {
-        if (ref.stamp !== stamp) {
-          ref.stamp = stamp;
+        if (ref.stamp === 0) {
+          ref.stamp = 1;
           added.push(ref);
         }
       } else {
-        collectTermVars(ref.value, stamp, added);
+        collectTermVars(ref.value, added);
       }
       return;
     }
     case "Const":
       for (let index = 0; index < term.typargs.length; index++) {
-        collectTermVars(term.typargs[index], stamp, added);
+        collectTermVars(term.typargs[index], added);
       }
       return;
     case "Abs":
-      collectTermVars(term.body, stamp, added);
+      collectTermVars(term.body, added);
       return;
     case "App":
-      collectTermVars(term.arg, stamp, added);
-      collectTermVars(term.fun, stamp, added);
+      collectTermVars(term.arg, added);
+      collectTermVars(term.fun, added);
       return;
     default:
       return;
   }
 };
 
-const collectVarsVars = (vars: readonly VarRef[], stamp: number, added: VarRef[]): void => {
+const collectVarsVars = (vars: readonly VarRef[], added: VarRef[]): void => {
   for (let index = 0; index < vars.length; index++) {
     const ref = vars[index];
     if (ref.value === undefined) {
-      if (ref.stamp !== stamp) {
-        ref.stamp = stamp;
+      if (ref.stamp === 0) {
+        ref.stamp = 1;
         added.push(ref);
       }
     } else {
-      collectTermVars(ref.value, stamp, added);
+      collectTermVars(ref.value, added);
     }
   }
 };
 
 const finalizeAddedVars = (base: readonly VarRef[], added: VarRef[]): readonly VarRef[] => {
+  for (let index = 0; index < base.length; index++) base[index].stamp = 0;
   if (added.length === 0) return base;
+  for (let index = 0; index < added.length; index++) added[index].stamp = 0;
   added.reverse();
   for (let index = 0; index < base.length; index++) added.push(base[index]);
   return added;
@@ -296,28 +296,26 @@ const finalizeAddedVars = (base: readonly VarRef[], added: VarRef[]): readonly V
 
 export const addTermVars = (term: BlastTerm, refs: readonly VarRef[]): readonly VarRef[] => {
   if ((term.flags & BLAST_VAR_OR_SKOLEM_VARS) === 0) return refs;
-  const stamp = ++varStamp;
-  for (let index = 0; index < refs.length; index++) refs[index].stamp = stamp;
+  for (let index = 0; index < refs.length; index++) refs[index].stamp = 1;
   const added: VarRef[] = [];
-  collectTermVars(term, stamp, added);
+  collectTermVars(term, added);
   return finalizeAddedVars(refs, added);
 };
 
 export const addTermsVars = (terms: readonly BlastTerm[], refs: readonly VarRef[]) => {
-  const len = terms.length;
-  if (len === 0) return refs;
-  let anyVars = false;
-  for (let index = 0; index < len; index++) {
+  const length = terms.length;
+  if (length === 0) return refs;
+  let hasVars = false;
+  for (let index = 0; index < length; index++) {
     if ((terms[index].flags & BLAST_VAR_OR_SKOLEM_VARS) !== 0) {
-      anyVars = true;
+      hasVars = true;
       break;
     }
   }
-  if (!anyVars) return refs;
-  const stamp = ++varStamp;
-  for (let index = 0; index < refs.length; index++) refs[index].stamp = stamp;
+  if (!hasVars) return refs;
+  for (let index = 0; index < refs.length; index++) refs[index].stamp = 1;
   const added: VarRef[] = [];
-  for (let index = 0; index < len; index++) collectTermVars(terms[index], stamp, added);
+  for (let index = 0; index < length; index++) collectTermVars(terms[index], added);
   return finalizeAddedVars(refs, added);
 };
 
@@ -326,23 +324,22 @@ export const addPremsVarsList = (
   refs: readonly VarRef[],
 ): readonly VarRef[] => {
   if (prems.length === 0) return refs;
-  let anyVars = false;
-  for (let premIndex = prems.length - 1; premIndex >= 0 && !anyVars; premIndex--) {
+  let hasVars = false;
+  for (let premIndex = prems.length - 1; premIndex >= 0 && !hasVars; premIndex--) {
     const prem = prems[premIndex];
     for (let index = 0; index < prem.length; index++) {
       if ((prem[index].flags & BLAST_VAR_OR_SKOLEM_VARS) !== 0) {
-        anyVars = true;
+        hasVars = true;
         break;
       }
     }
   }
-  if (!anyVars) return refs;
-  const stamp = ++varStamp;
-  for (let index = 0; index < refs.length; index++) refs[index].stamp = stamp;
+  if (!hasVars) return refs;
+  for (let index = 0; index < refs.length; index++) refs[index].stamp = 1;
   const added: VarRef[] = [];
   for (let premIndex = prems.length - 1; premIndex >= 0; premIndex--) {
     const prem = prems[premIndex];
-    for (let index = 0; index < prem.length; index++) collectTermVars(prem[index], stamp, added);
+    for (let index = 0; index < prem.length; index++) collectTermVars(prem[index], added);
   }
   return finalizeAddedVars(refs, added);
 };
