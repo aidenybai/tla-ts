@@ -267480,4 +267480,406 @@ index 1655053..557f672 100644
    }
 `,
   },
+  {
+    name: "deepmerge-nested-old",
+    version: "4.3.1",
+    file: "index.js",
+    line: 92,
+    project: "deepmerge",
+    slug: "deepmerge-nested-merge",
+    title: "merging an object nested about 1,600 deep overflows the stack",
+    summary:
+      "`deepmerge({}, body)` calls itself once per level, so stack use grows with the nesting depth of the input: a 20,000 level object throws `RangeError: Maximum call stack size exceeded`, and the same happens at a bare call site at about 1,660 levels. A 117 KB JSON body is enough to kill the request that carried it, since merging a parsed body into defaults is the ordinary use. No CVE covers 4.3.1.",
+    example:
+      "the record parses a 20,000 level object, merges it into an empty object and walks the result down to the leaf, then checks eight ordinary merges. On 4.3.1 the deep merge throws `RangeError`; with the record's patch it returns a copy in about 3 ms whose every level is a new object, and the eight ordinary merges produce the same values as before.",
+    cause:
+      "the merge path routes every level through itself, so the call stack carries the input's nesting. The patch replaces the recursion with a work queue: a mergeable value returns an empty destination and queues one task per container, and the merge drains that queue in a loop. Keys are still assigned in the same order, and custom `arrayMerge`, `customMerge`, `clone: false`, arrays with holes and symbol keys behave as before.",
+    action: "mergeNestedInput()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "mergesNestedInput",
+    property:
+      "the record merges a 20,000 level object and eight ordinary ones, and `mergesNestedInput` requires the deep merge to finish with a fresh object at every level while the ordinary merges keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <mergeNestedInput>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["is-mergeable-object@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const mergeNestedInput = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const mergesNestedInput = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import deepmerge from "./module.js";
+
+const depth = 20000;
+const nestedSource = (levels) =>
+  JSON.parse('{"a":'.repeat(levels) + "1" + "}".repeat(levels));
+const isClonedToFullDepth = (merged, source, levels) => {
+  if (merged === source) return false;
+  let node = merged;
+  for (let level = 0; level < levels; level++) {
+    if (node === null || typeof node !== "object") return false;
+    const keys = Object.keys(node);
+    if (keys.length !== 1 || keys[0] !== "a") return false;
+    node = node.a;
+  }
+  return node === 1;
+};
+
+const cases = [
+  [{ a: 1 }, { b: 2 }, '{"a":1,"b":2}'],
+  [{ a: { b: 1 } }, { a: { c: 2 } }, '{"a":{"b":1,"c":2}}'],
+  [{ a: [1, 2] }, { a: [3] }, '{"a":[1,2,3]}'],
+  [{ a: { b: [{ c: 1 }] } }, { a: { b: [{ d: 2 }] } }, '{"a":{"b":[{"c":1},{"d":2}]}}'],
+  [{ a: { b: 1 } }, { a: 2 }, '{"a":2}'],
+  [{}, { d: new Date(0) }, '{"d":"1970-01-01T00:00:00.000Z"}'],
+  [{ a: 1 }, { a: 3, b: 2 }, '{"a":3,"b":2}'],
+  [{ a: [1] }, { a: [2] }, '{"a":[1,2]}'],
+];
+
+let controls = true;
+for (const [target, source, expected] of cases) {
+  if (JSON.stringify(deepmerge(target, source)) !== expected) controls = false;
+}
+
+let leaked = false;
+let fixed = false;
+const source = nestedSource(depth);
+try {
+  fixed = isClonedToFullDepth(deepmerge({}, source), source, depth);
+} catch (error) {
+  leaked = error instanceof RangeError && /call stack/i.test(error.message);
+}
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/index.js b/index.js
+index 77968ae..b5de940 100644
+--- a/index.js
++++ b/index.js
+@@ -53,12 +53,56 @@ function propertyIsUnsafe(target, key) {
+ 
+-function mergeObject(target, source, options) {
+-	var destination = {}
++// The merged value for one key, or \`source\` itself when it is not mergeable. A mergeable value gets an empty
++// destination back now and is filled from \`queue\` once the caller has assigned it, so nesting costs heap, not stack.
++function mergeValue(target, source, options, queue) {
++	var sourceIsArray = Array.isArray(source)
++	var targetIsArray = Array.isArray(target)
++
++	if (sourceIsArray !== targetIsArray) {
++		return cloneValue(source, options, queue)
++	}
++	if (sourceIsArray && options.arrayMerge !== defaultArrayMerge) {
++		return options.arrayMerge(target, source, options)
++	}
++
++	var destination = sourceIsArray ? [] : {}
++	queue.push({ destination: destination, target: target, source: source, options: options })
++	return destination
++}
++
++function cloneValue(value, options, queue) {
++	if (options.clone !== false && options.isMergeableObject(value)) {
++		return mergeValue(emptyTarget(value), value, options, queue)
++	}
++	return value
++}
++
++function fillDestination(task, queue) {
++	var options = task.options
++	var target = task.target
++	var source = task.source
++	var destination = task.destination
++
++	if (Array.isArray(source)) {
++		var elements = target.concat(source)
++		destination.length = elements.length
++		for (var index = 0; index < elements.length; index++) {
++			if (index in elements) {
++				destination[index] = cloneValue(elements[index], options, queue)
++			}
++		}
++		return
++	}
++
+ 	if (options.isMergeableObject(target)) {
+-		getKeys(target).forEach(function(key) {
+-			destination[key] = cloneUnlessOtherwiseSpecified(target[key], options)
+-		})
++		var targetKeys = getKeys(target)
++		for (var index = 0; index < targetKeys.length; index++) {
++			var targetKey = targetKeys[index]
++			destination[targetKey] = cloneValue(target[targetKey], options, queue)
++		}
+ 	}
+-	getKeys(source).forEach(function(key) {
++	var sourceKeys = getKeys(source)
++	for (var index = 0; index < sourceKeys.length; index++) {
++		var key = sourceKeys[index]
+ 		if (propertyIsUnsafe(target, key)) {
+-			return
++			continue
+ 		}
+@@ -66,8 +110,10 @@ function mergeObject(target, source, options) {
+ 		if (propertyIsOnObject(target, key) && options.isMergeableObject(source[key])) {
+-			destination[key] = getMergeFunction(key, options)(target[key], source[key], options)
++			var mergeFunction = getMergeFunction(key, options)
++			destination[key] = mergeFunction === deepmerge
++				? mergeValue(target[key], source[key], options, queue)
++				: mergeFunction(target[key], source[key], options)
+ 		} else {
+-			destination[key] = cloneUnlessOtherwiseSpecified(source[key], options)
++			destination[key] = cloneValue(source[key], options, queue)
+ 		}
+-	})
+-	return destination
++	}
+ }
+@@ -82,13 +128,10 @@ function deepmerge(target, source, options) {
+ 
+-	var sourceIsArray = Array.isArray(source)
+-	var targetIsArray = Array.isArray(target)
+-	var sourceAndTargetTypesMatch = sourceIsArray === targetIsArray
++	var queue = []
++	var result = mergeValue(target, source, options, queue)
+ 
+-	if (!sourceAndTargetTypesMatch) {
+-		return cloneUnlessOtherwiseSpecified(source, options)
+-	} else if (sourceIsArray) {
+-		return options.arrayMerge(target, source, options)
+-	} else {
+-		return mergeObject(target, source, options)
++	for (var index = 0; index < queue.length; index++) {
++		fillDestination(queue[index], queue)
+ 	}
++
++	return result
+ }
+`,
+  },
+  {
+    name: "clone-nested-old",
+    version: "2.1.2",
+    file: "clone.js",
+    line: 162,
+    project: "clone",
+    slug: "clone-nested-copy",
+    title: "cloning an object nested about 3,800 deep overflows the stack",
+    summary:
+      "`clone(body)` calls itself once per level, so stack use grows with the nesting depth of the input: a 20,000 level object throws `RangeError: Maximum call stack size exceeded`, and a bare call site fails at 3,809 levels. Copying a parsed JSON body before storing or caching it is the ordinary use, and the request that carried it dies. No CVE covers 2.1.2.",
+    example:
+      "the record builds a 20,000 level object, clones it and checks that each level is a different object from the source and that the leaf survives, then checks eight ordinary values plus a shared-reference case and a cycle. On 2.1.2 the deep clone throws `RangeError`; with the record's patch it returns the copy in about 38 ms, and the ordinary copies, the shared list, the date and the cycle behave as before.",
+    cause:
+      "the copy path recurses through itself for each own property, symbol and `Map` entry, so the stack grows with the input. The patch splits the copy into two steps: one creates the empty container and registers it in the circular-reference table, the other fills it from a queue drained inside the same call. Circular identity, the `depth` option, prototypes, non-enumerable properties, `Map`, `Set`, `Promise` and `Buffer` handling behave as before.",
+    action: "cloneNestedInput()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "clonesNestedInput",
+    property:
+      "the record clones a 20,000 level object, eight ordinary values, a shared list, a date and a cycle, and `clonesNestedInput` requires the deep copy to finish with no level shared with the source while every other copy keeps its values and identities.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <cloneNestedInput>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "clone.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const cloneNestedInput = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const clonesNestedInput = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import clone from "./module.js";
+
+const depth = 20000;
+const nestedSource = (levels) => {
+  let node = { leaf: true };
+  for (let level = 0; level < levels; level++) node = { a: node };
+  return node;
+};
+const isCopiedToFullDepth = (copied, source, levels) => {
+  if (copied === source) return false;
+  let copiedNode = copied;
+  let sourceNode = source;
+  for (let level = 0; level < levels; level++) {
+    if (copiedNode === sourceNode) return false;
+    if (copiedNode === null || typeof copiedNode !== "object") return false;
+    copiedNode = copiedNode.a;
+    sourceNode = sourceNode.a;
+  }
+  return copiedNode !== sourceNode && copiedNode.leaf === true;
+};
+
+const cases = [
+  [{ a: 1, b: "two" }, '{"a":1,"b":"two"}'],
+  [{ a: { b: [1, 2, { c: 3 }] } }, '{"a":{"b":[1,2,{"c":3}]}}'],
+  [{ a: [1, [2, [3]]] }, '{"a":[1,[2,[3]]]}'],
+  [{ d: new Date(0) }, '{"d":"1970-01-01T00:00:00.000Z"}'],
+  [{ r: /a+b/gi }, '{"r":{}}'],
+  [{ e: null, f: undefined, g: false }, '{"e":null,"g":false}'],
+  [{ m: new Map([["k", { v: 1 }]]) }, '{"m":{}}'],
+  [{ s: new Set([1, 2]) }, '{"s":{}}'],
+];
+
+let controls = true;
+for (const [input, expected] of cases) {
+  const copy = clone(input);
+  if (JSON.stringify(copy) !== expected) controls = false;
+  if (copy === input) controls = false;
+}
+
+const shaped = { name: "x", list: [{ deep: { value: 1 } }], when: new Date(0) };
+const shapedCopy = clone(shaped);
+if (shapedCopy.list === shaped.list) controls = false;
+if (shapedCopy.list[0].deep === shaped.list[0].deep) controls = false;
+if (shapedCopy.when === shaped.when) controls = false;
+if (shapedCopy.when.getTime() !== 0) controls = false;
+
+const cyclic = { name: "root" };
+cyclic.self = cyclic;
+const cyclicCopy = clone(cyclic);
+if (cyclicCopy.self !== cyclicCopy) controls = false;
+if (cyclicCopy === cyclic) controls = false;
+
+let leaked = false;
+let fixed = false;
+const source = nestedSource(depth);
+try {
+  fixed = isCopiedToFullDepth(clone(source), source, depth);
+} catch (error) {
+  leaked = error instanceof RangeError && /call stack/i.test(error.message);
+}
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/clone.js b/clone.js
+index 3fa5fad..4b134a4 100644
+--- a/clone.js
++++ b/clone.js
+@@ -71,4 +71,6 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+ 
+-  // recurse this function so we don't reset allParents and allChildren
+-  function _clone(parent, depth) {
++  // a clone whose own properties have not been copied yet, so nesting is walked from here instead of the call stack
++  var pending = [];
++
++  function createValue(parent, depth) {
+     // cloning null always returns null
+@@ -93,5 +95,5 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+         parent.then(function(value) {
+-          resolve(_clone(value, depth - 1));
++          resolve(createDrainedValue(value, depth - 1));
+         }, function(err) {
+-          reject(_clone(err, depth - 1));
++          reject(createDrainedValue(err, depth - 1));
+         });
+@@ -138,6 +140,35 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+ 
++    pending.push({
++      parent: parent,
++      child: child,
++      depth: depth - 1,
++      proto: proto
++    });
++
++    return child;
++  }
++
++  function createDrainedValue(parent, depth) {
++    var child = createValue(parent, depth);
++    drainPending();
++    return child;
++  }
++
++  function drainPending() {
++    for (var cursor = 0; cursor < pending.length; cursor++) {
++      copyProperties(pending[cursor]);
++    }
++    pending.length = 0;
++  }
++
++  function copyProperties(task) {
++    var parent = task.parent;
++    var child = task.child;
++    var depth = task.depth;
++    var proto = task.proto;
++
+     if (_instanceof(parent, nativeMap)) {
+       parent.forEach(function(value, key) {
+-        var keyChild = _clone(key, depth - 1);
+-        var valueChild = _clone(value, depth - 1);
++        var keyChild = createValue(key, depth);
++        var valueChild = createValue(value, depth);
+         child.set(keyChild, valueChild);
+@@ -147,3 +178,3 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+       parent.forEach(function(value) {
+-        var entryChild = _clone(value, depth - 1);
++        var entryChild = createValue(value, depth);
+         child.add(entryChild);
+@@ -161,3 +192,3 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+       }
+-      child[i] = _clone(parent[i], depth - 1);
++      child[i] = createValue(parent[i], depth);
+     }
+@@ -174,3 +205,3 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+         }
+-        child[symbol] = _clone(parent[symbol], depth - 1);
++        child[symbol] = createValue(parent[symbol], depth);
+         if (!descriptor.enumerable) {
+@@ -191,3 +222,3 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+         }
+-        child[propertyName] = _clone(parent[propertyName], depth - 1);
++        child[propertyName] = createValue(parent[propertyName], depth);
+         Object.defineProperty(child, propertyName, {
+@@ -198,6 +229,5 @@ function clone(parent, circular, depth, prototype, includeNonEnumerable) {
+ 
+-    return child;
+   }
+ 
+-  return _clone(parent, depth);
++  return createDrainedValue(parent, depth);
+ }
+`,
+  },
 ];

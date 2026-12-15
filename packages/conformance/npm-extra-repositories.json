@@ -888,5 +888,15 @@
     "name": "send-ifmatch-old",
     "repository": "https://github.com/pillarjs/send.git",
     "commit": "096a6148bea0b82ca974fe0016e6eac280869249"
+  },
+  {
+    "name": "deepmerge-nested-old",
+    "repository": "https://github.com/TehShrike/deepmerge.git",
+    "commit": "5b87756a5671635679001cbac72aa42f23472c81"
+  },
+  {
+    "name": "clone-nested-old",
+    "repository": "https://github.com/pvorb/node-clone.git",
+    "commit": "765941803d27761a6008cb1aa32b199f0c42deb2"
   }
 ]
