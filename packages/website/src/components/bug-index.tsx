@@ -6,6 +6,7 @@ import { BugName, FixLink, ProjectLogo } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
+import { BUGS_ROUTE } from "@/router";
 
 type BugTab = "all" | BugCategory;
 
@@ -15,6 +16,12 @@ const BUG_TABS: { value: BugTab; label: string }[] = [
   { value: "security", label: "Security" },
   { value: "performance", label: "Performance" },
 ];
+
+const CATEGORY_FILLS: Record<BugCategory, string> = {
+  security: "bg-destructive",
+  performance: "bg-syntax-number",
+  correctness: "bg-muted-foreground",
+};
 
 interface BugIndexState {
   bugs: BugListing[];
@@ -63,6 +70,9 @@ const BugIndexTabs = () => {
     >
       {BUG_TABS.map((tab) => (
         <ToggleGroup.Item key={tab.value} value={tab.value}>
+          {tab.value !== "all" && (
+            <span className={cn("mr-1.5 size-2 rounded-[2px]", CATEGORY_FILLS[tab.value])} />
+          )}
           {tab.label}
           <span className="ml-1 text-faint tabular-nums max-sm:hidden">
             {tab.value === "all"
@@ -72,6 +82,48 @@ const BugIndexTabs = () => {
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>
+  );
+};
+
+const BugIndexChart = () => {
+  const index = bugIndexContext.useParts();
+  const [hoveredBug, setHoveredBug] = useState<BugListing>();
+  const matches = new Set(index.matches);
+  return (
+    <figure aria-hidden className="flex flex-col gap-2.5">
+      <div
+        className="grid grid-cols-[repeat(auto-fill,minmax(0.75rem,1fr))] gap-0.5"
+        onPointerLeave={() => setHoveredBug(undefined)}
+      >
+        {Object.keys(CATEGORY_FILLS).flatMap((category) =>
+          index.bugs
+            .filter((bug) => bug.category === category)
+            .map((bug) => (
+              <a
+                key={bug.slug}
+                href={`${BUGS_ROUTE}/${bug.slug}`}
+                tabIndex={-1}
+                onPointerEnter={() => setHoveredBug(bug)}
+                className={cn(
+                  "aspect-square rounded-[2px] transition-opacity duration-150 ease-out hover:opacity-60 motion-reduce:transition-none",
+                  CATEGORY_FILLS[bug.category],
+                  !matches.has(bug) && "opacity-15 hover:opacity-15",
+                )}
+              />
+            )),
+        )}
+      </div>
+      <figcaption className="flex h-5 min-w-0 gap-2 text-sm text-faint">
+        {hoveredBug ? (
+          <>
+            <span className="shrink-0 font-medium text-foreground">{hoveredBug.project}</span>
+            <span className="truncate">{hoveredBug.title}</span>
+          </>
+        ) : (
+          "Each square is one bug."
+        )}
+      </figcaption>
+    </figure>
   );
 };
 
@@ -243,6 +295,7 @@ const BugIndexList = () => {
 
 export const BugIndex = {
   Root: BugIndexRoot,
+  Chart: BugIndexChart,
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   List: BugIndexList,
