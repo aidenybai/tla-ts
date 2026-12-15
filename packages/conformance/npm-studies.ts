@@ -264134,4 +264134,64 @@ console.log(JSON.stringify({ accepted }));`,
  const isDigit = /^[0-9]$/;
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isISO8601.js",
+    line: 6,
+    project: "validator.js",
+    slug: "validator-iso8601-leap-second",
+    title: "a timestamp with a leap second was rejected",
+    summary:
+      "`isISO8601` limited the seconds field to 59, so a timestamp that records a leap second, such as `2016-12-31T23:59:60Z`, was refused.",
+    example:
+      "ISO 8601 and RFC 3339 both allow the second to be 60 for a leap second; the pattern spelled the seconds as `[0-5]\\d`, so every such timestamp failed although the rest of the format was right.",
+    cause:
+      "The seconds field of both the plain and the strict-separator pattern was written as a two-digit class capped at 59. The fix allows 60 as well, and leaves 61 and above, the minute field and the calendar checks untouched.",
+    action: "checkLeapSecond()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLeapSecond",
+    property:
+      "`checkLeapSecond` validates the timestamp and records the answer. `keepsLeapSecond` requires it to be accepted while `23:59:61` and `23:60:00` stay rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLeapSecond>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLeapSecond = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLeapSecond = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isISO8601("2016-12-31T23:59:60Z", { strict: true });
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isISO8601.js b/src/lib/isISO8601.js
+--- a/src/lib/isISO8601.js
++++ b/src/lib/isISO8601.js
+@@ -4,5 +4,5 @@
+ // from http://goo.gl/0ejHHW
+-const iso8601 = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T\\s]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
++const iso8601 = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T\\s]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17(?:[0-5]\\d|60)([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
+ // same as above, except with a strict 'T' separator between date and time
+-const iso8601StrictSeparator = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17[0-5]\\d([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
++const iso8601StrictSeparator = /^([\\+-]?\\d{4}(?!\\d{2}\\b))((-?)((0[1-9]|1[0-2])(\\3([12]\\d|0[1-9]|3[01]))?|W([0-4]\\d|5[0-3])(-?[1-7])?|(00[1-9]|0[1-9]\\d|[12]\\d{2}|3([0-5]\\d|6[1-6])))([T]((([01]\\d|2[0-3])((:?)[0-5]\\d)?|24:?00)([\\.,]\\d+(?!:))?)?(\\17(?:[0-5]\\d|60)([\\.,]\\d+)?)?([zZ]|([\\+-])([01]\\d|2[0-3]):?([0-5]\\d)?)?)?)?$/;
+ /* eslint-enable max-len */
+`,
+  },
 ];
