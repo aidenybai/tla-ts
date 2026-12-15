@@ -2,8 +2,7 @@ import { IconChevronSm, IconSearch } from "@pierre/icons";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { BugName, COUNT_FORMAT, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
-import { useInView } from "@/hooks/use-in-view";
+import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -23,8 +22,6 @@ interface BugIndexState {
   setTab: (tab: BugTab) => void;
   query: string;
   setQuery: (query: string) => void;
-  project: string | undefined;
-  setProject: (project: string | undefined) => void;
   matches: BugListing[];
 }
 
@@ -38,19 +35,14 @@ interface BugIndexRootProps {
 const BugIndexRoot = (props: BugIndexRootProps) => {
   const [tab, setTab] = useState<BugTab>("all");
   const [query, setQuery] = useState("");
-  const [project, setProject] = useState<string>();
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = props.bugs.filter((bug) => {
     const text = `${bug.project} ${bug.title} ${bug.summary}`.toLowerCase();
-    return (
-      (tab === "all" || bug.category === tab) &&
-      (project === undefined || bug.project === project) &&
-      terms.every((term) => text.includes(term))
-    );
+    return (tab === "all" || bug.category === tab) && terms.every((term) => text.includes(term));
   });
   return (
     <bugIndexContext.PartsContext
-      value={{ bugs: props.bugs, tab, setTab, query, setQuery, project, setProject, matches }}
+      value={{ bugs: props.bugs, tab, setTab, query, setQuery, matches }}
     >
       {props.children}
     </bugIndexContext.PartsContext>
@@ -80,96 +72,6 @@ const BugIndexTabs = () => {
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>
-  );
-};
-
-const CHART_BARS = 8;
-const NARROW_CHART_BARS = 5;
-
-const getAxisTicks = (peak: number) => {
-  const magnitude = 10 ** Math.floor(Math.log10(peak));
-  const step = peak / magnitude > 3 ? magnitude : magnitude / 2;
-  return Array.from({ length: Math.ceil(peak / step) + 1 }, (_tick, position) => position * step);
-};
-
-const BugIndexChart = () => {
-  const index = bugIndexContext.useParts();
-  const chartRef = useRef<HTMLElement>(null);
-  const isInView = useInView(chartRef, { isOnce: true, amount: 0.5 });
-  const projects = [...Map.groupBy(index.bugs, (bug) => bug.project)]
-    .map((group) => ({
-      project: group[0],
-      count: group[1].length,
-      downloads: Math.max(...group[1].map((bug) => bug.downloads)),
-    }))
-    .sort((left, right) => right.downloads - left.downloads)
-    .slice(0, CHART_BARS);
-  const ticks = getAxisTicks(projects[0].downloads);
-  const ceiling = ticks[ticks.length - 1];
-  return (
-    <figure ref={chartRef} className="flex flex-col gap-4 text-xs tabular-nums">
-      <figcaption className="text-sm text-faint">
-        Weekly npm downloads of the most used packages with a bug
-      </figcaption>
-      <div className="grid grid-cols-[auto_1fr] gap-x-3">
-        <div className="flex h-48 flex-col-reverse justify-between text-right text-faint">
-          {ticks.map((tick) => (
-            <span key={tick} className="h-0 leading-0">
-              {COUNT_FORMAT.format(tick)}
-            </span>
-          ))}
-        </div>
-        <div className="relative h-48">
-          <div className="absolute inset-0 flex flex-col justify-between">
-            {ticks.map((tick) => (
-              <span key={tick} className="border-t border-dashed border-border" />
-            ))}
-          </div>
-          <div className="absolute inset-0 flex items-end gap-3 px-2">
-            {projects.map((bar, position) => (
-              <button
-                key={bar.project}
-                type="button"
-                aria-label={`${bar.project}, ${bar.count} bugs, ${COUNT_FORMAT.format(bar.downloads)} downloads per week`}
-                aria-pressed={index.project === bar.project}
-                onClick={() =>
-                  index.setProject(index.project === bar.project ? undefined : bar.project)
-                }
-                className={cn(
-                  "group flex h-full flex-1 cursor-pointer items-end outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint",
-                  position >= NARROW_CHART_BARS && "max-sm:hidden",
-                )}
-              >
-                <span
-                  style={{
-                    height: `${(bar.downloads / ceiling) * 100}%`,
-                    scale: `1 ${isInView ? 1 : 0}`,
-                    transitionDelay: `${position * 40}ms`,
-                  }}
-                  className={cn(
-                    "w-full origin-bottom rounded-t-sm bg-linear-to-b from-syntax-number to-syntax-number/10 transition-[scale,opacity] duration-700 ease-(--ease-out) group-hover:opacity-80 motion-reduce:transition-none forced-colors:bg-[CanvasText]",
-                    index.project !== undefined && index.project !== bar.project && "opacity-30",
-                  )}
-                />
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="col-start-2 mt-2 flex gap-3 px-2 text-center leading-tight text-faint">
-          {projects.map((bar, position) => (
-            <span
-              key={bar.project}
-              className={cn(
-                "min-w-0 flex-1 wrap-anywhere",
-                position >= NARROW_CHART_BARS && "max-sm:hidden",
-              )}
-            >
-              {bar.project}
-            </span>
-          ))}
-        </div>
-      </div>
-    </figure>
   );
 };
 
@@ -343,7 +245,6 @@ const BugIndexList = () => {
 
 export const BugIndex = {
   Root: BugIndexRoot,
-  Chart: BugIndexChart,
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   List: BugIndexList,

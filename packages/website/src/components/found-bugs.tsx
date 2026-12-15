@@ -3,7 +3,6 @@ import { cn } from "cn";
 import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
-import { Link } from "@/components/ui/link";
 import { type BugListing, getDiffSummary } from "@/lib/site-data";
 import { BUGS_ROUTE, getBugPatchRoute } from "@/router";
 
@@ -172,7 +171,7 @@ export const FixLink = (props: BugProps) => (
   </a>
 );
 
-export const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
+const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
@@ -183,7 +182,12 @@ interface ProjectStatsProps {
 }
 
 export const ProjectStats = (props: ProjectStatsProps) => (
-  <span className={cn("flex shrink-0 items-center gap-3 text-faint tabular-nums", props.className)}>
+  <span
+    className={cn(
+      "flex shrink-0 items-center gap-2.5 text-xs text-faint tabular-nums",
+      props.className,
+    )}
+  >
     {props.bug.stars > 0 && (
       <span className="flex items-center gap-1" title="GitHub stars">
         <IconStar className="size-3" />
@@ -206,7 +210,6 @@ export const BugSource = (props: BugProps) => (
       {props.bug.project}
     </span>
     <ProjectStats bug={props.bug} />
-    <Link href={getBugPatchRoute(props.bug.slug)}>Proposed patch</Link>
     <FixLink bug={props.bug} />
   </p>
 );
