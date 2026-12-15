@@ -262279,4 +262279,193 @@ index 6be71a1..1cce8e1 100644
        drainStream(req)
 `,
   },
+  {
+    name: "multer-orphan-old",
+    version: "2.3.0",
+    file: "lib/make-middleware.js",
+    line: 129,
+    project: "multer",
+    slug: "multer-orphan-before-path",
+    title: "an upload aborted before its filename resolved left a complete file behind",
+    summary:
+      "when a request was aborted after the file part had closed but before the asynchronous `filename` callback assigned a path, the cleanup list did not contain the file, so the engine finished writing it and nothing removed it (CVE-2026-88932).",
+    example:
+      "the record copies the upstream fixture: a multipart request whose `content-length` is never satisfied, a 4 KB file part closed by the next part's header, and `filename` deferred by 200 ms. It aborts at 60 ms and waits. In 2.3.0 the upload directory ends up with one orphan file; in 2.4.0 it is empty. A complete upload with the same storage still keeps its file.",
+    cause:
+      "`finishAbort` only removed files that already had `file.path`. The fix records that the abort cleanup has committed and makes a late-completing `_handleFile` remove its own file, as upstream 53337f9 and release 2.4.0 do.",
+    action: "abortUpload()",
+    observation: "orphans",
+    actual: 1,
+    expected: 0,
+    invariant: "removesOrphan",
+    property:
+      "the record aborts one upload inside the async filename window and completes a second one, and `removesOrphan` requires no file in the aborted directory and exactly one in the completed directory.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ orphans = 1
+/\ kept = 1
+
+State 2: <abortUpload>
+/\ tested = TRUE
+/\ orphans = 1
+/\ kept = 1`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let orphans = 1;
+let kept = 1;
+
+export const abortUpload = () => {
+  tested = true;
+  orphans = outputs.orphans;
+  kept = outputs.kept;
+};
+
+export const removesOrphan = () => !tested || (orphans === 0 && kept === 1);`,
+    record: `import http from "node:http";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const storage = (destination) =>
+  multer.diskStorage({
+    destination,
+    filename: (request, file, callback) => setTimeout(() => callback(null, "upload.bin"), 200),
+  });
+
+const orphanDirectory = mkdtempSync(join(tmpdir(), "multer-orphan-"));
+const keptDirectory = mkdtempSync(join(tmpdir(), "multer-kept-"));
+
+const server = http.createServer((request, response) => {
+  const destination = request.url === "/keep" ? keptDirectory : orphanDirectory;
+  multer({ storage: storage(destination) }).single("file")(request, response, () => {
+    response.statusCode = 200;
+    response.end("ok");
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const boundary = "BeforePathBound";
+const preamble = \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="x.bin"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n\`;
+const chunk = Buffer.alloc(4096, 0x41);
+const closePart = \`\\r\\n--\${boundary}\\r\\nContent-Disposition: form-data; name="next"\\r\\n\\r\\n\`;
+
+const client = http.request({
+  host: "127.0.0.1",
+  port: server.address().port,
+  path: "/abort",
+  method: "POST",
+  headers: {
+    "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+    "content-length": Buffer.byteLength(preamble) + chunk.length + Buffer.byteLength(closePart) + 1024,
+  },
+});
+client.on("error", () => {});
+client.write(preamble);
+client.write(chunk);
+client.write(closePart);
+await new Promise((resolve) => setTimeout(() => { client.destroy(); resolve(); }, 60));
+await new Promise((resolve) => setTimeout(resolve, 700));
+
+const complete = Buffer.from(
+  \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="ok.bin"\\r\\n\\r\\nhello\\r\\n--\${boundary}--\\r\\n\`,
+);
+await new Promise((resolve) => {
+  const request = http.request(
+    {
+      host: "127.0.0.1",
+      port: server.address().port,
+      path: "/keep",
+      method: "POST",
+      headers: {
+        "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+        "content-length": complete.length,
+      },
+    },
+    (response) => response.resume().on("end", resolve),
+  );
+  request.on("error", () => resolve());
+  request.end(complete);
+});
+
+const orphans = readdirSync(orphanDirectory).length;
+const kept = readdirSync(keptDirectory).length;
+server.closeAllConnections();
+server.close();
+
+console.log(JSON.stringify({ orphans, kept }));
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index ac912cc..2efa3a3 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -129,6 +129,8 @@ function makeMiddleware (setup) {
+     var isDone = false
+     var readFinished = false
+     var errorOccured = false
++    var abortCleanupDone = false
++    var abortRemovedFiles = new Set()
+     var pendingWrites = new Counter()
+     var uploadedFiles = []
+     var pendingFiles = []
+@@ -175,13 +177,19 @@ function makeMiddleware (setup) {
+       errorOccured = true
+ 
+       function finishAbort () {
++        // Mark that the abort cleanup has committed its removal list. A file
++        // whose engine completes after this point was not in that list, so the
++        // completion callback must remove it directly (see _handleFile).
++        abortCleanupDone = true
++
+         function remove (file, cb) {
+           storage._removeFile(req, file, cb)
+         }
+ 
+-        var filesToRemove = uploadedFiles.concat(
+-          pendingFiles.filter(function (f) { return f.path })
+-        )
++        var pendingToRemove = pendingFiles.filter(function (f) { return f.path })
++        pendingToRemove.forEach(function (f) { abortRemovedFiles.add(f) })
++
++        var filesToRemove = uploadedFiles.concat(pendingToRemove)
+         pendingFiles = []
+ 
+         removeUploadedFiles(filesToRemove, remove, function (err, storageErrors) {
+@@ -368,6 +376,28 @@ function makeMiddleware (setup) {
+ 
+           var fileInfo = { ...file, ...info }
+ 
++          // If the abort cleanup already ran while the engine was still
++          // naming/writing this file, finishAbort has drained uploadedFiles and
++          // will not run again, so pushing here would orphan the file. Remove it
++          // directly (this also covers engines slower than the abort: multer-s3,
++          // GridFS, async filename). While the abort is still waiting on pending
++          // writes, fall through so finishAbort cleans it and keeps storageErrors.
++          if (abortCleanupDone) {
++            // finishAbort already removed this file if it had a path when the
++            // abort ran; removing again could double-clean an engine that does
++            // not support it. Just settle the bookkeeping in that case.
++            if (abortRemovedFiles.has(file)) {
++              appender.removePlaceholder(placeholder)
++              decrementPendingWrites()
++              return
++            }
++
++            return storage._removeFile(req, fileInfo, function () {
++              appender.removePlaceholder(placeholder)
++              decrementPendingWrites()
++            })
++          }
++
+           appender.replacePlaceholder(placeholder, fileInfo)
+           uploadedFiles.push(fileInfo)
+           decrementPendingWrites()
+`,
+  },
 ];
