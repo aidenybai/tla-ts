@@ -843,6 +843,23 @@ export const parse = (
     return items;
   };
 
+  const parseTlapmList = <Item>(first: Item, parseItem: () => Item) => {
+    const items = [first];
+    if (!isAt(",")) return items;
+    const parseNext = () => {
+      advance();
+      return parseItem();
+    };
+    withRestorePoint(() => {
+      do {
+        const item = attempt(parseNext);
+        if (item === undefined) break;
+        items.push(item);
+      } while (isAt(","));
+    });
+    return items;
+  };
+
   const isBindableAt = (offset: number) => peek(offset).kind === "Identifier" && !isAt("@", offset);
 
   const isBoundAhead = (start = 0) => {
@@ -2345,19 +2362,7 @@ export const parse = (
   // tlapm's usebody reads facts while an expression starts after the comma.
   const parseTlapmFacts = (): Fact[] => {
     const first = attempt(parseExpression);
-    if (!first) return [];
-    const facts = [first];
-    withRestorePoint(() => {
-      while (isAt(",")) {
-        const fact = attempt(() => {
-          advance();
-          return parseExpression();
-        });
-        if (!fact) return;
-        facts.push(fact);
-      }
-    });
-    return facts;
+    return first ? parseTlapmList(first, parseExpression) : [];
   };
 
   const parseFacts = () => {
@@ -2450,21 +2455,6 @@ export const parse = (
     return expression;
   };
 
-  const parseTlapmHypotheses = () => {
-    const assumptions = [parseHypothesis()];
-    withRestorePoint(() => {
-      while (true) {
-        const assumption = attempt(() => {
-          expect(",");
-          return parseHypothesis();
-        });
-        if (assumption === undefined) break;
-        assumptions.push(assumption);
-      }
-    });
-    return assumptions;
-  };
-
   const parseAssumeProve = (): AssumeProve => {
     const start = cursor;
     const location = getLocation(peek());
@@ -2472,7 +2462,9 @@ export const parse = (
     if (isBoxed) advance();
     expect("ASSUME");
     const parseSequent = (): AssumeProve => {
-      const assumptions = isTlapm ? parseTlapmHypotheses() : parseSeparated(parseHypothesis);
+      const assumptions = isTlapm
+        ? parseTlapmList(parseHypothesis(), parseHypothesis)
+        : parseSeparated(parseHypothesis);
       const isProveBoxed = isBoxAt("PROVE");
       if (isProveBoxed) advance();
       expect("PROVE");
