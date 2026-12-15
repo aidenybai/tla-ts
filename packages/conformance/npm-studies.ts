@@ -259975,4 +259975,110 @@ index 4ddb1fd..a1d973a 100644
  				// the proxy cannot be unwrapped when passed back to host functions.
 `,
   },
+  {
+    name: "next-headers-old",
+    version: "15.5.28",
+    file: "packages/next/src/server/send-response.ts",
+    line: 57,
+    project: "next",
+    slug: "next-forbidden-header-forwarding",
+    title: "a decoded response forwarded the framing headers of the compressed body",
+    summary:
+      "`sendResponse` copied every header from the fetched `Response` to the outbound response, so when fetch had transparently decompressed a gzip body it still forwarded `content-encoding: gzip`, `content-length` and `transfer-encoding`, leaving the client to decode a body that was no longer encoded (stale-compressed-framing).",
+    example:
+      "the record hands `sendResponse` a `Response` with no body and `content-encoding: gzip`, `content-length: 10`, `transfer-encoding: chunked` and a marker `x-kept`, then inspects the headers it appends. In 15.5.28 all four are copied; in 15.5.29 only `x-kept` is, because the framing headers are dropped and the runtime frames the body itself.",
+    cause:
+      "the header copy loop had no notion of framing: it guarded only `x-middleware-set-cookie`, `set-cookie` and duplicates. The fix skips `content-length`, `content-encoding` and `transfer-encoding`, matching the sandbox's `FORBIDDEN_HEADERS`, as upstream 15.5.29 does.",
+    action: "sendResponse()",
+    observation: "forwarded",
+    actual: true,
+    expected: false,
+    invariant: "stripsFraming",
+    property:
+      "the record sends a bodiless decoded response with framing headers and a marker, and `stripsFraming` requires `content-encoding` not to be forwarded while the marker still is.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ forwarded = TRUE
+/\ kept = TRUE
+
+State 2: <sendResponse>
+/\ tested = TRUE
+/\ forwarded = TRUE
+/\ kept = TRUE`,
+    states: 2,
+    dependencies: ["@opentelemetry/api@1.10.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let forwarded = true;
+let kept = true;
+
+export const sendResponse = () => {
+  tested = true;
+  forwarded = outputs.forwarded === true;
+  kept = outputs.kept === true;
+};
+
+export const stripsFraming = () => !tested || (!forwarded && kept);`,
+    record: `const headers = new Headers({
+  "content-encoding": "gzip",
+  "content-length": "10",
+  "transfer-encoding": "chunked",
+  "x-kept": "yes",
+});
+const response = new Response(null, { status: 204, headers });
+const appended = [];
+const res = {
+  statusCode: 0,
+  statusMessage: "",
+  getHeader: () => undefined,
+  appendHeader: (name, value) => appended.push([name.toLowerCase(), value]),
+  originalResponse: { end: () => {} },
+};
+
+const { sendResponse } = await import("./package/build-bundle/send-response.js");
+await sendResponse({ method: "GET" }, res, response);
+const forwarded = Object.fromEntries(appended);
+
+console.log(
+  JSON.stringify({
+    forwarded: forwarded["content-encoding"] === "gzip",
+    kept: forwarded["x-kept"] === "yes",
+  }),
+);
+`,
+    patch: `diff --git a/packages/next/src/server/send-response.ts b/packages/next/src/server/send-response.ts
+index 94b720ca..ae208388 100644
+--- a/packages/next/src/server/send-response.ts
++++ b/packages/next/src/server/send-response.ts
+@@ -4,6 +4,16 @@ import { isNodeNextResponse } from './base-http/helpers'
+ import { pipeToNodeResponse } from './pipe-readable'
+ import { splitCookiesString } from './web/utils'
+ 
++// The body may have been transparently decoded (e.g. fetch decompresses a
++// gzip body but preserves the original headers), in which case forwarding
++// these headers produces invalid response framing. Matches FORBIDDEN_HEADERS
++// in web/sandbox/sandbox.ts.
++const FORBIDDEN_HEADERS = [
++  'content-length',
++  'content-encoding',
++  'transfer-encoding',
++]
++
+ /**
+  * Sends the response on the underlying next response object.
+  *
+@@ -47,6 +57,10 @@ export async function sendResponse(
+         return
+       }
+ 
++      if (FORBIDDEN_HEADERS.includes(name)) {
++        return
++      }
++
+       // The append handling is special cased for \`set-cookie\`.
+       if (name.toLowerCase() === 'set-cookie') {
+         // TODO: (wyattjoh) replace with native response iteration when we can upgrade undici
+`,
+  },
 ];
