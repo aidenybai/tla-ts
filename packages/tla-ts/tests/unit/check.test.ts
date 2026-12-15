@@ -2781,6 +2781,17 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("covers an operator that is both an action constraint and a state constraint once for each, where TLC's CostModelCreator crashes", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nBelow == x < 2\n====",
+      "INIT Init\nNEXT Next\nACTION_CONSTRAINT Below\nCONSTRAINT Below",
+    );
+    expect(lines?.slice(2)).toEqual([
+      ["line 6, col 10 to line 6, col 14 of module M: 1"],
+      ["line 6, col 10 to line 6, col 14 of module M: 3"],
+    ]);
+  });
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
