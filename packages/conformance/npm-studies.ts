@@ -265587,4 +265587,143 @@ index cc0d7bb..77cb99e 100644
            partName = disp.params.name;
 `,
   },
+  {
+    name: "marked-nest-old",
+    version: "18.4.2",
+    file: "src/Tokenizer.ts",
+    line: 364,
+    project: "marked",
+    slug: "marked-block-nesting",
+    title: "a deeply quoted document runs out of stack instead of reporting a limit",
+    summary:
+      "`marked.parse('>'.repeat(3000) + ' x')` throws `RangeError: Maximum call stack size exceeded`: the block quote tokenizer lexes its content by calling the lexer again, and nothing counts the levels. The depth at which it dies is whatever stack the caller has left, so the same Markdown renders in one handler and crashes in another. No CVE covers 18.4.2.",
+    example:
+      "the record parses 3,000 nested quotes, 900 nested quotes, one quoted line and one list item. On 18.4.2 the 3,000-level document dies with `RangeError`; with the record's patch it raises `block nesting exceeded 1000`, 900 levels still parse, and the quoted line and the list item render exactly as before.",
+    cause:
+      "`blockquote` calls `lexer.blockTokens` for the text it stripped a marker from, and a list item does the same for its text, so nesting in the input becomes nesting in the JavaScript stack. The patch counts those two calls: it raises the depth before lexing the nested run, lowers it afterwards, and throws a named error once `maxNesting` is reached, with the limit defaulting to 1,000 and settable on the options.",
+    action: "parseDocument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "boundsNesting",
+    property:
+      "the record parses a very deep quote, a quote below the limit, a quoted line and a list item, and `boundsNesting` requires the deep document to report the named limit instead of the stack while the shallower documents render unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseDocument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseDocument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const boundsNesting = () => !tested || (!leaked && fixed && controls);`,
+    record: `const { marked } = await import("./module.js");
+
+const errorFor = (fn) => {
+  try {
+    fn();
+    return "none";
+  } catch (error) {
+    return error.name + ": " + String(error.message).split("\\n")[0];
+  }
+};
+
+const crash = errorFor(() => marked.parse(">".repeat(3000) + " x"));
+const boundary = errorFor(() => marked.parse(">".repeat(900) + " x"));
+const small = marked.parse("> quoted");
+const list = marked.parse("- item");
+
+const leaked = crash === "RangeError: Maximum call stack size exceeded";
+const fixed = crash === "Error: block nesting exceeded 1000" && boundary === "none";
+const controls = small.startsWith("<blockquote>") && list.includes("<li>item</li>");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/src/Lexer.ts b/src/Lexer.ts
+index d812cd5b..3c2ed9fc 100644
+--- a/src/Lexer.ts
++++ b/src/Lexer.ts
+@@ -27,2 +27,4 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+     inBlockquote: boolean;
++    /** how many block quotes and list items are being lexed around this run */
++    blockDepth: number;
+     /** the last block token lexed in the current block run, so a tokenizer can check the token before it */
+@@ -52,2 +54,3 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+       inBlockquote: false,
++      blockDepth: 0,
+     };
+@@ -129,2 +132,15 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+   blockTokens(src: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList;
++  nestedBlockTokens(src: string, tokens: Token[], lastParagraphClipped = false): Token[] {
++    const maxNesting = this.options.maxNesting ?? 1000;
++    if (this.state.blockDepth >= maxNesting) {
++      throw new Error(\`block nesting exceeded \${maxNesting}\`);
++    }
++    this.state.blockDepth++;
++    try {
++      return this.blockTokens(src, tokens, lastParagraphClipped);
++    } finally {
++      this.state.blockDepth--;
++    }
++  }
++
+   blockTokens(src: string, tokens: Token[] = [], lastParagraphClipped = false) {
+diff --git a/src/MarkedOptions.ts b/src/MarkedOptions.ts
+index 09fec465..0fcf3bb9 100644
+--- a/src/MarkedOptions.ts
++++ b/src/MarkedOptions.ts
+@@ -122,2 +122,9 @@ export interface MarkedOptions<ParserOutput = string, RendererOutput = string> e
+ 
++  /**
++   * Maximum nesting depth for block quotes and list items.
++   *
++   * @defaultValue \`1000\`
++   */
++  maxNesting?: number;
++
+   /**
+diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+index 4816db3e..1511551d 100644
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -363,3 +363,3 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+         this.lexer.state.inBlockquote = true;
+-        this.lexer.blockTokens(currentText, tokens, true);
++        this.lexer.nestedBlockTokens(currentText, tokens, true);
+         this.lexer.state.top = top;
+@@ -811,3 +811,3 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+         queueStarts.push(this.lexer.inlineQueue.length);
+-        item.tokens = this.lexer.blockTokens(item.text, []);
++        item.tokens = this.lexer.nestedBlockTokens(item.text, []);
+ 
+diff --git a/src/defaults.ts b/src/defaults.ts
+index 28314f36..b352a7d8 100644
+--- a/src/defaults.ts
++++ b/src/defaults.ts
+@@ -12,2 +12,3 @@ export function _getDefaults<ParserOutput = string, RendererOutput = string>():
+     hooks: null,
++    maxNesting: 1000,
+     pedantic: false,
+`,
+  },
 ];

@@ -813,5 +813,10 @@
     "name": "bb-name-old",
     "repository": "https://github.com/mscdex/busboy.git",
     "commit": "9aadb7afbcb8c70c81c93b1018313c1b1835afb0"
+  },
+  {
+    "name": "marked-nest-old",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "26199fe769c96a33b4c0fc4c9a490b87a7c20220"
   }
 ]
