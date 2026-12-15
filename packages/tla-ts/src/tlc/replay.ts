@@ -25,7 +25,6 @@ import {
   restoreFrames,
   runAtCoverageNode,
   runReportedInto,
-  type ChargedBound,
   type Coverage,
 } from "../coverage";
 import {
@@ -37,6 +36,7 @@ import {
   freezeCallStack,
   getArgumentTuple,
   getBodyLiteral,
+  getBoundElements,
   getChargedBounds,
   getLazyFunction,
   hasLookupValue,
@@ -977,22 +977,18 @@ const getBindings = (
   node: number,
 ) => {
   const bindings: (Scope | undefined)[] = [];
-  const version = replay.environment.runtime.version;
   const coverage = replay.coverage;
-  const bounded = runAt(replay, node, () =>
-    coverage
-      ? getChargedBounds(expression.bounds, context, coverage, version)
-      : mapBoundSets(expression.bounds, (set): ChargedBound => {
-          const value = evaluate(set, context);
-          return { kind: "Listed", value, elements: getQuantifierElements(value, set, version) };
-        }),
-  );
-  const sets = bounded.map((item) => item.elements);
+  const bounded =
+    coverage &&
+    runAtCoverageNode(coverage, node, () => getChargedBounds(expression.bounds, context, coverage));
+  const sets = bounded
+    ? bounded.map((item) => item.elements)
+    : getBoundElements(expression.bounds, context);
   forEachBoundElement(expression.bounds, sets, context.scope, (bound) => {
     bindings.push(bound);
     return false;
   });
-  const charge = coverage && chargeContexts(coverage, bounded);
+  const charge = coverage && bounded && chargeContexts(coverage, bounded);
   return { bindings, charge };
 };
 

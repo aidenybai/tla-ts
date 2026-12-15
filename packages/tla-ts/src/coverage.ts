@@ -1966,7 +1966,7 @@ export const getChargedBound = (
 ): ChargedBound => {
   const drained = isNormalized ? drainChargedSet(coverage, value, false) : undefined;
   return drained === undefined
-    ? { kind: "Listed", value, elements: getElements() }
+    ? { kind: "Listed", value, elements: getChargedElements(coverage, value, getElements) }
     : { kind: "Drained", value, elements: drained };
 };
 

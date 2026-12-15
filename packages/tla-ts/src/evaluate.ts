@@ -53,7 +53,6 @@ import {
   enterFrames,
   exitFrames,
   getChargedBound,
-  getChargedElements,
   getCoverageFrames,
   getCoverageNode,
   getLazyValueNode,
@@ -1013,18 +1012,15 @@ export const forEachBinding = (
   visit: (scope: Scope | undefined) => boolean,
 ) => forEachBoundElement(bounds, getBoundElements(bounds, context), context.scope, visit);
 
-export const getChargedBounds = (
-  bounds: Bound[],
-  context: Context,
-  coverage: Coverage,
-  version: TlcVersion,
-) =>
-  mapBoundSets(bounds, (set) => {
+export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
+  const version = context.environment.runtime.version;
+  return mapBoundSets(bounds, (set) => {
     const value = evaluate(set, context);
     return getChargedBound(coverage, value, version !== "1.7.4", () =>
-      getChargedElements(coverage, value, () => getQuantifierElements(value, set, version)),
+      getQuantifierElements(value, set, version),
     );
   });
+};
 
 const forEachChargedBinding = (
   bounds: Bound[],
@@ -1032,7 +1028,7 @@ const forEachChargedBinding = (
   coverage: Coverage,
   visit: (scope: Scope | undefined) => boolean,
 ) => {
-  const bounded = getChargedBounds(bounds, context, coverage, context.environment.runtime.version);
+  const bounded = getChargedBounds(bounds, context, coverage);
   const charge = chargeContexts(coverage, bounded);
   const sets = bounded.map((item) => item.elements);
   return forEachBoundElement(bounds, sets, context.scope, (scope) => {
@@ -4456,9 +4452,7 @@ const compileSetComprehension = (
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
       const bound = getChargedBound(coverage, base, true, () =>
-        getChargedElements(coverage, base, () =>
-          getNormalizedElements(base, set, context.environment.runtime.version),
-        ),
+        getNormalizedElements(base, set, context.environment.runtime.version),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
     };
