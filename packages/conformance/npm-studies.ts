@@ -263219,4 +263219,101 @@ index 9022443..4c16c66 100644
  const ipv6Regex = /^(::)?(((\\d{1,3}\\.){3}(\\d{1,3}){1})?([0-9a-f]){0,4}:{0,2}){1,8}(::)?$/i;
 `,
   },
+  {
+    name: "ip-equality-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 274,
+    project: "ip",
+    slug: "ip-equality-short-form",
+    title: "the current release cannot compare the loopback spellings it accepts elsewhere",
+    summary:
+      "`isEqual('127.0.0.1', '127.1')` throws `Invalid ip address`, and `isEqual('127.1', '127.1')` throws too, because the comparison converts both sides with `toBuffer`, which accepts only four decimal octets. A guard comparing a candidate host with an allowlisted address therefore crashes on a valid spelling. No CVE covers it.",
+    example:
+      "the record compares a dotted loopback with its short form, the short form with itself, a hexadecimal loopback with the dotted one, and two distinct addresses. In 2.0.1 all but the distinct pair throw; with the record's patch the equal spellings compare true, reflexivity holds, and distinct addresses still compare false.",
+    cause:
+      "`isEqual` delegates to `toBuffer`, which rejects every inet_aton spelling other than four decimal octets, while `isPrivate` normalizes through `normalizeToLong`. The patch normalizes colon-free addresses the same way before the buffer comparison, so both functions agree on which strings name a host.",
+    action: "isEqual()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "comparesHosts",
+    property:
+      "the record compares short, hexadecimal and dotted spellings and a distinct pair, and `comparesHosts` requires every valid spelling to compare without throwing while unequal addresses stay unequal.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ reflexive = FALSE
+/\ equal = FALSE
+/\ distinct = TRUE
+
+State 2: <isEqual>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ reflexive = FALSE
+/\ equal = FALSE
+/\ distinct = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let reflexive = false;
+let equal = false;
+let distinct = true;
+
+export const isEqual = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  reflexive = outputs.reflexive === true;
+  equal = outputs.equal === true;
+  distinct = outputs.distinct === true;
+};
+
+export const comparesHosts = () => !tested || (!threw && reflexive && equal && distinct);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let threw = false;
+try {
+  ip.isEqual("127.0.0.1", "127.1");
+} catch (error) {
+  threw = true;
+}
+let reflexive = false;
+try {
+  reflexive = ip.isEqual("127.1", "127.1") === true;
+} catch (error) {
+  reflexive = false;
+}
+let equal = false;
+try {
+  equal = ip.isEqual("0x7f.1", "127.0.0.1") === true;
+} catch (error) {
+  equal = false;
+}
+const distinct = ip.isEqual("10.0.0.1", "10.0.0.2") === false;
+
+console.log(JSON.stringify({ threw, reflexive, equal, distinct }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..6129662 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -274,2 +274,11 @@ ip.or = function (a, b) {
+ ip.isEqual = function (a, b) {
++  const normalize = (addr) => {
++    if (/:/.test(addr)) {
++      return addr;
++    }
++    const value = ip.normalizeToLong(addr);
++    return value >= 0 ? ip.fromLong(value) : addr;
++  };
++  a = normalize(a);
++  b = normalize(b);
+   a = ip.toBuffer(a);
+`,
+  },
 ];
