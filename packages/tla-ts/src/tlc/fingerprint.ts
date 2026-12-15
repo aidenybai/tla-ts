@@ -329,7 +329,12 @@ export const getRecordTwoFieldExtension = (
   return extension;
 };
 
-export const getQuadExtension = (firstKey: Value, firstValue: Value, secondKey: Value, secondValue: Value) => {
+export const getQuadExtension = (
+  firstKey: Value,
+  firstValue: Value,
+  secondKey: Value,
+  secondValue: Value,
+) => {
   const outerHigh = high;
   const outerLow = low;
   high = 0;

@@ -710,7 +710,9 @@ export const mapScoped = <State>(
     case "Dot":
     case "Parens": {
       const innerExpr = map(state, expression.expression);
-      return innerExpr === expression.expression ? expression : { ...expression, expression: innerExpr };
+      return innerExpr === expression.expression
+        ? expression
+        : { ...expression, expression: innerExpr };
     }
     case "If": {
       const alternative = map(state, expression.alternative);

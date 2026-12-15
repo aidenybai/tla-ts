@@ -1456,7 +1456,8 @@ const getMaskHasExpr = (
   if (parts !== undefined) {
     const all = [...parts.prefix.map(String), ...parts.items];
     if (all.length === 2) return `RP[${poolIndex}].has2(${setCode}, ${all[0]}, ${all[1]})`;
-    if (all.length === 3) return `RP[${poolIndex}].has3(${setCode}, ${all[0]}, ${all[1]}, ${all[2]})`;
+    if (all.length === 3)
+      return `RP[${poolIndex}].has3(${setCode}, ${all[0]}, ${all[1]}, ${all[2]})`;
   }
   return `RP[${poolIndex}].has(${setCode}, ${item.emit()})`;
 };
@@ -1495,10 +1496,7 @@ const getConstantElements = (value: Value) => {
 const getEmptyRecordCode = (program: Program, record: RecType) =>
   record.shapes.length === 1 ? "H.EMPTY" : addConstant(program, [getShapeIndex(record, [])]);
 
-const getEmptyMap = (map: MapType, plains: Plains) => [
-  isMapKeyMask(map.keys, plains) ? 0 : [],
-  [],
-];
+const getEmptyMap = (map: MapType, plains: Plains) => [isMapKeyMask(map.keys, plains) ? 0 : [], []];
 
 const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
   if (typeof value === "object" && value.kind === "LazyFunction") {
@@ -1633,7 +1631,8 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
     };
   }
   if (resolved.kind === "Set") {
-    if (isIntMask(resolved, plains)) return (plain) => createSortedSet(getMaskElements(Number(plain)));
+    if (isIntMask(resolved, plains))
+      return (plain) => createSortedSet(getMaskElements(Number(plain)));
     if (isStrMask(resolved, plains)) {
       return (plain) =>
         createSet(getMaskElements(Number(plain)).map((atom) => plains.values[atom]));
@@ -1973,7 +1972,8 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             `dt${name}[ot${name} + 2]`,
             `zt${name}`,
           );
-          const tailItem = pack !== undefined ? `(pv${name} & ${pack.mask})` : `${name}[${pairEnd}]`;
+          const tailItem =
+            pack !== undefined ? `(pv${name} & ${pack.mask})` : `${name}[${pairEnd}]`;
           tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
         }
         if (pack !== undefined) {
@@ -4455,11 +4455,7 @@ const bindPattern = (
     scope,
   );
 
-const hasNonEmptyConstantBounds = (
-  program: Program,
-  bounds: readonly Bound[],
-  scope: TierScope,
-) =>
+const hasNonEmptyConstantBounds = (program: Program, bounds: readonly Bound[], scope: TierScope) =>
   bounds.every((bound) => {
     if (!isConstantExpression(program, bound.set, scope)) return false;
     try {
@@ -6000,26 +5996,28 @@ const compileExcept = (
       }
       const result = getName(program, "x");
       const statements = updates.map((update) => {
-        const prefix = update.steps.slice(0, -1).reduce<{ code: string; target: string | undefined }>(
-          (current, step) => {
-            const container = current.target === undefined ? result : getName(program, "z");
-            const copy =
-              current.target === undefined
-                ? ""
-                : `const ${container} = ${current.target}.slice(); ${current.target} = ${container}; `;
-            const located = step(container);
-            const values = located.isSparse ? getName(program, "y") : container;
-            const copyValues = located.isSparse
-              ? `const ${values} = ${container}[1].slice(); ${container}[1] = ${values}; `
-              : "";
-            const index = getName(program, "i");
-            return {
-              code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
-              target: `${values}[${index}]`,
-            };
-          },
-          { code: "", target: undefined },
-        );
+        const prefix = update.steps
+          .slice(0, -1)
+          .reduce<{ code: string; target: string | undefined }>(
+            (current, step) => {
+              const container = current.target === undefined ? result : getName(program, "z");
+              const copy =
+                current.target === undefined
+                  ? ""
+                  : `const ${container} = ${current.target}.slice(); ${current.target} = ${container}; `;
+              const located = step(container);
+              const values = located.isSparse ? getName(program, "y") : container;
+              const copyValues = located.isSparse
+                ? `const ${values} = ${container}[1].slice(); ${container}[1] = ${values}; `
+                : "";
+              const index = getName(program, "i");
+              return {
+                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
+                target: `${values}[${index}]`,
+              };
+            },
+            { code: "", target: undefined },
+          );
         const lastStep = update.steps[update.steps.length - 1];
         const container = prefix.target === undefined ? result : getName(program, "z");
         const located = lastStep(container);
@@ -6704,7 +6702,11 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return compileValue(program, expression.expression, frame);
     case "Number":
       if (expression.value <= MAXIMUM_INTEGER) {
-        return { type: createInt(), emit: () => String(expression.value), isInfallible: () => true };
+        return {
+          type: createInt(),
+          emit: () => String(expression.value),
+          isInfallible: () => true,
+        };
       }
       throw UNSUPPORTED;
     case "String":

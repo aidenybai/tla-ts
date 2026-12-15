@@ -474,7 +474,9 @@ const prepareModules = (
 
 interface PreparedGraph<Plain = Value> {
   modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "facts" | "letOwners"> & {
-    levels: (LazyBox<OperatorLevels | undefined> | LazyCell<OperatorLevels | undefined>)[] | undefined;
+    levels:
+      | (LazyBox<OperatorLevels | undefined> | LazyCell<OperatorLevels | undefined>)[]
+      | undefined;
     values: Map<Definition, LazyBox<Plain> | LazyCell<Plain>>;
     facts: Map<string, LazyBox<PreparedFacts> | LazyCell<PreparedFacts>> | undefined;
   })[];
@@ -752,7 +754,10 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-const readPrepared = (prepared: PreparedHost, oobTexts?: readonly (() => string)[]): RuntimeParts => ({
+const readPrepared = (
+  prepared: PreparedHost,
+  oobTexts?: readonly (() => string)[],
+): RuntimeParts => ({
   modules: readPreparedModules(prepared.graph, oobTexts),
   getExtensions: () => readPreparedModules(prepared.extensions),
   families: prepared.families,
@@ -978,7 +983,9 @@ const readPreparedHost = (
     };
   }
   const oobTexts = textSlices.map(
-    ([_stringIndex, offset, length]) => () => buffer.toString("utf8", offset, offset + length),
+    ([_stringIndex, offset, length]) =>
+      () =>
+        buffer.toString("utf8", offset, offset + length),
   );
   const [gStreamOff, gStreamLen] = layout[0];
   const [eStreamOff, eStreamLen] = layout[2];

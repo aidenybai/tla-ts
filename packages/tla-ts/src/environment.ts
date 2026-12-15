@@ -2569,7 +2569,8 @@ export const createEnvironment = (
   const isPreparedLevelsLinked =
     runtimeVariables.length === 0 ||
     preparedTextModules.every(
-      (prepared) => prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
+      (prepared) =>
+        prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
     );
   const getPreparedLevels = (name: string) =>
     isPreparedLevelsLinked ? preparedLevels.get(name) : undefined;

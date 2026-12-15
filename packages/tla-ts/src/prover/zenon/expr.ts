@@ -917,8 +917,7 @@ export const createExpressions = () => {
   };
 
   const enot = (operand: Expr): NotExpr => {
-    const known =
-      operand.id > 1 ? operand.negation : operand.id === 0 ? notTrue : notFalse;
+    const known = operand.id > 1 ? operand.negation : operand.id === 0 ? notTrue : notFalse;
     if (known !== undefined) return known;
     const result: NotExpr = {
       kind: "not",

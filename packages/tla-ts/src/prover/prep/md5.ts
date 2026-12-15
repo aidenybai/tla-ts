@@ -46,10 +46,7 @@ export const getMd5 = (text: string): string => {
     for (let index = 0; index < 16; index++) {
       const base = offset + (index << 2);
       words[index] =
-        bytes[base] |
-        (bytes[base + 1] << 8) |
-        (bytes[base + 2] << 16) |
-        (bytes[base + 3] << 24);
+        bytes[base] | (bytes[base + 1] << 8) | (bytes[base + 2] << 16) | (bytes[base + 3] << 24);
     }
     let a = state0;
     let b = state1;

@@ -513,11 +513,7 @@ const proveWithBackends = async (
     try {
       const encoder = ENCODERS[method.prover];
       const timeLimitMs = Math.max(method.timeLimitMs, BACKEND_WAIT_MS);
-      if (
-        method.prover === "zenon" &&
-        run.isInProcess &&
-        run.settings.onInput === undefined
-      ) {
+      if (method.prover === "zenon" && run.isInProcess && run.settings.onInput === undefined) {
         const directShipped = getShipped();
         const directResult = (() => {
           try {
