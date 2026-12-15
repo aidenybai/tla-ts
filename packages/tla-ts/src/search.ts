@@ -1312,7 +1312,8 @@ export const addActionCoverage = (
     }));
   const inits = addRelations("init", description.inits);
   const actions = addRelations("next", description.actions);
-  buildCoverage(coverage, environment, getPrimedRanges(actions, environment));
+  // TLC's Spec#getPrimedLocs walks the next-state relation, not its split actions, so it skips the body of a RECURSIVE operator that an action applies.
+  buildCoverage(coverage, environment, getPrimedRanges(description.nextRelations, environment));
   return { inits, actions };
 };
 
