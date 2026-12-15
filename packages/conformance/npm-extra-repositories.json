@@ -618,5 +618,10 @@
     "name": "netmask-host-old",
     "repository": "https://github.com/rs/node-netmask.git",
     "commit": "7e78e072ba3c40f12c39f211875df4df2c30afc3"
+  },
+  {
+    "name": "proxyaddr-invalid-old",
+    "repository": "https://github.com/jshttp/proxy-addr.git",
+    "commit": "a11ad82545698af5c33e59f3ed0b52eab79bf610"
   }
 ]

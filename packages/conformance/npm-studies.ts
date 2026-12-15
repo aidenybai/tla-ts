@@ -262674,4 +262674,84 @@ index 045698a..b2d4894 100644
              }
 `,
   },
+  {
+    name: "proxyaddr-invalid-old",
+    version: "2.0.8",
+    file: "index.js",
+    line: 222,
+    project: "proxy-addr",
+    slug: "proxyaddr-invalid-forwarded",
+    title: "the current release returns a non-address as the client IP",
+    summary:
+      "`proxyaddr` trusts the `x-forwarded-for` header without checking that each entry is an address, so a malformed entry becomes the returned client IP: a request through a loopback proxy sending `x-forwarded-for: garbage` yields `req.ip === 'garbage'`, which breaks or crashes every IP-based decision downstream. No CVE covers it.",
+    example:
+      "the record asks `proxyaddr` for the client address with a loopback socket and three headers: `garbage`, `8.8.8.8` and an empty value. In 2.0.8 the malformed entry is returned verbatim; with the record's patch it falls back to the socket address, while the valid entry is still returned and an empty header still yields the socket address.",
+    cause:
+      "the function selects the last entry of the forwarded chain without validating it; the compiled trust functions simply refuse to trust a non-IP, which leaves it in the result. The patch validates the selected value and falls back to the socket address, the only address the connection proves.",
+    action: "clientAddress()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "returnsAddress",
+    property:
+      "the record evaluates a malformed header, a valid one and an empty one, and `returnsAddress` requires every answer to be an address while the valid forwarded entry is still honoured.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ valid = TRUE
+/\ control = TRUE
+
+State 2: <clientAddress>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ valid = TRUE
+/\ control = TRUE`,
+    dependencies: ["forwarded@0.2.0", "ipaddr.js@2.2.0"],
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let valid = true;
+let control = true;
+
+export const clientAddress = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  valid = outputs.valid === true;
+  control = outputs.control === true;
+};
+
+export const returnsAddress = () => !tested || (!leaked && valid && control);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const proxyaddr = require("./package/index.js");
+
+const request = (forwardedFor) => ({
+  connection: { remoteAddress: "127.0.0.1" },
+  socket: { remoteAddress: "127.0.0.1" },
+  headers: { "x-forwarded-for": forwardedFor },
+});
+const trust = proxyaddr.compile("loopback");
+
+const leaked = proxyaddr(request("garbage"), trust) === "garbage";
+const valid = proxyaddr(request("8.8.8.8"), trust) === "8.8.8.8";
+const control = proxyaddr(request(""), trust) === "127.0.0.1";
+
+console.log(JSON.stringify({ leaked, valid, control }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 0ffbfe4..dcb1177 100644
+--- a/index.js
++++ b/index.js
+@@ -233,2 +233,6 @@ function proxyaddr (req, trust) {
+ 
++  if (!isip(addr)) {
++    return typeof req === 'string' ? req : req.connection.remoteAddress
++  }
++
+   return addr
+`,
+  },
 ];
