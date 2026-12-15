@@ -262152,4 +262152,131 @@ index e47e16a..c5bb53f 100644
  }
 `,
   },
+  {
+    name: "multer-late-old",
+    version: "2.4.0",
+    file: "lib/make-middleware.js",
+    line: 160,
+    project: "multer",
+    slug: "multer-late-filefilter-crash",
+    title: "a pending fileFilter resumed a stream the request had already torn down",
+    summary:
+      "when one file was rejected while another file's asynchronous `fileFilter` was still pending, the late callback resumed a busboy stream that multer had removed all listeners from, so its `error` event had no handler and the process exited (CVE-2026-113872).",
+    example:
+      "the record uses the upstream fixture: a `PassThrough` request with two files, `fileHwm: 1`, a filter that parks the first file and rejects the second after the request ends. When the parked filter is resumed, 2.4.0 raises an uncaught `Unexpected end of form` and the parser never closes; 2.5.0 swallows it, the parser closes, and the same rejection still reaches `next`.",
+    cause:
+      "teardown called `busboy.removeAllListeners()`, which also removed the error handler, and busboy can still emit an error when a parked write resumes. The fix adds a no-op `error` listener after the removal, as upstream 80a2d9d and release 2.5.0 do.",
+    action: "resumeFilter()",
+    observation: "crashed",
+    actual: true,
+    expected: false,
+    invariant: "survivesTeardown",
+    property:
+      "the record runs the two-file fixture and `survivesTeardown` requires no uncaught exception while the parser still emits `close`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ crashed = TRUE
+/\ closed = FALSE
+
+State 2: <resumeFilter>
+/\ tested = TRUE
+/\ crashed = TRUE
+/\ closed = FALSE`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let crashed = true;
+let closed = false;
+
+export const resumeFilter = () => {
+  tested = true;
+  crashed = outputs.crashed === true;
+  closed = outputs.closed === true;
+};
+
+export const survivesTeardown = () => !tested || (!crashed && closed);`,
+    record: `import stream from "node:stream";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const request = new stream.PassThrough();
+const filterError = new Error("file rejected");
+const boundary = "TeardownBoundary";
+const body = [
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="first"; filename="first.txt"',
+  "Content-Type: text/plain",
+  "",
+  "a",
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="second"; filename="second.txt"',
+  "Content-Type: text/plain",
+  "",
+  "b",
+].join("\\r\\n");
+
+let resumeFilter;
+let parser;
+let crashed = false;
+let closed = false;
+process.on("uncaughtException", () => {
+  crashed = true;
+});
+
+const upload = multer({
+  fileHwm: 1,
+  streamHandler: (incoming, busboy) => {
+    parser = busboy;
+    incoming.pipe(busboy);
+  },
+  fileFilter: (incoming, file, callback) => {
+    if (file.fieldname === "first") {
+      resumeFilter = callback;
+    } else {
+      incoming.once("end", () => setImmediate(() => callback(filterError)));
+    }
+  },
+}).any();
+
+request.headers = {
+  "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+  "content-length": Buffer.byteLength(body),
+};
+
+await new Promise((resolve) => {
+  upload(request, null, () => {
+    setImmediate(() => {
+      parser.once("close", () => {
+        closed = true;
+        resolve();
+      });
+      resumeFilter(null, true);
+    });
+  });
+  setTimeout(resolve, 500);
+  request.end(body);
+});
+
+console.log(JSON.stringify({ crashed, closed }));
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index 6be71a1..1cce8e1 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -160,6 +160,9 @@ function makeMiddleware (setup) {
+         req.unpipe(busboy)
+         setImmediate(() => {
+           busboy.removeAllListeners()
++          // Keep an error listener so a late busboy error after teardown cannot
++          // crash the process; the request has already finished.
++          busboy.on('error', function () {})
+         })
+       }
+       drainStream(req)
+`,
+  },
 ];
