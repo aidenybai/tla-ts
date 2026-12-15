@@ -264194,4 +264194,113 @@ console.log(JSON.stringify({ accepted }));`,
  /* eslint-enable max-len */
 `,
   },
+  {
+    name: "tr46",
+    version: "7.0.0",
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["punycode", "regenerate", "@unicode/unicode-18.0.0"],
+    file: "index.js",
+    line: 292,
+    project: "tr46",
+    slug: "tr46-empty-label",
+    title: "a domain with an empty label was accepted",
+    summary:
+      "`toASCII` returned `a..b` unchanged, although the Unicode IDNA test vectors treat an empty label as an error for the ASCII form as well.",
+    example:
+      "IdnaTestV2 records `a..b; ; [X4_2]; ; [A4_2];`: the second field is empty and the status `A4_2` says the label between the dots is empty, so ToASCII must fail. tr46 returned the string unchanged because its only empty-label check sits behind the `verifyDNSLength` option, which is off by default.",
+    cause:
+      "The label list was built from a split on the dots and passed to the punycode step without looking for empty entries; the length verification that does check them is optional and off unless asked. The fix rejects an empty label during the conversion, keeping only the root label that follows a trailing dot.",
+    action: "checkEmptyLabel()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsEmptyLabel",
+    property:
+      "`checkEmptyLabel` converts the domain and records whether it produced a result. `rejectsEmptyLabel` requires the empty label to fail while ordinary domains and a trailing root dot still convert.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkEmptyLabel>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkEmptyLabel = () => {
+  tested = true;
+  accepts = outputs.domain !== null;
+};
+
+export const rejectsEmptyLabel = () => !tested || !accepts;`,
+    record: `import tr46 from "./module.js";
+
+const domain = tr46.toASCII("a..b");
+
+console.log(JSON.stringify({ domain }));`,
+    patch: `diff --git a/index.js b/index.js
+index 401114c..ba62b41 100644
+--- a/index.js
++++ b/index.js
+@@ -290,6 +290,15 @@ function toASCII(
+     ignoreInvalidPunycode,
+   });
+   let labels = result.string.split(".");
++
++  // A label must not be empty; only the root label that follows a trailing dot may be.
++  for (let i = 0; i < labels.length; ++i) {
++    if (labels[i].length === 0 && !(i === labels.length - 1 && labels.length > 1)) {
++      result.error = true;
++      break;
++    }
++  }
++
+   labels = labels.map((l) => {
+     if (containsNonASCII(l)) {
+       try {
+diff --git a/package-lock.json b/package-lock.json
+index 474d0d1..b4d1932 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -14,7 +14,7 @@
+       "devDependencies": {
+         "@domenic/eslint-config": "^6.1.0",
+         "@stylistic/eslint-plugin": "^5.10.0",
+-        "@unicode/unicode-18.0.0": "^2.1.0",
++        "@unicode/unicode-18.0.0": "^2.1.1",
+         "eslint": "^10.13.0",
+         "globals": "^17.13.0",
+         "oxfmt": "0.75.0",
+@@ -641,9 +641,9 @@
+       }
+     },
+     "node_modules/@unicode/unicode-18.0.0": {
+-      "version": "2.1.0",
+-      "resolved": "https://registry.npmjs.org/@unicode/unicode-18.0.0/-/unicode-18.0.0-2.1.0.tgz",
+-      "integrity": "sha512-3CunsCNUgH82OT5WOYyLcTJ0Lnimz6sLGXjslO6JqYKWPpIEPogkefMTHZD4b+XDLlI4PN2f2797cr44gfpy6w==",
++      "version": "2.1.1",
++      "resolved": "https://registry.npmjs.org/@unicode/unicode-18.0.0/-/unicode-18.0.0-2.1.1.tgz",
++      "integrity": "sha512-ZRlZWWjoEFxAQ96kUjXpT3l3e8vqREi94V+Pfu/vAfSHERgJFEwvci2P/b5LH4b2ytRAWWo97CIYE4LoriFVoA==",
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+diff --git a/package.json b/package.json
+index 43fa21d..f76c3bf 100644
+--- a/package.json
++++ b/package.json
+@@ -41,7 +41,7 @@
+   "devDependencies": {
+     "@domenic/eslint-config": "^6.1.0",
+     "@stylistic/eslint-plugin": "^5.10.0",
+-    "@unicode/unicode-18.0.0": "^2.1.0",
++    "@unicode/unicode-18.0.0": "^2.1.1",
+     "eslint": "^10.13.0",
+     "globals": "^17.13.0",
+     "oxfmt": "0.75.0",
+`,
+  },
 ];
