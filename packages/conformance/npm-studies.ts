@@ -261208,4 +261208,123 @@ console.log(JSON.stringify({ accepted }));`,
    EE: fiveDigit,
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 13,
+    project: "validator.js",
+    slug: "validator-postal-az-hyphen",
+    title: "an Azerbaijani postal code with a hyphen was rejected",
+    summary:
+      "`isPostalCode` accepted `AZ1234` for Azerbaijan but not the hyphenated `AZ-1234`, which is the same code written with the separator that the published format lists as redundant.",
+    example:
+      "The pattern spelled the code as `AZ` immediately followed by four digits, so the optional separator Azerbaijani codes are written with never matched. The fix allows the hyphen.",
+    cause:
+      "The locale pattern left out the separator between the country prefix and the digits. The fix accepts it, and the invalid samples `AZ100`, `AZ34340`, `EN2020` and `AY3030` still fail.",
+    action: "checkAzerbaijaniCode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAzerbaijaniCode",
+    property:
+      "`checkAzerbaijaniCode` checks the value and records the answer. `keepsAzerbaijaniCode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAzerbaijaniCode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAzerbaijaniCode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAzerbaijaniCode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("AZ-1234", "AZ");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+index 185cd5f..1c0684a 100644
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -12,3 +12,3 @@ const patterns = {
+   AU: fourDigit,
+-  AZ: /^AZ\\d{4}$/,
++  AZ: /^AZ-?\\d{4}$/,
+   BA: /^([7-8]\\d{4}$)/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isISO4217.js",
+    line: 30,
+    project: "validator.js",
+    slug: "validator-currency-zwg",
+    title: "the Zimbabwe Gold currency code was rejected",
+    summary:
+      "`isISO4217` listed `ZWL` but not `ZWG`, the code ISO 4217 assigned to the currency that replaced it in 2024.",
+    example:
+      "The currency table is a snapshot, and the entry for Zimbabwe still named only the withdrawn dollar. The fix adds `ZWG` beside it, so both the current and the retired code are accepted.",
+    cause:
+      "The list of codes stopped at the currency Zimbabwe used before 2024. The fix adds the code that replaced it while keeping the older one.",
+    action: "checkZimbabweGold()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsZimbabweGold",
+    property:
+      "`checkZimbabweGold` checks the value and records the answer. `keepsZimbabweGold` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkZimbabweGold>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkZimbabweGold = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsZimbabweGold = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isISO4217("ZWG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isISO4217.js b/src/lib/isISO4217.js
+--- a/src/lib/isISO4217.js
++++ b/src/lib/isISO4217.js
+@@ -27,7 +27,7 @@
+   'WST',
+   'XAF', 'XAG', 'XAU', 'XBA', 'XBB', 'XBC', 'XBD', 'XCD', 'XDR', 'XOF', 'XPD', 'XPF', 'XPT', 'XSU', 'XTS', 'XUA', 'XXX',
+   'YER',
+-  'ZAR', 'ZMW', 'ZWL',
++  'ZAR', 'ZMW', 'ZWG', 'ZWL',
+ ]);
+ 
+ export default function isISO4217(str) {
+`,
+  },
 ];
