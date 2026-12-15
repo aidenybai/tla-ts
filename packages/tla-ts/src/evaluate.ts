@@ -928,6 +928,7 @@ export const getContextElements = (set: Value, expression: Expression, version: 
   return getLazySubsets(set) ?? getStreamedElements(set);
 };
 
+// Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
 const getKeptInterval = (set: Value) => {
   if (typeof set !== "object" || set.kind !== "Interval") return undefined;
   getCardinality(set);
