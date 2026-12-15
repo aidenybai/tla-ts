@@ -823,5 +823,10 @@
     "name": "xml2js-charkey-old",
     "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
     "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
+  },
+  {
+    "name": "xml2js-text-old",
+    "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+    "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
   }
 ]

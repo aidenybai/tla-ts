@@ -265816,4 +265816,102 @@ index 7fa2fc5..6c9d242 100644
              if (_this.options.trim) {
 `,
   },
+  {
+    name: "xml2js-text-old",
+    version: "0.6.2",
+    file: "lib/parser.js",
+    line: 285,
+    project: "xml2js",
+    slug: "xml2js-text-append",
+    title: "text beside an element named underscore becomes a value the document never held",
+    summary:
+      "`parseString('<r><_>2</_>tail</r>')` returns an object whose `r` is the string `,2tail`, a value that appears nowhere in the document: the element `_` and the text both live under the character-data key, so appending the text stringifies the element list. Before that, text placed in front of the same element makes the parse throw `TypeError: obj[charkey].match is not a function`. No CVE covers 0.6.2.",
+    example:
+      'the record parses an element named `_` followed by text, a text-only element and text before an ordinary child. On 0.6.2 the first yields the synthesised `,2tail`; with the record\'s patch it yields `{"_": [\\"\\", \\"2\\"]}`, the element and its own value kept apart, and the two ordinary documents are unchanged.',
+    cause:
+      "`ontext` appends with `s[charkey] += text` without checking that the slot holds text, so an element that owns the key is coerced into a string with a leading comma from its empty first entry; the closing-tag handler then calls string methods on whatever is left. The patch appends only when the slot is a string, and reads it as text only when it is a string, so the element list survives and the parent's text is neither invented nor merged.",
+    action: "parseDocument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsText",
+    property:
+      "the record parses text beside an element named `_`, a text-only element and text before an ordinary child, and `keepsText` requires the mixed document to keep its element list while the two ordinary documents parse as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseDocument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    dependencies: ["sax@1.6.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseDocument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsText = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parseString } = require("./package/lib/parser.js");
+
+const parse = (xml) =>
+  new Promise((resolve) =>
+    parseString(xml, (error, result) =>
+      resolve(error ? "threw: " + error.message : result),
+    ),
+  );
+
+const mixed = await parse("<r><_>2</_>tail</r>");
+const text = await parse("<r>tail</r>");
+const before = await parse("<r>head<a>1</a></r>");
+
+const leaked = mixed.r === ",2tail";
+const fixed =
+  !leaked &&
+  Array.isArray(mixed.r._) &&
+  JSON.stringify(mixed.r._) === '["","2"]';
+const controls =
+  text.r === "tail" &&
+  JSON.stringify(before.r) === JSON.stringify({ _: "head", a: ["1"] });
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/parser.js b/lib/parser.js
+index 7fa2fc5..d46a6fa 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -194,6 +194,6 @@
+           s = stack[stack.length - 1];
+-          if (obj[charkey].match(/^\\s*$/) && !cdata) {
++          if (typeof obj[charkey] === "string" && obj[charkey].match(/^\\s*$/) && !cdata) {
+             emptyStr = obj[charkey];
+             delete obj[charkey];
+-          } else {
++          } else if (typeof obj[charkey] === "string") {
+             if (_this.options.trim) {
+@@ -284,3 +284,5 @@
+           if (s) {
+-            s[charkey] += text;
++            if (typeof s[charkey] === "string") {
++              s[charkey] += text;
++            }
+             if (_this.options.explicitChildren && _this.options.preserveChildrenOrder && _this.options.charsAsChildren && (_this.options.includeWhiteChars || text.replace(/\\\\n/g, '').trim() !== '')) {
+`,
+  },
 ];
