@@ -249962,4 +249962,1233 @@ index 000a77e..0b32e8f 100644
 +}
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/se/_lib/localize/index.ts",
+    line: 57,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-se-5",
+    title: '`format` wrote "duorastat" for Thursday in the se locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `duorastat` for Thursday in the se locale, where the CLDR data gives `duorasdat`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Thursday held `duorastat`, which differs from the name CLDR lists for the same locale, so every date formatted in se printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Thursday was written as `duorastat`. The fix changes that one entry to `duorasdat`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Thursday date with the `cccc` token in the se locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { se } = await import("./package/pkgs/core/src/locale/se/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 5, 12));
+const text = format(date, "cccc", { locale: se });
+
+console.log(JSON.stringify({ matches: text === "duorasdat" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/se/_lib/localize/index.ts b/pkgs/core/src/locale/se/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/se/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/se/_lib/localize/index.ts
+@@ -56,3 +56,3 @@
+     "gaskavahkku",
+-    "duorastat",
++    "duorasdat",
+     "bearjadat",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts",
+    line: 41,
+    project: "date-fns",
+    slug: "date-fns-wide-month-uz-cyrl-9",
+    title:
+      '`format` wrote "\u0441\u0435\u043d\u0442\u0430\u0431\u0440" for September in the uz-Cyrl locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `сентабр` for September in the uz-Cyrl locale, where the CLDR data gives `сентябр`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for September held `сентабр`, which differs from the name CLDR lists for the same locale, so every date formatted in uz-Cyrl printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for September was written as `сентабр`. The fix changes that one entry to `сентябр`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a September date with the `LLLL` token in the uz-Cyrl locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { uzCyrl } = await import("./package/pkgs/core/src/locale/uz-Cyrl/index.ts");
+
+const date = new Date(Date.UTC(2023, 8, 15, 12));
+const text = format(date, "LLLL", { locale: uzCyrl });
+
+console.log(JSON.stringify({ matches: text === "сентябр" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+@@ -40,3 +40,3 @@
+     "август",
+-    "сентабр",
++    "сентябр",
+     "октабр",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts",
+    line: 42,
+    project: "date-fns",
+    slug: "date-fns-wide-month-uz-cyrl-10",
+    title:
+      '`format` wrote "\u043e\u043a\u0442\u0430\u0431\u0440" for October in the uz-Cyrl locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `октабр` for October in the uz-Cyrl locale, where the CLDR data gives `октябр`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for October held `октабр`, which differs from the name CLDR lists for the same locale, so every date formatted in uz-Cyrl printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for October was written as `октабр`. The fix changes that one entry to `октябр`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a October date with the `LLLL` token in the uz-Cyrl locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { uzCyrl } = await import("./package/pkgs/core/src/locale/uz-Cyrl/index.ts");
+
+const date = new Date(Date.UTC(2023, 9, 15, 12));
+const text = format(date, "LLLL", { locale: uzCyrl });
+
+console.log(JSON.stringify({ matches: text === "октябр" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts
+@@ -41,3 +41,3 @@
+     "сентабр",
+-    "октабр",
++    "октябр",
+     "ноябр",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bn/_lib/localize/index.ts",
+    line: 97,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-bn-5",
+    title:
+      '`format` wrote "\u09ac\u09c3\u09b9\u09b8\u09cd\u09aa\u09a4\u09bf\u09ac\u09be\u09b0 " for Thursday in the bn locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `বৃহস্পতিবার ` for Thursday in the bn locale, where the CLDR data gives `বৃহস্পতিবার`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Thursday held `বৃহস্পতিবার `, which differs from the name CLDR lists for the same locale, so every date formatted in bn printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Thursday was written as `বৃহস্পতিবার `. The fix changes that one entry to `বৃহস্পতিবার`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Thursday date with the `cccc` token in the bn locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { bn } = await import("./package/pkgs/core/src/locale/bn/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 5, 12));
+const text = format(date, "cccc", { locale: bn });
+
+console.log(JSON.stringify({ matches: text === "বৃহস্পতিবার" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bn/_lib/localize/index.ts b/pkgs/core/src/locale/bn/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/bn/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/bn/_lib/localize/index.ts
+@@ -96,3 +96,3 @@
+     "বুধবার",
+-    "বৃহস্পতিবার ",
++    "বৃহস্পতিবার",
+     "শুক্রবার",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bs/_lib/localize/index.ts",
+    line: 53,
+    project: "date-fns",
+    slug: "date-fns-wide-month-bs-8",
+    title: '`format` wrote "avgust" for August in the bs locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `avgust` for August in the bs locale, where the CLDR data gives `august`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for August held `avgust`, which differs from the name CLDR lists for the same locale, so every date formatted in bs printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for August was written as `avgust`. The fix changes that one entry to `august`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a August date with the `LLLL` token in the bs locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { bs } = await import("./package/pkgs/core/src/locale/bs/index.ts");
+
+const date = new Date(Date.UTC(2023, 7, 15, 12));
+const text = format(date, "LLLL", { locale: bs });
+
+console.log(JSON.stringify({ matches: text === "august" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bs/_lib/localize/index.ts b/pkgs/core/src/locale/bs/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/bs/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/bs/_lib/localize/index.ts
+@@ -52,3 +52,3 @@
+     "juli",
+-    "avgust",
++    "august",
+     "septembar",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 58,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-3",
+    title: '`format` wrote "\u0626\u0627\u062f\u0627\u0631" for March in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئادار` for March in the ckb locale, where the CLDR data gives `ئازار`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for March held `ئادار`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for March was written as `ئادار`. The fix changes that one entry to `ئازار`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a March date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 2, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "ئازار" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -57,3 +57,3 @@
+     "شوبات",
+-    "ئادار",
++    "ئازار",
+     "نیسان",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 62,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-7",
+    title: '`format` wrote "\u062a\u06d5\u0645\u0645\u0648\u0632" for July in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `تەمموز` for July in the ckb locale, where the CLDR data gives `تەمووز`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for July held `تەمموز`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for July was written as `تەمموز`. The fix changes that one entry to `تەمووز`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a July date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 6, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "تەمووز" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -61,3 +61,3 @@
+     "حوزەیران",
+-    "تەمموز",
++    "تەمووز",
+     "ئاب",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 64,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-9",
+    title: '`format` wrote "\u0626\u06d5\u06cc\u0644\u0648\u0644" for September in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئەیلول` for September in the ckb locale, where the CLDR data gives `ئەیلوول`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for September held `ئەیلول`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for September was written as `ئەیلول`. The fix changes that one entry to `ئەیلوول`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a September date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 8, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "ئەیلوول" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -63,3 +63,3 @@
+     "ئاب",
+-    "ئەیلول",
++    "ئەیلوول",
+     "تشرینی یەکەم",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 67,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ckb-12",
+    title:
+      '`format` wrote "\u06a9\u0627\u0646\u0648\u0648\u0646\u06cc \u06cc\u06d5\u06a9\u06d5\u0645" for December in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `کانوونی یەکەم` for December in the ckb locale, where the CLDR data gives `کانونی یەکەم`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for December held `کانوونی یەکەم`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for December was written as `کانوونی یەکەم`. The fix changes that one entry to `کانونی یەکەم`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a December date with the `LLLL` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 11, 15, 12));
+const text = format(date, "LLLL", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "کانونی یەکەم" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -66,3 +66,3 @@
+     "تشرینی دووەم",
+-    "کانوونی یەکەم",
++    "کانونی یەکەم",
+   ] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 84,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-1",
+    title:
+      '`format` wrote "\u06cc\u06d5\u06a9 \u0634\u06d5\u0645\u06d5" for Sunday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `یەک شەمە` for Sunday in the ckb locale, where the CLDR data gives `یەکشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Sunday held `یەک شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Sunday was written as `یەک شەمە`. The fix changes that one entry to `یەکشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Sunday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 1, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "یەکشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -83,3 +83,3 @@
+   wide: [
+-    "یەک شەمە",
++    "یەکشەممە",
+     "دوو شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 85,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-2",
+    title:
+      '`format` wrote "\u062f\u0648\u0648 \u0634\u06d5\u0645\u06d5" for Monday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `دوو شەمە` for Monday in the ckb locale, where the CLDR data gives `دووشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Monday held `دوو شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Monday was written as `دوو شەمە`. The fix changes that one entry to `دووشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Monday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 2, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "دووشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -84,3 +84,3 @@
+     "یەک شەمە",
+-    "دوو شەمە",
++    "دووشەممە",
+     "سێ شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 86,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-3",
+    title: '`format` wrote "\u0633\u06ce \u0634\u06d5\u0645\u06d5" for Tuesday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `سێ شەمە` for Tuesday in the ckb locale, where the CLDR data gives `سێشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Tuesday held `سێ شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Tuesday was written as `سێ شەمە`. The fix changes that one entry to `سێشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Tuesday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 3, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "سێشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -85,3 +85,3 @@
+     "دوو شەمە",
+-    "سێ شەمە",
++    "سێشەممە",
+     "چوار شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 87,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-4",
+    title:
+      '`format` wrote "\u0686\u0648\u0627\u0631 \u0634\u06d5\u0645\u06d5" for Wednesday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `چوار شەمە` for Wednesday in the ckb locale, where the CLDR data gives `چوارشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Wednesday held `چوار شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Wednesday was written as `چوار شەمە`. The fix changes that one entry to `چوارشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Wednesday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 4, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "چوارشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -86,3 +86,3 @@
+     "سێ شەمە",
+-    "چوار شەمە",
++    "چوارشەممە",
+     "پێنج شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 88,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-5",
+    title:
+      '`format` wrote "\u067e\u06ce\u0646\u062c \u0634\u06d5\u0645\u06d5" for Thursday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `پێنج شەمە` for Thursday in the ckb locale, where the CLDR data gives `پێنجشەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Thursday held `پێنج شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Thursday was written as `پێنج شەمە`. The fix changes that one entry to `پێنجشەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Thursday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 5, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "پێنجشەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -87,3 +87,3 @@
+     "چوار شەمە",
+-    "پێنج شەمە",
++    "پێنجشەممە",
+     "هەینی",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 89,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-6",
+    title: '`format` wrote "\u0647\u06d5\u06cc\u0646\u06cc" for Friday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `هەینی` for Friday in the ckb locale, where the CLDR data gives `ھەینی`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Friday held `هەینی`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Friday was written as `هەینی`. The fix changes that one entry to `ھەینی`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Friday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 6, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "ھەینی" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -88,3 +88,3 @@
+     "پێنج شەمە",
+-    "هەینی",
++    "ھەینی",
+     "شەمە",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/localize/index.ts",
+    line: 90,
+    project: "date-fns",
+    slug: "date-fns-wide-weekday-ckb-7",
+    title: '`format` wrote "\u0634\u06d5\u0645\u06d5" for Saturday in the ckb locale',
+    summary:
+      "`format` with the wide stand-alone weekday token returned `شەمە` for Saturday in the ckb locale, where the CLDR data gives `شەممە`.",
+    example:
+      "The locale keeps its wide stand-alone weekday names in a table that `format` reads for the `cccc` token. The entry for Saturday held `شەمە`, which differs from the name CLDR lists for the same locale, so every date formatted in ckb printed the wrong name.",
+    cause:
+      "The wide stand-alone weekday table entry for Saturday was written as `شەمە`. The fix changes that one entry to `شەممە`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a Saturday date with the `cccc` token in the ckb locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const date = new Date(Date.UTC(2023, 0, 7, 12));
+const text = format(date, "cccc", { locale: ckb });
+
+console.log(JSON.stringify({ matches: text === "شەممە" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/localize/index.ts b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/localize/index.ts
+@@ -89,3 +89,3 @@
+     "هەینی",
+-    "شەمە",
++    "شەممە",
+   ] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 43,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-2",
+    title:
+      '`format` wrote "\u0641\u06d0\u06cb\u0649\u0631\u0627\u0644" for February in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `فېۋىرال` for February in the ug locale, where the CLDR data gives `فېۋرال`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for February held `فېۋىرال`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for February was written as `فېۋىرال`. The fix changes that one entry to `فېۋرال`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a February date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 1, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "فېۋرال" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -42,3 +42,3 @@
+     "يانۋار",
+-    "فېۋىرال",
++    "فېۋرال",
+     "مارت",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 45,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-4",
+    title: '`format` wrote "\u0626\u0627\u067e\u0631\u0649\u0644" for April in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئاپرىل` for April in the ug locale, where the CLDR data gives `ئاپرېل`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for April held `ئاپرىل`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for April was written as `ئاپرىل`. The fix changes that one entry to `ئاپرېل`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a April date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 3, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "ئاپرېل" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -44,3 +44,3 @@
+     "مارت",
+-    "ئاپرىل",
++    "ئاپرېل",
+     "ماي",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 48,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-7",
+    title: '`format` wrote "\u0626\u0649\u064a\u0648\u0644" for July in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `ئىيول` for July in the ug locale, where the CLDR data gives `ئىيۇل`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for July held `ئىيول`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for July was written as `ئىيول`. The fix changes that one entry to `ئىيۇل`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a July date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 6, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "ئىيۇل" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -47,3 +47,3 @@
+     "ئىيۇن",
+-    "ئىيول",
++    "ئىيۇل",
+     "ئاۋغۇست",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 50,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-9",
+    title:
+      '`format` wrote "\u0633\u0649\u0646\u062a\u06d5\u0628\u0649\u0631" for September in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `سىنتەبىر` for September in the ug locale, where the CLDR data gives `سېنتەبىر`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for September held `سىنتەبىر`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for September was written as `سىنتەبىر`. The fix changes that one entry to `سېنتەبىر`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a September date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 8, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "سېنتەبىر" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -49,3 +49,3 @@
+     "ئاۋغۇست",
+-    "سىنتەبىر",
++    "سېنتەبىر",
+     "ئۆكتەبىر",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/localize/index.ts",
+    line: 53,
+    project: "date-fns",
+    slug: "date-fns-wide-month-ug-12",
+    title:
+      '`format` wrote "\u062f\u0649\u0643\u0627\u0628\u0649\u0631" for December in the ug locale',
+    summary:
+      "`format` with the wide stand-alone month token returned `دىكابىر` for December in the ug locale, where the CLDR data gives `دېكابىر`.",
+    example:
+      "The locale keeps its wide stand-alone month names in a table that `format` reads for the `LLLL` token. The entry for December held `دىكابىر`, which differs from the name CLDR lists for the same locale, so every date formatted in ug printed the wrong name.",
+    cause:
+      "The wide stand-alone month table entry for December was written as `دىكابىر`. The fix changes that one entry to `دېكابىر`, the CLDR name, and leaves the rest of the table as it was.",
+    action: "checkLocalName()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "usesLocalName",
+    property:
+      "Node formats a December date with the `LLLL` token in the ug locale and compares the text with the CLDR name. The model checks it, and `usesLocalName` requires the text to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <checkLocalName>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const checkLocalName = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const usesLocalName = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const date = new Date(Date.UTC(2023, 11, 15, 12));
+const text = format(date, "LLLL", { locale: ug });
+
+console.log(JSON.stringify({ matches: text === "دېكابىر" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/localize/index.ts b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/localize/index.ts
+@@ -52,3 +52,3 @@
+     "نويابىر",
+-    "دىكابىر",
++    "دېكابىر",
+   ] as const,
+`,
+  },
 ];
