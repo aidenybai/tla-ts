@@ -858,5 +858,10 @@
     "name": "forwarded-tab-old",
     "repository": "https://github.com/jshttp/forwarded.git",
     "commit": "93d2f4c185edd14cb023632c0b216a9f08646ff1"
+  },
+  {
+    "name": "ipaddr-compat-old",
+    "repository": "https://github.com/whitequark/ipaddr.js.git",
+    "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
   }
 ]

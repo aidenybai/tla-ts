@@ -266845,4 +266845,96 @@ index b2b6bdd..f827135 100644
          if (start === end) {
 `,
   },
+  {
+    name: "ipaddr-compat-old",
+    version: "2.5.0",
+    file: "lib/ipaddr.js",
+    line: 937,
+    project: "ipaddr.js",
+    slug: "ipaddr-compatible-rewritten",
+    title: "an IPv4-compatible address is parsed as the IPv4-mapped one",
+    summary:
+      "`parse('::1.2.3.4')` returns `::ffff:102:304`, not `::102:304`: the IPv4-compatible form in `::/96` is folded into the IPv4-mapped form in `::ffff:0:0/96`, so the address that comes out is not the address that went in. The same fold turns `::0.0.0.1` - which is `::1`, the loopback - into `::ffff:0:1`, and a caller asking `range()` gets `ipv4Mapped` where the answer is `loopback` or `unspecified`. No CVE covers 2.5.0.",
+    example:
+      "the record parses `::1.2.3.4`, `::0.0.0.1`, `::0.0.0.0`, `::ffff:1.2.3.4`, `::1` and `1.2.3.4`. On 2.5.0 the first three come back in the mapped range, so the loopback spelling is not loopback; with the record's patch they keep their own values, the mapped form is still mapped, and the plain addresses are unchanged.",
+    cause:
+      "a dedicated regular expression catches every `::a.b.c.d` spelling and re-parses it with an `::ffff:` prefix, on the grounds that IPv4-compatible addresses are deprecated. The grammar already handles the dotted form in the following branch, which expands `::` to six groups and appends the octets, so the patch drops the special case and lets that branch run.",
+    action: "parseAddress()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsCompatible",
+    property:
+      "the record parses the compatible, mapped, loopback and unspecified spellings and two ordinary addresses, and `keepsCompatible` requires each to keep its own value and range while the mapped form and the plain addresses are unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseAddress>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/ipaddr.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseAddress = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsCompatible = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ipaddr = require("./package/lib/ipaddr.js");
+
+const compat = ipaddr.parse("::1.2.3.4");
+const loopback = ipaddr.parse("::0.0.0.1");
+const unspecified = ipaddr.parse("::0.0.0.0");
+const mapped = ipaddr.parse("::ffff:1.2.3.4");
+const plainLoopback = ipaddr.parse("::1");
+const ipv4 = ipaddr.parse("1.2.3.4");
+
+const leaked =
+  compat.toString() === "::ffff:102:304" || loopback.range() === "ipv4Mapped";
+const fixed =
+  compat.toString() === "::102:304" &&
+  loopback.range() === "loopback" &&
+  unspecified.range() === "unspecified" &&
+  mapped.toString() === "::ffff:102:304";
+const controls =
+  plainLoopback.range() === "loopback" &&
+  ipv4.toString() === "1.2.3.4" &&
+  ipaddr.IPv6.isValid("::ffff:1.2.3.4") === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/ipaddr.js b/lib/ipaddr.js
+index f821948..ac65b52 100644
+--- a/lib/ipaddr.js
++++ b/lib/ipaddr.js
+@@ -27,3 +27,2 @@
+         'native': new RegExp(\`^(::)?(\${ipv6Part})?([0-9a-f]+)?(::)?(\${zoneIndex})?$\`, 'i'),
+-        deprecatedTransitional: new RegExp(\`^(?:::)(\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}(\${zoneIndex})?)$\`, 'i'),
+         transitional: new RegExp(\`^((?:\${ipv6Part})|(?:::)(?:\${ipv6Part})?)\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}(\${zoneIndex})?$\`, 'i')
+@@ -936,5 +935,2 @@
+ 
+-        if ((match = string.match(ipv6Regexes.deprecatedTransitional))) {
+-            return this.parser(\`::ffff:\${match[1]}\`);
+-        }
+         if (ipv6Regexes.native.test(string)) {
+`,
+  },
 ];
