@@ -127,7 +127,8 @@ const loadMule = (
   errorPrefix: string,
 ): Mule => {
   if (!MODULE_HEADER.test(input.source)) throw new TlaProofError("No tokens in file");
-  const parsed = parseSource(input.source);
+  const source = input.source.replace(/\r\n?/g, "\n");
+  const parsed = parseSource(source);
   const proofFailure = Array.isArray(parsed) ? parsed[0].proof : undefined;
   if (Array.isArray(parsed) && proofFailure) {
     const locus = {
@@ -163,7 +164,7 @@ const loadMule = (
     onWarning({ text: `${errorPrefix}Error: ${message}`, channel: "stderr" });
     throw new TlaProofError(message, { failure: "Module.Parser.parse_file" });
   }
-  const mule = createModuleConverter(input.file, input.source, counter, isMain)(parsed);
+  const mule = createModuleConverter(input.file, source, counter, isMain)(parsed);
   const fileName = input.file.slice(input.file.lastIndexOf("/") + 1);
   const name = fileName.replace(/\.tla$/, "");
   if (mule.name === name) return mule;

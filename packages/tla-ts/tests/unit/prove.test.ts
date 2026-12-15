@@ -38,6 +38,22 @@ const encodeFixture = (name: string, obligationId: number) => {
 };
 
 describe("prove follows tlapm's default method", () => {
+  it("reads prover pragmas and locations in a module with CR line endings", async () => {
+    const result = await prove({
+      source: [
+        "---- MODULE Newlines ----",
+        'Zen == TRUE (*{ by (prover:"zenon") }*)',
+        "THEOREM TRUE BY Zen",
+        "====",
+      ].join("\r"),
+    });
+    expect(result.obligations[0]).toMatchObject({
+      location: "3:14:3:16",
+      status: "proved",
+      prover: "zenon",
+    });
+  });
+
   it("rejects a cited fact that changes the second CASE arm of an assumption", async () => {
     const result = await prove({
       source: `---- MODULE CaseArms ----
