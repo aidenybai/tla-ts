@@ -265330,4 +265330,155 @@ index 2cd0362..3f53d90 100644
      return options.onDangerousProperty(name);
 `,
   },
+  {
+    name: "jsy-dump-old",
+    version: "5.6.0",
+    file: "src/ast/from_js.ts",
+    line: 93,
+    project: "js-yaml",
+    slug: "js-yaml-dump-nesting",
+    title: "dumping a deep object runs out of stack where loading stops at a named limit",
+    summary:
+      "`dump` recurses once per level with no limit, so a 5,000-level object throws `RangeError: Maximum call stack size exceeded` from inside the library, at whichever level the caller's stack happens to run out; the loader in the same release refuses a document nested 100 deep with `nesting exceeded maxDepth (100)`. The same value graph can therefore be written in one request handler and crash in another. No CVE covers 5.6.0.",
+    example:
+      "the record dumps a 5,000-level object, a 300-level object and a 300-level object with `maxDepth: 400`, then loads a 50-level dump back. On 5.6.0 the 5,000-level dump dies with `RangeError`; with the record's patch it raises `nesting exceeded maxDepth (100)`, the 300-level dump raises the same named error, raising `maxDepth` lets it through, and the 50-level round trip is unchanged.",
+    cause:
+      "`build` walks the value graph by calling itself for every sequence item and mapping value, and the depth of that recursion is bounded only by the JavaScript stack, which depends on how deep the caller already is. The patch counts the levels it descends and throws the loader's own `YAMLException` at the loader's default of 100, with a `maxDepth` option to raise it; scalars are counted too, so the guard cannot be evaded through an unusual container.",
+    action: "dumpDocument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "capsNesting",
+    property:
+      "the record dumps a very deep object, a deep object with and without a raised `maxDepth`, and round-trips a shallow one, and `capsNesting` requires the deep dumps to report the named limit instead of the stack while shallow output still loads back unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <dumpDocument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["argparse@3.0.3"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const dumpDocument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const capsNesting = () => !tested || (!leaked && fixed && controls);`,
+    record: `const { dump, load } = await import("./module.js");
+
+const deep = (depth) => {
+  let node = { leaf: 1 };
+  for (let level = 0; level < depth; level++) node = { next: node };
+  return node;
+};
+
+const errorFor = (fn) => {
+  try {
+    fn();
+    return "none";
+  } catch (error) {
+    return error.constructor.name + ": " + String(error.message).slice(0, 44);
+  }
+};
+
+const crash = errorFor(() => dump(deep(5000)));
+const limited = errorFor(() => dump(deep(300)));
+const capped = errorFor(() => dump(deep(300), { maxDepth: 400 }));
+const small = dump(deep(50));
+
+const leaked = crash === "RangeError: Maximum call stack size exceeded";
+const fixed =
+  crash.startsWith("YAMLException: nesting exceeded maxDepth (100)") &&
+  limited.startsWith("YAMLException") &&
+  capped === "none";
+const controls = load(dump({ nested: { leaf: 1 } })).nested.leaf === 1 && Object.keys(load(small)).join() === "next";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/src/ast/from_js.ts b/src/ast/from_js.ts
+index 33ff0ce..8baafb5 100644
+--- a/src/ast/from_js.ts
++++ b/src/ast/from_js.ts
+@@ -27,2 +27,9 @@ interface FromJsOptions {
+   skipInvalid?: boolean
++
++  /**
++   * Maximum nesting depth for collections.
++   *
++   * @defaultValue \`100\`
++   */
++  maxDepth?: number
+ }
+@@ -47,2 +54,5 @@ interface FromJsState {
+   refCounter: number
++
++  depth: number
++  maxDepth: number
+ }
+@@ -93,2 +103,15 @@ function matchTag (state: FromJsState, object: unknown): { tag: TagDefinition, t
+ function build (state: FromJsState, object: unknown): Node | typeof INVALID {
++  if (state.depth >= state.maxDepth) {
++    throw new YAMLException(\`nesting exceeded maxDepth (\${state.maxDepth})\`)
++  }
++
++  state.depth += 1
++  try {
++    return buildNode(state, object)
++  } finally {
++    state.depth -= 1
++  }
++}
++
++function buildNode (state: FromJsState, object: unknown): Node | typeof INVALID {
+   if (!state.noRefs && object !== null && typeof object === 'object') {
+@@ -178,3 +201,5 @@ function jsToAst (input: unknown, schema: Schema, options: FromJsOptions = {}):
+     refs: new Map(),
+-    refCounter: 0
++    refCounter: 0,
++    depth: 0,
++    maxDepth: options.maxDepth ?? 100
+   }
+diff --git a/src/dump.ts b/src/dump.ts
+index 7728ced..ddc2adb 100644
+--- a/src/dump.ts
++++ b/src/dump.ts
+@@ -36,2 +36,9 @@ interface DumpOptions extends Omit<PresenterOptions, 'schema'> {
+ 
++  /**
++   * Maximum nesting depth for collections.
++   *
++   * @defaultValue \`100\`
++   */
++  maxDepth?: number
++
+   /**
+@@ -106,2 +113,3 @@ const DEFAULT_DUMP_OPTIONS: Required<DumpOptions> = {
+   flowLevel: -1,
++  maxDepth: 100,
+   sortKeys: false,
+@@ -176,3 +184,4 @@ function dump (input: any, options: DumpOptions = {}) {
+     noRefs: opts.noRefs,
+-    skipInvalid: opts.skipInvalid
++    skipInvalid: opts.skipInvalid,
++    maxDepth: opts.maxDepth
+   })
+`,
+  },
 ];

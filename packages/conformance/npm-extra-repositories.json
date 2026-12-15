@@ -803,5 +803,10 @@
     "name": "fxp-name-old",
     "repository": "https://github.com/NaturalIntelligence/fast-xml-parser.git",
     "commit": "88b816b30d8d41fd276c35afa267e84f2bf4ffb5"
+  },
+  {
+    "name": "jsy-dump-old",
+    "repository": "https://github.com/nodeca/js-yaml.git",
+    "commit": "e8e7def5547bd8d8bb5bdcb4dca6356f9affec55"
   }
 ]
