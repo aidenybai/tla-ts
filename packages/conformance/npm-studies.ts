@@ -273645,4 +273645,275 @@ index a71d8ecc1..3a64b6534 100644
                    { nodes: [varDef, node] },
 `,
   },
+  {
+    name: "vue-ssr-raw-old",
+    version: "3.5.47",
+    file: "packages/server-renderer/src/render.ts",
+    line: 373,
+    project: "@vue/server-renderer",
+    slug: "vue-ssr-raw-text-escape",
+    title: "the server renderer escapes script and style content as markup",
+    summary:
+      "the server renderer html-escapes the text of every element, including the two raw text elements, so an inline script written as `if (a < b && c) { run() }` is emitted as `if (a &lt; b &amp;&amp; c) { run() }`. Inside script and style the browser does not decode character references, so those bytes are what the javascript engine and the css parser receive: the script dies with a syntax error and never runs, and a child selector becomes a literal `&gt;`. Both the compiled template path and the render function path are affected. No CVE covers 3.5.47.",
+    example:
+      "the record renders a component whose template holds one script, one style, an interpolated paragraph, a textarea and a title attribute, then reads the text between each raw text tag. On 3.5.47 the script and style bodies arrive escaped; with the record's patch both are byte identical to the template while the paragraph, textarea and attribute keep their escapes.",
+    cause:
+      "the renderer escapes the children of every element without asking whether the parent is a raw text element, where the html parser keeps character references literal, and the compiled template path escapes text the same way. The patch adds a raw text tag test and skips the escape for those two tags on both paths.",
+    action: "RenderScript()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rawTextIntact",
+    property:
+      "the record renders a template with a script, a style and three ordinary nodes, and `rawTextIntact` requires the two raw text bodies to be byte identical to the template while the ordinary nodes keep their escapes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderScript>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-vue-ssr.ts",
+    dependencies: [
+      "@babel/parser@7.29.12",
+      "entities@7.0.1",
+      "estree-walker@2.0.2",
+      "source-map-js@1.3.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderScript = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rawTextIntact = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { createSSRApp, renderToString } from './module.js'
+
+const scriptBody = 'if (a < b && c > d) { run() }'
+const styleBody = '.a > .b { color: red }'
+const template =
+  '<div class="box"><script>' +
+  scriptBody +
+  '</script><style>' +
+  styleBody +
+  '</style><p>{{ text }}</p><textarea>{{ area }}</textarea><i :title="title"></i></div>'
+
+const html = await renderToString(
+  createSSRApp({
+    template,
+    data: () => ({ text: '<x>', area: '</textarea>', title: 'a"b' }),
+  }),
+)
+
+function extract(tag) {
+  const match = new RegExp('<' + tag + '>([\\\\s\\\\S]*?)</' + tag + '>').exec(html)
+  return match ? match[1] : null
+}
+
+const renderedScript = extract('script')
+const renderedStyle = extract('style')
+
+const leaked = renderedScript !== scriptBody || renderedStyle !== styleBody
+const fixed = renderedScript === scriptBody && renderedStyle === styleBody
+const controls =
+  html.indexOf('<p>&lt;x&gt;</p>') > -1 &&
+  html.indexOf('<textarea>&lt;/textarea&gt;</textarea>') > -1 &&
+  html.indexOf('title="a&quot;b"') > -1
+
+console.log(JSON.stringify({ leaked, fixed, controls }))
+process.exit(0)
+`,
+    patch: `diff --git a/packages/compiler-ssr/src/ssrCodegenTransform.ts b/packages/compiler-ssr/src/ssrCodegenTransform.ts
+index 536cbb5..3816120 100644
+--- a/packages/compiler-ssr/src/ssrCodegenTransform.ts
++++ b/packages/compiler-ssr/src/ssrCodegenTransform.ts
+@@ -159,2 +159,3 @@ export function processChildren(
+   disableComment = false,
++  isRawText = false,
+ ): void {
+@@ -194,3 +195,5 @@ export function processChildren(
+       case NodeTypes.TEXT:
+-        context.pushStringPart(escapeHtml(child.content))
++        context.pushStringPart(
++          isRawText ? child.content : escapeHtml(child.content),
++        )
+         break
+diff --git a/packages/compiler-ssr/src/transforms/ssrTransformElement.ts b/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
+index 18cc962..837d636 100644
+--- a/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
++++ b/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
+@@ -44,2 +44,3 @@ import {
+   isHTMLTag,
++  isRawTextTag,
+   isSSRSafeAttrName,
+@@ -558,3 +559,10 @@ export function ssrProcessElement(
+   } else if (node.children.length) {
+-    processChildren(node, context)
++    processChildren(
++      node,
++      context,
++      false,
++      false,
++      false,
++      isRawTextTag(node.tag),
++    )
+   }
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index 862ce86..41f2e74 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -27,2 +27,3 @@ import {
+   isPromise,
++  isRawTextTag,
+   isString,
+@@ -324,2 +325,3 @@ function renderElementVNode(
+   const renderedScopeIds: string[] = []
++  const isRawText = isRawTextTag(tag)
+   const appendScopeId = (id: string) => {
+@@ -364,3 +366,5 @@ function renderElementVNode(
+         hasChildrenOverride = true
+-        push(escapeHtml(props.textContent))
++        push(
++          isRawText ? String(props.textContent) : escapeHtml(props.textContent),
++        )
+       } else if (tag === 'textarea' && props.value != null) {
+@@ -372,3 +376,3 @@ function renderElementVNode(
+       if (shapeFlag & ShapeFlags.TEXT_CHILDREN) {
+-        push(escapeHtml(children as string))
++        push(isRawText ? (children as string) : escapeHtml(children as string))
+       } else if (shapeFlag & ShapeFlags.ARRAY_CHILDREN) {
+diff --git a/packages/shared/src/domTagConfig.ts b/packages/shared/src/domTagConfig.ts
+index 7f9d198..529cdcc 100644
+--- a/packages/shared/src/domTagConfig.ts
++++ b/packages/shared/src/domTagConfig.ts
+@@ -40,2 +40,9 @@ const VOID_TAGS =
+ 
++// https://html.spec.whatwg.org/multipage/syntax.html#raw-text-elements
++const RAW_TEXT_TAGS = 'script,style'
++
++export const isRawTextTag: (key: string) => boolean = /*@__PURE__*/ makeMap(
++  RAW_TEXT_TAGS,
++)
++
+ /**
+`,
+  },
+  {
+    name: "vue-attr-name-old",
+    version: "3.5.47",
+    file: "packages/compiler-core/src/utils.ts",
+    line: 67,
+    project: "@vue/compiler-dom",
+    slug: "vue-attribute-name-codegen",
+    title:
+      "the compiler writes an attribute name that is not a javascript identifier without quotes",
+    summary:
+      "the code generator decides whether to quote a props key with a character class that accepts everything from U+00A0 to U+FFFF, so legal html attribute names such as an emoji, a non-breaking space or an astral code point are written bare into the props object. The generated render function is then not valid javascript, so the component never compiles and the bundler reports a tokenizer error that names neither the attribute nor the file. Attribute names arrive from generated markup, cms fields and translation keys. No CVE covers 3.5.47.",
+    example:
+      "the record compiles a template whose bound attribute name is an emoji, evaluates the generated render function and reads the key of the resulting props object, then compiles three ordinary names. On 3.5.47 the evaluation throws a syntax error; with the record's patch it yields a vnode whose props carry the emoji key, and `id`, `data-x` and an accented name keep their quoted or bare form.",
+    cause:
+      "`isSimpleIdentifier` answers whether a name can be written without quotes with the negation of a loose regex whose last alternative admits every utf-16 code unit above U+00A0, including punctuation and surrogate halves, and the code generator quotes a key only when that predicate says no. The patch replaces the negation with a real identifier test.",
+    action: "CompileAttribute()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "attributeQuoted",
+    property:
+      "the record compiles an attribute with an emoji name and three ordinary names, and `attributeQuoted` requires the emoji name to be quoted so the render function parses while the ordinary names keep their form.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CompileAttribute>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-vue-compile.ts",
+    dependencies: [
+      "@babel/parser@7.29.12",
+      "entities@7.0.1",
+      "estree-walker@2.0.2",
+      "source-map-js@1.3.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CompileAttribute = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const attributeQuoted = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { compile, Vue } from './module.js'
+
+const name = '\\u{1F600}'
+const code = compile('<div :' + name + '="v"></div>', { mode: 'function' }).code
+
+let evaluated = false
+let renderedKey = null
+try {
+  const render = new Function('Vue', code)(Vue)
+  const vnode = render({ v: 'x' })
+  renderedKey = Object.keys(vnode.props)[0]
+  evaluated = true
+} catch (error) {
+  evaluated = false
+}
+
+const leaked = !evaluated
+const fixed = evaluated && renderedKey === name
+
+const simple = compile('<div :id="v"></div>', { mode: 'function' }).code
+const dashed = compile('<div :data-x="v"></div>', { mode: 'function' }).code
+const accented = compile('<div :caf\\u00e9="v"></div>', { mode: 'function' }).code
+
+const controls =
+  simple.indexOf('{ id: v }') > -1 &&
+  dashed.indexOf('"data-x": v') > -1 &&
+  accented.indexOf('{ caf\\u00e9: v }') > -1
+
+console.log(JSON.stringify({ leaked, fixed, controls }))
+process.exit(0)
+`,
+    patch: `diff --git a/packages/compiler-core/src/utils.ts b/packages/compiler-core/src/utils.ts
+index 025f6c3..65995fe 100644
+--- a/packages/compiler-core/src/utils.ts
++++ b/packages/compiler-core/src/utils.ts
+@@ -66,5 +66,5 @@ export function isCoreComponent(tag: string): symbol | void {
+ 
+-const nonIdentifierRE = /^$|^\\d|[^\\$\\w\\xA0-\\uFFFF]/
++const identifierRE = /^[$_\\p{ID_Start}][$_\\u200C\\u200D\\p{ID_Continue}]*$/u
+ export const isSimpleIdentifier = (name: string): boolean =>
+-  !nonIdentifierRE.test(name)
++  identifierRE.test(name)
+ 
+`,
+  },
 ];

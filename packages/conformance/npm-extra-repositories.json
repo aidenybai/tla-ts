@@ -1113,5 +1113,15 @@
     "name": "gql-oneof-old",
     "repository": "https://github.com/graphql/graphql-js.git",
     "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "vue-ssr-raw-old",
+    "repository": "https://github.com/vuejs/core.git",
+    "commit": "4d464dc86a2861b6bc2aff36c3a5850ccb2d3f7c"
+  },
+  {
+    "name": "vue-attr-name-old",
+    "repository": "https://github.com/vuejs/core.git",
+    "commit": "4d464dc86a2861b6bc2aff36c3a5850ccb2d3f7c"
   }
 ]
