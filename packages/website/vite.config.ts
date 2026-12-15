@@ -295,20 +295,15 @@ const FEATURED_BUGS = [
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
 );
-const ADVISORY = /\b(?:CVE-\d{4}-\d+|GHSA(?:-\w{4}){3})\b/;
-const getBugCategory = (slug: string) => {
-  const study = NPM_BUGS.get(slug);
-  return (
-    BUG_CATEGORIES.get(slug) ??
-    (study && ADVISORY.test(study.summary + study.body) ? "security" : undefined)
-  );
-};
 const LISTED_NPM_BUGS = [
-  ...Map.groupBy(NPM_BUGS, (entry) => `${entry[1].project}:${entry[1].file}`),
+  ...Map.groupBy(
+    [...NPM_BUGS].filter((entry) => !entry[1].isFixed),
+    (entry) => `${entry[1].project}:${entry[1].file}`,
+  ),
 ].flatMap((group) =>
   FEATURED_FILES.has(group[0])
     ? []
-    : [group[1].find((entry) => getBugCategory(entry[0])) ?? group[1][0]],
+    : [group[1].find((entry) => BUG_CATEGORIES.has(entry[0])) ?? group[1][0]],
 );
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
 const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
@@ -332,7 +327,7 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: getBugCategory(bug.slug) ?? "correctness",
+    category: BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,

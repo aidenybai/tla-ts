@@ -3,6 +3,7 @@ import corpus from "../../conformance/npm-repositories.json";
 import { NPM_STUDIES } from "../../conformance/npm-studies";
 import { NPM_FUZZ_STUDIES } from "../../conformance/fuzz-studies";
 import popularity from "./popularity.json";
+import { FIXED_PACKAGES, FIXED_SLUGS } from "./fixed-bugs";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 
 const repositories = [...corpus, ...extraRepositories];
@@ -18,6 +19,8 @@ const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES].sort(
     left.project.localeCompare(right.project),
 );
 
+const ADVISORY = /\b(?:CVE-\d{4}-\d+|GHSA(?:-\w{4}){3})\b/;
+
 export const NPM_BUGS = new Map(
   studies.map((study) => {
     const pin = repositories.find((entry) => entry.name === study.name);
@@ -31,6 +34,11 @@ export const NPM_BUGS = new Map(
       {
         project: study.project,
         file: study.file,
+        isFixed:
+          study.name.endsWith("-old") ||
+          FIXED_PACKAGES.has(study.name) ||
+          FIXED_SLUGS.has(study.slug ?? study.name) ||
+          ADVISORY.test(study.summary + study.cause),
         title: study.title,
         summary: study.summary,
         downloads: POPULARITY[study.name]?.downloads ?? 0,
