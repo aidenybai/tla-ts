@@ -259689,4 +259689,72 @@ index 52db0384..4f13fce3 100644
              .replace(/(\\s\\s+)/g, ' ')
 `,
   },
+  {
+    name: "ua-parser-js-old",
+    version: "1.0.32",
+    file: "src/ua-parser.js",
+    line: 96,
+    project: "ua-parser-js",
+    slug: "ua-parser-js-trim-redos",
+    title: "a user agent with a long whitespace run took over a second to trim",
+    summary:
+      "`trim` stripped trailing whitespace with `/\\s\\s*$/`, which retries at every space in a run that does not end the string, so a user agent with 64,000 spaces in the middle took 1.36 seconds (CVE-2022-25927).",
+    example:
+      "the parser trimmed every field it extracted. The trailing-whitespace expression is anchored at the end of the string, so on `Mozilla/5.0 (X11)` followed by 64,000 spaces and `Safari/537.36` it tried the run starting at each space, found no end-of-string and gave up, which is quadratic in the run length.",
+    cause:
+      "both ends were stripped with regular expressions. The fix keeps the leading strip and drops the trailing one, which the caller's `substring` and the parsers' own bounds made redundant, and the whole parse becomes linear, as upstream 1.0.33 ships.",
+    action: "parseAgent()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record parses a user agent with 64,000 spaces in the middle, times the call and requires it under 100 ms while a normal Chrome string still yields `Chrome`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ browser = TRUE
+
+State 2: <parseAgent>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ browser = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let browser = true;
+
+export const parseAgent = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  browser = outputs.browser !== undefined && outputs.browser.name === "Chrome";
+};
+
+export const avoidsBacktracking = () => !tested || (fast && browser);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const UAParser = require("./package/src/ua-parser.js");
+
+const ua = "Mozilla/5.0 (X11)" + " ".repeat(64000) + "Safari/537.36";
+const start = performance.now();
+new UAParser(ua).getResult();
+const elapsed = performance.now() - start;
+const browser = new UAParser("Mozilla/5.0 (X11) Chrome/120.0").getBrowser();
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), browser }));
+`,
+    patch: `diff --git a/src/ua-parser.js b/src/ua-parser.js
+index 1cb27d2..f2302c3 100755
+--- a/src/ua-parser.js
++++ b/src/ua-parser.js
+@@ -95,3 +95,3 @@
+             if (typeof(str) === STR_TYPE) {
+-                str = str.replace(/^\\s\\s*/, EMPTY).replace(/\\s\\s*$/, EMPTY);
++                str = str.replace(/^\\s\\s*/, EMPTY);
+                 return typeof(len) === UNDEF_TYPE ? str : str.substring(0, UA_MAX_LENGTH);
+`,
+  },
 ];

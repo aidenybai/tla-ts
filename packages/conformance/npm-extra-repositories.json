@@ -428,5 +428,10 @@
     "name": "moment-old",
     "repository": "https://github.com/moment/moment.git",
     "commit": "57c90622e402c929504cc6d6f3de4ebe2a9ffc73"
+  },
+  {
+    "name": "ua-parser-js-old",
+    "repository": "https://github.com/faisalman/ua-parser-js.git",
+    "commit": "a2b2e805fa7cbde4aaf9ed2dd7cdc79bfa7e4d40"
   }
 ]
