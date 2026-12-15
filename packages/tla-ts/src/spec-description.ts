@@ -3,6 +3,7 @@ import {
   getChildren,
   getDefinitionExpressions,
   isLocallyResolved,
+  type Bound,
   type Definition,
   type Expression,
   type SourceLocation,
@@ -159,6 +160,13 @@ const getSplitContext = (environment: Environment, scope: Scope | undefined) => 
   state: EMPTY_STATE,
   next: undefined,
 });
+
+const getSplitElements = (bounds: Bound[], environment: Environment, scope: Scope | undefined) => {
+  const context = getSplitContext(environment, scope);
+  return mapBoundSets(bounds, (set) =>
+    getContextElements(evaluate(set, context), set, environment.runtime.version),
+  );
+};
 
 // Tool#getActionsAppl reads the level SANY gives each argument, which is constant for TLCGet.
 const hasConstantArguments = (
@@ -478,10 +486,7 @@ const getActions = (
       tryCollect(
         () => {
           const names = getBoundNames(expression.bounds);
-          const splitContext = getSplitContext(environment, scope);
-          const sets = mapBoundSets(expression.bounds, (set) =>
-            getContextElements(evaluate(set, splitContext), set, environment.runtime.version),
-          );
+          const sets = getSplitElements(expression.bounds, environment, scope);
           forEachBoundElement(expression.bounds, sets, scope, (boundScope) => {
             getActions(
               expression.body,
@@ -674,10 +679,7 @@ export const findCallActions = (
   if (expression.kind === "Exists") {
     return tryCollect(
       () => {
-        const splitContext = getSplitContext(environment, scope);
-        const sets = mapBoundSets(expression.bounds, (set) =>
-          getContextElements(evaluate(set, splitContext), set, environment.runtime.version),
-        );
+        const sets = getSplitElements(expression.bounds, environment, scope);
         const found: SpecAction[] = [];
         const isMissing = forEachBoundElement(expression.bounds, sets, scope, (boundScope) => {
           const called = findCallActions(expression.body, boundScope, actions, environment);

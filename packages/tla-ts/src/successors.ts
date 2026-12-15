@@ -25,6 +25,7 @@ import {
   forEachBinding,
   forEachBoundElement,
   getBodyLiteral,
+  getBoundElements,
   getCalledBody,
   getLazyFunction,
   toKeepLazyContext,
@@ -1358,10 +1359,7 @@ const compileAction = (
       if (hoisted) {
         const rest = compileConjunction(hoisted.rest, environment, isInit);
         return (run, scope, partial, action, isFixed, onComplete) => {
-          const context = getContext(run, scope, partial);
-          const sets = mapBoundSets(expression.bounds, (set) =>
-            getQuantifierElements(evaluate(set, context), set, environment.runtime.version),
-          );
+          const sets = getBoundElements(expression.bounds, getContext(run, scope, partial));
           if (sets.some((elements) => getElementCount(elements) === 0)) return;
           const visit = (index: number, boundScope: Scope | undefined): void => {
             if (index < 0) {
