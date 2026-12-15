@@ -1556,7 +1556,7 @@ export const createSearch = (
     coverage && covered
       ? runAtCoverageNode(coverage, covered.node, () => holdsLikeTlc(covered.expression, context))
       : holdsLikeTlc(expression, context);
-  const holdsReplayedConstraint = (
+  const holdsConstraint = (
     covered: CoveredCheck | undefined,
     expression: Expression,
     context: Context,
@@ -1567,7 +1567,7 @@ export const createSearch = (
   };
   const isInReplayedModel = (state: Value[], next: State, tracing: Environment) => {
     const isStateInModel = constraintPredicates.every((constraint) =>
-      holdsReplayedConstraint(
+      holdsConstraint(
         coveredConstraintChecks.get(constraint.predicate),
         constraint.predicate,
         getContext(tracing, next, undefined, constraint.scope),
@@ -1576,7 +1576,7 @@ export const createSearch = (
     if (!isStateInModel) return false;
     trackPossible(statePossible, runtime, getContext(tracing, next, undefined));
     const isInModel = actionConstraints.every((constraint, index) =>
-      holdsReplayedConstraint(
+      holdsConstraint(
         coveredActionConstraints[index],
         constraint.expression,
         getContext(tracing, state, next, constraint.scope),
@@ -1993,7 +1993,7 @@ export const createSearch = (
         scope: Scope | undefined,
       ) => holdsReplayed(covered, expression, getContext(tracing, state, undefined, scope));
       const isInModel = constraintPredicates.every((constraint) =>
-        holdsReplayedConstraint(
+        holdsConstraint(
           coveredConstraintChecks.get(constraint.predicate),
           constraint.predicate,
           getContext(tracing, state, undefined, constraint.scope),
@@ -2081,11 +2081,21 @@ export const createSearch = (
       actionConstraints.every((constraint) => holdsActionConstraint(constraint, state, next)),
     getExcludingConstraints: (state, next) =>
       [
-        ...constraints.filter(
-          (constraint) => !holdsAsConjunct(constraint, getContext(environment, next, undefined)),
+        ...namedConstraints.filter(
+          (constraint, index) =>
+            !holdsConstraint(
+              coveredConstraints[index],
+              getPredicate(constraint.expression, environment),
+              getContext(environment, next, undefined),
+            ),
         ),
         ...actionConstraints.filter(
-          (constraint) => !holdsActionConstraint(constraint, state, next),
+          (constraint, index) =>
+            !holdsConstraint(
+              coveredActionConstraints[index],
+              constraint.expression,
+              getContext(environment, state, next),
+            ),
         ),
       ].map((constraint) => {
         const range = getBodyRange(getRootKey(constraint.name, environment), environment);
