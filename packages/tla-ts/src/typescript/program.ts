@@ -120,7 +120,7 @@ export interface Library {
 
 const LIBRARY_PARSE_OPTIONS: ts.CreateSourceFileOptions = {
   languageVersion: ts.ScriptTarget.ESNext,
-  jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
 };
 
 export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
@@ -350,8 +350,9 @@ const isStrippedModuleStatement = (statement: ts.Statement) =>
 const isTypeOnlySpecifier = (node: ts.Node) =>
   (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
 
-const hasCrossFileExport = (path: string, text: string) => {
-  const statements = parseFile(path, text).statements.filter(isStrippedModuleStatement);
+const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
+  const statements = sourceFile.statements.filter(isStrippedModuleStatement);
+  if (statements.length === 0) return false;
   const imported = new Set(
     statements
       .filter(ts.isImportDeclaration)
@@ -418,7 +419,19 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
 
 const getKey = (node: ts.Node) => `${node.kind}@${node.pos}`;
 
-const isElided = (path: string, text: string) => {
+const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
+  const candidates = sourceFile.statements.filter(
+    (statement) =>
+      isStrippedModuleStatement(statement) &&
+      !(
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier === undefined &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.length === 0
+      ),
+  );
+  if (candidates.length === 0) return false;
   const kept = new Set<string>();
   ts.transpileModule(text, {
     fileName: path,
@@ -434,18 +447,7 @@ const isElided = (path: string, text: string) => {
       ],
     },
   });
-  return parseFile(path, text)
-    .statements.filter(
-      (statement) =>
-        isStrippedModuleStatement(statement) &&
-        !(
-          ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier === undefined &&
-          statement.exportClause !== undefined &&
-          ts.isNamedExports(statement.exportClause) &&
-          statement.exportClause.elements.length === 0
-        ),
-    )
+  return candidates
     .flatMap(getModuleNodes)
     .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
 };
@@ -460,19 +462,20 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
   if (!isElidable && options.erasableSyntaxOnly === true) return text;
-  const isStrippable =
-    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  let parsed: ts.SourceFile | undefined;
+  const getParsed = () => (parsed ??= parseFile(path, text));
+  const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable) return text;
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
-    hasCrossFileExport(path, text)
+    hasCrossFileExport(getParsed())
   ) {
     return emitInProject(path, options, system);
   }
-  return isStrippable && !isElided(path, text)
+  return isStrippable && !isElided(getParsed(), path, text)
     ? text
     : emit(
         path,
@@ -582,7 +585,7 @@ const createRootsProgram = (
       return file;
     }
     if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
-      return host.getSourceFile(fileName, languageVersion);
+      return host.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
     }
     const text = host.readFile(fileName);
     return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);
