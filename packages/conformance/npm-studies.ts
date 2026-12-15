@@ -258960,4 +258960,248 @@ console.log(JSON.stringify({ accepted }));`,
    'mn-MN': /^(\\+|00|011)?976(77|81|88|91|94|95|96|99)\\d{6}$/,
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 61,
+    project: "validator.js",
+    slug: "validator-mobile-na-extra-digit",
+    title: "a Namibian mobile number was read one digit short",
+    summary:
+      "`isMobilePhone` counted eight digits after the Namibian prefix, so the nine-digit national mobile number `0811234567` did not pass.",
+    example:
+      "The pattern for the locale allowed `(6|8)` and seven more digits after `0` or `+264`, but a Namibian mobile subscriber number has eight digits. The fix counts the right number of digits.",
+    cause:
+      "The subscriber number is eight digits long and the pattern counted seven, so every national mobile number of the country was one digit too long for it. The fix widens that part of the pattern.",
+    action: "checkNamibianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNamibianNumber",
+    property:
+      "`checkNamibianNumber` checks the number and records the answer. `keepsNamibianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNamibianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNamibianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNamibianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0811234567", "en-NA");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -58,7 +58,7 @@
+   'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+   'en-MW': /^(\\+?265|0)(((77|88|31|99|98|21)\\d{7})|(((111)|1)\\d{6})|(32000\\d{4}))$/,
+-  'en-NA': /^(\\+?264|0)(6|8)\\d{7}$/,
++  'en-NA': /^(\\+?264|0)(6|8)\\d{8}$/,
+   'en-NG': /^(\\+?234|0)?[789]\\d{9}$/,
+   'en-NZ': /^(\\+?64|0)[28]\\d{7,9}$/,
+   'en-PG': /^(\\+?675|0)?(7\\d|8[18])\\d{6}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 75,
+    project: "validator.js",
+    slug: "validator-mobile-zw-country-code",
+    title: "a Zimbabwean number without its country code was rejected",
+    summary:
+      "`isMobilePhone` demanded `+263` for Zimbabwe, so the usual national form `0712345678` was rejected although it is a valid mobile number.",
+    example:
+      "The pattern for the locale was `^(\\+263)[0-9]{9}$`, which leaves no room for the national trunk prefix. The fix accepts `263`, `+263` or `0` before the nine-digit number.",
+    cause:
+      "The locale pattern began with a mandatory country code, so only international numbers passed. The fix makes the code optional and allows the trunk prefix `0` in its place.",
+    action: "checkZimbabweanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsZimbabweanNumber",
+    property:
+      "`checkZimbabweanNumber` checks the number and records the answer. `keepsZimbabweanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkZimbabweanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkZimbabweanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsZimbabweanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0712345678", "en-ZW");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -72,7 +72,7 @@
+   'en-US': /^((\\+1|1)?( |-)?)?(\\([2-9][0-9]{2}\\)|[2-9][0-9]{2})( |-)?([2-9][0-9]{2}( |-)?[0-9]{4})$/,
+   'en-ZA': /^(\\+?27|0)\\d{9}$/,
+   'en-ZM': /^(\\+?26)?0[79][567]\\d{7}$/,
+-  'en-ZW': /^(\\+263)[0-9]{9}$/,
++  'en-ZW': /^(?:\\+?263|0)[0-9]{9}$/,
+   'en-BW': /^(\\+?267)?(7[1-8]{1})\\d{6}$/,
+   'es-AR': /^\\+?549(11|[2368]\\d)\\d{8}$/,
+   'es-BO': /^(\\+?591)?(6|7)\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 58,
+    project: "validator.js",
+    slug: "validator-mobile-mt-prefix-range",
+    title: "a Maltese mobile prefix was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the Maltese mobile prefixes 77, 79 and 99 but not 96, so the valid number `96961234` was rejected.",
+    example:
+      "The locale pattern is an alternation of mobile prefixes, and the range `96` that Malta uses was absent, so numbers starting with it fell through. The fix adds the prefix.",
+    cause:
+      "The locale pattern spelled out the mobile prefixes instead of deriving them, and one of them was missing. The fix adds it to the alternation.",
+    action: "checkMalteseNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMalteseNumber",
+    property:
+      "`checkMalteseNumber` checks the number and records the answer. `keepsMalteseNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMalteseNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMalteseNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMalteseNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("96961234", "en-MT");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -55,7 +55,7 @@
+   'en-KI': /^((\\+686|686)?)?( )?((6|7)(2|3|8)[0-9]{6})$/,
+   'en-KN': /^(?:\\+1|1)869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
+   'en-LS': /^(\\+?266)(22|28|57|58|59|27|52)\\d{6}$/,
+-  'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
++  'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25|96)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+   'en-MW': /^(\\+?265|0)(((77|88|31|99|98|21)\\d{7})|(((111)|1)\\d{6})|(32000\\d{4}))$/,
+   'en-NA': /^(\\+?264|0)(6|8)\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 57,
+    project: "validator.js",
+    slug: "validator-mobile-ls-national-form",
+    title: "a Lesotho number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `+266` for Lesotho, so the national eight-digit form `50123456` was rejected, and the prefix `50` was missing as well.",
+    example:
+      "The pattern made the country code mandatory, so only international numbers passed, and its prefix alternation left out the range that the national form starts with. The fix makes the code optional and adds the prefix.",
+    cause:
+      "The locale pattern treated the international form as the only one and listed the mobile prefixes by hand, missing the range `50` that the national example uses. The fix covers both forms.",
+    action: "checkBasothoNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBasothoNumber",
+    property:
+      "`checkBasothoNumber` checks the number and records the answer. `keepsBasothoNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBasothoNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBasothoNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBasothoNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("50123456", "en-LS");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -54,7 +54,7 @@
+   'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
+   'en-KI': /^((\\+686|686)?)?( )?((6|7)(2|3|8)[0-9]{6})$/,
+   'en-KN': /^(?:\\+1|1)869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
+-  'en-LS': /^(\\+?266)(22|28|57|58|59|27|52)\\d{6}$/,
++  'en-LS': /^(\\+?266)?(22|28|57|58|59|27|52|50)\\d{6}$/,
+   'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+   'en-MW': /^(\\+?265|0)(((77|88|31|99|98|21)\\d{7})|(((111)|1)\\d{6})|(32000\\d{4}))$/,
+`,
+  },
 ];
