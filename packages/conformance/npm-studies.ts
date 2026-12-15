@@ -264486,4 +264486,86 @@ index e23601d..460eea5 100644
    // Validate and sanitise input.
 `,
   },
+  {
+    name: "tc-dot-old",
+    version: "6.1.1",
+    file: "lib/cookie/cookieJar.ts",
+    line: 250,
+    project: "tough-cookie",
+    slug: "tough-cookie-trailing-dot",
+    title: "a cookie is not sent to the same host written with a trailing dot",
+    summary:
+      "`setCookieSync` on `http://example.com/` stores the host-only cookie, but `getCookieStringSync('http://example.com./')` returns nothing, because the trailing dot from the URL host is kept and compared literally against the stored domain. Browsers canonicalise host names by removing the root label, so the same request works there. No CVE covers 6.1.1.",
+    example:
+      "the record stores a host-only cookie and reads it back for `example.com`, `example.com.` and `sub.example.com`. In 6.1.1 the trailing-dot host returns the empty string; with the record's patch it returns the cookie, the exact host is unchanged, and the subdomain still receives nothing because the cookie is host-only.",
+    cause:
+      "the URL context takes `hostname` verbatim from the parsed URL, trailing dot included, and domain matching compares canonical text, so the FQDN spelling of the same host does not match. The patch strips one trailing dot from the host in both the object and string branches; `canonicalDomain` keeps its documented behaviour, so the library's own canonicalisation tests remain valid.",
+    action: "getCookies()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "matchesRootLabel",
+    property:
+      "the record stores one host-only cookie and reads it for the exact host, the trailing-dot host and a subdomain, and `matchesRootLabel` requires the root-label spelling to receive the cookie while the exact host and the host-only scope stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <getCookies>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/cookie/index.ts",
+    dependencies: ["tldts@7.6.8"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const getCookies = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const matchesRootLabel = () => !tested || (!leaked && fixed && controls);`,
+    record: `const { CookieJar } = await import("./module.js");
+
+const jar = new CookieJar();
+jar.setCookieSync("a=b; Path=/", "http://example.com/");
+
+const exact = jar.getCookieStringSync("http://example.com/");
+const trailingDot = jar.getCookieStringSync("http://example.com./");
+const subdomain = jar.getCookieStringSync("http://sub.example.com/");
+
+const leaked = trailingDot !== "a=b";
+const fixed = trailingDot === "a=b";
+const controls = exact === "a=b" && subdomain === "";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/cookie/cookieJar.ts b/lib/cookie/cookieJar.ts
+index 6f876da..79a86d3 100644
+--- a/lib/cookie/cookieJar.ts
++++ b/lib/cookie/cookieJar.ts
+@@ -250,3 +250,3 @@ function getCookieContext(url: unknown): UrlContext {
+     return {
+-      hostname: url.hostname,
++      hostname: url.hostname.replace(/\\.$/, ''),
+       pathname,
+@@ -265,3 +265,3 @@ function getCookieContext(url: unknown): UrlContext {
+     return {
+-      hostname: parsed.hostname,
++      hostname: parsed.hostname.replace(/\\.$/, ''),
+       pathname,
+`,
+  },
 ];
