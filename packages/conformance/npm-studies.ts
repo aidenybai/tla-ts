@@ -254423,4 +254423,704 @@ console.log(JSON.stringify({ matches }));
  };
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fa-IR/_lib/match/index.ts",
+    line: 29,
+    project: "date-fns",
+    slug: "date-fns-fa-ir-month-abbreviations",
+    title: "the Persian abbreviated months were shadowed by their own stems",
+    summary:
+      "parsing the Persian abbreviated July name returned an invalid date because the pattern tried `\u062c\u0648\u0644` before `\u062c\u0648\u0644\u0640` and had no alternative for `\u0633\u067e\u062a\u0640` or `\u0627\u0643\u062a\u0640`.",
+    example:
+      "the abbreviated table writes `\u062c\u0648\u0644\u0640`, `\u0633\u067e\u062a\u0640` and `\u0627\u0643\u062a\u0640` with a tatweel. The pattern listed `\u062c\u0648\u0644` first, which consumed the letters and left the tatweel, and listed `\u0633\u067e\u062a\u0645\u0628\u0631` and `\u0627\u06a9\u062a\u0628\u0631` without the shorter forms, so September and October never matched.",
+    cause:
+      "the alternatives were written from the full names and one shorter stem came first. The fix puts `\u062c\u0648\u0644\u0640` before `\u062c\u0648\u0644` and adds `\u0633\u067e\u062a\u0640` and `\u0627\u06a9\u062a\u0640`.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsMonths` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { faIR } = await import("./package/pkgs/core/src/locale/fa-IR/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: faIR });
+  const back = parse(text, token, reference, { locale: faIR });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-07-15T12:00:00Z", "MMM", "month") === 6;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fa-IR/_lib/match/index.ts b/pkgs/core/src/locale/fa-IR/_lib/match/index.ts
+--- a/pkgs/core/src/locale/fa-IR/_lib/match/index.ts
++++ b/pkgs/core/src/locale/fa-IR/_lib/match/index.ts
+@@ -29,3 +29,3 @@
+   abbreviated:
+-    /^(جنو|ژانـ|ژانویه|فوریه|فور|مارس|آوریل|آپر|مه|می|ژوئن|جون|جول|جولـ|ژوئیه|اوت|آگو|سپتمبر|سپتامبر|اکتبر|اکتوبر|نوامبر|نوامـ|دسامبر|دسامـ|دسم)/i,
++    /^(جنو|ژانـ|ژانویه|فوریه|فور|مارس|آوریل|آپر|مه|می|ژوئن|جون|جولـ|جول|ژوئیه|اوت|آگو|سپتـ|سپتمبر|سپتامبر|اکتـ|اکتبر|اکتوبر|نوامبر|نوامـ|دسامبر|دسامـ|دسم)/i,
+   wide: /^(ژانویه|جنوری|فبروری|فوریه|مارچ|مارس|آپریل|اپریل|ایپریل|آوریل|مه|می|ژوئن|جون|جولای|ژوئیه|آگست|اگست|آگوست|اوت|سپتمبر|سپتامبر|اکتبر|اکتوبر|نوامبر|نومبر|دسامبر|دسمبر)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gl/_lib/match/index.ts",
+    line: 50,
+    project: "date-fns",
+    slug: "date-fns-gl-accented-names",
+    title: "the Galician parse table used unaccented stems for two names",
+    summary:
+      "parsing the Galician June, Wednesday and Saturday names failed because the table tested `^xun`, `^me` and `^sa` against `xu\u00f1o`, `m\u00e9rcores` and `s\u00e1bado`.",
+    example:
+      "three names carry a letter the parse stems do not: `\u00f1` in June, `\u00e9` in Wednesday and `\u00e1` in Saturday. Testing the plain letters against the accented words never matched, so each round trip returned an invalid date.",
+    cause:
+      "the stems were written without the accents. The fix reads `xu[\u00f1n]`, `m[\u00e9e]` and `s[\u00e1a]`.",
+    action: "parseNames()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsNames",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsNames` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseNames>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseNames = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsNames = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gl } = await import("./package/pkgs/core/src/locale/gl/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: gl });
+  const back = parse(text, token, reference, { locale: gl });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-06-15T12:00:00Z", "MMMM", "month") === 5 &&
+  read("2023-01-04T12:00:00Z", "EEEE", "day") === 3;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/gl/_lib/match/index.ts b/pkgs/core/src/locale/gl/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gl/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gl/_lib/match/index.ts
+@@ -56,3 +56,3 @@
+     /^mai/i,
+-    /^xun/i,
++    /^xu[ñn]/i,
+     /^xul/i,
+@@ -74,3 +74,3 @@
+   narrow: [/^d/i, /^l/i, /^m/i, /^m/i, /^x/i, /^v/i, /^s/i] as const,
+-  any: [/^do/i, /^lu/i, /^ma/i, /^me/i, /^xo/i, /^ve/i, /^sa/i] as const,
++  any: [/^do/i, /^lu/i, /^ma/i, /^m[ée]/i, /^xo/i, /^ve/i, /^s[áa]/i] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gu/_lib/match/index.ts",
+    line: 70,
+    project: "date-fns",
+    slug: "date-fns-gu-august-o",
+    title: "the Gujarati August parse entry used a different o",
+    summary:
+      "parsing the Gujarati August name failed because the parse entry tested `^\u0a91\u0a97` while the table writes `\u0a93\u0a97\u0ab8\u0acd\u0a9f` with the other o sign.",
+    example:
+      "the letter `\u0a91` and the letter `\u0a93` are different vowels. The match pattern accepted `\u0a93\u0a97\u0ab8\u0acd\u0a9f`, but the parse table then tested the composite vowel against the matched text, so August had no value.",
+    cause:
+      "the parse entry was typed with the rare o. The fix uses `\u0a93\u0a97`, the letter the name uses.",
+    action: "parseAugust()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsAugust",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsAugust` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseAugust>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseAugust = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsAugust = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gu } = await import("./package/pkgs/core/src/locale/gu/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: gu });
+  const back = parse(text, token, reference, { locale: gu });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-08-15T12:00:00Z", "MMMM", "month") === 7;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/gu/_lib/match/index.ts b/pkgs/core/src/locale/gu/_lib/match/index.ts
+--- a/pkgs/core/src/locale/gu/_lib/match/index.ts
++++ b/pkgs/core/src/locale/gu/_lib/match/index.ts
+@@ -41,3 +41,3 @@
+     /^જુ/i,
+-    /^ઑગ/i,
++    /^ઓગ/i,
+     /^સ/i,
+@@ -55,3 +55,3 @@
+     /^જુ/i,
+-    /^ઑગ/i,
++    /^ઓગ/i,
+     /^સ/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hy/_lib/match/index.ts",
+    line: 60,
+    project: "date-fns",
+    slug: "date-fns-hy-june-january-collision",
+    title: "the Armenian June name parsed as January",
+    summary:
+      "parsing the Armenian June name returned January because the January parse entry was `^\u0570\u0578\u0582`, which also matches the beginning of `\u0570\u0578\u0582\u0576\u056b\u057d` and was tested first.",
+    example:
+      "January, June and July all begin with `\u0570\u0578\u0582`. The parse table listed January first with the short stem, so June and July never reached their entries and came back as January in the wide width.",
+    cause:
+      "the entries overlapped. The fix adds a wide parse table that reads January as `\u0570\u0578\u0582\u0576\u057e`, June as `\u0570\u0578\u0582\u0576\u056b\u057d` and July as `\u0570\u0578\u0582\u056c\u056b\u057d`.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsJune",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsJune` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsJune = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hy } = await import("./package/pkgs/core/src/locale/hy/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: hy });
+  const back = parse(text, token, reference, { locale: hy });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-06-15T12:00:00Z", "MMMM", "month") === 5;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hy/_lib/match/index.ts b/pkgs/core/src/locale/hy/_lib/match/index.ts
+--- a/pkgs/core/src/locale/hy/_lib/match/index.ts
++++ b/pkgs/core/src/locale/hy/_lib/match/index.ts
+@@ -60,2 +60,16 @@
+   ] as const,
++  wide: [
++    /^հունվ/i,
++    /^փ/i,
++    /^մար/i,
++    /^ապր/i,
++    /^մայ/i,
++    /^հունիս/i,
++    /^հուլիս/i,
++    /^օ/i,
++    /^սեպ/i,
++    /^հոկ/i,
++    /^ն/i,
++    /^դ/i,
++  ] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/kk/_lib/match/index.ts",
+    line: 60,
+    project: "date-fns",
+    slug: "date-fns-kk-month-and-weekday-stems",
+    title: "the Kazakh month and weekday tables used one-letter stems",
+    summary:
+      "parsing Kazakh June and September returned May and January, and the Tuesday name failed, because the parse table held `^\u043c`, `^\u049b`, `^\u049b` and a Latin `e` in the Tuesday entry.",
+    example:
+      "the month parse table used single letters, so June matched the May entry and every month beginning with `\u049b` matched January. The Tuesday entry was written `/^\u0441e[\u0439]/` with a Latin `e` where the name has the Cyrillic letter.",
+    cause:
+      "the stems were too short and one letter belonged to the wrong alphabet. The fix reads `\u049b\u0430\u04a3`, `\u0430\u049b`, `\u043d\u0430\u0443`, `\u0441\u04d9\u0443`, `\u043c\u0430\u043c`, `\u043c\u0430\u0443`, `\u0448\u0456\u043b`, `\u0442\u0430\u043c`, `\u049b\u044b\u0440`, `\u049b\u0430\u0437`, `\u049b\u0430\u0440`, `\u0436\u0435\u043b` and `\u0441\u0435[\u0439]`.",
+    action: "parseNames()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsNames",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsNames` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseNames>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseNames = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsNames = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { kk } = await import("./package/pkgs/core/src/locale/kk/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: kk });
+  const back = parse(text, token, reference, { locale: kk });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-06-15T12:00:00Z", "MMMM", "month") === 5 &&
+  read("2023-09-15T12:00:00Z", "MMMM", "month") === 8 &&
+  read("2023-01-03T12:00:00Z", "EEEE", "day") === 2;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/kk/_lib/match/index.ts b/pkgs/core/src/locale/kk/_lib/match/index.ts
+--- a/pkgs/core/src/locale/kk/_lib/match/index.ts
++++ b/pkgs/core/src/locale/kk/_lib/match/index.ts
+@@ -33,14 +33,14 @@
+   narrow: [
+-    /^қ/i,
+-    /^а/i,
+-    /^н/i,
+-    /^с/i,
+-    /^м/i,
+-    /^м/i,
+-    /^ш/i,
+-    /^т/i,
+-    /^қ/i,
+-    /^қ/i,
+-    /^қ/i,
+-    /^ж/i,
++    /^қаң/i,
++    /^ақ/i,
++    /^нау/i,
++    /^сәу/i,
++    /^мам/i,
++    /^мау/i,
++    /^шіл/i,
++    /^там/i,
++    /^қыр/i,
++    /^қаз/i,
++    /^қар/i,
++    /^жел/i,
+   ] as const,
+@@ -61,14 +61,14 @@
+   any: [
+-    /^қ/i,
+-    /^а/i,
+-    /^н/i,
+-    /^с/i,
+-    /^м/i,
+-    /^м/i,
+-    /^ш/i,
+-    /^т/i,
+-    /^қ/i,
+-    /^қ/i,
+-    /^қ/i,
+-    /^ж/i,
++    /^қаң/i,
++    /^ақ/i,
++    /^нау/i,
++    /^сәу/i,
++    /^мам/i,
++    /^мау/i,
++    /^шіл/i,
++    /^там/i,
++    /^қыр/i,
++    /^қаз/i,
++    /^қар/i,
++    /^жел/i,
+   ] as const,
+@@ -87,3 +87,3 @@
+     /^д[үй]/i,
+-    /^сe[й]/i,
++    /^се[й]/i,
+     /^сә[р]/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/km/_lib/match/index.ts",
+    line: 40,
+    project: "date-fns",
+    slug: "date-fns-km-weekday-order",
+    title: "the Khmer Thursday names matched the Wednesday entry",
+    summary:
+      "parsing the Khmer Thursday name returned Wednesday and the abbreviated form failed, because the shorter Wednesday alternative was tested first and `\u179f` did not match the Saturday stem.",
+    example:
+      "the match pattern listed `\u1796` before `\u1796\u17d2\u179a`, so the abbreviated Thursday was consumed as Wednesday and left the rest. The parse table also listed `\u1796` before `\u1796\u17d2\u179a`, and its Saturday entry was the stem `\u179f\u17c5`, which the one-letter name does not match.",
+    cause:
+      "the alternatives were ordered shorter first and one stem was too long. The fix puts `\u1796\u17d2\u179a` before `\u1796`, reads Wednesday as `\u1796\u17bb` and accepts both Saturday names.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsThursday",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsThursday` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsThursday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { km } = await import("./package/pkgs/core/src/locale/km/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: km });
+  const back = parse(text, token, reference, { locale: km });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-01-05T12:00:00Z", "EEEE", "day") === 4;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/km/_lib/match/index.ts b/pkgs/core/src/locale/km/_lib/match/index.ts
+--- a/pkgs/core/src/locale/km/_lib/match/index.ts
++++ b/pkgs/core/src/locale/km/_lib/match/index.ts
+@@ -63,5 +63,5 @@
+ const matchDayPatterns = {
+-  narrow: /^(អា|ច|អ|ព|ព្រ|សុ|ស)/i,
+-  short: /^(អា|ច|អ|ព|ព្រ|សុ|ស)/i,
+-  abbreviated: /^(អា|ច|អ|ព|ព្រ|សុ|ស)/i,
++  narrow: /^(អា|ច|អ|ព្រ|ព|សុ|ស)/i,
++  short: /^(អា|ច|អ|ព្រ|ព|សុ|ស)/i,
++  abbreviated: /^(អា|ច|អ|ព្រ|ព|សុ|ស)/i,
+   wide: /^(អាទិត្យ|ចន្ទ|អង្គារ|ពុធ|ព្រហស្បតិ៍|សុក្រ|សៅរ៍)/i,
+@@ -70,3 +70,3 @@
+   narrow: [/^អា/i, /^ច/i, /^អ/i, /^ព/i, /^ព្រ/i, /^សុ/i, /^ស/i] as const,
+-  any: [/^អា/i, /^ច/i, /^អ/i, /^ព/i, /^ព្រ/i, /^សុ/i, /^សៅ/i] as const,
++  any: [/^អា/i, /^ច/i, /^អ/i, /^ពុ/i, /^ព្រ/i, /^សុ/i, /^ស(?:ៅ)?/i] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/lt/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-lt-march-genitive",
+    title: "the Lithuanian March pattern required a final s the name does not have",
+    summary:
+      "parsing the Lithuanian March name failed because the pattern was `kov(a|o)s` while the locale writes `kovo`.",
+    example:
+      "the pattern accepted `kovas` and `kovos` but not the genitive `kovo` the formatter prints for March. The match consumed nothing and the round trip returned an invalid date.",
+    cause: "the final s was not optional. The fix writes `kov(a|o)s?`.",
+    action: "parseMarch()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMarch",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsMarch` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMarch>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMarch = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMarch = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { lt } = await import("./package/pkgs/core/src/locale/lt/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: lt });
+  const back = parse(text, token, reference, { locale: lt });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-03-15T12:00:00Z", "MMMM", "month") === 2;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/lt/_lib/match/index.ts b/pkgs/core/src/locale/lt/_lib/match/index.ts
+--- a/pkgs/core/src/locale/lt/_lib/match/index.ts
++++ b/pkgs/core/src/locale/lt/_lib/match/index.ts
+@@ -32,3 +32,3 @@
+     /^(saus\\.|vas\\.|kov\\.|bal\\.|geg\\.|birž\\.|liep\\.|rugp\\.|rugs\\.|spal\\.|lapkr\\.|gruod\\.)/i,
+-  wide: /^(sausi(s|o)|vasari(s|o)|kov(a|o)s|balandž?i(s|o)|gegužės?|birželi(s|o)|liep(a|os)|rugpjū(t|č)i(s|o)|rugsėj(is|o)|spali(s|o)|lapkri(t|č)i(s|o)|gruodž?i(s|o))/i,
++  wide: /^(sausi(s|o)|vasari(s|o)|kov(a|o)s?|balandž?i(s|o)|gegužės?|birželi(s|o)|liep(a|os)|rugpjū(t|č)i(s|o)|rugsėj(is|o)|spali(s|o)|lapkri(t|č)i(s|o)|gruodž?i(s|o))/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/mn/_lib/match/index.ts",
+    line: 60,
+    project: "date-fns",
+    slug: "date-fns-mn-numeric-months",
+    title: "the Mongolian numeric months all parsed as January and November failed",
+    summary:
+      "parsing `10-\u0440 \u0441\u0430\u0440`, `11-\u0440 \u0441\u0430\u0440` and `12-\u0440 \u0441\u0430\u0440` returned January, and the long November name failed, because the first alternative was `^(1|\u043d\u044d\u0433\u0434\u04af\u0433\u044d\u044d\u0440)` and the wide pattern wrote a space the table does not.",
+    example:
+      "the numeric forms begin with `1`, so every two-digit month matched the January alternative before its own entry was tested. The wide table writes `\u0410\u0440\u0432\u0430\u043d\u043d\u044d\u0433\u0434\u04af\u0433\u044d\u044d\u0440 \u0441\u0430\u0440` as one word, while the pattern had a space after `\u0430\u0440\u0432\u0430\u043d`.",
+    cause:
+      "the numeric alternative was ambiguous and one name was split. The fix matches `1-` through `12-` with their dash and joins `\u0430\u0440\u0432\u0430\u043d\u043d\u044d\u0433\u0434\u04af\u0433\u044d\u044d\u0440`.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsMonths` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { mn } = await import("./package/pkgs/core/src/locale/mn/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: mn });
+  const back = parse(text, token, reference, { locale: mn });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-11-15T12:00:00Z", "MMMM", "month") === 10 &&
+  read("2023-10-15T12:00:00Z", "MMM", "month") === 9;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/mn/_lib/match/index.ts b/pkgs/core/src/locale/mn/_lib/match/index.ts
+--- a/pkgs/core/src/locale/mn/_lib/match/index.ts
++++ b/pkgs/core/src/locale/mn/_lib/match/index.ts
+@@ -35,3 +35,3 @@
+     /^(1-р сар|2-р сар|3-р сар|4-р сар|5-р сар|6-р сар|7-р сар|8-р сар|9-р сар|10-р сар|11-р сар|12-р сар)/i,
+-  wide: /^(нэгдүгээр сар|хоёрдугаар сар|гуравдугаар сар|дөрөвдүгээр сар|тавдугаар сар|зургаадугаар сар|долоодугаар сар|наймдугаар сар|есдүгээр сар|аравдугаар сар|арван нэгдүгээр сар|арван хоёрдугаар сар)/i,
++  wide: /^(нэгдүгээр сар|хоёрдугаар сар|гуравдугаар сар|дөрөвдүгээр сар|тавдугаар сар|зургаадугаар сар|долоодугаар сар|наймдугаар сар|есдүгээр сар|аравдугаар сар|арваннэгдүгээр сар|арван хоёрдугаар сар)/i,
+ };
+@@ -53,14 +53,14 @@
+   any: [
+-    /^(1|нэгдүгээр)/i,
+-    /^(2|хоёрдугаар)/i,
+-    /^(3|гуравдугаар)/i,
+-    /^(4|дөрөвдүгээр)/i,
+-    /^(5|тавдугаар)/i,
+-    /^(6|зургаадугаар)/i,
+-    /^(7|долоодугаар)/i,
+-    /^(8|наймдугаар)/i,
+-    /^(9|есдүгээр)/i,
+-    /^(10|аравдугаар)/i,
+-    /^(11|арван нэгдүгээр)/i,
+-    /^(12|арван хоёрдугаар)/i,
++    /^(1-|нэгдүгээр)/i,
++    /^(2-|хоёрдугаар)/i,
++    /^(3-|гуравдугаар)/i,
++    /^(4-|дөрөвдүгээр)/i,
++    /^(5-|тавдугаар)/i,
++    /^(6-|зургаадугаар)/i,
++    /^(7-|долоодугаар)/i,
++    /^(8-|наймдугаар)/i,
++    /^(9-|есдүгээр)/i,
++    /^(10-|аравдугаар)/i,
++    /^(11-|арваннэгдүгээр)/i,
++    /^(12-|арван хоёрдугаар)/i,
+   ] as const,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ug/_lib/match/index.ts",
+    line: 31,
+    project: "date-fns",
+    slug: "date-fns-ug-abbreviated-weekday",
+    title: "the Uyghur abbreviated weekdays were full names the pattern could not read",
+    summary:
+      "parsing the Uyghur abbreviated weekday names failed because the abbreviated width formats the full names while the pattern listed the two-letter stems.",
+    example:
+      "the abbreviated table holds `\u064a\u06d5\u0643\u0634\u06d5\u0646\u0628\u06d5`, `\u062f\u06c8\u0634\u06d5\u0646\u0628\u06d5` and the other full names, the same words as the wide width. The pattern tested `\u064a\u06d5`, `\u062f\u06c8` and so on, consuming two letters and leaving the rest unread.",
+    cause:
+      "the pattern was written for the short width. The fix lists the seven full names for the abbreviated width.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsSunday",
+    property:
+      "the record formats the named dates with the tokens the bug report uses in this locale and parses each text back. `readsSunday` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsSunday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ug } = await import("./package/pkgs/core/src/locale/ug/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, token, field) => {
+  const text = format(new Date(iso), token, { locale: ug });
+  const back = parse(text, token, reference, { locale: ug });
+  return field === "month" ? back.getMonth() : back.getDay();
+};
+
+const matches = read("2023-01-01T12:00:00Z", "EEE", "day") === 0;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ug/_lib/match/index.ts b/pkgs/core/src/locale/ug/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ug/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ug/_lib/match/index.ts
+@@ -66,3 +66,3 @@
+   short: /^(يە|دۈ|سە|چا|پە|جۈ|شە)/i,
+-  abbreviated: /^(يە|دۈ|سە|چا|پە|جۈ|شە)/i,
++  abbreviated: /^(يەكشەنبە|دۈشەنبە|سەيشەنبە|چارشەنبە|پەيشەنبە|جۈمە|شەنبە)/i,
+   wide: /^(يەكشەنبە|دۈشەنبە|سەيشەنبە|چارشەنبە|پەيشەنبە|جۈمە|شەنبە)/i,
+`,
+  },
 ];
