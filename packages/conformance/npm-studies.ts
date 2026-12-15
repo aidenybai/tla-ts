@@ -262264,4 +262264,83 @@ index d9bde2a..9e4f96d 100644
  });
 `,
   },
+  {
+    name: "ip-short-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 340,
+    project: "ip",
+    slug: "ip-short-form-loopback",
+    title: "the current release still reports 127.1 as a public address",
+    summary:
+      "`isLoopback` matches only four-part dotted quads, so the inet_aton short forms `127.1` and `127.0.1` are not loopback, and `isPrivate` reports them public even though Node connects to 127.0.0.1 for both. No CVE covers this: the 2023 fix handled `0x7f.1` and octal spellings, not short forms, and 2.0.1 still returns false.",
+    example:
+      "the record asks the latest `ip` release about the loopback spellings an attacker can put in a URL: `127.1` and `127.0.1` come back public, while `127.0.0.1`, `0x7f.1`, `0177.0.0.1` are private and `8.8.8.8` is public. With the record's patch, which normalizes any IPv4 spelling through `normalizeToLong` before the loopback expression, the short forms are private and the public address is unchanged.",
+    cause:
+      "the loopback expression required four dotted parts, and short forms fell through to the private-range checks, which no longer include a 127 branch. The patch in this record normalizes the address when it has no colon before matching, so every inet_aton spelling the host resolver accepts is classified the same way.",
+    action: "isPrivate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "seesShortLoopback",
+    property:
+      "the record checks both short forms, the dotted, hexadecimal and octal loopbacks, and a public address; `seesShortLoopback` requires every loopback spelling to be private while `8.8.8.8` stays public.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ loopbacks = TRUE
+/\ publicAddress = TRUE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ loopbacks = TRUE
+/\ publicAddress = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let loopbacks = true;
+let publicAddress = true;
+
+export const isPrivate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  loopbacks = outputs.loopbacks === true;
+  publicAddress = outputs.publicAddress === true;
+};
+
+export const seesShortLoopback = () => !tested || (!leaked && loopbacks && publicAddress);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let leaked = false;
+for (const address of ["127.1", "127.0.1"]) {
+  if (ip.isPrivate(address) !== true) leaked = true;
+}
+const dotted = ip.isPrivate("127.0.0.1") === true;
+const hexadecimal = ip.isPrivate("0x7f.1") === true;
+const octal = ip.isPrivate("0177.0.0.1") === true;
+const publicAddress = ip.isPrivate("8.8.8.8") === false;
+
+console.log(JSON.stringify({ leaked, loopbacks: dotted && hexadecimal && octal, publicAddress }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..62c5551 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -345,2 +345,8 @@ ip.isLoopback = function (addr) {
+ 
++  // inet_aton accepts short forms such as \`127.1\`, so normalize before matching
++  if (!/:/.test(addr)) {
++    const normalized = ip.normalizeToLong(addr);
++    if (normalized >= 0) addr = ip.fromLong(normalized);
++  }
++
+   return /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})/
+`,
+  },
 ];
