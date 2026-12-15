@@ -613,5 +613,10 @@
     "name": "ip-hostname-old",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "netmask-host-old",
+    "repository": "https://github.com/rs/node-netmask.git",
+    "commit": "7e78e072ba3c40f12c39f211875df4df2c30afc3"
   }
 ]

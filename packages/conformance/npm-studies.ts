@@ -262593,4 +262593,85 @@ index 9022443..6e03a29 100644
      }
 `,
   },
+  {
+    name: "netmask-host-old",
+    version: "2.1.3",
+    file: "lib/netmask.ts",
+    line: 60,
+    project: "netmask",
+    slug: "netmask-hostname-throws",
+    title: "the current release throws when a CIDR contains() sees a hostname",
+    summary:
+      "`new Netmask('127.0.0.0/8').contains('example.com')` throws `Invalid net address`, so a CIDR allow/deny check fed a URL host crashes the request, while the same call accepts short forms such as `127.1` and answers `false` for an address outside the range. No CVE covers it.",
+    example:
+      "the record builds a loopback network and asks `contains` about a domain, the short form `127.1` and `8.8.8.8`. In 2.1.3 the domain throws; with the record's patch it answers `false`, the short form is still accepted, and the outside address still answers `false`.",
+    cause:
+      "the wrapper wraps any colon-free string that is not four octets in a new `Netmask`, and that constructor throws on anything that is not an address. The patch catches the failed wrap inside `contains` and answers `false`, keeping construction-time validation strict.",
+    action: "contains()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "answersHostnames",
+    property:
+      "the record calls `contains` with a hostname, a short-form loopback and an outside address, and `answersHostnames` requires the hostname not to throw while both address answers stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ shortForm = TRUE
+/\ publicAddress = TRUE
+
+State 2: <contains>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ shortForm = TRUE
+/\ publicAddress = TRUE`,
+    states: 2,
+    compile: { entry: "lib/netmask.ts", outDir: "build-cjs" },
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let shortForm = true;
+let publicAddress = true;
+
+export const contains = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  shortForm = outputs.shortForm === true;
+  publicAddress = outputs.publicAddress === true;
+};
+
+export const answersHostnames = () => !tested || (!threw && shortForm && publicAddress);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { Netmask } = require("./package/build-cjs/netmask.js");
+
+const mask = new Netmask("127.0.0.0/8");
+let threw = false;
+try {
+  mask.contains("example.com");
+} catch (error) {
+  threw = true;
+}
+const shortForm = mask.contains("127.1") === true;
+const publicAddress = mask.contains("8.8.8.8") === false;
+
+console.log(JSON.stringify({ threw, shortForm, publicAddress }));
+`,
+    patch: `diff --git a/lib/netmask.ts b/lib/netmask.ts
+index 045698a..b2d4894 100644
+--- a/lib/netmask.ts
++++ b/lib/netmask.ts
+@@ -58,3 +58,7 @@ class Netmask {
+             else if (ip.indexOf(':') === -1 && ip.split('.').length !== 4) {
+-                ip = new Netmask(ip);
++                try {
++                    ip = new Netmask(ip);
++                } catch {
++                    return false;
++                }
+             }
+`,
+  },
 ];
