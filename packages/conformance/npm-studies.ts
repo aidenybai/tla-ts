@@ -294941,40 +294941,41 @@ index dab3a2b4d..44b0e9ef5 100644
 `,
   },
   {
-    name: "rxjs-buffer-zero-old",
-    version: "7.8.2",
-    file: "src/internal/operators/bufferCount.ts",
-    line: 60,
-    project: "rxjs",
-    slug: "rxjs-buffer-count-zero",
-    title: "a buffer size or start interval of zero discards the whole stream",
+    name: "nunjucks-loader-old",
+    version: "3.2.4",
+    file: "nunjucks/src/node-loaders.js",
+    line: 66,
+    project: "nunjucks",
+    slug: "nunjucks-loader-sibling",
+    title: "a template name leaves the search path when a sibling directory starts with its name",
     summary:
-      "a buffer size of zero and a start interval of zero subscribe to the source, open no buffer, emit nothing and complete, so every value is discarded with no error. A batch size computed as zero therefore empties the pipeline without a signal, while a negative size is just as silently accepted. No CVE covers 7.8.2.",
+      "the file system loader admits a template name when the resolved path merely begins with the search path as text, so a sibling directory whose name extends the search path passes: with a directory named views as the root, an include of a name pointing at a sibling directory named views-secret reads that sibling. A template name taken from a request can render a file outside the directory the application meant to expose. No CVE covers 3.2.4.",
     example:
-      "the record buffers three values with a zero size, a zero start interval and a negative size, then with three ordinary shapes. On 7.8.2 the zero forms emit nothing; with the record's patch they raise the out of range error, and the ordinary shapes keep their batches.",
+      "the record loads a page from a views directory, includes a sibling directory through a parent segment, and checks a missing name and two names inside the root. On 3.2.4 the sibling file renders as though it were inside the root; with the record's patch that include is refused, and the inside and missing names keep their answers.",
     cause:
-      "a buffer opens when the count remainder of the start interval is zero, and a zero start makes that remainder not a number, so no buffer ever opens. The patch rejects a size or start interval that is not positive.",
-    action: "bufferBatch()",
+      "the guard compares the two resolved paths as text, so a match can end in the middle of a directory name. The patch accepts the root itself and any path under the root followed by a path separator.",
+    action: "IncludesTemplate()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "handlesZeroCount",
+    invariant: "staysInsideRoot",
     property:
-      "the record buffers six streams, and `handlesZeroCount` requires the zero and negative forms to raise the out of range error while the three ordinary shapes keep their batches.",
+      "the record includes five names, and `staysInsideRoot` requires the sibling name to be refused while the inside, dotted, normalized and missing names keep their answers.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE
 
-State 2: <bufferBatch>
+State 2: <IncludesTemplate>
 /\ tested = TRUE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE`,
     states: 2,
     bundle: "node",
-    entry: "src/index.ts",
+    entry: "nunjucks/index.js",
+    dependencies: ["a-sync-waterfall@1.0.1", "asap@2.0.6", "chokidar@4.0.3"],
     model: `import { outputs } from "./outputs.ts";
 
 let tested = false;
@@ -294982,58 +294983,64 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const bufferBatch = () => {
+export const IncludesTemplate = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const handlesZeroCount = () =>
+export const staysInsideRoot = () =>
   !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { bufferCount, of } = loaded;
+    record: `import fs from "node:fs";
+import path from "node:path";
 
-const run = (build) => {
-  const buffers = [];
-  let didComplete = false;
+const loaded = await import("./module.js");
+const nunjucks = loaded.default ?? loaded;
+
+const root = path.join(process.cwd(), "views");
+const sibling = path.join(process.cwd(), "views-secret");
+fs.mkdirSync(root, { recursive: true });
+fs.mkdirSync(sibling, { recursive: true });
+fs.writeFileSync(path.join(root, "page.njk"), "INSIDE");
+fs.writeFileSync(path.join(sibling, "note.njk"), "SECRET");
+
+const env = new nunjucks.Environment(new nunjucks.FileSystemLoader([root]), { autoescape: true });
+const include = (name) => {
   try {
-    build().subscribe({ next: (buffer) => { buffers.push(buffer); }, complete: () => { didComplete = true; } });
+    return { isLoaded: true, text: env.renderString("{% include name %}", { name }) };
   } catch (error) {
-    return error.name;
+    return { isLoaded: false, text: "" };
   }
-  return didComplete ? JSON.stringify(buffers) : "pending";
 };
 
-const zeroSize = run(() => of(1, 2, 3).pipe(bufferCount(0)));
-const zeroEvery = run(() => of(1, 2, 3).pipe(bufferCount(2, 0)));
-const negativeSize = run(() => of(1, 2, 3).pipe(bufferCount(-1)));
-const plain = run(() => of(1, 2, 3).pipe(bufferCount(2)));
-const overlap = run(() => of(1, 2, 3).pipe(bufferCount(2, 1)));
-const spaced = run(() => of(1, 2, 3).pipe(bufferCount(3, 2)));
+const inside = include("page.njk");
+const outside = include("../views-secret/note.njk");
+const missing = include("missing.njk");
+const dotted = include("./page.njk");
+const normalized = include("sub/../page.njk");
 
-const leaked = zeroSize === "[]" && zeroEvery === "[]";
-const fixed = zeroSize === "ArgumentOutOfRangeError" && zeroEvery === "ArgumentOutOfRangeError" && negativeSize === "ArgumentOutOfRangeError";
-const controls = plain === "[[1,2],[3]]" && overlap === "[[1,2],[2,3],[3]]" && spaced === "[[1,2,3],[3]]";
+fs.rmSync(root, { recursive: true, force: true });
+fs.rmSync(sibling, { recursive: true, force: true });
+
+const leaked = outside.isLoaded === true && outside.text === "SECRET";
+const fixed = outside.isLoaded === false && inside.text === "INSIDE";
+const controls =
+  inside.isLoaded === true && inside.text === "INSIDE" && missing.isLoaded === false && dotted.text === "INSIDE" && normalized.text === "INSIDE";
 
 console.log(JSON.stringify({ leaked, fixed, controls }));
 process.exit(0);
 `,
-    patch: `diff --git a/src/internal/operators/bufferCount.ts b/src/internal/operators/bufferCount.ts
-index 1d82d2c21..25583cfa0 100644
---- a/src/internal/operators/bufferCount.ts
-+++ b/src/internal/operators/bufferCount.ts
-@@ -4,2 +4,3 @@ import { createOperatorSubscriber } from './OperatorSubscriber';
- import { arrRemove } from '../util/arrRemove';
-+import { ArgumentOutOfRangeError } from '../util/ArgumentOutOfRangeError';
- 
-@@ -57,2 +58,6 @@ import { arrRemove } from '../util/arrRemove';
- export function bufferCount<T>(bufferSize: number, startBufferEvery: number | null = null): OperatorFunction<T, T[]> {
-+  if (!(bufferSize > 0) || (startBufferEvery !== null && !(startBufferEvery > 0))) {
-+    throw new ArgumentOutOfRangeError();
-+  }
-+
-   // If no \`startBufferEvery\` value was supplied, then we're
+    patch: `diff --git a/nunjucks/src/node-loaders.js b/nunjucks/src/node-loaders.js
+index 96309aa..28bd271 100644
+--- a/nunjucks/src/node-loaders.js
++++ b/nunjucks/src/node-loaders.js
+@@ -65,3 +65,4 @@ class FileSystemLoader extends Loader {
+       // underneath it to be searched
+-      if (p.indexOf(basePath) === 0 && fs.existsSync(p)) {
++      const isInside = p === basePath || p.startsWith(basePath + path.sep);
++      if (isInside && fs.existsSync(p)) {
+         fullpath = p;
 `,
   },
 ];
