@@ -12018,6 +12018,34 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("prints the domains of a function even when its first parameter is infinite", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ PrintT(ToString([i \\in Nat, j \\in UNION {SUBSET (1..8)} |-> 0]))\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.ToString(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>12).`,
+    );
+  });
+
+  it.each(["UNION {SUBSET (1..8)}", "(SUBSET (1..8)) \\cup {{}}"])(
+    "reports the infinite parameter before forcing %s to fingerprint the next state",
+    async (later) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = [i \\in Nat, j \\in ${later} |-> 0]\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the number of elements in the overridden value Nat.`,
+      );
+    },
+  );
+
   it.each([
     [
       "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in ((SUBSET {F}) \\ (SUBSET {<<x>>})) |-> 0] @@ <<>>))) /\\ x'=1",

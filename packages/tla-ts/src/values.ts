@@ -5344,17 +5344,18 @@ export const createParametersOverflowError = (
   source: LazyFunctionSource | undefined,
 ) => createAttemptError(describeParametersOverflow, sets, source);
 
+const getLazyParameterDomains = (value: LazyFunctionValue) =>
+  value.boundTupleLengths !== undefined &&
+  typeof value.domain === "object" &&
+  value.domain.kind === "ProductSet"
+    ? value.domain.factors
+    : undefined;
+
 const getLazyDomainSize = (value: LazyFunctionValue, version?: TlcVersion) => {
-  const domain = value.domain;
-  if (
-    value.boundTupleLengths === undefined ||
-    typeof domain !== "object" ||
-    domain.kind !== "ProductSet"
-  ) {
-    return getCardinality(domain, version);
-  }
-  const size = getParametersSize(domain.factors, version);
-  if (size === undefined) throw createParametersOverflowError(domain.factors, value.source);
+  const domains = getLazyParameterDomains(value);
+  if (!domains) return getCardinality(value.domain, version);
+  const size = getParametersSize(domains, version);
+  if (size === undefined) throw createParametersOverflowError(domains, value.source);
   return size;
 };
 
@@ -6165,9 +6166,8 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (!isSetValue(value.domain)) {
       throw new TlaEvaluationError("The domains of formal parameters must be enumerable.");
     }
-    if (value.boundTupleLengths !== undefined && value.domain.kind === "ProductSet") {
-      checkParametersEnumerable(value.domain.factors);
-    }
+    const domains = getLazyParameterDomains(value);
+    if (domains) checkParametersEnumerable(domains);
     const domain = getFunctionDomain(value.domain, false);
     const range = isLazyFunctionCopy(value)
       ? getCopiedRange(value, domain)
@@ -7020,6 +7020,15 @@ export const getFingerprintReceivers = (value: Value) => {
 
 export const getNumberHash = (value: number) => finalizeHash(value ^ 0x5bd1e995);
 
+const hasEnumerableParameters = (value: LazyFunctionValue) => {
+  const domains = getLazyParameterDomains(value);
+  if (!domains) return isEnumerable(value.domain);
+  for (let index = 0; index < domains.length; index++) {
+    if (!isEnumerable(domains[index])) return false;
+  }
+  return true;
+};
+
 export const getValueHash = (value: Value): number => {
   if (typeof value === "number") return getNumberHash(value);
   if (typeof value === "boolean") return value ? 0x2b7e1516 : 0x28aed2a6;
@@ -7035,7 +7044,7 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "ModelValue") return value.hash;
   if (value.kind === "LazyFunction") {
-    return isEnumerable(value.domain)
+    return hasEnumerableParameters(value)
       ? getValueHash(toFiniteFunction(value))
       : UNFINGERPRINTABLE_HASH;
   }
