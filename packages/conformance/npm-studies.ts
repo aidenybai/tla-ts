@@ -269402,4 +269402,176 @@ index fd8e678..4acefd4 100644
    if (unpackneg(q, pk)) return -1;
 `,
   },
+  {
+    name: "luxon-offset-old",
+    version: "3.7.2",
+    file: "src/impl/util.js",
+    line: 270,
+    project: "luxon",
+    slug: "luxon-offset-range",
+    title: "an ISO string with an impossible offset is accepted as a valid time",
+    summary:
+      "`DateTime.fromISO('2025-01-01T00:00:00+25:00')` returns a valid time and `+99:99` returns one nearly three days away, because the offset parser multiplies whatever hours and minutes the string carries without checking the range RFC 3339 allows. A service that validates untrusted timestamps this way accepts malformed input and compares an instant nobody sent, so an expiry, TTL or ordering decision reads the wrong side of its boundary. No CVE covers 3.7.2.",
+    example:
+      "the record parses four out-of-range offsets and four ordinary timestamps. On 3.7.2 all four bad offsets are accepted, `+05:60` quietly becoming a six hour offset; with the record's patch they are invalid, while `+23:59`, `Z`, `+05:30` and the calendar checks keep their results.",
+    cause:
+      "the signed offset is computed as `hours * 60 + minutes` from `parseInt` results with no bound, and the resulting zone accepts any number. The patch returns `NaN` when the hours exceed 23 or the minutes exceed 59, which makes the parsed time invalid, exactly the offsets RFC 3339 excludes.",
+    action: "ParseIsoOffset()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsOutOfRangeOffsets",
+    property:
+      "the record parses four impossible offsets and four ordinary timestamps, and `rejectsOutOfRangeOffsets` requires the impossible ones to be invalid while the ordinary ones keep their validity and instants.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseIsoOffset>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseIsoOffset = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsOutOfRangeOffsets = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { DateTime } from "./module.js";
+
+const impossible = [
+  "2025-01-01T00:00:00+25:00",
+  "2025-01-01T00:00:00+99:99",
+  "2025-01-01T00:00:00+05:60",
+  "2025-01-01T00:00:00-24:00",
+];
+
+const leaked = impossible.some((text) => DateTime.fromISO(text).isValid);
+const fixed = impossible.every((text) => !DateTime.fromISO(text).isValid);
+const controls =
+  DateTime.fromISO("2025-01-01T00:00:00+05:30").toUTC().toISO() ===
+    "2024-12-31T18:30:00.000Z" &&
+  DateTime.fromISO("2025-01-01T00:00:00+23:59").isValid &&
+  DateTime.fromISO("2025-01-01T00:00:00Z").toUTC().toISO() ===
+    "2025-01-01T00:00:00.000Z" &&
+  !DateTime.fromISO("2025-13-01T00:00:00Z").isValid;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/src/impl/util.js b/src/impl/util.js
+index 91642502..c401a4b8 100644
+--- a/src/impl/util.js
++++ b/src/impl/util.js
+@@ -279,2 +279,9 @@ export function signedOffset(offHourStr, offMinuteStr) {
+     offMinSigned = offHour < 0 || Object.is(offHour, -0) ? -offMin : offMin;
++
++  // RFC 3339 allows an offset of at most 23 hours and 59 minutes; anything
++  // larger is not a time zone this library can represent.
++  if (Math.abs(offHour) > 23 || offMin > 59) {
++    return NaN;
++  }
++
+   return offHour * 60 + offMinSigned;
+`,
+  },
+  {
+    name: "pg-literal-old",
+    version: "8.23.1",
+    file: "packages/pg/lib/utils.js",
+    line: 191,
+    project: "pg",
+    slug: "pg-literal-non-string",
+    title: "escaping a number, a boolean or a buffer as a literal yields an empty string",
+    summary:
+      "`escapeLiteral(0)` returns `''`, and so does every other non-string value, so a caller that builds SQL with it sends an empty string where it meant to send `0`, `true` or a byte string. The value is dropped rather than converted: nothing throws and the query succeeds with the wrong data, which is the kind of silent difference that shows up as a row that does not match. No CVE covers 8.23.1.",
+    example:
+      "the record escapes four non-string values, a null, an undefined, a string with a quote, a buffer and an identifier. On 8.23.1 the four values and the buffer all become `''`; with the record's patch they become their own literals, while null and undefined stay empty, the quoted string keeps its doubled quote and the identifier keeps its doubled quote.",
+    cause:
+      "the guard that renders an absent value as an empty literal also catches every non-string type and returns before the value is ever converted. The patch converts a present non-string with `String`, and only a null or undefined reaches the empty literal.",
+    action: "EscapeNonStringLiteral()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsLiteralValue",
+    property:
+      "the record escapes four non-string values, a null, an undefined, a quoted string, a buffer and an identifier, and `keepsLiteralValue` requires each present value to appear in its literal while the absent ones stay empty and the quoting stays correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <EscapeNonStringLiteral>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/pg/lib/utils.js",
+    dependencies: ["pg-types@2.2.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const EscapeNonStringLiteral = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsLiteralValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { escapeLiteral, escapeIdentifier } = loaded.default ?? loaded;
+
+const values = [0, 1.5, true, false];
+const leaked = values.some((value) => escapeLiteral(value) === "''");
+const fixed =
+  escapeLiteral(0) === "'0'" &&
+  escapeLiteral(1.5) === "'1.5'" &&
+  escapeLiteral(true) === "'true'" &&
+  escapeLiteral(false) === "'false'" &&
+  escapeLiteral(Buffer.from("ab")) === "'ab'";
+const controls =
+  escapeLiteral(null) === "''" &&
+  escapeLiteral(undefined) === "''" &&
+  escapeLiteral("a'b") === "'a''b'" &&
+  escapeIdentifier('we"ird') === '"we""ird"';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `--- a/packages/pg/lib/utils.js
++++ b/packages/pg/lib/utils.js
+@@ -189,7 +189,9 @@
+   }
+ 
+   if (typeof str !== 'string') {
+-    return "''"
++    // A number, a boolean or a Buffer is a value the caller means to send, not
++    // an absent one; only a null is rendered as an empty literal above.
++    str = String(str)
+   }
+ 
+   for (let i = 0; i < str.length; i++) {
+`,
+  },
 ];

@@ -953,5 +953,15 @@
     "name": "tweetnacl-scalar-old",
     "repository": "https://github.com/dchest/tweetnacl-js.git",
     "commit": "5bf1ff5fa15e89ae249401b0d5aa54c5c5955041"
+  },
+  {
+    "name": "luxon-offset-old",
+    "repository": "https://github.com/moment/luxon.git",
+    "commit": "4262a38ded7762e22608a9feb9f117b40d338ced"
+  },
+  {
+    "name": "pg-literal-old",
+    "repository": "https://github.com/brianc/node-postgres.git",
+    "commit": "0980cefebe0ae461da8883703be049fe13ca96cf"
   }
 ]
