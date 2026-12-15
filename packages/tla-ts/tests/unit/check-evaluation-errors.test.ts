@@ -178,6 +178,32 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "<=>",
+      "Applied",
+      "P <=> Q when P or Q was not a boolean.",
+      "line 5, col 12 to line 5, col 19",
+    ],
+    ["<=>", "Passed", "P <=> Q when P or Q was not a boolean.", "line 4, col 22 to line 4, col 28"],
+    ["=>", "Applied", "P => Q when P was\nan integer.", "line 5, col 12 to line 5, col 19"],
+    ["=>", "Passed", "P => Q when P was\nan integer.", "line 4, col 22 to line 4, col 28"],
+  ])(
+    "reports %s that a LET's INSTANCE substitutes at its application in %s, like TLC",
+    async (operator, definition, form, range) => {
+      const inner =
+        "---- MODULE I ----\nEXTENDS Integers\nCONSTANT Op(_, _)\nTwice(F(_, _), a) == F(a, a)\nApplied == Op(2, 3)\nPassed == Twice(Op, 4)\n====";
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET Sum == INSTANCE I WITH Op <- ${operator} IN Sum!${definition}\n====`,
+        config: "",
+        loadModule: (name) => (name === "I" ? inner : undefined),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}\n${range} of module I`,
+      );
+    },
+  );
+
   it("prints UNION {Nat} in the message of a failed Len, where TLC's UnionValue#toString fails to enumerate it", async () => {
     const result = await checkModule("ASSUME Len(UNION {Nat, Nat}) = 0");
     expect(result.violation?.message).toBe(
