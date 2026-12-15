@@ -156,9 +156,11 @@ export const createCallGraph = (variables: ServiceVariables) => {
       }
       frontier = next;
     }
-    return [...heapsByResult].flatMap(([result, heaps]) =>
-      [...heaps].map((heap): Outcome => ({ heap, result })),
-    );
+    const outcomes: Outcome[] = [];
+    for (const [result, ends] of heapsByResult) {
+      for (const heap of ends) outcomes.push({ heap, result });
+    }
+    return outcomes;
   };
   const getSequentialOutcomes = () => {
     const sequential = new Map<number, Map<string, Outcome[]>>();
