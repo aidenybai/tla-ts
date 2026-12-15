@@ -278562,4 +278562,595 @@ index 05f08644d..19330adf3 100644
      entry.content
 `,
   },
+  {
+    name: "stylus-selector-old",
+    version: "0.64.0",
+    file: "lib/lexer.js",
+    line: 332,
+    project: "stylus",
+    slug: "stylus-selector-escape-dropped",
+    title: "css escapes are dropped from selectors",
+    summary:
+      "the lexer decodes a backslash and the character after it into a bare literal and throws the source form away, and the selector parser rebuilds the selector from that literal, so `.dark\:bg-gray-800` compiles to `.dark:bg-gray-800` and `.\31 23` compiles to `.31 23`. The emitted selector is a different selector, so the rule silently stops matching the markup it was written for. No CVE covers 0.64.0.",
+    example:
+      "the record compiles a class with an escaped colon, a class with a hex escaped digit, a doubled escape and a plain class. On 0.64.0 the first two lose their escape and the plain class is right; with the record's patch both keep the escape and the doubled form keeps its documented single escape.",
+    cause:
+      "the escape path returns a literal of the bare character, and the selector parts are rebuilt from that literal, so the escape never reaches the selector parser. The patch keeps the source form on the literal and lets the selector parser read it, which leaves property values untouched.",
+    action: "RecordResult()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noEscapeLost",
+    property:
+      "the record compiles four selectors, and `noEscapeLost` requires the two escaped selectors to keep their escape while the doubled and plain forms keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordResult>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "@adobe/css-tools@4.3.3",
+      "debug@4.4.3",
+      "glob@10.5.0",
+      "sax@1.4.4",
+      "source-map@0.7.6",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordResult = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noEscapeLost = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const stylus = loaded.default ?? loaded;
+
+const compile = (source) =>
+  new Promise((resolve) => {
+    stylus.render(source, (error, css) =>
+      resolve(error ? "ERR " + String(error.message).split("\\n")[0] : css),
+    );
+  });
+
+const has = (css, needle) => css.indexOf(needle) !== -1;
+
+const colon = await compile(".dark\\\\:bg-gray-800\\n  color red");
+const hex = await compile(".\\\\31 23\\n  color red");
+const doubled = await compile(".dark\\\\\\\\:bg-gray-800\\n  color red");
+const plain = await compile(".dark\\n  color red");
+
+const isFixed = has(colon, ".dark\\\\:bg-gray-800") && has(hex, ".\\\\31 23");
+const controls =
+  plain === ".dark {\\n  color: #f00;\\n}\\n" && has(doubled, ".dark\\\\:bg-gray-800");
+
+console.log(JSON.stringify({ leaked: !isFixed, fixed: isFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/lexer.js b/lib/lexer.js
+index e07f3978..c0549b5f 100644
+--- a/lib/lexer.js
++++ b/lib/lexer.js
+@@ -331,3 +331,5 @@ exports = module.exports = class Lexer {
+       this.skip(captures);
+-      return new Token('ident', new nodes.Literal(c));
++      var literal = new nodes.Literal(c);
++      literal.escaped = '\\\\\\\\' == captures[0] ? '\\\\' : captures[0];
++      return new Token('ident', literal);
+     }
+diff --git a/lib/parser.js b/lib/parser.js
+index 2ef8bd87..57f8f894 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -1675,3 +1675,3 @@ module.exports = class Parser {
+         case 'ident':
+-          arr.push(new nodes.Literal(tok.val.name || tok.val.string));
++          arr.push(new nodes.Literal(tok.val.escaped || tok.val.name || tok.val.string));
+           break;
+`,
+  },
+  {
+    name: "stylus-quote-old",
+    version: "0.64.0",
+    file: "lib/lexer.js",
+    line: 748,
+    project: "stylus",
+    slug: "stylus-escaped-quote-rejected",
+    title: "a string that escapes its own quote is rejected",
+    summary:
+      "the string token is matched with a character class that ends at the next quote and knows nothing about backslashes, so a quote escaped with a backslash ends the string early and the rest of the line fails to parse. A content property set to a single quote glyph aborts the build, and so does any string that escapes its own delimiter. No CVE covers 0.64.0.",
+    example:
+      "the record compiles a content value holding an escaped quote, one holding an apostrophe inside a word, a plain string and a hex escape. On 0.64.0 the first two abort with a line and column; with the record's patch both keep their text, and the plain and hex strings keep their output.",
+    cause:
+      "the pattern consumes up to the first quote whatever precedes it, so for an escaped quote it ends the token one character early and opens a new unterminated string. The patch accepts an escaped pair inside the string and keeps the escape text, which is what css wants.",
+    action: "RecordResult()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noEscapedQuoteLost",
+    property:
+      "the record compiles four strings, and `noEscapedQuoteLost` requires the two escaped strings to keep their text while the plain and hex strings keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordResult>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "@adobe/css-tools@4.3.3",
+      "debug@4.4.3",
+      "glob@10.5.0",
+      "sax@1.4.4",
+      "source-map@0.7.6",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordResult = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noEscapedQuoteLost = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const stylus = loaded.default ?? loaded;
+
+const compile = (source) =>
+  new Promise((resolve) => {
+    stylus.render(".a\\n  " + source, (error, css) =>
+      resolve(error ? "ERR " + String(error.message).split("\\n")[0] : css),
+    );
+  });
+
+const has = (css, needle) => css.indexOf(needle) !== -1;
+
+const quote = await compile("content '\\\\''");
+const apostrophe = await compile("content 'It\\\\'s'");
+const plain = await compile("content 'plain'");
+const hexEscape = await compile("content '\\\\2014'");
+
+const isFixed = has(quote, "content: '\\\\'';") && has(apostrophe, "content: 'It\\\\'s';");
+const controls =
+  plain === ".a {\\n  content: 'plain';\\n}\\n" && has(hexEscape, "content: '\\\\2014';");
+
+console.log(JSON.stringify({ leaked: !isFixed, fixed: isFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/lexer.js b/lib/lexer.js
+index e07f3978..9120b94a 100644
+--- a/lib/lexer.js
++++ b/lib/lexer.js
+@@ -747,3 +747,3 @@ exports = module.exports = class Lexer {
+     var captures;
+-    if (captures = /^("[^"]*"|'[^']*')[ \\t]*/.exec(this.str)) {
++    if (captures = /^("(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*')[ \\t]*/.exec(this.str)) {
+       var str = captures[1]
+`,
+  },
+  {
+    name: "jsonptr-remove-old",
+    version: "0.6.2",
+    file: "index.js",
+    line: 120,
+    project: "json-pointer",
+    slug: "json-pointer-nan-index",
+    title: "removing a pointer whose token is not an array index deletes the wrong element",
+    summary:
+      "the remove helper converts the last reference token with a unary plus, so a token that names no array member still deletes one: `/1.0`, `/-` and `/NaN` each remove an element while reading the same pointer throws. A service that deletes the node a client named with a json pointer therefore mutates a neighbouring array entry, silently, and the only guard is a test that can never fire because the unary plus of an empty string is zero. No CVE covers 0.6.2.",
+    example:
+      "the record removes `/1.0` from a three element array, removes `/-` from another and then removes `/1`, and reads two escaped keys. On 0.6.2 the fractional token deletes an element and the dash token does not throw; with the record's patch both are rejected, the plain index still removes its own element, and the escaped keys keep their values.",
+    cause:
+      "any token is accepted as an index because the unary plus turns a fraction into a truncated index and a dash into zero, while the guard only rejects an empty token that is also not a number, which cannot happen. The patch tests the token against the canonical array index form before splicing.",
+    action: "RemovePointer()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsNonIndex",
+    property:
+      "the record removes a fractional token, a dash token and a plain index, and `rejectsNonIndex` requires the two non indices to throw while the plain index and the escaped key reads keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RemovePointer>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["foreach@2.0.6"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RemovePointer = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsNonIndex = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const pointer = loaded.default ?? loaded;
+
+const array = [10, 20, 30];
+let didThrow = false;
+try {
+  pointer.remove(array, "/1.0");
+} catch {
+  didThrow = true;
+}
+const leaked = !didThrow && array[1] === 30;
+
+const box = [10, 20, 30];
+let didThrowOnDash = false;
+try {
+  pointer.remove(box, "/-");
+} catch {
+  didThrowOnDash = true;
+}
+pointer.remove(box, "/1");
+const fixed = didThrowOnDash && box.length === 2 && box[1] === 30;
+
+const doc = { foo: ["bar", "baz"], "a/b": 1, "m~n": 8 };
+const controls =
+  pointer.get(doc, "/foo/0") === "bar" &&
+  pointer.get(doc, "/a~1b") === 1 &&
+  pointer.get(doc, "/m~0n") === 8 &&
+  pointer.remove(doc, "/foo/0") === undefined &&
+  pointer.get(doc, "/foo/0") === "baz";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index afda009..c2d0f7b 100644
+--- a/index.js
++++ b/index.js
+@@ -119,4 +119,3 @@ api.remove = function (obj, pointer) {
+     if (Array.isArray(parent)) {
+-      var index = +finalToken;
+-      if (finalToken === '' && isNaN(index)) {
++      if (!/^(0|[1-9][0-9]*)$/.test(finalToken)) {
+         throw new Error('Invalid array index: "' + finalToken + '"');
+@@ -124,3 +123,3 @@ api.remove = function (obj, pointer) {
+ 
+-      Array.prototype.splice.call(parent, index, 1);
++      Array.prototype.splice.call(parent, +finalToken, 1);
+     } else {
+`,
+  },
+  {
+    name: "jmespath-sort-old",
+    version: "0.16.0",
+    file: "jmespath.js",
+    line: 1536,
+    project: "jmespath",
+    slug: "jmespath-sort-number",
+    title: "sort orders numbers by their decimal spelling",
+    summary:
+      "the sort function calls the array sort with no comparator, so numbers are ordered by text: `[10, 9, 100]` comes back as `[10, 100, 9]` and `[2, 10]` as `[10, 2]`. A query that reads the first element of a sorted array as the smallest item selects the wrong element, which contradicts the specification and the sort by expression in the same release. No CVE covers 0.16.0.",
+    example:
+      "the record sorts three number arrays, a text array, an empty array and a sort by expression. On 0.16.0 the numeric sorts come back in text order; with the record's patch they come back ascending, and the text, empty and sort by cases keep their answers.",
+    cause:
+      "the default array sort converts each element to text and compares the text, so a two digit number sorts before a one digit number. The patch passes a numeric comparator when the first element is a number, which the function signature already guarantees, and keeps the default for text.",
+    action: "SortValues()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "ordersNumbers",
+    property:
+      "the record sorts numbers, text, an empty array and a sort by expression, and `ordersNumbers` requires the numeric sorts to come back ascending while the other cases keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SortValues>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "jmespath.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SortValues = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const ordersNumbers = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const jmespath = loaded.default ?? loaded;
+
+const leaked = jmespath.search([10, 9, 100], "sort(@)")[0] !== 9;
+const fixed = JSON.stringify(jmespath.search([2, 10], "sort(@)")) === "[2,10]";
+const controls =
+  JSON.stringify(jmespath.search(["b", "a"], "sort(@)")) === '["a","b"]' &&
+  JSON.stringify(jmespath.search([], "sort(@)")) === "[]" &&
+  jmespath.search([{ age: 3 }, { age: 1 }], "sort_by(@, &age)")[0].age === 1 &&
+  JSON.stringify(jmespath.search([10, 9, 100], "sort_by(@, &@)")) === "[9,10,100]";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/jmespath.js b/jmespath.js
+index 0a36691..80d4d34 100644
+--- a/jmespath.js
++++ b/jmespath.js
+@@ -1535,3 +1535,7 @@
+         var sortedArray = resolvedArgs[0].slice(0);
+-        sortedArray.sort();
++        if (typeof sortedArray[0] === "number") {
++            sortedArray.sort(function(a, b) { return a - b; });
++        } else {
++            sortedArray.sort();
++        }
+         return sortedArray;
+`,
+  },
+  {
+    name: "xmldom-cr-old",
+    version: "0.9.12",
+    file: "lib/dom.js",
+    line: 3396,
+    project: "@xmldom/xmldom",
+    slug: "xmldom-text-cr-serialization",
+    title: "a carriage return in a text node is written literally and lost on the next parse",
+    summary:
+      "the serializer escapes the markup characters in a text node but writes a carriage return as is, and xml end of line normalization turns that byte into a line feed the next time the document is parsed. A carriage return that arrived through a character reference is therefore rewritten by a simple parse and serialize round trip, while the attribute encoder in the same function already escapes the same character. No CVE covers 0.9.12.",
+    example:
+      "the record parses, serializes and re-parses a text node holding a carriage return reference, an attribute holding one, a less than reference, a line feed, a tab and plain text. On 0.9.12 the text carriage return becomes a line feed; with the record's patch it keeps its value, and the other five cases keep theirs.",
+    cause:
+      "the text branch escapes only the three markup characters, and xml normalization turns a literal carriage return into a line feed on the next parse, so the character must be written as a reference. The patch adds it to the set for xml output and leaves html output unchanged, since html fragment serialization does not escape it.",
+    action: "TestTextCarriageReturn()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsCarriageReturn",
+    property:
+      "the record round trips six documents, and `keepsCarriageReturn` requires the text carriage return to survive while the attribute, less than, line feed, tab and plain cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestTextCarriageReturn>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestTextCarriageReturn = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsCarriageReturn = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { DOMParser, XMLSerializer } = loaded;
+
+const CR = String.fromCharCode(13);
+const LF = String.fromCharCode(10);
+const TAB = String.fromCharCode(9);
+
+function roundTrip(xml) {
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  const before = doc.documentElement.textContent;
+  const serialized = new XMLSerializer().serializeToString(doc);
+  const after = new DOMParser()
+    .parseFromString(serialized, "text/xml")
+    .documentElement.textContent;
+  return { before, serialized, after };
+}
+
+const textCase = roundTrip("<r>a&#13;b</r>");
+const ltCase = roundTrip("<r>a&lt;b</r>");
+const lfCase = roundTrip("<r>a" + LF + "b</r>");
+const tabCase = roundTrip("<r>a" + TAB + "b</r>");
+const plainCase = roundTrip("<r>plain</r>");
+
+const leaked = textCase.after !== textCase.before && textCase.after === "a" + LF + "b";
+const fixed = textCase.after === "a" + CR + "b";
+
+const attrBefore = new DOMParser().parseFromString('<r k="a&#13;b"/>', "text/xml").documentElement;
+const attrAfter = new DOMParser()
+  .parseFromString(new XMLSerializer().serializeToString(attrBefore), "text/xml")
+  .documentElement;
+
+const controls =
+  textCase.before === "a" + CR + "b" &&
+  attrAfter.getAttribute("k") === "a" + CR + "b" &&
+  ltCase.serialized.indexOf("&lt;") !== -1 &&
+  ltCase.after === "a<b" &&
+  lfCase.after === "a" + LF + "b" &&
+  tabCase.after === "a" + TAB + "b" &&
+  plainCase.serialized.indexOf(CR) === -1 &&
+  plainCase.after === "plain";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/dom.js b/lib/dom.js
+index 5731bed..0e5cc46 100644
+--- a/lib/dom.js
++++ b/lib/dom.js
+@@ -3395,3 +3395,3 @@ function serializeToString(node, buf, visibleNamespaces, opts) {
+ 						}
+-						buf.push(n.data.replace(/[<&>]/g, _xmlEncoder));
++						buf.push(n.data.replace(isHTML ? /[<&>]/g : /[<&>\\r]/g, _xmlEncoder));
+ 						return null;
+`,
+  },
+  {
+    name: "xmldom-entity-old",
+    version: "0.9.12",
+    file: "lib/sax.js",
+    line: 306,
+    project: "@xmldom/xmldom",
+    slug: "xmldom-attribute-legacy-reference",
+    title: "a legacy entity in an html attribute is decoded where the spec keeps it literal",
+    summary:
+      "in html mode the attribute reader decodes every ampersand name and appends the missing semicolon, so a query string such as `?x=1&copy=2` comes back with a copyright sign in the middle. The html standard keeps a reference without a semicolon literal when it is read inside an attribute and the next character is an equals sign or an alphanumeric, precisely because query strings are full of such sequences, and the text path already behaves that way. No CVE covers 0.9.12.",
+    example:
+      "the record reads a query string in an href, then a terminated copy reference, an unterminated one at the end of a value, an ampersand reference, an ampersand name, a numeric reference and the same text in content. On 0.9.12 the query string gains a copyright sign; with the record's patch it keeps its text, and the six other cases keep their values.",
+    cause:
+      "the replacer is handed every match with no notion of attribute context or of the following character, and it completes a missing semicolon before the lookup, so a legacy name is decoded where the spec would keep it. The patch passes a flag from the attribute path only, keyed on the next character, and keeps the replacer unchanged for text.",
+    action: "TestAttributeEntity()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsAttributeReference",
+    property:
+      "the record reads seven attribute and text cases, and `keepsAttributeReference` requires the query string to keep its text while the other references keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestAttributeEntity>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestAttributeEntity = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsAttributeReference = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { DOMParser } = loaded;
+
+function attributeOf(html, name) {
+  const doc = new DOMParser({ mimeType: "text/html" }).parseFromString(html, "text/html");
+  const element = doc.getElementsByTagName("*")[0];
+  return element.getAttribute(name);
+}
+
+const leakedValue = attributeOf('<a href="?x=1&copy=2">t</a>', "href");
+const textValue = new DOMParser({ mimeType: "text/html" })
+  .parseFromString("<p>&copy=2</p>", "text/html").documentElement.textContent;
+
+const leaked = leakedValue !== "?x=1&copy=2";
+const fixed = leakedValue === "?x=1&copy=2";
+
+const controls =
+  attributeOf('<a href="&copy;">t</a>', "href") === "\\u00A9" &&
+  attributeOf('<a href="&copy">t</a>', "href") === "\\u00A9" &&
+  attributeOf('<a href="&amp;">t</a>', "href") === "&" &&
+  attributeOf('<a href="&ampx">t</a>', "href") === "&ampx" &&
+  attributeOf('<a href="&#38=2">t</a>', "href") === "&=2" &&
+  textValue === "\\u00A9=2" &&
+  new DOMParser().parseFromString('<a href="&amp;">t</a>', "text/xml").documentElement.getAttribute("href") === "&";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/sax.js b/lib/sax.js
+index 5b73d93..3773800 100644
+--- a/lib/sax.js
++++ b/lib/sax.js
+@@ -68,3 +68,6 @@ function parse(source, defaultNSMapCopy, entityMap, domBuilder, errorHandler) {
+ 
+-	function entityReplacer(a) {
++	function entityReplacer(a, isKeptLiteral) {
++		if (isKeptLiteral === true) {
++			return a;
++		}
+ 		var complete = a[a.length - 1] === ';' ? a : a + ';';
+@@ -305,3 +308,11 @@ function parseElementStartPart(source, start, el, currentNSMap, entityReplacer,
+ 			// - trimming and collapsing multiple spaces into a single one for attributes that are not of type CDATA
+-			value.replace(/[\\t\\n\\r]/g, ' ').replace(ENTITY_REG, entityReplacer),
++			value.replace(/[\\t\\n\\r]/g, ' ').replace(ENTITY_REG, function (reference, offset, whole) {
++				// @see https://html.spec.whatwg.org/multipage/parsing.html#named-character-reference-state
++				var isKeptLiteral =
++					isHTML &&
++					reference.charAt(1) !== '#' &&
++					reference[reference.length - 1] !== ';' &&
++					/[=A-Za-z0-9]/.test(whole.charAt(offset + reference.length));
++				return entityReplacer(reference, isKeptLiteral);
++			}),
+ 			startIndex
+`,
+  },
 ];
