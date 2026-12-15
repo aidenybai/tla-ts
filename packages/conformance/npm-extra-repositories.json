@@ -1638,5 +1638,15 @@
     "name": "flat-numeric-old",
     "repository": "https://github.com/hughsk/flat.git",
     "commit": "05ac9ca6c4f612ca5ac30cd3ca8ccc396d97c4bf"
+  },
+  {
+    "name": "hgi-tree-old",
+    "repository": "https://github.com/npm/hosted-git-info.git",
+    "commit": "d4cadbcb6743a605a7e77998f826cc917033507a"
+  },
+  {
+    "name": "npa-scp-old",
+    "repository": "https://github.com/npm/npm-package-arg.git",
+    "commit": "eec1495617fb6addbedc22ad549871e978ea8126"
   }
 ]

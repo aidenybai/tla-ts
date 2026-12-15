@@ -286591,4 +286591,175 @@ index 42e1ddc..0905144 100644
    }
 `,
   },
+  {
+    name: "hgi-tree-old",
+    version: "10.1.1",
+    file: "lib/hosts.js",
+    line: 62,
+    project: "hosted-git-info",
+    slug: "hosted-git-info-tree-ref",
+    title: "a repository url ending in the tree path is read as the ref undefined",
+    summary:
+      "a github url that ends in the tree segment without a branch is parsed with the committish undefined, and the parser then turns the missing value into the nine letter word undefined, so a dependency resolves to a ref named undefined instead of the default branch. The install checks out nothing and a tarball request for that ref answers not found, while the same url without the tree segment works. No CVE covers 10.1.1.",
+    example:
+      "the record parses the tree url, the same url with a branch, the same url with a trailing slash and the plain repository url. On 10.1.1 the bare tree url carries the word undefined as its ref; with the record's patch it carries none and its tarball points at the default branch, and the other three keep the ref they name.",
+    cause:
+      "the extractor reads the url hash only when the path holds no type segment, so a tree path with no committish returns nothing, and the caller decodes that missing value into a string. The patch reads the hash whenever the path yields no committish.",
+    action: "ReadTree()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "usesDefaultBranch",
+    property:
+      "the record parses four urls, and `usesDefaultBranch` requires the bare tree url to carry no committish while the other three keep the ref they name.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadTree>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["lru-cache@11.2.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadTree = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const usesDefaultBranch = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const HostedGit = loaded.default ?? loaded;
+
+const tree = HostedGit.fromUrl("https://github.com/npm/cli/tree");
+const leaked = tree.committish === "undefined";
+const fixed =
+  tree.committish === "" && !tree.toString().includes("#undefined") && tree.tarball().endsWith("/HEAD");
+
+const controls =
+  HostedGit.fromUrl("https://github.com/npm/cli/tree/main").committish === "main" &&
+  HostedGit.fromUrl("https://github.com/npm/cli").committish === "" &&
+  HostedGit.fromUrl("https://github.com/npm/cli/tree/").committish === "" &&
+  tree.user === "npm" &&
+  tree.project === "cli";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/hosts.js b/lib/hosts.js
+index a1635d3..4f1e02c 100644
+--- a/lib/hosts.js
++++ b/lib/hosts.js
+@@ -61,3 +61,3 @@ hosts.github = {
+ 
+-    if (!type) {
++    if (!committish) {
+       committish = url.hash.slice(1)
+`,
+  },
+  {
+    name: "npa-scp-old",
+    version: "14.0.0",
+    file: "lib/npa.js",
+    line: 39,
+    project: "npm-package-arg",
+    slug: "npm-package-arg-scp-name",
+    title: "the requested name is dropped from an scp style git spec",
+    summary:
+      "a spec that names a dependency and then gives an scp style git url is read as one url, so the requested name is lost and the dependency is named after the package inside the repository. An install then writes the repository's name into the manifest where another name was asked for, which makes a require of the requested name fail and a later install take the registry release instead of the fork. No CVE covers 14.0.0.",
+    example:
+      "the record parses the unscoped form, the scoped form, a url with no requested name and three ordinary specs. On 14.0.0 the unscoped form has no name; with the record's patch it keeps the name and the fetch spec and committish, and the other five keep their results.",
+    cause:
+      "the scp pattern is tested against the whole argument before the name is split off, and that pattern allows an at sign in the host part, so the name and the url match as one url. The patch keeps the name when the text after it is itself an scp url.",
+    action: "ParseName()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsRequestedName",
+    property:
+      "the record parses six specs, and `keepsRequestedName` requires the unscoped scp form to keep its name and spec while the other five keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseName>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/npa.js",
+    dependencies: [
+      "hosted-git-info@10.1.1",
+      "proc-log@7.0.0",
+      "semver@7.7.4",
+      "validate-npm-package-name@8.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseName = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsRequestedName = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const npa = loaded.default ?? loaded;
+
+const bare = npa("my-semver@git@github.com:npm/node-semver.git#v7.7.2");
+const leaked = bare.name === undefined && bare.type === "git";
+const fixed =
+  bare.name === "my-semver" &&
+  bare.fetchSpec === "ssh://git@github.com/npm/node-semver.git" &&
+  bare.gitCommittish === "v7.7.2";
+
+const controls =
+  npa("@myorg/my-semver@git@github.com:npm/node-semver.git").name === "@myorg/my-semver" &&
+  npa("my-semver@git+ssh://git@github.com/npm/node-semver.git").name === "my-semver" &&
+  npa("not-git@hostname.com:some/repo").name === undefined &&
+  npa("not-git@hostname.com:some/repo").type === "git" &&
+  npa("my-semver@1.2.3").type === "version" &&
+  npa("user/repo").type === "git";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/npa.js b/lib/npa.js
+index a25c0a5..7270ed8 100644
+--- a/lib/npa.js
++++ b/lib/npa.js
+@@ -38,2 +38,5 @@ function npa (arg, where) {
+     spec = arg
++  } else if (nameEndsAt > 0 && isGit.test(arg.slice(nameEndsAt + 1))) {
++    name = namePart
++    spec = arg.slice(nameEndsAt + 1)
+   } else if (isGit.test(arg)) {
+`,
+  },
 ];
