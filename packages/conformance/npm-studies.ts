@@ -260631,4 +260631,99 @@ index 12b3efc..3dd7cb9 100644
  
 `,
   },
+  {
+    name: "path-to-regexp-old",
+    version: "1.8.0",
+    file: "index.js",
+    line: 75,
+    project: "path-to-regexp",
+    slug: "path-to-regexp-segment-backtracking",
+    title: "a route with two parameters in one segment retried every split of the path",
+    summary:
+      "`/:a-:b` compiled both parameters to `[^/]+?`, so neither was stopped by the `-` between them and a path that cannot match made the engine try every split: 533 ms for a 60 KB path (CVE-2024-45296).",
+    example:
+      "the advisory's own input is `/a` followed by `-a` repeated and then `/a`. The first parameter can swallow any number of `-a` pairs and the second takes the rest, so after the final `/a` makes the match fail the engine revisits each combination; halving the string makes it four times faster. With the same route, `/foo-bar` still matches with parameters `foo` and `bar`.",
+    cause:
+      "the separator before a parameter was not excluded from that parameter's own pattern. The fix keeps the literal that precedes a parameter (`prevText`) and compiles the pattern to that literal or `(?:(?!literal)[^/])`, so a parameter cannot consume the text that delimits it, as upstream 1.9.0 does.",
+    action: "matchRoute()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record builds `/a` + `-a` repeated 30,000 times + `/a`, requires the failed match to finish under 100 ms, and requires `/foo-bar` to still split into `foo` and `bar`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ normal = TRUE
+
+State 2: <matchRoute>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    dependencies: ["isarray@0.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let normal = true;
+
+export const matchRoute = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  normal = outputs.normal === true;
+};
+
+export const avoidsBacktracking = () => !tested || (fast && normal);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const pathToRegexp = require("./package/index.js");
+
+const route = pathToRegexp("/:a-:b");
+const input = "/a" + "-a".repeat(30000) + "/a";
+const start = performance.now();
+const missed = route.exec(input) === null;
+const elapsed = performance.now() - start;
+const normal = route.exec("/foo-bar");
+
+console.log(
+  JSON.stringify({
+    fast: elapsed < 100,
+    elapsed: Math.round(elapsed),
+    missed,
+    normal: normal !== null && normal[1] === "foo" && normal[2] === "bar",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index e485afe..73cd8b5 100644
+--- a/index.js
++++ b/index.js
+@@ -74,4 +74,5 @@ function parse (str, options) {
+     var optional = modifier === '?' || modifier === '*'
+-    var delimiter = res[2] || defaultDelimiter
++    var delimiter = prefix || defaultDelimiter
+     var pattern = capture || group
++    var prevText = prefix || (typeof tokens[tokens.length - 1] === 'string' ? tokens[tokens.length - 1] : '')
+ 
+@@ -85,3 +86,3 @@ function parse (str, options) {
+       asterisk: !!asterisk,
+-      pattern: pattern ? escapeGroup(pattern) : (asterisk ? '.*' : '[^' + escapeString(delimiter) + ']+?')
++      pattern: pattern ? escapeGroup(pattern) : (asterisk ? '.*' : restrictBacktrack(delimiter, prevText))
+     })
+@@ -102,2 +103,10 @@ function parse (str, options) {
+ 
++function restrictBacktrack(delimiter, prevText) {
++  if (!prevText || prevText.indexOf(delimiter) > -1) {
++    return '[^' + escapeString(delimiter) + ']+?'
++  }
++
++  return escapeString(prevText) + '|(?:(?!' + escapeString(prevText) + ')[^' + escapeString(delimiter) + '])+?'
++}
++
+ /**
+`,
+  },
 ];

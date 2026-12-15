@@ -473,5 +473,10 @@
     "name": "loader-utils-old",
     "repository": "https://github.com/webpack/loader-utils.git",
     "commit": "d95b8b53f0ad547133b47ac8226f735c479f76de"
+  },
+  {
+    "name": "path-to-regexp-old",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "79a5dcf5f2a79a99fbaaccae20cd922a745e0f83"
   }
 ]
