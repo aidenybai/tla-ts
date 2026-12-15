@@ -275266,4 +275266,362 @@ index 8f69bf9..3be059f 100644
      },
 `,
   },
+  {
+    name: "send-comma-etag-old",
+    version: "1.2.1",
+    file: "index.js",
+    line: 232,
+    project: "send",
+    slug: "send-if-match-comma",
+    title:
+      "a matching if-match fails and a matching if-none-match revalidates when the etag holds a comma",
+    summary:
+      "the conditional request check splits the if-match and if-none-match lists on every comma, so an entity tag that itself contains a comma is cut in two and never matches. A conditional GET against such a tag returns the whole body instead of 304, and a conditional write is rejected with 412 although the representation is unchanged, while the same tag without a comma works. RFC 9110 allows a comma inside an entity tag. No CVE covers 1.2.1.",
+    example:
+      "the record serves one file with the etag `v1,2` and one with `plain`, then sends if-match and if-none-match for each plus a stale tag and a plain request. On 1.2.1 the comma tag answers 412 to if-match and 200 to if-none-match; with the record's patch it answers 200 and 304, and the plain file keeps its four verdicts.",
+    cause:
+      "the token list splitter advances on a comma without regard to the quoted string, and the freshness helper in the send dependency tree ships the same splitter, so both checks compare the halves of one tag. The patch scans an optional weak prefix and the quoted string and compares the whole tag for both checks, keeping the no-cache rule.",
+    action: "RevalidateEntityTag()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsEntityTag",
+    property:
+      "the record serves a file with a comma in its etag and one with a plain etag and sends four conditional requests plus a plain one, and `keepsEntityTag` requires the comma tag to pass and to revalidate while the plain file keeps its verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RevalidateEntityTag>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "debug@4.4.3",
+      "encodeurl@2.0.3",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "fresh@2.0.0",
+      "http-errors@2.0.1",
+      "mime-types@3.0.2",
+      "ms@2.1.3",
+      "on-finished@2.4.2",
+      "range-parser@1.3.0",
+      "statuses@2.0.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RevalidateEntityTag = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsEntityTag = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+
+const loaded = await import("./module.js");
+const send = loaded.default ?? loaded;
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "send-record-"));
+fs.writeFileSync(path.join(dir, "plain.txt"), "hello world\\n");
+fs.writeFileSync(path.join(dir, "comma.txt"), "hello world\\n");
+
+const server = http.createServer((req, res) => {
+  const stream = send(req, req.url, { root: dir, etag: false });
+  stream.on("headers", (target) => {
+    target.setHeader("ETag", req.url === "/comma.txt" ? '"v1,2"' : '"plain"');
+  });
+  stream.on("error", (err) => {
+    res.statusCode = err.statusCode;
+    res.end(String(err.statusCode));
+  });
+  stream.pipe(res);
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const port = server.address().port;
+
+const request = (target, headers) =>
+  new Promise((resolve) => {
+    const req = http.request(
+      { host: "127.0.0.1", port, path: target, headers },
+      (res) => {
+        let body = "";
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => resolve({ status: res.statusCode, body }));
+      },
+    );
+    req.end();
+  });
+
+const ifMatchComma = await request("/comma.txt", { "if-match": '"v1,2"' });
+const ifNoneMatchComma = await request("/comma.txt", { "if-none-match": '"v1,2"' });
+
+const matchesPlain = await request("/plain.txt", { "if-match": '"plain"' });
+const notModifiedPlain = await request("/plain.txt", { "if-none-match": '"plain"' });
+const rejectsOther = await request("/comma.txt", { "if-match": '"other"' });
+const servesPlain = await request("/plain.txt", {});
+
+server.close();
+fs.rmSync(dir, { recursive: true, force: true });
+
+const isLeaked = ifMatchComma.status !== 200 || ifNoneMatchComma.status !== 304;
+const isFixed = ifMatchComma.status === 200 && ifNoneMatchComma.status === 304;
+const controls =
+  matchesPlain.status === 200 &&
+  notModifiedPlain.status === 304 &&
+  rejectsOther.status === 412 &&
+  servesPlain.status === 200 &&
+  servesPlain.body === "hello world\\n";
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 1655053..77b7ef7 100644
+--- a/index.js
++++ b/index.js
+@@ -62,2 +62,9 @@ var UP_PATH_REGEXP = /(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/
+ 
++/**
++ * Regular expression to match a no-cache directive.
++ * @private
++ */
++
++var NO_CACHE_REGEXP = /(?:^|,)\\s*?no-cache\\s*?(?:,|$)/
++
+ /**
+@@ -231,5 +238,3 @@ SendStream.prototype.isPreconditionFailure = function isPreconditionFailure () {
+     var etag = res.getHeader('ETag')
+-    return !etag || (match !== '*' && parseTokenList(match).every(function (match) {
+-      return match !== etag && match !== 'W/' + etag && 'W/' + match !== etag
+-    }))
++    return !etag || (match !== '*' && !matchesTagList(match, etag))
+   }
+@@ -330,4 +335,13 @@ SendStream.prototype.onStatError = function onStatError (error) {
+ SendStream.prototype.isFresh = function isFresh () {
+-  return fresh(this.req.headers, {
+-    etag: this.res.getHeader('ETag'),
++  var headers = this.req.headers
++  var noneMatch = headers['if-none-match']
++  var tag = this.res.getHeader('ETag')
++
++  // an entity-tag can contain a comma, so the list needs a quoted-string aware scan
++  if (noneMatch && noneMatch !== '*' && !NO_CACHE_REGEXP.test(headers['cache-control'] || '')) {
++    return Boolean(tag) && matchesTagList(noneMatch, tag)
++  }
++
++  return fresh(headers, {
++    etag: tag,
+     'last-modified': this.res.getHeader('Last-Modified')
+@@ -949,29 +963,40 @@ function parseHttpDate (date) {
+ function parseTokenList (str) {
+-  var end = 0
++  var index = 0
++  var len = str.length
+   var list = []
+-  var start = 0
+-
+-  // gather tokens
+-  for (var i = 0, len = str.length; i < len; i++) {
+-    switch (str.charCodeAt(i)) {
+-      case 0x20: /*   */
+-        if (start === end) {
+-          start = end = i + 1
+-        }
+-        break
+-      case 0x2c: /* , */
+-        if (start !== end) {
+-          list.push(str.substring(start, end))
+-        }
+-        start = end = i + 1
+-        break
+-      default:
+-        end = i + 1
+-        break
++
++  while (index < len) {
++    var code = str.charCodeAt(index)
++
++    // skip optional whitespace and empty list elements
++    if (code === 0x09 || code === 0x20 || code === 0x2c) {
++      index++
++      continue
++    }
++
++    var start = index
++
++    // an entity-tag is a quoted string, which may contain a comma
++    if (str.startsWith('W/', index)) {
++      index += 2
++    }
++
++    if (str.charCodeAt(index) === 0x22) {
++      var quote = str.indexOf('"', index + 1)
++      if (quote !== -1) {
++        index = quote + 1
++      }
+     }
+-  }
+ 
+-  // final token
+-  if (start !== end) {
+-    list.push(str.substring(start, end))
++    var next = str.indexOf(',', index)
++    if (next === -1) {
++      next = len
++    }
++
++    var token = str.slice(start, next).trim()
++    if (token) {
++      list.push(token)
++    }
++
++    index = next + 1
+   }
+@@ -981,2 +1006,24 @@ function parseHttpDate (date) {
+ 
++/**
++ * Check if an entity-tag list contains a tag that matches the given tag.
++ *
++ * @param {string} str
++ * @param {string} tag
++ * @private
++ */
++
++function matchesTagList (str, tag) {
++  var list = parseTokenList(str)
++
++  for (var i = 0; i < list.length; i++) {
++    var match = list[i]
++
++    if (match === tag || match === 'W/' + tag || 'W/' + match === tag) {
++      return true
++    }
++  }
++
++  return false
++}
++
+ /**
+`,
+  },
+  {
+    name: "negotiator-dupqa-old",
+    version: "1.1.0",
+    file: "lib/accept.js",
+    line: 33,
+    project: "negotiator",
+    slug: "negotiator-nan-quality",
+    title: "a duplicate range whose quality is not a number drops the highest ranked type",
+    summary:
+      "a duplicate media range whose quality is not a number parses to a non-finite value, and the comparison in the priority pass keeps that entry over the earlier valid one, so the quality filter removes the type altogether. The client's top ranked type disappears: the negotiation reports it unacceptable, and a framework built on it answers 406 or falls back to a type the client ranked lower. No CVE covers 1.1.0.",
+    example:
+      "the record negotiates one accept header that carries a valid preference and a malformed duplicate of it, then five ordinary headers. On 1.1.0 the preferred type is missing from both lists and only the lower ranked type survives; with the record's patch both lists keep it, and the zero quality, single preference, absent header and encoding cases keep their results.",
+    cause:
+      "the parser keeps every entry and turns a non numeric quality into a non finite number, and the later comparison lets that entry replace the valid duplicate because the subtraction is not a number. The patch skips an entry whose quality does not parse to a finite number, while a numeric zero still excludes the type.",
+    action: "NegotiateDuplicateQuality()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsPreferredType",
+    property:
+      "the record negotiates a header with a malformed duplicate and five ordinary headers, and `keepsPreferredType` requires the preferred type to survive while the ordinary headers keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <NegotiateDuplicateQuality>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["content-type@2.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const NegotiateDuplicateQuality = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsPreferredType = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Negotiator = loaded.default ?? loaded;
+
+const negotiate = (headers, provided) => new Negotiator({ headers }).mediaTypes(provided);
+
+const duplicated = "application/json;q=0.9, text/html;q=0.5, application/json;q=abc";
+const ordered = negotiate({ accept: duplicated }, ["application/json", "text/html"]);
+const onlyJson = negotiate({ accept: duplicated }, ["application/json"]);
+
+const withoutJson = negotiate({ accept: "application/json;q=0, text/html" }, [
+  "application/json",
+  "text/html",
+]);
+const single = negotiate({ accept: "application/json;q=0.9" }, ["application/json"]);
+const absent = negotiate({}, ["text/html"]);
+const encoding = new Negotiator({ headers: { "accept-encoding": "gzip;q=0.5, br" } }).encodings([
+  "gzip",
+]);
+
+const isLeaked = ordered[0] !== "application/json" || onlyJson.length !== 1;
+const isFixed = ordered[0] === "application/json" && onlyJson.length === 1;
+const controls =
+  withoutJson.length === 1 &&
+  withoutJson[0] === "text/html" &&
+  single.length === 1 &&
+  single[0] === "application/json" &&
+  absent.length === 1 &&
+  absent[0] === "text/html" &&
+  encoding.length === 1 &&
+  encoding[0] === "gzip";
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/accept.js b/lib/accept.js
+index 91ceb17..5d61198 100644
+--- a/lib/accept.js
++++ b/lib/accept.js
+@@ -32,3 +32,7 @@ function parseAccept(header) {
+     parsed.type = header.slice(start, start + parsed.type.length);
+-    values.push(parsed);
++
++    // A non-finite quality can displace a valid duplicate in the priority comparisons.
++    if (!parsed.parameters.q || Number.isFinite(parseFloat(parsed.parameters.q))) {
++      values.push(parsed);
++    }
+ 
+`,
+  },
 ];

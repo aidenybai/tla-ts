@@ -1183,5 +1183,15 @@
     "name": "csvcast-hex-old",
     "repository": "https://github.com/adaltas/node-csv.git",
     "commit": "594c6469c4a7376c1048d13c47859c2f91674206"
+  },
+  {
+    "name": "send-comma-etag-old",
+    "repository": "https://github.com/pillarjs/send.git",
+    "commit": "096a6148bea0b82ca974fe0016e6eac280869249"
+  },
+  {
+    "name": "negotiator-dupqa-old",
+    "repository": "https://github.com/jshttp/negotiator.git",
+    "commit": "14b0a7b88e7e7bb1cae38681195951bff29ca2fd"
   }
 ]
