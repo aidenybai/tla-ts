@@ -297,12 +297,8 @@ export const createModuleConverter = (
         const [integer, fraction] = expression.text.split(".");
         return placeAt({ kind: "Num", integer, fraction }, { location });
       }
-      case "String": {
-        const written = /"((?:[^"\\]|\\.)*)"$/.exec(
-          (lines[location.endLine - 1] ?? "").slice(0, location.endColumn - 1),
-        );
-        return placeAt({ kind: "String", value: written?.[1] ?? expression.value }, { location });
-      }
+      case "String":
+        return placeAt({ kind: "String", value: expression.value }, { location });
       case "Identifier":
         return convertName(expression.name, [], location);
       case "Apply": {

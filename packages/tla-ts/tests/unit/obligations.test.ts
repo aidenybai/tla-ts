@@ -8,6 +8,13 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps the spelling of escapes in proof strings", () => {
+    const texts = getTexts(
+      'THEOREM <<"a\\q", "b\\400", "\\t">> = <<"a\\q", "b\\400", "\\t">> OBVIOUS',
+    );
+    expect(texts).toEqual(['<<"a\\q", "b\\400", "\\t">> = <<"a\\q", "b\\400", "\\t">>\n']);
+  });
+
   it.each([
     ['Op == "===="\t ====', 13, 13],
     ['Op == "====" (*\t*) ====', 16, 13],

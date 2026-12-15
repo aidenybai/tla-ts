@@ -648,11 +648,11 @@ export const parse = (
 
   const getTlapmName = (token: Token) => {
     if (token.kind === "End") return "EOF";
+    if (token.kind === "String") return `"${token.text}"`;
     if (/^-{4,}$/.test(token.text)) return "----";
     if (/^={4,}$/.test(token.text)) return "====";
     if (TLAPM_PUNCTUATION.has(token.text) || token.kind === "Number" || token.kind === "Decimal")
       return token.text;
-    if (token.kind === "String") return JSON.stringify(token.text);
     if (token.kind === "Step") return token.text;
     if (isTlapmKeyword(token)) return `keyword ${token.text}`;
     return token.kind === "Identifier" ? `identifier ${token.text}` : `operator ${token.text}`;

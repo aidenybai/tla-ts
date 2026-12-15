@@ -37,6 +37,20 @@ THEOREM \\A x \\in Nat : x + 0 = x
 ====
 `;
 
+describe("tlapm prints unexpected string tokens", () => {
+  it.each(["====", "\\400"])("quotes %j with its original spelling", (literal) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nVARIABLE x\n"${literal}"\n====\n`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      `File "./Test.tla", line 2, character 11\nUnexpected "${literal}"\n`,
+    );
+  });
+});
+
 describe("tlapm reads a proof up to the next declaration", () => {
   it.each([
     [

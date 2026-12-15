@@ -655,7 +655,7 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
     if (code === CODE_QUOTE) {
       const startLine = lexer.line;
       const column = lexer.getColumn();
-      const characters: string[] = [];
+      const characters: string[] | undefined = isTlapm ? undefined : [];
       lexer.advanceOver(1);
       while (source.charCodeAt(lexer.index) !== CODE_QUOTE) {
         const next = source.charCodeAt(lexer.index);
@@ -665,9 +665,9 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
         }
         if (next === CODE_BACKSLASH) {
           const escaped = source[lexer.index + 1];
-          if (lexer.index + 1 === tab) {
-            lexer.index++;
-            break scan;
+          if (!characters) {
+            lexer.index += escaped === '"' || escaped === "\\" ? 2 : 1;
+            continue;
           }
           if (escaped === undefined || !'ntrf\\"'.includes(escaped)) {
             throw lexer.createError("Invalid escape in string");
@@ -688,13 +688,13 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
             break;
           }
         }
-        characters.push(source.slice(lexer.index, end));
+        characters?.push(source.slice(lexer.index, end));
         lexer.index = end;
       }
       lexer.advanceOver(1);
       tokens.push({
         kind: "String",
-        text: characters.join(""),
+        text: characters?.join("") ?? source.slice(index + 1, lexer.index - 1),
         spelling: undefined,
         line: startLine,
         column,
