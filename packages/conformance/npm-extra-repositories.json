@@ -408,5 +408,10 @@
     "name": "dompurify-old",
     "repository": "https://github.com/cure53/DOMPurify.git",
     "commit": "5b2e3171e403535656270e3aa1842ff030f136e4"
+  },
+  {
+    "name": "minimatch-old",
+    "repository": "https://github.com/isaacs/minimatch.git",
+    "commit": "e46989a323d5f0aa4781eff5e2e6e7aafa223321"
   }
 ]

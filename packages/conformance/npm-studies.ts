@@ -259403,4 +259403,68 @@ index f4f352df..8d5b64ac 100644
            _forceRemove(currentNode);
 `,
   },
+  {
+    name: "minimatch-old",
+    version: "3.0.4",
+    file: "minimatch.js",
+    line: 249,
+    project: "minimatch",
+    slug: "minimatch-brace-expand-redos",
+    title: "a pattern of fifty thousand open braces took a second to reject",
+    summary:
+      "`minimatch` scanned the whole pattern with `/\\{.*\\}/` before deciding there was no brace group, so a pattern made of 50,000 `{` characters took about a second (CVE-2022-3517).",
+    example:
+      "`braceExpand` first asks whether the pattern contains anything brace-shaped. The expression `\\{.*\\}` starts a scan at every `{` and runs to the end of the string looking for a `}`, which is quadratic when no closing brace exists. A 50,000-character pattern of `{` therefore costs over a second, while matching the same string takes microseconds.",
+    cause:
+      "the check used a greedy wildcard that retried at every brace. The fix requires the characters between the braces to be non-brace, so the scan stops at the second `{` and the whole check is linear, which is what upstream 3.0.5 ships.",
+    action: "braceExpand()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record matches a one-character string against 50,000 open braces, times the call and requires it under 200 ms while ordinary patterns still match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+
+State 2: <braceExpand>
+/\ tested = TRUE
+/\ fast = FALSE`,
+    states: 2,
+    dependencies: ["brace-expansion@1.1.11"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+
+export const braceExpand = () => {
+  tested = true;
+  fast = outputs.fast === true;
+};
+
+export const avoidsBacktracking = () => !tested || fast;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const minimatch = require("./package/minimatch.js");
+
+const pattern = "{".repeat(50000);
+const start = performance.now();
+const result = minimatch("a", pattern);
+const elapsed = performance.now() - start;
+
+console.log(JSON.stringify({ fast: elapsed < 200, elapsed: Math.round(elapsed), result }));
+`,
+    patch: `diff --git a/minimatch.js b/minimatch.js
+index 5b5f8cf..893efe0 100644
+--- a/minimatch.js
++++ b/minimatch.js
+@@ -249,3 +249,3 @@ function braceExpand (pattern, options) {
+   if (options.nobrace ||
+-    !pattern.match(/\\{.*\\}/)) {
++    !pattern.match(/\\{(?:(?!\\{).)*\\}/)) {
+     // shortcut. no need to expand.
+`,
+  },
 ];
