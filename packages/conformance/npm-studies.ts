@@ -263029,4 +263029,89 @@ index 9022443..10395ec 100644
    });
 `,
   },
+  {
+    name: "minimatch-bracket-old",
+    version: "11.0.13",
+    file: "src/index.ts",
+    line: 573,
+    project: "minimatch",
+    slug: "minimatch-bracket-compile-redos",
+    title: "compiling a pattern with thousands of unclosed brackets takes quadratic time",
+    summary:
+      "every `[` whose class never closes makes `classEnd` scan the rest of the pattern, so a 64,000-character pattern of `[` takes about 2.3 seconds to compile; patterns are compiled per call in filters and watchers, so a user-supplied pattern stalls the event loop. No CVE covers the current release.",
+    example:
+      "the record compiles `'['.repeat(64000)` with the latest release and times it, then checks that ordinary globs still behave. In 11.0.13 the compile takes roughly 2,280 ms (16k: 191 ms, 32k: 754 ms, doubling input roughly quadruples the time); with the record's patch it takes about 1 ms, while `a/*/b` and `[abc]x` still match as before.",
+    cause:
+      "`classEnd` scans forward from each `[` for a closing `]`, and when the class never closes it scans to the end every time. The patch computes the last `]` once per pattern and skips the scan when the position is already past it, in both the literal and has-magic paths.",
+    action: "compilePattern()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "compilesQuickly",
+    property:
+      "the record times the compile of 64,000 unclosed brackets and checks two ordinary matches; `compilesQuickly` requires the compile under 200 ms while the normal patterns keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ controls = TRUE
+
+State 2: <compilePattern>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["brace-expansion@5.0.12", "@isaacs/nonrecursive-glob-match@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let controls = true;
+
+export const compilePattern = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  controls = outputs.controls === true;
+};
+
+export const compilesQuickly = () => !tested || (fast && controls);`,
+    record: `import { performance } from "node:perf_hooks";
+
+const { Minimatch } = await import("./module.js");
+
+const pattern = "[".repeat(64000);
+const start = performance.now();
+new Minimatch(pattern);
+const elapsed = performance.now() - start;
+
+const wildcard = new Minimatch("a/*/b");
+const controls = wildcard.match("a/x/b") === true && wildcard.match("a/x/c") === false && new Minimatch("[abc]x").match("bx") === true;
+
+console.log(JSON.stringify({ fast: elapsed < 200, elapsed: Math.round(elapsed), controls }));
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 4c24a9f..3486833 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -564,2 +564,3 @@ const literal = (pattern: string, noext: boolean): string | undefined => {
+   let lit = ''
++  const lastClose = pattern.lastIndexOf(']')
+   for (let i = 0; i < pattern.length; i++) {
+@@ -572,3 +573,3 @@ const literal = (pattern: string, noext: boolean): string | undefined => {
+     } else if (c === '[') {
+-      const close = classEnd(pattern, i)
++      const close = i < lastClose ? classEnd(pattern, i) : -1
+       if (close === -1) {
+@@ -641,2 +642,3 @@ const extSafe = (pattern: string) => {
+   let depth = 0
++  const lastClose = pattern.lastIndexOf(']')
+   for (let i = 0; i < pattern.length; i++) {
+@@ -646,3 +648,3 @@ const extSafe = (pattern: string) => {
+     } else if (c === '[') {
+-      const close = classEnd(pattern, i)
++      const close = i < lastClose ? classEnd(pattern, i) : -1
+       // A \`]\` in a later alternative could close this class.
+`,
+  },
 ];
