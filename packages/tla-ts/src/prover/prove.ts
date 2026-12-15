@@ -682,17 +682,21 @@ export const proveObligations = async (
   obligations: PrintedObligation[],
   options: ObligationsOptions,
 ) => {
+  const reports: ProofReport[] = [];
+  if (obligations.length === 0) return reports;
+  options.signal?.throwIfAborted();
   const workerCount = options.workers ?? 1;
-  const pool =
-    workerCount > 1 && isWorkerSupported() ? await createDecidePool(workerCount) : undefined;
+  const isParallel = workerCount > 1 && isWorkerSupported();
+  const isProving = options.isProving ?? true;
+  const pool = isParallel && isProving ? await createDecidePool(workerCount) : undefined;
   const onAbort = () => pool?.terminate(options.signal?.reason);
-  options.signal?.addEventListener("abort", onAbort);
+  if (pool) options.signal?.addEventListener("abort", onAbort);
   const run: ProveRun = {
     tasks: [],
     results: options.results ?? new Map(),
     isFingerprinted: options.isFingerprinted ?? (() => true),
-    isProving: options.isProving ?? true,
-    isInProcess: pool === undefined,
+    isProving,
+    isInProcess: !isParallel,
     isProofOmitted: options.isProofOmitted ?? false,
     lastByFingerprint: new Map(),
     incompleteCaseHyps: new WeakMap(),
@@ -708,9 +712,8 @@ export const proveObligations = async (
       solveSmt: options.solveSmt,
     },
   };
-  const limit = pool ? workerCount * 4 : 1;
+  const limit = isParallel ? workerCount * 4 : 1;
   const running = new Set<Promise<void>>();
-  const reports: ProofReport[] = [];
   let lastYield = Date.now();
   const reportSettled = async () => {
     while (reports.length < run.tasks.length && !running.has(run.tasks[reports.length].done)) {
@@ -718,7 +721,7 @@ export const proveObligations = async (
       const report = await run.tasks[reports.length].report;
       reports.push(report);
       options.onReport?.(report, obligations[reports.length - 1]);
-      if (options.signal !== undefined && pool === undefined && Date.now() - lastYield >= 16) {
+      if (options.signal !== undefined && !isParallel && Date.now() - lastYield >= 16) {
         // HACK: backends on this thread run synchronously, so yield to let an abort land.
         await new Promise((resolve) => setTimeout(resolve));
         lastYield = Date.now();
@@ -749,8 +752,10 @@ export const proveObligations = async (
     await Promise.all(running);
     await reportSettled();
   } finally {
-    options.signal?.removeEventListener("abort", onAbort);
-    pool?.terminate(new TlaProverError("prove stopped"));
+    if (pool) {
+      options.signal?.removeEventListener("abort", onAbort);
+      pool.terminate(new TlaProverError("prove stopped"));
+    }
   }
   return reports;
 };
