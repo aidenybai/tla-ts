@@ -10779,6 +10779,55 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
 
   it.each([
     [
+      "x' = (((SUBSET (1..8)) \\cup {{}}) = {})",
+      [
+        "line 5, col 9 to line 5, col 47 of module M: 0",
+        "|line 5, col 15 to line 5, col 46 of module M: 2",
+        "||line 5, col 16 to line 5, col 40 of module M: 2",
+        "|||line 5, col 17 to line 5, col 29 of module M: 2",
+        "|||line 5, col 37 to line 5, col 40 of module M: 2:52",
+        "||||line 5, col 38 to line 5, col 39 of module M: 2",
+        "||line 5, col 45 to line 5, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "x' = ((UNION {SUBSET (1..8)}) = {})",
+      [
+        "line 5, col 9 to line 5, col 43 of module M: 0",
+        "|line 5, col 15 to line 5, col 42 of module M: 2",
+        "||line 5, col 16 to line 5, col 36 of module M: 2",
+        "|||line 5, col 22 to line 5, col 36 of module M: 2:28",
+        "||||line 5, col 23 to line 5, col 35 of module M: 2",
+        "||line 5, col 41 to line 5, col 42 of module M: 2",
+      ],
+    ],
+    [
+      "x' = (((SUBSET {0}) \\cup {0}) = {})",
+      [
+        "line 5, col 9 to line 5, col 43 of module M: 0",
+        "|line 5, col 15 to line 5, col 42 of module M: 2",
+        "||line 5, col 16 to line 5, col 36 of module M: 2",
+        "|||line 5, col 17 to line 5, col 26 of module M: 2",
+        "|||line 5, col 34 to line 5, col 36 of module M: 2:22",
+        "||line 5, col 41 to line 5, col 42 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the union draws before %s fails to grow or normalize the set under -maxSetSize",
+    async (next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.status).toBe("error");
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "s \\in SUBSET (0..1) /\\ s \\subseteq {{0, 1}, {2}}",
       [
         "line 4, col 9 to line 4, col 27 of module M: 2",

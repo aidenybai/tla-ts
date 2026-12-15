@@ -1635,11 +1635,16 @@ export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value)
   return !hasMissing;
 };
 
-const chargeSetEnumeration = (coverage: Coverage, set: Value) => {
+const chargeSetEnumeration = (coverage: Coverage, set: CostedSetValue) => {
   const size = getKnownSize(set);
   if (size === undefined) return;
   const enumerator = createEnumerator(coverage, set, size, false);
-  for (let position = 0; position <= size; position++) enumerator.next();
+  const limit =
+    set.kind === "Union" || set.kind === "SetOperation"
+      ? Math.min(size, getMaximumSetSize())
+      : size;
+  for (let position = 0; position <= limit; position++) enumerator.next();
+  if (size > limit) return;
   const node = getValueNode(coverage, set);
   if (node !== undefined) coverage.secondary[node] += size;
 };
