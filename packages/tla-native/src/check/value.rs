@@ -1394,10 +1394,14 @@ pub fn to_finite_set(value: &Value) -> CheckResult<Rc<Vec<Value>>> {
                             _ => break,
                         }
                     }
+                    let is_interleaved = matches!(source, Value::Lazy(inner) if matches!(inner.kind, LazyKind::Operation(..)) && inner.enumerated.get().is_none());
+                    if is_interleaved && (is_effectful(source) || predicates.iter().any(|predicate| predicate.has_effects())) {
+                        return Err(unsupported(INTERLEAVED_FILTER));
+                    }
                     let mut elements = vec![];
-                    'elements: for element in to_finite_set(source)?.iter() {
+                    'elements: for element in to_finite_set(source).map_err(|error| get_interleaved_error(is_interleaved, error))?.iter() {
                         for predicate in predicates.iter().rev() {
-                            if !predicate.test(element)? {
+                            if !predicate.test(element).map_err(|error| get_interleaved_error(is_interleaved, error))? {
                                 continue 'elements;
                             }
                         }
@@ -1414,6 +1418,16 @@ pub fn to_finite_set(value: &Value) -> CheckResult<Rc<Vec<Value>>> {
             Ok(elements)
         }
         _ => Err(tlc_error(&format!("TLC's error for enumerating the non-set {}", format_value(value)))),
+    }
+}
+
+const INTERLEAVED_FILTER: &str = "TLC's order of evaluation in a set filter over a lazy set operation, which its enumerators interleave";
+
+fn get_interleaved_error(is_interleaved: bool, error: CheckError) -> CheckError {
+    if is_interleaved && error.is_evaluation() {
+        unsupported(INTERLEAVED_FILTER)
+    } else {
+        error
     }
 }
 
@@ -2408,6 +2422,11 @@ pub fn get_value_key(value: &Value) -> CheckResult<String> {
             format!("({})", pairs.join(","))
         }
     })
+}
+
+#[cold]
+pub fn get_module_argument_error(position: &str, name: &str, expected: &str, value: &Value) -> CheckError {
+    get_value_error(&format!("The {position} argument of {name} should be a {expected}, but instead it is:"), value)
 }
 
 pub fn get_value_error(message: &str, value: &Value) -> CheckError {

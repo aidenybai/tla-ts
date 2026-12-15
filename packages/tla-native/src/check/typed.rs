@@ -1281,7 +1281,7 @@ impl<'e> Compiler<'e> {
 
     fn compile_definition_call(&mut self, id: DefinitionId, args: &'static [Node], scope: &mut Scope, body: &Rc<Body>, hint: Option<Type>) -> Option<Code> {
         let definition = &self.evaluator.definitions[id];
-        if definition.taint >= Taint::Impure || definition.arities.iter().any(|arity| *arity != 0) || definition.arities.len() != args.len() {
+        if definition.taint >= Taint::Reading || definition.arities.iter().any(|arity| *arity != 0) || definition.arities.len() != args.len() {
             return None;
         }
         let mut arguments = Vec::with_capacity(args.len());
@@ -2121,7 +2121,7 @@ impl<'e> Compiler<'e> {
             }
             NodeKind::Definition(id) => {
                 let definition = &self.evaluator.definitions[*id];
-                if !definition.arities.is_empty() || definition.taint >= Taint::Impure {
+                if !definition.arities.is_empty() || definition.taint >= Taint::Reading {
                     return None;
                 }
                 if definition.level == Level::Constant {
@@ -3071,7 +3071,7 @@ impl<'e> Compiler<'e> {
                     return self.compile_guard_step(item, rest, assigned, top);
                 }
                 if item.inlining.contains(id)
-                    || definition.taint >= Taint::Impure
+                    || definition.taint >= Taint::Reading
                     || definition.arities.iter().any(|arity| *arity != 0)
                     || definition.arities.len() != args.len()
                 {

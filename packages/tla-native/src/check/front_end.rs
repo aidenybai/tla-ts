@@ -6,6 +6,7 @@ use crate::ast::{
     Facts, FunctionDefinition, Hypothesis, Instance, Junction, Module, ModuleUnit, NewSymbol, OperatorDefinition, Proof,
     ProofStep, Quantifier, Statement, StepBody, SymbolLevel,
 };
+use crate::check::compile::split_instance_name;
 use crate::lexer::scan_tokens;
 use crate::sany::builtins::BUILTIN_OPERATORS;
 use crate::sany::generator::ParsedSource;
@@ -507,7 +508,7 @@ impl<'a> FrontEnd<'a> {
                 false => Err("a step that is not a fact"),
             };
         }
-        if name.contains('!') {
+        if split_instance_name(name).is_some() {
             return Err("a fact through an instance");
         }
         match self.resolve(name, scope)? {
@@ -522,8 +523,8 @@ impl<'a> FrontEnd<'a> {
     }
 
     fn check_def_name(&mut self, name: &str, scope: &ModuleScope<'a>) -> FrontEndResult<()> {
-        if let Some((instance_name, member)) = name.split_once('!') {
-            if member.contains('!') || self.locals.iter().any(|(existing, _)| existing == instance_name) {
+        if let Some((instance_name, member)) = split_instance_name(name) {
+            if split_instance_name(member).is_some() || self.locals.iter().any(|(existing, _)| existing == instance_name) {
                 return Err("a nested instance reference");
             }
             let Some(Entry { symbol: Symbol::Instance(instance), .. }) = scope.entries.get(instance_name) else {
@@ -978,8 +979,8 @@ impl<'a> FrontEnd<'a> {
     }
 
     fn resolve(&mut self, name: &str, scope: &ModuleScope<'a>) -> FrontEndResult<Resolved<'a>> {
-        if let Some((instance_name, member)) = name.split_once('!') {
-            if member.contains('!') || self.locals.iter().any(|(existing, _)| existing == instance_name) {
+        if let Some((instance_name, member)) = split_instance_name(name) {
+            if split_instance_name(member).is_some() || self.locals.iter().any(|(existing, _)| existing == instance_name) {
                 return Err("a nested instance reference");
             }
             let Some(Entry { symbol: Symbol::Instance(instance), .. }) = scope.entries.get(instance_name) else {

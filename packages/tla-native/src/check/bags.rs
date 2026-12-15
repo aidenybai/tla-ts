@@ -3,7 +3,7 @@ use std::rc::Rc;
 use super::errors::{eval_exception, unsupported, CheckError, CheckErrorKind, CheckResult};
 use super::eval::get_java_error;
 use super::value::{
-    create_function, get_domain, get_lambda_conversion_error, get_value_error, is_equal_like_tlc, is_overridden_set, is_set_value, is_tlc_integer, to_finite_set,
+    create_function, get_domain, get_lambda_conversion_error, get_module_argument_error, get_value_error, is_equal_like_tlc, is_overridden_set, is_set_value, is_tlc_integer, to_finite_set,
     FunctionClass, FunctionValue, Value,
 };
 
@@ -35,11 +35,6 @@ fn to_function<'v>(value: &'v Value, signature: &str) -> CheckResult<Option<&'v 
 #[cold]
 fn get_wrong_value_error(name: &str, expected: &str, value: &Value) -> CheckError {
     get_value_error(&format!("Applying {name} to the following value,\nwhich is not {expected}:"), value)
-}
-
-#[cold]
-fn get_module_argument_error(position: &str, name: &str, expected: &str, value: &Value) -> CheckError {
-    get_value_error(&format!("The {position} argument of {name} should be a {expected}, but instead it is:"), value)
 }
 
 fn get_function<'v>(value: &'v Value, name: &str, signature: &str) -> CheckResult<&'v FunctionValue> {

@@ -123,6 +123,11 @@ pub enum Builtin {
     PrintT,
     TlcGet,
     TlcSet,
+    TlcGetOrDefault,
+    TlcNoOp,
+    TlcModelValue,
+    TlcFingerprint,
+    AssertError,
     Permutations,
     SelectSeq,
     SortSeq,
@@ -141,11 +146,14 @@ pub enum Builtin {
     ToJsonArray,
     ToJsonObject,
     JsonDeserialize,
+    NdJsonDeserialize,
+    JsonSerialize,
+    NdJsonSerialize,
     TextSerialize,
     Warshall,
 }
 
-const BUILTINS: [(&str, usize, Builtin); 48] = [
+const BUILTINS: [(&str, usize, Builtin); 53] = [
     ("/\\", 2, Builtin::And),
     ("\\/", 2, Builtin::Or),
     ("=>", 2, Builtin::Implies),
@@ -191,10 +199,28 @@ const BUILTINS: [(&str, usize, Builtin); 48] = [
     ("PrintT", 1, Builtin::PrintT),
     ("TLCGet", 1, Builtin::TlcGet),
     ("TLCSet", 2, Builtin::TlcSet),
+    ("TLCGetOrDefault", 2, Builtin::TlcGetOrDefault),
+    ("TLCNoOp", 1, Builtin::TlcNoOp),
+    ("TLCModelValue", 1, Builtin::TlcModelValue),
+    ("TLCFP", 1, Builtin::TlcFingerprint),
+    ("AssertError", 2, Builtin::AssertError),
     ("Permutations", 1, Builtin::Permutations),
     ("SelectSeq", 2, Builtin::SelectSeq),
     ("SortSeq", 2, Builtin::SortSeq),
 ];
+
+const OPERATOR_ARGUMENT_REFUSALS: [Builtin; 8] = [
+    Builtin::Print,
+    Builtin::PrintT,
+    Builtin::TlcGet,
+    Builtin::TlcSet,
+    Builtin::TlcGetOrDefault,
+    Builtin::SelectSeq,
+    Builtin::SortSeq,
+    Builtin::AssertError,
+];
+
+const TLC_EXT_DEFINITIONS: [&str; 2] = ["AssertEq", "TLCGetAndSet"];
 
 const BAGS_BUILTINS: [(&str, Builtin); 11] = [
     ("IsABag", Builtin::IsABag),
@@ -210,7 +236,12 @@ const BAGS_BUILTINS: [(&str, Builtin); 11] = [
     ("SetToBag", Builtin::SetToBag),
 ];
 
-const JSON_INPUTS: [&str; 2] = ["JsonDeserialize", "ndJsonDeserialize"];
+const JSON_FILES: [(&str, usize, Builtin); 4] = [
+    ("JsonDeserialize", 1, Builtin::JsonDeserialize),
+    ("ndJsonDeserialize", 1, Builtin::NdJsonDeserialize),
+    ("JsonSerialize", 2, Builtin::JsonSerialize),
+    ("ndJsonSerialize", 2, Builtin::NdJsonSerialize),
+];
 
 const JSON_OUTPUTS: [(&str, Builtin); 3] =
     [("ToJson", Builtin::ToJson), ("ToJsonArray", Builtin::ToJsonArray), ("ToJsonObject", Builtin::ToJsonObject)];
@@ -337,6 +368,7 @@ pub enum Taint {
     PureRecursive,
     Cyclic,
     Recursive,
+    Reading,
     Impure,
     Printing,
 }
@@ -479,6 +511,18 @@ pub struct Compiler<'c> {
     lowlink: DefinitionId,
     open_definitions: Vec<DefinitionId>,
     function_names: Vec<&'static str>,
+}
+
+fn get_member_name(name: &str) -> &str {
+    match split_instance_name(name) {
+        Some((_, member)) => get_member_name(member),
+        None => name,
+    }
+}
+
+pub fn split_instance_name(name: &str) -> Option<(&str, &str)> {
+    let separator = name.match_indices('!').map(|(index, _)| index).find(|index| name[..*index].ends_with(|character: char| character.is_alphanumeric() || character == '_'))?;
+    Some((&name[..separator], &name[separator + 1..]))
 }
 
 fn leak<T>(value: T) -> &'static T {
@@ -633,6 +677,14 @@ pub fn copy_inlined(node: &Node, depth: usize, substitution: &Substitution) -> O
     Some(Node { kind, level: node.level, location: node.location, module: node.module })
 }
 
+fn is_startup_effect(kind: &NodeKind) -> bool {
+    matches!(kind, NodeKind::Except { .. } | NodeKind::Builtin { builtin: Builtin::JsonDeserialize | Builtin::NdJsonDeserialize, .. })
+}
+
+fn is_file_write(kind: &NodeKind) -> bool {
+    matches!(kind, NodeKind::Builtin { builtin: Builtin::JsonSerialize | Builtin::NdJsonSerialize, .. })
+}
+
 fn is_hoistable(kind: &NodeKind) -> bool {
     !matches!(
         kind,
@@ -736,6 +788,19 @@ impl<'c> Compiler<'c> {
         definitions: &mut FxHashMap<&'static str, DefinitionEntry>,
         visited: &mut Vec<&'static str>,
     ) -> CheckResult<()> {
+        if name == "TLCExt" && !visited.contains(&name) {
+            visited.push(name);
+            if let Some(module) = self.modules.get(name) {
+                for definition in &module.definitions {
+                    if let Definition::Operator(operator) = definition {
+                        if TLC_EXT_DEFINITIONS.contains(&operator.name) {
+                            definitions.entry(operator.name).or_insert(DefinitionEntry::Operator(operator, id, module.name));
+                        }
+                    }
+                }
+            }
+            return Ok(());
+        }
         if visited.contains(&name) || STANDARD_MODULES.contains(&name) {
             return Ok(());
         }
@@ -825,7 +890,7 @@ impl<'c> Compiler<'c> {
     }
 
     pub fn get_definition(&self, context: ContextId, name: &str) -> Option<DefinitionEntry> {
-        if let Some((instance, rest)) = name.split_once('!') {
+        if let Some((instance, rest)) = split_instance_name(name) {
             let DefinitionEntry::Instance(instance_context) = self.contexts[context].definitions.get(instance)? else {
                 return None;
             };
@@ -909,23 +974,29 @@ impl<'c> Compiler<'c> {
         leak(self.with_empty_locals(|compiler| compiler.compile_expression(expression, context)))
     }
 
-    pub fn get_excepting_constant_definitions(&self, printing: &[DefinitionId]) -> Vec<DefinitionId> {
-        let mut excepting = vec![];
+    pub fn get_startup_effect_definitions(&self, printing: &[DefinitionId]) -> Vec<DefinitionId> {
+        let mut startup_effects = vec![];
         for (id, slot) in self.definitions.iter().enumerate() {
             let (Some(body), Some(Level::Constant)) = (slot.body, slot.level) else {
                 continue;
             };
-            if slot.arities.is_empty() && !printing.contains(&id) && self.contains_except(body, &mut vec![id]) {
-                excepting.push(id);
+            if slot.arities.is_empty() && !printing.contains(&id) && self.contains_node(body, &mut vec![id], is_startup_effect) {
+                startup_effects.push(id);
             }
         }
-        excepting
+        startup_effects
     }
 
-    fn contains_except(&self, node: &Node, visited: &mut Vec<DefinitionId>) -> bool {
+    pub fn is_writing_file(&self, id: DefinitionId) -> bool {
+        self.definitions[id].body.is_some_and(|body| self.contains_node(body, &mut vec![id], is_file_write))
+    }
+
+    fn contains_node(&self, node: &Node, visited: &mut Vec<DefinitionId>, predicate: fn(&NodeKind) -> bool) -> bool {
+        if predicate(&node.kind) {
+            return true;
+        }
         let mut children: Vec<&Node> = vec![];
         let referenced = match &node.kind {
-            NodeKind::Except { .. } => return true,
             NodeKind::Definition(id) | NodeKind::OperatorReference(Callee::Definition(id)) => Some(*id),
             NodeKind::Call { callee, args, .. } => {
                 children.extend(args.iter());
@@ -1009,6 +1080,17 @@ impl<'c> Compiler<'c> {
                 children.push(argument);
                 None
             }
+            NodeKind::Except { function, updates } => {
+                children.push(function);
+                for update in updates.iter() {
+                    children.extend(update.path.iter().filter_map(|step| match step {
+                        ExceptStep::Index(index) => Some(index),
+                        ExceptStep::Field(_) => None,
+                    }));
+                    children.push(&update.value);
+                }
+                None
+            }
             NodeKind::Fairness { step, enabled, .. } => {
                 children.push(step);
                 children.extend(enabled.as_deref());
@@ -1028,7 +1110,7 @@ impl<'c> Compiler<'c> {
                 }
             }
         }
-        children.into_iter().any(|child| self.contains_except(child, visited))
+        children.into_iter().any(|child| self.contains_node(child, visited, predicate))
     }
 
     pub fn get_printing_constant_definitions(&mut self) -> Vec<DefinitionId> {
@@ -1309,7 +1391,7 @@ impl<'c> Compiler<'c> {
             Some(DefinitionEntry::Operator(_, _, module) | DefinitionEntry::Function(_, _, module)) => module,
             _ => self.current_module,
         };
-        let scoped_key = (scope.to_string(), name.rsplit_once('!').map_or(name, |parts| parts.1).to_string());
+        let scoped_key = (scope.to_string(), get_member_name(name).to_string());
         if let Some(value) = self.scoped_constants.get(&scoped_key) {
             return Self::create_node(NodeKind::Value(value.clone()), Level::Constant, location);
         }
@@ -1470,9 +1552,11 @@ impl<'c> Compiler<'c> {
                         return self.compile_builtin(builtin, args, context, location);
                     }
                     Some((Callee::Definition(id), ..))
-                        if self.definitions[id].module == "Json" && JSON_INPUTS.contains(&self.definitions[id].name) && args.len() == 1 =>
+                        if self.definitions[id].module == "Json"
+                            && JSON_FILES.iter().any(|entry| entry.0 == self.definitions[id].name && entry.1 == args.len()) =>
                     {
-                        return self.compile_builtin(Builtin::JsonDeserialize, args, context, location);
+                        let builtin = JSON_FILES.iter().find(|entry| entry.0 == self.definitions[id].name).map_or(Builtin::JsonDeserialize, |entry| entry.2);
+                        return self.compile_builtin(builtin, args, context, location);
                     }
                     Some((Callee::Definition(id), ..))
                         if self.definitions[id].module == "Bags" && BAGS_BUILTINS.iter().any(|entry| entry.0 == self.definitions[id].name) =>
@@ -1562,8 +1646,9 @@ impl<'c> Compiler<'c> {
             _ => builtin,
         };
         match builtin {
-            Builtin::Print | Builtin::PrintT => self.taint = Taint::Printing,
-            Builtin::TlcGet | Builtin::TlcSet => self.taint = self.taint.max(Taint::Impure),
+            Builtin::Print | Builtin::PrintT | Builtin::JsonSerialize | Builtin::NdJsonSerialize => self.taint = Taint::Printing,
+            Builtin::TlcGet | Builtin::TlcSet | Builtin::TlcGetOrDefault => self.taint = self.taint.max(Taint::Impure),
+            Builtin::JsonDeserialize | Builtin::NdJsonDeserialize => self.taint = self.taint.max(Taint::Reading),
             _ => {}
         }
         Self::create_node(NodeKind::Builtin { builtin, args: compiled.into() }, level, location)
@@ -1586,16 +1671,29 @@ impl<'c> Compiler<'c> {
                 if let Some((index, LocalKind::Operator(_) | LocalKind::LetOperator(_), level)) = self.find_local(name) {
                     return Self::create_node(NodeKind::OperatorReference(Callee::Local(index)), level, location);
                 }
-                match self.get_definition(context, name) {
-                    Some(DefinitionEntry::Operator(definition, definition_context, module)) if definition.params.len() == arity => {
-                        let id = self.compile_definition(definition, definition_context, module);
-                        self.note_definition(id);
-                        Self::create_node(NodeKind::OperatorReference(Callee::Definition(id)), self.get_definition_level(id), location)
-                    }
-                    _ => Self::fail(unsupported(&format!("the operator argument {name}")), location),
-                }
+                self.compile_definition_reference(name, arity, context, location)
             }
+            ExpressionKind::OperatorReference { operator, .. } => self.compile_definition_reference(operator, arity, context, location),
             _ => Self::fail(unsupported("this operator argument"), location),
+        }
+    }
+
+    fn compile_definition_reference(&mut self, name: &'static str, arity: usize, context: ContextId, location: Location) -> Node {
+        match self.get_definition(context, name) {
+            Some(DefinitionEntry::Operator(definition, definition_context, module)) if definition.params.len() == arity => {
+                let id = self.compile_definition(definition, definition_context, module);
+                self.note_definition(id);
+                Self::create_node(NodeKind::OperatorReference(Callee::Definition(id)), self.get_definition_level(id), location)
+            }
+            None => match get_builtin(name, arity).filter(|builtin| !OPERATOR_ARGUMENT_REFUSALS.contains(builtin)) {
+                Some(builtin) => {
+                    let args: Vec<Node> = (0..arity).rev().map(|index| Self::create_node(NodeKind::Local(index), Level::Constant, location)).collect();
+                    let body = Self::create_node(NodeKind::Builtin { builtin, args: args.into() }, Level::Constant, location);
+                    Self::create_node(NodeKind::Lambda { arity, body: Box::new(body) }, Level::Constant, location)
+                }
+                None => Self::fail(unsupported(&format!("the operator argument {name}")), location),
+            },
+            _ => Self::fail(unsupported(&format!("the operator argument {name}")), location),
         }
     }
 

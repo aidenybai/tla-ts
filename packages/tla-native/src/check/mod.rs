@@ -38,7 +38,7 @@ use crate::sany::parse::{extract_module, for_each_child, for_each_definition_exp
 use crate::sany::report::{read_text, PcalValidator};
 use crate::sany::standard::get_standard_module;
 
-use compile::{Callee, Compiler, DefinitionEntry, DefinitionId, Level, Node, NodeKind, Taint, STANDARD_MODULES};
+use compile::{Callee, CompiledDefinition, Compiler, DefinitionEntry, DefinitionId, Level, Node, NodeKind, Taint, STANDARD_MODULES};
 use java_overrides::read_class_file;
 use config::parse_config;
 use errors::{config_error, feature_error, tlc_error, unsupported, CheckResult};
@@ -1739,7 +1739,7 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
     }
     let java_overrides = get_java_overrides(&compiler, modules, &names, root_name, spec_path)?;
     let printing = compiler.get_printing_constant_definitions();
-    let excepting = compiler.get_excepting_constant_definitions(&printing);
+    let startup_effects = compiler.get_startup_effect_definitions(&printing);
     let extended = collect_extended(modules, root_name);
     let enabled_variables = compiler.get_enabled_variables();
     let mut constant_substitutes = vec![];
@@ -1755,15 +1755,24 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
         .filter_map(|constant| Some((constant.name.as_str(), compiler.get_constant(&constant.name)?)))
         .collect();
     let module_names = compiler.get_module_names();
+    let has_startup_write = printing.iter().any(|id| compiler.is_writing_file(*id));
     let definitions = compiler.finish();
+    let is_startup_candidate = |definition: &CompiledDefinition| {
+        extended.contains(&definition.module)
+            && !instantiated.contains(&definition.module)
+            && !config.substitutions.iter().any(|substitution| substitution.name == definition.name)
+    };
     for id in constant_substitutes {
         let definition = &definitions[id];
-        if definition.arities.is_empty() && (definition.level != Level::Constant || definition.taint >= Taint::Impure) {
+        let is_read_at_startup =
+            definition.taint == Taint::Reading && !has_startup_write && startup_effects.contains(&id) && is_startup_candidate(definition);
+        if definition.arities.is_empty() && (definition.level != Level::Constant || definition.taint >= Taint::Reading && !is_read_at_startup) {
             return Err(unsupported("TLC's startup evaluation of a definition that substitutes a constant"));
         }
     }
     let mut evaluator = Evaluator::new(definitions, variables, interner, config.check_deadlock, printer.clone(), ordered, module_names);
     evaluator.system_properties = arguments.properties.clone();
+    evaluator.fingerprint_index = fingerprint_index;
     evaluator.enabled_variables = enabled_variables;
     for &id in &printing {
         let definition = &evaluator.definitions[id];
@@ -1773,15 +1782,13 @@ fn check(arguments: Arguments, printer: &Rc<MessagePrinter>, start_time: Instant
         }
     }
     let mut candidates = printing.clone();
-    candidates.extend(excepting.iter().copied().filter(|id| {
-        let definition = &evaluator.definitions[*id];
-        extended.contains(&definition.module)
-            && !instantiated.contains(&definition.module)
-            && !config.substitutions.iter().any(|substitution| substitution.name == definition.name)
-    }));
+    candidates.extend(startup_effects.iter().copied().filter(|id| is_startup_candidate(&evaluator.definitions[*id])));
     let is_root_ordered = candidates.iter().all(|id| evaluator.definitions[*id].module == root_name);
     if printing.len() > 1 && !is_root_ordered {
         return Err(unsupported("TLC's startup evaluation of more than one constant definition that prints"));
+    }
+    if has_startup_write && !is_root_ordered {
+        return Err(unsupported("TLC's startup order of a constant definition that writes a file"));
     }
     if printer.is_tool {
         printer.print(CODE_SANY_FINISHED, LEVEL_NONE, "SANY finished.");

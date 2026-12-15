@@ -11,10 +11,11 @@ use super::compile::{
     Level, Node, NodeKind, Pattern, StateCache, Substitution, Taint,
 };
 use super::errors::{eval_exception, evaluation_error, tlc_error, unsupported, value_error, CheckError, CheckErrorKind, CheckResult, Frame};
+use super::fingerprint::set_fingerprint_polynomial;
 use super::format_location;
 use super::fx_hash::FxHashMap;
-use super::json::{to_json, to_json_array, to_json_object};
-use super::messages::{get_coded_message, MessagePrinter, CODE_EXCEPT_APPLIED_TO_UNKNOWN_FIELD, CODE_JAVA_OVERRIDE, LEVEL_WARNING};
+use super::json::{self, to_json, to_json_array, to_json_object};
+use super::messages::{format_nested_message, get_coded_message, MessagePrinter, CODE_EXCEPT_APPLIED_TO_UNKNOWN_FIELD, CODE_JAVA_OVERRIDE, LEVEL_WARNING};
 use super::tlc_order::OrderedModule;
 use super::pretty_print::pretty_print;
 use super::successors::Runner;
@@ -214,7 +215,7 @@ impl FunctionBody for LambdaBody {
 
     fn describe(&self) -> CheckResult<String> {
         // HACK: the evaluator outlives every value.
-        unsafe { &*self.evaluator }.format_node_location(self.body)
+        unsafe { &*self.evaluator }.describe_node(self.body)
     }
 }
 
@@ -241,6 +242,13 @@ const PRINT_SIGNATURE: &str = "public static tlc2.value.impl.Value tlc2.module.T
 const PRINT_T_SIGNATURE: &str = "public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value)";
 const DEFERRED_EFFECT_MESSAGE: &str = "TLC's order of effects in an expression it evaluates lazily";
 const SELECT_SEQ_SIGNATURE: &str = "public static tlc2.value.impl.Value tlc2.module.Sequences.SelectSeq(tlc2.value.impl.Value,tlc2.value.impl.Value)";
+const JSON_DESERIALIZE_SIGNATURE: &str = "public static tlc2.value.IValue tlc2.module.Json.deserialize(tlc2.value.impl.StringValue) throws java.io.IOException";
+const ND_JSON_DESERIALIZE_SIGNATURE: &str = "public static tlc2.value.IValue tlc2.module.Json.ndDeserialize(tlc2.value.impl.StringValue) throws java.io.IOException";
+const JSON_SERIALIZE_SIGNATURE: &str =
+    "public static synchronized tlc2.value.impl.BoolValue tlc2.module.Json.serialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException";
+const ND_JSON_SERIALIZE_SIGNATURE: &str =
+    "public static synchronized tlc2.value.impl.BoolValue tlc2.module.Json.ndSerialize(tlc2.value.impl.StringValue,tlc2.value.impl.Value) throws java.io.IOException";
+const TLC_FINGERPRINT_SIGNATURE: &str = "public static synchronized tlc2.value.impl.IntValue tlc2.module.TLCExt.tlcFingerprint(tlc2.value.impl.Value)";
 const TEXT_SERIALIZE_SIGNATURE: &str = "public static synchronized tlc2.value.impl.Value tlc2.module.Json.textSerialize(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel)";
 
 const CHECKER_KEYS: [&str; 8] = ["diameter", "generated", "distinct", "queue", "stats", "config", "all", "all:named"];
@@ -275,6 +283,7 @@ pub struct Evaluator {
     is_integers_loaded: bool,
     module_names: Vec<&'static str>,
     has_unnormalized: Cell<bool>,
+    pub fingerprint_index: usize,
 }
 
 pub fn get_closure_env(closure: &Rc<Closure>) -> Env {
@@ -573,6 +582,7 @@ impl Evaluator {
             is_integers_loaded: ordered.contains_key("Integers"),
             module_names,
             has_unnormalized: Cell::new(false),
+            fingerprint_index: 0,
         }
     }
 
@@ -708,7 +718,7 @@ impl Evaluator {
         let NodeKind::FunctionConstruction { bounds, is_recursive: true, .. } = &definition.body.kind else {
             return Ok(());
         };
-        if definition.level != Level::Constant || definition.taint < Taint::Impure {
+        if definition.level != Level::Constant || definition.taint < Taint::Reading {
             return Ok(());
         }
         // TLC evaluates the domain of a recursive constant function at startup and its body lazily.
@@ -2687,6 +2697,13 @@ impl Evaluator {
                 }
                 create_function(keys, values, Some(FunctionClass::Enumerated), left.is_written || right.is_written)
             }
+            _ => self.evaluate_rare_builtin(builtin, args, env, state),
+        }
+    }
+
+    #[inline(never)]
+    fn evaluate_rare_builtin(&self, builtin: Builtin, args: &'static [Node], env: &Env, state: &EvalState) -> CheckResult<Value> {
+        match builtin {
             Builtin::Assert => {
                 let condition = self.evaluate(&args[0], env, state)?;
                 self.evaluate(&args[1], env, state)?;
@@ -2743,6 +2760,42 @@ impl Evaluator {
                     _ => Err(unsupported("TLCGet of a value other than a register or a field of TLCGet(\"config\")")),
                 }
             }
+            Builtin::TlcGetOrDefault => {
+                self.record_effect()?;
+                let key = self.evaluate(&args[0], env, state)?;
+                let default = self.evaluate(&args[1], env, state)?;
+                match key {
+                    Value::Int(key) => Ok(self.registers.borrow().get(&key).cloned().unwrap_or(default)),
+                    _ => Ok(default),
+                }
+            }
+            Builtin::TlcNoOp => self.evaluate(&args[0], env, state),
+            Builtin::AssertError => {
+                let NodeKind::Literal(Value::Str(expected)) = &args[0].kind else {
+                    return Err(unsupported("TLC's error for an AssertError message that is not a string literal"));
+                };
+                match self.evaluate(&args[1], env, state) {
+                    Ok(_) => Ok(Value::Bool(false)),
+                    Err(error) if error.kind == CheckErrorKind::Evaluation => {
+                        Ok(Value::Bool(format_nested_message(&error.message, self.printer.is_tool) == *expected.text))
+                    }
+                    Err(mut error) => {
+                        if error.kind == CheckErrorKind::Tlc {
+                            error.kind = CheckErrorKind::Unsupported;
+                        }
+                        Err(error)
+                    }
+                }
+            }
+            Builtin::TlcModelValue => match self.evaluate(&args[0], env, state)? {
+                Value::Str(name) => self.interner.create_model_value(&name.text),
+                value => Err(get_value_error("The argument of ModelValue should be a string, but instead it is:", &value)),
+            },
+            Builtin::TlcFingerprint => {
+                let value = self.evaluate(&args[0], env, state)?;
+                let fingerprint = set_fingerprint_polynomial(self.fingerprint_index).get_tlc_fingerprint(std::slice::from_ref(&value));
+                Ok(Value::Int(fingerprint.map_err(|error| get_java_error(TLC_FINGERPRINT_SIGNATURE, error))? as i32))
+            }
             Builtin::TlcSet => {
                 self.record_effect()?;
                 let key = self.evaluate(&args[0], env, state)?;
@@ -2775,9 +2828,25 @@ impl Evaluator {
                 }
                 self.evaluate(&args[1], env, state).map_err(|error| get_java_error(TEXT_SERIALIZE_SIGNATURE, error))
             }
-            Builtin::JsonDeserialize => {
-                self.evaluate(&args[0], env, state)?;
-                Err(unsupported("reading a file with TLC's Json module"))
+            Builtin::JsonDeserialize | Builtin::NdJsonDeserialize => {
+                let path = self.evaluate(&args[0], env, state)?;
+                let is_newline_delimited = matches!(builtin, Builtin::NdJsonDeserialize);
+                let signature = if is_newline_delimited { ND_JSON_DESERIALIZE_SIGNATURE } else { JSON_DESERIALIZE_SIGNATURE };
+                json::deserialize(&path, is_newline_delimited, &self.interner).map_err(|error| get_java_error(signature, error))
+            }
+            Builtin::JsonSerialize | Builtin::NdJsonSerialize => {
+                self.record_effect()?;
+                let path = self.evaluate(&args[0], env, state)?;
+                let value = self.evaluate(&args[1], env, state)?;
+                if matches!(value, Value::Lambda(_)) {
+                    return Err(unsupported("TLC's conversion of a lazy function that its Json module serializes"));
+                }
+                let is_newline_delimited = matches!(builtin, Builtin::NdJsonSerialize);
+                if let (Value::Str(_), Some(error)) = (&path, json::get_serialize_argument_error(&value, is_newline_delimited)) {
+                    return Err(error);
+                }
+                let signature = if is_newline_delimited { ND_JSON_SERIALIZE_SIGNATURE } else { JSON_SERIALIZE_SIGNATURE };
+                json::serialize(&path, &value, is_newline_delimited).map_err(|error| get_java_error(signature, error))
             }
             Builtin::SelectSeq => {
                 let value = self.evaluate(&args[0], env, state)?;
@@ -2864,6 +2933,7 @@ impl Evaluator {
                 }
                 create_enumerated_set(functions)
             }
+            _ => unreachable!(),
         }
     }
 
