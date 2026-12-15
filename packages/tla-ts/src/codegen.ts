@@ -78,12 +78,12 @@ import {
   getLazySubsetAt,
   getLazySubsetCount,
   getRecordShape,
+  getSortedFiniteElements,
   isElementOf,
   isBeyondSetBound,
   isEqualLikeTlc,
   isReducibleSet,
   isTlcInteger,
-  toFiniteSet,
   updateFunction,
   type Value,
 } from "./values";
@@ -154,8 +154,6 @@ const isInStrings = (value: Value, strings: string[], isNegated: boolean) =>
     ? strings.includes(value)
     : isElementOf(value, createEnumeratedSet([...strings]))) !== isNegated;
 
-const getFiniteElements = (set: Value) => toFiniteSet(set).elements;
-
 const createValueBinding = (value: Value): ArgumentBinding => ({
   kind: "Value",
   value,
@@ -201,7 +199,7 @@ const createGeneratedHelpers = () => ({
   },
   filterPredicate: expectFilterPredicate,
   isReducible: isReducibleSet,
-  finiteElements: getFiniteElements,
+  finiteElements: getSortedFiniteElements,
   addBounded: addBoundedElement,
   normalizedSet: createNormalizedSet,
   isBeyondBound: isBeyondSetBound,

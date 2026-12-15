@@ -473,6 +473,11 @@ export const markSortedSet = (value: Value) => {
   if (typeof value === "object" && value.kind === "Set") markSorted(value);
 };
 
+export const getSortedFiniteElements = (set: Value) => {
+  markSortedSet(set);
+  return toFiniteSet(set).elements;
+};
+
 const DEFAULT_SET_BOUND = 1000000;
 const VALUE_VEC_CAPACITY = 10;
 
