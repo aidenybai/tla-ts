@@ -278571,7 +278571,7 @@ index 05f08644d..19330adf3 100644
     slug: "stylus-selector-escape-dropped",
     title: "css escapes are dropped from selectors",
     summary:
-      "the lexer decodes a backslash and the character after it into a bare literal and throws the source form away, and the selector parser rebuilds the selector from that literal, so `.dark\:bg-gray-800` compiles to `.dark:bg-gray-800` and `.\31 23` compiles to `.31 23`. The emitted selector is a different selector, so the rule silently stops matching the markup it was written for. No CVE covers 0.64.0.",
+      "the lexer decodes a backslash and the character after it into a bare literal and throws the source form away, and the selector parser rebuilds the selector from that literal, so `.dark\\:bg-gray-800` compiles to `.dark:bg-gray-800` and `.\\31 23` compiles to `.31 23`. The emitted selector is a different selector, so the rule silently stops matching the markup it was written for. No CVE covers 0.64.0.",
     example:
       "the record compiles a class with an escaped colon, a class with a hex escaped digit, a doubled escape and a plain class. On 0.64.0 the first two lose their escape and the plain class is right; with the record's patch both keep the escape and the doubled form keeps its documented single escape.",
     cause:
@@ -279151,6 +279151,496 @@ index 5b73d93..3773800 100644
 +				return entityReplacer(reference, isKeptLiteral);
 +			}),
  			startIndex
+`,
+  },
+  {
+    name: "mustache-proto-old",
+    version: "4.2.0",
+    file: "mustache.js",
+    line: 456,
+    project: "mustache",
+    slug: "mustache-inherited-name-lookup",
+    title: "a name that lives only on the object prototype is rendered as data",
+    summary:
+      "a name that exists only on the object prototype resolves as data, so a template that names a missing value prints a value: `{{toString}}` renders the text of an object, `{{#toString}}` renders its body because the inherited method is called, and `{{__proto__}}` renders an object too. Any template that reads an optional field named after a built in property shows text nobody supplied, which can be worse than an empty tag because the value looks real. No CVE covers 4.2.0.",
+    example:
+      "the record renders seven names that exist only on the prototype and six legitimate values. On 4.2.0 the seven inherit from the prototype and the section renders; with the record's patch all seven are empty, while own properties, dotted names, array length, a list, escaped text and a getter on a user class keep their output.",
+    cause:
+      "the property test uses the `in` operator, which walks the prototype chain, so every plain object claims the names of the object prototype, and a function value is then treated as a lambda and called. The patch accepts a name from an own property or from a user class prototype but not from the object prototype.",
+    action: "TestInheritedName()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noInheritedName",
+    property:
+      "the record renders seven built in names and six legitimate values, and `noInheritedName` requires the built in names to render empty while the legitimate values keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestInheritedName>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "mustache.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestInheritedName = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noInheritedName = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Mustache = loaded.default ?? loaded;
+
+class User {
+  get label() {
+    return "L";
+  }
+}
+
+const toStringValue = Mustache.render("[{{toString}}]", {});
+const constructorValue = Mustache.render("[{{constructor}}]", {});
+const valueOfValue = Mustache.render("[{{valueOf}}]", { a: 1 });
+const sectionValue = Mustache.render("{{#toString}}yes{{/toString}}", {});
+const dottedValue = Mustache.render("[{{a.constructor}}]", { a: {} });
+const protoValue = Mustache.render("[{{__proto__}}]", {});
+const hasOwnValue = Mustache.render("[{{hasOwnProperty}}]", {});
+
+const own = Mustache.render("[{{toString}}]", { toString: "own" });
+const missing = Mustache.render("[{{nope}}]", {});
+const nested = Mustache.render("[{{user.name}}]", { user: { name: "Ada" } });
+const length = Mustache.render("[{{items.length}}]", { items: [1, 2] });
+const list = Mustache.render("{{#items}}{{.}}{{/items}}", { items: [1, 2] });
+const escaped = Mustache.render("{{x}}", { x: "<b>" });
+const inheritedGetter = Mustache.render("[{{label}}]", new User());
+
+const leaked =
+  toStringValue === "[[object Object]]" &&
+  constructorValue === "[[object Object]]" &&
+  valueOfValue === "[[object Object]]" &&
+  sectionValue === "yes" &&
+  dottedValue === "[[object Object]]" &&
+  protoValue === "[[object Object]]" &&
+  hasOwnValue === "[false]";
+
+const fixed =
+  toStringValue === "[]" &&
+  constructorValue === "[]" &&
+  valueOfValue === "[]" &&
+  sectionValue === "" &&
+  dottedValue === "[]" &&
+  protoValue === "[]" &&
+  hasOwnValue === "[]";
+
+const controls =
+  own === "[own]" &&
+  missing === "[]" &&
+  nested === "[Ada]" &&
+  length === "[2]" &&
+  list === "12" &&
+  escaped === "&lt;b&gt;" &&
+  inheritedGetter === "[L]";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/mustache.js b/mustache.js
+index ed0cd6d..b5801e1 100644
+--- a/mustache.js
++++ b/mustache.js
+@@ -28,6 +28,22 @@ function escapeRegExp (string) {
+  * Null safe way of checking whether or not an object,
+- * including its prototype, has a given property
++ * including its prototype, has a given property.
++ *
++ * A name that is only found on Object.prototype is not data: it belongs to
++ * every object, so it is treated as missing.
+  */
+ function hasProperty (obj, propName) {
+-  return obj != null && typeof obj === 'object' && (propName in obj);
++  if (obj == null || typeof obj !== 'object' || !(propName in obj)) {
++    return false;
++  }
++  if (Object.prototype.hasOwnProperty.call(obj, propName)) {
++    return true;
++  }
++  var proto = Object.getPrototypeOf(obj);
++  while (proto && proto !== Object.prototype) {
++    if (Object.prototype.hasOwnProperty.call(proto, propName)) {
++      return true;
++    }
++    proto = Object.getPrototypeOf(proto);
++  }
++  return false;
+ }
+`,
+  },
+  {
+    name: "passport-return-old",
+    version: "0.7.0",
+    file: "lib/middleware/authenticate.js",
+    line: 272,
+    project: "passport",
+    slug: "passport-protocol-relative-return",
+    title: "a protocol relative return to value moves the user to another site",
+    summary:
+      "the success return to option redirects to the stored session value verbatim, so a value such as `//evil.com/steal` becomes a protocol relative location and the browser resolves it against another origin. A helper that stores the original url stores `//evil.com/steal` for a request to the same path, so a crafted link moves the freshly logged in user off the site right after a successful login. No CVE covers 0.7.0.",
+    example:
+      "the record authenticates with a session holding a protocol relative target, one holding a same site path and one with no target, and reads where the response would redirect. On 0.7.0 the protocol relative value is followed; with the record's patch it falls back to the configured target while the same site path and the empty session keep their redirects.",
+    cause:
+      "the branch replaces the configured target with the session value whenever that value is truthy and hands it to the redirect helper, which copies any absolute or protocol relative string into the location header. The patch accepts only a same origin absolute path and keeps the configured target otherwise.",
+    action: "SuccessReturnToOrRedirect()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "staysOnOrigin",
+    property:
+      "the record authenticates with three session values, and `staysOnOrigin` requires the protocol relative target to fall back while the same site path and the empty session keep their redirects.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SuccessReturnToOrRedirect>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["passport-strategy@1.0.0", "pause@0.0.1", "utils-merge@1.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SuccessReturnToOrRedirect = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const staysOnOrigin = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const passport = loaded.default ?? loaded;
+
+const Strategy = passport.Strategy;
+
+class AcceptStrategy extends Strategy {
+  constructor() {
+    super();
+    this.name = "accept";
+  }
+
+  authenticate() {
+    this.success({ id: "alice" });
+  }
+}
+
+passport.use(new AcceptStrategy());
+
+const middleware = passport.authenticate("accept", {
+  session: false,
+  successReturnToOrRedirect: "/home",
+});
+
+const handle = (returnTo) => {
+  const request = { session: {}, headers: {} };
+  if (returnTo !== undefined) {
+    request.session.returnTo = returnTo;
+  }
+  const response = {
+    location: null,
+    redirect(location) {
+      this.location = location;
+    },
+  };
+  let failure = null;
+  middleware(request, response, (error) => {
+    if (error) {
+      failure = error;
+    }
+  });
+  if (failure) {
+    throw failure;
+  }
+  return response.location;
+};
+
+const leaked = handle("//evil.com/steal") === "//evil.com/steal";
+const fixed = handle("//evil.com/steal") === "/home";
+const controls = handle("/billing") === "/billing" && handle(undefined) === "/home";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/middleware/authenticate.js b/lib/middleware/authenticate.js
+index accdc0a..66e9e85 100644
+--- a/lib/middleware/authenticate.js
++++ b/lib/middleware/authenticate.js
+@@ -7,2 +7,20 @@ var http = require('http')
+ 
++/**
++ * Whether a stored \`returnTo\` stays on this origin.
++ *
++ * A value whose first character is not \`/\` (\`https://example.com\`, \`evil.com\`)
++ * is resolved against another origin or the current directory, and a second
++ * \`/\` or a \`\\\` after the first one starts an authority, so the browser reads
++ * \`//evil.com\` and \`/\\evil.com\` as protocol-relative and leaves the site.
++ *
++ * @param {String} url
++ * @return {Boolean}
++ * @api private
++ */
++function isSameOriginPath(url) {
++  if (typeof url != 'string' || url.charAt(0) != '/') { return false; }
++  var next = url.charAt(1);
++  return next != '/' && next != '\\\\';
++}
++
+ 
+@@ -271,4 +289,7 @@ module.exports = function authenticate(passport, name, options, callback) {
+               if (req.session && req.session.returnTo) {
+-                url = req.session.returnTo;
++                var returnTo = req.session.returnTo;
+                 delete req.session.returnTo;
++                if (isSameOriginPath(returnTo)) {
++                  url = returnTo;
++                }
+               }
+`,
+  },
+  {
+    name: "koa-head-old",
+    version: "3.3.0",
+    file: "lib/response.js",
+    line: 276,
+    project: "koa",
+    slug: "koa-head-stream-length",
+    title: "a head request for a stream body answers with content length two",
+    summary:
+      "the response length getter falls through to a json string for any body that is not a string or a buffer, and a stream or a response object stringifies to the two characters of an empty object, so a head request for a stream body is answered with a content length of two. The matching get sends the real body chunked with no length, so a client, cache or load balancer that asks head for the size is told the resource is two bytes, and middleware that reads the response length sees two as well. No CVE covers 3.3.0.",
+    example:
+      "the record serves a five kilobyte stream and a five kilobyte string, asks for each with get and head, and reads the status, the length header, the transfer encoding and the body size. On 3.3.0 the stream head carries a length of two; with the record's patch it carries none, the stream get stays chunked at five kilobytes, and the string keeps its length in both methods.",
+    cause:
+      "the getter handles a string and a buffer and then measures the json string of whatever else it was given, which for a stream or a response is an empty object. The patch returns no length for those two body types, so the response goes out chunked.",
+    action: "SendHeadRequest()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "lengthMatchesBody",
+    property:
+      "the record requests a stream and a string with get and head, and `lengthMatchesBody` requires the stream head to carry no length while the stream body and the string lengths keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SendHeadRequest>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-koa.js",
+    dependencies: [
+      "accepts@1.3.8",
+      "content-disposition@1.0.1",
+      "content-type@1.0.5",
+      "cookies@0.9.1",
+      "delegates@1.0.0",
+      "destroy@1.2.0",
+      "encodeurl@2.0.0",
+      "escape-html@1.0.3",
+      "fresh@0.5.2",
+      "http-assert@1.5.0",
+      "http-errors@2.0.1",
+      "koa-compose@4.1.0",
+      "mime-types@3.0.2",
+      "on-finished@2.4.1",
+      "parseurl@1.3.3",
+      "statuses@2.0.2",
+      "type-is@2.1.0",
+      "vary@1.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SendHeadRequest = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const lengthMatchesBody = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const probe = loaded.probe;
+const result = await probe();
+
+const payloadLength = "5000";
+
+const leaked =
+  result.streamHead.contentLength !== undefined &&
+  result.streamHead.contentLength !== payloadLength;
+
+const fixed =
+  result.streamHead.contentLength === undefined &&
+  result.streamGet.bytes === 5000 &&
+  result.streamGet.transferEncoding === "chunked";
+
+const controls =
+  result.streamGet.status === 200 &&
+  result.streamGet.bytes === 5000 &&
+  result.streamGet.transferEncoding === "chunked" &&
+  result.streamHead.status === 200 &&
+  result.streamHead.bytes === 0 &&
+  result.stringGet.status === 200 &&
+  result.stringGet.contentLength === payloadLength &&
+  result.stringGet.bytes === 5000 &&
+  result.stringHead.status === 200 &&
+  result.stringHead.contentLength === payloadLength &&
+  result.stringHead.bytes === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/response.js b/lib/response.js
+index f76321e..83b4a9a 100644
+--- a/lib/response.js
++++ b/lib/response.js
+@@ -275,2 +275,3 @@ module.exports = {
+     if (Buffer.isBuffer(body)) return body.length
++    if (body instanceof ReadableStream || body instanceof Response) return undefined
+     return Buffer.byteLength(JSON.stringify(body))
+`,
+  },
+  {
+    name: "koabp-extend-old",
+    version: "6.1.0",
+    file: "src/body-parser.utils.ts",
+    line: 78,
+    project: "@koa/bodyparser",
+    slug: "koa-bodyparser-extend-types",
+    title: "extending the media types replaces the defaults instead of adding to them",
+    summary:
+      "the parser combines the user's extra media types with the built in lists using a deep merge that merges arrays by index, so the first custom type overwrites the plain json type. An app that registers one vendor json type then silently stops parsing ordinary json: the body arrives as an empty object rather than being rejected, so a login or patch handler reads undefined fields and the request looks like an empty payload. The older package appends the extra types correctly, so this is a regression in the rewrite. No CVE covers 6.1.0.",
+    example:
+      "the record posts the same payload to a server that extends the json and form types, once with the plain type and once with the custom type, plus a default server with the plain type. On 6.1.0 the plain json and form payloads with the extension arrive empty; with the record's patch all four parse, and the default server keeps its body.",
+    cause:
+      "the merge treats the arrays as objects keyed by index, so the first slot of the built in list is replaced by the custom type and the plain type is gone. The patch copies the defaults and appends each extended list, which leaves the built in types in place.",
+    action: "PostJsonBody()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "bodyIsParsed",
+    property:
+      "the record posts a plain and a custom type to an extended server and a plain type to a default one, and `bodyIsParsed` requires every extended payload to parse while the default server keeps its body.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <PostJsonBody>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-koabp.js",
+    dependencies: ["koa@3.3.0", "co-body@6.2.0", "type-is@2.1.0", "lodash.merge@4.6.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const PostJsonBody = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const bodyIsParsed = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const probe = loaded.probe;
+const result = await probe();
+
+const isParsed = (response) =>
+  response.status === 200 && response.body.body.user === "ada";
+
+const leaked =
+  result.extendedPlainJson.status === 200 &&
+  result.extendedPlainJson.body.body.user === undefined;
+
+const fixed =
+  isParsed(result.extendedPlainJson) &&
+  isParsed(result.extendedPlainForm) &&
+  isParsed(result.extendedCustomJson) &&
+  isParsed(result.extendedCustomForm);
+
+const controls =
+  isParsed(result.defaultPlainJson) &&
+  isParsed(result.extendedCustomJson) &&
+  isParsed(result.extendedCustomForm) &&
+  result.extendedPlainJson.status === 200 &&
+  result.extendedPlainForm.status === 200;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/body-parser.utils.ts b/src/body-parser.utils.ts
+index b65d94c..6a4a3b3 100644
+--- a/src/body-parser.utils.ts
++++ b/src/body-parser.utils.ts
+@@ -1,2 +1 @@
+-import deepMerge from 'lodash.merge';
+ import typeis from 'type-is';
+@@ -77,3 +76,10 @@ export function getMimeTypes(
+   };
+-  const mimeTypes = deepMerge(defaultMimeTypes, extendTypes);
++  const mimeTypes = {...defaultMimeTypes};
++  for (const bodyType of supportedBodyTypes) {
++    const extendedTypes = extendTypes[bodyType];
++
++    if (extendedTypes) {
++      mimeTypes[bodyType] = [...mimeTypes[bodyType], ...extendedTypes];
++    }
++  }
+ 
 `,
   },
 ];

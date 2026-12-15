@@ -1328,5 +1328,25 @@
     "name": "xmldom-entity-old",
     "repository": "https://github.com/xmldom/xmldom.git",
     "commit": "0af8cf829d8a92bbac612903422c6947f5458f06"
+  },
+  {
+    "name": "mustache-proto-old",
+    "repository": "https://github.com/janl/mustache.js.git",
+    "commit": "bd29972ab8a0f4c592f35483615ab9a274396300"
+  },
+  {
+    "name": "passport-return-old",
+    "repository": "https://github.com/jaredhanson/passport.git",
+    "commit": "33b92f96616642864844753a481df7c5b823e047"
+  },
+  {
+    "name": "koa-head-old",
+    "repository": "https://github.com/koajs/koa.git",
+    "commit": "b7ead6f7a2bb56e2948b1c5e1cca77483e89c885"
+  },
+  {
+    "name": "koabp-extend-old",
+    "repository": "https://github.com/koajs/bodyparser.git",
+    "commit": "7e1ded3339adf1ad5d5402481d6f55fcdf0723dc"
   }
 ]
