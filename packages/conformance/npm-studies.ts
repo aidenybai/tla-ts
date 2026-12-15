@@ -277350,4 +277350,274 @@ index 7607919..b82e35f 100644
    }
 `,
   },
+  {
+    name: "jszip-zip64-old",
+    version: "3.10.2",
+    file: "lib/zipEntries.js",
+    line: 90,
+    project: "jszip",
+    slug: "jszip-zip64-extensible-data",
+    title: "a valid zip64 archive with an extensible data sector is rejected as corrupt",
+    summary:
+      "the zip64 end record parser loops over the record's extensible data sector but never advances its cursor, so it keeps reading fields past the record into the following locator and end record and then aborts with a corrupt zip error. Any zip64 archive that populates the extensible data sector is unreadable, and a crafted archive can force the rejection at will. No CVE covers 3.10.2.",
+    example:
+      "the record loads a plain archive and the same archive rewritten with a zip64 end record that carries seven bytes of extensible data. On 3.10.2 the plain archive yields its text and the zip64 archive throws; with the record's patch both load and yield the text. The record's patch also reads the field length as two bytes and checks it against the record.",
+    cause:
+      "the loop cursor starts at zero and is never incremented, so the loop condition never changes and the reader walks past the record until the data runs out, and the four byte length it reads is trusted over the buffer. The patch advances the cursor, reads the two byte length the format uses, and stops when a field would overrun the record.",
+    action: "LoadZip64Archive()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noRejectedArchive",
+    property:
+      "the record loads a plain archive and a zip64 archive with an extensible data sector, and `noRejectedArchive` requires both to load and yield their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <LoadZip64Archive>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-jszip.js",
+    dependencies: [
+      "pako@1.0.5",
+      "lie@3.3.0",
+      "readable-stream@2.3.6",
+      "immediate@3.0.6",
+      "core-util-is@1.0.2",
+      "inherits@2.0.3",
+      "isarray@1.0.0",
+      "safe-buffer@5.1.1",
+      "util-deprecate@1.0.2",
+      "setimmediate@1.0.5",
+      "process-nextick-args@2.0.0",
+      "string_decoder@1.1.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const LoadZip64Archive = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noRejectedArchive = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const JSZip = loaded.default ?? loaded;
+
+const buildPlain = async () => {
+  const zip = new JSZip();
+  zip.file("hello.txt", "hello world");
+  return Buffer.from(await zip.generateAsync({ type: "nodebuffer", compression: "STORE" }));
+};
+
+const buildZip64 = async () => {
+  const base = await buildPlain();
+  const endOffset = base.length - 22;
+  const directorySize = base.readUInt32LE(endOffset + 12);
+  const directoryOffset = base.readUInt32LE(endOffset + 16);
+  const records = base.readUInt16LE(endOffset + 10);
+  const directory = base.subarray(directoryOffset, directoryOffset + directorySize);
+
+  const extensible = Buffer.from([0x99, 0x99, 0x03, 0x00, 0x61, 0x62, 0x63]);
+  const zip64End = Buffer.alloc(56 + extensible.length);
+  zip64End.writeUInt32LE(0x06064b50, 0);
+  zip64End.writeBigUInt64LE(BigInt(44 + extensible.length), 4);
+  zip64End.writeUInt16LE(45, 12);
+  zip64End.writeUInt16LE(45, 14);
+  zip64End.writeBigUInt64LE(BigInt(records), 24);
+  zip64End.writeBigUInt64LE(BigInt(records), 32);
+  zip64End.writeBigUInt64LE(BigInt(directorySize), 40);
+  zip64End.writeBigUInt64LE(BigInt(directoryOffset), 48);
+  extensible.copy(zip64End, 56);
+
+  const locator = Buffer.alloc(20);
+  locator.writeUInt32LE(0x07064b50, 0);
+  locator.writeBigUInt64LE(BigInt(endOffset), 8);
+  locator.writeUInt32LE(1, 16);
+
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0xffff, 10);
+  end.writeUInt32LE(0xffffffff, 12);
+  end.writeUInt32LE(0xffffffff, 16);
+
+  return Buffer.concat([base.subarray(0, directoryOffset), directory, zip64End, locator, end]);
+};
+
+const readEntry = async (archive) => {
+  const zip = await JSZip.loadAsync(archive);
+  return zip.file("hello.txt").async("string");
+};
+
+let controlText = null;
+try {
+  controlText = await readEntry(await buildPlain());
+} catch (error) {
+  controlText = null;
+}
+
+let zip64Text = null;
+try {
+  zip64Text = await readEntry(await buildZip64());
+} catch (error) {
+  zip64Text = null;
+}
+
+const controls = controlText === "hello world";
+const fixed = zip64Text === "hello world";
+console.log(JSON.stringify({ leaked: !fixed, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/zipEntries.js b/lib/zipEntries.js
+index 13cb477..727cd24 100644
+--- a/lib/zipEntries.js
++++ b/lib/zipEntries.js
+@@ -89,5 +89,8 @@ ZipEntries.prototype = {
+             extraFieldValue;
+-        while (index < extraDataSize) {
++        while (index + 4 <= extraDataSize) {
+             extraFieldId = this.reader.readInt(2);
+-            extraFieldLength = this.reader.readInt(4);
++            extraFieldLength = this.reader.readInt(2);
++            if (index + 4 + extraFieldLength > extraDataSize) {
++                break;
++            }
+             extraFieldValue = this.reader.readData(extraFieldLength);
+@@ -98,2 +101,3 @@ ZipEntries.prototype = {
+             };
++            index += 4 + extraFieldLength;
+         }
+`,
+  },
+  {
+    name: "exceljs-string-old",
+    version: "4.4.0",
+    file: "lib/xlsx/xform/sheet/cell-xform.js",
+    line: 444,
+    project: "exceljs",
+    slug: "exceljs-shared-string-index",
+    title: "a cell that indexes past the shared string table aborts the whole import",
+    summary:
+      "a cell of shared string type carries only an index into the workbook's shared string table, and the reader looks the index up with no bounds check and then dereferences the result, so a single dangling index aborts the whole import with an uncaught type error. One bad cell anywhere in a worksheet discards every other cell in the file, and a crafted or truncated workbook can trigger it deliberately. No CVE covers 4.4.0.",
+    example:
+      "the record writes a one cell workbook, rewrites its sheet so the cell indexes past the one entry table, loads both versions and reads the cell. On 4.4.0 the in range cell reads its text and the out of range cell throws; with the record's patch the out of range cell reads as an empty cell and the in range cell keeps its text.",
+    cause:
+      "the shared string lookup returns undefined for an index past the table, and the reconcile step reads a field of the result without checking that the lookup succeeded, while the parse and render copies of the same step do guard it. The patch treats an undefined value as an empty cell.",
+    action: "ReadSharedStringCell()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noRejectedCell",
+    property:
+      "the record loads a workbook whose shared string index is in range and one whose index is past the table, and `noRejectedCell` requires the second to read as an empty cell while the first keeps its text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadSharedStringCell>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-exceljs.js",
+    dependencies: [
+      "jszip@3.10.2",
+      "saxes@5.0.1",
+      "fast-csv@4.3.6",
+      "dayjs@1.11.13",
+      "archiver@5.3.2",
+      "unzipper@0.10.14",
+      "tmp@0.2.3",
+      "uuid@8.3.2",
+      "readable-stream@3.6.2",
+    ],
+
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadSharedStringCell = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noRejectedCell = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const ExcelJS = thing.ExcelJS;
+const JSZip = thing.JSZip;
+
+const buildWorkbook = async (sharedStringIndex) => {
+  const workbook = new ExcelJS.Workbook();
+  workbook.addWorksheet("s").getCell("A1").value = "hello";
+  const archive = await JSZip.loadAsync(Buffer.from(await workbook.xlsx.writeBuffer()));
+  const sheetName = Object.keys(archive.files).find((name) => name.includes("worksheets/sheet"));
+  const sheetXml = await archive.file(sheetName).async("string");
+  archive.file(sheetName, sheetXml.replace("<v>0</v>", "<v>" + sharedStringIndex + "</v>"));
+  return Buffer.from(await archive.generateAsync({ type: "nodebuffer" }));
+};
+
+const readCell = async (sharedStringIndex) => {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await buildWorkbook(sharedStringIndex));
+  return workbook.getWorksheet("s").getCell("A1").value;
+};
+
+let controlValue = null;
+try {
+  controlValue = await readCell(0);
+} catch (error) {
+  controlValue = null;
+}
+
+let didThrow = false;
+let badValue;
+try {
+  badValue = await readCell(99);
+} catch (error) {
+  didThrow = true;
+}
+
+const controls = controlValue === "hello";
+const fixed = !didThrow && badValue === null;
+console.log(JSON.stringify({ leaked: didThrow, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/xlsx/xform/sheet/cell-xform.js b/lib/xlsx/xform/sheet/cell-xform.js
+index 4171569..abb57cf 100644
+--- a/lib/xlsx/xform/sheet/cell-xform.js
++++ b/lib/xlsx/xform/sheet/cell-xform.js
+@@ -443,3 +443,5 @@ class CellXform extends BaseXform {
+         }
+-        if (model.value.richText) {
++        if (model.value === undefined) {
++          model.type = Enums.ValueType.Null;
++        } else if (model.value.richText) {
+           model.type = Enums.ValueType.RichText;
+`,
+  },
 ];

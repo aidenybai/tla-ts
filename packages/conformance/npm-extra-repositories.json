@@ -1258,5 +1258,15 @@
     "name": "ioredis-url-old",
     "repository": "https://github.com/redis/ioredis.git",
     "commit": "e41374b52a2c86973ec4ce1c2e81672392eb815e"
+  },
+  {
+    "name": "jszip-zip64-old",
+    "repository": "https://github.com/Stuk/jszip.git",
+    "commit": "020fa3384c994f923123141bbeebae0c3a44dd0d"
+  },
+  {
+    "name": "exceljs-string-old",
+    "repository": "https://github.com/exceljs/exceljs.git",
+    "commit": "ac96f9a61e9799c7776bd940f05c4a51d7200209"
   }
 ]
