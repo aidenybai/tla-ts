@@ -25,6 +25,7 @@ import {
   checkSteps,
   FIXTURES,
   formatCallStackLines,
+  formatFingerprintLines,
 } from "./check-harness";
 
 const DIST = join(import.meta.dirname, "../../dist/index.js");
@@ -3753,6 +3754,27 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "CONSTANT F <- FImpl\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
       );
       expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["TRUE", 40, "Shouldn't call isEmpty() on value TRUE"],
+    [
+      "Nat",
+      39,
+      "Attempted to enumerate a set of the form [D -> R],but the domain D:\nNat\ncannot be enumerated.",
+    ],
+  ])(
+    "fails to enumerate a filtered set of functions from %s under coverage as TLC's SetOfFcnsValue#elements does",
+    async (functionDomain, column, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == \\E g \\in {h \\in [${functionDomain} -> {7, 8}] : TRUE} : x' = g\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([result.failure?.fingerprint?.reason, formatFingerprintLines(result)?.at(-1)]).toEqual(
+        [reason, `line 5, col 25 to line 5, col ${column} of module M`],
+      );
     },
   );
 

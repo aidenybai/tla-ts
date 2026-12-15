@@ -1349,7 +1349,11 @@ export const createFilterBaseEnumerator = (
     (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") ||
     set.cost?.charges !== undefined
   ) {
-    return createProductSetEnumerator(coverage, set, undefined);
+    return typeof set === "object" &&
+      set.kind === "FunctionSet" &&
+      getKnownSize(set.domain) === undefined
+      ? undefined
+      : createProductSetEnumerator(coverage, set, undefined);
   }
   if (isMaterialized) coverage.secondary[node]++;
   return createListEnumerator(coverage, node, getCardinality(set));
