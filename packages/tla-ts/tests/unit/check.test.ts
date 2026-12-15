@@ -2813,6 +2813,18 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("evaluates an invariant whose value isn't a boolean once under coverage, as TLC's Tool#isValid does", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == IF x = 2 THEN Print(x, x) ELSE TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["error", ["2  2"]]);
+  });
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
