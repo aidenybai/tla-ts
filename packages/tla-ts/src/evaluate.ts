@@ -740,12 +740,18 @@ export const expectBoolean = (value: Value, description: string) => {
   return value;
 };
 
+const createOperandError = (
+  operator: string,
+  side: "P" | "Q",
+  value: Value,
+  expression: Expression,
+) =>
+  new TlaEvaluationError(
+    `Attempted to evaluate an expression of form P ${operator} Q when ${side} was\n${getKindString(value)}.\n${describeRange(expression)}`,
+  );
+
 export const expectImplication = (value: Value, expression: Expression, side: "P" | "Q") => {
-  if (typeof value !== "boolean") {
-    throw new TlaEvaluationError(
-      `Attempted to evaluate an expression of form P => Q when ${side} was\n${getKindString(value)}.\n${describeRange(expression)}`,
-    );
-  }
+  if (typeof value !== "boolean") throw createOperandError("=>", side, value, expression);
   return value;
 };
 
@@ -3639,6 +3645,26 @@ const compileBuiltinApply = (
     ? compileCoveredBuiltin(builtin, expression, coverage, environment)
     : undefined;
   if (covered) return covered;
+  // TLC's Tool#evalAppl evaluates a connective that an operator argument names as that connective at the application.
+  if (builtin.name === "=>" || builtin.name === "/\\" || builtin.name === "\\/") {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const operator = builtin.name;
+    const isDisjunction = operator === "\\/";
+    return (context) => {
+      const first = left(context);
+      if (typeof first !== "boolean") throw createOperandError(operator, "P", first, expression);
+      if (first === isDisjunction) return operator !== "/\\";
+      const second = right(context);
+      if (typeof second !== "boolean") throw createOperandError(operator, "Q", second, expression);
+      return second;
+    };
+  }
+  if (builtin.name === "<=>") {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    return (context) => isEquivalent(left(context), right(context), expression);
+  }
   if (builtin.name === "\\subseteq" && builtin.evaluateBinary && args.length === 2) {
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
