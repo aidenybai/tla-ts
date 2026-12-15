@@ -869,7 +869,7 @@ interface Plains {
   isInitCompiled: boolean;
 }
 
-interface RecPoolData {
+export interface RecPoolData {
   records: Plain[][];
   keys: Int32Array;
   lens: Uint8Array;
@@ -11293,7 +11293,6 @@ export const enumerateTypedFilter = (
 export interface TypedWorkerProgram {
   code: SpecCode;
   fingerprinter: FingerprinterCode | undefined;
-  recPools: RecPoolData[];
   isEncoded: boolean;
   isImaged: boolean;
   isDeadlockChecked: boolean;
@@ -11347,7 +11346,7 @@ const pushSharedWord = (
 
 export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition = 0) => {
   const level = { value: 1 };
-  const recPools = worker.recPools.map((data) => new RecPool(data.maxLen, undefined, data));
+  const recPools: RecPool[] = [];
   const compiled: CompiledSpec = runSource(worker.code, level, recPools);
   const words = new Int32Array(2);
   const fingerprint =
@@ -11422,7 +11421,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     pushSharedWord(records, hash[0]);
     pushSharedWord(records, hash[1]);
   };
-  return (chunk: TypedChunk): TypedChunkResult => {
+  const expand = (chunk: TypedChunk): TypedChunkResult => {
     if (chunk.recycledRecords !== undefined) freeRecords.push(chunk.recycledRecords);
     if (chunk.recycledBytes !== undefined) freeBytes.push(chunk.recycledBytes);
     records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 14));
@@ -11464,6 +11463,12 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
       byteLength: bytes.size,
       inputBytes: chunk.bytes,
     };
+  };
+  return {
+    expand,
+    loadRecords: (pools: RecPoolData[]) => {
+      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
+    },
   };
 };
 
@@ -12196,13 +12201,15 @@ const search = (
           pool.load({
             code: compiled.code,
             fingerprinter: workerFingerprinter,
-            recPools: program.plains.recPoolList.map((recPool) => recPool.getWorkerData()),
             isEncoded,
             isImaged,
             isDeadlockChecked: check.isDeadlockChecked,
           });
           isPoolLoaded = true;
         } else if (pool.isReady()) {
+          if (program.plains.recPoolList.length > 0) {
+            pool.loadRecords(program.plains.recPoolList.map((recPool) => recPool.getWorkerData()));
+          }
           index = searchInWorkers(index + 1, pool) - 1;
           pool = undefined;
         }

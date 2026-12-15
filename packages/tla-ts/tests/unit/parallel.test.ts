@@ -179,6 +179,29 @@ describe("check with workers matches TLC", () => {
     expect(printed).toEqual(["<< >>"]);
   });
 
+  it("checks records interned while the typed workers start", async () => {
+    const result = await tlaTs.check({
+      source: String.raw`---- MODULE Stale ----
+EXTENDS Naturals
+VARIABLES x, step, pending
+Init ==
+  /\ x \in 1..4096
+  /\ step = 0
+  /\ pending = {[id |-> x % 5]}
+Next ==
+  /\ UNCHANGED x
+  /\ step' = (step + 1) % 180
+  /\ pending' = IF step = 0 /\ x = 101 THEN {[id |-> 7]} ELSE pending
+Inv == \A record \in pending : step < 150 \/ record.id # 7
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      workers: 2,
+    });
+    expect(result.status).toBe("invariant-violation");
+    expect(result.violation?.name).toBe("Inv");
+    expect(getCounts(result)).toEqual([614501, 614501, 151]);
+  });
+
   it("grows the fingerprint table that workers share while they expand a level", async () => {
     const result = await tlaTs.check({
       source:
