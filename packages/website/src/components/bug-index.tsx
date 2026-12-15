@@ -71,7 +71,9 @@ const BugIndexTabs = () => {
       {BUG_TABS.map((tab) => (
         <ToggleGroup.Item key={tab.value} value={tab.value}>
           {tab.value !== "all" && (
-            <span className={cn("mr-1.5 size-2 rounded-[2px]", CATEGORY_FILLS[tab.value])} />
+            <span
+              className={cn("mr-1.5 size-2 self-center rounded-[2px]", CATEGORY_FILLS[tab.value])}
+            />
           )}
           {tab.label}
           <span className="ml-1 text-faint tabular-nums max-sm:hidden">
