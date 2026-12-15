@@ -14,6 +14,7 @@ import type { Builtin, Context } from "./evaluate";
 import { decodeJavaUtf8, trimJava } from "./java-string";
 import { readJson, type JsonElement } from "./json-reader";
 import { isEvalException } from "./tlc/messages";
+import { createTlcRecord } from "./tlc/tlcext-operators";
 import {
   applyFunction,
   createRecord,
@@ -152,7 +153,8 @@ const fromJson = (element: JsonElement): Value => {
   if (typeof element === "string") return rankString(element);
   if (Array.isArray(element)) return createTuple(element.map(fromJson));
   if (element instanceof Map) {
-    return createRecord(
+    // TLC's Json#getRecordValue builds an unnormalized RecordValue, which prints its fields in the order the JSON object lists them.
+    return createTlcRecord(
       [...element].map((member): [string, Value] => [rankString(member[0]), fromJson(member[1])]),
     );
   }

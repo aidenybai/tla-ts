@@ -2323,6 +2323,27 @@ ASSUME TLCFP(a) = -887695703
     expect(printed).toEqual(["<<0>>", "<<10>>", "<<0>>", "<<11>>"]);
   });
 
+  it.each([
+    ['JsonDeserialize("r.json")', 34],
+    ['ndJsonDeserialize("r.ndjson")[1]', 41],
+  ])(
+    "prints a record %s reads in the order its JSON object lists the fields, as TLC's Json#getRecordValue builds it",
+    async (record, end) => {
+      const files = new Map([
+        ["r.json", '{"Round":1,"b":"a"}'],
+        ["r.ndjson", '{"Round":1,"b":"a"}\n'],
+      ]);
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Json, Sequences\nX == [b |-> 0]\nASSUME ${record}.a = 1\n====`,
+        config: "",
+        readFile: createFileReader(files),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to select nonexistent field "a" from the record\n[Round |-> 1, b |-> "a"]\nline 4, col 8 to line 4, col ${end} of module M`,
+      );
+    },
+  );
+
   it("replaces malformed UTF-8 in a Json file as Java's FileReader does", async () => {
     const encoder = new TextEncoder();
     const contents = [
