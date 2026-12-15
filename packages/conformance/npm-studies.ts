@@ -252481,4 +252481,210 @@ console.log(
    ] as const,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-MA/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-ar-ma-month-parse",
+    title: "the Moroccan Arabic month patterns stopped inside the name",
+    summary:
+      "parsing a Moroccan Arabic month returned an invalid date because the match patterns listed only the first two or three letters of each name, so the rest of the name was left unconsumed.",
+    example:
+      "the locale formats `\u0645\u0627\u0631\u0633` for March and `\u064a\u0646\u0627` for January. The wide and abbreviated patterns were `(\u064a\u0646|\u0641|\u0645\u0627\u0631|\u0623\u0628|\u0645\u0627\u064a|\u064a\u0648\u0646|\u064a\u0648\u0644|\u063a\u0634|\u0634\u062a|\u0623\u0643|\u0646|\u062f)`, which match `\u0645\u0627\u0631` and `\u064a\u0646` and leave `\u0633` and `\u0627` behind, so the parser reported text it could not read and produced an invalid date.",
+    cause:
+      "the patterns were written as prefixes of the month names instead of the names. The fix lists the twelve abbreviated names, with the tatweel the locale writes, and the twelve wide names.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats March with the wide month token and January with the abbreviated token in the Moroccan Arabic locale and parses both back. `readsMonths` requires March and January.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arMA } = await import("./package/pkgs/core/src/locale/ar-MA/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const parseMonth = (iso, token) => {
+  const text = format(new Date(iso), token, { locale: arMA });
+  return parse(text, token, reference, { locale: arMA }).getMonth();
+};
+
+const matches = parseMonth("2023-03-15T12:00:00Z", "MMMM") === 2 &&
+  parseMonth("2023-01-15T12:00:00Z", "MMM") === 0;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-MA/_lib/match/index.ts
+@@ -28,4 +28,4 @@
+   narrow: /^[يفمأمسند]/i,
+-  abbreviated: /^(ين|ف|مار|أب|ماي|يون|يول|غش|شت|أك|ن|د)/i,
+-  wide: /^(ين|ف|مار|أب|ماي|يون|يول|غش|شت|أك|ن|د)/i,
++  abbreviated: /^(ينا|فبر|مارس|أبريل|ماي|يونـ|يولـ|غشت|شتنـ|أكتـ|نونـ|دجنـ)/i,
++  wide: /^(يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-DZ/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-ar-dz-month-parse",
+    title: "the Algerian Arabic parser dropped the tatweel from its month names",
+    summary:
+      "parsing an Algerian Arabic abbreviated month returned an invalid date because the pattern listed `\u062c\u0627\u0646` where the locale formats `\u062c\u0627\u0646\u0640`, leaving the tatweel unconsumed.",
+    example:
+      "nine of the twelve abbreviated names end in a tatweel, `\u062c\u0627\u0646\u0640`, `\u0641\u064a\u0641\u0640`, `\u0645\u0627\u064a\u0640` and so on. The match pattern listed the same words without it, so the parser consumed the word, found one character left and reported the text as unreadable.",
+    cause:
+      "the abbreviated pattern was copied without the tatweel the locale formats. The fix lists the names with it, which is what the locale's own localize table returns.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats January and September with the abbreviated month token in the Algerian Arabic locale and parses both back. `readsMonths` requires January and September.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arDZ } = await import("./package/pkgs/core/src/locale/ar-DZ/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const parseMonth = (iso, token) => {
+  const text = format(new Date(iso), token, { locale: arDZ });
+  return parse(text, token, reference, { locale: arDZ }).getMonth();
+};
+
+const matches = parseMonth("2023-01-15T12:00:00Z", "MMM") === 0 &&
+  parseMonth("2023-09-15T12:00:00Z", "MMM") === 8;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-DZ/_lib/match/index.ts
+@@ -28,3 +28,3 @@
+   narrow: /^[جفمأسند]/i,
+-  abbreviated: /^(جان|فيف|مار|أفر|ماي|جوا|جوي|أوت|سبت|أكت|نوف|ديس)/i,
++  abbreviated: /^(جانـ|فيفـ|مارس|أفريل|مايـ|جوانـ|جويـ|أوت|سبتـ|أكتـ|نوفـ|ديسـ)/i,
+   wide: /^(جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/te/_lib/match/index.ts",
+    line: 26,
+    project: "date-fns",
+    slug: "date-fns-te-abbreviation-parse",
+    title: "the Telugu parser stopped in the middle of its abbreviations",
+    summary:
+      "parsing the Telugu abbreviations for September, November and Tuesday returned an invalid date because the patterns ended before the names did.",
+    example:
+      "the locale formats `\u0c38\u0c46\u0c2a\u0c4d\u0c1f\u0c46\u0c02` for September, `\u0c28\u0c35\u0c02` for November and `\u0c2e\u0c02\u0c17\u0c33` for Tuesday. The patterns listed `\u0c38\u0c46\u0c2a\u0c4d`, `\u0c28\u0c35` and `\u0c2e\u0c02`, so each match stopped early, the remaining letters were reported as text the parser could not read, and the result was an invalid date.",
+    cause:
+      "the abbreviated month and weekday patterns were written from the stems of the names instead of the names themselves. The fix lists `\u0c38\u0c46\u0c2a\u0c4d\u0c1f\u0c46\u0c02`, `\u0c28\u0c35\u0c02` and `\u0c21\u0c3f\u0c38\u0c46\u0c02` for the months and `\u0c2e\u0c02\u0c17\u0c33` for the weekday.",
+    action: "parseAbbreviations()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsAbbreviations",
+    property:
+      "the record formats September and November with the abbreviated month token and a Tuesday with the abbreviated weekday token in the Telugu locale and parses all three back. `readsAbbreviations` requires September, November and Tuesday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseAbbreviations>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseAbbreviations = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsAbbreviations = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { te } = await import("./package/pkgs/core/src/locale/te/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const month = (iso) => {
+  const text = format(new Date(iso), "MMM", { locale: te });
+  return parse(text, "MMM", reference, { locale: te }).getMonth();
+};
+const tuesday = new Date(Date.UTC(2023, 0, 3, 12));
+const dayText = format(tuesday, "EEE", { locale: te });
+const day = parse(dayText, "EEE", reference, { locale: te }).getDay();
+
+console.log(
+  JSON.stringify({ matches: month("2023-09-15T12:00:00Z") === 8 && month("2023-11-15T12:00:00Z") === 10 && day === 2 }),
+);
+`,
+    patch: `diff --git a/pkgs/core/src/locale/te/_lib/match/index.ts b/pkgs/core/src/locale/te/_lib/match/index.ts
+--- a/pkgs/core/src/locale/te/_lib/match/index.ts
++++ b/pkgs/core/src/locale/te/_lib/match/index.ts
+@@ -29,3 +29,3 @@
+   narrow: /^(జూ|జు|జ|ఫి|మా|ఏ|మే|ఆ|సె|అ|న|డి)/i,
+-  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్|అక్టో|నవ|డిసె)/i,
++  abbreviated: /^(జన|ఫిబ్ర|మార్చి|ఏప్రి|మే|జూన్|జులై|ఆగ|సెప్టెం|అక్టో|నవం|డిసెం)/i,
+   wide: /^(జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|మే|జూన్|జులై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్)/i,
+@@ -65,4 +65,4 @@
+   narrow: /^(ఆ|సో|మ|బు|గు|శు|శ)/i,
+-  short: /^(ఆది|సోమ|మం|బుధ|గురు|శుక్ర|శని)/i,
+-  abbreviated: /^(ఆది|సోమ|మం|బుధ|గురు|శుక్ర|శని)/i,
++  short: /^(ఆది|సోమ|మంగళ|బుధ|గురు|శుక్ర|శని)/i,
++  abbreviated: /^(ఆది|సోమ|మంగళ|బుధ|గురు|శుక్ర|శని)/i,
+   wide: /^(ఆదివారం|సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం)/i,
+`,
+  },
 ];
