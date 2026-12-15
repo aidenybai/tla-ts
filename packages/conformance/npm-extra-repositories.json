@@ -298,5 +298,10 @@
     "name": "grapheme-splitter",
     "repository": "https://github.com/orling/grapheme-splitter.git",
     "commit": "0609d90dcbc93b42d8ceebb7aec0eda38b5d916d"
+  },
+  {
+    "name": "tr46",
+    "repository": "https://github.com/jsdom/tr46.git",
+    "commit": "bd303c13dc7ebc716c232f03cb80c79071e7a7f7"
   }
 ]

@@ -264194,4 +264194,252 @@ console.log(JSON.stringify({ accepted }));`,
  /* eslint-enable max-len */
 `,
   },
+  {
+    name: "tr46",
+    version: "7.0.0",
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["punycode", "regenerate", "@unicode/unicode-18.0.0"],
+    file: "index.js",
+    line: 292,
+    project: "tr46",
+    slug: "tr46-empty-label",
+    title: "a domain with an empty label was accepted",
+    summary:
+      "`toASCII` returned `a..b` unchanged, although the Unicode IDNA test vectors treat an empty label as an error for the ASCII form as well.",
+    example:
+      "IdnaTestV2 records `a..b; ; [X4_2]; ; [A4_2];`: the second field is empty and the status `A4_2` says the label between the dots is empty, so ToASCII must fail. tr46 returned the string unchanged because its only empty-label check sits behind the `verifyDNSLength` option, which is off by default.",
+    cause:
+      "The label list was built from a split on the dots and passed to the punycode step without looking for empty entries; the length verification that does check them is optional and off unless asked. The fix rejects an empty label during the conversion, keeping only the root label that follows a trailing dot.",
+    action: "checkEmptyLabel()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsEmptyLabel",
+    property:
+      "`checkEmptyLabel` converts the domain and records whether it produced a result. `rejectsEmptyLabel` requires the empty label to fail while ordinary domains and a trailing root dot still convert.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkEmptyLabel>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkEmptyLabel = () => {
+  tested = true;
+  accepts = outputs.domain !== null;
+};
+
+export const rejectsEmptyLabel = () => !tested || !accepts;`,
+    record: `import tr46 from "./module.js";
+
+const domain = tr46.toASCII("a..b");
+
+console.log(JSON.stringify({ domain }));`,
+    patch: `diff --git a/index.js b/index.js
+index 401114c..ba62b41 100644
+--- a/index.js
++++ b/index.js
+@@ -290,6 +290,15 @@ function toASCII(
+     ignoreInvalidPunycode,
+   });
+   let labels = result.string.split(".");
++
++  // A label must not be empty; only the root label that follows a trailing dot may be.
++  for (let i = 0; i < labels.length; ++i) {
++    if (labels[i].length === 0 && !(i === labels.length - 1 && labels.length > 1)) {
++      result.error = true;
++      break;
++    }
++  }
++
+   labels = labels.map((l) => {
+     if (containsNonASCII(l)) {
+       try {
+diff --git a/package-lock.json b/package-lock.json
+index 474d0d1..b4d1932 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -14,7 +14,7 @@
+       "devDependencies": {
+         "@domenic/eslint-config": "^6.1.0",
+         "@stylistic/eslint-plugin": "^5.10.0",
+-        "@unicode/unicode-18.0.0": "^2.1.0",
++        "@unicode/unicode-18.0.0": "^2.1.1",
+         "eslint": "^10.13.0",
+         "globals": "^17.13.0",
+         "oxfmt": "0.75.0",
+@@ -641,9 +641,9 @@
+       }
+     },
+     "node_modules/@unicode/unicode-18.0.0": {
+-      "version": "2.1.0",
+-      "resolved": "https://registry.npmjs.org/@unicode/unicode-18.0.0/-/unicode-18.0.0-2.1.0.tgz",
+-      "integrity": "sha512-3CunsCNUgH82OT5WOYyLcTJ0Lnimz6sLGXjslO6JqYKWPpIEPogkefMTHZD4b+XDLlI4PN2f2797cr44gfpy6w==",
++      "version": "2.1.1",
++      "resolved": "https://registry.npmjs.org/@unicode/unicode-18.0.0/-/unicode-18.0.0-2.1.1.tgz",
++      "integrity": "sha512-ZRlZWWjoEFxAQ96kUjXpT3l3e8vqREi94V+Pfu/vAfSHERgJFEwvci2P/b5LH4b2ytRAWWo97CIYE4LoriFVoA==",
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+diff --git a/package.json b/package.json
+index 43fa21d..f76c3bf 100644
+--- a/package.json
++++ b/package.json
+@@ -41,7 +41,7 @@
+   "devDependencies": {
+     "@domenic/eslint-config": "^6.1.0",
+     "@stylistic/eslint-plugin": "^5.10.0",
+-    "@unicode/unicode-18.0.0": "^2.1.0",
++    "@unicode/unicode-18.0.0": "^2.1.1",
+     "eslint": "^10.13.0",
+     "globals": "^17.13.0",
+     "oxfmt": "0.75.0",
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIdentityCard.js",
+    line: 76,
+    project: "validator.js",
+    slug: "validator-identity-fi-birth-date",
+    title: "a Finnish identity code with an impossible birth date was accepted",
+    summary:
+      "`isIdentityCard` checked the control character of a Finnish personal identity code but not the birth date in its first six characters, so `310299-1234`, the thirty-first of February 1999, passed.",
+    example:
+      "The code carries the date as `ddmmyy` followed by a separator that names the century, and the control character is computed from the date and the individual number, so a bad date with a matching control character was accepted. The fix builds the date and rejects it when the calendar rolls it into another month.",
+    cause:
+      "The validator computed the control character from the digits and never asked whether those digits form a real date. The fix reconstructs the date from the day, month, century and year, and returns false when the month or day of the reconstructed date differs.",
+    action: "checkBirthDate()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleDate",
+    property:
+      "`checkBirthDate` checks the impossible date and records the answer. `rejectsImpossibleDate` requires it to be refused while a real date, including the leap day of 2000, still passes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkBirthDate>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkBirthDate = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsImpossibleDate = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIdentityCard("310299-1234", "FI");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIdentityCard.js b/src/lib/isIdentityCard.js
+--- a/src/lib/isIdentityCard.js
++++ b/src/lib/isIdentityCard.js
+@@ -78,2 +78,13 @@
+ 
++    // The first six characters are the birth date, and a date the calendar does not have is invalid.
++    const day = Number(str.slice(0, 2));
++    const month = Number(str.slice(2, 4));
++    const century = str[6] === '+' ? 1800 : str[6] === '-' ? 1900 : 2000;
++    const year = century + Number(str.slice(4, 6));
++    const date = new Date(Date.UTC(year, month - 1, day));
++
++    if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
++      return false;
++    }
++
+     const checkDigits = '0123456789ABCDEFHJKLMNPRSTUVWXY';
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIdentityCard.js",
+    line: 181,
+    project: "validator.js",
+    slug: "validator-identity-no-birth-date",
+    title: "a Norwegian identity number with an impossible birth date was accepted",
+    summary:
+      "`isIdentityCard` checked both control digits of a Norwegian fødselsnummer but never the birth date in its first six digits, so `31029912370`, the thirty-first of February 1999, passed.",
+    example:
+      "The first six digits are the date of birth and the individual number that follows narrows the century, but the validator only recomputed the two control digits, which do not depend on whether the date exists. The fix rebuilds the date for each century the individual number allows and refuses it when the calendar rolls it into another month.",
+    cause:
+      "The validator treated the date part as opaque digits. The fix reads the day, month and two-digit year, derives the possible centuries from the individual number, and accepts only when one of them produces the same month and day again.",
+    action: "checkNorweiganDate()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleNorwegianDate",
+    property:
+      "`checkNorweiganDate` checks the impossible date and records the answer. `rejectsImpossibleNorwegianDate` requires it to be refused while real dates, including the leap day of 2000, still pass.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkNorweiganDate>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkNorweiganDate = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsImpossibleNorwegianDate = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIdentityCard("31029912370", "NO");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIdentityCard.js b/src/lib/isIdentityCard.js
+--- a/src/lib/isIdentityCard.js
++++ b/src/lib/isIdentityCard.js
+@@ -171,3 +171,19 @@
+     if (k1 !== f[9] || k2 !== f[10]) return false;
+-    return true;
++
++    // The first six digits are the birth date; the individual number narrows the century.
++    const day = f[0] * 10 + f[1];
++    const month = f[2] * 10 + f[3];
++    const yearDigits = f[4] * 10 + f[5];
++    const individual = f[6] * 100 + f[7] * 10 + f[8];
++    const centuries = [1900];
++    if (individual >= 500) centuries.push(2000);
++    if (individual >= 500 && individual <= 749) centuries.push(1800);
++
++    const hasRealDate = centuries.some((century) => {
++      const year = century + yearDigits;
++      const date = new Date(Date.UTC(year, month - 1, day));
++      return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
++    });
++
++    return hasRealDate;
+   },
+`,
+  },
 ];

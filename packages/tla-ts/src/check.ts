@@ -2554,10 +2554,17 @@ const searchStates = (
     };
     const findLoop = () => {
       try {
-        return captureOutput(() =>
-          traces.findStepAction(cycleEnd, lastState, steps.length, fingerprintStates[cycleStart], {
-            isHeld: false,
-          }),
+        return captureOutput(
+          () =>
+            traces.findStepAction(
+              cycleEnd,
+              lastState,
+              steps.length,
+              fingerprintStates[cycleStart],
+              {
+                isHeld: false,
+              },
+            ).action,
         );
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
