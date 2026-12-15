@@ -1843,5 +1843,25 @@
     "name": "smoltoml-date-old",
     "repository": "https://github.com/squirrelchat/smol-toml.git",
     "commit": "69aa050fef018b71799519bb2cbb54f158a0c5f9"
+  },
+  {
+    "name": "negotiator-qvalue-old",
+    "repository": "https://github.com/jshttp/negotiator.git",
+    "commit": "14b0a7b88e7e7bb1cae38681195951bff29ca2fd"
+  },
+  {
+    "name": "onheaders-pairs-old",
+    "repository": "https://github.com/jshttp/on-headers.git",
+    "commit": "4b017af88f5375bbdf3ad2ee732d2c122e4f52b0"
+  },
+  {
+    "name": "proxyaddr-cidr-old",
+    "repository": "https://github.com/jshttp/proxy-addr.git",
+    "commit": "a11ad82545698af5c33e59f3ed0b52eab79bf610"
+  },
+  {
+    "name": "sqlstring-format-old",
+    "repository": "https://github.com/mysqljs/sqlstring.git",
+    "commit": "5aa85a7ae8ee1c1ace84e4b5d099836712f54275"
   }
 ]

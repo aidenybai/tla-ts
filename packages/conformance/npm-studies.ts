@@ -291529,4 +291529,531 @@ index bea3e5d..8c2ebc1 100644
  		super(date)
 `,
   },
+  {
+    name: "negotiator-qvalue-old",
+    version: "1.1.0",
+    file: "lib/mediaType.js",
+    line: 72,
+    project: "negotiator",
+    slug: "negotiator-qvalue-nan",
+    title: "an unparsable quality value discards a duplicate media range",
+    summary:
+      "an entry whose quality parameter is not a number parses to not a number, and that value is falsy in the comparison that sorts entries, so the entry replaces the earlier valid entry for the same media range and then fails the quality filter. A client that lists a type twice, once with a typo in its quality value, is served a type it ranked far lower, or nothing at all. No CVE covers 1.1.0.",
+    example:
+      "the record negotiates a header that lists the same type twice, once valid and once with a quality value of x, then four controls. On 1.1.0 the chosen type is the one ranked lowest; with the record's patch the valid entry survives, and the ordinary, zero quality, wildcard and absent controls keep their answers.",
+    cause:
+      "the parsed quality value is kept even when it is not a number, and the sort comparison treats it as a tie, so order decides and the invalid entry wins. The patch drops an entry whose quality value is not a number, in all four field kinds.",
+    action: "RecordNonNumericQ()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsValidPreference",
+    property:
+      "the record negotiates five headers, and `keepsValidPreference` requires the duplicate with a bad quality value to be ignored while the ordinary, zero quality, wildcard and absent controls keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordNonNumericQ>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-negotiator.mjs",
+    dependencies: ["content-type@2.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordNonNumericQ = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsValidPreference = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { negotiate } = loaded;
+
+const provided = ["application/json", "text/html"];
+
+const chosen = negotiate("application/json;q=0.9, application/json;q=x, text/html;q=0.1", provided);
+
+const leaked = chosen[0] === "text/html";
+const fixed = chosen[0] === "application/json" && chosen[1] === "text/html";
+
+const controls =
+  negotiate("application/json;q=0.9, text/html;q=0.1", provided).join() === "application/json,text/html" &&
+  negotiate("application/json;q=0, text/html;q=0.1", provided).join() === "text/html" &&
+  negotiate("*/*", provided).join() === "application/json,text/html" &&
+  negotiate("text/plain", provided).length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/charset.js b/lib/charset.js
+index 10596ff..433160f 100644
+--- a/lib/charset.js
++++ b/lib/charset.js
+@@ -45,5 +45,9 @@ function formatCharset(parsed, i) {
+ 
++  var q = parsed.parameters.q ? parseFloat(parsed.parameters.q) : 1;
++
++  if (isNaN(q)) return null;
++
+   return {
+     charset: parsed.type,
+-    q: parsed.parameters.q ? parseFloat(parsed.parameters.q) : 1,
++    q: q,
+     i: i
+diff --git a/lib/encoding.js b/lib/encoding.js
+index ec2f586..e3e6f24 100644
+--- a/lib/encoding.js
++++ b/lib/encoding.js
+@@ -64,5 +64,9 @@ function formatEncoding(parsed, i) {
+ 
++  var q = parsed.parameters.q ? parseFloat(parsed.parameters.q) : 1;
++
++  if (isNaN(q)) return null;
++
+   return {
+     encoding: parsed.type,
+-    q: parsed.parameters.q ? parseFloat(parsed.parameters.q) : 1,
++    q: q,
+     i: i
+diff --git a/lib/language.js b/lib/language.js
+index e602244..9d41b64 100644
+--- a/lib/language.js
++++ b/lib/language.js
+@@ -49,2 +49,5 @@ function formatLanguage(parsed, i) {
+   var suffix = hyphen === -1 ? undefined : parsed.type.slice(hyphen + 1);
++  var q = parsed.parameters.q ? parseFloat(parsed.parameters.q) : 1;
++
++  if (isNaN(q)) return null;
+ 
+@@ -53,3 +56,3 @@ function formatLanguage(parsed, i) {
+     suffix: suffix,
+-    q: parsed.parameters.q ? parseFloat(parsed.parameters.q) : 1,
++    q: q,
+     i: i,
+diff --git a/lib/mediaType.js b/lib/mediaType.js
+index 5b77295..39434be 100644
+--- a/lib/mediaType.js
++++ b/lib/mediaType.js
+@@ -48,2 +48,4 @@ function formatMediaType(parsed, i) {
+   var q = parsed.parameters.q ? parseFloat(parsed.parameters.q) : 1;
++  if (isNaN(q)) return null;
++
+ 
+`,
+  },
+  {
+    name: "onheaders-pairs-old",
+    version: "1.1.0",
+    file: "index.js",
+    line: 153,
+    project: "on-headers",
+    slug: "on-headers-pairs-duplicate",
+    title: "repeated headers in the write head pairs collapse to the last value",
+    summary:
+      "when a response passes the same field name more than once in the array of pairs form of the write head call, this module applies each pair with the single value setter, so every earlier value is replaced and never reaches the client. The node runtime sends both, so a server with a compression middleware in front silently loses a cookie header, and with it a session or a protection cookie. No CVE covers 1.1.0.",
+    example:
+      "the record sends two cookie pairs through the pairs form with the hook installed, then a single pair, the flat form with a repeated field, an uninstalled response and an uninstalled pairs response. On 1.1.0 only the last cookie arrives; with the record's patch both arrive, and the four controls keep their headers.",
+    cause:
+      "the pairs path calls the single value setter per pair, so a repeated name overwrites the earlier one, while the flat path already removes the name once and appends each entry. The patch builds the flat form and reuses the flat path.",
+    action: "RecordRepeatedPair()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsRepeatedHeader",
+    property:
+      "the record inspects five responses, and `keepsRepeatedHeader` requires both cookies from the pairs form to arrive while the single, flat, uninstalled and uninstalled pairs responses keep their headers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordRepeatedPair>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-onheaders.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordRepeatedPair = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsRepeatedHeader = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+const loaded = await import("./module.js");
+const { installOnHeaders } = loaded;
+
+const respond = (headers, isInstalled) =>
+  new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      if (isInstalled) {
+        installOnHeaders(res, () => {
+          res.setHeader("X-Listener", "fired");
+        });
+      }
+      res.writeHead(200, headers);
+      res.end("ok");
+    });
+    server.listen(0, () => {
+      http.get({ port: server.address().port }, (res) => {
+        res.resume();
+        res.on("end", () => {
+          server.close();
+          resolve({ headers: res.headers, raw: res.rawHeaders });
+        });
+      });
+    });
+  });
+
+const countHeader = (raw, name) => {
+  let count = 0;
+  for (let index = 0; index < raw.length; index += 2) {
+    if (raw[index].toLowerCase() === name) count++;
+  }
+  return count;
+};
+
+const pairs = await respond([["Set-Cookie", "a=1"], ["Set-Cookie", "b=2"], ["X-Other", "v"]], true);
+const cookies = pairs.headers["set-cookie"] || [];
+
+const leaked = cookies.length === 1 && cookies[0] === "b=2";
+const fixed = cookies.length === 2 && cookies[0] === "a=1" && cookies[1] === "b=2";
+
+const single = await respond([["X-One", "1"]], true);
+const flat = await respond(["X-A", "1", "X-A", "2"], true);
+const plain = await respond([["X-One", "1"]], false);
+const plainPairs = await respond([["Set-Cookie", "a=1"], ["Set-Cookie", "b=2"]], false);
+
+const controls =
+  single.headers["x-one"] === "1" &&
+  single.headers["x-listener"] === "fired" &&
+  countHeader(flat.raw, "x-a") === 2 &&
+  plain.headers["x-one"] === "1" &&
+  (plainPairs.headers["set-cookie"] || []).length === 2;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index d691cc7..1d38ce0 100644
+--- a/index.js
++++ b/index.js
+@@ -148,9 +148,10 @@ function setWriteHeadHeaders (statusCode) {
+ function set2dArray (res, headers) {
+-  var key
++  var flat = new Array(headers.length * 2)
++
+   for (var i = 0; i < headers.length; i++) {
+-    key = headers[i][0]
+-    if (key) {
+-      res.setHeader(key, headers[i][1])
+-    }
++    flat[i * 2] = headers[i][0]
++    flat[i * 2 + 1] = headers[i][1]
+   }
++
++  set1dArray(res, flat)
+ }
+`,
+  },
+  {
+    name: "proxyaddr-cidr-old",
+    version: "2.0.8",
+    file: "index.js",
+    line: 191,
+    project: "proxy-addr",
+    slug: "proxy-addr-zero-prefix",
+    title: "a zero length network prefix is rejected as an invalid range",
+    summary:
+      "the subnet prefix length is tested for being at most zero, so a zero prefix, which is valid and matches every address of its family, is refused as an error while an unparsable prefix is refused for the same reason. Setting a trust proxy rule to a slash zero range throws while the application configures itself, where it should trust every peer. No CVE covers 2.0.8.",
+    example:
+      "the record compiles an ipv4 and an ipv6 zero prefix rule, then a private range, a loopback rule, an out of range prefix, an unparsable prefix and one forwarded address. On 2.0.8 the zero prefix rules throw; with the record's patch they trust their addresses, and the other five checks keep their answers.",
+    cause:
+      "a parsed prefix of zero and the empty result used for an unparsable prefix both compare at most zero, so the guard cannot tell them apart. The patch rejects only the empty result and keeps the upper bound check.",
+    action: "RecordZeroPrefix()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "trustsZeroPrefix",
+    property:
+      "the record compiles seven rules, and `trustsZeroPrefix` requires both zero prefix rules to trust their addresses while the private, loopback, out of range and unparsable checks keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordZeroPrefix>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-proxyaddr.mjs",
+    dependencies: ["forwarded@0.2.0", "ipaddr.js@1.9.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordZeroPrefix = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const trustsZeroPrefix = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { compileTrust, clientAddress } = loaded;
+
+const isTrusted = (trust, address) => {
+  try {
+    return compileTrust(trust)(address, 0);
+  } catch (error) {
+    return error.name;
+  }
+};
+
+const leaked = isTrusted("0.0.0.0/0", "203.0.113.9") === "TypeError";
+
+const fixed =
+  isTrusted("0.0.0.0/0", "203.0.113.9") === true &&
+  isTrusted("0.0.0.0/0", "198.51.100.7") === true &&
+  isTrusted("::/0", "2001:db8::1") === true;
+
+const controls =
+  isTrusted("10.0.0.0/8", "10.1.2.3") === true &&
+  isTrusted("10.0.0.0/8", "11.1.2.3") === false &&
+  isTrusted("loopback", "127.0.0.1") === true &&
+  isTrusted("10.0.0.0/33", "10.1.2.3") === "TypeError" &&
+  isTrusted("10.0.0.0/x", "10.1.2.3") === "TypeError" &&
+  clientAddress("10.0.0.0/8", "10.0.0.1", "203.0.113.9") === "203.0.113.9";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 0ffbfe4..0a96f0d 100644
+--- a/index.js
++++ b/index.js
+@@ -190,3 +190,3 @@ function parseipNotation (note) {
+ 
+-  if (range <= 0 || range > max) {
++  if (range === null || range > max) {
+     throw new TypeError('invalid range on address: ' + note)
+`,
+  },
+  {
+    name: "sqlstring-format-old",
+    version: "2.3.3",
+    file: "lib/SqlString.js",
+    line: 86,
+    project: "sqlstring",
+    slug: "sqlstring-format-literal",
+    title: "a question mark inside a quoted string takes the next value",
+    summary:
+      "the placeholder scan runs over the whole statement with one pattern, so a question mark inside a string literal, a quoted identifier or a comment consumes the next value and leaves the real placeholder empty. The value lands inside the literal as a quoted string and every later value moves one slot left, so the query compares or stores the wrong text, or fails outright. No CVE covers 2.3.3.",
+    example:
+      "the record formats a statement whose string literal holds a question mark and another whose comment does, then six controls. On 2.3.3 the value is written inside the literal and the real placeholder is left with a bare string; with the record's patch both statements keep their text, and the identifier, grouped, missing and plain controls keep their results.",
+    cause:
+      "one regular expression cannot see where a quote or a comment starts. The patch walks the text, copies quoted text, quoted identifiers and comments unchanged, and replaces placeholders only in the code between them.",
+    action: "recordFormat()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "escapesOnlyPlaceholders",
+    property:
+      "the record formats eight statements, and `escapesOnlyPlaceholders` requires the literal and comment forms to keep their text while the identifier, grouped, missing and plain controls keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <recordFormat>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const recordFormat = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const escapesOnlyPlaceholders = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const SqlString = loaded.default ?? loaded;
+const { format, escape, escapeId } = SqlString;
+
+const tick = String.fromCharCode(96);
+
+const literalQuery = format("select '?' as marker, ? as value", [7]);
+const expectedLiteralQuery = "select '?' as marker, 7 as value";
+
+const commentQuery = format("select 1 -- why?\\n, ? as value", [5]);
+const expectedComment = "select 1 -- why?\\n, 5 as value";
+
+const controls =
+  format("? and ?", ["a", "b"]) === "'a' and 'b'" &&
+  format("SELECT ?? FROM t WHERE id = ?", ["tbl", 42]) === "SELECT " + tick + "tbl" + tick + " FROM t WHERE id = 42" &&
+  format("? or ??? and ?", ["foo", "bar", "fizz", "buzz"]) === "'foo' or ??? and 'bar'" &&
+  format("? and ?", ["a"]) === "'a' and ?" &&
+  format("SELECT COUNT(*) FROM table", ["a"]) === "SELECT COUNT(*) FROM table" &&
+  escape("it's") === "'it\\\\'s'" &&
+  escapeId("a.b") === tick + "a" + tick + "." + tick + "b" + tick &&
+  escapeId("a" + tick + "b") === tick + "a" + tick + tick + "b" + tick;
+
+const leaked = literalQuery !== expectedLiteralQuery || commentQuery !== expectedComment;
+const fixed = literalQuery === expectedLiteralQuery && commentQuery === expectedComment;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/SqlString.js b/lib/SqlString.js
+index 8206dad..18c1096 100644
+--- a/lib/SqlString.js
++++ b/lib/SqlString.js
+@@ -84,12 +84,20 @@ SqlString.format = function format(sql, values, stringifyObjects, timeZone) {
+ 
+-  var chunkIndex        = 0;
+-  var placeholdersRegex = /\\?+/g;
+-  var result            = '';
+-  var valuesIndex       = 0;
+-  var match;
++  var chunkIndex       = 0;
++  var isReplaced       = false;
++  var result           = '';
++  var searchIndex      = 0;
++  var valuesIndex      = 0;
++  var placeholderIndex;
++
++  while (valuesIndex < values.length && (placeholderIndex = findPlaceholder(sql, searchIndex)) !== -1) {
++    var placeholderEnd = placeholderIndex;
++
++    while (sql.charCodeAt(placeholderEnd) === 63) {
++      placeholderEnd++;
++    }
+ 
+-  while (valuesIndex < values.length && (match = placeholdersRegex.exec(sql))) {
+-    var len = match[0].length;
++    var len = placeholderEnd - placeholderIndex;
+ 
+     if (len > 2) {
++      searchIndex = placeholderEnd;
+       continue;
+@@ -101,8 +109,10 @@ SqlString.format = function format(sql, values, stringifyObjects, timeZone) {
+ 
+-    result += sql.slice(chunkIndex, match.index) + value;
+-    chunkIndex = placeholdersRegex.lastIndex;
++    result += sql.slice(chunkIndex, placeholderIndex) + value;
++    chunkIndex = placeholderEnd;
++    searchIndex = placeholderEnd;
+     valuesIndex++;
++    isReplaced = true;
+   }
+ 
+-  if (chunkIndex === 0) {
++  if (!isReplaced) {
+     // Nothing was replaced
+@@ -195,2 +205,52 @@ SqlString.raw = function raw(sql) {
+ 
++function findPlaceholder(sql, start) {
++  var index = start;
++
++  while (index < sql.length) {
++    var char = sql.charAt(index);
++    var next = sql.charAt(index + 1);
++
++    if (char === '\\'' || char === '"' || char === '\`') {
++      index++;
++
++      while (index < sql.length) {
++        if (sql.charAt(index) === '\\\\' && char !== '\`') {
++          index += 2;
++        } else if (sql.charAt(index) !== char) {
++          index++;
++        } else if (sql.charAt(index + 1) === char) {
++          index += 2;
++        } else {
++          break;
++        }
++      }
++
++      index++;
++      continue;
++    }
++
++    if (char === '#' || (char === '-' && next === '-' && (sql.charAt(index + 2) === '' || /\\s/.test(sql.charAt(index + 2))))) {
++      var lineEnd = sql.indexOf('\\n', index);
++
++      index = lineEnd === -1 ? sql.length : lineEnd + 1;
++      continue;
++    }
++
++    if (char === '/' && next === '*') {
++      var commentEnd = sql.indexOf('*/', index + 2);
++
++      index = commentEnd === -1 ? sql.length : commentEnd + 2;
++      continue;
++    }
++
++    if (char === '?') {
++      return index;
++    }
++
++    index++;
++  }
++
++  return -1;
++}
++
+ function escapeString(val) {
+`,
+  },
 ];
