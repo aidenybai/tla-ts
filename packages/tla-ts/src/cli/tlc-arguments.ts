@@ -3,6 +3,7 @@ import { availableParallelism } from "node:os";
 import type { CheckOptions, ModuleOperator } from "../check";
 import { parseJavaDouble } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
+import { FINGERPRINT_POLYNOMIAL_COUNT } from "../tlc/fingerprint";
 import { MAXIMUM_INTEGER } from "../values";
 import { getErrorCode } from "../errors";
 
@@ -80,8 +81,6 @@ interface MessageCodes {
   tlc: number[];
   sany: number[];
 }
-
-const FINGERPRINT_POLYNOMIALS = 131;
 
 const MAXIMUM_LONG = (1n << 63n) - 1n;
 
@@ -534,8 +533,8 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     {
       missing: "Error: expect an integer for -fp option.",
       apply: applyInteger(32, "Error: A number for -fp is required.", (parsed, index) => {
-        if (index < 0n || index >= FINGERPRINT_POLYNOMIALS) {
-          return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIALS - 1} (inclusive).`;
+        if (index < 0n || index >= FINGERPRINT_POLYNOMIAL_COUNT) {
+          return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIAL_COUNT - 1} (inclusive).`;
         }
         parsed.fingerprintIndex = Number(index);
       }),
@@ -849,7 +848,8 @@ const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
   workers: args.workers ?? workers,
-  fingerprintIndex: args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIALS),
+  fingerprintIndex:
+    args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIAL_COUNT),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),
   // TLC seeds the simulator it draws a seed for without -aril.
   aril: args.seed === undefined ? 0n : args.aril,

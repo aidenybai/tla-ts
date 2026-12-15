@@ -62,6 +62,14 @@ describe("TLC's -simulate arguments", () => {
 });
 
 describe("TLC's integer arguments", () => {
+  it("accepts the last fingerprint polynomial and rejects the next index", () => {
+    expect(parseTlcArguments(["-fp", "130", "Spec"])).toMatchObject({ fingerprintIndex: 130 });
+    expect(parseTlcArguments(["-fp", "131", "Spec"])).toMatchObject({
+      kind: "command-line",
+      error: "Error: The number for -fp must be between 0 and 130 (inclusive).",
+    });
+  });
+
   it.each([
     ["Arabic-Indic", "٣", 3],
     ["Arabic-Indic", "+٣", 3],

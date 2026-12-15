@@ -148,6 +148,8 @@ const POLYNOMIALS = [
   0x91f5a5fa9c5515a5n,
 ];
 
+export const FINGERPRINT_POLYNOMIAL_COUNT = POLYNOMIALS.length;
+
 const SLICE_HIGH_0 = new Int32Array(256);
 const SLICE_HIGH_1 = new Int32Array(256);
 const SLICE_HIGH_2 = new Int32Array(256);
