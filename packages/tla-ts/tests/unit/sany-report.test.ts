@@ -2421,6 +2421,32 @@ Spec == Init /\\ [][Next]_x
     );
   });
 
+  it("reports an operator symbol used as a BY or USE fact as SANY's selector does", async () => {
+    const report = await getReport({
+      Facts:
+        "---- MODULE Facts ----\nEXTENDS Naturals\nTHEOREM TRUE\nBY \\cup, \\o\nUSE \\in\n====\n",
+    });
+    expect(report.text).toContain(
+      joinLines([
+        "*** Errors: 3",
+        "",
+        "line 4, col 4 to line 4, col 7 of module Facts",
+        "",
+        "The operator \\union requires 2 arguments.",
+        "",
+        "",
+        "line 4, col 10 to line 4, col 11 of module Facts",
+        "",
+        "Unknown operator: `\\o'.",
+        "",
+        "",
+        "line 5, col 5 to line 5, col 7 of module Facts",
+        "",
+        "The operator \\in requires 2 arguments.",
+      ]),
+    );
+  });
+
   it("rejects USE ONLY in a module body but not in a proof", async () => {
     const getText = async (body: string) =>
       (await getReport({ Only: `---- MODULE Only ----\n${body}\n====\n` })).text;
