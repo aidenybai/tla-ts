@@ -1,9 +1,9 @@
 import { TlaMethodError, TlaProverError, TlaUnsupportedError } from "../errors";
 import {
   getChildren,
+  getHypExpression,
   getLocusPosition,
   getLocusPrefix,
-  mapHyp,
   type Expr,
   type Hyp,
   type ObligationWarning,
@@ -228,16 +228,8 @@ const hasIncompleteCase = (expression: Expr): boolean =>
 const isIncompleteCaseHyp = (hyp: Hyp, incompleteCaseHyps: ProveRun["incompleteCaseHyps"]) => {
   const known = incompleteCaseHyps.get(hyp);
   if (known !== undefined) return known;
-  const expressions: Expr[] = [];
-  mapHyp(
-    hyp,
-    (inner) => {
-      expressions.push(inner);
-      return inner;
-    },
-    "all",
-  );
-  const isIncomplete = expressions.some(hasIncompleteCase);
+  const expression = getHypExpression(hyp);
+  const isIncomplete = expression !== undefined && hasIncompleteCase(expression);
   incompleteCaseHyps.set(hyp, isIncomplete);
   return isIncomplete;
 };

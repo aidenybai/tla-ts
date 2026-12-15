@@ -821,6 +821,17 @@ export const mapChildren = (
   }
 };
 
+export const getHypExpression = (hyp: Hyp) => {
+  if (hyp.kind === "Fresh") return hyp.domain;
+  if (hyp.kind === "Fact") return hyp.expression;
+  if (
+    hyp.kind === "Defn" &&
+    (hyp.definition.kind === "Operator" || hyp.definition.kind === "Bpragma")
+  )
+    return hyp.definition.body;
+  return undefined;
+};
+
 export const getChildren = (expression: Expr) => {
   const children: Expr[] = [];
   switch (expression.kind) {
@@ -838,16 +849,8 @@ export const getChildren = (expression: Expr) => {
     case "Sequent": {
       const context = expression.sequent.context;
       for (let index = 0; index < context.length; index++) {
-        const hyp = context[index];
-        if (hyp.kind === "Fresh") {
-          if (hyp.domain) children.push(hyp.domain);
-        } else if (hyp.kind === "Defn") {
-          if (hyp.definition.kind === "Operator" || hyp.definition.kind === "Bpragma") {
-            children.push(hyp.definition.body);
-          }
-        } else if (hyp.kind === "Fact") {
-          children.push(hyp.expression);
-        }
+        const child = getHypExpression(context[index]);
+        if (child) children.push(child);
       }
       children.push(expression.sequent.active);
       return children;

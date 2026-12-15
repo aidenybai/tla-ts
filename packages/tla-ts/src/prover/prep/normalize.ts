@@ -7,6 +7,7 @@ import {
   placeAt,
   createContextMap,
   getChildren,
+  getHypExpression,
   mapChildren,
   mapExceptSpecs,
   mapHyp,
@@ -59,20 +60,10 @@ type ExceptSpec = Extract<Expr, { kind: "Except" }>["specs"][number];
 
 const TEMPORAL_BUILTINS = new Set(["BoxTrue", "BoxFalse", "Diamond", "Actplus", "Leadsto", "Cdot"]);
 
-const getVisitedExprs = (hyp: Hyp): Expr[] => {
-  switch (hyp.kind) {
-    case "Fresh":
-      return hyp.domain ? [hyp.domain] : [];
-    case "Flex":
-      return [];
-    case "Defn":
-      return hyp.visibility === "Hidden" ||
-        (hyp.definition.kind !== "Operator" && hyp.definition.kind !== "Bpragma")
-        ? []
-        : [hyp.definition.body];
-    case "Fact":
-      return hyp.visibility === "Hidden" ? [] : [hyp.expression];
-  }
+const isNonTemporalHyp = (hyp: Hyp) => {
+  if ((hyp.kind === "Fact" || hyp.kind === "Defn") && hyp.visibility === "Hidden") return true;
+  const expression = getHypExpression(hyp);
+  return expression === undefined || isNonTemporal(expression);
 };
 
 const isNonTemporal = (expression: Expr): boolean => {
@@ -85,7 +76,7 @@ const isNonTemporal = (expression: Expr): boolean => {
     return false;
   if (expression.kind === "Sequent") {
     const sequent = expression.sequent;
-    return [...sequent.context.flatMap(getVisitedExprs), sequent.active].every(isNonTemporal);
+    return sequent.context.every(isNonTemporalHyp) && isNonTemporal(sequent.active);
   }
   return getChildren(expression).every(isNonTemporal);
 };
@@ -163,7 +154,7 @@ const normalizeExcept = (expression: Expr): Expr => {
 };
 
 const normalizeLetContext = createContextMap(true, (isContextNonTemporal, hyp) => [
-  isContextNonTemporal && getVisitedExprs(hyp).every(isNonTemporal),
+  isContextNonTemporal && isNonTemporalHyp(hyp),
   mapHyp(hyp, normalizeLet, "all"),
 ]);
 
