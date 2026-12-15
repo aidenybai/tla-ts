@@ -922,13 +922,20 @@ const searchStates = (
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        if (!viewTracing.callStack.isFrozen) fingerprintReplayed(state, callStack, coverage);
+        if (!viewTracing.callStack.isFrozen) {
+          fingerprintReplayed(state, search.getTlcOrder(), callStack, coverage);
+        }
         throw error;
       }
     };
     return (state: Value[]) => {
       const fingerprintState = getReplayedFingerprintState(state);
-      fingerprintReplayed(fingerprintState, callStack, coverage);
+      fingerprintReplayed(
+        fingerprintState,
+        fingerprintState.length === 1 ? [0] : search.getTlcOrder(),
+        callStack,
+        coverage,
+      );
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||

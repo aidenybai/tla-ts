@@ -1341,7 +1341,6 @@ const compileAction = (
       if (expression.bounds.length === 1 && bound.pattern.kind === "Name") {
         const name = bound.pattern.name;
         return (run, scope, partial, action, isFixed, onComplete) => {
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,
@@ -1365,7 +1364,6 @@ const compileAction = (
         const rest = compileConjunction(hoisted.rest, environment, isInit);
         return (run, scope, partial, action, isFixed, onComplete) => {
           const context = getContext(run, scope, partial);
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const sets = mapBoundSets(expression.bounds, (set) =>
             getQuantifierElements(evaluate(set, context), set, environment.runtime.version),
           );
@@ -1433,7 +1431,6 @@ const compileAction = (
           (name) => lookupScope(scope, name)?.kind === "Value",
         );
         if (isBoundToValues && boundName !== undefined) {
-          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,

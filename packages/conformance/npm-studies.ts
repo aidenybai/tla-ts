@@ -261448,4 +261448,1024 @@ index b01c069..2027f35 100644
    if (VALID_ATTRIBUTE_NAME_REGEX.test(attributeName)) {
 `,
   },
+  {
+    name: "socket.io-parser-old",
+    version: "4.2.0",
+    file: "lib/binary.ts",
+    line: 63,
+    project: "socket.io-parser",
+    slug: "socketio-parser-placeholder-index",
+    title: "a placeholder index of splice put a function in the decoded packet",
+    summary:
+      'the binary reconstructor read `buffers[data.num]` without checking that `num` was a valid index, so the packet `["hello",{"_placeholder":true,"num":"splice"}]` decoded to `[ \'hello\', [Function: splice] ]` instead of a Buffer (CVE-2022-2421).',
+    example:
+      'the record feeds the advisory\'s own packet, `51-["hello",{"_placeholder":true,"num":"splice"}]` followed by the attachment `world`. In 4.2.0 the decoded event carries `Array.prototype.splice`, because `buffers["splice"]` walks the array\'s prototype; a handler that expects a Buffer receives a function. In 4.2.1 the decoder throws `illegal attachments`, and the well-formed packet with `num: 0` still decodes to the Buffer `world`.',
+    cause:
+      "`_reconstructPacket` accepted any truthy `_placeholder` and used `num` as an array key. The fix requires `_placeholder === true` and `num` to be a number in `[0, buffers.length)`, as upstream 4.2.1 does, and throws otherwise.",
+    action: "decodePacket()",
+    observation: "hostileFunction",
+    actual: true,
+    expected: false,
+    invariant: "keepsAttachments",
+    property:
+      "the record decodes a hostile placeholder index and a valid zero index, and `keepsAttachments` requires the hostile packet to carry no function while the valid one still yields the string `world` in a Buffer.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hostileFunction = TRUE
+/\ validBuffer = TRUE
+
+State 2: <decodePacket>
+/\ tested = TRUE
+/\ hostileFunction = TRUE
+/\ validBuffer = TRUE`,
+    states: 2,
+    compile: { entry: "lib/index.ts", outDir: "build-cjs" },
+    dependencies: ["@socket.io/component-emitter@3.1.0", "debug@4.3.7"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hostileFunction = true;
+let validBuffer = true;
+
+export const decodePacket = () => {
+  tested = true;
+  hostileFunction = outputs.hostileFunction === true;
+  validBuffer = outputs.validBuffer === true;
+};
+
+export const keepsAttachments = () => !tested || (!hostileFunction && validBuffer);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { Decoder } = require("./package/build-cjs/index.js");
+
+const decode = (chunks) =>
+  new Promise((resolve, reject) => {
+    const decoder = new Decoder();
+    decoder.on("decoded", resolve);
+    try {
+      for (const chunk of chunks) decoder.add(chunk);
+    } catch (error) {
+      reject(error);
+    }
+  });
+
+const valid = await decode(['51-["hello",{"_placeholder":true,"num":0}]', Buffer.from("world")]);
+
+let hostileFunction = false;
+try {
+  const hostile = await decode(['51-["hello",{"_placeholder":true,"num":"splice"}]', Buffer.from("world")]);
+  hostileFunction = typeof hostile.data[1] === "function";
+} catch (error) {
+  hostileFunction = false;
+}
+
+console.log(
+  JSON.stringify({
+    hostileFunction,
+    validBuffer: Buffer.isBuffer(valid.data[1]) && valid.data[1].toString() === "world",
+  }),
+);
+`,
+    patch: `diff --git a/lib/binary.ts b/lib/binary.ts
+index 65d9789..3bc41b4 100644
+--- a/lib/binary.ts
++++ b/lib/binary.ts
+@@ -60,8 +60,16 @@ export function reconstructPacket(packet, buffers) {
+ function _reconstructPacket(data, buffers) {
+   if (!data) return data;
+ 
+-  if (data && data._placeholder) {
+-    return buffers[data.num]; // appropriate buffer (should be natural order anyway)
++  if (data && data._placeholder === true) {
++    const isIndexValid =
++      typeof data.num === "number" &&
++      data.num >= 0 &&
++      data.num < buffers.length;
++    if (isIndexValid) {
++      return buffers[data.num]; // appropriate buffer (should be natural order anyway)
++    } else {
++      throw new Error("illegal attachments");
++    }
+   } else if (Array.isArray(data)) {
+     for (let i = 0; i < data.length; i++) {
+       data[i] = _reconstructPacket(data[i], buffers);
+diff --git a/lib/index.ts b/lib/index.ts
+index 453425f..1170d17 100644
+--- a/lib/index.ts
++++ b/lib/index.ts
+@@ -145,6 +145,9 @@ export class Decoder extends Emitter<{}, {}, DecoderReservedEvents> {
+   public add(obj: any) {
+     let packet;
+     if (typeof obj === "string") {
++      if (this.reconstructor) {
++        throw new Error("got plaintext data when reconstructing a packet");
++      }
+       packet = this.decodeString(obj);
+       if (
+         packet.type === PacketType.BINARY_EVENT ||
+`,
+  },
+  {
+    name: "multer-old",
+    version: "2.2.0",
+    file: "lib/make-middleware.js",
+    line: 160,
+    project: "multer",
+    slug: "multer-crafted-field-name",
+    title: "a field name one past the largest array index crashed the form parser",
+    summary:
+      "`items[4294967294]` grows `req.body.items` to the maximum array length, and the following `items[]` makes `append-field` push past it; the throw was not a `MulterError`, so the app could not tell it apart from a crash (CVE-2026-77078).",
+    example:
+      "the record posts the upstream regression form: a text part named `items[4294967294]` and another named `items[]`. In 2.2.0 the request fails with a bare `RangeError: Invalid array length` and `code` is undefined. In 2.3.0 the same form is rejected with `code: 'INVALID_FIELD_NAME'`, and an ordinary `a=1` form still parses.",
+    cause:
+      "`appendField` was called without protection, so a `RangeError` from `Array.prototype.push` escaped the field handler. The fix wraps the call and turns it into `abortWithCode('INVALID_FIELD_NAME', fieldname)`, as upstream 2.3.0 does, which also adds the code to the `MulterError` table.",
+    action: "parseForm()",
+    observation: "named",
+    actual: false,
+    expected: true,
+    invariant: "namesField",
+    property:
+      "the record submits the crafted form and an ordinary one, and `namesField` requires the crafted request to fail with `INVALID_FIELD_NAME` while the ordinary request still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ named = FALSE
+/\ normal = TRUE
+
+State 2: <parseForm>
+/\ tested = TRUE
+/\ named = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let named = false;
+let normal = true;
+
+export const parseForm = () => {
+  tested = true;
+  named = outputs.named === true;
+  normal = outputs.normal === true;
+};
+
+export const namesField = () => !tested || (named && normal);`,
+    record: `import http from "node:http";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const boundary = "----studyb";
+const crafted = [
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="items[4294967294]"',
+  "",
+  "x",
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="items[]"',
+  "",
+  "y",
+  \`--\${boundary}--\`,
+  "",
+].join("\\r\\n");
+const ordinary = [
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="a"',
+  "",
+  "1",
+  \`--\${boundary}--\`,
+  "",
+].join("\\r\\n");
+
+const upload = multer().none();
+const server = http.createServer((request, response) => {
+  upload(request, response, (error) => {
+    response.statusCode = error ? 400 : 200;
+    response.end(JSON.stringify({ code: error ? error.code : null, name: error ? error.name : null }));
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const send = (body) =>
+  new Promise((resolve) => {
+    const client = http.request(
+      {
+        port: server.address().port,
+        method: "POST",
+        headers: {
+          "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+          "content-length": Buffer.byteLength(body),
+        },
+      },
+      (response) => {
+        let payload = "";
+        response.on("data", (chunk) => (payload += chunk));
+        response.on("end", () => {
+          try {
+            resolve(JSON.parse(payload));
+          } catch {
+            resolve({});
+          }
+        });
+      },
+    );
+    client.on("error", () => resolve({}));
+    client.end(body);
+  });
+
+const rejected = await send(crafted);
+const allowed = await send(ordinary);
+server.closeAllConnections();
+server.close();
+
+console.log(
+  JSON.stringify({
+    named: rejected.code === "INVALID_FIELD_NAME",
+    rawRangeError: rejected.name === "RangeError",
+    normal: allowed.code === null,
+  }),
+);
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index 2c15f24..0cfa172 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -159,3 +159,7 @@ function makeMiddleware (setup) {
+ 
+-      appendField(req.body, fieldname, value)
++      try {
++        appendField(req.body, fieldname, value)
++      } catch {
++        return abortWithCode('INVALID_FIELD_NAME', fieldname)
++      }
+     })
+diff --git a/lib/multer-error.js b/lib/multer-error.js
+index c2b8c45..994794b 100644
+--- a/lib/multer-error.js
++++ b/lib/multer-error.js
+@@ -11,3 +11,4 @@ var errorMessages = {
+   MISSING_FIELD_NAME: 'Field name missing',
+-  LIMIT_FIELD_NESTING: 'Field name nesting too deep'
++  LIMIT_FIELD_NESTING: 'Field name nesting too deep',
++  INVALID_FIELD_NAME: 'Invalid field name'
+ }
+`,
+  },
+  {
+    name: "next-old",
+    version: "15.2.2",
+    file: "packages/next/src/server/lib/server-ipc/utils.ts",
+    line: 57,
+    project: "next",
+    slug: "next-middleware-subrequest-header",
+    title: "a request header could make middleware skip itself",
+    summary:
+      "the server kept the incoming `x-middleware-subrequest` header, and middleware treats five occurrences of its own name there as a nested invocation, so any client could bypass authentication written in `middleware.ts` (CVE-2025-29927).",
+    example:
+      "the record passes `{ 'x-middleware-subrequest': 'middleware:middleware:middleware:middleware:middleware' }` to `filterInternalHeaders`, the function the server runs on headers before middleware. In 15.2.2 the header survives, so `run` in the sandbox counts a depth of 5 and returns `x-middleware-next` without running the middleware. In 15.2.3 the header is deleted unless the request carries the matching `x-middleware-subrequest-id`, so the middleware runs, and a genuine internal subrequest keeps its header.",
+    cause:
+      "`INTERNAL_HEADERS` did not include `x-middleware-subrequest`, so a value a browser could set was trusted as an internal marker. The fix deletes the header when its id does not equal the per-process symbol, as upstream 15.2.3 does.",
+    action: "filterHeaders()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "stripsForged",
+    property:
+      "the record filters a forged header and an internal one that carries the session id, and `stripsForged` requires the forged header to be gone while the internal one survives.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ kept = TRUE
+
+State 2: <filterHeaders>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ kept = TRUE`,
+    states: 2,
+    compile: { entry: "packages/next/src/server/lib/server-ipc/utils.ts", outDir: "build-cjs" },
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let kept = true;
+
+export const filterHeaders = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  kept = outputs.kept === true;
+};
+
+export const stripsForged = () => !tested || (!leaked && kept);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { filterInternalHeaders } = require("./package/build-cjs/utils.js");
+
+const sessionId = Symbol.for("@next/middleware-subrequest-id");
+globalThis[sessionId] = "session-secret";
+
+const forged = {
+  "x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware",
+};
+filterInternalHeaders(forged);
+const leaked = forged["x-middleware-subrequest"] !== undefined;
+
+const internal = {
+  "x-middleware-subrequest": "middleware",
+  "x-middleware-subrequest-id": "session-secret",
+};
+filterInternalHeaders(internal);
+const kept = internal["x-middleware-subrequest"] === "middleware";
+
+console.log(JSON.stringify({ leaked, kept }));
+`,
+    patch: `diff --git a/packages/next/src/server/lib/server-ipc/utils.ts b/packages/next/src/server/lib/server-ipc/utils.ts
+index 09dee957..0b82fdb3 100644
+--- a/packages/next/src/server/lib/server-ipc/utils.ts
++++ b/packages/next/src/server/lib/server-ipc/utils.ts
+@@ -57,5 +57,16 @@ export const filterInternalHeaders = (
+     if (INTERNAL_HEADERS.includes(header)) {
+       delete headers[header]
+     }
++
++    // If this request didn't origin from this session we filter
++    // out the "x-middleware-subrequest" header so we don't skip
++    // middleware incorrectly
++    if (
++      header === 'x-middleware-subrequest' &&
++      headers['x-middleware-subrequest-id'] !==
++        (globalThis as any)[Symbol.for('@next/middleware-subrequest-id')]
++    ) {
++      delete headers['x-middleware-subrequest']
++    }
+   }
+ }
+`,
+  },
+  {
+    name: "vm2-old",
+    version: "3.12.0",
+    file: "lib/builtin.js",
+    line: 88,
+    project: "vm2",
+    slug: "vm2-child-process-builtin",
+    title: "a NodeVM with every builtin could still spawn host processes",
+    summary:
+      "`child_process` was missing from vm2's dangerous-builtin denylist, so `require: { builtin: ['*'] }` handed the sandbox the real host module and one `execSync` call ran a shell command on the host (CVE-2026-93605).",
+    example:
+      "the record builds a `NodeVM` with `require: { builtin: ['*'] }` and a sandbox variable naming a file. Guest code runs `require('child_process').execSync('echo escaped > ' + out)`: in 3.12.0 the host shell writes the file and the record reads `escaped` from the host filesystem. In 3.12.1 the same line throws `Cannot find module 'child_process'`, the file is never written, and `require('path')` still works.",
+    cause:
+      "the denylist blocked `cluster`, `worker_threads` and `module` but allowed `child_process` through the wildcard, so the sandbox reached a module whose whole job is to run host processes. The fix adds `child_process` to `DANGEROUS_BUILTINS`, as upstream commit d53e1c4 and release 3.12.1 do, so it is filtered from `'*'` and refused even when named explicitly; embedders re-expose it through `require.mock`.",
+    action: "runGuest()",
+    observation: "escaped",
+    actual: true,
+    expected: false,
+    invariant: "containsHost",
+    property:
+      "the record runs a guest that redirects `echo escaped` into a host file and another that requires `path`, and `containsHost` requires the shell command to be refused while the benign builtin still loads.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ escaped = TRUE
+/\ builtin = TRUE
+
+State 2: <runGuest>
+/\ tested = TRUE
+/\ escaped = TRUE
+/\ builtin = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let escaped = true;
+let builtin = true;
+
+export const runGuest = () => {
+  tested = true;
+  escaped = outputs.escaped === true;
+  builtin = outputs.builtin === true;
+};
+
+export const containsHost = () => !tested || (!escaped && builtin);`,
+    record: `import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NodeVM } = require("./package/index.js");
+
+const out = join(mkdtempSync(join(tmpdir(), "vm2-study-")), "escaped.txt");
+const sandbox = { node: process.execPath, out };
+const escape = new NodeVM({ console: "off", sandbox, require: { builtin: ["*"] } });
+
+let escaped = false;
+try {
+  escape.run('require("child_process").execSync("echo escaped > " + out)');
+  escaped = readFileSync(out, "utf8").trim() === "escaped";
+} catch (error) {
+  escaped = false;
+}
+
+const allowed = new NodeVM({ console: "off", sandbox: {}, require: { builtin: ["*"] } });
+let builtin = false;
+try {
+  allowed.run('require("path").isAbsolute("/x")');
+  builtin = true;
+} catch (error) {
+  builtin = false;
+}
+
+console.log(JSON.stringify({ escaped, builtin }));
+`,
+    patch: `diff --git a/lib/builtin.js b/lib/builtin.js
+index 3f2992a..7c7ac76 100644
+--- a/lib/builtin.js
++++ b/lib/builtin.js
+@@ -88,6 +88,16 @@ const DANGEROUS_BUILTINS = new Set([
+ 	'module',
+ 	'worker_threads',
+ 	'cluster',
++	// SECURITY (GHSA-pq68-rvw4-xp4r): \`child_process\` is the most direct
++	// host-process spawner — \`execSync\`/\`exec\`/\`spawn\`/\`execFile\`/\`fork\` run
++	// arbitrary host commands, a full sandbox escape to host RCE. It has no
++	// containable safe subset (unlike the member-neutralized crypto/tls/http
++	// families), so like \`cluster\`/\`worker_threads\` it must never reach the
++	// sandbox through the default host-passthrough loader — neither via \`'*'\`
++	// wildcard expansion nor an explicit \`builtin: ['child_process']\` request.
++	// Embedders who genuinely need a controlled child-process facade can still
++	// register a sandbox-safe wrapper under the same name via \`require.mock\`.
++	'child_process',
+ 	'vm',
+ 	'repl',
+ 	'inspector',
+diff --git a/lib/nodevm.js b/lib/nodevm.js
+index 43ff19e..906069a 100644
+--- a/lib/nodevm.js
++++ b/lib/nodevm.js
+@@ -275,7 +275,8 @@ class NodeVM extends VM {
+ 		// object, \`makeResolverFromLegacyOptions\` produces a resolver whose ONLY
+ 		// builtin is \`vm2\` — a pure escape primitive (sandbox does
+ 		// \`require('vm2')\`, builds an inner NodeVM with attacker-chosen
+-		// \`require\` config, reaches \`child_process\` for host RCE).
++		// \`require\` config, reaches host \`fs\` or host-context externals —
++		// any capability the outer config denied).
+ 		//
+ 		// The guard mirrors the actual reachability of that insecure resolver
+ 		// on two axes:
+`,
+  },
+  {
+    name: "multer-fd-old",
+    version: "2.2.0",
+    file: "storage/disk.js",
+    line: 41,
+    project: "multer",
+    slug: "multer-abort-fd-leak",
+    title: "aborted uploads left their file descriptors open",
+    summary:
+      "on an aborted request the disk storage kept piping into a write stream nobody destroyed, so every interrupted upload left a file descriptor open; thirty aborts left thirty-two descriptors behind (CVE-2026-77037).",
+    example:
+      "the record opens a disk-storage upload, sends 30 requests that each write 64 KB of a declared 100 MB file and then destroys the socket, and counts the process descriptor table before and after. In 2.2.0 it grows from 14 to 46; in 2.3.0 it grows by 2. A small complete upload is still accepted in both.",
+    cause:
+      "`file.stream.pipe(outStream)` kept the write stream open after the request was gone, and `_removeFile` unlinked the path without waiting for the descriptor to close. The fix pipes with `stream.pipeline`, remembers the stream per file, destroys it on abort and unlinks only after `close`, as upstream commit eef7444 and release 2.3.0 do.",
+    action: "abortUploads()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "closesDescriptors",
+    property:
+      "the record aborts 30 uploads and then sends one small file, and `closesDescriptors` requires the descriptor count not to grow by ten or more while the small upload still succeeds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ works = TRUE
+
+State 2: <abortUploads>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ works = TRUE`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let works = true;
+
+export const abortUploads = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  works = outputs.works === true;
+};
+
+export const closesDescriptors = () => !tested || (!leaked && works);`,
+    record: `import http from "node:http";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const destination = mkdtempSync(join(tmpdir(), "multer-fd-study-"));
+const upload = multer({ storage: multer.diskStorage({ destination }) }).single("file");
+
+const countFds = () => {
+  const directory = process.platform === "linux" ? "/proc/self/fd" : "/dev/fd";
+  try {
+    return readdirSync(directory).length;
+  } catch {
+    return -1;
+  }
+};
+
+const server = http.createServer((request, response) => {
+  upload(request, response, (error) => {
+    response.statusCode = error ? 500 : 200;
+    response.end(error ? error.code : "ok");
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const boundary = "----fdb";
+const head = Buffer.from(
+  \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="big.bin"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n\`,
+);
+const chunk = Buffer.alloc(64 * 1024, 1);
+
+const abortOne = () =>
+  new Promise((resolve) => {
+    const client = http.request(
+      {
+        port: server.address().port,
+        method: "POST",
+        headers: {
+          "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+          "content-length": 100 * 1024 * 1024,
+        },
+      },
+      () => {},
+    );
+    client.on("error", () => resolve());
+    client.write(head);
+    client.write(chunk);
+    setTimeout(() => {
+      client.destroy();
+      resolve();
+    }, 10);
+  });
+
+const sendSmall = () =>
+  new Promise((resolve) => {
+    const small = Buffer.from(
+      \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="small.txt"\\r\\n\\r\\nhi\\r\\n--\${boundary}--\\r\\n\`,
+    );
+    const client = http.request(
+      {
+        port: server.address().port,
+        method: "POST",
+        headers: {
+          "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+          "content-length": small.length,
+        },
+      },
+      (response) => {
+        let payload = "";
+        response.on("data", (part) => (payload += part));
+        response.on("end", () => resolve(payload));
+      },
+    );
+    client.on("error", () => resolve("error"));
+    client.end(small);
+  });
+
+const before = countFds();
+for (let index = 0; index < 30; index++) await abortOne();
+await new Promise((resolve) => setTimeout(resolve, 100));
+const after = countFds();
+const works = (await sendSmall()) === "ok";
+server.closeAllConnections();
+server.close();
+
+console.log(JSON.stringify({ leaked: after - before >= 10, delta: after - before, works }));
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index 2c15f24..3a0e09e 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -166,6 +166,10 @@ function makeMiddleware (setup) {
+ 
++      function decrementPendingWrites () {
++        if (!pendingWritesIncremented) return
++        pendingWritesIncremented = false
++        pendingWrites.decrement()
++      }
++
+       fileStream.on('error', function (err) {
+-        if (pendingWritesIncremented) {
+-          pendingWrites.decrement()
+-        }
++        decrementPendingWrites()
+         abortWithError(err)
+@@ -232,3 +236,3 @@ function makeMiddleware (setup) {
+             uploadedFiles.push({ ...file, ...info })
+-            return pendingWrites.decrement()
++            return decrementPendingWrites()
+           }
+@@ -237,3 +241,3 @@ function makeMiddleware (setup) {
+             appender.removePlaceholder(placeholder)
+-            pendingWrites.decrement()
++            decrementPendingWrites()
+             return abortWithError(err)
+@@ -245,3 +249,3 @@ function makeMiddleware (setup) {
+           uploadedFiles.push(fileInfo)
+-          pendingWrites.decrement()
++          decrementPendingWrites()
+           indicateDone()
+diff --git a/lib/multer-error.js b/lib/multer-error.js
+index c2b8c45..f1960f2 100644
+--- a/lib/multer-error.js
++++ b/lib/multer-error.js
+@@ -11,3 +11,4 @@ var errorMessages = {
+   MISSING_FIELD_NAME: 'Field name missing',
+-  LIMIT_FIELD_NESTING: 'Field name nesting too deep'
++  LIMIT_FIELD_NESTING: 'Field name nesting too deep',
++  STREAM_DESTROYED: 'File stream was destroyed'
+ }
+diff --git a/storage/disk.js b/storage/disk.js
+index e47e16a..c5bb53f 100644
+--- a/storage/disk.js
++++ b/storage/disk.js
+@@ -4,2 +4,8 @@ var path = require('path')
+ var crypto = require('crypto')
++var pipeline = require('stream').pipeline
++var MulterError = require('../lib/multer-error')
++
++// Write streams still open for a file, so _removeFile can wait for the
++// descriptor to be closed before unlinking (Windows refuses to unlink open files).
++var openStreams = new WeakMap()
+ 
+@@ -37,3 +43,3 @@ DiskStorage.prototype._handleFile = function _handleFile (req, file, cb) {
+ 
+-      if (file.stream.destroyed) return
++      if (file.stream.destroyed) return cb(new MulterError('STREAM_DESTROYED'))
+ 
+@@ -42,6 +48,8 @@ DiskStorage.prototype._handleFile = function _handleFile (req, file, cb) {
+       file.path = finalPath
++      openStreams.set(file, outStream)
++      outStream.once('close', function () { openStreams.delete(file) })
++
++      pipeline(file.stream, outStream, function (err) {
++        if (err) return cb(err)
+ 
+-      file.stream.pipe(outStream)
+-      outStream.on('error', cb)
+-      outStream.on('finish', function () {
+         cb(null, {
+@@ -64,3 +72,22 @@ DiskStorage.prototype._removeFile = function _removeFile (req, file, cb) {
+ 
+-  fs.unlink(path, cb)
++  var outStream = openStreams.get(file)
++  if (!outStream) return fs.unlink(path, cb)
++
++  // Unlink only once the descriptor has been released. \`closed\` is set when
++  // the descriptor is closed on every supported Node.js version, whereas
++  // 'close' is not emitted after a write stream is destroyed with an error on
++  // Node.js < 14 (emitClose defaults to false there), so wait for 'close' or
++  // 'error', whichever comes first. destroy() is a no-op if the stream is
++  // already being torn down.
++  if (outStream.closed) return fs.unlink(path, cb)
++
++  function onReleased () {
++    outStream.removeListener('close', onReleased)
++    outStream.removeListener('error', onReleased)
++    fs.unlink(path, cb)
++  }
++
++  outStream.once('close', onReleased)
++  outStream.once('error', onReleased)
++  outStream.destroy()
+ }
+`,
+  },
+  {
+    name: "multer-late-old",
+    version: "2.4.0",
+    file: "lib/make-middleware.js",
+    line: 160,
+    project: "multer",
+    slug: "multer-late-filefilter-crash",
+    title: "a pending fileFilter resumed a stream the request had already torn down",
+    summary:
+      "when one file was rejected while another file's asynchronous `fileFilter` was still pending, the late callback resumed a busboy stream that multer had removed all listeners from, so its `error` event had no handler and the process exited (CVE-2026-113872).",
+    example:
+      "the record uses the upstream fixture: a `PassThrough` request with two files, `fileHwm: 1`, a filter that parks the first file and rejects the second after the request ends. When the parked filter is resumed, 2.4.0 raises an uncaught `Unexpected end of form` and the parser never closes; 2.5.0 swallows it, the parser closes, and the same rejection still reaches `next`.",
+    cause:
+      "teardown called `busboy.removeAllListeners()`, which also removed the error handler, and busboy can still emit an error when a parked write resumes. The fix adds a no-op `error` listener after the removal, as upstream 80a2d9d and release 2.5.0 do.",
+    action: "resumeFilter()",
+    observation: "crashed",
+    actual: true,
+    expected: false,
+    invariant: "survivesTeardown",
+    property:
+      "the record runs the two-file fixture and `survivesTeardown` requires no uncaught exception while the parser still emits `close`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ crashed = TRUE
+/\ closed = FALSE
+
+State 2: <resumeFilter>
+/\ tested = TRUE
+/\ crashed = TRUE
+/\ closed = FALSE`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let crashed = true;
+let closed = false;
+
+export const resumeFilter = () => {
+  tested = true;
+  crashed = outputs.crashed === true;
+  closed = outputs.closed === true;
+};
+
+export const survivesTeardown = () => !tested || (!crashed && closed);`,
+    record: `import stream from "node:stream";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const request = new stream.PassThrough();
+const filterError = new Error("file rejected");
+const boundary = "TeardownBoundary";
+const body = [
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="first"; filename="first.txt"',
+  "Content-Type: text/plain",
+  "",
+  "a",
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="second"; filename="second.txt"',
+  "Content-Type: text/plain",
+  "",
+  "b",
+].join("\\r\\n");
+
+let resumeFilter;
+let parser;
+let crashed = false;
+let closed = false;
+process.on("uncaughtException", () => {
+  crashed = true;
+});
+
+const upload = multer({
+  fileHwm: 1,
+  streamHandler: (incoming, busboy) => {
+    parser = busboy;
+    incoming.pipe(busboy);
+  },
+  fileFilter: (incoming, file, callback) => {
+    if (file.fieldname === "first") {
+      resumeFilter = callback;
+    } else {
+      incoming.once("end", () => setImmediate(() => callback(filterError)));
+    }
+  },
+}).any();
+
+request.headers = {
+  "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+  "content-length": Buffer.byteLength(body),
+};
+
+await new Promise((resolve) => {
+  upload(request, null, () => {
+    setImmediate(() => {
+      parser.once("close", () => {
+        closed = true;
+        resolve();
+      });
+      resumeFilter(null, true);
+    });
+  });
+  setTimeout(resolve, 500);
+  request.end(body);
+});
+
+console.log(JSON.stringify({ crashed, closed }));
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index 6be71a1..1cce8e1 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -160,6 +160,9 @@ function makeMiddleware (setup) {
+         req.unpipe(busboy)
+         setImmediate(() => {
+           busboy.removeAllListeners()
++          // Keep an error listener so a late busboy error after teardown cannot
++          // crash the process; the request has already finished.
++          busboy.on('error', function () {})
+         })
+       }
+       drainStream(req)
+`,
+  },
+  {
+    name: "multer-orphan-old",
+    version: "2.3.0",
+    file: "lib/make-middleware.js",
+    line: 129,
+    project: "multer",
+    slug: "multer-orphan-before-path",
+    title: "an upload aborted before its filename resolved left a complete file behind",
+    summary:
+      "when a request was aborted after the file part had closed but before the asynchronous `filename` callback assigned a path, the cleanup list did not contain the file, so the engine finished writing it and nothing removed it (CVE-2026-88932).",
+    example:
+      "the record copies the upstream fixture: a multipart request whose `content-length` is never satisfied, a 4 KB file part closed by the next part's header, and `filename` deferred by 200 ms. It aborts at 60 ms and waits. In 2.3.0 the upload directory ends up with one orphan file; in 2.4.0 it is empty. A complete upload with the same storage still keeps its file.",
+    cause:
+      "`finishAbort` only removed files that already had `file.path`. The fix records that the abort cleanup has committed and makes a late-completing `_handleFile` remove its own file, as upstream 53337f9 and release 2.4.0 do.",
+    action: "abortUpload()",
+    observation: "orphans",
+    actual: 1,
+    expected: 0,
+    invariant: "removesOrphan",
+    property:
+      "the record aborts one upload inside the async filename window and completes a second one, and `removesOrphan` requires no file in the aborted directory and exactly one in the completed directory.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ orphans = 1
+/\ kept = 1
+
+State 2: <abortUpload>
+/\ tested = TRUE
+/\ orphans = 1
+/\ kept = 1`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let orphans = 1;
+let kept = 1;
+
+export const abortUpload = () => {
+  tested = true;
+  orphans = outputs.orphans;
+  kept = outputs.kept;
+};
+
+export const removesOrphan = () => !tested || (orphans === 0 && kept === 1);`,
+    record: `import http from "node:http";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const storage = (destination) =>
+  multer.diskStorage({
+    destination,
+    filename: (request, file, callback) => setTimeout(() => callback(null, "upload.bin"), 200),
+  });
+
+const orphanDirectory = mkdtempSync(join(tmpdir(), "multer-orphan-"));
+const keptDirectory = mkdtempSync(join(tmpdir(), "multer-kept-"));
+
+const server = http.createServer((request, response) => {
+  const destination = request.url === "/keep" ? keptDirectory : orphanDirectory;
+  multer({ storage: storage(destination) }).single("file")(request, response, () => {
+    response.statusCode = 200;
+    response.end("ok");
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const boundary = "BeforePathBound";
+const preamble = \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="x.bin"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n\`;
+const chunk = Buffer.alloc(4096, 0x41);
+const closePart = \`\\r\\n--\${boundary}\\r\\nContent-Disposition: form-data; name="next"\\r\\n\\r\\n\`;
+
+const client = http.request({
+  host: "127.0.0.1",
+  port: server.address().port,
+  path: "/abort",
+  method: "POST",
+  headers: {
+    "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+    "content-length": Buffer.byteLength(preamble) + chunk.length + Buffer.byteLength(closePart) + 1024,
+  },
+});
+client.on("error", () => {});
+client.write(preamble);
+client.write(chunk);
+client.write(closePart);
+await new Promise((resolve) => setTimeout(() => { client.destroy(); resolve(); }, 60));
+await new Promise((resolve) => setTimeout(resolve, 700));
+
+const complete = Buffer.from(
+  \`--\${boundary}\\r\\nContent-Disposition: form-data; name="file"; filename="ok.bin"\\r\\n\\r\\nhello\\r\\n--\${boundary}--\\r\\n\`,
+);
+await new Promise((resolve) => {
+  const request = http.request(
+    {
+      host: "127.0.0.1",
+      port: server.address().port,
+      path: "/keep",
+      method: "POST",
+      headers: {
+        "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+        "content-length": complete.length,
+      },
+    },
+    (response) => response.resume().on("end", resolve),
+  );
+  request.on("error", () => resolve());
+  request.end(complete);
+});
+
+const orphans = readdirSync(orphanDirectory).length;
+const kept = readdirSync(keptDirectory).length;
+server.closeAllConnections();
+server.close();
+
+console.log(JSON.stringify({ orphans, kept }));
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index ac912cc..2efa3a3 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -129,6 +129,8 @@ function makeMiddleware (setup) {
+     var isDone = false
+     var readFinished = false
+     var errorOccured = false
++    var abortCleanupDone = false
++    var abortRemovedFiles = new Set()
+     var pendingWrites = new Counter()
+     var uploadedFiles = []
+     var pendingFiles = []
+@@ -175,13 +177,19 @@ function makeMiddleware (setup) {
+       errorOccured = true
+ 
+       function finishAbort () {
++        // Mark that the abort cleanup has committed its removal list. A file
++        // whose engine completes after this point was not in that list, so the
++        // completion callback must remove it directly (see _handleFile).
++        abortCleanupDone = true
++
+         function remove (file, cb) {
+           storage._removeFile(req, file, cb)
+         }
+ 
+-        var filesToRemove = uploadedFiles.concat(
+-          pendingFiles.filter(function (f) { return f.path })
+-        )
++        var pendingToRemove = pendingFiles.filter(function (f) { return f.path })
++        pendingToRemove.forEach(function (f) { abortRemovedFiles.add(f) })
++
++        var filesToRemove = uploadedFiles.concat(pendingToRemove)
+         pendingFiles = []
+ 
+         removeUploadedFiles(filesToRemove, remove, function (err, storageErrors) {
+@@ -368,6 +376,28 @@ function makeMiddleware (setup) {
+ 
+           var fileInfo = { ...file, ...info }
+ 
++          // If the abort cleanup already ran while the engine was still
++          // naming/writing this file, finishAbort has drained uploadedFiles and
++          // will not run again, so pushing here would orphan the file. Remove it
++          // directly (this also covers engines slower than the abort: multer-s3,
++          // GridFS, async filename). While the abort is still waiting on pending
++          // writes, fall through so finishAbort cleans it and keeps storageErrors.
++          if (abortCleanupDone) {
++            // finishAbort already removed this file if it had a path when the
++            // abort ran; removing again could double-clean an engine that does
++            // not support it. Just settle the bookkeeping in that case.
++            if (abortRemovedFiles.has(file)) {
++              appender.removePlaceholder(placeholder)
++              decrementPendingWrites()
++              return
++            }
++
++            return storage._removeFile(req, fileInfo, function () {
++              appender.removePlaceholder(placeholder)
++              decrementPendingWrites()
++            })
++          }
++
+           appender.replacePlaceholder(placeholder, fileInfo)
+           uploadedFiles.push(fileInfo)
+           decrementPendingWrites()
+`,
+  },
 ];

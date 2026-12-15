@@ -228,6 +228,17 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["\\E i \\in 1..2147483647 : i = 3", "success"],
+    ["\\A i \\in 1..2147483647 : i < 3", "assumption-violation"],
+  ])(
+    "evaluates %s without allocating the interval, where TLC's Tool#contexts runs out of memory",
+    async (assumption, status) => {
+      const result = await checkModule(`ASSUME ${assumption}`);
+      expect(result.status).toBe(status);
+    },
+  );
+
   it("prints UNION {Nat} in the message of a failed Len, where TLC's UnionValue#toString fails to enumerate it", async () => {
     const result = await checkModule("ASSUME Len(UNION {Nat, Nat}) = 0");
     expect(result.violation?.message).toBe(
@@ -342,6 +353,22 @@ describe("evaluation errors match TLC", () => {
       ]).toEqual([75, "Requested array size exceeds VM limit", sources]);
     },
   );
+
+  it("names the sources of the first variable in TLC's order that a replayed successor can't fingerprint, as TLCStateMut#fingerPrint walks them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANT Server\nVARIABLES msgs, pending\nInit == msgs = {} /\\ pending = [s \\in Server |-> 0]\nRequest(s, t) ==\n  LET m == [type |-> SUBSET \"req\", src |-> s, dst |-> t]\n  IN /\\ msgs' = msgs \\cup {m}\n     /\\ pending' = [pending EXCEPT ![s] = m]\nNext == \\E s, t \\in Server : s # t /\\ Request(s, t)\n====",
+      config: "CONSTANT Server = {s1, s2}\nINIT Init\nNEXT Next",
+    });
+    expect(
+      result.failure?.fingerprint?.sources.map((source) => {
+        const range = source.location.range;
+        return (
+          range && `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`
+        );
+      }),
+    ).toEqual(["6:12-6:56", "6:22-6:33"]);
+  });
 
   it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
     const result = await check({

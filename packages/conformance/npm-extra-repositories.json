@@ -498,5 +498,40 @@
     "name": "react-dom-old",
     "repository": "https://github.com/facebook/react.git",
     "commit": "9725065eb4054be5a223b16d28de0aeda91f4464"
+  },
+  {
+    "name": "socket.io-parser-old",
+    "repository": "https://github.com/socketio/socket.io-parser.git",
+    "commit": "c7514b5aa638d8b779c72a1172a2a694e97b15b7"
+  },
+  {
+    "name": "multer-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "2e2af08157c66cbbc76539ccbd8869097a0c8feb"
+  },
+  {
+    "name": "next-old",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "f4552826e1ed15fbeb951be552d67c5a08ad0672"
+  },
+  {
+    "name": "vm2-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "7e3954ea718be8d41e4ffb452d50e7468e9542ed"
+  },
+  {
+    "name": "multer-fd-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "2e2af08157c66cbbc76539ccbd8869097a0c8feb"
+  },
+  {
+    "name": "multer-late-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "35979e5afbb814bdb4b750ce028b125eb84c53af"
+  },
+  {
+    "name": "multer-orphan-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "4e8edf50dbb5ddec213b6253642cbc08ce0225a7"
   }
 ]
