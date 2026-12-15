@@ -1921,7 +1921,7 @@ const chargeBindings = (enumerators: ChargedEnumerator[]) => {
 };
 
 interface ListedBound {
-  kind: "Listed";
+  kind: "Normalized" | "Streamed";
   value: Value;
   elements: Value[] | IntervalValue | LazySubsets;
 }
@@ -1961,19 +1961,19 @@ export const getChargedElements = <Elements>(
 export const getChargedBound = (
   coverage: Coverage,
   value: Value,
-  isNormalized: boolean,
+  kind: ListedBound["kind"],
   getElements: () => Value[] | IntervalValue | LazySubsets,
 ): ChargedBound => {
-  const drained = isNormalized ? drainChargedSet(coverage, value, false) : undefined;
+  const drained = kind === "Normalized" ? drainChargedSet(coverage, value, false) : undefined;
   return drained === undefined
-    ? { kind: "Listed", value, elements: getChargedElements(coverage, value, getElements) }
+    ? { kind, value, elements: getChargedElements(coverage, value, getElements) }
     : { kind: "Drained", value, elements: drained };
 };
 
 export const createBoundEnumerator = (coverage: Coverage, bound: ChargedBound) =>
   bound.kind === "Drained"
     ? createListEnumerator(coverage, getValueNode(coverage, bound.value), bound.elements.length)
-    : createChargedEnumerator(coverage, bound.value, bound.elements, true);
+    : createChargedEnumerator(coverage, bound.value, bound.elements, bound.kind === "Normalized");
 
 export const chargeContexts = (coverage: Coverage, bounds: ChargedBound[]) =>
   chargeBindings(bounds.map((bound) => createBoundEnumerator(coverage, bound)));

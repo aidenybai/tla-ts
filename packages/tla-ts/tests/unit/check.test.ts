@@ -10443,6 +10443,30 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
   );
 
   it.each([
+    ["1.7.4", 8, 42],
+    ["master", 17, 50],
+  ] as const)(
+    "charges each draw from a quantifier bound in TLC %s order",
+    async (version, functionCost, tupleCost) => {
+      const getNext = async (next: string) =>
+        formatCoverage(
+          await check({
+            source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+            config: "INIT Init\nNEXT Next",
+            coverage: 1,
+            version,
+          }),
+        )?.at(-1);
+      expect(await getNext("(\\A f \\in [{1,2} -> {x,x+1}] : f[1] = f[1]) /\\ x' = x")).toContain(
+        `line 5, col 19 to line 5, col 36 of module M: 1:${functionCost}`,
+      );
+      expect(await getNext("(\\A f,g \\in {x,x+1} \\X {0,1} : f=f /\\ g=g) /\\ x' = x")).toContain(
+        `line 5, col 21 to line 5, col 36 of module M: 1:${tupleCost}`,
+      );
+    },
+  );
+
+  it.each([
     [
       "\\E over filters that share an element",
       "x' = x /\\ \\E s \\in {t \\in (1..2) \\X {0} : TRUE} \\cup {t \\in (1..3) \\X {0} : TRUE} : FALSE",

@@ -1016,7 +1016,7 @@ export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Co
   const version = context.environment.runtime.version;
   return mapBoundSets(bounds, (set) => {
     const value = evaluate(set, context);
-    return getChargedBound(coverage, value, version !== "1.7.4", () =>
+    return getChargedBound(coverage, value, version === "1.7.4" ? "Streamed" : "Normalized", () =>
       getQuantifierElements(value, set, version),
     );
   });
@@ -4451,7 +4451,7 @@ const compileSetComprehension = (
     return (context) => {
       const base = evaluateSet(context);
       normalizeChoices(base, expression);
-      const bound = getChargedBound(coverage, base, true, () =>
+      const bound = getChargedBound(coverage, base, "Normalized", () =>
         getNormalizedElements(base, set, context.environment.runtime.version),
       );
       return choose(context, bound.elements, createBoundEnumerator(coverage, bound));
