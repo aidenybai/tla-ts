@@ -275066,4 +275066,204 @@ index 3caa3e9..ff49241 100644
      if (typeof buffer === 'string') buffer = b4a.from(buffer)
 `,
   },
+  {
+    name: "ipaddr-octal-old",
+    version: "2.5.0",
+    file: "lib/ipaddr.js",
+    line: 952,
+    project: "ipaddr.js",
+    slug: "ipaddr-octal-octet-mismatch",
+    title: "an octal octet is read as decimal inside an ipv4 mapped ipv6 literal",
+    summary:
+      "the address parser reads the dotted quad `010.0.0.1` as 8.0.0.1 on its own, because a leading zero means octal, but reads the same quad as 10.0.0.1 when it sits inside an ipv6 literal, because the mapped branch uses a plain decimal parse. A client address taken from a header and normalised for a trusted proxy rule therefore arrives as 10.0.0.1, with its range reported as private, when the address is really the public 8.0.0.1, so an allowlist or rate limit keyed on the parsed address treats one host as another (or trusts one it should not). No CVE covers 2.5.0.",
+    example:
+      "the record parses the octal quad on its own and inside a mapped ipv6 address, then six ordinary forms. On 2.5.0 the mapped form decodes to 10.0.0.1; with the record's patch both spellings decode to 8.0.0.1, and decimal, hexadecimal, integer and loopback forms keep their values.",
+    cause:
+      "the ipv4 parser sends each octet through the helper that honours a leading zero as octal, while the mapped branch of the ipv6 parser calls the plain decimal parse on the same four groups. The patch routes those four calls through the same helper.",
+    action: "ParseAddress()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noMappedOctalDrift",
+    property:
+      "the record parses an octal quad on its own and inside a mapped ipv6 address and six ordinary forms, and `noMappedOctalDrift` requires both octal spellings to agree while the ordinary forms keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseAddress>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/ipaddr.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseAddress = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noMappedOctalDrift = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const ipaddr = loaded.default ?? loaded;
+
+const textOf = (text) => {
+  const address = ipaddr.parse(text);
+  if (address.kind() === "ipv6" && address.isIPv4MappedAddress()) {
+    return address.toIPv4Address().toString();
+  }
+  return address.toString();
+};
+
+const safe = (text) => {
+  try {
+    return textOf(text);
+  } catch (error) {
+    return "reject";
+  }
+};
+
+const dotted = safe("010.0.0.1");
+const mapped = safe("::ffff:010.0.0.1");
+
+const leaked = dotted === "8.0.0.1" && mapped === "10.0.0.1";
+const fixed = dotted === "8.0.0.1" && mapped === "8.0.0.1";
+
+const controls =
+  safe("1.2.3.4") === "1.2.3.4" &&
+  safe("::ffff:1.2.3.4") === "1.2.3.4" &&
+  safe("0x0a.0.0.1") === "10.0.0.1" &&
+  safe("::ffff:0x0a.0.0.1") === "10.0.0.1" &&
+  safe("16909060") === "1.2.3.4" &&
+  safe("::ffff:16909060") === "reject" &&
+  safe("::1") === "::1" &&
+  ipaddr.isValid("1.2.3.256") === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/ipaddr.js b/lib/ipaddr.js
+index f821948..1e4b919 100644
+--- a/lib/ipaddr.js
++++ b/lib/ipaddr.js
+@@ -951,6 +951,6 @@
+                 octets = [
+-                    parseInt(match[2]),
+-                    parseInt(match[3]),
+-                    parseInt(match[4]),
+-                    parseInt(match[5])
++                    parseIntAuto(match[2]),
++                    parseIntAuto(match[3]),
++                    parseIntAuto(match[4]),
++                    parseIntAuto(match[5])
+                 ];
+`,
+  },
+  {
+    name: "csvcast-hex-old",
+    version: "7.0.3",
+    file: "packages/csv-parse/lib/api/index.js",
+    line: 848,
+    project: "csv-parse",
+    slug: "csv-parse-cast-hex-zeros",
+    title: "casting turns a hexadecimal or binary field into zero",
+    summary:
+      "with casting enabled, a csv field holding `0x10` is read as the number 0: the float test accepts anything the numeric conversion accepts, while the value it returns comes from a prefix parse that stops at the `x`. Every hexadecimal, binary or `0o` prefixed field in an uploaded csv therefore collapses to zero, so a row whose id column held `0x10` is stored as id 0 and a row of `0b101`, `0o17` or `0x1a` is indistinguishable from a row of zero. No CVE covers 7.0.3.",
+    example:
+      "the record parses a one column document with casting enabled, then six ordinary fields. On 7.0.3 the hexadecimal field becomes 0; with the record's patch it stays the text `0x10`, and decimal, exponent, negative, text and infinity fields keep their results.",
+    cause:
+      "the float test mixes a full numeric conversion with a prefix parse, so for `0x10` the two disagree (16 against 0) and the cast returns the prefix parse's 0. The patch requires both conversions to agree on a finite number, which leaves non decimal text as text.",
+    action: "CastField()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noCastMangling",
+    property:
+      "the record parses a hexadecimal field and six ordinary fields with casting enabled, and `noCastMangling` requires the hexadecimal text to stay text while the ordinary fields keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CastField>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/csv-parse/lib/sync.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CastField = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noCastMangling = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const csv = loaded.default ?? loaded;
+
+const cast = (text, options) => {
+  try {
+    return JSON.stringify(csv.parse(text, options));
+  } catch (error) {
+    return "reject";
+  }
+};
+
+const hex = cast("id\\n0x10\\n", { columns: true, cast: true });
+
+const leaked = hex === '[{"id":0}]';
+const fixed = hex === '[{"id":"0x10"}]';
+
+const controls =
+  cast("id\\n16\\n", { columns: true, cast: true }) === '[{"id":16}]' &&
+  cast("id\\n1e3\\n", { columns: true, cast: true }) === '[{"id":1000}]' &&
+  cast("id\\n-0.5\\n", { columns: true, cast: true }) === '[{"id":-0.5}]' &&
+  cast("id\\n0x10\\n", { columns: true }) === '[{"id":"0x10"}]' &&
+  cast("id\\nabc\\n", { columns: true, cast: true }) === '[{"id":"abc"}]' &&
+  cast("id\\nInfinity\\n", { columns: true, cast: true }) === '[{"id":"Infinity"}]';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/csv-parse/lib/api/index.js b/packages/csv-parse/lib/api/index.js
+index 8f69bf9..3be059f 100644
+--- a/packages/csv-parse/lib/api/index.js
++++ b/packages/csv-parse/lib/api/index.js
+@@ -848,3 +848,8 @@ const transform = function (original_options = {}) {
+     __isFloat: function (value) {
+-      return value - parseFloat(value) + 1 >= 0; // Borrowed from jquery
++      const number = Number(value);
++      return (
++        value - parseFloat(value) + 1 >= 0 && // Borrowed from jquery
++        Number.isFinite(number) &&
++        parseFloat(value) === number
++      );
+     },
+`,
+  },
 ];

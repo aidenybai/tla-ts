@@ -1173,5 +1173,15 @@
     "name": "tarstream-name-old",
     "repository": "https://github.com/mafintosh/tar-stream.git",
     "commit": "9ac0eb519365346a94dbbe9fc275b0c19d4a89e5"
+  },
+  {
+    "name": "ipaddr-octal-old",
+    "repository": "https://github.com/whitequark/ipaddr.js.git",
+    "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
+  },
+  {
+    "name": "csvcast-hex-old",
+    "repository": "https://github.com/adaltas/node-csv.git",
+    "commit": "594c6469c4a7376c1048d13c47859c2f91674206"
   }
 ]
