@@ -260248,4 +260248,106 @@ index 5b5ccc2..3f6a522 100644
 +};
 `,
   },
+  {
+    name: "tough-cookie-old",
+    version: "4.1.2",
+    file: "lib/memstore.js",
+    line: 42,
+    project: "tough-cookie",
+    slug: "tough-cookie-proto-domain-pollution",
+    title: "a cookie whose domain was __proto__ wrote its path onto Object.prototype",
+    summary:
+      "the in-memory store keyed domains on a plain object, so a cookie with `Domain=__proto__` reached `Object.prototype` and set `/notauth` on every object, which also hid cookies for other domains (CVE-2023-26136).",
+    example:
+      "upstream's regression test sets `Slonser=polluted; Domain=__proto__; Path=/notauth` and then asserts that a bare `{}` has no `/notauth` property. In 4.1.2 that assertion fails: the domain lookup finds the inherited `Object.prototype` instead of creating an entry, so the path map is written onto the global prototype, and a second cookie for `google.com` with the same path reads back as the empty string.",
+    cause:
+      "`this.idx` and every domain and path map were plain objects, so a `__proto__` key was a prototype assignment rather than a property. The fix creates each with `Object.create(null)`, which has no prototype to inherit, as upstream 4.1.3 ships.",
+    action: "setCookie()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "isolatesStore",
+    property:
+      "the record stores a cookie with domain `__proto__` and one for `google.com`, then `isolatesStore` requires a bare object to have no `/notauth` property and the `google.com` request to still return `Auth=Lol`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ auth = FALSE
+
+State 2: <setCookie>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ auth = FALSE`,
+    states: 2,
+    dependencies: ["psl@1.9.0", "punycode@2.3.1", "universalify@0.2.0", "url-parse@1.5.10"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let auth = false;
+
+export const setCookie = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  auth = outputs.auth === "Auth=Lol";
+};
+
+export const isolatesStore = () => !tested || (!leaked && auth);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const tough = require("./package/lib/cookie.js");
+
+const jar = new tough.CookieJar(undefined, { rejectPublicSuffixes: false });
+jar.setCookieSync("Slonser=polluted; Domain=__proto__; Path=/notauth", "https://__proto__/admin");
+jar.setCookieSync("Auth=Lol; Domain=google.com; Path=/notauth", "https://google.com/");
+
+const leaked = "/notauth" in {};
+const auth = jar.getCookieStringSync("https://google.com/notauth");
+
+console.log(JSON.stringify({ leaked, auth }));
+`,
+    patch: `diff --git a/lib/memstore.js b/lib/memstore.js
+index 001ca93..f313bbf 100644
+--- a/lib/memstore.js
++++ b/lib/memstore.js
+@@ -41,3 +41,3 @@ class MemoryCookieStore extends Store {
+     this.synchronous = true;
+-    this.idx = {};
++    this.idx = Object.create(null);
+     const customInspectSymbol = getCustomInspectSymbol();
+@@ -113,6 +113,6 @@ class MemoryCookieStore extends Store {
+     if (!this.idx[cookie.domain]) {
+-      this.idx[cookie.domain] = {};
++      this.idx[cookie.domain] = Object.create(null);
+     }
+     if (!this.idx[cookie.domain][cookie.path]) {
+-      this.idx[cookie.domain][cookie.path] = {};
++      this.idx[cookie.domain][cookie.path] = Object.create(null);
+     }
+@@ -148,3 +148,3 @@ class MemoryCookieStore extends Store {
+   removeAllCookies(cb) {
+-    this.idx = {};
++    this.idx = Object.create(null);
+     return cb(null);
+@@ -198,5 +198,5 @@ function inspectFallback(val) {
+   if (domains.length === 0) {
+-    return "{}";
++    return "[Object: null prototype] {}";
+   }
+-  let result = "{\\n";
++  let result = "[Object: null prototype] {\\n";
+   Object.keys(val).forEach((domain, i) => {
+@@ -214,3 +214,3 @@ function formatDomain(domainName, domainValue) {
+   const indent = "  ";
+-  let result = \`\${indent}'\${domainName}': {\\n\`;
++  let result = \`\${indent}'\${domainName}': [Object: null prototype] {\\n\`;
+   Object.keys(domainValue).forEach((path, i, paths) => {
+@@ -228,3 +228,3 @@ function formatPath(pathName, pathValue) {
+   const indent = "    ";
+-  let result = \`\${indent}'\${pathName}': {\\n\`;
++  let result = \`\${indent}'\${pathName}': [Object: null prototype] {\\n\`;
+   Object.keys(pathValue).forEach((cookieName, i, cookieNames) => {
+`,
+  },
 ];

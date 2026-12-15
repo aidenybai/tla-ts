@@ -453,5 +453,10 @@
     "name": "ip-old",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "5dc3b2f3f4b4690fa9a918fa5085b6fca9979fca"
+  },
+  {
+    "name": "tough-cookie-old",
+    "repository": "https://github.com/salesforce/tough-cookie.git",
+    "commit": "b1a8898ee3f8af52c6c1c355555d9f50ebe626ce"
   }
 ]
