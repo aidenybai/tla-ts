@@ -2989,9 +2989,16 @@ const getTaggedValueTest = (expression: Expression): ((value: Value) => boolean)
   }
 };
 
-const getSetCost = (coverage: Coverage, expression: Expression, sets?: Value[] | Value) => {
+const getSetCost = (
+  coverage: Coverage,
+  expression: Expression,
+  sets: Value[] | Value,
+  domain?: Value,
+) => {
   const node = coverage.expressions[coverage.current] === expression ? coverage.current : undefined;
-  return node !== undefined || (sets !== undefined && hasSetCosts(coverage, sets))
+  return node !== undefined ||
+    hasSetCosts(coverage, sets) ||
+    (domain !== undefined && isCostedSet(coverage, domain))
     ? { node, charges: coverage }
     : undefined;
 };
@@ -3606,11 +3613,10 @@ const compileCoveredBuiltin = (
   }
   if (builtin.name === "SUBSET" && args.length === 1 && isValueArgument(args[0], environment)) {
     const base = getEvaluator(args[0], environment);
-    return (context): Value => ({
-      kind: "Subset",
-      base: base(context),
-      cost: getSetCost(coverage, expression),
-    });
+    return (context): Value => {
+      const set = base(context);
+      return { kind: "Subset", base: set, cost: getSetCost(coverage, expression, set) };
+    };
   }
   if (builtin.name === "UNION" && args.length === 1 && isValueArgument(args[0], environment)) {
     const base = getEvaluator(args[0], environment);
@@ -4751,7 +4757,7 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       return (context) => {
         const keys = domain(context);
         const values = range(context);
-        return createFunctionSet(keys, values, getSetCost(coverage, expression, values));
+        return createFunctionSet(keys, values, getSetCost(coverage, expression, values, keys));
       };
     }
     case "Record":

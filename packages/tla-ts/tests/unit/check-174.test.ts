@@ -284,6 +284,10 @@ describe("check matches TLC 1.7.4", () => {
     ["{} \\X S", 0, 0],
     ["[one : S, two : {}]", 1, 1],
     ["S \\X {} \\X S", 1, 1],
+    ["[(S \\X {0}) -> {0}]", 3, 2],
+    ["SUBSET [a:S]", 3, 2],
+    ["SUBSET [{0} -> S]", 3, 2],
+    ["[(S \\X {0}) -> S]", 13, 4],
   ])(
     "charges the caller's set when a nested function draws from %s",
     async (domain, first, second) => {
