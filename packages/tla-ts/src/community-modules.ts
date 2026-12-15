@@ -345,7 +345,7 @@ const VECTOR_CLOCKS_OPERATORS: Builtin[] = [
         entries.push({ value, clock, time, hosts, parents: new Set(), children: new Set() });
       }
       // VectorClocks keeps each host's log in a HashMap, whose order follows TLC's fingerprints.
-      const hostLogs = getHashMapOrder([...logs.values()], (hostLog) =>
+      const hostLogs = getHashMapOrder(logs.values(), (hostLog) =>
         getLongHash(getTlcFingerprint([hostLog.host])),
       );
       for (const hostLog of hostLogs) {

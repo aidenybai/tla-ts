@@ -452,7 +452,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           actions.set(step.action.name, (actions.get(step.action.name) ?? 0) + 1);
         }
         // TLC's SimulationWorker counts the actions of a behavior in a HashMap.
-        const counts = getHashMapOrder([...actions.keys()], getJavaHashCode).map(
+        const counts = getHashMapOrder(actions.keys(), getJavaHashCode).map(
           (name): [string, Value] => [name, actions.get(name) ?? 0],
         );
         return createTlcRecord([

@@ -18,11 +18,19 @@ export const getHashMapCapacity = (size: number) => {
 export const getHashMapBucket = (hash: number, capacity: number) =>
   (hash ^ (hash >>> 16)) & (capacity - 1);
 
-export const getHashMapOrder = <Key>(keys: Key[], getHashCode: (key: Key) => number) => {
+export const getHashMapOrder = <Key>(keys: Iterable<Key>, getHashCode: (key: Key) => number) => {
   const unique = [...new Set(keys)];
   const capacity = getHashMapCapacity(unique.length);
-  return unique
-    .map((key, index) => ({ key, index, bucket: getHashMapBucket(getHashCode(key), capacity) }))
-    .sort((left, right) => left.bucket - right.bucket || left.index - right.index)
-    .map((entry) => entry.key);
+  const buckets = unique.map((key) => getHashMapBucket(getHashCode(key), capacity));
+  if (buckets.length < 2) return unique;
+  const ends = new Uint32Array(capacity);
+  for (let index = 0; index < buckets.length; index++) ends[buckets[index]]++;
+  for (let bucket = 1; bucket < capacity; bucket++) ends[bucket] += ends[bucket - 1];
+  const ordered: Key[] = [];
+  ordered.length = unique.length;
+  for (let index = unique.length - 1; index >= 0; index--) {
+    const bucket = buckets[index];
+    ordered[--ends[bucket]] = unique[index];
+  }
+  return ordered;
 };
