@@ -216,7 +216,10 @@ const getBinding = (env: Env | undefined, index: number): Binding => {
 
 export const push = (env: Env | undefined, binding: Binding): Env => ({ binding, rest: env });
 
-const UNTYPED_DECL_BINDING: Binding = { kind: "unsupported", reason: "a declaration without a type" };
+const UNTYPED_DECL_BINDING: Binding = {
+  kind: "unsupported",
+  reason: "a declaration without a type",
+};
 
 const inferType = (
   encoder: Encoder,

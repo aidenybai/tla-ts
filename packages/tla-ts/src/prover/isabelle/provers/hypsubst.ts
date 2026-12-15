@@ -195,9 +195,7 @@ const mkEqs = (data: HypsubstData, isBound: boolean, thm: Thm): Thm[] => {
   if (pair === undefined) return [];
   const inspected = inspectPair(isBound, false, pair[0], pair[1]);
   if (inspected === undefined) return [];
-  return inspected[0]
-    ? [rs(thm, data.eqReflection)]
-    : [symmetric(rs(thm, data.eqReflection))];
+  return inspected[0] ? [rs(thm, data.eqReflection)] : [symmetric(rs(thm, data.eqReflection))];
 };
 
 const genHypSubstTac = (context: HypsubstContext, isBound: boolean): GoalTactic =>

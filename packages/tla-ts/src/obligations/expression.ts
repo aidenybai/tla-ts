@@ -451,7 +451,11 @@ export const createContextMap = <State>(
     const context: Hyp[] = [];
     context.length = len;
     let cursor = len - 1;
-    for (let node: MappedPrefix<State> | undefined = prefix; node !== undefined; node = node.parent) {
+    for (
+      let node: MappedPrefix<State> | undefined = prefix;
+      node !== undefined;
+      node = node.parent
+    ) {
       if (node.hyp !== undefined) context[cursor--] = node.hyp;
     }
     return { state: prefix.state, context };

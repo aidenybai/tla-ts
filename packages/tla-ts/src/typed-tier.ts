@@ -157,12 +157,7 @@ configureTypedTierRuntime({
   getSetHeaderExtension,
 });
 
-export {
-  createChunkExpander,
-  type TypedChunk,
-  type TypedChunkResult,
-  type TypedWorkerProgram,
-};
+export { createChunkExpander, type TypedChunk, type TypedChunkResult, type TypedWorkerProgram };
 
 interface IntType {
   kind: "Int";
@@ -5933,7 +5928,15 @@ const compileExcept = (
             const idxCode = located.index;
             const valNum = Number(valCode);
             const bitShift =
-              pack.bits === 1 ? 0 : pack.bits === 2 ? 1 : pack.bits === 4 ? 2 : pack.bits === 8 ? 3 : -1;
+              pack.bits === 1
+                ? 0
+                : pack.bits === 2
+                  ? 1
+                  : pack.bits === 4
+                    ? 2
+                    : pack.bits === 8
+                      ? 3
+                      : -1;
             if (
               /^v\d+$/.test(baseCode) &&
               /^\d+$/.test(valCode) &&
@@ -9915,7 +9918,9 @@ const compileSpec = (
           const word = getName(program, "w");
           return `{ const ${word} = ${scalar}; a = Math.imul(a ^ ${word}, 0x85ebca6b); a = (a << 13) | (a >>> 19); b = Math.imul(b ^ ((${word} + 0x9e3779b9) | 0), 0x27d4eb2d); b = (b << 15) | (b >>> 17); }`;
         })
-        .join(" ")} a = Math.imul(a ^ (a >>> 16) ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ (b >>> 16) ^ a, 0x165667b1); b ^= b >>> 15;`
+        .join(
+          " ",
+        )} a = Math.imul(a ^ (a >>> 16) ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ (b >>> 16) ^ a, 0x165667b1); b ^= b >>> 15;`
     : writers
         .map((writer, index) => {
           const firstSeed = mixHash(0x811c9dc5 ^ index);

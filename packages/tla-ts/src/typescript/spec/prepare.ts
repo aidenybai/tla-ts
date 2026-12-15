@@ -11,7 +11,12 @@ import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, type Value } from "../../values";
 import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
-import { convertStreamToBinary, encodeGraph, lazyValue, type EncodedGraph } from "../../graph-codec";
+import {
+  convertStreamToBinary,
+  encodeGraph,
+  lazyValue,
+  type EncodedGraph,
+} from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
 import {
@@ -426,7 +431,10 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
   const decodeBase64 = (text: string | undefined): Uint8Array =>
     text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
   const graphBinary = convertStreamToBinary(prepared.graph.stream, prepared.graph.tables[3]);
-  const extBinary = convertStreamToBinary(prepared.extensions.stream, prepared.extensions.tables[3]);
+  const extBinary = convertStreamToBinary(
+    prepared.extensions.stream,
+    prepared.extensions.tables[3],
+  );
   const binaryLayout: [number, number][] = [
     pushChunk(graphBinary.bytes, false),
     pushChunk(decodeBase64(prepared.graph.bytes), true),

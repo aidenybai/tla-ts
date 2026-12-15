@@ -750,7 +750,10 @@ const bicomposeAux = (
       tpairs =
         unifier.tpairs.length === 0
           ? EMPTY_TPAIRS
-          : unifier.tpairs.map((pair): Tpair => [normTerm(envir, pair[0]), normTerm(envir, pair[1])]);
+          : unifier.tpairs.map((pair): Tpair => [
+              normTerm(envir, pair[0]),
+              normTerm(envir, pair[1]),
+            ]);
       if (above(envir, state.maxidx)) {
         let nextConclusion = parts.conclusion;
         if (isLifted) {
@@ -762,7 +765,8 @@ const bicomposeAux = (
             nextConclusion = mkImplies(normTerm(envir, newPremises[pos]), nextConclusion);
           }
         }
-        prop = parts.before.length === 0 ? nextConclusion : listImplies(parts.before, nextConclusion);
+        prop =
+          parts.before.length === 0 ? nextConclusion : listImplies(parts.before, nextConclusion);
       } else {
         if (flags.match) return rest;
         let nextConclusion = normTerm(envir, parts.conclusion);

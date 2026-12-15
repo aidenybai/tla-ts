@@ -41,12 +41,7 @@ export const SET_CONSTRUCTORS = new Set([
   "TLA.recordset",
 ]);
 
-export const FUNCTION_CONSTRUCTORS = new Set([
-  "TLA.Fcn",
-  "TLA.except",
-  "TLA.oneArg",
-  "TLA.extend",
-]);
+export const FUNCTION_CONSTRUCTORS = new Set(["TLA.Fcn", "TLA.except", "TLA.oneArg", "TLA.extend"]);
 
 export const isVariable = (expression: Expr, name: string) =>
   expression.kind === "var" && expression.symbol === name;

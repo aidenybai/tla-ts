@@ -484,7 +484,11 @@ const substBoundAt = (arg: Term, level: number, term: Term): Term => {
     case "Abs":
       return updateAbs(term, substBoundAt(arg, level + 1, term.body));
     case "App":
-      return updateApp(term, substBoundAt(arg, level, term.fun), substBoundAt(arg, level, term.arg));
+      return updateApp(
+        term,
+        substBoundAt(arg, level, term.fun),
+        substBoundAt(arg, level, term.arg),
+      );
     default:
       return term;
   }

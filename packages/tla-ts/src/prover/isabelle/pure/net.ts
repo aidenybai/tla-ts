@@ -136,7 +136,10 @@ const collectRands = <Item>(
   }
 };
 
-const lookupAtom = <Item>(net: Extract<Net<Item>, { kind: "Net" }>, term: Term): Net<Item> | undefined => {
+const lookupAtom = <Item>(
+  net: Extract<Net<Item>, { kind: "Net" }>,
+  term: Term,
+): Net<Item> | undefined => {
   if (term.kind === "Const" || term.kind === "Free") {
     return lookupFastStringTable(net.atoms, term.name);
   }

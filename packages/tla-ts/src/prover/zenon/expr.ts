@@ -424,13 +424,13 @@ const formatVarName = (index: number) => {
   return VAR_PREFIX + letters;
 };
 
-export type AppFrameStep = {
+export interface AppFrameStep {
   kind: "app";
   symbol: string;
   symbolId: number;
   args: readonly Expr[];
   position: number;
-};
+}
 
 export type FrameStep = { kind: "not" } | AppFrameStep;
 
@@ -461,10 +461,7 @@ const isSameSteps = (left: readonly FrameStep[], right: readonly FrameStep[]): b
     const rightStep = right[index];
     if (leftStep.kind !== rightStep.kind) return false;
     if (leftStep.kind === "app" && rightStep.kind === "app") {
-      if (
-        leftStep.symbolId !== rightStep.symbolId ||
-        leftStep.position !== rightStep.position
-      ) {
+      if (leftStep.symbolId !== rightStep.symbolId || leftStep.position !== rightStep.position) {
         return false;
       }
       const leftArgs = leftStep.args;
@@ -826,7 +823,11 @@ export const createExpressions = () => {
     for (;;) {
       const storedSym = triples[base];
       if (storedSym === 0) break;
-      if (storedSym === symbolId && triples[base + 1] === firstId && triples[base + 2] === secondId) {
+      if (
+        storedSym === symbolId &&
+        triples[base + 1] === firstId &&
+        triples[base + 2] === secondId
+      ) {
         return binVal[slot] as AppExpr;
       }
       slot = (slot + 1) & mask;

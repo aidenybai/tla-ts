@@ -622,10 +622,7 @@ export const forEachDefinitionExpression = (
 
 const NO_CHILDREN: readonly Expression[] = [];
 
-export const forEachChild = (
-  expression: Expression,
-  visit: (child: Expression) => void,
-): void => {
+export const forEachChild = (expression: Expression, visit: (child: Expression) => void): void => {
   switch (expression.kind) {
     case "Number":
     case "Decimal":
@@ -913,7 +910,8 @@ export const someChild = (
       return predicate(expression.record);
     case "Product": {
       const factors = expression.factors;
-      for (let index = 0; index < factors.length; index++) if (predicate(factors[index])) return true;
+      for (let index = 0; index < factors.length; index++)
+        if (predicate(factors[index])) return true;
       return false;
     }
     case "BoxAction":

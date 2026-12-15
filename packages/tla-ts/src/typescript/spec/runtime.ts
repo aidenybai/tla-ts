@@ -11,12 +11,7 @@ import {
   type Library,
 } from "./library";
 import type { RuntimeRealm } from "./realm";
-export {
-  getHostLocale,
-  getHostRealmFacts,
-  getLocaleEntry,
-  LOCALE_METHODS,
-} from "./host-locale";
+export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 export { getHostCalendars, getHostDateFormat, getHostTimeZone } from "./host-intl-data";
 
 const DEFINITIONS = [

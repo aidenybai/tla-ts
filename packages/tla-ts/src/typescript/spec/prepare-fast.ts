@@ -12,20 +12,9 @@ import {
   type LazyCell,
 } from "../../graph-codec";
 import { createModuleView } from "../../module-view";
-import {
-  foldNames,
-  type Family,
-  getJsTlaTextsHash,
-  HOOKS,
-  readJsTlaTexts,
-} from "./library";
+import { foldNames, type Family, getJsTlaTextsHash, HOOKS, readJsTlaTexts } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
-import {
-  getRuntimeRealmKey,
-  type HostRealm,
-  type RealmQuery,
-  recordHostRealm,
-} from "./realm";
+import { getRuntimeRealmKey, type HostRealm, type RealmQuery, recordHostRealm } from "./realm";
 
 interface Stub {
   name: string;

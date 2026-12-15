@@ -1,7 +1,6 @@
 import { TlaError } from "../../errors";
-import type * as HostIntlData from "./host-intl-data";
 
-export type HostIntlDataModule = typeof HostIntlData;
+export type HostIntlDataModule = typeof import("./host-intl-data");
 
 let loaded: HostIntlDataModule | undefined;
 

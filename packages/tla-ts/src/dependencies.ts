@@ -529,11 +529,7 @@ const createSccScratch = (count: number): SccScratch => ({
   componentStarts: new Int32Array(count + 1),
 });
 
-const computeSccOrder = (
-  edges: EdgeLists,
-  scratch?: SccScratch,
-  reuseOutput = false,
-): SccOrder => {
+const computeSccOrder = (edges: EdgeLists, scratch?: SccScratch, reuseOutput = false): SccOrder => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;

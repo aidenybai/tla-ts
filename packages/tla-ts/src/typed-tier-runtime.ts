@@ -121,9 +121,7 @@ export interface CompiledSpec {
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
   hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
-  createFastEmit?: (
-    context: FastEmitContext,
-  ) => (successor: Plain[], isUnchanged: boolean) => void;
+  createFastEmit?: (context: FastEmitContext) => (successor: Plain[], isUnchanged: boolean) => void;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.
@@ -206,7 +204,9 @@ let activeIntervalSize = (low: number, high: number) => {
 };
 let activeGetMaximumSetSize = () => activeMaximumSetSize;
 let activeGetZeroRunTable: ((length: number) => Int32Array | undefined) | undefined;
-let activeGetZeroRunTableBatch: ((lengths: readonly number[]) => Map<number, Int32Array>) | undefined;
+let activeGetZeroRunTableBatch:
+  | ((lengths: readonly number[]) => Map<number, Int32Array>)
+  | undefined;
 let activeGetExtension: ((value: unknown) => readonly number[]) | undefined;
 let activeCombineExtensions:
   | ((
@@ -351,7 +351,7 @@ export class RecPool {
         if (record.length === 2) {
           const a = record[0];
           const b = record[1];
-          if (typeof a === "number" && typeof b === "number" && (a >>> 0) < 4 && (b >>> 0) < 32) {
+          if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
             this.fast2[(a << 5) | b] = 1 << id;
           }
         } else if (record.length === 3) {
@@ -362,9 +362,9 @@ export class RecPool {
             typeof a === "number" &&
             typeof b === "number" &&
             typeof c === "number" &&
-            (a >>> 0) < 4 &&
-            (b >>> 0) < 16 &&
-            (c >>> 0) < 16
+            a >>> 0 < 4 &&
+            b >>> 0 < 16 &&
+            c >>> 0 < 16
           ) {
             this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
           }
@@ -654,7 +654,7 @@ export class RecPool {
     if (length === 2) {
       const a = record[0];
       const b = record[1];
-      if (typeof a === "number" && typeof b === "number" && (a >>> 0) < 4 && (b >>> 0) < 32) {
+      if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
         this.fast2[(a << 5) | b] = 1 << id;
       }
     } else if (length === 3) {
@@ -665,9 +665,9 @@ export class RecPool {
         typeof a === "number" &&
         typeof b === "number" &&
         typeof c === "number" &&
-        (a >>> 0) < 4 &&
-        (b >>> 0) < 16 &&
-        (c >>> 0) < 16
+        a >>> 0 < 4 &&
+        b >>> 0 < 16 &&
+        c >>> 0 < 16
       ) {
         this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
       }
@@ -772,8 +772,8 @@ export class RecPool {
     if (
       typeof first === "number" &&
       typeof second === "number" &&
-      (first >>> 0) < 4 &&
-      (second >>> 0) < 32
+      first >>> 0 < 4 &&
+      second >>> 0 < 32
     ) {
       return (mask & this.fast2[(first << 5) | second]) !== 0;
     }
@@ -787,9 +787,9 @@ export class RecPool {
       typeof first === "number" &&
       typeof second === "number" &&
       typeof third === "number" &&
-      (first >>> 0) < 4 &&
-      (second >>> 0) < 16 &&
-      (third >>> 0) < 16
+      first >>> 0 < 4 &&
+      second >>> 0 < 16 &&
+      third >>> 0 < 16
     ) {
       return (mask & this.fast3[(first << 8) | (second << 4) | third]) !== 0;
     }
@@ -806,8 +806,8 @@ export class RecPool {
     if (
       typeof first === "number" &&
       typeof second === "number" &&
-      (first >>> 0) < 4 &&
-      (second >>> 0) < 32
+      first >>> 0 < 4 &&
+      second >>> 0 < 32
     ) {
       return this.fast2[(first << 5) | second];
     }
@@ -820,9 +820,9 @@ export class RecPool {
       typeof first === "number" &&
       typeof second === "number" &&
       typeof third === "number" &&
-      (first >>> 0) < 4 &&
-      (second >>> 0) < 16 &&
-      (third >>> 0) < 16
+      first >>> 0 < 4 &&
+      second >>> 0 < 16 &&
+      third >>> 0 < 16
     ) {
       return this.fast3[(first << 8) | (second << 4) | third];
     }
@@ -845,8 +845,8 @@ export class RecPool {
     if (
       typeof first === "number" &&
       typeof second === "number" &&
-      (first >>> 0) < 4 &&
-      (second >>> 0) < 32
+      first >>> 0 < 4 &&
+      second >>> 0 < 32
     ) {
       const bit = this.fast2[(first << 5) | second];
       if (bit !== 0) return bit;
@@ -865,9 +865,9 @@ export class RecPool {
       typeof first === "number" &&
       typeof second === "number" &&
       typeof third === "number" &&
-      (first >>> 0) < 4 &&
-      (second >>> 0) < 16 &&
-      (third >>> 0) < 16
+      first >>> 0 < 4 &&
+      second >>> 0 < 16 &&
+      third >>> 0 < 16
     ) {
       const bit = this.fast3[(first << 8) | (second << 4) | third];
       if (bit !== 0) return bit;
@@ -1842,7 +1842,11 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     if (isFailed) return;
     successors++;
-    if (hasActionProperties && holdsActionProperties !== undefined && !holdsActionProperties(successor)) {
+    if (
+      hasActionProperties &&
+      holdsActionProperties !== undefined &&
+      !holdsActionProperties(successor)
+    ) {
       isFailed = true;
       return;
     }

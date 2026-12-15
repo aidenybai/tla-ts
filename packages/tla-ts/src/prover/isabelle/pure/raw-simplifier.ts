@@ -6,16 +6,7 @@ import { emptyNet, insertNet, keyOfTerm, type Net } from "./net";
 import { isFirstOrder, isPattern, matches } from "./pattern";
 import { emptyStringTable, type Table } from "./table";
 import { emptyTyEnv } from "./type";
-import {
-  aconv,
-  foldVars,
-  eqTerm,
-  eqTyp,
-  headOf,
-  type Term,
-  type Typ,
-  type Var,
-} from "./term";
+import { aconv, foldVars, eqTerm, eqTyp, headOf, type Term, type Typ, type Var } from "./term";
 import { catchThm, rs, type Thm } from "./thm";
 import { eqThmProp, noTac, type GoalTactic } from "./tactical";
 import type { Limits } from "./interrupt";
@@ -100,7 +91,11 @@ export const varsOf = (term: Term): Var[] => {
 export const hasVar = (vars: readonly Var[], variable: Var): boolean => {
   for (let index = 0; index < vars.length; index++) {
     const other = vars[index];
-    if (other.index === variable.index && other.name === variable.name && eqTyp(other.type, variable.type)) {
+    if (
+      other.index === variable.index &&
+      other.name === variable.name &&
+      eqTyp(other.type, variable.type)
+    ) {
       return true;
     }
   }

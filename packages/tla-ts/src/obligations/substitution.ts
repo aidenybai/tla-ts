@@ -591,8 +591,7 @@ const substituteExprAt = (substitution: Substitution, cutoff: number, expression
       return body === expression.body ? expression : { ...expression, body };
     }
     case "Choose": {
-      const domain =
-        expression.domain && substituteExprAt(substitution, cutoff, expression.domain);
+      const domain = expression.domain && substituteExprAt(substitution, cutoff, expression.domain);
       const body = substituteExprAt(substitution, cutoff + 1, expression.body);
       return domain === expression.domain && body === expression.body
         ? expression

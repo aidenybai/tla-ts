@@ -374,7 +374,11 @@ export const getFunctionHeaderExtension = (length: number): [number, number, num
   return extension;
 };
 
-export const extendZeros = (startHigh: number, startLow: number, length: number): [number, number] => {
+export const extendZeros = (
+  startHigh: number,
+  startLow: number,
+  length: number,
+): [number, number] => {
   let h = startHigh;
   let l = startLow;
   let remaining = length;

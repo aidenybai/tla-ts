@@ -225,7 +225,10 @@ const inferExpressionKind = (
         }
       }
       if (conflict && known !== undefined) {
-        addCount(counts.fallbacks, `infer: tails of different kinds in ${key}: ${known.join(", ")}`);
+        addCount(
+          counts.fallbacks,
+          `infer: tails of different kinds in ${key}: ${known.join(", ")}`,
+        );
         return undefined;
       }
       return result;

@@ -1,14 +1,5 @@
 import { TlaZenonError } from "../../errors";
-import {
-  difference,
-  IN_ID,
-  isApp,
-  isDisjoint,
-  isMeta,
-  isRelation,
-  union,
-  type Expr,
-} from "./expr";
+import { difference, IN_ID, isApp, isDisjoint, isMeta, isRelation, union, type Expr } from "./expr";
 import { getLimitFailure, type Limits } from "./limits";
 import { EMPTY_QUEUE, getQueueHead, removeNode, type Node, type Queue } from "./node";
 import type { Definition } from "./parse";

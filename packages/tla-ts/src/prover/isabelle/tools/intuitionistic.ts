@@ -103,10 +103,7 @@ export const findRulesNetpair = (
     );
     for (let index = 0; index < elims.length; index += 1) result.push(elims[index].rule);
   }
-  const intros = orderContextRules(
-    unifyTermNet(netpair.intro, stripAssumsConcl(goal)),
-    isWeighted,
-  );
+  const intros = orderContextRules(unifyTermNet(netpair.intro, stripAssumsConcl(goal)), isWeighted);
   for (let index = 0; index < intros.length; index += 1) result.push(intros[index].rule);
   return result;
 };
@@ -191,9 +188,10 @@ const intproverTac = (
         return noTac;
       }
     }
-    return thenAllNew(step, intproverTac(step, { hyps, concl, next: visited }, depth + 1, limit))(
-      index,
-    );
+    return thenAllNew(
+      step,
+      intproverTac(step, { hyps, concl, next: visited }, depth + 1, limit),
+    )(index);
   });
 
 export const proverTac = (context: IntuitionisticContext): GoalTactic => {
