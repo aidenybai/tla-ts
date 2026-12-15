@@ -252913,4 +252913,258 @@ console.log(JSON.stringify({ matches }));
    wide: /^(Chủ ?Nhật|Chúa ?Nhật|thứ ?Hai|thứ ?Ba|thứ ?Tư|thứ ?Năm|thứ ?Sáu|thứ ?Bảy)/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ro/_lib/match/index.ts",
+    line: 28,
+    project: "date-fns",
+    slug: "date-fns-ro-weekday-diacritics",
+    title: "the Romanian weekday pattern used the wrong diacritics",
+    summary:
+      "parsing the Romanian wide weekday names failed for Sunday and Tuesday because the pattern held `duminica` and `mar\u0163i` while the locale writes `duminic\u0103` and `mar\u021bi`.",
+    example:
+      "the match pattern listed `mar\u0163i` with a cedilla and the parse table listed `duminica` without any accent, while the localize table returns `mar\u021bi` with a comma below and `duminic\u0103` with a breve. A round trip through the same token therefore returned an invalid date for both days.",
+    cause:
+      "the match pattern was written with the plain and cedilla spellings. The fix accepts `duminic[\u0103a]` and `mar[\u021b\u0163t]i`, the comma-below form the locale produces, and keeps the rest of the pattern unchanged.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Sunday and a Tuesday with the wide weekday token in the Romanian locale and parses both back. `readsWeekdays` requires Sunday and Tuesday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ro } = await import("./package/pkgs/core/src/locale/ro/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "EEEE", { locale: ro });
+  return parse(text, "EEEE", reference, { locale: ro }).getDay();
+};
+
+const matches = read("2023-01-01T12:00:00Z") === 0 &&
+  read("2023-01-03T12:00:00Z") === 2;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ro/_lib/match/index.ts b/pkgs/core/src/locale/ro/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ro/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ro/_lib/match/index.ts
+@@ -71,3 +71,3 @@
+   abbreviated: /^(dum|lun|mar|mie|jo|vi|sâ)/i,
+-  wide: /^(duminica|luni|marţi|miercuri|joi|vineri|sâmbătă)/i,
++  wide: /^(duminic[ăa]|luni|mar[țţt]i|miercuri|joi|vineri|sâmb[ăa]t[ăa])/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/sk/_lib/match/index.ts",
+    line: 33,
+    project: "date-fns",
+    slug: "date-fns-sk-stray-bracket",
+    title: "the Slovak weekday pattern contained a stray bracket",
+    summary:
+      "parsing the Slovak wide weekday `sobota` failed because the pattern ended with `sobota]`, so the alternative required a literal closing bracket after the name.",
+    example:
+      "the wide pattern was `(nede[\u013el]a|pondelok|utorok|streda|[\u0161s]tvrtok|piatok|sobota])`. The bracket after `sobota` is not part of the closing group, so the last alternative only matched the text `sobota]` and Saturday never matched at all.",
+    cause:
+      "a closing bracket was written after the last alternative. The fix removes it, leaving the six other alternatives untouched.",
+    action: "parseWeekday()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsSaturday",
+    property:
+      "the record formats a Saturday with the wide weekday token in the Slovak locale and parses it back. `readsSaturday` requires Saturday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekday>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekday = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsSaturday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { sk } = await import("./package/pkgs/core/src/locale/sk/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "EEEE", { locale: sk });
+  return parse(text, "EEEE", reference, { locale: sk }).getDay();
+};
+
+const matches = read("2023-01-07T12:00:00Z") === 6;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/sk/_lib/match/index.ts b/pkgs/core/src/locale/sk/_lib/match/index.ts
+--- a/pkgs/core/src/locale/sk/_lib/match/index.ts
++++ b/pkgs/core/src/locale/sk/_lib/match/index.ts
+@@ -66,3 +66,3 @@
+   abbreviated: /^(ne|po|ut|st|št|pi|so)/i,
+-  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota])/i,
++  wide: /^(nede[ľl]a|pondelok|utorok|streda|[šs]tvrtok|piatok|sobota)/i,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/pt-BR/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-pt-br-abbreviated-weekday",
+    title: "the Brazilian Portuguese abbreviated weekday pattern stopped after three letters",
+    summary:
+      "parsing the Brazilian Portuguese abbreviated weekday names failed for every day because the pattern matched three letters while the locale formats the whole word.",
+    example:
+      "the abbreviated width of the locale is `domingo`, `segunda`, `ter\u00e7a` and so on, the same words as the wide width without `-feira`. The match pattern listed `dom|seg|ter|qua|qui|sex|s[a\u00e1]b`, so each name matched its first three letters and the remainder was reported as unreadable.",
+    cause:
+      "the pattern was written for three-letter abbreviations that the locale does not use for this width. The fix makes the endings optional, so both `domingo` and `dom` match.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekends",
+    property:
+      "the record formats a Saturday and a Sunday with the abbreviated weekday token in the Brazilian Portuguese locale and parses both back. `readsWeekends` requires Saturday and Sunday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekends = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ptBR } = await import("./package/pkgs/core/src/locale/pt-BR/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso) => {
+  const text = format(new Date(iso), "EEE", { locale: ptBR });
+  return parse(text, "EEE", reference, { locale: ptBR }).getDay();
+};
+
+const matches = read("2023-01-07T12:00:00Z") === 6 &&
+  read("2023-01-01T12:00:00Z") === 0;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/pt-BR/_lib/match/index.ts b/pkgs/core/src/locale/pt-BR/_lib/match/index.ts
+--- a/pkgs/core/src/locale/pt-BR/_lib/match/index.ts
++++ b/pkgs/core/src/locale/pt-BR/_lib/match/index.ts
+@@ -66,3 +66,3 @@
+   short: /^(dom|[23456]ª?|s[aá]b)/i,
+-  abbreviated: /^(dom|seg|ter|qua|qui|sex|s[aá]b)/i,
++  abbreviated: /^(dom(?:ingo)?|seg(?:unda)?|ter(?:ça)?|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?|s[aá]b(?:ado)?)/i,
+   wide: /^(domingo|(segunda|ter[cç]a|quarta|quinta|sexta)([- ]feira)?|s[aá]bado)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/zh-TW/_lib/localize/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-zh-tw-quarter-names",
+    title: "the Traditional Chinese quarter names called a quarter a quarter of an hour",
+    summary:
+      "formatting a quarter in the Traditional Chinese locale printed `\u7b2c\u4e00\u523b\u9418`, which names a fifteen-minute interval, where the quarter of a year is `\u7b2c\u4e00\u5b63\u5ea6`.",
+    example:
+      "the wide quarter names were `\u7b2c\u4e00\u523b\u9418`, `\u7b2c\u4e8c\u523b\u9418`, `\u7b2c\u4e09\u523b\u9418` and `\u7b2c\u56db\u523b\u9418`, and the abbreviated names ended in `\u523b` instead of `\u5b63`. CLDR and the other Chinese locales use `\u5b63\u5ea6`, as in `\u7b2c\u4e00\u5b63\u5ea6`, and `\u4e00\u523b\u9418` is specifically a quarter of an hour.",
+    cause:
+      "the quarter table used the time-of-day sense of the word. The fix writes `\u7b2c\u4e00\u5b63` to `\u7b2c\u56db\u5b63` for the abbreviated width and `\u7b2c\u4e00\u5b63\u5ea6` to `\u7b2c\u56db\u5b63\u5ea6` for the wide width.",
+    action: "formatQuarters()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "namesQuarters",
+    property:
+      "the record formats the first and the fourth quarter with the wide quarter token in the Traditional Chinese locale. `namesQuarters` requires the two season names.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <formatQuarters>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const formatQuarters = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const namesQuarters = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { zhTW } = await import("./package/pkgs/core/src/locale/zh-TW/index.ts");
+
+const first = format(new Date(Date.UTC(2023, 0, 15, 12)), "QQQQ", { locale: zhTW });
+const fourth = format(new Date(Date.UTC(2023, 9, 15, 12)), "QQQQ", { locale: zhTW });
+
+console.log(JSON.stringify({ matches: first === "第一季度" && fourth === "第四季度" }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts b/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts
+--- a/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts
++++ b/pkgs/core/src/locale/zh-TW/_lib/localize/index.ts
+@@ -11,4 +11,4 @@
+   narrow: ["1", "2", "3", "4"] as const,
+-  abbreviated: ["第一刻", "第二刻", "第三刻", "第四刻"] as const,
+-  wide: ["第一刻鐘", "第二刻鐘", "第三刻鐘", "第四刻鐘"] as const,
++  abbreviated: ["第一季", "第二季", "第三季", "第四季"] as const,
++  wide: ["第一季度", "第二季度", "第三季度", "第四季度"] as const,
+ };
+`,
+  },
 ];
