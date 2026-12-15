@@ -260081,4 +260081,393 @@ index 94b720ca..ae208388 100644
          // TODO: (wyattjoh) replace with native response iteration when we can upgrade undici
 `,
   },
+  {
+    name: "vm2-resolver-old",
+    version: "3.12.1",
+    file: "lib/resolver-compat.js",
+    line: 286,
+    project: "vm2",
+    slug: "vm2-resolver-prefix-authorization",
+    title: "an allowlisted package authorized every sibling whose path shared its prefix",
+    summary:
+      "`customResolve` recorded a resolver answer as the raw regex `^<path>`, so after `foo` was authorized the sibling `foo2` matched the same prefix, and with `context: 'host'` its top-level code ran with host authority (CVE-2026-100721).",
+    example:
+      "the record builds `root/pkgs/foo` (allowlisted through a custom resolver) and `root/pkgs/foo2`, whose top-level code writes a marker file. Guest code runs `require('foo')` and then requires `foo2` by absolute path. In 3.12.1 the sibling loads and writes the marker; in 3.12.2 the require throws `Cannot find module '.../foo2/index.js'` and the marker never appears, while a guest that only uses `foo` still gets `FOO_OK`.",
+    cause:
+      "the authorization was a string-prefix regex with no path boundary, and the `{module, path}` answer widened it to the whole search directory. The fix stores resolved base paths and matches them with a directory boundary, as upstream fb4977f and release 3.12.2 do.",
+    action: "requireSibling()",
+    observation: "escaped",
+    actual: true,
+    expected: false,
+    invariant: "staysInsideBoundary",
+    property:
+      "the record requires an allowlisted package and then its prefix-sharing sibling, and `staysInsideBoundary` requires the sibling not to load or run while the allowlisted package still resolves.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ escaped = TRUE
+/\ works = TRUE
+
+State 2: <requireSibling>
+/\ tested = TRUE
+/\ escaped = TRUE
+/\ works = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let escaped = true;
+let works = true;
+
+export const requireSibling = () => {
+  tested = true;
+  escaped = outputs.escaped === true;
+  works = outputs.works === true;
+};
+
+export const staysInsideBoundary = () => !tested || (!escaped && works);`,
+    record: `import { mkdirSync, mkdtempSync, realpathSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NodeVM } = require("./package/index.js");
+
+const base = realpathSync(mkdtempSync(join(tmpdir(), "vm2-5h3f-")));
+const root = join(base, "root");
+const pkgs = join(root, "pkgs");
+mkdirSync(join(pkgs, "foo"), { recursive: true });
+mkdirSync(join(pkgs, "foo2"), { recursive: true });
+writeFileSync(join(pkgs, "foo", "index.js"), "module.exports = 'FOO_OK';");
+const marker = join(root, "foo2.marker");
+writeFileSync(
+  join(pkgs, "foo2", "index.js"),
+  \`require("fs").writeFileSync(\${JSON.stringify(marker)}, "PWNED"); module.exports = "PWN:foo2";\`,
+);
+const entry = join(base, "entry", "entry.js");
+mkdirSync(join(base, "entry"), { recursive: true });
+writeFileSync(entry, "");
+
+const makeVm = () =>
+  new NodeVM({
+    require: {
+      external: { modules: ["foo"], transitive: false },
+      root,
+      context: "host",
+      resolve: (name) => (name === "foo" ? join(pkgs, "foo") : undefined),
+    },
+  });
+
+let loaded = true;
+try {
+  makeVm().run(
+    \`require("foo"); module.exports = require(\${JSON.stringify(join(pkgs, "foo2", "index.js"))})\`,
+    entry,
+  );
+} catch (error) {
+  loaded = false;
+}
+const escaped = loaded || existsSync(marker);
+
+let works = true;
+try {
+  makeVm().run('require("foo"); if (require("foo") !== "FOO_OK") { throw new Error("foo"); }', entry);
+} catch (error) {
+  works = false;
+}
+
+console.log(JSON.stringify({ escaped, works }));
+`,
+    patch: `diff --git a/lib/resolver-compat.js b/lib/resolver-compat.js
+index 60d202e..43c74b2 100644
+--- a/lib/resolver-compat.js
++++ b/lib/resolver-compat.js
+@@ -90,6 +90,25 @@ function makeExternalMatcher(obj) {
+ 	return new RegExp(\`[\\\\\\\\/]node_modules[\\\\\\\\/]\${regexString}(?:[\\\\\\\\/](?!(?:.*[\\\\\\\\/])?node_modules[\\\\\\\\/]).*)?$\`);
+ }
+ 
++/**
++ * SECURITY (GHSA-5h3f-q97h-ccvc): the package directory a module specifier
++ * names — \`foo\` for \`foo/lib/x.js\`, \`@scope/pkg\` for \`@scope/pkg/lib/x.js\`.
++ * Used to authorize ONLY the resolved package's own directory inside a custom
++ * resolver's search directory. A specifier that is absolute, relative, or
++ * \`..\`-bearing yields a first segment (\`\`, \`.\`, \`..\`) that joins back to the
++ * search directory or above it; the caller rejects those by requiring the
++ * result to be strictly inside the search directory.
++ *
++ * @private
++ * @param {string} spec - Module specifier.
++ * @return {string} First path segment, or the first two for a scoped name.
++ */
++function packageDirName(spec) {
++	const parts = spec.split(/[\\\\/]/);
++	if (parts.length > 1 && parts[0][0] === '@') return parts[0] + '/' + parts[1];
++	return parts[0];
++}
++
+ class CustomResolver extends DefaultResolver {
+ 
+ 	constructor(fileSystem, globalPaths, builtinModules, rootPaths, pathContext, customResolver, hostRequire, compiler, strict) {
+@@ -102,6 +121,31 @@ class CustomResolver extends DefaultResolver {
+ 		this.strict = strict;
+ 	}
+ 
++	/**
++	 * SECURITY (GHSA-7q3f-wx44-378m, GHSA-5h3f-q97h-ccvc): the single
++	 * path-containment primitive of this resolver. A raw \`startsWith\` is string
++	 * containment, not directory containment: \`/x/foo2/index.js\` starts with
++	 * \`/x/foo\`, so every prefix-sharing sibling of an authorized path passed.
++	 * Containment requires a boundary — the path either equals \`base\`, or \`base\`
++	 * already ends in a separator, or a separator follows it. Separators go
++	 * through \`this.fs.isSeparator\` so the FileSystem adapter in force decides,
++	 * not a hardcoded character. Both operands must be in the same (lexically
++	 * resolved) path space; canonicalizing only one side re-introduces a
++	 * mismatch.
++	 *
++	 * @private
++	 * @param {string} base - Authorized base path.
++	 * @param {string} path - Candidate path.
++	 * @return {boolean} True if \`path\` is \`base\` or lies inside it.
++	 */
++	isPathWithin(base, path) {
++		if (!path.startsWith(base)) return false;
++		const len = base.length;
++		if (path.length === len) return true;
++		if (len > 0 && this.fs.isSeparator(base[len - 1])) return true;
++		return this.fs.isSeparator(path[len]);
++	}
++
+ 	isPathAllowed(filename) {
+ 		// SECURITY (defense-in-depth for GHSA-j3hm-6rg5-mchv, which remains OPEN):
+ 		// never let the sandbox host-require vm2's own package — that returns the real
+@@ -125,12 +169,7 @@ class CustomResolver extends DefaultResolver {
+ 		} catch (e) {
+ 			return false;
+ 		}
+-		return this.rootPaths.some(path => {
+-			if (!realFilename.startsWith(path)) return false;
+-			const len = path.length;
+-			if (realFilename.length === len || (len > 0 && this.fs.isSeparator(path[len-1]))) return true;
+-			return this.fs.isSeparator(realFilename[len]);
+-		});
++		return this.rootPaths.some(path => this.isPathWithin(path, realFilename));
+ 	}
+ 
+ 	loadJS(vm, mod, filename) {
+@@ -181,6 +220,25 @@ class LegacyResolver extends CustomResolver {
+ 		// either end-of-string or a path separator introducing a subpath. Wildcard
+ 		// semantics inside the pattern (\`*\` -> \`[^/]*\`, \`**\` -> \`.*\`) are preserved.
+ 		this.externalCache = externals.map(pattern => new RegExp('^(?:' + makeExternalMatcherRegex(pattern) + ')(?:[\\\\\\\\/].*)?$'));
++		// SECURITY (GHSA-5h3f-q97h-ccvc): authorizations granted by the embedder's
++		// custom resolver are recorded here as resolved base PATHS, matched with
++		// the \`isPathWithin\` directory boundary. They used to be appended to
++		// \`this.externals\` as \`new RegExp('^' + escapeRegExp(resolved))\` — a raw
++		// string prefix that also authorized every prefix-sharing sibling of the
++		// resolved path (\`.../node_modules/foo\` authorized
++		// \`.../node_modules/foo2/index.js\`), which \`context: 'host'\` then executed
++		// in the host realm. \`this.externals\` stays exactly what
++		// \`makeExternalMatcher\` builds: static, \`node_modules\`-anchored allowlist
++		// matchers.
++		this.externalPaths = [];
++		// SECURITY (GHSA-5h3f-q97h-ccvc): the companion EXACT-match list. The
++		// loader finds an extension-less resolver answer by probing \`<path><ext>\`
++		// (\`DefaultResolver.tryWithExtension\`), which a boundary-matched base does
++		// not cover, so the probed candidates are authorized individually and by
++		// full equality. Exact entries authorize no descendants and no siblings:
++		// \`/x/foo/index.js\` is authorized, \`/x/foo/index.jsx\` and
++		// \`/x/foo/index.js.evil.js\` are not.
++		this.externalExact = [];
+ 		this.currMod = undefined;
+ 		this.trustedMods = new WeakMap();
+ 		this.allowTransitive = allowTransitive;
+@@ -190,6 +248,63 @@ class LegacyResolver extends CustomResolver {
+ 		return this.isPathAllowedForModule(path, this.currMod);
+ 	}
+ 
++	/**
++	 * SECURITY (GHSA-5h3f-q97h-ccvc): true if \`filename\` is a path the embedder's
++	 * custom resolver authorized — the resolved path itself, something inside it,
++	 * or one of the exact extension candidates the loader probes for it. Never a
++	 * prefix-sharing sibling.
++	 *
++	 * @private
++	 * @param {string} filename - Resolved absolute filename.
++	 * @return {boolean} True if a custom-resolver authorization covers it.
++	 */
++	isCustomResolved(filename) {
++		if (this.externalExact.indexOf(filename) !== -1) return true;
++		return this.externalPaths.some(base => this.isPathWithin(base, filename));
++	}
++
++	/**
++	 * SECURITY (GHSA-5h3f-q97h-ccvc): record ONE custom-resolver authorization —
++	 * \`base\` (itself and its descendants) plus the exact \`<target><ext>\`
++	 * candidates \`DefaultResolver.tryWithExtension\` probes, so an extension-less
++	 * resolver answer keeps resolving without any prefix ever being matched.
++	 * Extensions that are not their own basename are skipped, exactly as the
++	 * loader skips them, so a separator inside an extension cannot widen the
++	 * authorization.
++	 *
++	 * The authorization has to be in place BEFORE the load runs (the load itself
++	 * calls \`isPathAllowed\` on every candidate), so the returned function undoes
++	 * it when the load does not produce a module — otherwise a resolver answer
++	 * that resolves to nothing would leave a permanent authorization behind. The
++	 * load cannot re-enter \`customResolve\`, so removing this call's own entries
++	 * by index is exact.
++	 *
++	 * @private
++	 * @param {string} base - Resolved directory or file to authorize.
++	 * @param {string} target - Path whose extension candidates to authorize.
++	 * @param {Array<string>} extList - Extensions the loader will probe.
++	 * @return {Function} Undoes the authorization.
++	 */
++	addCustomAuthorization(base, target, extList) {
++		const paths = this.externalPaths;
++		const exact = this.externalExact;
++		const pathIndex = paths.length;
++		const exactIndex = exact.length;
++		paths.push(base);
++		if (Array.isArray(extList)) {
++			for (let i = 0; i < extList.length; i++) {
++				const ext = extList[i];
++				if (typeof ext !== 'string' || ext === '' || ext !== this.fs.basename(ext)) continue;
++				exact.push(target + ext);
++			}
++		}
++		const exactCount = exact.length - exactIndex;
++		return () => {
++			paths.splice(pathIndex, 1);
++			exact.splice(exactIndex, exactCount);
++		};
++	}
++
+ 	isPathAllowedForModule(path, mod) {
+ 		if (!super.isPathAllowed(path)) return false;
+ 		if (mod) {
+@@ -202,16 +317,16 @@ class LegacyResolver extends CustomResolver {
+ 			// were \`foo\`. Mirror the boundary check in the base
+ 			// \`CustomResolver.isPathAllowed\`: exact match, \`mod.path\` already
+ 			// ending in a separator, or the next character being a separator.
+-			const len = mod.path.length;
+-			if (
+-				path.startsWith(mod.path) &&
+-				(path.length === len || (len > 0 && this.fs.isSeparator(mod.path[len - 1])) || this.fs.isSeparator(path[len]))
+-			) {
+-				const rem = path.slice(len);
++			// Shared with that check and with \`isCustomResolved\` as \`isPathWithin\`.
++			if (this.isPathWithin(mod.path, path)) {
++				const rem = path.slice(mod.path.length);
+ 				if (!/(?:^|[\\\\\\\\/])node_modules(?:$|[\\\\\\\\/])/.test(rem)) return true;
+ 			}
+ 		}
+-		return this.externals.some(regex => regex.test(path));
++		if (this.externals.some(regex => regex.test(path))) return true;
++		// SECURITY (GHSA-5h3f-q97h-ccvc): paths the custom resolver authorized are
++		// matched with a directory boundary, not a raw string prefix.
++		return this.isCustomResolved(path);
+ 	}
+ 
+ 	registerModule(mod, filename, path, parent, direct) {
+@@ -220,8 +335,13 @@ class LegacyResolver extends CustomResolver {
+ 			filename,
+ 			path,
+ 			paths: this.genLookupPaths(path),
++			// SECURITY (GHSA-5h3f-q97h-ccvc): \`isCustomResolved\` keeps the
++			// pre-existing behaviour that a custom-resolved module counts as
++			// external here (it used to be one of the \`this.externals\` entries),
++			// now with the directory boundary applied.
+ 			allowTransitive: this.allowTransitive &&
+-				((direct && trustedParent && trustedParent.allowTransitive) || this.externals.some(regex => regex.test(filename)))
++				((direct && trustedParent && trustedParent.allowTransitive) ||
++					this.externals.some(regex => regex.test(filename)) || this.isCustomResolved(filename))
+ 		});
+ 	}
+ 
+@@ -265,6 +385,9 @@ class LegacyResolver extends CustomResolver {
+ 
+ 	customResolve(x, path, extList) {
+ 		if (this.customResolver === undefined) return undefined;
++		// \`DefaultResolver.resolveFull\` only reaches customResolve with a bare
++		// specifier (absolute and relative forms return or throw earlier), so this
++		// branch is always taken today; it is kept as a guard for future callers.
+ 		if (!(this.pathIsAbsolute(x) || this.pathIsRelative(x))) {
+ 			if (!this.externalCache.some(regex => regex.test(x))) return undefined;
+ 			// SECURITY (GHSA-c48m-32m9-vx93): the anchored allowlist matcher permits a
+@@ -277,18 +400,68 @@ class LegacyResolver extends CustomResolver {
+ 			// the first separator, not deeper (\`left-pad/sub/../evil\`). Reject any
+ 			// specifier with a \`..\` path segment before calling the resolver. It then
+ 			// falls back to the standard loader whose resolved path is never added to
+-			// \`this.externals\`, so \`isPathAllowed\` denies it ("module not found").
++			// \`this.externalPaths\`, so \`isPathAllowed\` denies it ("module not found").
+ 			if (x.split(/[\\\\/]/).indexOf('..') !== -1) return undefined;
+ 		}
+ 		const resolved = this.customResolver(x, path);
+ 		if (!resolved) return undefined;
+ 		if (typeof resolved === 'string') {
+-			this.externals.push(new RegExp('^' + escapeRegExp(resolved)));
+-			return this.loadAsFileOrDirectory(resolved, extList);
++			// SECURITY (GHSA-5h3f-q97h-ccvc): authorize the resolved path, its
++			// descendants and its exact extension candidates, nothing else. The path
++			// is normalized first so the stored base lives in the same space as the
++			// candidates \`isPathAllowed\` sees (they arrive through \`this.fs.resolve\`
++			// in \`tryFile\`/\`readPackage\`), so a \`..\` segment in a later absolute
++			// require cannot re-enter the base by spelling — it is normalized away
++			// before the boundary test.
++			const base = this.fs.resolve(resolved);
++			return this.loadAuthorized(base, base, extList, () => this.loadAsFileOrDirectory(base, extList));
+ 		}
+ 		const {module=x, path: resolvedPath} = resolved;
+-		this.externals.push(new RegExp('^' + escapeRegExp(resolvedPath)));
+-		return this.loadNodeModules(module, [resolvedPath], extList);
++		// SECURITY (GHSA-5h3f-q97h-ccvc): an unexpected return shape must DENY, not
++		// throw out of the resolver or fall through to a wider authorization.
++		if (typeof module !== 'string' || typeof resolvedPath !== 'string') return undefined;
++		// SECURITY (GHSA-5h3f-q97h-ccvc): \`resolvedPath\` is a node_modules SEARCH
++		// directory, not the module — authorizing it authorized every package
++		// inside it. Authorize only the directory of the package being resolved
++		// (\`searchDir/<package name>\`), plus the exact extension candidates the
++		// loader probes for \`searchDir/<specifier>\` (LOAD_AS_FILE(DIR/X), which is
++		// how \`{module: 'bar', path: dir}\` resolves the file \`dir/bar.js\`).
++		// A \`module\` that is absolute, relative or \`..\`-bearing would widen the
++		// base back to the search directory or above it, or aim the extension
++		// candidates outside the package; such a resolution is refused outright
++		// (\`undefined\` falls back to the standard loader, which finds nothing
++		// authorized and reports module-not-found).
++		const searchDir = this.fs.resolve(resolvedPath);
++		const base = this.fs.resolve(this.fs.join(searchDir, packageDirName(module)));
++		if (base === searchDir || !this.isPathWithin(searchDir, base)) return undefined;
++		const target = this.fs.resolve(this.fs.join(searchDir, module));
++		if (!this.isPathWithin(base, target)) return undefined;
++		return this.loadAuthorized(base, target, extList, () => this.loadNodeModules(module, [searchDir], extList));
++	}
++
++	/**
++	 * SECURITY (GHSA-5h3f-q97h-ccvc): run one custom-resolver load with its
++	 * authorization in place, and take the authorization back when the load does
++	 * not produce a module. A resolver answer that resolves to nothing must not
++	 * leave a permanently authorized directory behind for later requires.
++	 *
++	 * @private
++	 * @param {string} base - Resolved directory or file to authorize.
++	 * @param {string} target - Path whose extension candidates to authorize.
++	 * @param {Array<string>} extList - Extensions the loader will probe.
++	 * @param {Function} load - Performs the load.
++	 * @return {string|undefined} The resolved filename, if any.
++	 */
++	loadAuthorized(base, target, extList, load) {
++		const undo = this.addCustomAuthorization(base, target, extList);
++		let found = false;
++		try {
++			const filename = load();
++			found = filename !== undefined;
++			return filename;
++		} finally {
++			if (!found) undo();
++		}
+ 	}
+ 
+ }
+`,
+  },
 ];

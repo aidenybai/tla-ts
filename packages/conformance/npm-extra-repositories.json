@@ -548,5 +548,10 @@
     "name": "next-headers-old",
     "repository": "https://github.com/vercel/next.js.git",
     "commit": "195cd6a714086ee0e442cb551da376ad71f37035"
+  },
+  {
+    "name": "vm2-resolver-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "45e32a69f09717990e83848a313b817bb758f170"
   }
 ]
