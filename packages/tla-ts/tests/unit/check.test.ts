@@ -12020,6 +12020,67 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
 
   it.each([
     [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in ((SUBSET {F}) \\ (SUBSET {<<x>>})) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "0"],
+    ],
+    [
+      "x=0 /\\ PrintT((\\E j \\in ((SUBSET {F}) \\ (SUBSET {<<x>>})) : TRUE)) /\\ x'=1",
+      ["1", "FALSE"],
+    ],
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in ((SUBSET {F}) \\cap (SUBSET {<<x>>})) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "2"],
+    ],
+    [
+      "x=0 /\\ PrintT((\\E j \\in ((SUBSET {F}) \\cap (SUBSET {<<x>>})) : TRUE)) /\\ x'=1",
+      ["1", "TRUE"],
+    ],
+  ])("runs the function once during membership in %s under -coverage", async (next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nF[i \\in 1..1] == IF i=0 THEN F[i] ELSE IF PrintT(i) THEN x ELSE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "x' = (\\E j \\in ((UNION {SUBSET {0}}) \\ (SUBSET {0})) : PrintT(j))",
+      [
+        "line 5, col 9 to line 5, col 73 of module M: 2",
+        "|line 5, col 15 to line 5, col 72 of module M: 2",
+        "||line 5, col 25 to line 5, col 59 of module M: 2",
+        "|||line 5, col 26 to line 5, col 43 of module M: 2",
+        "||||line 5, col 32 to line 5, col 43 of module M: 2:8",
+        "|||||line 5, col 33 to line 5, col 42 of module M: 2:6",
+        "||||||line 5, col 40 to line 5, col 42 of module M: 2",
+        "|||line 5, col 49 to line 5, col 58 of module M: 2",
+      ],
+    ],
+    [
+      "x' = {j : j \\in ((UNION {SUBSET {0}}) \\cap (SUBSET {0}))}",
+      [
+        "line 5, col 9 to line 5, col 65 of module M: 2",
+        "|line 5, col 14 to line 5, col 65 of module M: 2",
+        "||line 5, col 15 to line 5, col 15 of module M: 4",
+        "||line 5, col 26 to line 5, col 63 of module M: 2",
+        "|||line 5, col 27 to line 5, col 44 of module M: 2",
+        "||||line 5, col 33 to line 5, col 44 of module M: 2:8",
+        "|||||line 5, col 34 to line 5, col 43 of module M: 2:6",
+        "||||||line 5, col 41 to line 5, col 43 of module M: 2",
+        "|||line 5, col 53 to line 5, col 62 of module M: 2",
+      ],
+    ],
+  ])("counts draws from both levels of UNION in %s under -coverage", async (next, expected) => {
+    expect(await getNextCoverageLines(next)).toEqual(expected);
+  });
+
+  it.each([
+    [
       "S \\cup T in SUBSET S, up to its first element outside",
       "x' = 0 /\\ ({u \\in (1..2) \\X {0} : u[1] > 1} \\cup {<<5, 0>>} \\in SUBSET ((1..3) \\X {0})) \\in BOOLEAN",
       [

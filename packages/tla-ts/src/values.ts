@@ -4471,7 +4471,6 @@ export const getDrawnSet = (value: SetOperationValue) =>
 
 const isChargedSelection = (charges: ChargeTable, value: SetOperationValue): boolean =>
   value.enumerated === undefined &&
-  isPredicated(value) &&
   isTlcEnumerable(getDrawnSet(value)) &&
   isChargedPart(charges, getDrawnSet(value));
 
@@ -4480,6 +4479,7 @@ const isChargedOperation = (charges: ChargeTable, value: SetOperationValue) =>
 
 const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (typeof value !== "object") return true;
+  if (value.kind === "Union") return value.cost?.charges === undefined;
   if (value.kind === "SetOperation") return isChargedOperation(charges, value);
   if (value.kind !== "FunctionSet" && value.kind !== "RecordSet" && value.kind !== "ProductSet") {
     return true;
