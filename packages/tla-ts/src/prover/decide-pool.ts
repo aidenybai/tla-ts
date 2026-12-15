@@ -31,30 +31,32 @@ export const createDecidePool = async (workerCount: number): Promise<DecidePool>
   const queue: PendingDecision[] = [];
   const running = new Map<number, PendingDecision>();
   let failure: { reason: unknown } | undefined;
-  const dispatch = () => {
-    while (idle.length > 0 && queue.length > 0) {
-      const earliest = queue.reduce(
-        (best, decision, position) => (decision.priority < queue[best].priority ? position : best),
-        0,
-      );
-      const [decision] = queue.splice(earliest, 1);
-      const index = idle.pop() ?? 0;
-      running.set(index, decision);
-      workers[index].postMessage(decision.request);
-    }
+  const assign = (index: number, decision: PendingDecision) => {
+    running.set(index, decision);
+    workers[index].postMessage(decision.request);
   };
   const onResponse = (index: number, response: DecideResponse) => {
     const decision = running.get(index);
     running.delete(index);
-    idle.push(index);
     if ("verdict" in response) decision?.resolve(response);
     if ("error" in response) decision?.reject(new TlaProverError(response.error));
-    dispatch();
+    if (queue.length === 0) {
+      idle.push(index);
+      return;
+    }
+    let earliest = 0;
+    for (let position = 1; position < queue.length; position++) {
+      if (queue[position].priority < queue[earliest].priority) earliest = position;
+    }
+    const [next] = queue.splice(earliest, 1);
+    assign(index, next);
   };
   const terminate = (reason: unknown) => {
     if (failure) return;
     failure = { reason };
-    for (const decision of [...queue.splice(0), ...running.values()]) decision.reject(reason);
+    for (const decision of queue) decision.reject(reason);
+    queue.length = 0;
+    for (const decision of running.values()) decision.reject(reason);
     running.clear();
     for (const worker of workers) worker.terminate();
   };
@@ -71,13 +73,15 @@ export const createDecidePool = async (workerCount: number): Promise<DecidePool>
     decide: (prover, text, options, priority) =>
       new Promise((resolve, reject) => {
         if (failure) return reject(failure.reason);
-        queue.push({
+        const decision = {
           request: { prover, text, timeLimitMs: options.timeLimitMs },
           priority,
           resolve,
           reject,
-        });
-        dispatch();
+        };
+        const index = idle.pop();
+        if (index !== undefined) return assign(index, decision);
+        queue.push(decision);
       }),
     terminate,
   };
