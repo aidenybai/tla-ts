@@ -878,5 +878,15 @@
     "name": "papaparse-proto-old",
     "repository": "https://github.com/mholt/PapaParse.git",
     "commit": "c257ef2b0474e04df8d05392183cd883199e574f"
+  },
+  {
+    "name": "bp-gzip-abort-old",
+    "repository": "https://github.com/expressjs/body-parser.git",
+    "commit": "b4744d739e1e2e5257f2ddac31eed191aa5152a4"
+  },
+  {
+    "name": "send-ifmatch-old",
+    "repository": "https://github.com/pillarjs/send.git",
+    "commit": "096a6148bea0b82ca974fe0016e6eac280869249"
   }
 ]

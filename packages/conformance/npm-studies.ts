@@ -267182,4 +267182,302 @@ index 6e8f826..d7ec83d 100755
  					else
 `,
   },
+  {
+    name: "bp-gzip-abort-old",
+    version: "2.4.0",
+    file: "lib/read.js",
+    line: 118,
+    project: "body-parser",
+    slug: "body-parser-compressed-abort",
+    title: "a compressed upload that closes early never finishes parsing",
+    summary:
+      "when a request declares `Content-Encoding: gzip` (or deflate, br, zstd) the body parser pipes it into a decompression stream; if the client closes before the body ends, nothing ends or errors that stream, so the read never calls back and the middleware chain stops. The handler for that request never settles, its buffers stay alive, and the client waits for a response that never comes. Cheap truncated uploads can accumulate stuck handlers. No CVE covers 2.4.0.",
+    example:
+      "the record posts a truncated gzip body and destroys the socket after the first chunk, then waits 600 milliseconds for the parser callback, and repeats the exercise for a truncated identity body and two complete bodies. On 2.4.0 the compressed abort never calls back; with the record's patch it reports an error, while the identity abort and both complete bodies behave as before.",
+    cause:
+      "the identity branch hands the request itself to the reader, which observes the abort and reports `request.aborted`, but the compressed branch hands it a decoder that the request no longer drives: piping unpipes on close without ending or destroying the destination, so the decoder stays readable forever. The patch listens for the request's `close` while the decoder is in use and emits `aborted` on the decoder when the request did not complete, which is the signal the reader already handles, and removes the listener when the decoder closes.",
+    action: "AbortCompressedRequest()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "settlesAbortedUpload",
+    property:
+      "the record aborts a compressed upload and an identity upload, completes one of each, and `settlesAbortedUpload` requires the compressed abort to be reported while the other three requests keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <AbortCompressedRequest>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "bytes@3.1.2",
+      "content-type@2.1.0",
+      "debug@4.4.3",
+      "http-errors@2.0.1",
+      "iconv-lite@0.7.3",
+      "on-finished@2.4.2",
+      "qs@6.17.2",
+      "raw-body@3.0.2",
+      "type-is@2.1.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const AbortCompressedRequest = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const settlesAbortedUpload = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import zlib from "node:zlib";
+import bodyParser from "./module.js";
+
+const json = bodyParser.json();
+
+const exercise = ({ isCompressed, isComplete }) =>
+  new Promise((resolve) => {
+    let settle;
+    const server = http.createServer((req, res) => {
+      json(req, res, (error) => {
+        settle(
+          error
+            ? { outcome: "error", status: error.status }
+            : { outcome: "body", value: req.body && req.body.user },
+        );
+        if (!res.headersSent) {
+          res.statusCode = 200;
+          res.end("ok");
+        }
+      });
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const body = Buffer.from('{"user":"tobi"}');
+      const payload = isCompressed ? zlib.gzipSync(body) : body;
+      const headers = {
+        "Content-Length": String(payload.length),
+        "Content-Type": "application/json",
+      };
+      if (isCompressed) headers["Content-Encoding"] = "gzip";
+      const client = http.request(
+        {
+          host: "127.0.0.1",
+          port: server.address().port,
+          method: "POST",
+          agent: false,
+          headers,
+        },
+        (res) => res.resume(),
+      );
+      client.on("error", () => {});
+      if (isComplete) {
+        client.end(payload);
+      } else {
+        client.write(payload.subarray(0, 12));
+        setTimeout(() => client.destroy(), 30);
+      }
+      const timer = setTimeout(() => settle({ outcome: "no callback" }), 600);
+      let isSettled = false;
+      settle = (result) => {
+        if (isSettled) return;
+        isSettled = true;
+        clearTimeout(timer);
+        server.close();
+        client.destroy();
+        resolve(result);
+      };
+    });
+  });
+
+const abortedCompressed = await exercise({ isCompressed: true, isComplete: false });
+const abortedPlain = await exercise({ isCompressed: false, isComplete: false });
+const completeCompressed = await exercise({ isCompressed: true, isComplete: true });
+const completePlain = await exercise({ isCompressed: false, isComplete: true });
+
+const leaked = abortedCompressed.outcome === "no callback";
+const fixed = abortedCompressed.outcome === "error";
+const controls =
+  abortedPlain.outcome === "error" &&
+  completeCompressed.outcome === "body" &&
+  completeCompressed.value === "tobi" &&
+  completePlain.outcome === "body" &&
+  completePlain.value === "tobi";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);`,
+    patch: `diff --git a/lib/read.js b/lib/read.js
+index ab48aba..abd9629 100644
+--- a/lib/read.js
++++ b/lib/read.js
+@@ -118,2 +118,8 @@ function read (req, res, next, parse, debug, options) {
+       stream = createDecompressionStream(contentEncoding, debug)
++      // raw-body reads the decoder, so notify it when the request closes early.
++      const onClose = () => {
++        if (!req.complete || !req.readableEnded) stream.emit('aborted')
++      }
++      req.once('close', onClose)
++      stream.once('close', () => req.removeListener('close', onClose))
+       req.pipe(stream)
+`,
+  },
+  {
+    name: "send-ifmatch-old",
+    version: "1.2.1",
+    file: "index.js",
+    line: 232,
+    project: "send",
+    slug: "send-if-match-star",
+    title: "if-match star is refused when etag generation is off",
+    summary:
+      '`send` treats every `If-Match` request as failed when the response carries no ETag, instead of only when the validator list does not match, so a GET of an existing file answers 412 Precondition Failed on any server started with `etag: false`. Clients using `If-Match: *` to mean "only if it exists" - the standard conditional-fetch idiom - cannot read any static file there at all. No CVE covers 1.2.1.',
+    example:
+      "the record serves a one-file directory and asks for the file with `If-Match: *` and `etag: false`, then repeats the request for a plain GET, a star request with ETags enabled, a wrong tag, the exact returned tag, and a plain GET without ETags. On 1.2.1 the first answers 412; with the record's patch it answers 200 with the file body, and the other five requests keep their statuses.",
+    cause:
+      "the precondition check short-circuits on a missing ETag before it looks at the field value, so the star form never reaches the branch that excuses it. The patch answers the star form before the ETag lookup, where existence is all it asserts, and leaves the token comparison for real validators unchanged.",
+    action: "EvaluateIfMatchStar()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "honoursStarPrecondition",
+    property:
+      "the record makes six conditional and ordinary requests, and `honoursStarPrecondition` requires the star form on a validator-free response to serve the file while every other request keeps its status and body.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <EvaluateIfMatchStar>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "debug@4.4.3",
+      "encodeurl@2.0.3",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "fresh@2.0.0",
+      "http-errors@2.0.1",
+      "mime-types@3.0.2",
+      "ms@2.1.3",
+      "on-finished@2.4.2",
+      "range-parser@1.3.0",
+      "statuses@2.0.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const EvaluateIfMatchStar = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const honoursStarPrecondition = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import send from "./module.js";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "send-record-"));
+fs.writeFileSync(path.join(root, "name.txt"), "tobi");
+
+const fetchFile = ({ headers, options }) =>
+  new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      send(req, "/name.txt", { ...options, root }).pipe(res);
+    });
+    server.listen(0, "127.0.0.1", () => {
+      const client = http.request(
+        {
+          host: "127.0.0.1",
+          port: server.address().port,
+          method: "GET",
+          agent: false,
+          headers: headers || {},
+        },
+        (res) => {
+          let body = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => (body += chunk));
+          res.on("end", () => {
+            server.close();
+            client.destroy();
+            resolve({ status: res.statusCode, etag: res.headers.etag, body });
+          });
+        },
+      );
+      client.end();
+    });
+  });
+
+const starNoEtag = await fetchFile({ headers: { "If-Match": "*" }, options: { etag: false } });
+const plain = await fetchFile({ options: {} });
+const starWithEtag = await fetchFile({ headers: { "If-Match": "*" }, options: {} });
+const wrongTag = await fetchFile({ headers: { "If-Match": '"bogus"' }, options: {} });
+const rightTag = await fetchFile({ headers: { "If-Match": plain.etag }, options: {} });
+const noPrecondition = await fetchFile({ options: { etag: false } });
+
+const leaked = starNoEtag.status === 412;
+const fixed = starNoEtag.status === 200 && starNoEtag.body === "tobi";
+const controls =
+  plain.status === 200 &&
+  plain.body === "tobi" &&
+  typeof plain.etag === "string" &&
+  starWithEtag.status === 200 &&
+  starWithEtag.body === "tobi" &&
+  wrongTag.status === 412 &&
+  rightTag.status === 200 &&
+  rightTag.body === "tobi" &&
+  noPrecondition.status === 200 &&
+  noPrecondition.body === "tobi";
+
+fs.rmSync(root, { recursive: true, force: true });
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);`,
+    patch: `diff --git a/index.js b/index.js
+index 1655053..557f672 100644
+--- a/index.js
++++ b/index.js
+@@ -230,6 +230,10 @@ SendStream.prototype.isPreconditionFailure = function isPreconditionFailure () {
+   if (match) {
++    if (match === '*') {
++      return false
++    }
++
+     var etag = res.getHeader('ETag')
+-    return !etag || (match !== '*' && parseTokenList(match).every(function (match) {
++    return !etag || parseTokenList(match).every(function (match) {
+       return match !== etag && match !== 'W/' + etag && 'W/' + match !== etag
+-    }))
++    })
+   }
+`,
+  },
 ];
