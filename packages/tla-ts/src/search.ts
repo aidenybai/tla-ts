@@ -1,5 +1,4 @@
 import {
-  getChildren,
   getOpDefBody,
   isLocallyResolved,
   type Assumption,
@@ -898,43 +897,24 @@ const isWideConfigValue = (value: ConfigValue): boolean =>
     ? isWideString(value.value)
     : value.kind === "Set" && value.elements.some(isWideConfigValue);
 
-const isWideExpression = (
-  expression: Expression,
-  environment: Environment,
-  checked: Set<Expression>,
-): boolean => {
-  if (expression.kind === "Selection") {
-    if (checked.has(expression.expression)) return false;
-    checked.add(expression.expression);
-  }
-  return (
-    (expression.kind === "String" && isWideString(expression.value)) ||
-    (expression.kind === "Apply" &&
-      isDeserializer(getBuiltinName(expression.operator, environment))) ||
-    (expression.kind === "Identifier" &&
-      isDeserializer(getBuiltinName(expression.name, environment))) ||
-    getChildren(expression).some((child) => isWideExpression(child, environment, checked))
-  );
-};
 // TLC fingerprints a string by the low byte of each character, so it merges states whose strings differ only above U+00FF.
 const hasWideString = (config: ModelConfig, environment: Environment) => {
   const checked = new Set<Expression>();
-  const hasDeserializer = [...environment.builtins.values()].some((builtin) =>
-    isDeserializer(builtin.name),
-  );
-  return (
-    config.constants.some(
-      (constant) =>
-        isWideConfigValue(constant.value) || (constant.args ?? []).some(isWideConfigValue),
-    ) ||
-    [...environment.definitions.values()].some((definition) =>
-      hasDeserializer
-        ? isWideExpression(definition.body, environment, checked) ||
-          (definition.kind === "Function" &&
-            definition.bounds.some((bound) => isWideExpression(bound.set, environment, checked)))
-        : !environment.narrowDefinitions.has(definition) && isWideDefinition(definition, checked),
-    )
-  );
+  let resolveName: ((name: string) => string) | undefined;
+  for (const builtin of environment.builtins.values()) {
+    if (isDeserializer(builtin.name)) {
+      resolveName = (name) => getBuiltinName(name, environment);
+      break;
+    }
+  }
+  for (const constant of config.constants) {
+    if (isWideConfigValue(constant.value) || constant.args?.some(isWideConfigValue)) return true;
+  }
+  for (const definition of environment.definitions.values()) {
+    if (!resolveName && environment.narrowDefinitions.has(definition)) continue;
+    if (isWideDefinition(definition, checked, resolveName)) return true;
+  }
+  return false;
 };
 
 export interface Search {

@@ -2097,6 +2097,20 @@ Words == {${words}}
     },
   );
 
+  it("merges strings from a JSON reader substituted inside a prepared module", async () => {
+    const text = '---- MODULE Reader ----\nFoo(path) == <<"a">>\nS == Foo("f.json")\n====';
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Json, Reader\nVARIABLE x\nInit == x \\in {S[i] : i \\in DOMAIN S}\nNext == UNCHANGED x\n====",
+      config: "CONSTANT Foo <- JsonDeserialize\nINIT Init\nNEXT Next",
+      preparedModules: [
+        { name: "Reader", text, tokens: [], module: parseModule(text), levels: undefined },
+      ],
+      readFile: createFileReader(new Map([["f.json", '["ā", "ȁ"]']])),
+    });
+    expect([result.generatedStates, result.distinctStates]).toEqual([3, 1]);
+  });
+
   it("computes TLCFP with TLC's fingerprint", async () => {
     const result = await check({
       source: `---- MODULE M ----

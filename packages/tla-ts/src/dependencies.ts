@@ -379,12 +379,20 @@ interface PendingChildren {
   parent: PendingChildren | undefined;
 }
 
-const isWideExpression = (root: Expression, checked: Set<Expression>): boolean => {
+type ResolveName = (name: string) => string;
+
+const isWideExpression = (
+  root: Expression,
+  checked: Set<Expression>,
+  resolveName: ResolveName | undefined,
+) => {
   let expression = root;
   let pending: PendingChildren | undefined;
   for (;;) {
     if (expression.kind === "String") {
       if (isWideString(expression.value)) return true;
+    } else if (expression.kind === "Identifier") {
+      if (resolveName && isDeserializer(resolveName(expression.name))) return true;
     } else if (expression.kind === "Selection") {
       const selected = expression.expression;
       if (!checked.has(selected)) {
@@ -393,7 +401,11 @@ const isWideExpression = (root: Expression, checked: Set<Expression>): boolean =
         continue;
       }
     } else {
-      if (expression.kind === "Apply" && isDeserializer(expression.operator)) return true;
+      if (
+        expression.kind === "Apply" &&
+        isDeserializer(resolveName ? resolveName(expression.operator) : expression.operator)
+      )
+        return true;
       const children = getChildren(expression);
       if (children.length > 0) {
         if (children.length > 1) pending = { children, next: 1, parent: pending };
@@ -407,10 +419,14 @@ const isWideExpression = (root: Expression, checked: Set<Expression>): boolean =
   }
 };
 
-export const isWideDefinition = (definition: Definition, checked: Set<Expression>) =>
-  isWideExpression(definition.body, checked) ||
+export const isWideDefinition = (
+  definition: Definition,
+  checked: Set<Expression>,
+  resolveName?: ResolveName,
+) =>
+  isWideExpression(definition.body, checked, resolveName) ||
   (definition.kind === "Function" &&
-    definition.bounds.some((bound) => isWideExpression(bound.set, checked)));
+    definition.bounds.some((bound) => isWideExpression(bound.set, checked, resolveName)));
 
 const OVERRIDDEN_EDGE = 1;
 const LEVEL_EDGE = 2;
