@@ -797,6 +797,26 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("matches TLC's fingerprints for strings and records across the lookup table limits", async () => {
+    const result = await check({
+      source: String.raw`---- MODULE Runs ----
+EXTENDS Naturals
+VARIABLES x, y, tag, seen
+Init ==
+  /\ x = 0 /\ y = 0
+  /\ tag \in {"aaa", "bbbb", "12345678901234567890123456789012345678901234567890123456789", "123456789012345678901234567890123456789012345678901234567890"}
+  /\ seen = {[id |-> tag]}
+Next ==
+  /\ UNCHANGED <<tag, seen>>
+  /\ \/ x' = (x + 1) % 110 /\ UNCHANGED y
+     \/ y' = (y + 1) % 110 /\ UNCHANGED x
+====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.generatedStates, result.distinctStates]).toEqual([96804, 48400]);
+    expect(getActualProbability(result.fingerprintDistance ?? 0n)).toBe(6.6e-10);
+  });
+
   it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
     const result = await checkFixture("PackedImages", false);
     expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);

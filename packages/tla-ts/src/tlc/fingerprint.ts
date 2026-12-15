@@ -171,6 +171,19 @@ const extendByte = (byte: number) => {
   high = (high >>> 8) ^ SLICE_HIGH_0[index];
 };
 
+const extendSlice = (
+  previousLow: Int32Array,
+  previousHigh: Int32Array,
+  nextLow: Int32Array,
+  nextHigh: Int32Array,
+) => {
+  for (let byte = 0; byte < 256; byte++) {
+    const index = previousLow[byte] & 0xff;
+    nextLow[byte] = ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
+    nextHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+  }
+};
+
 export const setFingerprintPolynomial = (index: number) => {
   const polynomial = POLYNOMIALS[index];
   const powers: bigint[] = [];
@@ -190,14 +203,7 @@ export const setFingerprintPolynomial = (index: number) => {
   const highs = [SLICE_HIGH_0, SLICE_HIGH_1, SLICE_HIGH_2, SLICE_HIGH_3];
   const lows = [SLICE_LOW_0, SLICE_LOW_1, SLICE_LOW_2, SLICE_LOW_3];
   for (let zeros = 1; zeros < 4; zeros++) {
-    const previousHigh = highs[zeros - 1];
-    const previousLow = lows[zeros - 1];
-    for (let byte = 0; byte < 256; byte++) {
-      const innerIndex = previousLow[byte] & 0xff;
-      lows[zeros][byte] =
-        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[innerIndex];
-      highs[zeros][byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[innerIndex];
-    }
+    extendSlice(lows[zeros - 1], highs[zeros - 1], lows[zeros], highs[zeros]);
   }
 };
 
@@ -390,61 +396,37 @@ export const FINGERPRINT_CODE = {
     `{ const z = ${table}; if (z !== undefined) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
 };
 
-export const getZeroRunTable = (length: number): Int32Array | undefined => {
-  if (length < 8) return undefined;
-  let previousLow = SLICE_LOW_0;
-  let previousHigh = SLICE_HIGH_0;
-  const lows: Int32Array[] = [previousLow];
-  const highs: Int32Array[] = [previousHigh];
-  while (lows.length < length) {
-    const innerLow = new Int32Array(256);
-    const innerHigh = new Int32Array(256);
-    for (let byte = 0; byte < 256; byte++) {
-      const index = previousLow[byte] & 0xff;
-      innerLow[byte] =
-        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
-      innerHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+const fillZeroRunTables = (tables: Int32Array[], firstLength: number, lastLength: number) => {
+  const sliceLow = new Int32Array(SLICE_LOW_0);
+  const sliceHigh = new Int32Array(SLICE_HIGH_0);
+  for (let length = 1; length <= lastLength; length++) {
+    if (length > 1) extendSlice(sliceLow, sliceHigh, sliceLow, sliceHigh);
+    const end = Math.min(length + 7, lastLength);
+    for (let run = Math.max(length, firstLength); run <= end; run++) {
+      const table = tables[run - firstLength];
+      if (table.length === 0) continue;
+      const offset = (run - length) * 256;
+      table.set(sliceLow, offset);
+      table.set(sliceHigh, 2048 + offset);
     }
-    lows.push(innerLow);
-    highs.push(innerHigh);
-    previousLow = innerLow;
-    previousHigh = innerHigh;
   }
+};
+
+export const getZeroRunTable = (length: number): Int32Array => {
   const table = new Int32Array(4096);
-  for (let position = 0; position < 8; position++) {
-    table.set(lows[length - 1 - position], position * 256);
-    table.set(highs[length - 1 - position], 2048 + position * 256);
-  }
+  fillZeroRunTables([table], length, length);
   return table;
 };
 
 export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
   const empty = new Int32Array(0);
   const tables = Array.from({ length: longest + 1 }, () => empty);
-  const lows = [SLICE_LOW_0];
-  const highs = [SLICE_HIGH_0];
+  let lastLength = 0;
   for (const length of runs) {
-    while (lows.length < length) {
-      const previousLow = lows[lows.length - 1];
-      const previousHigh = highs[highs.length - 1];
-      const innerLow = new Int32Array(256);
-      const innerHigh = new Int32Array(256);
-      for (let byte = 0; byte < 256; byte++) {
-        const index = previousLow[byte] & 0xff;
-        innerLow[byte] =
-          ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
-        innerHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
-      }
-      lows.push(innerLow);
-      highs.push(innerHigh);
-    }
-    const table = new Int32Array(4096);
-    for (let position = 0; position < 8; position++) {
-      table.set(lows[length - 1 - position], position * 256);
-      table.set(highs[length - 1 - position], 2048 + position * 256);
-    }
-    tables[length] = table;
+    tables[length] = new Int32Array(4096);
+    if (length > lastLength) lastLength = length;
   }
+  if (lastLength > 0) fillZeroRunTables(tables, 0, lastLength);
   return tables;
 };
 

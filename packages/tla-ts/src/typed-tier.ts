@@ -988,13 +988,11 @@ class RecPool {
   }
 
   #getRunTable(length: number, allowCreate: boolean): Int32Array | undefined {
-    if (length < 8) return undefined;
     for (let index = 0; index < this.runLengths.length; index++) {
       if (this.runLengths[index] === length) return this.runTables[index];
     }
     if (!allowCreate) return undefined;
     const table = getZeroRunTable(length);
-    if (table === undefined) return undefined;
     this.runLengths.push(length);
     this.runTables.push(table);
     return table;
@@ -1013,16 +1011,14 @@ class RecPool {
       this.rankFpLen[rank] = byteLen;
       this.rankFpExt[rank << 1] = this.fpExt[base + 1];
       this.rankFpExt[(rank << 1) | 1] = this.fpExt[base + 2];
-      this.rankRuns[rank] = byteLen > 0 ? this.#getRunTable(byteLen, allowCreate) : undefined;
+      this.rankRuns[rank] =
+        byteLen >= MINIMUM_ZERO_RUN ? this.#getRunTable(byteLen, allowCreate) : undefined;
     }
   }
 
-  ensureFingerprints(
-    readValue: (plain: Plain) => Value,
-    runs: Set<number>,
-    longest: { value: number },
-  ) {
+  ensureFingerprints(readValue: (plain: Plain) => Value, runs: Set<number>) {
     this.readValue = readValue;
+    let longest = 0;
     for (let id = 0; id < this.count; id++) {
       if (this.fpExt[id * 3] === 0) {
         const ext = getExtension(readValue(this.records[id]));
@@ -1032,9 +1028,10 @@ class RecPool {
       }
       const byteLen = this.fpExt[id * 3];
       runs.add(byteLen);
-      if (byteLen > longest.value) longest.value = byteLen;
+      if (byteLen > longest) longest = byteLen;
     }
     this.#rebuildRanks(true);
+    return longest;
   }
 
   #insert(record: Plain[], hash: number): number {
@@ -1735,7 +1732,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const functions = new Map<string, string>();
   const runs = new Set<number>();
   let longest = MAXIMUM_ZERO_RUN;
-  const isRun = (length: number) => length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
+  const addZeroRun = (length: number) => {
+    if (length > longest) longest = length;
+    const isRun = length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
+    if (isRun) runs.add(length);
+    return isRun;
+  };
   const inspectExtensions = (extensions: Int32Array) => {
     let isAllRuns = extensions.length > 0;
     let hasRuns = false;
@@ -1743,14 +1745,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     const firstLength = extensions.length > 0 ? extensions[0] : 0;
     for (let index = 0; index < extensions.length; index += 3) {
       const length = extensions[index];
-      if (length > longest) longest = length;
       if (length !== firstLength) isUniformLength = false;
-      if (isRun(length)) {
-        hasRuns = true;
-        runs.add(length);
-      } else {
-        isAllRuns = false;
-      }
+      if (addZeroRun(length)) hasRuns = true;
+      else isAllRuns = false;
     }
     return { isAllRuns, hasRuns, isUniformLength, firstLength };
   };
@@ -1867,9 +1864,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const poolIndex = getRecPoolIndex(resolved, plains);
       const pool = plains.recPoolList[poolIndex];
       const readElement = createValueReader(resolved.element, plains);
-      const maxLenBox = { value: longest };
-      pool.ensureFingerprints(readElement, runs, maxLenBox);
-      longest = maxLenBox.value;
+      longest = Math.max(longest, pool.ensureFingerprints(readElement, runs));
       return `const rp${name} = RP[${poolIndex}]; const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} }`;
     }
     if (resolved.kind === "Seq") {
@@ -2196,11 +2191,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
                 ? getRecordHeaderValueExtension(shape.order.length, shape.names[0], true)
                 : getPairExtension(shape.names[index], true);
             const length = falsePair[0];
-            if (length > longest) longest = length;
-            if (isRun(length)) runs.add(length);
+            const isRun = addZeroRun(length);
             const highCode = `(${valueCode} ? ${truePair[1]} : ${falsePair[1]})`;
             const lowCode = `(${valueCode} ? ${truePair[2]} : ${falsePair[2]})`;
-            return isRun(length)
+            return isRun
               ? code.scalarRun(`Z[${length}]`, highCode, lowCode)
               : code.scalarFixed(length, highCode, lowCode);
           }
@@ -2208,9 +2202,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             index === 0
               ? getRecordHeaderExtension(shape.order.length, shape.names[0])
               : getExtension(shape.names[index]);
-          if (extension[0] > longest) longest = extension[0];
-          if (isRun(extension[0])) runs.add(extension[0]);
-          const scalar = isRun(extension[0])
+          const scalar = addZeroRun(extension[0])
             ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
             : code.scalarFixed(extension[0], String(extension[1]), String(extension[2]));
           return `${scalar} ${getCode(shape.types[index], valueCode)}`;
