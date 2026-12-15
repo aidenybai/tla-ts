@@ -1468,7 +1468,8 @@ const compileAction = (
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
             for (let rest = index; rest < bindings.count; rest++) {
               const restContext = getContext(run, getBoundScope(rest), nextPartial);
-              if (!holds(run, expression.body, restContext)) return;
+              const value = evaluate(expression.body, restContext);
+              if (!holdsValue(run, expression.body, value, false)) return;
             }
             onComplete(nextPartial, nextAction);
             return;

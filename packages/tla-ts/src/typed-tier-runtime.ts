@@ -893,6 +893,11 @@ export class RecPool {
           this.rankTable3[mask >>> 24];
   }
 
+  getFirstId(mask: number): number {
+    const ranked = this.rankMask(mask);
+    return this.order[31 - Math.clz32(ranked & -ranked)];
+  }
+
   bitIds(mask: number): number[] {
     const ranked = this.rankMask(mask);
     const ids: number[] = [];

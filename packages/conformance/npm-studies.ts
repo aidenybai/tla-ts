@@ -272400,4 +272400,3969 @@ index 0442b1c..b096b78 100644
      });
 `,
   },
+  {
+    name: "preact-ssr-old",
+    version: "6.8.4",
+    file: "src/index.js",
+    line: 923,
+    project: "preact-render-to-string",
+    slug: "preact-script-text-escaping",
+    title: "script and style text children are escaped, which those elements never decode",
+    summary:
+      "`renderToString` runs every text child through the entity encoder, including children of `<script>` and `<style>`. The HTML parser does not decode character references in those two raw-text states, so the references reach the page literally: a JSON state payload comes out as `{&quot;user&quot;:&quot;a &amp; b&quot;}` and `JSON.parse` throws, losing the whole hydration payload, and CSS containing `&` or a quote is corrupted. No CVE covers 6.8.4.",
+    example:
+      "the record renders a JSON state payload as a single child and as an array child, a style block containing a quote and an ampersand, and three ordinary renders. On 6.8.4 both scripts fail to parse and the style text differs; with the record's patch both payloads and the style text come through verbatim, while the escaped text, the escaped attribute and the raw inner html are unchanged.",
+    cause:
+      "two places encode a string child without looking at the parent element: the text-vnode branch and the single-text-child branch of element serialisation. Character references are only decoded in normal data and in `textarea` and `title`, so the encoding has to be skipped for the two raw-text elements. The patch adds that set and leaves every other element encoded.",
+    action: "RenderJsonScript()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noEscapedRawText",
+    property:
+      "the record renders two script payloads, a style block and three ordinary renders, and `noEscapedRawText` requires the raw-text children to arrive verbatim while the escaped text, attribute and inner html keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderJsonScript>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["preact@10.29.8"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderJsonScript = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noEscapedRawText = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { h } from "preact";
+import { renderToString } from "./module.js";
+
+const innerText = (html, close) => html.slice(html.indexOf(">") + 1, html.lastIndexOf(close));
+const parses = (html) => {
+  try {
+    JSON.parse(innerText(html, "</script>"));
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+const state = JSON.stringify({ user: "a & b", note: "<b>x</b>" });
+const css = '.a::after{content:"&"}';
+
+const script = renderToString(h("script", { type: "application/json" }, state));
+const scriptArray = renderToString(h("script", { type: "application/json" }, [state]));
+const style = renderToString(h("style", null, css));
+const div = renderToString(h("div", null, '<i>&"'));
+const attr = renderToString(h("div", { title: '<i>&"' }));
+const raw = renderToString(h("div", { dangerouslySetInnerHTML: { __html: '<i>&"' } }));
+
+const leaked =
+  !parses(script) || !parses(scriptArray) || innerText(style, "</style>") !== css;
+const fixed =
+  innerText(script, "</script>") === state &&
+  innerText(scriptArray, "</script>") === state &&
+  innerText(style, "</style>") === css;
+const controls =
+  div === "<div>&lt;i>&amp;&quot;</div>" &&
+  attr === '<div title="&lt;i>&amp;&quot;"></div>' &&
+  raw === '<div><i>&"</div>';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 93d0882..bf57c01 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -39,2 +39,5 @@ const BEGIN_SUSPENSE_DENOMINATOR = '<!--$s-->';
+ const END_SUSPENSE_DENOMINATOR = '<!--/$s-->';
++// The HTML parser does not decode character references inside these, so their
++// text children are emitted verbatim.
++const RAW_TEXT_ELEMENTS = new Set(['script', 'style']);
+ 
+@@ -386,3 +389,6 @@ function _renderToString(
+ 		if (vnodeType == 'function') return EMPTY_STR;
+-		return vnodeType == 'string' ? encodeEntities(vnode) : vnode + EMPTY_STR;
++		if (vnodeType == 'string' && !RAW_TEXT_ELEMENTS.has(parent.type)) {
++			return encodeEntities(vnode);
++		}
++		return vnode + EMPTY_STR;
+ 	}
+@@ -922,3 +928,3 @@ function _renderToString(
+ 		// single text child
+-		html = encodeEntities(children);
++		html = RAW_TEXT_ELEMENTS.has(type) ? children : encodeEntities(children);
+ 	} else if (children != null && children !== false && children !== true) {
+`,
+  },
+  {
+    name: "pgproto-datarow-old",
+    version: "1.16.1",
+    file: "packages/pg-protocol/src/buffer-reader.ts",
+    line: 39,
+    project: "pg-protocol",
+    slug: "pg-protocol-datarow-overrun",
+    title: "a data row field that overruns its message is filled with the next message's bytes",
+    summary:
+      "the inbound parser treats a field's declared length as if the whole socket buffer were the message, so a server or pooler that declares more bytes than it sent makes pg return a value stitched together from the message that follows. The query still succeeds and no error is raised, so the corrupted value reaches application code as ordinary data; a happy-eyeballs proxy or a buggy pooler is enough to trigger it. No CVE covers 1.16.1.",
+    example:
+      "the record feeds the parser an honest data row and one that declares ten bytes but carries two, each followed by a CommandComplete and ReadyForQuery. On 1.16.1 the dishonest row arrives with its value stitched from the following message; with the record's patch the parser reports an error instead, and the honest row keeps its null and text values.",
+    cause:
+      "the reader tracks only an offset into the accumulated buffer and never learns where the current message ends, so its string, byte and buffer reads silently cross the boundary, and the frame length is used only to find the next message. The patch passes each message's end to the reader and rejects a read that would cross it, delivering the failure as a protocol error the caller already handles.",
+    action: "WriteDataRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noTruncatedRow",
+    property:
+      "the record parses an honest message sequence and one whose field overruns its message, and `noTruncatedRow` requires the second to be reported as an error while the first keeps its values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WriteDataRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/pg-protocol/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WriteDataRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noTruncatedRow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { parse } from "./module.js";
+
+const makeMessage = (code, body) => {
+  const message = Buffer.alloc(5 + body.length);
+  message[0] = code;
+  message.writeUInt32BE(body.length + 4, 1);
+  body.copy(message, 5);
+  return message;
+};
+
+const makeDataRow = (fields) => {
+  const parts = [Buffer.alloc(2)];
+  parts[0].writeInt16BE(fields.length, 0);
+  for (const field of fields) {
+    const length = Buffer.alloc(4);
+    length.writeInt32BE(field.declared, 0);
+    parts.push(length, field.bytes);
+  }
+  return makeMessage(0x44, Buffer.concat(parts));
+};
+
+const makeCommandComplete = (tag) =>
+  makeMessage(0x43, Buffer.concat([Buffer.from(tag, "latin1"), Buffer.from([0])]));
+
+const makeReadyForQuery = (status) => makeMessage(0x5a, Buffer.from([status]));
+
+const decode = (wire) => {
+  const handlers = {};
+  const messages = [];
+  const stream = {
+    on(event, handler) {
+      handlers[event] = handler;
+      return stream;
+    },
+  };
+  parse(stream, (message) => messages.push(message));
+  handlers.data(wire);
+  return messages;
+};
+
+const honest = decode(
+  Buffer.concat([
+    makeDataRow([
+      { declared: -1, bytes: Buffer.alloc(0) },
+      { declared: 5, bytes: Buffer.from("hello") },
+    ]),
+    makeCommandComplete("SELECT 1"),
+    makeReadyForQuery(0x49),
+  ]),
+);
+
+const controls =
+  honest.length === 3 &&
+  honest[0].name === "dataRow" &&
+  honest[0].fields[0] === null &&
+  honest[0].fields[1] === "hello" &&
+  honest[1].name === "commandComplete" &&
+  honest[1].text === "SELECT 1" &&
+  honest[2].name === "readyForQuery" &&
+  honest[2].status === "I";
+
+const lying = decode(
+  Buffer.concat([
+    makeDataRow([{ declared: 10, bytes: Buffer.from("hi") }]),
+    makeCommandComplete("SELECT 1"),
+    makeReadyForQuery(0x49),
+  ]),
+);
+
+const corrupted = lying[0].name === "dataRow" && lying[0].fields[0] !== "hi";
+const reported = lying[0].name === "error" && lying[0].fields === undefined;
+
+console.log(JSON.stringify({ leaked: corrupted, fixed: reported, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/pg-protocol/src/buffer-reader.ts b/packages/pg-protocol/src/buffer-reader.ts
+index 42a4a23f..a7f25edf 100644
+--- a/packages/pg-protocol/src/buffer-reader.ts
++++ b/packages/pg-protocol/src/buffer-reader.ts
+@@ -2,2 +2,3 @@ export class BufferReader {
+   private buffer: Buffer = Buffer.allocUnsafe(0)
++  private messageEnd: number = 0
+ 
+@@ -8,5 +9,13 @@ export class BufferReader {
+ 
+-  public setBuffer(offset: number, buffer: Buffer): void {
++  public setBuffer(offset: number, buffer: Buffer, messageEnd: number = buffer.length): void {
+     this.offset = offset
+     this.buffer = buffer
++    this.messageEnd = messageEnd
++  }
++
++  private requireBytes(count: number): number {
++    if (count < 0 || this.offset + count > this.messageEnd) {
++      throw new Error(\`cannot read \${count} bytes at offset \${this.offset}: the message ends at \${this.messageEnd}\`)
++    }
++    return this.offset
+   }
+@@ -14,3 +23,3 @@ export class BufferReader {
+   public int16(): number {
+-    const result = this.buffer.readInt16BE(this.offset)
++    const result = this.buffer.readInt16BE(this.requireBytes(2))
+     this.offset += 2
+@@ -20,3 +29,3 @@ export class BufferReader {
+   public byte(): number {
+-    const result = this.buffer[this.offset]
++    const result = this.buffer[this.requireBytes(1)]
+     this.offset++
+@@ -26,3 +35,3 @@ export class BufferReader {
+   public int32(): number {
+-    const result = this.buffer.readInt32BE(this.offset)
++    const result = this.buffer.readInt32BE(this.requireBytes(4))
+     this.offset += 4
+@@ -32,3 +41,3 @@ export class BufferReader {
+   public uint32(): number {
+-    const result = this.buffer.readUInt32BE(this.offset)
++    const result = this.buffer.readUInt32BE(this.requireBytes(4))
+     this.offset += 4
+@@ -38,3 +47,3 @@ export class BufferReader {
+   public string(length: number): string {
+-    const result = this.buffer.toString(this.encoding, this.offset, this.offset + length)
++    const result = this.buffer.toString(this.encoding, this.requireBytes(length), this.offset + length)
+     this.offset += length
+@@ -45,7 +54,8 @@ export class BufferReader {
+     const start = this.offset
+-    let end = start
+-    // eslint-disable-next-line no-empty
+-    while (this.buffer[end++]) {}
+-    this.offset = end
+-    return this.buffer.toString(this.encoding, start, end - 1)
++    const end = this.buffer.indexOf(0, start)
++    if (end === -1 || end >= this.messageEnd) {
++      throw new Error(\`no null terminator after offset \${start}: the message ends at \${this.messageEnd}\`)
++    }
++    this.offset = end + 1
++    return this.buffer.toString(this.encoding, start, end)
+   }
+@@ -53,3 +63,3 @@ export class BufferReader {
+   public bytes(length: number): Buffer {
+-    const result = this.buffer.slice(this.offset, this.offset + length)
++    const result = this.buffer.slice(this.requireBytes(length), this.offset + length)
+     this.offset += length
+diff --git a/packages/pg-protocol/src/parser.ts b/packages/pg-protocol/src/parser.ts
+index df48ca4a..00e64886 100644
+--- a/packages/pg-protocol/src/parser.ts
++++ b/packages/pg-protocol/src/parser.ts
+@@ -85,2 +85,3 @@ export class Parser {
+   private mode: Mode
++  private isSkippingUntilReadyForQuery = false
+ 
+@@ -104,4 +105,6 @@ export class Parser {
+       if (fullMessageLength + offset <= bufferFullLength) {
+-        const message = this.handlePacket(offset + HEADER_LENGTH, code, length, this.buffer)
+-        callback(message)
++        const message = this.readMessage(offset, code, length)
++        if (message) {
++          callback(message)
++        }
+         offset += fullMessageLength
+@@ -123,2 +126,21 @@ export class Parser {
+ 
++  private readMessage(offset: number, code: number, length: number): BackendMessage | undefined {
++    let message: BackendMessage
++    try {
++      message = this.handlePacket(offset + HEADER_LENGTH, code, length, this.buffer)
++    } catch (err) {
++      // a message we cannot parse ends the current exchange: report it and drop
++      // what follows until the backend resynchronises
++      this.isSkippingUntilReadyForQuery = true
++      return new DatabaseError((err as Error).message, length, 'error')
++    }
++    if (this.isSkippingUntilReadyForQuery) {
++      if (code !== MessageCodes.ReadyForQuery) {
++        return undefined
++      }
++      this.isSkippingUntilReadyForQuery = false
++    }
++    return message
++  }
++
+   private mergeBuffer(buffer: Buffer): void {
+@@ -160,3 +182,3 @@ export class Parser {
+     // NOTE: This undesirably retains the buffer in \`this.reader\` if the \`parse*Message\` calls below throw. However, those should only throw in the case of a protocol error, which normally results in the reader being discarded.
+-    reader.setBuffer(offset, bytes)
++    reader.setBuffer(offset, bytes, offset - LEN_LENGTH + length)
+ 
+`,
+  },
+  {
+    name: "redis-map-old",
+    version: "6.4.0",
+    file: "packages/client/lib/RESP/decoder.ts",
+    line: 1122,
+    project: "@redis/client",
+    slug: "redis-resp3-proto-field",
+    title: "a map reply drops a field named __proto__ and adopts its value as the prototype",
+    summary:
+      "the RESP3 decoder answers a map with a plain object and assigns each key with a bare property write, so a key named `__proto__` calls the inherited setter instead of creating a field: the field disappears, and when its value is itself a map the reply object adopts that map as its prototype, so its members answer every property lookup on the result. A hash field named `__proto__` holding `{isAdmin: true}` makes `reply.isAdmin` true without being a field at all. No CVE covers 6.4.0.",
+    example:
+      "the record decodes a map whose first key is `__proto__` and whose value is a map holding `isAdmin`, then a map with three ordinary keys. On 6.4.0 the first reply has no own `__proto__`, answers `isAdmin` through its prototype and serialises without it; with the record's patch it keeps both own keys and its prototype is untouched, while the ordinary map is unchanged.",
+    cause:
+      "three assignment sites in the map decoder write into a plain `{}` directly, and the same package already guards this case in its cache copy path. The patch routes the three writes through a helper that defines an own property for `__proto__` and assigns normally otherwise.",
+    action: "WriteMapReply()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLostProtoKey",
+    property:
+      "the record decodes a map with a `__proto__` key and one with three ordinary keys, and `noLostProtoKey` requires the first to keep both own keys with an untouched prototype while the second keeps its three values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WriteMapReply>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/client/lib/RESP/decoder.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WriteMapReply = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLostProtoKey = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { Decoder } from "./module.js";
+
+const decode = (wire) => {
+  const replies = [];
+  const decoder = new Decoder({
+    onReply: (reply) => replies.push(reply),
+    onErrorReply: (error) => replies.push(error),
+    onPush: (push) => replies.push(push),
+    getTypeMapping: () => ({}),
+  });
+  decoder.write(Buffer.from(wire, "utf8"));
+  return replies[0];
+};
+
+const hostile = decode(
+  "%2\\r\\n$9\\r\\n__proto__\\r\\n%1\\r\\n$7\\r\\nisAdmin\\r\\n#t\\r\\n$1\\r\\na\\r\\n$1\\r\\n2\\r\\n",
+);
+
+const control = decode(
+  "%3\\r\\n$1\\r\\na\\r\\n$1\\r\\n1\\r\\n$11\\r\\nconstructor\\r\\n$1\\r\\n2\\r\\n$8\\r\\ntoString\\r\\n$1\\r\\n3\\r\\n",
+);
+
+const controls =
+  control !== null &&
+  typeof control === "object" &&
+  Object.getPrototypeOf(control) === Object.prototype &&
+  Object.keys(control).length === 3 &&
+  control.a === "1" &&
+  control.constructor === "2" &&
+  Object.getOwnPropertyDescriptor(control, "toString").value === "3";
+
+const lostKey = !Object.hasOwn(hostile, "__proto__");
+const phantomField = hostile.isAdmin === true && !Object.hasOwn(hostile, "isAdmin");
+
+console.log(JSON.stringify({ leaked: lostKey || phantomField, fixed: !lostKey && !phantomField, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/client/lib/RESP/decoder.ts b/packages/client/lib/RESP/decoder.ts
+index 1d06735b5ce..8fa25f93b27 100644
+--- a/packages/client/lib/RESP/decoder.ts
++++ b/packages/client/lib/RESP/decoder.ts
+@@ -72,2 +72,16 @@ function noop() {}
+ 
++// assigning to \`__proto__\` runs the inherited setter and drops the field instead of creating it
++function setOwnField(object: Record<string, any>, key: string, value: any) {
++  if (key === '__proto__') {
++    Object.defineProperty(object, key, {
++      value,
++      writable: true,
++      enumerable: true,
++      configurable: true
++    });
++  } else {
++    object[key] = value;
++  }
++}
++
+ // this was written with performance in mind, so it's not very readable... sorry :(
+@@ -1121,3 +1135,3 @@ export class Decoder {
+ 
+-      object[key] = value;
++      setOwnField(object, key, value);
+       --remaining;
+@@ -1163,3 +1177,3 @@ export class Decoder {
+ 
+-    object[key] = value;
++    setOwnField(object, key, value);
+ 
+@@ -1181,3 +1195,3 @@ export class Decoder {
+ 
+-    object[key] = value;
++    setOwnField(object, key, value);
+ 
+`,
+  },
+  {
+    name: "svelte-attr-old",
+    version: "5.61.1",
+    file: "packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js",
+    line: 243,
+    project: "svelte",
+    slug: "svelte-ssr-attribute-double-escape",
+    title: "a static attribute value is escaped at compile time and again at run time",
+    summary:
+      'the server compiler pre-escapes a static attribute value, and every caller that does not inline it into markup then escapes it a second time or compares the escaped string with state. A page server rendered by 5.61.1 shows `a&amp;b` in a textarea, marks no option selected for a bound select, renders no `checked` for a bound checkbox group and emits `class="a&amp;b on"`, so the wrong value is displayed and any form submitted before hydration sends it. No CVE covers 5.61.1.',
+    example:
+      "the record compiles and renders six components that carry an ampersand in a static attribute and checks what an HTML parser decodes, plus three ordinary renders. On 5.61.1 the class, style, textarea and option values all arrive double-escaped and the bound option is not selected; with the record's patch every value arrives as `a&b`, the option is selected, the checkbox is checked, and the three ordinary renders are unchanged.",
+    cause:
+      "the attribute builder returns an escaped literal because one caller inlines that literal straight into the markup, while the other callers pass the value to helpers that escape it themselves or compare it with component state. The patch returns the raw value and escapes only at the one site that inlines it, which is what leaves the other paths correct.",
+    action: "RenderSvelteSsr()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noDoubleEscapedAttribute",
+    property:
+      "the record renders a class directive, a style directive, a textarea, a bound select, a bound checkbox group and three ordinary components, and `noDoubleEscapedAttribute` requires the first five to carry the unescaped value while the ordinary renders keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderSvelteSsr>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry.mjs",
+    dependencies: [
+      "@jridgewell/remapping@2.3.5",
+      "@jridgewell/sourcemap-codec@1.6.0",
+      "@sveltejs/acorn-typescript@1.0.13",
+      "acorn@8.19.2",
+      "aria-query@5.3.1",
+      "axobject-query@4.1.0",
+      "clsx@2.1.1",
+      "devalue@6.0.4",
+      "esm-env@1.2.2",
+      "esrap@2.4.2",
+      "is-reference@3.0.3",
+      "locate-character@3.0.0",
+      "magic-string@0.30.21",
+      "parse5@8.1.1",
+      "zimmerframe@1.1.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderSvelteSsr = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noDoubleEscapedAttribute = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { outputs } from "./module.js";
+
+const isDoubleEscaped = (value) => String(value).includes("&amp;");
+
+const leaked =
+  isDoubleEscaped(outputs.class_directive) ||
+  isDoubleEscaped(outputs.style_directive) ||
+  isDoubleEscaped(outputs.textarea) ||
+  isDoubleEscaped(outputs.select_value);
+
+const fixed =
+  outputs.class_directive === "a&b on" &&
+  outputs.style_directive === "color: a&b;" &&
+  outputs.textarea === "a&b" &&
+  outputs.select_value === "a&b" &&
+  outputs.select_selected.length === 1 &&
+  outputs.select_selected[0] === "a&b" &&
+  outputs.group_checked === true;
+
+const controls =
+  outputs.text === "a&b" &&
+  outputs.static_attribute === "a&b" &&
+  outputs.dynamic_attribute === "a&b";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
+index 3cebdf454..7bd94754a 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
+@@ -31,9 +31,3 @@ export function SlotElement(node, context) {
+ 		} else if (attribute.type === 'Attribute') {
+-			const value = build_attribute_value(
+-				attribute.value,
+-				context,
+-				optimiser.transform,
+-				false,
+-				true
+-			);
++			const value = build_attribute_value(attribute.value, context, optimiser.transform, false);
+ 
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
+index feef4bd1a..6328fb3ec 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
+@@ -90,9 +90,3 @@ export function SvelteBoundary(node, context) {
+ 	if (failed_attribute && !failed_snippet) {
+-		const failed_callee = build_attribute_value(
+-			failed_attribute.value,
+-			context,
+-			(expression) => expression,
+-			false,
+-			true
+-		);
++		const failed_callee = build_attribute_value(failed_attribute.value, context, (expression) => expression);
+ 
+@@ -116,9 +110,3 @@ export function SvelteBoundary(node, context) {
+ function build_pending_attribute_block(attribute, context) {
+-	const callee = build_attribute_value(
+-		attribute.value,
+-		context,
+-		(expression) => expression,
+-		false,
+-		true
+-	);
++	const callee = build_attribute_value(attribute.value, context, (expression) => expression);
+ 	const pending = b.call(callee, b.id('$$renderer'));
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
+index b0e086b7a..15df4be10 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
+@@ -92,9 +92,3 @@ export function build_inline_component(node, expression, context) {
+ 		} else if (attribute.type === 'Attribute') {
+-			const value = build_attribute_value(
+-				attribute.value,
+-				context,
+-				optimiser.transform,
+-				false,
+-				true
+-			);
++			const value = build_attribute_value(attribute.value, context, optimiser.transform, false);
+ 
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
+index 0d04a81f4..1d0935027 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
+@@ -253,3 +253,5 @@ export function build_element_attributes(node, context, transform) {
+ 					context.state.template.push(
+-						b.literal(\` \${name}="\${literal_value === true ? '' : String(literal_value)}"\`)
++						b.literal(
++							\` \${name}="\${literal_value === true ? '' : escape_html(String(literal_value), true)}"\`
++						)
+ 					);
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
+index 346622b66..d26f311d2 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
+@@ -220,12 +220,5 @@ export function prepend_block_marker(block, marker) {
+  * @param {boolean} trim_whitespace
+- * @param {boolean} is_component
+  * @returns {Expression}
+  */
+-export function build_attribute_value(
+-	value,
+-	context,
+-	transform,
+-	trim_whitespace = false,
+-	is_component = false
+-) {
++export function build_attribute_value(value, context, transform, trim_whitespace = false) {
+ 	if (value === true) {
+@@ -242,3 +235,3 @@ export function build_attribute_value(
+ 
+-			return b.literal(is_component ? data : escape_html(data, true));
++			return b.literal(data);
+ 		}
+`,
+  },
+  {
+    name: "buffer-write-old",
+    version: "6.0.3",
+    file: "index.js",
+    line: 853,
+    project: "buffer",
+    slug: "buffer-write-cut-character",
+    title: "write stores half a character when the byte length ends inside one",
+    summary:
+      "`Buffer.prototype.write(string, offset, length, encoding)` copies `length` bytes out of the encoded string instead of stopping at the last whole unit, so a byte length that ends inside a character leaves half of it behind: writing a two byte character with length one stores the lone lead byte, and writing `abc` with length eight as hex assembles an extra byte from a single nibble. Anything that slices, hashes or forwards that buffer sees bytes the input never encoded, and the returned count overstates what belongs to real characters. No CVE covers 6.0.3.",
+    example:
+      "the record writes three strings with lengths that end inside a unit and five whose lengths end on a boundary, and compares the buffer contents and the returned count with Node's own `Buffer`. On 6.0.3 the three truncated writes leave a partial character; with the record's patch all eight writes match Node exactly.",
+    cause:
+      "the utf8 and utf16 writers encode the whole string with the free space as the limit and then copy `length` bytes, and the hex writer keeps a fractional bound in its loop, so both stop on an arbitrary byte instead of on the last byte of a unit. The patch gives each encoder the byte length it was asked to write, which makes it stop at the last whole unit, and floors the hex bound.",
+    action: "WriteWithLength()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noPartialUnit",
+    property:
+      "the record writes three strings whose byte length ends inside a unit and five that end on a boundary, and `noPartialUnit` requires every write to leave the same bytes and return the same count as Node's `Buffer`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WriteWithLength>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["base64-js@1.5.1", "ieee754@1.2.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WriteWithLength = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noPartialUnit = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const PolyBuffer = (loaded.default ?? loaded).Buffer;
+
+const truncated = [
+  { str: "\\u00e9\\u00e9", offset: 0, length: 3, encoding: "utf8" },
+  { str: "abc", offset: 0, length: 3, encoding: "utf16le" },
+  { str: "abc", offset: 0, length: 8, encoding: "hex" },
+];
+
+const whole = [
+  { str: "\\u00e9\\u00e9", offset: 0, length: 8, encoding: "utf8" },
+  { str: "abcdef", offset: 1, length: 3, encoding: "utf8" },
+  { str: "abcd", offset: 0, length: 8, encoding: "hex" },
+  { str: "abcd", offset: 0, length: 8, encoding: "utf16le" },
+  { str: "\\u3042\\u3044\\u3046", offset: 0, length: 16, encoding: "utf8" },
+];
+
+const encode = (BufferClass, spec) => {
+  const buf = BufferClass.alloc(16);
+  const written = buf.write(spec.str, spec.offset, spec.length, spec.encoding);
+  return written + ":" + buf.toString("hex");
+};
+
+const isLeaked = truncated.some((spec) => encode(PolyBuffer, spec) !== encode(Buffer, spec));
+const isFixed = truncated.every((spec) => encode(PolyBuffer, spec) === encode(Buffer, spec));
+const isControlled = whole.every((spec) => encode(PolyBuffer, spec) === encode(Buffer, spec));
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls: isControlled }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 7a0e9c2..9b765c1 100644
+--- a/index.js
++++ b/index.js
+@@ -842,2 +842,3 @@ function hexWrite (buf, string, offset, length) {
+   }
++  length = Math.floor(length)
+   let i
+@@ -852,3 +853,3 @@ function hexWrite (buf, string, offset, length) {
+ function utf8Write (buf, string, offset, length) {
+-  return blitBuffer(utf8ToBytes(string, buf.length - offset), buf, offset, length)
++  return blitBuffer(utf8ToBytes(string, length), buf, offset, length)
+ }
+@@ -864,3 +865,3 @@ function base64Write (buf, string, offset, length) {
+ function ucs2Write (buf, string, offset, length) {
+-  return blitBuffer(utf16leToBytes(string, buf.length - offset), buf, offset, length)
++  return blitBuffer(utf16leToBytes(string, length), buf, offset, length)
+ }
+`,
+  },
+  {
+    name: "clitable3-cut-old",
+    version: "0.6.5",
+    file: "src/utils.js",
+    line: 145,
+    project: "cli-table3",
+    slug: "cli-table3-split-surrogate",
+    title: "a truncated cell is cut between the halves of a surrogate pair",
+    summary:
+      "`truncateWidth` cuts an over-long cell to the column width with `substr` and `slice`, which count UTF-16 code units, so a cell of astral characters is cut through a character: a four-column cell holding three thumbs up renders a lone high surrogate followed by the ellipsis instead of the ellipsis alone. The malformed cell also feeds the padding step, so the row is laid out from a string the terminal does not print, and any table built from remote text shows replacement characters. No CVE covers 0.6.5.",
+    example:
+      "the record renders a cell of three thumbs up in a four-column table, the same cell holding only an ellipsis, and three ordinary cells. On 0.6.5 the emoji cell contains an unpaired surrogate; with the record's patch it equals the ellipsis cell, and the long text, double-width and coloured cells keep their output.",
+    cause:
+      "the fast path treats one code unit as one column and slices by units, and the fallback loop removes one unit per step, so a two-unit character is split. The patch iterates the string by code point and rebuilds it after each removal, which keeps the whole string width measurement the layout depends on.",
+    action: "RenderCell()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSplitSurrogate",
+    property:
+      "the record renders an emoji cell, an ellipsis cell and three ordinary cells, and `noSplitSurrogate` requires the truncated emoji cell to contain no unpaired surrogate while the other cells keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderCell>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/table.js",
+    dependencies: [
+      "@colors/colors@1.5.0",
+      "ansi-regex@5.0.1",
+      "emoji-regex@8.0.0",
+      "is-fullwidth-code-point@3.0.0",
+      "string-width@4.2.2",
+      "strip-ansi@6.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderCell = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSplitSurrogate = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Table = loaded.default ?? loaded;
+
+const LONE = /[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/;
+
+const render = (content, width) => {
+  const table = new Table({ colWidths: [width] });
+  table.push([content]);
+  return table.toString();
+};
+
+const emoji = render("👍👍👍", 4);
+const ellipsis = render("…", 4);
+
+const isLeaked = LONE.test(emoji);
+const isFixed = !LONE.test(emoji) && emoji === ellipsis;
+const isControlled =
+  render("abcdefgh", 4) === render("a…", 4) &&
+  render("ののの", 4) === ellipsis &&
+  render("\\u001b[31mred\\u001b[0m", 8).includes("\\u001b[31mred\\u001b[0m");
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls: isControlled }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/utils.js b/src/utils.js
+index d21e251..90c1fb8 100644
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -143,3 +143,5 @@ function rewindState(state, ret) {
+ function truncateWidth(str, desiredLength) {
+-  if (str.length === strlen(str)) {
++  let chars = Array.from(str);
++
++  if (chars.length === str.length && str.length === strlen(str)) {
+     return str.substr(0, desiredLength);
+@@ -148,3 +150,4 @@ function truncateWidth(str, desiredLength) {
+   while (strlen(str) > desiredLength) {
+-    str = str.slice(0, -1);
++    chars.pop();
++    str = chars.join('');
+   }
+`,
+  },
+  {
+    name: "picomatch-range-old",
+    version: "4.0.7",
+    file: "lib/parse.js",
+    line: 22,
+    project: "picomatch",
+    slug: "picomatch-numeric-range",
+    title: "a zero-padded brace range matches nothing at all",
+    summary:
+      "`isMatch('file04.txt', 'file{01..05}.txt')` is false: the range is turned into a character class built from its endpoints, and `[01-05]` is not a valid class, so the whole expression falls back to the literal text `01..05`. A deny-list or allow-list written with a padded range therefore matches nothing, and `{01..10}` is worse: it becomes the class `[01-10]`, which matches one digit rather than ten values. No CVE covers 4.0.7.",
+    example:
+      "the record matches two padded ranges against the values they name and one value outside each, then three ordinary patterns. On 4.0.7 every padded-range match fails, and `file{01..10}` compiles to a one-character class; with the record's patch each range lists its values, `file10.txt` matches `{01..10}` and `file11.txt` does not, and the unpadded range, the comma brace and the character class are unchanged.",
+    cause:
+      "`expandRange` joins the two endpoints and reads the result as a character class, which only works when each endpoint is a single character: with two digits the class is invalid (so the pattern falls back to literal text) or means something else entirely. The patch recognises a numeric range, lists its values with the width the endpoints show, and groups the alternation; every other range keeps the old path.",
+    action: "MatchRange()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "matchesNumericRange",
+    property:
+      "the record matches two padded ranges against named values inside and outside them, then three ordinary patterns, and `matchesNumericRange` requires the padded ranges to match exactly their own values while the other patterns keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MatchRange>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MatchRange = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const matchesNumericRange = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import picomatch from "./module.js";
+
+const match = (pattern, path) => picomatch(pattern)(path);
+
+const leaked =
+  !match("file{01..05}.txt", "file04.txt") || !match("file{01..10}.txt", "file10.txt");
+const fixed =
+  match("file{01..05}.txt", "file01.txt") &&
+  match("file{01..05}.txt", "file05.txt") &&
+  !match("file{01..05}.txt", "file10.txt") &&
+  match("file{01..10}.txt", "file10.txt") &&
+  !match("file{01..10}.txt", "file11.txt");
+const controls =
+  match("file{1..5}.txt", "file4.txt") &&
+  !match("file{1..5}.txt", "file6.txt") &&
+  match("{a,b}.txt", "a.txt") &&
+  !match("{a,b}.txt", "c.txt") &&
+  match("file[0-5].txt", "file3.txt") &&
+  !match("file[0-5].txt", "file7.txt");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 2920751..a86dd6f 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -26,2 +26,24 @@ const expandRange = (args, options) => {
+ 
++  // A range whose endpoints are numbers longer than one digit cannot be a
++  // character class: \`{01..10}\` is not \`[01-10]\`. List the values instead.
++  if (args.length === 2 && /^-?\\d+$/.test(args[0]) && /^-?\\d+$/.test(args[1])) {
++    const first = args[0];
++    const last = args[1];
++    const width = Math.max(first.replace('-', '').length, last.replace('-', '').length);
++    const isPadded = /^-?0\\d/.test(first) || /^-?0\\d/.test(last);
++    const start = Number(first);
++    const end = Number(last);
++    const step = start <= end ? 1 : -1;
++    const values = [];
++
++    for (let value = start; step > 0 ? value <= end : value >= end; value += step) {
++      const text = String(Math.abs(value)).padStart(width, '0');
++      values.push(utils.escapeRegex(value < 0 ? '-' + text : text));
++    }
++
++    if (values.length > 0 && (isPadded || width > 1)) {
++      return \`(?:\${values.join('|')})\`;
++    }
++  }
++
+   args.sort();
+`,
+  },
+  {
+    name: "gql-float-old",
+    version: "17.1.0",
+    file: "src/type/scalars.ts",
+    line: 141,
+    project: "graphql",
+    slug: "graphql-float-infinity",
+    title: "a float literal that overflows a double is accepted as infinity",
+    summary:
+      "graphql accepts `1e400` where a `Float` argument is expected: validation reports no error, the resolver receives `Infinity`, and the JSON response prints that value as `null`. A caller that checks the field's value for finiteness sees a number that came from nowhere, and a numeric default in a schema behaves the same way. No CVE covers 17.1.0.",
+    example:
+      "the record runs three overflowing literals through execution and nine ordinary ones. On 17.1.0 each overflowing literal reaches the resolver as a non-finite number; with the record's patch each is rejected with `Float cannot represent non-finite value`, while ordinary floats, the maximum double, `Int` range checks and string rejection keep their results.",
+    cause:
+      "the literal coercion returns `parseFloat` of the token with no finiteness check, while the variable coercion already rejects a non-finite number, so only the literal path leaks. The patch throws the same kind of error the variable path does, naming the token.",
+    action: "CoerceFloatLiteral()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noNonFiniteFloat",
+    property:
+      "the record executes three overflowing Float literals and nine ordinary ones, and `noNonFiniteFloat` requires the overflowing ones to be rejected before the resolver runs while the ordinary ones keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CoerceFloatLiteral>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CoerceFloatLiteral = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noNonFiniteFloat = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { buildSchema, execute, parse, validate } from "./module.js";
+
+const schema = buildSchema("type Query { readFloat(x: Float): String }");
+
+const run = (source) => {
+  const seen = [];
+  const result = execute({
+    schema,
+    document: parse(source),
+    rootValue: {
+      readFloat: (args) => {
+        seen.push(args.x);
+        return "ok";
+      },
+    },
+  });
+  return { seen, result };
+};
+
+let leakCount = 0;
+let fixedCount = 0;
+let controlsOk = true;
+
+for (const literal of ["1e400", "-1e400", "1e309"]) {
+  const { seen, result } = run("{ readFloat(x: " + literal + ") }");
+  if (seen.length === 1 && !Number.isFinite(seen[0])) leakCount++;
+  if (seen.length === 0 && result.errors?.length === 1 && result.errors[0].message.includes("non-finite")) fixedCount++;
+}
+
+if (run("{ readFloat(x: 1.5) }").seen[0] !== 1.5) controlsOk = false;
+if (run("{ readFloat(x: -0.25) }").seen[0] !== -0.25) controlsOk = false;
+if (run("{ readFloat(x: 1.7976931348623157e308) }").seen[0] !== Number.MAX_VALUE) controlsOk = false;
+if (run("{ readFloat(x: 1) }").seen[0] !== 1) controlsOk = false;
+if (run('{ readFloat(x: "x") }').result.errors?.length !== 1) controlsOk = false;
+if (validate(schema, parse("{ readFloat(x: 1.5) }")).length !== 0) controlsOk = false;
+if (validate(schema, parse('{ readFloat(x: "x") }')).length !== 1) controlsOk = false;
+
+const intSchema = buildSchema("type Query { readInt(x: Int): String }");
+if (validate(intSchema, parse("{ readInt(x: 2147483648) }")).length !== 1) controlsOk = false;
+if (validate(intSchema, parse("{ readInt(x: -2147483648) }")).length !== 0) controlsOk = false;
+
+console.log(JSON.stringify({ leaked: leakCount > 0, fixed: fixedCount === 3, controls: controlsOk }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/type/scalars.ts b/src/type/scalars.ts
+index 712f270ca..b71ffb738 100644
+--- a/src/type/scalars.ts
++++ b/src/type/scalars.ts
+@@ -140,3 +140,10 @@ export const GraphQLFloat: GraphQLScalarType<number> =
+       }
+-      return parseFloat(valueNode.value);
++      const num = parseFloat(valueNode.value);
++      if (!Number.isFinite(num)) {
++        throw new GraphQLError(
++          \`Float cannot represent non-finite value: \${valueNode.value}\`,
++          { nodes: valueNode },
++        );
++      }
++      return num;
+     },
+`,
+  },
+  {
+    name: "gql-oneof-old",
+    version: "17.1.0",
+    file: "src/validation/rules/VariablesInAllowedPositionRule.ts",
+    line: 115,
+    project: "graphql",
+    slug: "graphql-oneof-variable-position",
+    title: "a nullable variable on a one of field passes validation in a non-null position",
+    summary:
+      "graphql skips its one of input object check when the input object sits in a non-null position, so `query ($cat: String) { addPet(pet: { cat: $cat }) }` validates even though the argument is `PetInput!`. The same usage is rejected when the argument is nullable, so a stricter position accepts what a looser one rejects, and a request that sends `null` fails during execution instead of at validation. No CVE covers 17.1.0.",
+    example:
+      "the record validates the same nullable-variable usage in a non-null argument and in a nullable one, then checks six other documents and two executions. On 17.1.0 the non-null position reports no error; with the record's patch it reports the same one-of error as the nullable position, while whole-object variables, literal values and execution results are unchanged.",
+    cause:
+      "the rule tests for an input object on the raw parent type, which inside a non-null argument is `PetInput!` and inside a non-null list item is `[PetInput!]`, so the one-of branch never runs there. The patch records whether the variable is the value of an input object field and unwraps the parent type, which also closes the list positions without flagging a variable that stands for the whole object.",
+    action: "ValidateOneOfArgument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "validatesOneOf",
+    property:
+      "the record validates a nullable variable on a one-of field in two positions and six other documents, then executes two requests, and `validatesOneOf` requires both positions to report the same error while the other documents and executions keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ValidateOneOfArgument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ValidateOneOfArgument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const validatesOneOf = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { buildSchema, execute, parse, validate } from "./module.js";
+
+const schema = buildSchema(
+  "input PetInput @oneOf { cat: String, dog: String } " +
+    "type Query { addPet(pet: PetInput!): String optPet(pet: PetInput): String }",
+);
+
+const errorsOf = (source) => validate(schema, parse(source)).map((error) => error.message);
+
+let leakCount = 0;
+let fixedCount = 0;
+let controlsOk = true;
+
+const leakedSources = [
+  "query ($name: String) { addPet(pet: { cat: $name }) }",
+  "query ($cat: String) { addPet(pet: { cat: $cat }) }",
+];
+for (const source of leakedSources) {
+  const messages = errorsOf(source);
+  if (messages.length === 0) leakCount++;
+  if (messages.length === 1 && messages[0].includes("must be non-nullable to be used for OneOf")) fixedCount++;
+}
+
+if (errorsOf("query ($name: String) { optPet(pet: { cat: $name }) }").length !== 1) controlsOk = false;
+if (errorsOf("query ($name: String!) { addPet(pet: { cat: $name }) }").length !== 0) controlsOk = false;
+if (errorsOf("{ addPet(pet: { cat: null }) }").length !== 1) controlsOk = false;
+if (errorsOf('{ addPet(pet: { cat: "x" }) }').length !== 0) controlsOk = false;
+if (errorsOf("query ($pet: PetInput) { optPet(pet: $pet) }").length !== 0) controlsOk = false;
+if (errorsOf("query ($pet: PetInput) { addPet(pet: $pet) }").length !== 1) controlsOk = false;
+if (errorsOf("query ($pet: PetInput) { addPet(pet: $pet) }")[0].includes("must be non-nullable")) controlsOk = false;
+if (errorsOf('{ addPet(pet: { cat: "x", dog: "y" }) }').length !== 1) controlsOk = false;
+
+const failed = execute({
+  schema,
+  document: parse("query ($name: String) { addPet(pet: { cat: $name }) }"),
+  rootValue: { addPet: (args) => JSON.stringify(args.pet) },
+  variableValues: { name: null },
+});
+if (failed.errors?.length !== 1 || failed.data?.addPet !== null) controlsOk = false;
+
+const ok = execute({
+  schema,
+  document: parse("query ($name: String) { addPet(pet: { cat: $name }) }"),
+  rootValue: { addPet: (args) => JSON.stringify(args.pet) },
+  variableValues: { name: "Tom" },
+});
+if (ok.errors !== undefined || ok.data?.addPet !== '{"cat":"Tom"}') controlsOk = false;
+
+console.log(JSON.stringify({ leaked: leakCount > 0, fixed: fixedCount === leakedSources.length, controls: controlsOk }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/validation/ValidationContext.ts b/src/validation/ValidationContext.ts
+index 6e1f32892..22ff0d8a9 100644
+--- a/src/validation/ValidationContext.ts
++++ b/src/validation/ValidationContext.ts
+@@ -42,2 +42,3 @@ interface VariableUsage {
+   readonly parentType: Maybe<GraphQLInputType>;
++  readonly isObjectField: boolean;
+   readonly defaultValue: unknown;
+@@ -420,2 +421,3 @@ export class ValidationContext extends ASTValidationContext {
+         node.kind === Kind.FRAGMENT_DEFINITION ? node : undefined;
++      let isObjectField = false;
+       visit(
+@@ -424,2 +426,5 @@ export class ValidationContext extends ASTValidationContext {
+           VariableDefinition: () => false,
++          ObjectField(field) {
++            isObjectField = field.value.kind === Kind.VARIABLE;
++          },
+           Variable(variable) {
+@@ -438,2 +443,3 @@ export class ValidationContext extends ASTValidationContext {
+               parentType: typeInfo.getParentInputType(),
++              isObjectField,
+               defaultValue: typeInfo.getDefaultValue(),
+@@ -441,2 +447,3 @@ export class ValidationContext extends ASTValidationContext {
+             });
++            isObjectField = false;
+           },
+diff --git a/src/validation/rules/VariablesInAllowedPositionRule.ts b/src/validation/rules/VariablesInAllowedPositionRule.ts
+index a71d8ecc1..3a64b6534 100644
+--- a/src/validation/rules/VariablesInAllowedPositionRule.ts
++++ b/src/validation/rules/VariablesInAllowedPositionRule.ts
+@@ -12,2 +12,3 @@ import type { GraphQLType } from '../../type/definition.ts';
+ import {
++  getNamedType,
+   isInputObjectType,
+@@ -81,2 +82,3 @@ export function VariablesInAllowedPositionRule(
+           parentType,
++          isObjectField,
+           defaultValue,
+@@ -114,5 +116,7 @@ export function VariablesInAllowedPositionRule(
+ 
++            const namedParentType = parentType && getNamedType(parentType);
+             if (
+-              isInputObjectType(parentType) &&
+-              parentType.isOneOf &&
++              isObjectField &&
++              isInputObjectType(namedParentType) &&
++              namedParentType.isOneOf &&
+               isNullableType(varType)
+@@ -121,3 +125,3 @@ export function VariablesInAllowedPositionRule(
+                 new GraphQLError(
+-                  \`Variable "$\${varName}" is of type "\${varType}" but must be non-nullable to be used for OneOf Input Object "\${parentType}".\`,
++                  \`Variable "$\${varName}" is of type "\${varType}" but must be non-nullable to be used for OneOf Input Object "\${namedParentType}".\`,
+                   { nodes: [varDef, node] },
+`,
+  },
+  {
+    name: "vue-ssr-raw-old",
+    version: "3.5.47",
+    file: "packages/server-renderer/src/render.ts",
+    line: 373,
+    project: "@vue/server-renderer",
+    slug: "vue-ssr-raw-text-escape",
+    title: "the server renderer escapes script and style content as markup",
+    summary:
+      "the server renderer html-escapes the text of every element, including the two raw text elements, so an inline script written as `if (a < b && c) { run() }` is emitted as `if (a &lt; b &amp;&amp; c) { run() }`. Inside script and style the browser does not decode character references, so those bytes are what the javascript engine and the css parser receive: the script dies with a syntax error and never runs, and a child selector becomes a literal `&gt;`. Both the compiled template path and the render function path are affected. No CVE covers 3.5.47.",
+    example:
+      "the record renders a component whose template holds one script, one style, an interpolated paragraph, a textarea and a title attribute, then reads the text between each raw text tag. On 3.5.47 the script and style bodies arrive escaped; with the record's patch both are byte identical to the template while the paragraph, textarea and attribute keep their escapes.",
+    cause:
+      "the renderer escapes the children of every element without asking whether the parent is a raw text element, where the html parser keeps character references literal, and the compiled template path escapes text the same way. The patch adds a raw text tag test and skips the escape for those two tags on both paths.",
+    action: "RenderScript()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rawTextIntact",
+    property:
+      "the record renders a template with a script, a style and three ordinary nodes, and `rawTextIntact` requires the two raw text bodies to be byte identical to the template while the ordinary nodes keep their escapes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderScript>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-vue-ssr.ts",
+    dependencies: [
+      "@babel/parser@7.29.12",
+      "entities@7.0.1",
+      "estree-walker@2.0.2",
+      "source-map-js@1.3.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderScript = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rawTextIntact = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { createSSRApp, renderToString } from './module.js'
+
+const scriptBody = 'if (a < b && c > d) { run() }'
+const styleBody = '.a > .b { color: red }'
+const template =
+  '<div class="box"><script>' +
+  scriptBody +
+  '</script><style>' +
+  styleBody +
+  '</style><p>{{ text }}</p><textarea>{{ area }}</textarea><i :title="title"></i></div>'
+
+const html = await renderToString(
+  createSSRApp({
+    template,
+    data: () => ({ text: '<x>', area: '</textarea>', title: 'a"b' }),
+  }),
+)
+
+function extract(tag) {
+  const match = new RegExp('<' + tag + '>([\\\\s\\\\S]*?)</' + tag + '>').exec(html)
+  return match ? match[1] : null
+}
+
+const renderedScript = extract('script')
+const renderedStyle = extract('style')
+
+const leaked = renderedScript !== scriptBody || renderedStyle !== styleBody
+const fixed = renderedScript === scriptBody && renderedStyle === styleBody
+const controls =
+  html.indexOf('<p>&lt;x&gt;</p>') > -1 &&
+  html.indexOf('<textarea>&lt;/textarea&gt;</textarea>') > -1 &&
+  html.indexOf('title="a&quot;b"') > -1
+
+console.log(JSON.stringify({ leaked, fixed, controls }))
+process.exit(0)
+`,
+    patch: `diff --git a/packages/compiler-ssr/src/ssrCodegenTransform.ts b/packages/compiler-ssr/src/ssrCodegenTransform.ts
+index 536cbb5..3816120 100644
+--- a/packages/compiler-ssr/src/ssrCodegenTransform.ts
++++ b/packages/compiler-ssr/src/ssrCodegenTransform.ts
+@@ -159,2 +159,3 @@ export function processChildren(
+   disableComment = false,
++  isRawText = false,
+ ): void {
+@@ -194,3 +195,5 @@ export function processChildren(
+       case NodeTypes.TEXT:
+-        context.pushStringPart(escapeHtml(child.content))
++        context.pushStringPart(
++          isRawText ? child.content : escapeHtml(child.content),
++        )
+         break
+diff --git a/packages/compiler-ssr/src/transforms/ssrTransformElement.ts b/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
+index 18cc962..837d636 100644
+--- a/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
++++ b/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
+@@ -44,2 +44,3 @@ import {
+   isHTMLTag,
++  isRawTextTag,
+   isSSRSafeAttrName,
+@@ -558,3 +559,10 @@ export function ssrProcessElement(
+   } else if (node.children.length) {
+-    processChildren(node, context)
++    processChildren(
++      node,
++      context,
++      false,
++      false,
++      false,
++      isRawTextTag(node.tag),
++    )
+   }
+diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
+index 862ce86..41f2e74 100644
+--- a/packages/server-renderer/src/render.ts
++++ b/packages/server-renderer/src/render.ts
+@@ -27,2 +27,3 @@ import {
+   isPromise,
++  isRawTextTag,
+   isString,
+@@ -324,2 +325,3 @@ function renderElementVNode(
+   const renderedScopeIds: string[] = []
++  const isRawText = isRawTextTag(tag)
+   const appendScopeId = (id: string) => {
+@@ -364,3 +366,5 @@ function renderElementVNode(
+         hasChildrenOverride = true
+-        push(escapeHtml(props.textContent))
++        push(
++          isRawText ? String(props.textContent) : escapeHtml(props.textContent),
++        )
+       } else if (tag === 'textarea' && props.value != null) {
+@@ -372,3 +376,3 @@ function renderElementVNode(
+       if (shapeFlag & ShapeFlags.TEXT_CHILDREN) {
+-        push(escapeHtml(children as string))
++        push(isRawText ? (children as string) : escapeHtml(children as string))
+       } else if (shapeFlag & ShapeFlags.ARRAY_CHILDREN) {
+diff --git a/packages/shared/src/domTagConfig.ts b/packages/shared/src/domTagConfig.ts
+index 7f9d198..529cdcc 100644
+--- a/packages/shared/src/domTagConfig.ts
++++ b/packages/shared/src/domTagConfig.ts
+@@ -40,2 +40,9 @@ const VOID_TAGS =
+ 
++// https://html.spec.whatwg.org/multipage/syntax.html#raw-text-elements
++const RAW_TEXT_TAGS = 'script,style'
++
++export const isRawTextTag: (key: string) => boolean = /*@__PURE__*/ makeMap(
++  RAW_TEXT_TAGS,
++)
++
+ /**
+`,
+  },
+  {
+    name: "vue-attr-name-old",
+    version: "3.5.47",
+    file: "packages/compiler-core/src/utils.ts",
+    line: 67,
+    project: "@vue/compiler-dom",
+    slug: "vue-attribute-name-codegen",
+    title:
+      "the compiler writes an attribute name that is not a javascript identifier without quotes",
+    summary:
+      "the code generator decides whether to quote a props key with a character class that accepts everything from U+00A0 to U+FFFF, so legal html attribute names such as an emoji, a non-breaking space or an astral code point are written bare into the props object. The generated render function is then not valid javascript, so the component never compiles and the bundler reports a tokenizer error that names neither the attribute nor the file. Attribute names arrive from generated markup, cms fields and translation keys. No CVE covers 3.5.47.",
+    example:
+      "the record compiles a template whose bound attribute name is an emoji, evaluates the generated render function and reads the key of the resulting props object, then compiles three ordinary names. On 3.5.47 the evaluation throws a syntax error; with the record's patch it yields a vnode whose props carry the emoji key, and `id`, `data-x` and an accented name keep their quoted or bare form.",
+    cause:
+      "`isSimpleIdentifier` answers whether a name can be written without quotes with the negation of a loose regex whose last alternative admits every utf-16 code unit above U+00A0, including punctuation and surrogate halves, and the code generator quotes a key only when that predicate says no. The patch replaces the negation with a real identifier test.",
+    action: "CompileAttribute()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "attributeQuoted",
+    property:
+      "the record compiles an attribute with an emoji name and three ordinary names, and `attributeQuoted` requires the emoji name to be quoted so the render function parses while the ordinary names keep their form.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CompileAttribute>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-vue-compile.ts",
+    dependencies: [
+      "@babel/parser@7.29.12",
+      "entities@7.0.1",
+      "estree-walker@2.0.2",
+      "source-map-js@1.3.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CompileAttribute = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const attributeQuoted = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { compile, Vue } from './module.js'
+
+const name = '\\u{1F600}'
+const code = compile('<div :' + name + '="v"></div>', { mode: 'function' }).code
+
+let evaluated = false
+let renderedKey = null
+try {
+  const render = new Function('Vue', code)(Vue)
+  const vnode = render({ v: 'x' })
+  renderedKey = Object.keys(vnode.props)[0]
+  evaluated = true
+} catch (error) {
+  evaluated = false
+}
+
+const leaked = !evaluated
+const fixed = evaluated && renderedKey === name
+
+const simple = compile('<div :id="v"></div>', { mode: 'function' }).code
+const dashed = compile('<div :data-x="v"></div>', { mode: 'function' }).code
+const accented = compile('<div :caf\\u00e9="v"></div>', { mode: 'function' }).code
+
+const controls =
+  simple.indexOf('{ id: v }') > -1 &&
+  dashed.indexOf('"data-x": v') > -1 &&
+  accented.indexOf('{ caf\\u00e9: v }') > -1
+
+console.log(JSON.stringify({ leaked, fixed, controls }))
+process.exit(0)
+`,
+    patch: `diff --git a/packages/compiler-core/src/utils.ts b/packages/compiler-core/src/utils.ts
+index 025f6c3..65995fe 100644
+--- a/packages/compiler-core/src/utils.ts
++++ b/packages/compiler-core/src/utils.ts
+@@ -66,5 +66,5 @@ export function isCoreComponent(tag: string): symbol | void {
+ 
+-const nonIdentifierRE = /^$|^\\d|[^\\$\\w\\xA0-\\uFFFF]/
++const identifierRE = /^[$_\\p{ID_Start}][$_\\u200C\\u200D\\p{ID_Continue}]*$/u
+ export const isSimpleIdentifier = (name: string): boolean =>
+-  !nonIdentifierRE.test(name)
++  identifierRE.test(name)
+ 
+`,
+  },
+  {
+    name: "yargs-choices-old",
+    version: "18.2.1",
+    file: "lib/validation.ts",
+    line: 268,
+    project: "yargs",
+    slug: "yargs-choices-rewritten-key",
+    title: "choices validation is skipped for option keys the parser rewrites",
+    summary:
+      "yargs checks a choices list by looking up the argument under the exact key passed to `option()`, but the parser stores a dotted key as a nested object and, under `strip-dashed`, stores a dashed key under its camel case spelling, so the lookup yields `undefined` and every value passes. A cli that trusts `choices` to reject bad input accepts values that are not in the list and hands them to the rest of the program, which then takes a branch it never validated. No CVE covers 18.2.1.",
+    example:
+      "the record parses an invalid value for a dotted option and for an option whose key the parser renames, then five valid and invalid parses of ordinary options. On 18.2.1 both rewritten keys are accepted; with the record's patch both are rejected, and the ordinary cases keep their results.",
+    cause:
+      "the check walks the keys of the parsed argument object and reads the value under the registered key, so no key matches once the parser has nested the value or renamed it, and the existing skip for `undefined` hides the miss. The patch resolves the registered key through the parser configuration and the dotted path before reading it.",
+    action: "ParseChoices()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noChoicesLeak",
+    property:
+      "the record parses two invalid values under rewritten option keys and five ordinary valid or invalid values, and `noChoicesLeak` requires the rewritten keys to be rejected while the ordinary cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseChoices>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseChoices = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noChoicesLeak = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const createYargs = loaded.default ?? loaded;
+
+const accepted = (argv, configure) => {
+  const yargs = createYargs(argv, process.cwd(), undefined);
+  yargs.exitProcess(false);
+  yargs.fail(() => {
+    throw new Error("rejected");
+  });
+  try {
+    configure(yargs).parse();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const dottedInvalid = accepted(["--cache.strategy=disk"], instance =>
+  instance.option("cache.strategy", { choices: ["memory"] })
+);
+const stripDashedInvalid = accepted(["--output-format=xml"], instance =>
+  instance
+    .parserConfiguration({ "strip-dashed": true })
+    .option("output-format", { choices: ["json", "text"] })
+);
+
+const controls =
+  accepted(["--cache.strategy=memory"], instance =>
+    instance.option("cache.strategy", { choices: ["memory"] })
+  ) === true &&
+  accepted(["--mode=zzz"], instance =>
+    instance.option("mode", { choices: ["a"] })
+  ) === false &&
+  accepted(["--mode=a"], instance =>
+    instance.option("mode", { choices: ["a"] })
+  ) === true &&
+  accepted(["--f=zzz"], instance =>
+    instance.option("foo", { alias: "f", choices: ["a"] })
+  ) === false &&
+  accepted(["--x=a", "--x=zzz"], instance =>
+    instance.array("x").choices("x", ["a"])
+  ) === false;
+
+console.log(JSON.stringify({ leaked: dottedInvalid || stripDashedInvalid, fixed: !dottedInvalid && !stripDashedInvalid, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/validation.ts b/lib/validation.ts
+index cec9dfd..21a5c6a 100644
+--- a/lib/validation.ts
++++ b/lib/validation.ts
+@@ -267,8 +267,25 @@ export function validation(
+ 
+-    Object.keys(argv).forEach(key => {
+-      if (
+-        specialKeys.indexOf(key) === -1 &&
+-        Object.prototype.hasOwnProperty.call(options.choices, key)
+-      ) {
+-        [].concat(argv[key]).forEach(value => {
++    // The parser renames keys ('strip-dashed') and nests values ('dot-notation'),
++    // so a choices key does not have to be a key of argv.
++    const getArgvValue = (key: string): any => {
++      if (Object.prototype.hasOwnProperty.call(argv, key)) {
++        return argv[key];
++      }
++
++      const parserKey = yargs.getInternalMethods().getParserConfiguration()[
++        'strip-dashed'
++      ]
++        ? shim.Parser.camelCase(key)
++        : key;
++
++      return parserKey.split('.').reduce<any>(
++        (value, part) =>
++          typeof value === 'object' && value !== null ? value[part] : undefined,
++        argv as any
++      );
++    };
++
++    Object.keys(options.choices).forEach(key => {
++      if (specialKeys.indexOf(key) === -1) {
++        [].concat(getArgvValue(key)).forEach(value => {
+           // TODO case-insensitive configurability
+`,
+  },
+  {
+    name: "wrapansi-width-old",
+    version: "10.0.2",
+    file: "index.js",
+    line: 596,
+    project: "wrap-ansi",
+    slug: "wrap-ansi-unbounded-row",
+    title: "a row grows past the column limit when a zero width character follows a space",
+    summary:
+      "wrap-ansi appends the separator space between words without checking that the row still fits, so a following word made only of zero width characters is added past the requested width and the returned row is one or more columns too wide; with a tab and hard wrapping the excess grows to the whole tab stop. A caller that reserved columns for the text, such as a table cell, a bordered box or a progress line, renders misaligned output that can run past the terminal edge. No CVE covers 10.0.2.",
+    example:
+      "the record wraps three strings whose last word is zero width and six ordinary strings, measuring each row with the package's own width function. On 10.0.2 the three rows are wider than the limit; with the record's patch every row fits and the ordinary strings keep their exact output.",
+    cause:
+      "the separator space is appended with no width guard, and a zero width word passes the word break test because that test needs a positive width, so a space that sits before a zero width grapheme is never trimmed back. The patch skips the separator when the row already fills the column limit.",
+    action: "WrapLine()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWidthOverflow",
+    property:
+      "the record wraps three strings with a zero width tail and six ordinary strings, and `noWidthOverflow` requires every row to fit the column limit while the ordinary strings keep their exact output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WrapLine>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-wrapansi.js",
+    dependencies: ["ansi-styles@6.2.3", "string-width@8.3.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WrapLine = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWidthOverflow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const wrapAnsi = loaded.default ?? loaded;
+const stringWidth = loaded.stringWidth;
+
+const widestRow = (text) => Math.max(...text.split("\\n").map((row) => stringWidth(row)));
+
+const hardOverflow = widestRow(wrapAnsi("aaa \\u200b", 3, { hard: true })) > 3;
+const softOverflow = widestRow(wrapAnsi("aa  \\u200b", 3)) > 3;
+
+const controls =
+  wrapAnsi("aaaa bbbb", 4, { hard: true }) === "aaaa\\nbbbb" &&
+  wrapAnsi("a  b", 10, { trim: false }) === "a  b" &&
+  wrapAnsi("aaaaa", 3) === "aaaaa" &&
+  wrapAnsi("ab cd", 5) === "ab cd" &&
+  widestRow(wrapAnsi("ab cd ef", 5)) === 5 &&
+  wrapAnsi("\\u001b[31maa\\u001b[39m b", 2, { hard: true }) === "\\u001b[31maa\\u001b[39m\\nb";
+
+console.log(JSON.stringify({ leaked: hardOverflow || softOverflow, fixed: !hardOverflow && !softOverflow, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 81ae857..08818ba 100755
+--- a/index.js
++++ b/index.js
+@@ -595,3 +595,3 @@ const exec = (string, columns, options = {}) => {
+ 
+-			if (rowLength > 0 || options.trim === false) {
++			if ((rowLength > 0 || options.trim === false) && rowLength < columns) {
+ 				rows[rows.length - 1] += ' ';
+`,
+  },
+  {
+    name: "validator-isurl-old",
+    version: "13.15.35",
+    file: "src/lib/isURL.js",
+    line: 205,
+    project: "validator",
+    slug: "validator-isurl-backslash-allowlist",
+    title: "the url host allowlist accepts a backslash before the at sign",
+    summary:
+      "browsers read a backslash in an http url as a slash, so `http://evil.com\\@good.com` has the host `evil.com` and the path `/@good.com`, while `isURL` splits the authority on the at sign and reads the host as `good.com`, so a `host_whitelist` of `good.com` passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`, and the check is what stops a proxy or an image loader from fetching an internal host. No CVE covers 13.15.35.",
+    example:
+      "the record asks `isURL` about a url with a backslash before the at sign under a strict allowlist, then four ordinary urls that the allowlist must accept or reject. On 13.15.35 the backslash url passes the allowlist even though `new URL` reports `evil.com`; with the record's patch it is rejected and the ordinary urls keep their verdicts.",
+    cause:
+      "the check removes the scheme, normalises nothing else and splits the rest on the at sign, so a backslash inside the userinfo is treated as an ordinary character and the text after the at sign as the host. The patch rewrites a backslash to a slash for the special schemes before the authority is read, which is what the browser parser does.",
+    action: "CheckAllowlistedUrl()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "allowlistHolds",
+    property:
+      "the record checks a backslash url under a strict allowlist and four ordinary urls, and `allowlistHolds` requires the backslash url to be rejected while the ordinary urls keep their verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckAllowlistedUrl>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckAllowlistedUrl = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const allowlistHolds = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const isURL = thing.isURL;
+
+const allowlist = ["good.com"];
+const strict = { protocols: ["http", "https"], require_protocol: true, host_whitelist: allowlist };
+
+const leaked = isURL("http://evil.com\\\\@good.com", strict) === true;
+const fixed = isURL("http://evil.com\\\\@good.com", strict) === false;
+
+const controls = isURL("http://good.com", strict) === true
+  && isURL("http://other.com", strict) === false
+  && isURL("http://user:pass@good.com", strict) === true
+  && isURL("http://good.com:8080/path", strict) === true
+  && isURL("http://good.com", { protocols: ["https"], require_protocol: true, host_whitelist: allowlist }) === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/lib/isURL.js b/src/lib/isURL.js
+index 600a91d..b3ee8ab 100644
+--- a/src/lib/isURL.js
++++ b/src/lib/isURL.js
+@@ -182,2 +182,7 @@ export default function isURL(url, options) {
+ 
++  // Browsers read a \`\\\` in a special URL as \`/\`, so the host ends before the \`@\` in \`http://evil.com\\@good.com\`
++  if (!had_explicit_protocol || ['http', 'https', 'ftp', 'ws', 'wss'].indexOf(protocol) !== -1) {
++    url = url.replace(/\\\\/g, '/');
++  }
++
+   // Handle leading '//' only as protocol-relative when there was NO explicit protocol.
+`,
+  },
+  {
+    name: "qs-bracket-old",
+    version: "6.17.2",
+    file: "lib/parse.js",
+    line: 261,
+    project: "qs",
+    slug: "qs-bracket-equals-key-split",
+    title: "a value that holds a close bracket equals pair renames the key in qs",
+    summary:
+      "qs lets a bracketed key contain an equals sign, such as `a[>=]=23`, by ending the key at the next close bracket equals pair, and the guard for that rule never checks that a bracket exists, so `a=x]=y` is parsed as the key `a=x]` with the value `y` and `a` is missing from the parsed object. The same parameter parses one way when the client percent-encodes the bracket and another when it does not, so a server that reads `a` gets nothing and a denylist or signature computed over the parsed names sees a different name than the client meant. No CVE covers 6.17.2.",
+    example:
+      "the record parses one query whose value contains a close bracket equals pair and five ordinary queries, then compares the result with what the platform parser returns. On 6.17.2 the key keeps the value text; with the record's patch `a` holds `x]=y` like the platform parser, and the bracket group with an equals sign, the plain pair and the percent-encoded case keep their results.",
+    cause:
+      "the value splitter moves the key boundary to the first close bracket equals pair whenever the raw part contains one, without requiring a bracket before it, so any value containing that pair is treated as a bracketed key. The patch also requires an opening bracket before the pair, which keeps the bracketed-key case working.",
+    action: "MisparseQuery()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "valueStaysWithItsKey",
+    property:
+      "the record parses a query whose value holds a close bracket equals pair and five ordinary queries, and `valueStaysWithItsKey` requires the hostile value to stay under its own key while the ordinary queries keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MisparseQuery>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["es-define-property@1.0.1", "side-channel@1.1.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MisparseQuery = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const valueStaysWithItsKey = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const parse = thing.parse;
+
+const hostile = parse("a=x]=y");
+const leaked = hostile.a !== "x]=y" || "a=x]" in hostile;
+const fixed = hostile.a === "x]=y" && !("a=x]" in hostile);
+
+const controls = parse("a=b").a === "b"
+  && parse("a[b]=c").a.b === "c"
+  && parse("a[>=]=23").a[">="] === "23"
+  && parse("a=b[c]=d")["a=b"].c === "d"
+  && parse("a=x%5D=y").a === "x]=y";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index e3ca6a2..e6ea283 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -220,3 +220,3 @@ var parseValues = function parseQueryStringValues(str, options) {
+     var rawParts;
+-    var hasLiteralBracketEquals = function (index) {
++    var hasLiteralBracketEquals = function (index, part, bracketEqualsPos) {
+         if (!rawParts) {
+@@ -224,3 +224,6 @@ var parseValues = function parseQueryStringValues(str, options) {
+         }
+-        return rawParts.length !== parts.length || rawParts[index].indexOf(']=') !== -1;
++        if (rawParts.length !== parts.length) {
++            return true;
++        }
++        return rawParts[index].indexOf(']=') !== -1 && part.lastIndexOf('[', bracketEqualsPos) !== -1;
+     };
+@@ -260,7 +263,10 @@ var parseValues = function parseQueryStringValues(str, options) {
+         var bracketEqualsPos = part.indexOf(']=');
+-        var pos = bracketEqualsPos === -1
+-            || bracketEqualsPos + 1 === equalsPos
+-            || (part.lastIndexOf('[', equalsPos) === -1 && !hasLiteralBracketEquals(i))
+-            ? equalsPos
+-            : bracketEqualsPos + 1;
++        var pos = equalsPos;
++        if (
++            bracketEqualsPos !== -1
++            && bracketEqualsPos + 1 !== equalsPos
++            && (part.lastIndexOf('[', equalsPos) !== -1 || hasLiteralBracketEquals(i, part, bracketEqualsPos))
++        ) {
++            pos = bracketEqualsPos + 1;
++        }
+ 
+`,
+  },
+  {
+    name: "nodeforge-bmp-old",
+    version: "1.4.5",
+    file: "lib/asn1.js",
+    line: 649,
+    project: "node-forge",
+    slug: "node-forge-bmpstring-odd-length",
+    title: "an odd length bmp string takes an octet from the element that follows",
+    summary:
+      "the der parser reads a bmp string two octets at a time but bounds each read by the enclosing structure's remaining bytes instead of the string's own length, so a bmp string with an odd declared length absorbs the first octet of the next element and decodes to the wrong characters, and the elements after it are then read from shifted offsets. Every entry point that parses der or pem is affected, including certificate loading and chain verification. No CVE covers 1.4.5.",
+    example:
+      "the record parses a sequence holding a three octet bmp string followed by a boolean and a null, then two well formed messages. On 1.4.5 the second character is read from the boolean's tag octet; with the record's patch the odd length is rejected with a message naming the string, and the well formed messages keep their values.",
+    cause:
+      "the bmp string branch loops over the declared length but checks each read against the bytes left in the parent, so the last iteration of an odd length reads one octet past the value and the enclosing loop then stops one octet early. The patch rejects a length that is not a multiple of two, or rounds it down when the caller is not strict.",
+    action: "ParseBmpString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noCorruptValue",
+    property:
+      "the record parses an odd length bmp string and two well formed messages, and `noCorruptValue` requires the odd one to be reported while the well formed ones keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseBmpString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-forge.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseBmpString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noCorruptValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const forge = loaded.default ?? loaded;
+
+const parse = (der) =>
+  forge.asn1.fromDer(forge.util.createBuffer(forge.util.hexToBytes(der.replace(/ /g, ""))));
+
+let leaked = false;
+let fixed = false;
+let controls = false;
+
+try {
+  const first = parse("30 0A 1E 03 00 41 42 02 01 00 05 00").value[0];
+  leaked =
+    first.value.charCodeAt(0) === 0x41 && first.value.charCodeAt(1) === 0x4202;
+} catch (error) {
+  leaked = false;
+}
+
+try {
+  parse("30 0A 1E 03 00 41 42 02 01 00 05 00");
+  fixed = false;
+} catch (error) {
+  fixed = String(error.message).indexOf("BMPString") !== -1;
+}
+
+try {
+  const good = parse("30 07 1E 02 00 41 02 01 01");
+  const wide = parse("30 06 1E 04 00 41 00 42");
+  controls =
+    good.value[0].value === String.fromCharCode(0x41) &&
+    good.value[1].value === String.fromCharCode(0x01) &&
+    wide.value[0].value === String.fromCharCode(0x41, 0x42);
+} catch (error) {
+  controls = false;
+}
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/asn1.js b/lib/asn1.js
+index cc54599..24507a3 100644
+--- a/lib/asn1.js
++++ b/lib/asn1.js
+@@ -647,2 +647,11 @@ function _fromDer(bytes, remaining, depth, options) {
+     if(type === asn1.Type.BMPSTRING) {
++      // X.690 8.23.6: the contents are a whole number of 16-bit units, so the
++      // two octets read per unit must stay inside the declared length
++      if(length & 1) {
++        if(options.strict) {
++          throw new Error(
++            'BMPString length is not a multiple of 2: ' + length);
++        }
++        --length;
++      }
+       value = '';
+`,
+  },
+  {
+    name: "asn1js-int-old",
+    version: "5.4.1",
+    file: "lib/asn1/decoders/der.js",
+    line: 256,
+    project: "asn1.js",
+    slug: "asn1js-negative-integer",
+    title: "every der integer is decoded as unsigned, so minus one is reported as 255",
+    summary:
+      "the der decoder builds each integer from its content octets as an unsigned big number and never reads the two's complement sign, so `FF` becomes 255 instead of -1 and `80` becomes 128 instead of -128. Distinct encodings collapse onto the same value, and any sign test or comparison against a negative number sees an integer that openssl, go and java do not agree with. No CVE covers 5.4.1.",
+    example:
+      "the record decodes two negative integers and four non-negative ones. On 5.4.1 the negative values come back as their unsigned magnitudes; with the record's patch they are negative, and the non-negative values keep their numbers.",
+    cause:
+      "the decoder hands the raw content octets to an unsigned big number, so the high bit of the first octet, which marks a negative value, is dropped and no sign is applied, while the sibling encoder does consult that bit. The patch subtracts two to the width of the contents when the high bit is set.",
+    action: "DecodeInteger()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "signPreserved",
+    property:
+      "the record decodes two negative integers and four non-negative ones, and `signPreserved` requires the negative values to keep their sign while the non-negative values keep their numbers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeInteger>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-asn1.mjs",
+    dependencies: [
+      "bn.js@4.12.5",
+      "inherits@2.0.4",
+      "minimalistic-assert@1.0.1",
+      "safer-buffer@2.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeInteger = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const signPreserved = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const asn1 = loaded.default ?? loaded;
+
+const decodeInt = (der) => {
+  const Integer = asn1.define("Integer", function () {
+    this.int();
+  });
+  return Integer.decode(Buffer.from(der.replace(/ /g, ""), "hex"), "der").toNumber();
+};
+
+const leaked = decodeInt("02 01 FF") === 255 && decodeInt("02 01 80") === 128;
+const fixed = decodeInt("02 01 FF") === -1 && decodeInt("02 01 80") === -128;
+
+const controls =
+  decodeInt("02 01 7F") === 127 &&
+  decodeInt("02 02 00 80") === 128 &&
+  decodeInt("02 03 01 00 00") === 65536 &&
+  decodeInt("02 01 00") === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/asn1/decoders/der.js b/lib/asn1/decoders/der.js
+index c5b0515..d5cc850 100644
+--- a/lib/asn1/decoders/der.js
++++ b/lib/asn1/decoders/der.js
+@@ -256,2 +256,6 @@ DERNode.prototype._decodeInt = function decodeInt(buffer, values) {
+   let res = new bignum(raw);
++  // X.690 8.3.2: the contents are a two's complement integer, so a high bit in
++  // the first octet marks a negative value
++  if (raw.length !== 0 && (raw[0] & 0x80) !== 0)
++    res = res.sub(new bignum(1).ushln(raw.length * 8));
+ 
+`,
+  },
+  {
+    name: "hpj-chunk-old",
+    version: "0.5.10",
+    file: "http-parser.js",
+    line: 388,
+    project: "http-parser-js",
+    slug: "http-parser-chunk-size",
+    title: "a chunk size line is not validated, so an invalid one silently ends the body",
+    summary:
+      "the chunked body parser reads the size line with `parseInt` and treats any line that does not yield a truthy number as the end of the body, so a request whose chunk size is `zz` is reported as a complete message with an empty body and `5 junk` or `5 ` is read as five bytes. llhttp, nginx and undici reject the same bytes, so a lenient front end frames a request that its strict origin either rejects or reads differently. No CVE covers 0.5.10.",
+    example:
+      "the record feeds three malformed chunk size lines and seven well formed chunked or length delimited messages to the parser. On 0.5.10 each malformed line is accepted as a complete message; with the record's patch each is reported as an invalid chunk size, and the well formed messages keep their bodies.",
+    cause:
+      "the size line is parsed with `parseInt`, which returns `NaN` for `zz` and stops at the space in `5 junk`, and both `NaN` and zero take the trailer branch, so nothing ever compares the line with a hexadecimal token. The patch rejects a line that is not a hexadecimal size with an optional extension.",
+    action: "RejectInvalidChunkSize()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsInvalidChunkSize",
+    property:
+      "the record parses three malformed chunk size lines and seven well formed messages, and `rejectsInvalidChunkSize` requires the malformed ones to be reported while the well formed ones keep their bodies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RejectInvalidChunkSize>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "http-parser.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RejectInvalidChunkSize = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsInvalidChunkSize = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const HTTPParser = thing.HTTPParser;
+
+function parse(raw) {
+  const parser = new HTTPParser(HTTPParser.REQUEST);
+  const out = { error: null, messages: 0, bodies: [] };
+  parser[2] = () => 0;
+  parser[3] = (chunk) => {
+    out.bodies.push(chunk.toString("latin1"));
+  };
+  parser[4] = () => {
+    out.messages++;
+  };
+  try {
+    const ret = parser.execute(Buffer.from(raw, "latin1"));
+    if (ret instanceof Error) out.error = ret.code;
+  } catch (err) {
+    out.error = err.code === undefined ? err.message : err.code;
+  }
+  return out;
+}
+
+function chunked(size, body) {
+  return (
+    "POST / HTTP/1.1\\r\\nHost: a\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n" +
+    size +
+    "\\r\\n" +
+    body +
+    "\\r\\n0\\r\\n\\r\\n"
+  );
+}
+
+function isBody(raw, expected) {
+  const result = parse(raw);
+  return (
+    result.error === null &&
+    result.messages === 1 &&
+    result.bodies.join("") === expected
+  );
+}
+
+const invalidSizes = ["zz", "5 junk", "5 "];
+const invalidResults = invalidSizes.map((size) => parse(chunked(size, "hello")));
+
+const leaked = invalidResults.every(
+  (result) => result.error === null && result.messages === 1,
+);
+const fixed = invalidResults.every(
+  (result) => result.error === "HPE_INVALID_CHUNK_SIZE",
+);
+
+const controls =
+  isBody(chunked("5", "hello"), "hello") &&
+  isBody(chunked("5;ext=1", "hello"), "hello") &&
+  isBody(chunked("10", "0123456789abcdef"), "0123456789abcdef") &&
+  isBody(chunked("a", "0123456789"), "0123456789") &&
+  isBody(chunked("005", "hello"), "hello") &&
+  isBody("POST / HTTP/1.1\\r\\nHost: a\\r\\nContent-Length: 5\\r\\n\\r\\nhello", "hello") &&
+  isBody("GET / HTTP/1.1\\r\\nHost: a\\r\\n\\r\\n", "");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/http-parser.js b/http-parser.js
+index 3e98ab9..c49ceff 100644
+--- a/http-parser.js
++++ b/http-parser.js
+@@ -387,2 +387,5 @@ HTTPParser.prototype.BODY_CHUNKHEAD = function () {
+   }
++  if (!/^[0-9a-fA-F]+(?:;.*)?$/.test(line)) {
++    throw parseErrorCode('HPE_INVALID_CHUNK_SIZE');
++  }
+   this.body_bytes = parseInt(line, 16);
+`,
+  },
+  {
+    name: "hpj-header-old",
+    version: "0.5.10",
+    file: "http-parser.js",
+    line: 211,
+    project: "http-parser-js",
+    slug: "http-parser-header-control",
+    title: "header values keep c0 control bytes because only a carriage return is checked",
+    summary:
+      "the header parser rejects a line only when it still contains a carriage return, so nul, `0x01` to `0x08`, `0x0b`, `0x0c` and `0x0e` to `0x1f` are copied into the header value untouched. llhttp and undici reject the same message, so a value such as `X-Api-Key: secre\\u0000t` is accepted here and split or truncated by whatever consumes it next, which is the classic control byte confusion at an application or proxy boundary. No CVE covers 0.5.10.",
+    example:
+      "the record sends four header values that hold a control byte and five that hold a tab, a delete byte, an obs-text byte or ordinary text. On 0.5.10 all four control values are accepted; with the record's patch they are reported as an invalid header token while the five legal values are kept, including the obs-text byte as the ascii decode delivers it.",
+    cause:
+      "the only test on the header line looks for a carriage return, and the value capture matches any character, so control bytes reach the parsed headers. The patch rejects any byte outside tab and the printable ascii range, which is the set the HTTP grammar allows in a field value.",
+    action: "RejectControlCharHeaderValue()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsControlCharHeaderValue",
+    property:
+      "the record parses four header values with a control byte and five legal values, and `rejectsControlCharHeaderValue` requires the control values to be reported while the legal ones are kept.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RejectControlCharHeaderValue>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "http-parser.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RejectControlCharHeaderValue = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsControlCharHeaderValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const HTTPParser = thing.HTTPParser;
+
+function parse(raw) {
+  const parser = new HTTPParser(HTTPParser.REQUEST);
+  const out = { error: null, messages: 0, values: [] };
+  parser[2] = (info) => {
+    for (let i = 0; i < info.headers.length; i += 2) {
+      if (info.headers[i].toLowerCase() === "x-api-key") {
+        out.values.push(info.headers[i + 1]);
+      }
+    }
+    return 0;
+  };
+  parser[3] = () => {};
+  parser[4] = () => {
+    out.messages++;
+  };
+  try {
+    const ret = parser.execute(Buffer.from(raw, "latin1"));
+    if (ret instanceof Error) out.error = ret.code;
+  } catch (err) {
+    out.error = err.code === undefined ? err.message : err.code;
+  }
+  return out;
+}
+
+function withValue(value) {
+  return "GET / HTTP/1.1\\r\\nHost: a\\r\\nX-Api-Key: " + value + "\\r\\n\\r\\n";
+}
+
+function isKept(value, expected) {
+  const result = parse(withValue(value));
+  return (
+    result.error === null &&
+    result.messages === 1 &&
+    result.values.length === 1 &&
+    result.values[0] === expected
+  );
+}
+
+const invalidValues = ["secre\\u0000t", "secre\\u0001t", "secre\\u001ft", "secre\\u000bt"];
+const invalidResults = invalidValues.map((value) => parse(withValue(value)));
+
+const leaked = invalidResults.every((result) => result.error === null);
+const fixed = invalidResults.every(
+  (result) => result.error === "HPE_INVALID_HEADER_TOKEN",
+);
+
+const controls =
+  isKept("secre\\u0009t", "secre\\u0009t") &&
+  isKept("secre\\u007ft", "secre\\u007ft") &&
+  isKept("secre\\u00fft", "secre\\u007ft") &&
+  isKept("secret", "secret") &&
+  isKept("a b c", "a b c");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/http-parser.js b/http-parser.js
+index 3e98ab9..305d372 100644
+--- a/http-parser.js
++++ b/http-parser.js
+@@ -214,2 +214,5 @@ HTTPParser.prototype.parseHeader = function (line, headers) {
+   }
++  if (/[^\\t\\x20-\\x7f]/.test(line)) {
++    throw parseErrorCode('HPE_INVALID_HEADER_TOKEN');
++  }
+ 
+`,
+  },
+  {
+    name: "tarstream-size-old",
+    version: "3.3.0",
+    file: "extract.js",
+    line: 176,
+    project: "tar-stream",
+    slug: "tar-stream-null-size",
+    title: "a size field the parser cannot decode is accepted and the entry payload is dropped",
+    summary:
+      "the header decoder turns a size field that uses base 256 with a leading byte other than 0x80 or 0xff into `null`, and the guard only checks that the size is not negative, which `null` passes, so the entry is emitted with a null size, its payload is never consumed and the parser never finishes. A caller that trusts the header allocates from the value and crashes, and the archive is silently truncated. No CVE covers 3.3.0.",
+    example:
+      "the record reads an archive whose size field is `81 00 00 00 00 00 00 00 00 00 00 03`, then two well formed archives with an octal and a valid binary size. On 3.3.0 the corrupt archive emits an entry with a null size and then stalls, while the two well formed archives deliver three bytes; with the record's patch the corrupt archive is reported as an error and the two well formed archives are unchanged.",
+    cause:
+      "the base 256 decoder returns null for a leading byte it does not recognise and the caller passes that value straight through, so the missing byte count becomes null, the payload is read as the next header block and the entry stream is never ended. The patch also requires the size to be a number.",
+    action: "ExtractCorruptSize()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSilentDrop",
+    property:
+      "the record reads one corrupt size field and two well formed archives, and `noSilentDrop` requires the corrupt archive to be reported while the well formed ones deliver their payload.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ExtractCorruptSize>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["b4a@1.9.1", "fast-fifo@1.3.2", "streamx@2.28.1", "text-decoder@1.2.7"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ExtractCorruptSize = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSilentDrop = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const tar = loaded.default ?? loaded;
+
+function makeHeader(sizeField) {
+  const block = Buffer.alloc(512);
+  block.write("a.txt", 0);
+  block.write("000644 \\0", 100);
+  block.write("000000 \\0", 108);
+  block.write("000000 \\0", 116);
+  block.write("00000000003\\0", 124);
+  if (sizeField) block.set(sizeField, 124);
+  block.write("00000000000\\0", 136);
+  block[156] = 0x30;
+  block.write("ustar\\x0000", 257);
+  for (let index = 148; index < 156; index++) block[index] = 32;
+  let sum = 0;
+  for (let index = 0; index < 512; index++) sum += block[index];
+  block.write(sum.toString(8).padStart(6, "0") + "\\0 ", 148);
+  return block;
+}
+
+function makeArchive(sizeField) {
+  return Buffer.concat([
+    makeHeader(sizeField),
+    Buffer.from("abc"),
+    Buffer.alloc(509),
+    Buffer.alloc(1024),
+  ]);
+}
+
+async function readArchive(bytes) {
+  const extract = tar.extract();
+  const headers = [];
+  let received = 0;
+  let isErrored = false;
+  let isFinished = false;
+
+  extract.on("error", () => {
+    isErrored = true;
+  });
+  extract.on("entry", (header, stream, next) => {
+    headers.push({ name: header.name, size: header.size });
+    stream.on("data", (chunk) => {
+      received += chunk.length;
+    });
+    stream.on("end", next);
+  });
+
+  const settled = new Promise((resolve) => {
+    extract.on("finish", () => {
+      isFinished = true;
+      resolve();
+    });
+    extract.on("close", () => resolve());
+    extract.on("error", () => resolve());
+    setTimeout(resolve, 150);
+  });
+  extract.end(bytes);
+  await settled;
+  return { headers, received, isErrored, isFinished };
+}
+
+const goodOctal = await readArchive(makeArchive(null));
+const goodBinary = await readArchive(makeArchive([0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]));
+const badBinary = await readArchive(makeArchive([0x81, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]));
+
+const controls =
+  goodOctal.isFinished &&
+  !goodOctal.isErrored &&
+  goodOctal.headers.length === 1 &&
+  goodOctal.headers[0].size === 3 &&
+  goodOctal.received === 3 &&
+  goodBinary.isFinished &&
+  !goodBinary.isErrored &&
+  goodBinary.headers.length === 1 &&
+  goodBinary.headers[0].size === 3 &&
+  goodBinary.received === 3;
+
+const leaked =
+  badBinary.headers.length === 1 && typeof badBinary.headers[0].size !== "number";
+const fixed = badBinary.isErrored && badBinary.headers.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/extract.js b/extract.js
+index bc01080..3968329 100644
+--- a/extract.js
++++ b/extract.js
+@@ -175,3 +175,3 @@ class Extract extends Writable {
+ 
+-    if (!(this._header.size >= 0)) {
++    if (typeof this._header.size !== 'number' || !(this._header.size >= 0)) {
+       this._continueWrite(new Error('Invalid header'))
+`,
+  },
+  {
+    name: "tarstream-name-old",
+    version: "3.3.0",
+    file: "pack.js",
+    line: 137,
+    project: "tar-stream",
+    slug: "tar-stream-null-name",
+    title: "a name with a null byte is written and every reader truncates it",
+    summary:
+      "the packer writes a header name containing a null byte without checking it, and every tar reader stops a name at the first null, so two entries whose names differ only after the null land in the archive under one shared name and extraction keeps one file and loses the other. For a name longer than a hundred bytes the null goes into the pax record instead, where the extractor rejects the whole archive. No CVE covers 3.3.0.",
+    example:
+      "the record packs one name with a null byte, one plain name and one long name, then reads each archive back. On 3.3.0 the poisoned entry comes back under the text before the null; with the record's patch the packer rejects the name and the plain and long names still round trip with their payload.",
+    cause:
+      "the entry check normalises size, type, mode, uid, gid and mtime but never inspects the name, so the encoder copies the null into the fixed header field, while the decoder respects the null as the end of the name. The patch rejects a name or link name that contains a null byte.",
+    action: "WritePoisonedName()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "namesRoundTrip",
+    property:
+      "the record packs a name with a null byte, a plain name and a long name and reads each back, and `namesRoundTrip` requires the poisoned name to be rejected while the other two keep their names and payloads.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WritePoisonedName>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["b4a@1.9.1", "fast-fifo@1.3.2", "streamx@2.28.1", "text-decoder@1.2.7"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WritePoisonedName = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const namesRoundTrip = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const tar = loaded.default ?? loaded;
+
+async function readArchive(bytes) {
+  const extract = tar.extract();
+  const entries = [];
+  let isErrored = false;
+
+  extract.on("error", () => {
+    isErrored = true;
+  });
+  extract.on("entry", (header, stream, next) => {
+    const chunks = [];
+    stream.on("data", (chunk) => chunks.push(chunk));
+    stream.on("end", () => {
+      entries.push({ name: header.name, data: Buffer.concat(chunks).toString() });
+      next();
+    });
+  });
+
+  const settled = new Promise((resolve) => {
+    extract.on("finish", resolve);
+    extract.on("close", resolve);
+    extract.on("error", resolve);
+    setTimeout(resolve, 150);
+  });
+  extract.end(bytes);
+  await settled;
+  return { entries, isErrored };
+}
+
+async function writeArchive(name) {
+  const pack = tar.pack();
+  const chunks = [];
+  pack.on("data", (chunk) => chunks.push(chunk));
+  const settled = new Promise((resolve) => {
+    pack.on("end", resolve);
+    pack.on("error", resolve);
+  });
+  let isPackError = false;
+  try {
+    pack.entry({ name }, "payload");
+  } catch (error) {
+    isPackError = true;
+  }
+  pack.finalize();
+  await settled;
+  return { bytes: Buffer.concat(chunks), isPackError };
+}
+
+const poisonedName = "a\\u0000b.txt";
+const poisoned = await writeArchive(poisonedName);
+const poisonedRead = await readArchive(poisoned.bytes);
+
+const plainName = "a.txt";
+const plain = await writeArchive(plainName);
+const plainRead = await readArchive(plain.bytes);
+
+const longName = "d/".repeat(65) + "x.txt";
+const long = await writeArchive(longName);
+const longRead = await readArchive(long.bytes);
+
+const controls =
+  !plain.isPackError &&
+  plainRead.entries.length === 1 &&
+  plainRead.entries[0].name === plainName &&
+  plainRead.entries[0].data === "payload" &&
+  !long.isPackError &&
+  longRead.entries.length === 1 &&
+  longRead.entries[0].name === longName &&
+  longRead.entries[0].data === "payload";
+
+const leaked =
+  !poisoned.isPackError &&
+  poisonedRead.entries.length === 1 &&
+  poisonedRead.entries[0].name !== poisonedName;
+
+const fixed = poisoned.isPackError && poisonedRead.entries.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/pack.js b/pack.js
+index 3caa3e9..ff49241 100644
+--- a/pack.js
++++ b/pack.js
+@@ -153,2 +153,5 @@ class Pack extends Readable {
+ 
++    if (typeof header.name === 'string' && header.name.indexOf('\\0') !== -1) throw new Error('Entry name contains a null byte')
++    if (typeof header.linkname === 'string' && header.linkname.indexOf('\\0') !== -1) throw new Error('Entry linkname contains a null byte')
++
+     if (typeof buffer === 'string') buffer = b4a.from(buffer)
+`,
+  },
+  {
+    name: "ipaddr-octal-old",
+    version: "2.5.0",
+    file: "lib/ipaddr.js",
+    line: 952,
+    project: "ipaddr.js",
+    slug: "ipaddr-octal-octet-mismatch",
+    title: "an octal octet is read as decimal inside an ipv4 mapped ipv6 literal",
+    summary:
+      "the address parser reads the dotted quad `010.0.0.1` as 8.0.0.1 on its own, because a leading zero means octal, but reads the same quad as 10.0.0.1 when it sits inside an ipv6 literal, because the mapped branch uses a plain decimal parse. A client address taken from a header and normalised for a trusted proxy rule therefore arrives as 10.0.0.1, with its range reported as private, when the address is really the public 8.0.0.1, so an allowlist or rate limit keyed on the parsed address treats one host as another (or trusts one it should not). No CVE covers 2.5.0.",
+    example:
+      "the record parses the octal quad on its own and inside a mapped ipv6 address, then six ordinary forms. On 2.5.0 the mapped form decodes to 10.0.0.1; with the record's patch both spellings decode to 8.0.0.1, and decimal, hexadecimal, integer and loopback forms keep their values.",
+    cause:
+      "the ipv4 parser sends each octet through the helper that honours a leading zero as octal, while the mapped branch of the ipv6 parser calls the plain decimal parse on the same four groups. The patch routes those four calls through the same helper.",
+    action: "ParseAddress()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noMappedOctalDrift",
+    property:
+      "the record parses an octal quad on its own and inside a mapped ipv6 address and six ordinary forms, and `noMappedOctalDrift` requires both octal spellings to agree while the ordinary forms keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseAddress>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/ipaddr.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseAddress = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noMappedOctalDrift = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const ipaddr = loaded.default ?? loaded;
+
+const textOf = (text) => {
+  const address = ipaddr.parse(text);
+  if (address.kind() === "ipv6" && address.isIPv4MappedAddress()) {
+    return address.toIPv4Address().toString();
+  }
+  return address.toString();
+};
+
+const safe = (text) => {
+  try {
+    return textOf(text);
+  } catch (error) {
+    return "reject";
+  }
+};
+
+const dotted = safe("010.0.0.1");
+const mapped = safe("::ffff:010.0.0.1");
+
+const leaked = dotted === "8.0.0.1" && mapped === "10.0.0.1";
+const fixed = dotted === "8.0.0.1" && mapped === "8.0.0.1";
+
+const controls =
+  safe("1.2.3.4") === "1.2.3.4" &&
+  safe("::ffff:1.2.3.4") === "1.2.3.4" &&
+  safe("0x0a.0.0.1") === "10.0.0.1" &&
+  safe("::ffff:0x0a.0.0.1") === "10.0.0.1" &&
+  safe("16909060") === "1.2.3.4" &&
+  safe("::ffff:16909060") === "reject" &&
+  safe("::1") === "::1" &&
+  ipaddr.isValid("1.2.3.256") === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/ipaddr.js b/lib/ipaddr.js
+index f821948..1e4b919 100644
+--- a/lib/ipaddr.js
++++ b/lib/ipaddr.js
+@@ -951,6 +951,6 @@
+                 octets = [
+-                    parseInt(match[2]),
+-                    parseInt(match[3]),
+-                    parseInt(match[4]),
+-                    parseInt(match[5])
++                    parseIntAuto(match[2]),
++                    parseIntAuto(match[3]),
++                    parseIntAuto(match[4]),
++                    parseIntAuto(match[5])
+                 ];
+`,
+  },
+  {
+    name: "csvcast-hex-old",
+    version: "7.0.3",
+    file: "packages/csv-parse/lib/api/index.js",
+    line: 848,
+    project: "csv-parse",
+    slug: "csv-parse-cast-hex-zeros",
+    title: "casting turns a hexadecimal or binary field into zero",
+    summary:
+      "with casting enabled, a csv field holding `0x10` is read as the number 0: the float test accepts anything the numeric conversion accepts, while the value it returns comes from a prefix parse that stops at the `x`. Every hexadecimal, binary or `0o` prefixed field in an uploaded csv therefore collapses to zero, so a row whose id column held `0x10` is stored as id 0 and a row of `0b101`, `0o17` or `0x1a` is indistinguishable from a row of zero. No CVE covers 7.0.3.",
+    example:
+      "the record parses a one column document with casting enabled, then six ordinary fields. On 7.0.3 the hexadecimal field becomes 0; with the record's patch it stays the text `0x10`, and decimal, exponent, negative, text and infinity fields keep their results.",
+    cause:
+      "the float test mixes a full numeric conversion with a prefix parse, so for `0x10` the two disagree (16 against 0) and the cast returns the prefix parse's 0. The patch requires both conversions to agree on a finite number, which leaves non decimal text as text.",
+    action: "CastField()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noCastMangling",
+    property:
+      "the record parses a hexadecimal field and six ordinary fields with casting enabled, and `noCastMangling` requires the hexadecimal text to stay text while the ordinary fields keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CastField>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/csv-parse/lib/sync.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CastField = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noCastMangling = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const csv = loaded.default ?? loaded;
+
+const cast = (text, options) => {
+  try {
+    return JSON.stringify(csv.parse(text, options));
+  } catch (error) {
+    return "reject";
+  }
+};
+
+const hex = cast("id\\n0x10\\n", { columns: true, cast: true });
+
+const leaked = hex === '[{"id":0}]';
+const fixed = hex === '[{"id":"0x10"}]';
+
+const controls =
+  cast("id\\n16\\n", { columns: true, cast: true }) === '[{"id":16}]' &&
+  cast("id\\n1e3\\n", { columns: true, cast: true }) === '[{"id":1000}]' &&
+  cast("id\\n-0.5\\n", { columns: true, cast: true }) === '[{"id":-0.5}]' &&
+  cast("id\\n0x10\\n", { columns: true }) === '[{"id":"0x10"}]' &&
+  cast("id\\nabc\\n", { columns: true, cast: true }) === '[{"id":"abc"}]' &&
+  cast("id\\nInfinity\\n", { columns: true, cast: true }) === '[{"id":"Infinity"}]';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/csv-parse/lib/api/index.js b/packages/csv-parse/lib/api/index.js
+index 8f69bf9..3be059f 100644
+--- a/packages/csv-parse/lib/api/index.js
++++ b/packages/csv-parse/lib/api/index.js
+@@ -848,3 +848,8 @@ const transform = function (original_options = {}) {
+     __isFloat: function (value) {
+-      return value - parseFloat(value) + 1 >= 0; // Borrowed from jquery
++      const number = Number(value);
++      return (
++        value - parseFloat(value) + 1 >= 0 && // Borrowed from jquery
++        Number.isFinite(number) &&
++        parseFloat(value) === number
++      );
+     },
+`,
+  },
+  {
+    name: "send-comma-etag-old",
+    version: "1.2.1",
+    file: "index.js",
+    line: 232,
+    project: "send",
+    slug: "send-if-match-comma",
+    title:
+      "a matching if-match fails and a matching if-none-match revalidates when the etag holds a comma",
+    summary:
+      "the conditional request check splits the if-match and if-none-match lists on every comma, so an entity tag that itself contains a comma is cut in two and never matches. A conditional GET against such a tag returns the whole body instead of 304, and a conditional write is rejected with 412 although the representation is unchanged, while the same tag without a comma works. RFC 9110 allows a comma inside an entity tag. No CVE covers 1.2.1.",
+    example:
+      "the record serves one file with the etag `v1,2` and one with `plain`, then sends if-match and if-none-match for each plus a stale tag and a plain request. On 1.2.1 the comma tag answers 412 to if-match and 200 to if-none-match; with the record's patch it answers 200 and 304, and the plain file keeps its four verdicts.",
+    cause:
+      "the token list splitter advances on a comma without regard to the quoted string, and the freshness helper in the send dependency tree ships the same splitter, so both checks compare the halves of one tag. The patch scans an optional weak prefix and the quoted string and compares the whole tag for both checks, keeping the no-cache rule.",
+    action: "RevalidateEntityTag()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsEntityTag",
+    property:
+      "the record serves a file with a comma in its etag and one with a plain etag and sends four conditional requests plus a plain one, and `keepsEntityTag` requires the comma tag to pass and to revalidate while the plain file keeps its verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RevalidateEntityTag>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "debug@4.4.3",
+      "encodeurl@2.0.3",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "fresh@2.0.0",
+      "http-errors@2.0.1",
+      "mime-types@3.0.2",
+      "ms@2.1.3",
+      "on-finished@2.4.2",
+      "range-parser@1.3.0",
+      "statuses@2.0.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RevalidateEntityTag = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsEntityTag = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+
+const loaded = await import("./module.js");
+const send = loaded.default ?? loaded;
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "send-record-"));
+fs.writeFileSync(path.join(dir, "plain.txt"), "hello world\\n");
+fs.writeFileSync(path.join(dir, "comma.txt"), "hello world\\n");
+
+const server = http.createServer((req, res) => {
+  const stream = send(req, req.url, { root: dir, etag: false });
+  stream.on("headers", (target) => {
+    target.setHeader("ETag", req.url === "/comma.txt" ? '"v1,2"' : '"plain"');
+  });
+  stream.on("error", (err) => {
+    res.statusCode = err.statusCode;
+    res.end(String(err.statusCode));
+  });
+  stream.pipe(res);
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const port = server.address().port;
+
+const request = (target, headers) =>
+  new Promise((resolve) => {
+    const req = http.request(
+      { host: "127.0.0.1", port, path: target, headers },
+      (res) => {
+        let body = "";
+        res.on("data", (chunk) => (body += chunk));
+        res.on("end", () => resolve({ status: res.statusCode, body }));
+      },
+    );
+    req.end();
+  });
+
+const ifMatchComma = await request("/comma.txt", { "if-match": '"v1,2"' });
+const ifNoneMatchComma = await request("/comma.txt", { "if-none-match": '"v1,2"' });
+
+const matchesPlain = await request("/plain.txt", { "if-match": '"plain"' });
+const notModifiedPlain = await request("/plain.txt", { "if-none-match": '"plain"' });
+const rejectsOther = await request("/comma.txt", { "if-match": '"other"' });
+const servesPlain = await request("/plain.txt", {});
+
+server.close();
+fs.rmSync(dir, { recursive: true, force: true });
+
+const isLeaked = ifMatchComma.status !== 200 || ifNoneMatchComma.status !== 304;
+const isFixed = ifMatchComma.status === 200 && ifNoneMatchComma.status === 304;
+const controls =
+  matchesPlain.status === 200 &&
+  notModifiedPlain.status === 304 &&
+  rejectsOther.status === 412 &&
+  servesPlain.status === 200 &&
+  servesPlain.body === "hello world\\n";
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 1655053..77b7ef7 100644
+--- a/index.js
++++ b/index.js
+@@ -62,2 +62,9 @@ var UP_PATH_REGEXP = /(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/
+ 
++/**
++ * Regular expression to match a no-cache directive.
++ * @private
++ */
++
++var NO_CACHE_REGEXP = /(?:^|,)\\s*?no-cache\\s*?(?:,|$)/
++
+ /**
+@@ -231,5 +238,3 @@ SendStream.prototype.isPreconditionFailure = function isPreconditionFailure () {
+     var etag = res.getHeader('ETag')
+-    return !etag || (match !== '*' && parseTokenList(match).every(function (match) {
+-      return match !== etag && match !== 'W/' + etag && 'W/' + match !== etag
+-    }))
++    return !etag || (match !== '*' && !matchesTagList(match, etag))
+   }
+@@ -330,4 +335,13 @@ SendStream.prototype.onStatError = function onStatError (error) {
+ SendStream.prototype.isFresh = function isFresh () {
+-  return fresh(this.req.headers, {
+-    etag: this.res.getHeader('ETag'),
++  var headers = this.req.headers
++  var noneMatch = headers['if-none-match']
++  var tag = this.res.getHeader('ETag')
++
++  // an entity-tag can contain a comma, so the list needs a quoted-string aware scan
++  if (noneMatch && noneMatch !== '*' && !NO_CACHE_REGEXP.test(headers['cache-control'] || '')) {
++    return Boolean(tag) && matchesTagList(noneMatch, tag)
++  }
++
++  return fresh(headers, {
++    etag: tag,
+     'last-modified': this.res.getHeader('Last-Modified')
+@@ -949,29 +963,40 @@ function parseHttpDate (date) {
+ function parseTokenList (str) {
+-  var end = 0
++  var index = 0
++  var len = str.length
+   var list = []
+-  var start = 0
+-
+-  // gather tokens
+-  for (var i = 0, len = str.length; i < len; i++) {
+-    switch (str.charCodeAt(i)) {
+-      case 0x20: /*   */
+-        if (start === end) {
+-          start = end = i + 1
+-        }
+-        break
+-      case 0x2c: /* , */
+-        if (start !== end) {
+-          list.push(str.substring(start, end))
+-        }
+-        start = end = i + 1
+-        break
+-      default:
+-        end = i + 1
+-        break
++
++  while (index < len) {
++    var code = str.charCodeAt(index)
++
++    // skip optional whitespace and empty list elements
++    if (code === 0x09 || code === 0x20 || code === 0x2c) {
++      index++
++      continue
++    }
++
++    var start = index
++
++    // an entity-tag is a quoted string, which may contain a comma
++    if (str.startsWith('W/', index)) {
++      index += 2
++    }
++
++    if (str.charCodeAt(index) === 0x22) {
++      var quote = str.indexOf('"', index + 1)
++      if (quote !== -1) {
++        index = quote + 1
++      }
+     }
+-  }
+ 
+-  // final token
+-  if (start !== end) {
+-    list.push(str.substring(start, end))
++    var next = str.indexOf(',', index)
++    if (next === -1) {
++      next = len
++    }
++
++    var token = str.slice(start, next).trim()
++    if (token) {
++      list.push(token)
++    }
++
++    index = next + 1
+   }
+@@ -981,2 +1006,24 @@ function parseHttpDate (date) {
+ 
++/**
++ * Check if an entity-tag list contains a tag that matches the given tag.
++ *
++ * @param {string} str
++ * @param {string} tag
++ * @private
++ */
++
++function matchesTagList (str, tag) {
++  var list = parseTokenList(str)
++
++  for (var i = 0; i < list.length; i++) {
++    var match = list[i]
++
++    if (match === tag || match === 'W/' + tag || 'W/' + match === tag) {
++      return true
++    }
++  }
++
++  return false
++}
++
+ /**
+`,
+  },
+  {
+    name: "negotiator-dupqa-old",
+    version: "1.1.0",
+    file: "lib/accept.js",
+    line: 33,
+    project: "negotiator",
+    slug: "negotiator-nan-quality",
+    title: "a duplicate range whose quality is not a number drops the highest ranked type",
+    summary:
+      "a duplicate media range whose quality is not a number parses to a non-finite value, and the comparison in the priority pass keeps that entry over the earlier valid one, so the quality filter removes the type altogether. The client's top ranked type disappears: the negotiation reports it unacceptable, and a framework built on it answers 406 or falls back to a type the client ranked lower. No CVE covers 1.1.0.",
+    example:
+      "the record negotiates one accept header that carries a valid preference and a malformed duplicate of it, then five ordinary headers. On 1.1.0 the preferred type is missing from both lists and only the lower ranked type survives; with the record's patch both lists keep it, and the zero quality, single preference, absent header and encoding cases keep their results.",
+    cause:
+      "the parser keeps every entry and turns a non numeric quality into a non finite number, and the later comparison lets that entry replace the valid duplicate because the subtraction is not a number. The patch skips an entry whose quality does not parse to a finite number, while a numeric zero still excludes the type.",
+    action: "NegotiateDuplicateQuality()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsPreferredType",
+    property:
+      "the record negotiates a header with a malformed duplicate and five ordinary headers, and `keepsPreferredType` requires the preferred type to survive while the ordinary headers keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <NegotiateDuplicateQuality>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["content-type@2.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const NegotiateDuplicateQuality = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsPreferredType = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Negotiator = loaded.default ?? loaded;
+
+const negotiate = (headers, provided) => new Negotiator({ headers }).mediaTypes(provided);
+
+const duplicated = "application/json;q=0.9, text/html;q=0.5, application/json;q=abc";
+const ordered = negotiate({ accept: duplicated }, ["application/json", "text/html"]);
+const onlyJson = negotiate({ accept: duplicated }, ["application/json"]);
+
+const withoutJson = negotiate({ accept: "application/json;q=0, text/html" }, [
+  "application/json",
+  "text/html",
+]);
+const single = negotiate({ accept: "application/json;q=0.9" }, ["application/json"]);
+const absent = negotiate({}, ["text/html"]);
+const encoding = new Negotiator({ headers: { "accept-encoding": "gzip;q=0.5, br" } }).encodings([
+  "gzip",
+]);
+
+const isLeaked = ordered[0] !== "application/json" || onlyJson.length !== 1;
+const isFixed = ordered[0] === "application/json" && onlyJson.length === 1;
+const controls =
+  withoutJson.length === 1 &&
+  withoutJson[0] === "text/html" &&
+  single.length === 1 &&
+  single[0] === "application/json" &&
+  absent.length === 1 &&
+  absent[0] === "text/html" &&
+  encoding.length === 1 &&
+  encoding[0] === "gzip";
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/accept.js b/lib/accept.js
+index 91ceb17..5d61198 100644
+--- a/lib/accept.js
++++ b/lib/accept.js
+@@ -32,3 +32,7 @@ function parseAccept(header) {
+     parsed.type = header.slice(start, start + parsed.type.length);
+-    values.push(parsed);
++
++    // A non-finite quality can displace a valid duplicate in the priority comparisons.
++    if (!parsed.parameters.q || Number.isFinite(parseFloat(parsed.parameters.q))) {
++      values.push(parsed);
++    }
+ 
+`,
+  },
+  {
+    name: "linkify-host-old",
+    version: "6.1.2",
+    file: "src/linkifyit.ts",
+    line: 317,
+    project: "linkify-it",
+    slug: "linkify-long-host",
+    title: "a schemaless link whose host is longer than the scan window is dropped",
+    summary:
+      "the autolinker slices the text sixty four code units before the top level label when it validates a host without a scheme, so a host longer than that slice contains no separator and the link is silently dropped. A seventy two character host such as a sixty character label under example.com produced a link in 5.0.2 and produces none in every 6.x release, and only the explicit `http://` form still links. No CVE covers 6.1.2.",
+    example:
+      "the record matches a text holding a long schemaless host, then six ordinary texts. On 6.1.2 the long host yields no match; with the record's patch it yields exactly one url, and the ordinary host, a host with no dot, a network path, an email and the explicit scheme form keep their results.",
+    cause:
+      "the slice handed to the host validator starts sixty four code units before the top level label, and the validator requires a separator before the host and anchors the host at the end of the slice, so a long host has no boundary inside the window. The patch sizes the window to a dns name, which can be 253 octets.",
+    action: "CheckFuzzyLink()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "hostIsDetected",
+    property:
+      "the record matches a text with a long schemaless host and six ordinary texts, and `hostIsDetected` requires the long host to yield one url while the ordinary texts keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckFuzzyLink>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["uc.micro@3.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckFuzzyLink = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const hostIsDetected = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const LinkifyIt = thing.LinkifyIt;
+
+const longLabel = "a".repeat(60);
+const longHost = longLabel + ".example.com";
+
+function urlsFor(text) {
+  const matches = new LinkifyIt({ fuzzyLink: true }).match(text);
+  if (!matches) return [];
+  return matches.map(function (match) {
+    return match.url;
+  });
+}
+
+const longUrls = urlsFor("see " + longHost + "/x now");
+const expected = "http://" + longHost + "/x";
+
+const leaked = longUrls.length === 0;
+const fixed = longUrls.length === 1 && longUrls[0] === expected;
+
+const controlChecks = [
+  urlsFor("see example.com now").length === 1,
+  urlsFor("see example.com now")[0] === "http://example.com",
+  urlsFor("see " + "b".repeat(70) + ".com now").length === 0,
+  urlsFor("see //example.com/x now").length === 1,
+  urlsFor("mail user@example.com now").length === 1,
+  urlsFor("see http://" + longHost + "/x now").length === 1,
+];
+const controls = controlChecks.every(function (isOk) {
+  return isOk;
+});
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/linkifyit.ts b/src/linkifyit.ts
+index f0ec496..042e5c5 100644
+--- a/src/linkifyit.ts
++++ b/src/linkifyit.ts
+@@ -102,2 +102,6 @@ const defaultSchemas: Record<string, Schema> = {
+ 
++// The longest permitted DNS name is 253 octets; the slice below must hold the
++// whole host plus its separator, or the host validator finds no boundary.
++const FUZZY_HOST_WINDOW = 255
++
+ // List of 2-character tlds (autogenerated by ./support/tlds_2char_gen.js)
+@@ -314,5 +318,5 @@ export class LinkifyIt {
+     while ((m = re.exec(text)) !== null) {
+-      // Check the complete host, with 64 code units before the TLD.
+-      // Keep two code units before pos for a possible Unicode separator.
+-      let start = Math.max(0, pos - 2, m.index - 64)
++      // Check the complete host, with a DNS name's worth of code units before
++      // the TLD. Keep two code units before pos for a possible Unicode separator.
++      let start = Math.max(0, pos - 2, m.index - FUZZY_HOST_WINDOW)
+       // Include the whole surrogate pair if the window starts between its halves.
+`,
+  },
+  {
+    name: "mdit-refs-old",
+    version: "15.1.0",
+    file: "src/rules_core/inline.ts",
+    line: 9,
+    project: "markdown-it",
+    slug: "markdown-it-reference-budget",
+    title: "reference links render as literal text once their expansion passes the document length",
+    summary:
+      "every reference link use is charged against a budget of the larger of one hundred thousand characters and the source length, and any use that does not fit is rendered as the literal bracketed text. A document of a hundred and fifty two thousand characters that uses one two thousand character reference a hundred times therefore renders seventy five links and twenty five literal `[r]` markers, where the previous release renders all hundred, so valid markup disappears from the page. No CVE covers 15.1.0.",
+    example:
+      "the record renders a document with a hundred uses of a long reference definition, then seven ordinary documents. On 15.1.0 twenty five of the uses stay literal; with the record's patch all hundred render as links, and the small reference document, the inline links and the escaped html keep their output.",
+    cause:
+      "the budget is roughly one times the source length, so the expansion an ordinary document produces already passes it, while the guard does not bound the document because each paragraph gets a fresh copy. The patch allows eight times the source length with a one million character floor, which keeps the quadratic bound.",
+    action: "RenderReferences()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "linksAreRendered",
+    property:
+      "the record renders a document with a hundred reference uses and seven ordinary documents, and `linksAreRendered` requires every reference use to render while the ordinary documents keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderReferences>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: [
+      "entities@8.1.0",
+      "linkify-it@6.1.2",
+      "mdurl@2.1.0",
+      "punycode.js@2.3.1",
+      "uc.micro@3.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderReferences = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const linksAreRendered = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const markdownit = thing;
+
+const pad = "word ".repeat(30000);
+const url = "https://example.com/" + "a".repeat(2000);
+const def = "[r]: " + url;
+
+function countLinks(html) {
+  const found = html.match(/<a /g);
+  return found === null ? 0 : found.length;
+}
+
+function countLiteral(html) {
+  const found = html.match(/\\[r\\]/g);
+  return found === null ? 0 : found.length;
+}
+
+const bulkSource = "[r] ".repeat(100) + "\\n\\n" + pad + "\\n\\n" + def + "\\n";
+const bulkHtml = markdownit({}).render(bulkSource);
+const bulkLinks = countLinks(bulkHtml);
+const bulkLiteral = countLiteral(bulkHtml);
+
+const leaked = bulkLinks < 100 && bulkLiteral > 0;
+const fixed = bulkLinks === 100 && bulkLiteral === 0;
+
+const smallSource = "[r] ".repeat(10) + "\\n\\n" + def + "\\n";
+const smallHtml = markdownit({}).render(smallSource);
+
+const inlineSource = Array.from({ length: 1000 }, function (_, index) {
+  return "[a" + index + "](/u)";
+}).join(" ");
+const inlineHtml = markdownit({}).render(inlineSource);
+
+const controlChecks = [
+  countLinks(markdownit({}).render("[a](/u)")) === 1,
+  countLinks(markdownit({}).render("[a]\\n\\n[a]: /u")) === 1,
+  countLinks(smallHtml) === 10,
+  countLiteral(smallHtml) === 0,
+  countLinks(inlineHtml) === 1000,
+  markdownit({}).render(pad).length > 0,
+  markdownit({}).render("<b>x</b>") === "<p>&lt;b&gt;x&lt;/b&gt;</p>\\n",
+];
+const controls = controlChecks.every(function (isOk) {
+  return isOk;
+});
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/rules_core/inline.ts b/src/rules_core/inline.ts
+index 6567ce6..44b4e2d 100644
+--- a/src/rules_core/inline.ts
++++ b/src/rules_core/inline.ts
+@@ -6,5 +6,5 @@ export default function inline (state: StateCore): void {
+   // Repeated references to a long URL or title can produce quadratic output.
+-  // Like cmark, allow at least 100000 characters across the whole document.
++  // Like cmark, allow far more expansion than any ordinary document needs.
+   if (state.env?.references) {
+-    state.env.referenceBudget = Math.max(100000, state.src.length)
++    state.env.referenceBudget = Math.max(1000000, state.src.length * 8)
+   }
+`,
+  },
+  {
+    name: "express-subdomain-old",
+    version: "5.3.0",
+    file: "lib/request.js",
+    line: 389,
+    project: "express",
+    slug: "express-subdomains-ipv6",
+    title: "a bracketed ipv6 host is split into subdomains by its dots",
+    summary:
+      "the subdomain getter passes the bracketed hostname to the address test, which rejects brackets, so every ipv6 literal takes the dot splitting branch: `Host: [::ffff:1.2.3.4]` yields subdomains such as `2` and `[::ffff:1` instead of an empty list, and an app that resolves a tenant from the first subdomain answers with a fragment of an ip address. The host header is entirely caller controlled, so a request for the address of the site itself can be routed as though it named a tenant. No CVE covers 5.3.0.",
+    example:
+      "the record serves an app that answers with the main branch or a tenant name taken from the subdomains, then sends five host headers. On 5.3.0 the bracketed address answers a tenant; with the record's patch it answers the main branch, and the two domain names, the dotted name and the two name based hosts keep their answers.",
+    cause:
+      "the getter tests the hostname with the brackets still attached, and the address test returns zero for a bracketed literal, so the host falls through to the dot split, which cuts one address into list entries and then drops two of them. The patch tests the address inside the brackets.",
+    action: "RouteBySubdomain()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSplitAddress",
+    property:
+      "the record serves five host headers and `noSplitAddress` requires the bracketed address to answer the main branch while the two domain names and the two name based hosts keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RouteBySubdomain>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "accepts@2.0.0",
+      "body-parser@2.4.0",
+      "bytes@3.1.2",
+      "call-bind-apply-helpers@1.0.2",
+      "call-bound@1.0.4",
+      "content-disposition@2.0.1",
+      "content-type@2.1.0",
+      "cookie@0.7.2",
+      "cookie-signature@1.2.2",
+      "debug@4.4.3",
+      "depd@2.0.0",
+      "dunder-proto@1.0.1",
+      "ee-first@1.1.1",
+      "encodeurl@2.0.3",
+      "es-define-property@1.0.1",
+      "es-errors@1.3.0",
+      "es-object-atoms@1.1.2",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "finalhandler@2.1.1",
+      "forwarded@0.2.0",
+      "fresh@2.0.0",
+      "function-bind@1.1.2",
+      "get-intrinsic@1.3.0",
+      "get-proto@1.0.1",
+      "gopd@1.2.0",
+      "has-symbols@1.1.0",
+      "hasown@2.0.4",
+      "http-errors@2.0.1",
+      "iconv-lite@0.7.3",
+      "inherits@2.0.4",
+      "ipaddr.js@1.9.1",
+      "is-promise@4.0.0",
+      "math-intrinsics@1.1.0",
+      "media-typer@1.1.1",
+      "merge-descriptors@2.0.0",
+      "mime-db@1.54.0",
+      "mime-types@3.0.2",
+      "ms@2.1.3",
+      "negotiator@1.1.0",
+      "object-inspect@1.14.0",
+      "on-finished@2.4.2",
+      "once@1.4.0",
+      "parseurl@1.3.3",
+      "path-to-regexp@8.4.2",
+      "proxy-addr@2.0.8",
+      "qs@6.17.1",
+      "range-parser@1.3.0",
+      "raw-body@3.0.2",
+      "router@2.3.0",
+      "safer-buffer@2.1.2",
+      "send@1.2.1",
+      "serve-static@2.2.1",
+      "setprototypeof@1.2.0",
+      "side-channel@1.1.1",
+      "side-channel-list@1.0.1",
+      "side-channel-map@1.0.1",
+      "side-channel-weakmap@1.0.2",
+      "statuses@2.0.2",
+      "toidentifier@1.0.1",
+      "type-is@2.1.0",
+      "unpipe@1.0.0",
+      "vary@1.1.2",
+      "wrappy@1.0.2",
+    ],
+
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RouteBySubdomain = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSplitAddress = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+
+const loaded = await import("./module.js");
+const express = loaded.default ?? loaded;
+
+const app = express();
+
+app.get("/", (req, res) => {
+  const subdomains = req.subdomains;
+  const branch = subdomains.length === 0 ? "main" : "tenant:" + subdomains[subdomains.length - 1];
+  res.end(branch);
+});
+
+const server = http.createServer(app);
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const port = server.address().port;
+
+const branchFor = (host) =>
+  new Promise((resolve) => {
+    const request = http.request({ port, path: "/", headers: { Host: host } }, (response) => {
+      let body = "";
+      response.on("data", (chunk) => (body += chunk));
+      response.on("end", () => resolve(body));
+    });
+    request.on("error", () => resolve("error"));
+    request.end();
+  });
+
+const literal = await branchFor("[::ffff:1.2.3.4]");
+const dotted = await branchFor("a.b.example.com");
+const single = await branchFor("sub.example.com");
+const v4 = await branchFor("127.0.0.1");
+const apex = await branchFor("example.com");
+
+server.close();
+
+const controls =
+  dotted === "tenant:a" && single === "tenant:sub" && v4 === "main" && apex === "main";
+
+console.log(JSON.stringify({ leaked: literal !== "main", fixed: literal === "main", controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/request.js b/lib/request.js
+index c0506334..641f39ff 100644
+--- a/lib/request.js
++++ b/lib/request.js
+@@ -388,3 +388,6 @@ defineGetter(req, 'subdomains', function subdomains() {
+   var offset = this.app.get('subdomain offset');
+-  var subdomains = !isIP(hostname)
++  var address = hostname[0] === '[' && hostname[hostname.length - 1] === ']'
++    ? hostname.slice(1, -1)
++    : hostname;
++  var subdomains = !isIP(address)
+     ? hostname.split('.').reverse()
+`,
+  },
+  {
+    name: "nf-chained-old",
+    version: "3.3.2",
+    file: "src/index.js",
+    line: 275,
+    project: "node-fetch",
+    slug: "node-fetch-chained-coding",
+    title: "a response with a chained content coding is handed back still compressed",
+    summary:
+      "the header is a list of codings, and the client compares the whole joined value against single tokens, so any list of two or more codings is never undone: a response that repeats the header, or sends `gzip, identity`, makes the text and json readers hand the caller the still gzipped bytes, so a json parse throws and text comes back as mojibake. The same response from a current browser fetch decodes correctly. No CVE covers 3.3.2.",
+    example:
+      "the record serves five responses, a single gzip body, a repeated header, a gzip then deflate chain, an identity body and a plain body, and reads each as text. On 3.3.2 the repeated header and the chain arrive encoded; with the record's patch both arrive as the original text, and the single, identity and plain bodies keep their values.",
+    cause:
+      "the joined header value is compared with equality against `gzip`, `deflate` and `br`, so a list matches no branch and falls through to the path that returns the response as it arrived. The patch splits the list, drops `identity`, and undoes a chain in reverse order.",
+    action: "DecodeChainedContentEncoding()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "decodesChainedCoding",
+    property:
+      "the record reads five responses as text, and `decodesChainedCoding` requires the repeated header and the chain to decode while the single, identity and plain bodies keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeChainedContentEncoding>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: [
+      "data-uri-to-buffer@4.0.1",
+      "fetch-blob@3.2.0",
+      "formdata-polyfill@4.0.10",
+      "node-domexception@1.0.0",
+      "web-streams-polyfill@3.3.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeChainedContentEncoding = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const decodesChainedCoding = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import zlib from "node:zlib";
+
+const loaded = await import("./module.js");
+const fetch = loaded.default ?? loaded;
+
+const text = "hello world";
+const gzipped = zlib.gzipSync(Buffer.from(text));
+
+const server = http.createServer((request, response) => {
+  const path = new URL(request.url, "http://x").pathname;
+
+  if (path === "/single") {
+    response.writeHead(200, { "content-encoding": "gzip" });
+    response.end(gzipped);
+    return;
+  }
+
+  if (path === "/duplicate") {
+    response.setHeader("Content-Encoding", ["gzip", "identity"]);
+    response.writeHead(200);
+    response.end(gzipped);
+    return;
+  }
+
+  if (path === "/chained") {
+    response.writeHead(200, { "content-encoding": "gzip, deflate" });
+    response.end(zlib.deflateSync(gzipped));
+    return;
+  }
+
+  if (path === "/identity") {
+    response.writeHead(200, { "content-encoding": "identity" });
+    response.end(text);
+    return;
+  }
+
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end(text);
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = "http://127.0.0.1:" + server.address().port;
+
+const readText = async (path) => {
+  const response = await fetch(base + path);
+  return response.text();
+};
+
+const duplicateText = await readText("/duplicate");
+const chainedText = await readText("/chained");
+const singleText = await readText("/single");
+const identityText = await readText("/identity");
+const plainText = await readText("/plain");
+
+const leaked = duplicateText !== text;
+const fixed = chainedText === text;
+const controls = singleText === text && identityText === text && plainText === text;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+
+server.close();
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 7c4aee8..af23780 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -274,3 +274,8 @@ export default async function fetch(url, options_) {
+ 			// HTTP-network fetch step 12.1.1.3
+-			const codings = headers.get('Content-Encoding');
++			// \`Content-Encoding\` is a list of codings in application order, and a server that
++			// repeats the header produces the same list. \`identity\` adds no decoder.
++			const codings = (headers.get('Content-Encoding') ?? '')
++				.split(',')
++				.map(coding => coding.trim().toLowerCase())
++				.filter(coding => coding.length > 0 && coding !== 'identity');
+ 
+@@ -281,6 +286,6 @@ export default async function fetch(url, options_) {
+ 			// 2. HEAD request
+-			// 3. no Content-Encoding header
++			// 3. no content coding to undo (no header, an empty list, or only \`identity\`)
+ 			// 4. no content response (204)
+ 			// 5. content not modified response (304)
+-			if (!request.compress || request.method === 'HEAD' || codings === null || response_.statusCode === 204 || response_.statusCode === 304) {
++			if (!request.compress || request.method === 'HEAD' || codings.length === 0 || response_.statusCode === 204 || response_.statusCode === 304) {
+ 				response = new Response(body, responseOptions);
+@@ -301,3 +306,3 @@ export default async function fetch(url, options_) {
+ 			// For gzip
+-			if (codings === 'gzip' || codings === 'x-gzip') {
++			if (codings.length === 1 && (codings[0] === 'gzip' || codings[0] === 'x-gzip')) {
+ 				body = pump(body, zlib.createGunzip(zlibOptions), error => {
+@@ -313,3 +318,3 @@ export default async function fetch(url, options_) {
+ 			// For deflate
+-			if (codings === 'deflate' || codings === 'x-deflate') {
++			if (codings.length === 1 && (codings[0] === 'deflate' || codings[0] === 'x-deflate')) {
+ 				// Handle the infamous raw deflate response from old servers
+@@ -352,3 +357,3 @@ export default async function fetch(url, options_) {
+ 			// For br
+-			if (codings === 'br') {
++			if (codings.length === 1 && codings[0] === 'br') {
+ 				body = pump(body, zlib.createBrotliDecompress(), error => {
+@@ -363,2 +368,34 @@ export default async function fetch(url, options_) {
+ 
++			// For a chain of codings, undo each one in reverse application order
++			if (codings.length > 1) {
++				const decoders = [];
++
++				for (let index = codings.length - 1; index >= 0; index--) {
++					const coding = codings[index];
++
++					if (coding === 'gzip' || coding === 'x-gzip') {
++						decoders.push(zlib.createGunzip(zlibOptions));
++					} else if (coding === 'deflate' || coding === 'x-deflate') {
++						decoders.push(zlib.createInflate());
++					} else if (coding === 'br') {
++						decoders.push(zlib.createBrotliDecompress());
++					} else {
++						// An unsupported coding leaves the bytes encoded, as before.
++						decoders.length = 0;
++						break;
++					}
++				}
++
++				if (decoders.length > 0) {
++					body = pump([body, ...decoders], error => {
++						if (error) {
++							reject(error);
++						}
++					});
++					response = new Response(body, responseOptions);
++					resolve(response);
++					return;
++				}
++			}
++
+ 			// Otherwise, use response as-is
+`,
+  },
+  {
+    name: "nf-request-redirect-old",
+    version: "3.3.2",
+    file: "src/index.js",
+    line: 216,
+    project: "node-fetch",
+    slug: "node-fetch-request-redirect",
+    title:
+      "a request object that is redirected throws out of the response handler and never settles",
+    summary:
+      "when the client is called with a request object instead of a url and an init, the redirect branch reads a field of the absent init, which throws inside the response listener: the error never reaches the returned promise, so without an uncaught exception handler the process dies and with one the caller awaits forever. The same call with an empty init object follows the redirect normally, which shows the missing argument is the cause rather than the body. No CVE covers 3.3.2.",
+    example:
+      "the record asks a server to redirect a post with a body, once through a request object and once through a url and init, then posts directly through a request object. On 3.3.2 the request object case neither resolves nor rejects and an uncaught type error is recorded; with the record's patch it resolves to the target's reply, and the url and direct cases keep their replies.",
+    cause:
+      "the guard for a streaming body dereferences the init argument, which is undefined when a request object is passed, and the throw happens while the response event is being unwound. The patch treats a missing init as no stream body supplied.",
+    action: "FollowRedirectForRequestBody()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "followsRedirectWithBody",
+    property:
+      "the record follows a redirect through a request object and through a url with an init, then posts directly through a request object, and `followsRedirectWithBody` requires the request object case to settle while the other two keep their replies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <FollowRedirectForRequestBody>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: [
+      "data-uri-to-buffer@4.0.1",
+      "fetch-blob@3.2.0",
+      "formdata-polyfill@4.0.10",
+      "node-domexception@1.0.0",
+      "web-streams-polyfill@3.3.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const FollowRedirectForRequestBody = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const followsRedirectWithBody = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+
+const loaded = await import("./module.js");
+const fetch = loaded.default ?? loaded;
+const { Request } = loaded;
+
+const server = http.createServer(async (request, response) => {
+  const path = new URL(request.url, "http://x").pathname;
+
+  const chunks = [];
+  for await (const chunk of request) {
+    chunks.push(chunk);
+  }
+
+  if (path === "/start") {
+    response.writeHead(307, { location: "/target" });
+    response.end();
+    return;
+  }
+
+  if (path === "/target") {
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.end("target " + request.method + " " + Buffer.concat(chunks).toString());
+    return;
+  }
+
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end("direct " + request.method + " " + Buffer.concat(chunks).toString());
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = "http://127.0.0.1:" + server.address().port;
+
+const crashMessages = [];
+process.on("uncaughtException", (error) => {
+  crashMessages.push(error.message);
+});
+
+const settle = (promise) =>
+  Promise.race([
+    promise.then(
+      (value) => ({ kind: "ok", value }),
+      (error) => ({ kind: "error", value: error }),
+    ),
+    new Promise((resolve) => {
+      setTimeout(() => resolve({ kind: "hung" }), 500);
+    }),
+  ]);
+
+const requestRedirect = await settle(fetch(new Request(base + "/start", { method: "POST", body: "payload" })));
+const urlRedirect = await settle(fetch(base + "/start", { method: "POST", body: "payload" }));
+const requestDirect = await settle(fetch(new Request(base + "/plain", { method: "POST", body: "payload" })));
+
+const requestRedirectText = requestRedirect.kind === "ok" ? await requestRedirect.value.text() : null;
+const urlRedirectText = urlRedirect.kind === "ok" ? await urlRedirect.value.text() : null;
+const requestDirectText = requestDirect.kind === "ok" ? await requestDirect.value.text() : null;
+
+const leaked = requestRedirect.kind !== "ok" || crashMessages.length > 0;
+const fixed = requestRedirectText === "target POST payload";
+const controls =
+  urlRedirectText === "target POST payload" && requestDirectText === "direct POST payload";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+
+server.close();
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 7c4aee8..6c0a4cf 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -215,3 +215,4 @@ export default async function fetch(url, options_) {
+ 						// HTTP-redirect fetch step 9
+-						if (response_.statusCode !== 303 && request.body && options_.body instanceof Stream.Readable) {
++						// \`options_\` is undefined when the input is a Request, which would throw here.
++						if (response_.statusCode !== 303 && request.body && (options_ ?? {}).body instanceof Stream.Readable) {
+ 							reject(new FetchError('Cannot follow redirect with body being a readable stream', 'unsupported-redirect'));
+`,
+  },
 ];
