@@ -343,11 +343,17 @@ const generateHelper = (
   return `${name}(${frame.context}, ${frame.state}, ${frame.isPrimed ? "undefined" : frame.next}${parameters})`;
 };
 
-const generateLoop = (generator: Generator, list: string, element: string, code: string) => {
-  const position = createLocal(generator);
-  const low = createLocal(generator);
-  const subsets = createLocal(generator);
-  const size = createLocal(generator);
+export const generateLoop = <Owner>(
+  owner: Owner,
+  createName: (owner: Owner) => string,
+  list: string,
+  element: string,
+  code: string,
+): string => {
+  const position = createName(owner);
+  const low = createName(owner);
+  const subsets = createName(owner);
+  const size = createName(owner);
   return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${code} }`;
 };
 
@@ -371,7 +377,7 @@ const generateQuantifier = (
     });
     const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${addReference(generator, expression)}) !== ${isForall}) return ${!isForall};`;
     const loops = elements.reduce(
-      (code, element, index) => generateLoop(generator, lists[index], element, code),
+      (code, element, index) => generateLoop(generator, createLocal, lists[index], element, code),
       test,
     );
     return `${declarations.join(" ")} ${loops} return ${isForall};`;
@@ -395,7 +401,7 @@ const generateChoose = (
       ? " else break;"
       : "";
     const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};${stop}`;
-    return `const ${list} = ${elements}; ${generateLoop(generator, list, element, test)} return noChoice(${node});`;
+    return `const ${list} = ${elements}; ${generateLoop(generator, createLocal, list, element, test)} return noChoice(${node});`;
   });
 
 const generateSetFilter = (
@@ -422,7 +428,7 @@ const generateSetFilter = (
       ? " else break;"
       : "";
     const test = `if (filterPredicate(${generateExpression(generator, expression.predicate, bodyFrame)}, ${node})) addBounded(${kept}, ${element});${stop}`;
-    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, list, element, test)} return normalizedSet(${kept});`;
+    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, createLocal, list, element, test)} return normalizedSet(${kept});`;
   });
 
 const generateFunctionConstruction = (
@@ -444,7 +450,7 @@ const generateFunctionConstruction = (
     const set = generateExpression(generator, expression.bounds[0].set, bodyFrame);
     bodyFrame.locals.set(name, element);
     const store = `const ${value} = ${generateExpression(generator, expression.body, bodyFrame)}; if (!${isBeyond}) ${values}.push(${value});`;
-    return `const ${domain} = ${set}; ${built} const ${isBeyond} = isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : functionDomain(${domain}); if (${isBeyond}) cardinality(${domain}); const ${values} = []; ${generateLoop(generator, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : constructedFunction(${domain}, ${keys}, ${values});`;
+    return `const ${domain} = ${set}; ${built} const ${isBeyond} = isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : functionDomain(${domain}); if (${isBeyond}) cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : constructedFunction(${domain}, ${keys}, ${values});`;
   });
 
 const getStringLiterals = (elements: Expression[]) =>
