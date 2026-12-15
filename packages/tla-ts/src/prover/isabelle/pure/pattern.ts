@@ -22,9 +22,22 @@ import {
 } from "./term";
 import { matchTypes, normType, substType, unifyTypes, type TyEnv } from "./type";
 
-class Unif {}
-class NotPattern {}
-class Match {}
+const NOT_PATTERN = Symbol("NotPattern");
+const UNIF_CLASH = Symbol("Unif");
+
+const EMPTY_BINDERS: readonly Binder[] = [];
+
+const tryIntsOf = (terms: readonly Term[]): number[] | undefined => {
+  const count = terms.length;
+  if (count === 0) return [];
+  const indexes: number[] = [];
+  for (let position = count - 1; position >= 0; position -= 1) {
+    const term = terms[position];
+    if (term.kind !== "Bound" || indexes.includes(term.index)) return undefined;
+    indexes.unshift(term.index);
+  }
+  return indexes;
+};
 
 const occurs = (variable: Var, term: Term, envir: Envir): boolean => {
   const visit = (current: Term): boolean => {
@@ -65,7 +78,7 @@ const mapBound = (map: (index: number) => number, term: Term): Term => {
 
 const indexOf = (indexes: readonly number[], target: number) => {
   const position = indexes.indexOf(target);
-  if (position === -1) throw new Unif();
+  if (position === -1) return undefined;
   return indexes.length - 1 - position;
 };
 
@@ -77,18 +90,17 @@ const mkAbsOver = (binders: readonly Binder[], indexes: readonly number[], body:
 
 const incr = (term: Term) => mapBound((index) => index + 1, term);
 
-const intsOf = (terms: readonly Term[]): number[] => {
+const tryIntsOfEnv = (envir: Envir, terms: readonly Term[]): number[] | undefined => {
+  const count = terms.length;
+  if (count === 0) return [];
   const indexes: number[] = [];
-  for (let position = terms.length - 1; position >= 0; position -= 1) {
-    const term = terms[position];
-    if (term.kind !== "Bound" || indexes.includes(term.index)) throw new NotPattern();
+  for (let position = count - 1; position >= 0; position -= 1) {
+    const term = headNorm(envir, terms[position]);
+    if (term.kind !== "Bound" || indexes.includes(term.index)) return undefined;
     indexes.unshift(term.index);
   }
   return indexes;
 };
-
-const intsOfEnv = (envir: Envir, terms: readonly Term[]) =>
-  intsOf(terms.map((term) => headNorm(envir, term)));
 
 const appBounds = (head: Term, indexes: readonly number[]) =>
   indexes.reduce((result, index) => mkApp(result, mkBound(index)), head);
@@ -158,9 +170,12 @@ const project = (
   envir: Envir,
   binders: readonly Binder[],
   indexes: readonly number[],
-): [Term, Envir] => {
-  const translate = (depth: number, index: number) =>
-    index < depth ? index : indexOf(indexes, index - depth) + depth;
+): [Term, Envir] | typeof UNIF_CLASH | typeof NOT_PATTERN => {
+  const translate = (depth: number, index: number) => {
+    if (index < depth) return index;
+    const mapped = indexOf(indexes, index - depth);
+    return mapped === undefined ? undefined : mapped + depth;
+  };
   const tryTranslate = (depth: number, index: number) => {
     if (index < depth) return index;
     const position = indexes.indexOf(index - depth);
@@ -171,13 +186,14 @@ const project = (
     state: Envir,
     depth: number,
     innerBinders: readonly Binder[],
-  ): [Term[], Envir] => {
+  ): [Term[], Envir] | typeof UNIF_CLASH | typeof NOT_PATTERN => {
     const results: Term[] = [];
     let current = state;
-    for (const item of terms) {
-      const [projected, next] = projectTerm(item, current, depth, innerBinders);
-      results.push(projected);
-      current = next;
+    for (let position = 0; position < terms.length; position++) {
+      const outcome = projectTerm(terms[position], current, depth, innerBinders);
+      if (outcome === UNIF_CLASH || outcome === NOT_PATTERN) return outcome;
+      results.push(outcome[0]);
+      current = outcome[1];
     }
     return [results, current];
   };
@@ -186,27 +202,32 @@ const project = (
     state: Envir,
     depth: number,
     innerBinders: readonly Binder[],
-  ): [Term, Envir] => {
+  ): [Term, Envir] | typeof UNIF_CLASH | typeof NOT_PATTERN => {
     const normal = headNorm(state, current);
     if (normal.kind === "Abs") {
-      const [body, next] = projectTerm(normal.body, state, depth + 1, [
+      const outcome = projectTerm(normal.body, state, depth + 1, [
         { name: normal.name, type: normal.type },
         ...innerBinders,
       ]);
-      return [mkAbs(normal.name, normal.type, body), next];
+      if (outcome === UNIF_CLASH || outcome === NOT_PATTERN) return outcome;
+      return [mkAbs(normal.name, normal.type, outcome[0]), outcome[1]];
     }
     const [head, args] = stripComb(normal);
     if (head.kind === "Const" || head.kind === "Free") {
-      const [projected, next] = projectList(args, state, depth, innerBinders);
-      return [listComb(head, projected), next];
+      const outcome = projectList(args, state, depth, innerBinders);
+      if (outcome === UNIF_CLASH || outcome === NOT_PATTERN) return outcome;
+      return [listComb(head, outcome[0]), outcome[1]];
     }
     if (head.kind === "Bound") {
       const index = translate(depth, head.index);
-      const [projected, next] = projectList(args, state, depth, innerBinders);
-      return [listComb(mkBound(index), projected), next];
+      if (index === undefined) return UNIF_CLASH;
+      const outcome = projectList(args, state, depth, innerBinders);
+      if (outcome === UNIF_CLASH || outcome === NOT_PATTERN) return outcome;
+      return [listComb(mkBound(index), outcome[0]), outcome[1]];
     }
     if (head.kind === "Var") {
-      const argIndexes = intsOfEnv(state, args);
+      const argIndexes = tryIntsOfEnv(state, args);
+      if (argIndexes === undefined) return NOT_PATTERN;
       const translated = argIndexes.map((index) => tryTranslate(depth, index));
       const kept = mkProjList(translated);
       const projectedBounds = translated.flatMap((index) => (index === undefined ? [] : [index]));
@@ -218,7 +239,7 @@ const project = (
       const next = update(head, mkHnf(innerBinders, argIndexes, fresh, kept), updated);
       return [appBounds(fresh, projectedBounds), next];
     }
-    throw new NotPattern();
+    return NOT_PATTERN;
   };
   if (isDownto0(indexes, binders.length - 1)) return [term, envir];
   return projectTerm(term, envir, 0, binders);
@@ -242,6 +263,11 @@ const flexflex1 = (
     ? envir
     : mkNewHnf(envir, binders, left, variable, mkFfList(left, right));
 
+const indexOfChecked = (indexes: readonly number[], target: number) => {
+  const position = indexes.indexOf(target);
+  return indexes.length - 1 - position;
+};
+
 const flexflex2 = (
   envir: Envir,
   binders: readonly Binder[],
@@ -262,7 +288,7 @@ const flexflex2 = (
         firstIndexes,
         appBounds(
           second,
-          secondIndexes.map((index) => indexOf(firstIndexes, index)),
+          secondIndexes.map((index) => indexOfChecked(firstIndexes, index)),
         ),
       );
       return update(first, term, envir);
@@ -275,7 +301,7 @@ const flexflex2 = (
         envir,
         first.type,
         firstIndexes.length,
-        common.map((index) => indexOf(firstIndexes, index)),
+        common.map((index) => indexOfChecked(firstIndexes, index)),
       ),
     );
     const lam = (indexes: readonly number[]) =>
@@ -284,7 +310,7 @@ const flexflex2 = (
         indexes,
         appBounds(
           fresh,
-          common.map((index) => indexOf(indexes, index)),
+          common.map((index) => indexOfChecked(indexes, index)),
         ),
       );
     return update(second, lam(secondIndexes), update(first, lam(firstIndexes), updated));
@@ -300,22 +326,20 @@ export const unifyTypesEnvir = (left: Typ, right: Typ, envir: Envir): Envir | un
   return tyenv === undefined ? undefined : { ...envir, tyenv };
 };
 
-const unifyTypesOrFail = (left: Typ, right: Typ, envir: Envir) => {
-  const result = unifyTypesEnvir(left, right, envir);
-  if (result === undefined) throw new Unif();
-  return result;
-};
+type UnifOutcome = Envir | typeof UNIF_CLASH | typeof NOT_PATTERN;
 
-const unif = (binders: readonly Binder[], left: Term, right: Term, envir: Envir): Envir => {
+const unif = (binders: readonly Binder[], left: Term, right: Term, envir: Envir): UnifOutcome => {
   const leftNorm = headNorm(envir, left);
   const rightNorm = headNorm(envir, right);
   if (leftNorm.kind === "Abs" && rightNorm.kind === "Abs") {
+    const nextEnv = unifyTypesEnvir(leftNorm.type, rightNorm.type, envir);
+    if (nextEnv === undefined) return UNIF_CLASH;
     const name = leftNorm.name === "" ? rightNorm.name : leftNorm.name;
     return unif(
       [{ name, type: leftNorm.type }, ...binders],
       leftNorm.body,
       rightNorm.body,
-      unifyTypesOrFail(leftNorm.type, rightNorm.type, envir),
+      nextEnv,
     );
   }
   if (leftNorm.kind === "Abs")
@@ -340,54 +364,54 @@ const unifArgs = (
   left: readonly Term[],
   right: readonly Term[],
   envir: Envir,
-) => {
-  if (left.length !== right.length) throw new Unif();
-  return left.reduce((state, item, index) => unif(binders, item, right[index], state), envir);
+): UnifOutcome => {
+  if (left.length !== right.length) return UNIF_CLASH;
+  let state: UnifOutcome = envir;
+  for (let position = 0; position < left.length; position++) {
+    state = unif(binders, left[position], right[position], state);
+    if (state === UNIF_CLASH || state === NOT_PATTERN) return state;
+  }
+  return state;
 };
 
-const cases = (binders: readonly Binder[], envir: Envir, left: Term, right: Term): Envir => {
+const cases = (binders: readonly Binder[], envir: Envir, left: Term, right: Term): UnifOutcome => {
   const [leftHead, leftArgs] = stripComb(left);
   const [rightHead, rightArgs] = stripComb(right);
   if (leftHead.kind === "Var" && rightHead.kind === "Var") {
+    const leftIndexes = tryIntsOfEnv(envir, leftArgs);
+    if (leftIndexes === undefined) return NOT_PATTERN;
+    const rightIndexes = tryIntsOfEnv(envir, rightArgs);
+    if (rightIndexes === undefined) return NOT_PATTERN;
     if (leftHead.name === rightHead.name && leftHead.index === rightHead.index)
-      return flexflex1(
-        envir,
-        binders,
-        leftHead,
-        intsOfEnv(envir, leftArgs),
-        intsOfEnv(envir, rightArgs),
-      );
-    return flexflex2(
-      envir,
-      binders,
-      leftHead,
-      intsOfEnv(envir, leftArgs),
-      rightHead,
-      intsOfEnv(envir, rightArgs),
-    );
+      return flexflex1(envir, binders, leftHead, leftIndexes, rightIndexes);
+    return flexflex2(envir, binders, leftHead, leftIndexes, rightHead, rightIndexes);
   }
-  if (leftHead.kind === "Var")
-    return flexRigid(envir, binders, leftHead, intsOfEnv(envir, leftArgs), right);
-  if (rightHead.kind === "Var")
-    return flexRigid(envir, binders, rightHead, intsOfEnv(envir, rightArgs), left);
+  if (leftHead.kind === "Var") {
+    const leftIndexes = tryIntsOfEnv(envir, leftArgs);
+    if (leftIndexes === undefined) return NOT_PATTERN;
+    return flexRigid(envir, binders, leftHead, leftIndexes, right);
+  }
+  if (rightHead.kind === "Var") {
+    const rightIndexes = tryIntsOfEnv(envir, rightArgs);
+    if (rightIndexes === undefined) return NOT_PATTERN;
+    return flexRigid(envir, binders, rightHead, rightIndexes, left);
+  }
   if (
     (leftHead.kind === "Const" && rightHead.kind === "Const") ||
     (leftHead.kind === "Free" && rightHead.kind === "Free")
   ) {
-    if (leftHead.name !== rightHead.name) throw new Unif();
-    return unifArgs(
-      binders,
-      leftArgs,
-      rightArgs,
-      unifyTypesOrFail(leftHead.type, rightHead.type, envir),
-    );
+    if (leftHead.name !== rightHead.name) return UNIF_CLASH;
+    if (leftArgs.length !== rightArgs.length) return UNIF_CLASH;
+    const nextEnv = unifyTypesEnvir(leftHead.type, rightHead.type, envir);
+    if (nextEnv === undefined) return UNIF_CLASH;
+    return unifArgs(binders, leftArgs, rightArgs, nextEnv);
   }
   if (leftHead.kind === "Bound" && rightHead.kind === "Bound") {
-    if (leftHead.index !== rightHead.index) throw new Unif();
+    if (leftHead.index !== rightHead.index) return UNIF_CLASH;
     return unifArgs(binders, leftArgs, rightArgs, envir);
   }
-  if (leftHead.kind === "Abs" || rightHead.kind === "Abs") throw new NotPattern();
-  throw new Unif();
+  if (leftHead.kind === "Abs" || rightHead.kind === "Abs") return NOT_PATTERN;
+  return UNIF_CLASH;
 };
 
 const flexRigid = (
@@ -396,10 +420,11 @@ const flexRigid = (
   variable: Var,
   indexes: readonly number[],
   term: Term,
-) => {
-  if (occurs(variable, term, envir)) throw new Unif();
-  const [projected, updated] = project(term, envir, binders, indexes);
-  return update(variable, mkAbsOver(binders, indexes, projected), updated);
+): UnifOutcome => {
+  if (occurs(variable, term, envir)) return UNIF_CLASH;
+  const outcome = project(term, envir, binders, indexes);
+  if (outcome === UNIF_CLASH || outcome === NOT_PATTERN) return outcome;
+  return update(variable, mkAbsOver(binders, indexes, outcome[0]), outcome[1]);
 };
 
 type PatternUnifyResult =
@@ -408,25 +433,16 @@ type PatternUnifyResult =
   | { kind: "not a pattern" };
 
 export const unifyPattern = (left: Term, right: Term, envir: Envir): PatternUnifyResult => {
-  try {
-    return { kind: "unified", envir: unif([], left, right, envir) };
-  } catch (error) {
-    if (error instanceof Unif) return { kind: "clash" };
-    if (error instanceof NotPattern) return { kind: "not a pattern" };
-    throw error;
-  }
+  const outcome = unif(EMPTY_BINDERS, left, right, envir);
+  if (outcome === UNIF_CLASH) return { kind: "clash" };
+  if (outcome === NOT_PATTERN) return { kind: "not a pattern" };
+  return { kind: "unified", envir: outcome };
 };
 
 export interface MatchEnv {
   readonly tyenv: TyEnv;
   readonly tenv: TEnv;
 }
-
-const typMatch = (pattern: Typ, object: Typ, tyenv: TyEnv) => {
-  const result = matchTypes(pattern, object, tyenv);
-  if (result === undefined) throw new Match();
-  return result;
-};
 
 const updateNewTEnv = (tenv: TEnv, variable: Var, term: Term): TEnv => {
   if (hasKey(tenv, variable)) throw new TlaIsabelleError("TERM", "Vartab.update_new: duplicate");
@@ -437,50 +453,59 @@ const updateNewTEnv = (tenv: TEnv, variable: Var, term: Term): TEnv => {
   );
 };
 
-const firstOrderMatchAt = (isInAbs: boolean, state: MatchEnv, pat: Term, obj: Term): MatchEnv => {
+const firstOrderMatchAt = (
+  isInAbs: boolean,
+  state: MatchEnv,
+  pat: Term,
+  obj: Term,
+): MatchEnv | undefined => {
   if (pat.kind === "Var") {
-    if (isInAbs && isOpen(obj)) throw new Match();
+    if (isInAbs && isOpen(obj)) return undefined;
     const assigned = lookup1(state.tenv, pat);
-    if (assigned === undefined)
-      return {
-        tyenv: typMatch(pat.type, fastypeOf(obj), state.tyenv),
-        tenv: updateNewTEnv(state.tenv, pat, obj),
-      };
-    if (aeconv(obj, assigned)) return state;
-    throw new Match();
+    if (assigned === undefined) {
+      const tyenv = matchTypes(pat.type, fastypeOf(obj), state.tyenv);
+      if (tyenv === undefined) return undefined;
+      return { tyenv, tenv: updateNewTEnv(state.tenv, pat, obj) };
+    }
+    return aeconv(obj, assigned) ? state : undefined;
   }
   if (
     (pat.kind === "Free" && obj.kind === "Free") ||
     (pat.kind === "Const" && obj.kind === "Const")
   ) {
-    if (pat.name !== obj.name) throw new Match();
-    return { tyenv: typMatch(pat.type, obj.type, state.tyenv), tenv: state.tenv };
+    if (pat.name !== obj.name) return undefined;
+    const tyenv = matchTypes(pat.type, obj.type, state.tyenv);
+    if (tyenv === undefined) return undefined;
+    return tyenv === state.tyenv ? state : { tyenv, tenv: state.tenv };
   }
   if (pat.kind === "Bound" && obj.kind === "Bound") {
-    if (pat.index !== obj.index) throw new Match();
-    return state;
+    return pat.index === obj.index ? state : undefined;
   }
-  if (pat.kind === "Abs" && obj.kind === "Abs")
+  if (pat.kind === "Abs" && obj.kind === "Abs") {
+    const tyenv = matchTypes(pat.type, obj.type, state.tyenv);
+    if (tyenv === undefined) return undefined;
     return firstOrderMatchAt(
       true,
-      { tyenv: typMatch(pat.type, obj.type, state.tyenv), tenv: state.tenv },
+      tyenv === state.tyenv ? state : { tyenv, tenv: state.tenv },
       pat.body,
       obj.body,
     );
-  if (pat.kind === "App" && obj.kind === "App")
-    return firstOrderMatchAt(
-      isInAbs,
-      firstOrderMatchAt(isInAbs, state, pat.fun, obj.fun),
-      pat.arg,
-      obj.arg,
-    );
+  }
+  if (pat.kind === "App" && obj.kind === "App") {
+    const funState = firstOrderMatchAt(isInAbs, state, pat.fun, obj.fun);
+    if (funState === undefined) return undefined;
+    return firstOrderMatchAt(isInAbs, funState, pat.arg, obj.arg);
+  }
   if (obj.kind === "Abs")
     return firstOrderMatchAt(true, state, mkApp(incr(pat), mkBound(0)), obj.body);
-  throw new Match();
+  return undefined;
 };
 
-const firstOrderMatch = (pattern: Term, object: Term, env: MatchEnv) =>
-  firstOrderMatchAt(false, env, pattern, object);
+export const firstOrderMatchPattern = (
+  pattern: Term,
+  object: Term,
+  env: MatchEnv,
+): MatchEnv | undefined => firstOrderMatchAt(false, env, pattern, object);
 
 const matchBind = (
   tenv: TEnv,
@@ -488,21 +513,52 @@ const matchBind = (
   variable: Var,
   indexes: readonly number[],
   term: Term,
-): TEnv => {
+): TEnv | undefined => {
   const loose = looseBnos(term);
   if (indexes.length === 0) {
     if (loose.length === 0) return updateNewTEnv(tenv, variable, term);
-    throw new Match();
+    return undefined;
   }
-  if (!loose.every((index) => indexes.includes(index))) throw new Match();
+  for (let position = 0; position < loose.length; position++) {
+    if (!indexes.includes(loose[position])) return undefined;
+  }
   const body = isDownto0(indexes, binders.length - 1)
     ? term
-    : mapBound((index) => indexOf(indexes, index), term);
+    : mapBound((index) => indexOfChecked(indexes, index), term);
   return updateNewTEnv(tenv, variable, mkAbsOver(binders, indexes, body));
 };
 
-const higherOrderMatch = (pattern: Term, object: Term, env: MatchEnv): MatchEnv => {
-  const visit = (binders: readonly Binder[], pat: Term, obj: Term, state: MatchEnv): MatchEnv => {
+type HigherOrderOutcome = MatchEnv | undefined | typeof NOT_PATTERN;
+
+export const matchPattern = (pattern: Term, object: Term, env: MatchEnv): MatchEnv | undefined => {
+  if (pattern.kind !== "Abs" && object.kind !== "Abs") {
+    let patHead: Term = pattern;
+    let patDepth = 0;
+    while (patHead.kind === "App") {
+      patHead = patHead.fun;
+      patDepth++;
+    }
+    if (patHead.kind === "Const" || patHead.kind === "Free") {
+      let objHead: Term = object;
+      let objDepth = 0;
+      while (objHead.kind === "App") {
+        objHead = objHead.fun;
+        objDepth++;
+      }
+      if (objHead.kind === "Const" || objHead.kind === "Free") {
+        if (patHead.kind !== objHead.kind || patHead.name !== objHead.name || patDepth !== objDepth)
+          return undefined;
+      } else if (objHead.kind !== "Abs") {
+        return undefined;
+      }
+    }
+  }
+  const visit = (
+    binders: readonly Binder[],
+    pat: Term,
+    obj: Term,
+    state: MatchEnv,
+  ): HigherOrderOutcome => {
     if (pat.kind === "Abs") {
       if (obj.kind === "Abs")
         return visit([{ name: obj.name, type: obj.type }, ...binders], pat.body, obj.body, state);
@@ -528,67 +584,49 @@ const higherOrderMatch = (pattern: Term, object: Term, env: MatchEnv): MatchEnv 
     state: MatchEnv,
     pat: Term,
     obj: Term,
-  ): MatchEnv => {
+  ): HigherOrderOutcome => {
     const [patHead, patArgs] = stripComb(pat);
-    const rigidArgs = (tyenv: TyEnv, objArgs: readonly Term[]) => {
-      if (patArgs.length !== objArgs.length) throw new Match();
-      return patArgs.reduce((result, arg, index) => visit(binders, arg, objArgs[index], result), {
-        tyenv,
-        tenv: state.tenv,
-      });
-    };
     if (patHead.kind === "Var") {
-      const indexes = intsOf(patArgs);
+      const indexes = tryIntsOf(patArgs);
+      if (indexes === undefined) return NOT_PATTERN;
       const assigned = lookup1(state.tenv, patHead);
-      if (assigned === undefined)
-        return { tyenv: state.tyenv, tenv: matchBind(state.tenv, binders, patHead, indexes, obj) };
-      if (aeconv(obj, red(assigned, indexes, []))) return state;
-      throw new Match();
+      if (assigned === undefined) {
+        const nextTEnv = matchBind(state.tenv, binders, patHead, indexes, obj);
+        return nextTEnv === undefined ? undefined : { tyenv: state.tyenv, tenv: nextTEnv };
+      }
+      return aeconv(obj, red(assigned, indexes, [])) ? state : undefined;
     }
     const [objHead, objArgs] = stripComb(obj);
+    let nextTyEnv = state.tyenv;
     if (
       (patHead.kind === "Const" && objHead.kind === "Const") ||
       (patHead.kind === "Free" && objHead.kind === "Free")
     ) {
-      if (patHead.name !== objHead.name) throw new Match();
-      return rigidArgs(typMatch(patHead.type, objHead.type, state.tyenv), objArgs);
+      if (patHead.name !== objHead.name || patArgs.length !== objArgs.length) return undefined;
+      const matched = matchTypes(patHead.type, objHead.type, state.tyenv);
+      if (matched === undefined) return undefined;
+      nextTyEnv = matched;
+    } else if (patHead.kind === "Bound" && objHead.kind === "Bound") {
+      if (patHead.index !== objHead.index || patArgs.length !== objArgs.length) return undefined;
+    } else if (patHead.kind === "Abs" || objHead.kind === "Abs") {
+      return NOT_PATTERN;
+    } else {
+      return undefined;
     }
-    if (patHead.kind === "Bound" && objHead.kind === "Bound") {
-      if (patHead.index !== objHead.index) throw new Match();
-      return rigidArgs(state.tyenv, objArgs);
+    let current: HigherOrderOutcome =
+      nextTyEnv === state.tyenv ? state : { tyenv: nextTyEnv, tenv: state.tenv };
+    for (let position = 0; position < patArgs.length; position++) {
+      current = visit(binders, patArgs[position], objArgs[position], current);
+      if (current === undefined || current === NOT_PATTERN) return current;
     }
-    if (patHead.kind === "Abs" || objHead.kind === "Abs") throw new NotPattern();
-    throw new Match();
+    return current;
   };
-  const initial = {
-    tyenv: typMatch(fastypeOf(pattern), fastypeOf(object), env.tyenv),
-    tenv: env.tenv,
-  };
-  try {
-    return visit([], pattern, object, initial);
-  } catch (error) {
-    if (error instanceof NotPattern) return firstOrderMatch(pattern, object, initial);
-    throw error;
-  }
+  const matchedTyEnv = matchTypes(fastypeOf(pattern), fastypeOf(object), env.tyenv);
+  if (matchedTyEnv === undefined) return undefined;
+  const initial = matchedTyEnv === env.tyenv ? env : { tyenv: matchedTyEnv, tenv: env.tenv };
+  const outcome = visit(EMPTY_BINDERS, pattern, object, initial);
+  return outcome === NOT_PATTERN ? firstOrderMatchPattern(pattern, object, initial) : outcome;
 };
-
-const catchMatch = (run: () => MatchEnv): MatchEnv | undefined => {
-  try {
-    return run();
-  } catch (error) {
-    if (error instanceof Match) return undefined;
-    throw error;
-  }
-};
-
-export const matchPattern = (pattern: Term, object: Term, env: MatchEnv): MatchEnv | undefined =>
-  catchMatch(() => higherOrderMatch(pattern, object, env));
-
-export const firstOrderMatchPattern = (
-  pattern: Term,
-  object: Term,
-  env: MatchEnv,
-): MatchEnv | undefined => catchMatch(() => firstOrderMatch(pattern, object, env));
 
 export const matches = (pattern: Term, object: Term, tyenv: TyEnv, tenv: TEnv) =>
   matchPattern(pattern, object, { tyenv, tenv }) !== undefined;

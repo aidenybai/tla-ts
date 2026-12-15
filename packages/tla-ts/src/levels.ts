@@ -306,6 +306,24 @@ const getNonLeibnizParams = (operand: Operand, isUsed: boolean) =>
 
 const hasAppliedParams = (data: LevelData) => data.appliedParams !== undefined;
 
+const NO_LEVEL_DATA: readonly LevelData[] = [];
+
+const NO_NAMES: readonly string[] = [];
+
+const getFormalOperand = (operator: OperatorLevels, operands: Operand[], formal: string) => {
+  for (let index = 0; index < operator.formals.length; index++) {
+    if (operator.formals[index].name === formal) return operands[index];
+  }
+  return undefined;
+};
+
+const hasCondition = (
+  operator: OperatorLevels,
+  operandIndex: number,
+  otherIndex: number,
+  argumentIndex: number,
+) => operator.conditions.has(getConditionKey(operandIndex, otherIndex, argumentIndex));
+
 const addAppliedParams = (applied: Set<string>, data: LevelData, formals: OperatorParam[]) => {
   for (const param of data.appliedParams ?? data.params) {
     if (!formals.some((formal) => formal.name === param)) applied.add(param);
@@ -940,16 +958,9 @@ export const createLevelAnalyzer = (context: LevelContext) => {
   const applyDefined = (
     operator: OperatorLevels,
     operands: Operand[],
-    ranges: LevelData[] = [],
-    bound: string[] = [],
+    ranges: readonly LevelData[] = NO_LEVEL_DATA,
+    bound: readonly string[] = NO_NAMES,
   ) => {
-    const isBound = (name: string) => bound.includes(name);
-    const getOperand = (formal: string) => {
-      const index = operator.formals.findIndex((param) => param.name === formal);
-      return index === -1 ? undefined : operands[index];
-    };
-    const hasCondition = (operandIndex: number, otherIndex: number, argumentIndex: number) =>
-      operator.conditions.has(getConditionKey(operandIndex, otherIndex, argumentIndex));
     let isLevelCorrect = true;
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index];
@@ -980,7 +991,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         const other = operands[otherIndex];
         for (let position = 0; position < arity; position++) {
           if (
-            !hasCondition(index, otherIndex, position) ||
+            !hasCondition(operator, index, otherIndex, position) ||
             other.data.level <= getMaxLevel(argument, position)
           ) {
             continue;
@@ -996,17 +1007,21 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         }
       }
     }
-    const data = createData(
-      operands.reduce(
-        (level, operand, index) =>
-          getWeight(operator, index) === 1 ? Math.max(level, operand.data.level) : level,
-        ranges.reduce((level, range) => Math.max(level, range.level), operator.level),
-      ),
-    );
-    data.isCorrect =
-      isLevelCorrect &&
-      operands.every((operand) => operand.data.isCorrect) &&
-      ranges.every((range) => range.isCorrect);
+    let level = operator.level;
+    for (let index = 0; index < ranges.length; index++) {
+      level = Math.max(level, ranges[index].level);
+    }
+    for (let index = 0; index < operands.length; index++) {
+      if (getWeight(operator, index) === 1) level = Math.max(level, operands[index].data.level);
+    }
+    const data = createData(level);
+    for (let index = 0; index < operands.length; index++) {
+      if (!operands[index].data.isCorrect) isLevelCorrect = false;
+    }
+    for (let index = 0; index < ranges.length; index++) {
+      if (!ranges[index].isCorrect) isLevelCorrect = false;
+    }
+    data.isCorrect = isLevelCorrect;
     for (const param of operator.params) data.params.add(param);
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index];
@@ -1019,16 +1034,20 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       for (const param of range.params) data.params.add(param);
     }
     for (const name of bound) data.params.delete(name);
-    const appliedOperands = operands.filter((_operand, index) => isApplied(operator, index));
-    if (
-      hasAppliedParams(operator) ||
-      ranges.some(hasAppliedParams) ||
-      appliedOperands.some((operand) => hasAppliedParams(operand.data))
-    ) {
+    let hasApplied = hasAppliedParams(operator);
+    for (let index = 0; index < ranges.length && !hasApplied; index++) {
+      hasApplied = hasAppliedParams(ranges[index]);
+    }
+    for (let index = 0; index < operands.length && !hasApplied; index++) {
+      hasApplied = isApplied(operator, index) && hasAppliedParams(operands[index].data);
+    }
+    if (hasApplied) {
       const applied = new Set<string>();
       addAppliedParams(applied, operator, operator.formals);
       for (const range of ranges) addAppliedParams(applied, range, []);
-      for (const operand of appliedOperands) addOperandAppliedParams(applied, operand);
+      for (let index = 0; index < operands.length; index++) {
+        if (isApplied(operator, index)) addOperandAppliedParams(applied, operands[index]);
+      }
       for (const name of bound) applied.delete(name);
       data.appliedParams = applied;
     }
@@ -1063,7 +1082,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         for (let otherIndex = 0; otherIndex < operands.length; otherIndex++) {
           const other = operands[otherIndex];
 
-          if (hasCondition(operandIndex, otherIndex, argumentIndex)) {
+          if (hasCondition(operator, operandIndex, otherIndex, argumentIndex)) {
             nonLeibnizParams = addParams(nonLeibnizParams, other.data.allParams);
           }
         }
@@ -1074,7 +1093,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
 
     let requiredLeibnizArgs: Map<string, RequiredLeibnizArg> | undefined;
     for (const required of operator.requiredLeibnizArgs.values()) {
-      const operand = getOperand(required.param);
+      const operand = getFormalOperand(operator, operands, required.param);
       if (!operator.formals.some((formal) => formal.name === required.param)) {
         requiredLeibnizArgs = addRequiredLeibnizArgs(requiredLeibnizArgs, [required]);
       } else if (operand?.kind === "Declared") {
@@ -1100,10 +1119,16 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         }
       }
     }
-    for (const part of [...operands.map((operand) => operand.data), ...ranges]) {
+    for (let index = 0; index < operands.length; index++) {
       requiredLeibnizArgs = addRequiredLeibnizArgs(
         requiredLeibnizArgs,
-        part.requiredLeibnizArgs.values(),
+        operands[index].data.requiredLeibnizArgs.values(),
+      );
+    }
+    for (let index = 0; index < ranges.length; index++) {
+      requiredLeibnizArgs = addRequiredLeibnizArgs(
+        requiredLeibnizArgs,
+        ranges[index].requiredLeibnizArgs.values(),
       );
     }
     data.requiredLeibnizArgs = requiredLeibnizArgs ?? NO_REQUIRED_LEIBNIZ_ARGS;
@@ -1114,7 +1139,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     for (const operand of operands) {
       for (const entry of operand.data.constraints) {
         const key = entry[0];
-        if (!isBound(key)) putConstraint(data.constraints, key, entry[1]);
+        if (!bound.includes(key)) putConstraint(data.constraints, key, entry[1]);
       }
     }
     for (const range of ranges) {
@@ -1126,7 +1151,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       const operand = operands[index];
       {
         for (const param of operand.data.params) {
-          if (!isBound(param)) putConstraint(data.constraints, param, getMaxLevel(operator, index));
+          if (!bound.includes(param))
+            putConstraint(data.constraints, param, getMaxLevel(operator, index));
         }
       }
     }
@@ -1139,7 +1165,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         const other = operands[otherIndex];
         {
           for (let argumentIndex = 0; argumentIndex < argument.formals.length; argumentIndex++) {
-            if (!hasCondition(operandIndex, otherIndex, argumentIndex)) continue;
+            if (!hasCondition(operator, operandIndex, otherIndex, argumentIndex)) continue;
             for (const param of other.data.params)
               putConstraint(data.constraints, param, getMaxLevel(argument, argumentIndex));
           }
@@ -1147,7 +1173,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       }
     }
     for (const parameter of operator.argParams.values()) {
-      const argument = getOperand(parameter.operator);
+      const argument = getFormalOperand(operator, operands, parameter.operator);
       if (argument?.kind === "Operator") {
         putConstraint(
           data.constraints,
@@ -1157,13 +1183,16 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       }
     }
 
-    const argConstraints = [
-      operator.argConstraints,
-      ...operands.map((operand) => operand.data.argConstraints),
-      ...ranges.map((range) => range.argConstraints),
-    ];
-    for (const constraints of argConstraints) {
-      for (const entry of constraints) {
+    for (const entry of operator.argConstraints) {
+      putArgConstraint(data.argConstraints, entry[0], entry[1]);
+    }
+    for (let index = 0; index < operands.length; index++) {
+      for (const entry of operands[index].data.argConstraints) {
+        putArgConstraint(data.argConstraints, entry[0], entry[1]);
+      }
+    }
+    for (let index = 0; index < ranges.length; index++) {
+      for (const entry of ranges[index].argConstraints) {
         putArgConstraint(data.argConstraints, entry[0], entry[1]);
       }
     }
@@ -1172,29 +1201,29 @@ export const createLevelAnalyzer = (context: LevelContext) => {
 
       if (operand.kind !== "Declared") continue;
       const declared = operand.declared;
-      Array.from({ length: declared.arity }, (_value, argumentIndex) =>
+      for (let argumentIndex = 0; argumentIndex < declared.arity; argumentIndex++) {
         putArgConstraint(
           data.argConstraints,
           getArgumentKey(declared.name, argumentIndex),
           operator.minMaxLevels[operandIndex]?.[argumentIndex] ?? 0,
-        ),
-      );
+        );
+      }
       for (let otherIndex = 0; otherIndex < operands.length; otherIndex++) {
         const other = operands[otherIndex];
-        Array.from({ length: declared.arity }, (_value, argumentIndex) => {
-          if (hasCondition(operandIndex, otherIndex, argumentIndex)) {
+        for (let argumentIndex = 0; argumentIndex < declared.arity; argumentIndex++) {
+          if (hasCondition(operator, operandIndex, otherIndex, argumentIndex)) {
             putArgConstraint(
               data.argConstraints,
               getArgumentKey(declared.name, argumentIndex),
               other.data.level,
             );
           }
-        });
+        }
       }
     }
     for (const parameter of operator.argParams.values()) {
       // Deviation from SANY: OpApplNode#levelCheck looks up alp.op here, which drops the level an argument puts on the operator parameter it is passed to, so x'' passes and TLC crashes.
-      const argument = getOperand(parameter.param);
+      const argument = getFormalOperand(operator, operands, parameter.param);
       if (argument) {
         putArgConstraint(
           data.argConstraints,
@@ -1207,7 +1236,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     for (const operand of operands) {
       for (const entry of operand.data.argParams) {
         const parameter = entry[1];
-        if (!isBound(parameter.param)) data.argParams.set(entry[0], parameter);
+        if (!bound.includes(parameter.param)) data.argParams.set(entry[0], parameter);
       }
     }
     for (const range of ranges) {
@@ -1217,9 +1246,9 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     }
     for (const entry of operator.argParams) {
       const parameter = entry[1];
-      const argument = getOperand(parameter.operator);
+      const argument = getFormalOperand(operator, operands, parameter.operator);
       if (!argument) {
-        const value = getOperand(parameter.param);
+        const value = getFormalOperand(operator, operands, parameter.param);
         if (!value) {
           data.argParams.set(entry[0], parameter);
           continue;
@@ -1239,11 +1268,11 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       const declared = operand.declared;
       for (let otherIndex = 0; otherIndex < operands.length; otherIndex++) {
         const other = operands[otherIndex];
-        Array.from({ length: declared.arity }, (_value, argumentIndex) => {
-          if (!hasCondition(operandIndex, otherIndex, argumentIndex)) return;
+        for (let argumentIndex = 0; argumentIndex < declared.arity; argumentIndex++) {
+          if (!hasCondition(operator, operandIndex, otherIndex, argumentIndex)) continue;
           for (const param of other.data.params)
             addArgumentParam(data.argParams, declared.name, argumentIndex, param);
-        });
+        }
       }
     }
     return data;
@@ -2865,19 +2894,61 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       (maximum, levels) => Math.max(maximum, levels.level),
       CONSTANT_LEVEL,
     );
-    const getBound = (names: (levels: OperatorLevels) => ReadonlySet<string>) =>
-      recursive.flatMap((member, index) =>
-        [...names(firstPass[index])].map((name) => ({ name, entry: member.scope.get(name) })),
-      );
+    const getBound = (names: (levels: OperatorLevels) => ReadonlySet<string>) => {
+      const seen = new Map<string, Set<ScopeEntry | undefined>>();
+      const result: { name: string; entry: ScopeEntry | undefined }[] = [];
+      let hasFormal = false;
+      for (let index = 0; index < recursive.length; index++) {
+        const member = recursive[index];
+        const scope = member.scope;
+        for (const name of names(firstPass[index])) {
+          const entry = scope.get(name);
+          let entries = seen.get(name);
+          if (entries === undefined) {
+            entries = new Set([entry]);
+            seen.set(name, entries);
+            result.push({ name, entry });
+            if (entry?.kind === "Formal") hasFormal = true;
+          } else if (!entries.has(entry)) {
+            entries.add(entry);
+            result.push({ name, entry });
+            if (entry?.kind === "Formal") hasFormal = true;
+          }
+        }
+      }
+      return { items: result, hasFormal };
+    };
     const params = getBound((levels) => levels.params);
     const allParams = getBound((levels) => levels.allParams);
+    const sharedPlainParams = !params.hasFormal
+      ? new Set(params.items.map((item) => item.name))
+      : undefined;
+    const sharedPlainAllParams = !allParams.hasFormal
+      ? new Set(allParams.items.map((item) => item.name))
+      : undefined;
     const getMemberParams = (
       member: SectionMember,
       own: ReadonlySet<string>,
-      bound: typeof params,
+      bound: { items: { name: string; entry: ScopeEntry | undefined }[]; hasFormal: boolean },
+      sharedPlain: Set<string> | undefined,
     ) => {
+      if (sharedPlain !== undefined) {
+        let isSubset = true;
+        for (const name of own) {
+          if (!sharedPlain.has(name)) {
+            isSubset = false;
+            break;
+          }
+        }
+        if (isSubset) return sharedPlain;
+        const memberParams = new Set(sharedPlain);
+        for (const name of own) memberParams.add(name);
+        return memberParams;
+      }
       const memberParams = new Set(own);
-      for (const param of bound) {
+      const items = bound.items;
+      for (let index = 0; index < items.length; index++) {
+        const param = items[index];
         const local = member.scope.get(param.name);
         memberParams.add(
           param.entry?.kind !== "Formal" ||
@@ -2896,8 +2967,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       definitionLevels.set(member.definition, {
         ...levels,
         level: Math.max(levels.level, level),
-        params: getMemberParams(member, levels.params, params),
-        allParams: getMemberParams(member, levels.allParams, allParams),
+        params: getMemberParams(member, levels.params, params, sharedPlainParams),
+        allParams: getMemberParams(member, levels.allParams, allParams, sharedPlainAllParams),
       });
       if (member.isRechecked && !member.definition.isRecursive) {
         staleDefinitions.add(member.definition);

@@ -36,17 +36,10 @@ import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
+import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
 import { type HostRealm, isBuiltinModule } from "./realm";
-import {
-  getHostCalendars,
-  getHostDateFormat,
-  getHostLocale,
-  getHostRealmFacts,
-  getLocaleEntry,
-  getHostTimeZone,
-  LOCALE_METHODS,
-} from "./runtime";
+import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
+import { getHostIntlDataSync } from "./host-intl-loader";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -88,6 +81,7 @@ import { layOutProgramCode } from "./program-code";
 import { getPatchedUnits, getUnitsOf, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { DOM_MODEL, DOM_MODULE } from "./react";
+import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
 import {
   type FileWarning,
@@ -115,7 +109,7 @@ import { suspendDefinitions } from "./suspend";
 import { getFoldedLiteral, getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
 import { DATE_VALUES, STRING_VALUES } from "./frame";
-import { getModuleBlocks } from "./module-order";
+import { getModuleBlocks, getModuleId, getModuleKeys } from "./module-order";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -136,7 +130,7 @@ export interface JsTlaSpec {
 }
 
 interface JsTlaSteps {
-  steps: string | ((files: readonly ProgramFile[]) => string);
+  steps: string | ((files: readonly ProgramFile[], fileIds: readonly number[]) => string);
   entries: readonly string[];
   reads?: string;
   isTest262Host?: boolean;
@@ -144,11 +138,14 @@ interface JsTlaSteps {
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
+  // The entry's source is the JavaScript that Node runs, compiled and with its types stripped.
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
   domDefinitions?: readonly CodeDefinition[];
+  /** Resolves tla-ts:io, whose requests a service's model completes. */
+  isService?: boolean;
 }
 
 const AGENT_CALLS = new Map([
@@ -917,22 +914,28 @@ const parseCode = (code: string, fileName: string, isModule: boolean, isImported
   );
 };
 
+interface TranspileOptions {
+  wrapper?: string[];
+  isImported?: boolean;
+  isStripped?: boolean;
+}
+
 const transpile = (
   source: string,
   fileName: string,
   isModule: boolean,
-  wrapper = ["", ""],
-  isImported = false,
+  options: TranspileOptions = {},
 ) => {
+  const wrapper = options.wrapper ?? ["", ""];
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
   const parsed = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
-    isImported,
+    options.isImported ?? false,
   );
   return {
-    code: `${wrapper[0]}${isTypeScript ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
+    code: `${wrapper[0]}${isTypeScript && options.isStripped !== true ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
     sourceFile: parsed.sourceFile,
     isRespelled: parsed.isRespelled,
   };
@@ -1695,14 +1698,18 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
 
 const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
 
-const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+const transpileFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  options: TranspileOptions = {},
+) =>
   transpile(
     // Node reads a hashbang as a comment.
     text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
     path,
     isInnerModuleKind(kind),
-    kind === "commonjs" ? WRAPPER : undefined,
-    !isEntry,
+    { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
 const prepareFile = (
@@ -1753,7 +1760,7 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     const text = getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind, true);
+    const transpiled = transpileFile(path, text, kind);
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -1770,7 +1777,7 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled"
+    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled" | "isService"
   >,
   names: ParsedNames,
   system: ProgramSystem,
@@ -1792,7 +1799,7 @@ const loadFiles = (
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
-      wrapper,
+      { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
       parse(transpiled.code, fileName, false, transpiled.isRespelled),
@@ -1887,18 +1894,20 @@ const loadFiles = (
         ? builtin.text
         : path === DOM_MODULE
           ? DOM_MODEL
-          : original !== undefined
-            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-            : path === entry
-              ? host.isCompiled === true
-                ? source
-                : getCompiledText(path, source, system)
-              : readCompiled(path);
+          : path === IO_MODULE
+            ? IO_MODEL
+            : original !== undefined
+              ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+              : path === entry
+                ? host.isCompiled === true
+                  ? source
+                  : getCompiledText(path, source, system)
+                : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
         ? builtin.kind
-        : path === DOM_MODULE
+        : path === DOM_MODULE || path === IO_MODULE
           ? "module"
           : path !== entry
             ? getKind(path, text)
@@ -1907,7 +1916,16 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
+    return prepareFile(
+      path,
+      text,
+      kind,
+      transpileFile(path, text, kind, {
+        isImported: path !== entry,
+        isStripped: path === entry && host.isCompiled === true,
+      }),
+      names,
+    );
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {
@@ -1996,13 +2014,18 @@ const loadFiles = (
                   path === entry &&
                   host.domDefinitions !== undefined
                 ? DOM_MODULE
-                : (
-                      ts.isCallExpression(literal.parent)
-                        ? kind === "commonjs" && !isImportCall(literal.parent)
-                        : kind === "module"
-                    )
-                  ? getBuiltinSpecifier(literal, system)
-                  : undefined;
+                : kind === "module" &&
+                    !ts.isCallExpression(literal.parent) &&
+                    literal.text === IO_MODULE &&
+                    host.isService === true
+                  ? IO_MODULE
+                  : (
+                        ts.isCallExpression(literal.parent)
+                          ? kind === "commonjs" && !isImportCall(literal.parent)
+                          : kind === "module"
+                      )
+                    ? getBuiltinSpecifier(literal, system)
+                    : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
             return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
@@ -2203,13 +2226,17 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-const getHostBuiltinModule = (files: readonly ProgramFile[], realm: HostRealm) => {
+const getHostBuiltinModule = (
+  files: readonly ProgramFile[],
+  fileIds: readonly number[],
+  realm: HostRealm,
+) => {
   const ids = new Set(
     files.flatMap((file) =>
       file.path.startsWith("node:") ? [] : getBuiltinModuleIds(file.sourceFile),
     ),
   );
-  const numbers = new Map(files.map((file, index) => [file.path, index + 1]));
+  const numbers = new Map(files.map((file, index) => [file.path, fileIds[index]]));
   const cases = [...ids].map(
     (id) =>
       `id = ${getUnitsOf(id)} -> ${isBuiltinModule(realm, id) ? (numbers.get(getBuiltinModuleFile(id)) ?? -1) : 0}`,
@@ -2426,8 +2453,10 @@ export const compileToJsTla = (
         (file.warning.kind === "commonjs" || !typeless.has(file.warning.manifest)),
     )?.warning;
     if (warning !== undefined) throw warning.stop;
+    const moduleKeys = getModuleKeys(loaded, system);
     const specialized = specialize(
       loaded,
+      moduleKeys,
       getEvalSources(loaded, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
       new Set([...runtime.internalKeys, ...model.entries]),
       system.getEnvironmentVariable,
@@ -2464,9 +2493,15 @@ export const compileToJsTla = (
     if (timerValue !== undefined) {
       throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
     }
-    return { files: loaded, program: specialized, typelessModules: [...typeless.values()] };
+    return {
+      files: loaded,
+      moduleKeys,
+      program: specialized,
+      typelessModules: [...typeless.values()],
+    };
   });
   const files = compiled.files;
+  const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
   const words = new Set([...program.words, ...model.entries]);
   const hostOnly = isModule
@@ -2522,7 +2557,8 @@ export const compileToJsTla = (
   const leftOut = new Set(
     runtime.gates.filter((gate) => !isIncluded(gate)).map((gate) => gate.group),
   );
-  const hostFile = files.findIndex((file) => file.kind === "host") + 1;
+  const hostIndex = files.findIndex((file) => file.kind === "host");
+  const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
   const hostImport =
     hostFile === 0
       ? "DefineHost(s, HostProperties)"
@@ -2576,7 +2612,7 @@ export const compileToJsTla = (
       name: "HostTimeZone",
       arity: 1,
       ...(words.has("Temporal") || files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
-        ? getHostTimeZone(
+        ? getHostIntlDataSync().getHostTimeZone(
             [
               ...files.map((file) => file.sourceFile.text),
               ...(typeof model.steps === "string"
@@ -2592,7 +2628,13 @@ export const compileToJsTla = (
     {
       name: "HostDateFormat",
       arity: 1,
-      text: getHostDateFormat(words, runtime.realm),
+      text:
+        runtime.realm.locale === "en-US" &&
+        runtime.realm.timeZone === "UTC" &&
+        ((words.has("Temporal") && words.has("toLocaleString")) ||
+          (words.has("DateTimeFormat") && words.has("format")))
+          ? getHostIntlDataSync().getHostDateFormat(words, runtime.realm)
+          : `HostDateFormat(key) == [found |-> "unknown"]`,
     },
     {
       name: "HostRealmFact",
@@ -2609,7 +2651,23 @@ export const compileToJsTla = (
       ),
     },
     ...intl.definitions,
-    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), words),
+    ...(words.has("Temporal")
+      ? getHostIntlDataSync().getHostCalendars(
+          files.map((file) => file.sourceFile.text).join("\n"),
+          words,
+        )
+      : [
+          {
+            name: "HostCalendarYear",
+            arity: 1,
+            text: `HostCalendarYear(key) == [found |-> "unknown"]`,
+          },
+          {
+            name: "HostCalendarMonthDay",
+            arity: 1,
+            text: `HostCalendarMonthDay(key) == [found |-> "unknown"]`,
+          },
+        ]),
     {
       name: "HostLocale",
       arity: 1,
@@ -2625,7 +2683,7 @@ export const compileToJsTla = (
     {
       name: "HostFileLocation",
       arity: 1,
-      text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+      text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
     },
     {
       name: "HostProcess",
@@ -2635,7 +2693,7 @@ export const compileToJsTla = (
     {
       name: "HostBuiltinModule",
       arity: 1,
-      text: getHostBuiltinModule(files, runtime.realm),
+      text: getHostBuiltinModule(files, fileIds, runtime.realm),
     },
     {
       name: "HostNavigator",
@@ -2645,12 +2703,22 @@ export const compileToJsTla = (
     {
       name: "HostFilePath",
       arity: 1,
-      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+      text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
     },
     {
       name: "HostReactFile",
       arity: 1,
-      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [index + 1] : [])).join(", ")}}`,
+      text: `HostReactFile(file) == file \\in {${files.flatMap((file, index) => (REACT_PATH.test(system.resolvePath(file.path)) ? [fileIds[index]] : [])).join(", ")}}`,
+    },
+    {
+      name: "HostFileIds",
+      arity: 0,
+      text: `HostFileIds == <<${fileIds.join(", ")}>>`,
+    },
+    {
+      name: "HostEntryFile",
+      arity: 0,
+      text: "HostEntryFile == HostFileIds[1]",
     },
     {
       name: "HostDefaultStackTraceLimit",
@@ -2706,11 +2774,13 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
-  const suspended = suspendDefinitions(
+  const suspension = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
+    program.loopNames,
     suspendingCalls,
   );
+  const suspended = suspension.definitions;
   const heapMb = getHeapLimitMb();
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
@@ -2774,7 +2844,7 @@ export const compileToJsTla = (
     ? model.agentSteps
     : typeof model.steps === "string"
       ? model.steps
-      : model.steps(files);
+      : model.steps(files, fileIds);
   if (steps === undefined) {
     throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
   }
@@ -2819,7 +2889,7 @@ export const compileToJsTla = (
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
-  const moduleBlocks = getModuleBlocks(files, system);
+  const moduleBlocks = getModuleBlocks(files, compiled.moduleKeys);
   const fileRanks = new Map(
     moduleBlocks
       .flatMap((block, blockIndex) => block.map((file) => ({ file, block: blockIndex })))
@@ -2831,12 +2901,14 @@ export const compileToJsTla = (
   const hostLearn = isHostLearned
     ? `ProgramHostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
     : `ProgramHostLearn(key) == [found |-> "unknown"]`;
+  const codeArgs = model.extensions?.includes("ESCanonical") ? suspension.codeArgs : undefined;
   const getParts = <Tree>(
     blocks: readonly DefinitionBlock[],
     getTree: (definition: CodeDefinition) => Tree | undefined,
   ) => [
     "---- MODULE ProgramCode ----",
     `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,
+    ...program.bases,
     ...blocks.flatMap((block) => [
       ...block.sorted
         .filter((definition) => block.recursive.has(definition.name))
@@ -2853,6 +2925,7 @@ export const compileToJsTla = (
     steps,
     ...(model.assumptions ?? []),
     hostLearn,
+    ...(codeArgs === undefined ? [] : [codeArgs]),
     "====",
     "",
   ];
@@ -2864,7 +2937,8 @@ export const compileToJsTla = (
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(
-      suspendDefinitions(referenceTrees, runtime.resumableSteps, suspendingCalls),
+      suspendDefinitions(referenceTrees, runtime.resumableSteps, program.loopNames, suspendingCalls)
+        .definitions,
     );
     checkReferenceLayout(
       laidOut,
@@ -2886,6 +2960,7 @@ export const compileToJsTla = (
     config: [
       config,
       ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+      ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
       ...(program.evals === undefined
         ? []
         : [

@@ -66,33 +66,44 @@ export const callTla = (program: Program, key: string, args: Value[]): Value => 
   return builtin.evaluate(args, program.context);
 };
 
+interface LocalBinding {
+  readonly name: string;
+  readonly parent: LocalBinding | undefined;
+  readonly body: Expression | undefined;
+  computed: boolean;
+  kind: Kind | undefined;
+}
+
 export const inferKind = (program: Program, key: string, argKinds: Kind[]): Kind | undefined => {
-  const memo = `${key}(${argKinds.join(",")})`;
-  if (program.inferred.has(memo)) return program.inferred.get(memo);
+  const override = OVERRIDE_KINDS.get(key);
+  if (override !== undefined) return override;
+  let memo = key;
+  if (argKinds.length > 0) {
+    memo = `${key}(${argKinds.join(",")})`;
+  } else {
+    memo = `${key}()`;
+  }
+  const existing = program.inferred.get(memo);
+  if (existing !== undefined || program.inferred.has(memo)) return existing;
   program.inferred.set(memo, undefined);
   const definition = getTlaDefinition(program, key);
-  const kind =
-    OVERRIDE_KINDS.get(key) ??
-    (definition?.kind === "Operator"
-      ? inferExpressionKind(
-          program,
-          definition.body,
-          new Map(definition.params.map((param, index) => [param.name, argKinds[index]])),
-          key,
-        )
-      : "value");
+  let kind: Kind | undefined = "value";
+  if (definition?.kind === "Operator") {
+    let locals: LocalBinding | undefined;
+    const params = definition.params;
+    for (let index = 0; index < params.length; index++) {
+      locals = {
+        name: params[index].name,
+        parent: locals,
+        body: undefined,
+        computed: true,
+        kind: argKinds[index],
+      };
+    }
+    kind = inferExpressionKind(program, definition.body, locals, key);
+  }
   program.inferred.set(memo, kind);
   return kind;
-};
-
-const mergeKinds = (kinds: (Kind | undefined)[], key: string): Kind | undefined => {
-  const known = kinds.filter((kind) => kind !== undefined);
-  if (known.length === 0) return undefined;
-  if (known.some((kind) => kind !== known[0])) {
-    addCount(counts.fallbacks, `infer: tails of different kinds in ${key}: ${known.join(", ")}`);
-    return undefined;
-  }
-  return known[0];
 };
 
 const OVERRIDE_KINDS = new Map<string, Kind>([
@@ -121,41 +132,107 @@ export const isStop = (expression: Expression) =>
 const inferExpressionKind = (
   program: Program,
   expression: Expression,
-  locals: Map<string, Kind | undefined>,
+  locals: LocalBinding | undefined,
   key: string,
 ): Kind | undefined => {
   switch (expression.kind) {
     case "Identifier": {
-      if (expression.resolution?.kind === "Local") return locals.get(expression.name);
+      if (expression.resolution?.kind === "Local") {
+        const name = expression.name;
+        for (let binding = locals; binding !== undefined; binding = binding.parent) {
+          if (binding.name === name) {
+            if (!binding.computed) {
+              binding.computed = true;
+              binding.kind =
+                binding.body === undefined
+                  ? undefined
+                  : inferExpressionKind(program, binding.body, binding.parent, key);
+            }
+            return binding.kind;
+          }
+        }
+        return undefined;
+      }
       const definition = getTlaDefinition(program, expression.name);
       return definition?.kind === "Operator" && isStop(definition.body) ? undefined : "value";
     }
     case "Let": {
-      const inner = new Map(locals);
-      for (const definition of expression.definitions) {
+      let inner = locals;
+      const definitions = expression.definitions;
+      for (let index = 0; index < definitions.length; index++) {
+        const definition = definitions[index];
         if (definition.kind !== "Operator" || definition.params.length > 0) continue;
-        inner.set(definition.name, inferExpressionKind(program, definition.body, inner, key));
+        inner = {
+          name: definition.name,
+          parent: inner,
+          body: definition.body,
+          computed: false,
+          kind: undefined,
+        };
       }
       return inferExpressionKind(program, expression.body, inner, key);
     }
-    case "If":
-      return mergeKinds(
-        [
-          inferExpressionKind(program, expression.consequent, locals, key),
-          inferExpressionKind(program, expression.alternative, locals, key),
-        ],
-        key,
-      );
-    case "Case":
-      return mergeKinds(
-        [
-          ...expression.arms.map((arm) => inferExpressionKind(program, arm.body, locals, key)),
-          ...(expression.other === undefined
-            ? []
-            : [inferExpressionKind(program, expression.other, locals, key)]),
-        ],
-        key,
-      );
+    case "If": {
+      const left = inferExpressionKind(program, expression.consequent, locals, key);
+      const right = inferExpressionKind(program, expression.alternative, locals, key);
+      if (left === undefined) return right;
+      if (right === undefined || left === right) return left;
+      addCount(counts.fallbacks, `infer: tails of different kinds in ${key}: ${left}, ${right}`);
+      return undefined;
+    }
+    case "Case": {
+      let result: Kind | undefined;
+      let conflict = false;
+      const arms = expression.arms;
+      let known: Kind[] | undefined;
+      for (let index = 0; index < arms.length; index++) {
+        const armKind = inferExpressionKind(program, arms[index].body, locals, key);
+        if (armKind === undefined) continue;
+        if (result === undefined) {
+          result = armKind;
+        } else if (armKind !== result) {
+          conflict = true;
+        }
+        if (conflict) {
+          if (known === undefined) {
+            known = [];
+            for (let prior = 0; prior < index; prior++) {
+              const priorKind = inferExpressionKind(program, arms[prior].body, locals, key);
+              if (priorKind !== undefined) known.push(priorKind);
+            }
+          }
+          known.push(armKind);
+        }
+      }
+      if (expression.other !== undefined) {
+        const otherKind = inferExpressionKind(program, expression.other, locals, key);
+        if (otherKind !== undefined) {
+          if (result === undefined) {
+            result = otherKind;
+          } else if (otherKind !== result) {
+            conflict = true;
+          }
+          if (conflict) {
+            if (known === undefined) {
+              known = [];
+              for (let prior = 0; prior < arms.length; prior++) {
+                const priorKind = inferExpressionKind(program, arms[prior].body, locals, key);
+                if (priorKind !== undefined) known.push(priorKind);
+              }
+            }
+            known.push(otherKind);
+          }
+        }
+      }
+      if (conflict && known !== undefined) {
+        addCount(
+          counts.fallbacks,
+          `infer: tails of different kinds in ${key}: ${known.join(", ")}`,
+        );
+        return undefined;
+      }
+      return result;
+    }
     case "Except":
       return inferExpressionKind(program, expression.function, locals, key);
     case "FieldAccess": {
@@ -167,24 +244,36 @@ const inferExpressionKind = (
         : "value";
     }
     case "Record": {
-      const names = expression.fields.map((field) => field.name);
-      if (!names.includes("s")) return "value";
-      if (!names.includes("c")) return "record";
-      return names.includes("it") ? "iterated" : "result";
+      let hasS = false;
+      let hasC = false;
+      let hasIt = false;
+      const fields = expression.fields;
+      for (let index = 0; index < fields.length; index++) {
+        const name = fields[index].name;
+        if (name === "s") hasS = true;
+        else if (name === "c") hasC = true;
+        else if (name === "it") hasIt = true;
+      }
+      if (!hasS) return "value";
+      if (!hasC) return "record";
+      return hasIt ? "iterated" : "result";
     }
     case "Apply": {
       if (expression.resolution?.kind === "Local") return undefined;
-      const intrinsic = expression.operator.endsWith("@ESRuntime")
-        ? INTRINSIC_KINDS.get(getShortName(expression.operator))
+      const operator = expression.operator;
+      const intrinsic = operator.endsWith("@ESRuntime")
+        ? INTRINSIC_KINDS.get(getShortName(operator))
         : undefined;
       if (intrinsic !== undefined) return intrinsic;
       if (isStop(expression)) return undefined;
-      const argKinds = expression.args.map((argument) =>
-        inferExpressionKind(program, argument, locals, key),
-      );
-      const known = argKinds.filter((kind) => kind !== undefined);
-      if (known.length !== argKinds.length) return undefined;
-      return inferKind(program, expression.operator, known);
+      const args = expression.args;
+      const known: Kind[] = [];
+      for (let index = 0; index < args.length; index++) {
+        const argKind = inferExpressionKind(program, args[index], locals, key);
+        if (argKind === undefined) return undefined;
+        known.push(argKind);
+      }
+      return inferKind(program, operator, known);
     }
     default:
       return "value";

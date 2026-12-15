@@ -4,7 +4,7 @@ import { asmRl, compIncr, genAll, multiResolves, zeroVarIndexes } from "../pure/
 import { addSimps } from "../pure/raw-simplifier";
 import { chopSeq } from "../pure/seq";
 import { stripImpConcl } from "../pure/logic";
-import { fastypeOf, type Var } from "../pure/term";
+import { fastypeOf, mkVar, type Var } from "../pure/term";
 import { instantiate, instantiateTypes, type Thm } from "../pure/thm";
 import { emptyTyEnv, matchTypes, substType, type TyEnv } from "../pure/type";
 import { getFact, readTerms, varsOf, type IsarContext } from "./context";
@@ -96,7 +96,7 @@ const whereRule = (
   }, emptyTyEnv);
   const instantiated = instantiate(
     targets.map((target, index) => ({
-      variable: { ...target, type: substType(tyenv, target.type) },
+      variable: mkVar(target.name, target.index, substType(tyenv, target.type)),
       term: terms[index],
     })),
     instantiateTypes(tyenv, thm),

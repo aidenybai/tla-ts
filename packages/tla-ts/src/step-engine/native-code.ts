@@ -193,7 +193,7 @@ export interface NativePorts {
   fragments: Map<string, Fragment | null>;
   calls: (Fragment | null)[];
   bodies: (Fragment | null)[];
-  declarations: (Fragment | null)[];
+  declarations: Map<number, Fragment | null>;
   instantiations: (Fragment | null)[];
   iterations: (Fragment | null)[];
 }
@@ -1517,13 +1517,18 @@ const compileApply = (
     }
     case "Intrinsic": {
       const state = convert(unit, compileArg(0), "state");
+      const nameArg = args[1];
+      if (nameArg.kind === "String") {
+        return {
+          rep: "n",
+          js: `(${state}, registers.nativeHeap.getIntrinsic(${JSON.stringify(nameArg.value)}))`,
+        };
+      }
       const intrinsic = convert(unit, compileArg(1), "raw");
-      const read = addFunction(
-        unit,
-        (functionName) =>
-          `function ${functionName}(L) { ${state}; const heap = registers.nativeHeap; const realm = heap.getField(FIELDS.realm); const id = typeof realm === "object" && realm.kind === "Function" ? getField(realm, createField(getString(${intrinsic}))) : undefined; return heap.getRef(getNumber(id)); }`,
-      );
-      return { rep: "n", js: `${read}(L)` };
+      return {
+        rep: "n",
+        js: `(${state}, registers.nativeHeap.getIntrinsic(getString(${intrinsic})))`,
+      };
     }
     default:
   }
@@ -1858,14 +1863,17 @@ return function native_${key.replace(/\W/g, "_")}(L) { ${saving}return ${result}
 export const getCode = (natives: NativePorts, id: number) =>
   getDispatched(natives, natives.calls, "ProgramCallCode@ProgramCode", [0, 0, 0, 0, id], id);
 
-export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) =>
-  getDispatched(
-    natives,
-    hook === "ProgramRunBody@ProgramCode" ? natives.bodies : natives.declarations,
-    hook,
-    args,
-    id,
-  );
+export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) => {
+  if (hook === "ProgramRunBody@ProgramCode") {
+    return getDispatched(natives, natives.bodies, hook, args, id);
+  }
+  const found = natives.declarations.get(id);
+  if (found !== undefined) return found;
+  const key = resolveDispatch(natives, hook, args);
+  const fragment = key === null ? null : getFragment(natives, key);
+  natives.declarations.set(id, fragment);
+  return fragment;
+};
 
 export const runFragment = (fragment: Fragment, args: NativeValue[]) => {
   // eslint-disable-next-line unicorn/no-new-array
@@ -1946,9 +1954,15 @@ export const runLoop = (
   let mark = 0;
   let remaining = 1;
   let before: Value | undefined;
+  // eslint-disable-next-line unicorn/no-new-array
+  const locals = fragment === null ? undefined : new Array<Slot>(fragment.slotCount);
+  if (locals !== undefined) {
+    locals[0] = STATE;
+    locals[2] = loopValue;
+  }
   for (;;) {
     let result: NativeValue | typeof ABRUPT;
-    if (fragment === null) {
+    if (fragment === null || locals === undefined) {
       result = crossResult(
         natives.program,
         "ProgramLoopIteration@ProgramCode",
@@ -1956,11 +1970,7 @@ export const runLoop = (
         [STATE, context, loop, value],
       );
     } else {
-      // eslint-disable-next-line unicorn/no-new-array
-      const locals = new Array<Slot>(fragment.slotCount);
-      locals[0] = STATE;
       locals[1] = context;
-      locals[2] = loopValue;
       locals[3] = value;
       result = toResult(fragment.run(locals));
     }

@@ -1,7 +1,10 @@
 import { gen, property } from "@anomaly/tear/pbt";
-import { describe, expect } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
+import { getBugReplay } from "../../../website/scripts/bug-replay";
+import { NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
+import { fillRoot } from "../../../website/src/lib/page-html";
 import {
   getExploredSearch,
   getTraceSearch,
@@ -10,6 +13,8 @@ import {
 } from "../../../website/src/lib/search";
 import { getSectionId } from "../../../website/src/lib/section-id";
 import { getChartLayout } from "../../../website/src/lib/statechart-layout";
+import { fileSystem } from "../../src/file-system";
+import { check, TlaConfigError } from "../../src";
 import { testProperty } from "./property-seeds";
 
 const createState = (index: number, parentIndex: number | undefined): SearchState => ({
@@ -51,6 +56,81 @@ const search = gen
       ],
     };
   });
+
+it("gives npm studies and featured bugs distinct URLs", () => {
+  const featured = fileSystem.readdirSync(new URL("../../../website/bugs/", import.meta.url));
+  expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
+});
+
+it("shows the same currency.js counterexample in TLA+ and the statechart", async () => {
+  const log = NPM_BUGS.get("currency.js")?.body.split("```text\n")[1].split("\n```")[0];
+  const replay = getBugReplay("currency.js", log ?? "");
+  const result = await check({
+    source: replay.tla,
+    config: "INIT Init\nNEXT Next\nINVARIANT BeforeFailure",
+  });
+  expect(result.status).toBe("invariant-violation");
+  expect(result.violation?.trace.map((step) => step.state)).toEqual([
+    { step: 1, dollars: 0, amount: 0 },
+    { step: 2, dollars: -2147483648, amount: "2147483648" },
+  ]);
+  const chart = getTraceSearch(replay.trace, () => undefined);
+  expect(chart.edges).toEqual([{ fromId: "0", toId: "1", calls: ["read(1)"] }]);
+  expect(chart.states.map((state) => [state.text, state.isFailing])).toEqual([
+    ["dollars = 0, amount = 0", false],
+    ['dollars = -2147483648, amount = "2147483648"', true],
+  ]);
+});
+
+it("publishes the checked models for all 100 performance studies", () => {
+  const studies = [...NPM_BUGS.values()].filter((study) => study.proof);
+  expect(studies).toHaveLength(100);
+  for (const study of studies) expect(study.proof).toContain("THEOREM LessWork");
+});
+
+it("shows Zod's measured enum reads in the TLA+ model and statechart", async () => {
+  const slug = "zod-enum-reverse-lookup";
+  const study = NPM_BUGS.get(slug);
+  const log = study?.body.split("```text\n")[1].split("\n```")[0];
+  const replay = getBugReplay(slug, log ?? "", study?.proof);
+  const config = replay.tla.split("---- CONFIG Work ----\n")[1].split("====")[0];
+  const result = await check({ source: replay.tla, config });
+  expect(result.status).toBe("invariant-violation");
+  expect(result.violation?.name).toBe("WithinBudget");
+  const readings = [0, 5, 11, 18, 26];
+  expect(result.violation?.trace.map((step) => step.state)).toEqual(
+    readings.map((original, item) => ({ proposed: 0, original, size: 4, item })),
+  );
+  const chart = getTraceSearch(replay.trace, () => undefined);
+  expect(chart.edges).toEqual(
+    readings.slice(1).map((_value, index) => ({
+      fromId: String(index),
+      toId: String(index + 1),
+      calls: ["CheckEnumPair"],
+    })),
+  );
+  expect(chart.states.map((state) => [state.text, state.isFailing])).toEqual(
+    readings.map((original, item) => [
+      `proposed = 0, original = ${original}, size = 4, item = ${item}`,
+      item === readings.length - 1,
+    ]),
+  );
+});
+
+it("rejects a bug trace that skips a state", () => {
+  const log = [
+    "Error: Invariant runsOnce is violated.",
+    "State 1: <Initial predicate>\ncalls = 0",
+    "State 3: <emit()>\ncalls = 2",
+  ].join("\n\n");
+  expect(() => getBugReplay("events", log)).toThrow(TlaConfigError);
+});
+
+it("preserves the end of a regular expression in a prerendered diff", () => {
+  const shell = '<body><div id="root"></div></body>';
+  const diff = "<code>new RegExp(`^[0-9]+$`)</code>";
+  expect(fillRoot(shell, diff)).toBe(`<body><div id="root">${diff}</div></body>`);
+});
 
 describe("property: section ids", () => {
   testProperty(

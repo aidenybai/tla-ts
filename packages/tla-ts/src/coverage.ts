@@ -366,9 +366,6 @@ export const getCoverageLabel = (
 const getRangeKey = (range: SourceRange) =>
   `${range.module}:${range.start.line}:${range.start.column}:${range.end.line}:${range.end.column}`;
 
-const spanRanges = (first: SourceRange | undefined, last: SourceRange | undefined) =>
-  first && last ? { module: first.module, start: first.start, end: last.end } : undefined;
-
 const getStartRange = (location: SourceLocation, last: SourceRange | undefined) =>
   last && {
     module: last.module,
@@ -474,7 +471,10 @@ export const buildCoverage = (
     }
     const definition = environment.definitions.get(target);
     const module = definition?.location.range?.module ?? definition?.body.location.range?.module;
-    return definition && !STANDARD_MODULES.has(module ?? "")
+    // Deviation from TLC: CostModelCreator expands every non-recursive operator per call path, which runs out of memory on JS.tla, so its operators stay unexpanded like a standard module's.
+    return definition &&
+      !STANDARD_MODULES.has(module ?? "") &&
+      !environment.runtimeModules.has(module ?? "")
       ? { definition, scope: undefined }
       : undefined;
   };
@@ -797,12 +797,7 @@ export const buildCoverage = (
       case "Case":
         enter(expression, range, () => {
           for (const arm of expression.arms)
-            enter(
-              undefined,
-              spanRanges(arm.condition.location.range, arm.body.location.range),
-              () => walkAll([arm.condition, arm.body]),
-              true,
-            );
+            enter(undefined, arm.range, () => walkAll([arm.condition, arm.body]), true);
           const other = expression.other;
           if (other) enter(undefined, expression.otherRange, () => walk(other, locals), true);
         });
@@ -973,6 +968,29 @@ export const countCoverage = (coverage: Coverage, node: number) => {
 export const countArgumentTuple = (coverage: Coverage, node: number, expression: Expression) => {
   if (node >= 0 && coverage.expressions[node] === expression) {
     countCoverage(coverage, coverage.lastChild[node]);
+  }
+};
+
+export const countSelectorTuple = (
+  coverage: Coverage,
+  node: number,
+  expression: Expression,
+  range: SourceRange,
+) => {
+  if (node < 0 || coverage.expressions[node] !== expression) return;
+  for (let pair = coverage.firstChild[node]; pair !== -1; pair = coverage.nextSibling[pair]) {
+    const selectors = coverage.firstChild[pair];
+    if (selectors === -1) continue;
+    for (
+      let tuple = coverage.firstChild[selectors];
+      tuple !== -1;
+      tuple = coverage.nextSibling[tuple]
+    ) {
+      if (coverage.ranges[tuple] === range) {
+        countCoverage(coverage, tuple);
+        return;
+      }
+    }
   }
 };
 
@@ -1324,6 +1342,7 @@ export const createFilterBaseEnumerator = (
     if (isMaterialized) draws.next();
     return draws;
   }
+  if (isChargedUnenumerable(coverage, set)) return undefined;
   const node = getValueNode(coverage, set);
   if (
     node === undefined ||
@@ -1331,7 +1350,11 @@ export const createFilterBaseEnumerator = (
     (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") ||
     set.cost?.charges !== undefined
   ) {
-    return createProductSetEnumerator(coverage, set, undefined);
+    return typeof set === "object" &&
+      set.kind === "FunctionSet" &&
+      getKnownSize(set.domain) === undefined
+      ? undefined
+      : createProductSetEnumerator(coverage, set, undefined);
   }
   if (isMaterialized) coverage.secondary[node]++;
   return createListEnumerator(coverage, node, getCardinality(set));
@@ -1598,6 +1621,31 @@ const chargeSetEnumeration = (coverage: Coverage, set: Value) => {
   if (node !== undefined) coverage.secondary[node] += size;
 };
 
+const getUnenumerableComponents = (set: Value): Value[] | undefined => {
+  if (typeof set !== "object" || (set.kind !== "RecordSet" && set.kind !== "ProductSet")) {
+    return undefined;
+  }
+  const components = set.kind === "RecordSet" ? set.sets : set.factors;
+  return components.some(
+    (component) =>
+      !isTlcEnumerable(component) || getUnenumerableComponents(component) !== undefined,
+  )
+    ? components
+    : undefined;
+};
+
+// TLC's SetOfRcdsValue and SetOfTuplesValue enumerators draw the first element of each component until one isn't Enumerable.
+const isChargedUnenumerable = (coverage: Coverage, set: Value): boolean => {
+  const components = getUnenumerableComponents(set);
+  if (components === undefined) return false;
+  if (isChargedEmpty(coverage, set)) return true;
+  for (const component of components) {
+    if (!isTlcEnumerable(component) || isChargedUnenumerable(coverage, component)) break;
+    createEnumerator(coverage, component, getCardinality(component), false).next();
+  }
+  return true;
+};
+
 const convertCharged = (
   coverage: Coverage,
   set: CostedSetValue,
@@ -1617,6 +1665,7 @@ const convertCharged = (
     chargeSetEnumeration(coverage, set);
     return convert(set, isSortedRead);
   }
+  isChargedUnenumerable(coverage, set);
   const converted = convert(set, isSortedRead);
   const size = converted.elements.length;
   const node = getValueNode(coverage, set);
@@ -1925,6 +1974,7 @@ export const getChargedElements = <Elements>(
   try {
     return getElements();
   } catch (error) {
+    if (isChargedUnenumerable(coverage, set)) throw error;
     const isBounded = error instanceof TlaSetBoundError;
     const enumerator =
       typeof set !== "object"

@@ -37,12 +37,13 @@ export const createContext = () => {
   const names = new Set<string>();
   const adjoin = (raw: string): Identifier => {
     const base = formatName(raw);
-    const start = (salts.get(base) ?? -1) + 1;
-    const salt =
-      Array.from({ length: names.size + 1 }, (_value, index) => start + index).find(
-        (candidate) => !names.has(getSaltedName(base, candidate)),
-      ) ?? start;
-    return { base, salt, name: getSaltedName(base, salt) };
+    let salt = (salts.get(base) ?? -1) + 1;
+    let name = getSaltedName(base, salt);
+    while (names.has(name)) {
+      salt++;
+      name = getSaltedName(base, salt);
+    }
+    return { base, salt, name };
   };
   const enter = (identifier: Identifier) => {
     const previous = salts.get(identifier.base);
@@ -67,6 +68,9 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
       else context.names.add(declaration);
       return line;
     }
+    if (!line.includes("forall") && !line.includes("exists") && !line.includes("let")) {
+      return line;
+    }
     const tokens = [...line.matchAll(/\|[^|]*\||[()]|[^\s()|]+/g)];
     const replacements = new Map<number, string>();
     const renames = new Map<string, string[]>();
@@ -75,9 +79,17 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
     const bindName = (index: number, scope: QuantifierScope) => {
       const raw = tokens[index][0];
       const identifier = context.adjoin(raw.replace(/(:\w+)?#\d+$/, ""));
-      const stack = renames.get(raw) ?? [];
-      renames.set(raw, [...stack, identifier.name]);
-      scope.exits.push(context.enter(identifier), () => renames.set(raw, stack));
+      let stack = renames.get(raw);
+      if (stack === undefined) {
+        stack = [identifier.name];
+        renames.set(raw, stack);
+      } else {
+        stack.push(identifier.name);
+      }
+      const targetStack = stack;
+      scope.exits.push(context.enter(identifier), () => {
+        targetStack.pop();
+      });
       replacements.set(index, identifier.name);
     };
     let position = 0;
@@ -110,17 +122,22 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
           for (const exit of scopes.pop()?.exits.toReversed() ?? []) exit();
         depth--;
       }
-      const name = renames.get(token)?.at(-1);
-      if (name !== undefined) replacements.set(position, name);
+      const renameStack = renames.get(token);
+      if (renameStack !== undefined && renameStack.length > 0) {
+        replacements.set(position, renameStack[renameStack.length - 1]);
+      }
       // tlapm names a LET's definitions in order, though it prints them last first.
       const letScope = lets.get(position);
       if (letScope !== undefined) {
         const scope: QuantifierScope = { depth: letScope.depth, exits: [] };
-        for (const index of letScope.names.toReversed()) bindName(index, scope);
+        for (let idx = letScope.names.length - 1; idx >= 0; idx--) {
+          bindName(letScope.names[idx], scope);
+        }
         scopes.push(scope);
       }
       position++;
     }
+    if (replacements.size === 0) return line;
     return tokens
       .map((match, index) => {
         const end = tokens[index + 1]?.index ?? line.length;

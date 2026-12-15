@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vite-plus/test";
 import { check } from "../../src";
+import { natives } from "../../src/js-tla-native";
 import { RUNTIME_DEFINITIONS } from "../../src/typescript/spec/runtime";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
@@ -11,7 +12,8 @@ export const CONFIG = "CONSTANTS None = None\nEmpty = Empty\nAbsent = Absent\n";
 const getRuntimeDefinition = (name: string) =>
   RUNTIME_DEFINITIONS.find((definition) => definition.name === name)?.text ?? "";
 
-const RUNTIME_ADDITIONS = `${getRuntimeDefinition("UnhandledRejection")}
+const RUNTIME_ADDITIONS = `${getRuntimeDefinition("RxSetPrefix")}
+${getRuntimeDefinition("UnhandledRejection")}
 NotDefined(s, name, pos) == ThrowError(s, "ReferenceError")
 ThrowMessage(s, kind, units) == ThrowError(s, kind)
 ThrowMessageAt(s, kind, units, pos) == ThrowError(s, kind)
@@ -189,6 +191,7 @@ export const getOutcomes = async (checks: string[]) => {
     source: `---- MODULE RuntimeChecks ----\nEXTENDS ESRuntime\nPlain == INSTANCE JS\nASSUME PrintT(<<${checks.join(",\n")}>>)\n====`,
     config: CONFIG,
     loadModule,
+    natives,
     onPrint: (text) => printed.push(text),
   });
   expect(result.status).toBe("success");
@@ -201,6 +204,7 @@ export const getError = async (module: string, expression: string) =>
       source: `---- MODULE RuntimeError ----\nEXTENDS ${module}\nASSUME PrintT(${expression})\n====`,
       config: CONFIG,
       loadModule,
+      natives: module === "ESRuntime" ? natives : undefined,
     })
   ).violation?.message?.replaceAll("module ESRuntime", "module JS");
 
@@ -210,6 +214,7 @@ export const getPrinted = async (module: string, body: string, config = CONFIG) 
     source: `---- MODULE Twin ----\nEXTENDS ${module}\n${body}\n====`,
     config,
     loadModule,
+    natives: module === "ESRuntime" ? natives : undefined,
     onPrint: (text) => printed.push(text),
   });
   return [

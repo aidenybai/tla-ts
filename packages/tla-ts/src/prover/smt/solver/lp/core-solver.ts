@@ -170,7 +170,7 @@ export class CoreSolver {
   }
 
   submulFromXAndTrackFeasibility(column: number, delta: Impq, coeff: Rational) {
-    this.x[column] = this.x[column].sub(delta.mul(coeff));
+    this.x[column] = this.x[column].subMul(delta, coeff);
     this.trackColumnFeasibility(column);
   }
 
@@ -225,11 +225,25 @@ export class CoreSolver {
 
   private divideRowByPivot(pivotRow: number, pivotColumn: number) {
     const row = this.matrix.rows[pivotRow];
-    const pivotCell = row.find((cell) => cell.column === pivotColumn);
+    let pivotCell = undefined;
+    for (let index = 0; index < row.length; index++) {
+      if (row[index].column === pivotColumn) {
+        pivotCell = row[index];
+        break;
+      }
+    }
     if (pivotCell === undefined || pivotCell.coeff.isZero()) return false;
     const coeff = pivotCell.coeff;
-    for (const cell of row) if (cell.column !== pivotColumn) cell.coeff = cell.coeff.div(coeff);
-    pivotCell.coeff = coeff.div(coeff);
+    if (coeff === Rational.one) return true;
+    if (coeff === Rational.minusOne) {
+      for (let index = 0; index < row.length; index++) row[index].coeff = row[index].coeff.neg();
+      return true;
+    }
+    for (let index = 0; index < row.length; index++) {
+      const cell = row[index];
+      if (cell.column !== pivotColumn) cell.coeff = cell.coeff.div(coeff);
+    }
+    pivotCell.coeff = Rational.one;
     return true;
   }
 
@@ -238,7 +252,13 @@ export class CoreSolver {
     this.settings.stats.pivots++;
     const matrix = this.matrix;
     const columnCells = matrix.columns[column];
-    const pivotIndex = columnCells.findIndex((cell) => cell.row === pivotRow);
+    let pivotIndex = -1;
+    for (let index = 0; index < columnCells.length; index++) {
+      if (columnCells[index].row === pivotRow) {
+        pivotIndex = index;
+        break;
+      }
+    }
     if (pivotIndex < 0) return false;
     if (pivotIndex !== 0) {
       const first = columnCells[0];

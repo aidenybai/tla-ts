@@ -1,5 +1,6 @@
-import { getChildren, type Expression, type OperatorDefinition } from "../../ast";
+import { getChildren, type Definition, type Expression, type OperatorDefinition } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
+import { FRAME_ARG_KINDS, type FrameArg } from "../../js-tla-frames";
 import { mapChildren } from "../../instances";
 import { parseModule } from "../../parser";
 import { printDefinition } from "../../printer";
@@ -11,6 +12,55 @@ const printText = (definition: OperatorDefinition) => printDefinition(definition
 const SUSPENDING = ["YieldThen", "YieldStarThen", "AwaitThen", "ReturnThen", "DisposeThen"];
 
 const LOCATION = { line: 0, column: 0 };
+
+const PARAMETER_KINDS = new Map<string, FrameArg>([
+  ["ctx", "context"],
+  ["env", "environment"],
+  ["loop", "loop"],
+  ["f", "value"],
+  ["v", "value"],
+  ["value", "value"],
+  ["input", "value"],
+  ["home", "value"],
+  ["name", "value"],
+  ["array", "value"],
+  ["args", "values"],
+  ["pos", "plain"],
+  ["i", "plain"],
+]);
+
+interface Capture {
+  name: string;
+  kind: FrameArg;
+}
+
+const getBoundKind = (definition: Definition, scope: readonly Capture[]): FrameArg => {
+  const record =
+    definition.kind === "Operator" &&
+    definition.params.length === 0 &&
+    definition.body.kind === "FieldAccess" &&
+    definition.body.field === "it"
+      ? definition.body.record
+      : undefined;
+  if (
+    record?.kind === "Identifier" &&
+    scope.some((local) => local.name === record.name && local.kind === "loop")
+  ) {
+    return "iterator";
+  }
+  if (
+    definition.kind !== "Operator" ||
+    definition.params.length > 0 ||
+    definition.body.kind !== "Apply"
+  ) {
+    return "state";
+  }
+  return definition.body.operator === "StatementResult"
+    ? "result"
+    : definition.body.operator === "ResolveBinding"
+      ? "binding"
+      : "state";
+};
 
 const STRICT_KINDS = new Set<Expression["kind"]>([
   "Apply",
@@ -32,13 +82,25 @@ const apply = (operator: string, args: Expression[]): Expression => ({
   location: LOCATION,
 });
 
-const getReferencedNames = (definition: CodeDefinition) => {
+const getLoopId = (value: Expression) =>
+  value.kind === "Number"
+    ? String(value.text ?? value.value)
+    : value.kind === "Identifier" && value.name.startsWith("LoopId")
+      ? value.name
+      : undefined;
+
+const getLoopName = (id: string, loopNames: readonly string[]) =>
+  id.startsWith("LoopId") ? `Loop${id.slice(6)}` : loopNames[Number(id) - 1];
+
+const getReferencedNames = (definition: CodeDefinition, loopNames: readonly string[]) => {
   const names = new Set<string>();
   if (definition.tree === undefined && definition.code === undefined) {
     forEachBodyName(definition, (name) => names.add(name));
     const text = definition.text ?? "";
-    for (const match of text.slice(text.indexOf("==")).matchAll(/\bid \|-> (\d+), labels \|->/g)) {
-      names.add(`Loop${match[1]}`);
+    for (const match of text
+      .slice(text.indexOf("=="))
+      .matchAll(/\bid \|-> (\d+|LoopId\w+), labels \|->/g)) {
+      names.add(getLoopName(match[1], loopNames));
     }
     return names;
   }
@@ -56,10 +118,11 @@ const getReferencedNames = (definition: CodeDefinition) => {
           const value = store.getOperand(field, 0);
           if (
             store.getName(field) === "id" &&
-            store.kinds[value] === CODE_KINDS.Number &&
+            (store.kinds[value] === CODE_KINDS.Number ||
+              store.kinds[value] === CODE_KINDS.Identifier) &&
             store.getName(store.getOperand(node, position + 1)) === "labels"
           ) {
-            names.add(`Loop${store.getName(value)}`);
+            names.add(getLoopName(store.getName(value), loopNames));
           }
         }
         return node;
@@ -76,8 +139,9 @@ const getReferencedNames = (definition: CodeDefinition) => {
       if (expression.kind === "Record") {
         for (const [position, field] of expression.fields.entries()) {
           const next = expression.fields[position + 1];
-          if (field.name === "id" && field.value.kind === "Number" && next?.name === "labels") {
-            names.add(`Loop${field.value.text ?? field.value.value}`);
+          if (field.name === "id" && next?.name === "labels") {
+            const id = getLoopId(field.value);
+            if (id !== undefined) names.add(getLoopName(id, loopNames));
           }
         }
       }
@@ -98,6 +162,18 @@ const getNames = (expression: Expression, names = new Set<string>()): Set<string
   return names;
 };
 
+const isReadAsResult = (expression: Expression, name: string): boolean =>
+  (expression.kind === "Apply" &&
+    (expression.operator === "Val" || expression.operator === "IsAbrupt") &&
+    expression.args.length === 1 &&
+    expression.args[0].kind === "Identifier" &&
+    expression.args[0].name === name) ||
+  ((expression.kind !== "Identifier" || expression.name !== name) &&
+    (expression.kind !== "Apply" || expression.operator !== name) &&
+    (expression.kind !== "Let" ||
+      expression.definitions.every((definition) => isReadAsResult(definition.body, name))) &&
+    getChildren(expression).every((child) => isReadAsResult(child, name)));
+
 const renameCalls = (expression: Expression, calls: ReadonlyMap<string, string>): Expression => {
   const mapped = mapChildren(expression, (child) => renameCalls(child, calls));
   if (mapped.kind !== "Apply") return mapped;
@@ -108,12 +184,13 @@ const renameCalls = (expression: Expression, calls: ReadonlyMap<string, string>)
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
   resumable: ReadonlySet<string>,
+  loopNames: readonly string[],
   suspendingCalls: ReadonlyMap<string, string>,
-): CodeDefinition[] => {
+) => {
   const readers = new Map<string, string[]>();
   for (const definition of definitions) {
-    if (/^Code\d+$/.test(definition.name)) continue;
-    for (const name of getReferencedNames(definition)) {
+    if (/^Code(?:[0-9a-z]{8}_)?\d+$/.test(definition.name)) continue;
+    for (const name of getReferencedNames(definition, loopNames)) {
       const names = readers.get(name);
       if (names === undefined) readers.set(name, [definition.name]);
       else names.push(definition.name);
@@ -135,12 +212,10 @@ export const suspendDefinitions = (
   const isSuspendingLoop = (expression: Expression) =>
     expression.kind === "Record" &&
     expression.fields.some((field) => field.name === "labels") &&
-    expression.fields.some(
-      (field) =>
-        field.name === "id" &&
-        field.value.kind === "Number" &&
-        suspending.has(`Loop${field.value.value}`),
-    );
+    expression.fields.some((field) => {
+      const id = field.name === "id" ? getLoopId(field.value) : undefined;
+      return id !== undefined && suspending.has(getLoopName(id, loopNames));
+    });
   const isSuspending = (expression: Expression): boolean =>
     (expression.kind === "Apply" &&
       (suspending.has(expression.operator) || expression.args.some(isSuspendingLoop))) ||
@@ -148,24 +223,34 @@ export const suspendDefinitions = (
     (expression.kind === "Let" &&
       expression.definitions.some((definition) => isSuspending(definition.body))) ||
     getChildren(expression).some(isSuspending);
-  const steps: { name: string; captures: string[] }[] = [];
+  const steps: { name: string; captures: Capture[] }[] = [];
   const resumptions: OperatorDefinition[] = [];
   const waitOn = (
     value: Expression,
     name: string,
     rest: Expression,
-    scope: readonly string[],
+    scope: readonly Capture[],
   ): Expression => {
     const read = getNames(rest);
-    const captures = scope.filter((local) => local !== name && read.has(local));
+    const captures = scope
+      .filter((local) => local.name !== name && read.has(local.name))
+      .map((local) =>
+        (local.kind === "result" || local.kind === "binding") && !isReadAsResult(rest, local.name)
+          ? ({ name: local.name, kind: "state" } satisfies Capture)
+          : local,
+      );
     const id = steps.length + 1;
     const step = `Resume${id}`;
     steps.push({ name: step, captures });
     resumptions.push({
       kind: "Operator",
       name: step,
-      params: [...captures, name].map((param) => ({ name: param, arity: 0, location: LOCATION })),
-      body: transform(rest, [...captures, name]),
+      params: [...captures.map((capture) => capture.name), name].map((param) => ({
+        name: param,
+        arity: 0,
+        location: LOCATION,
+      })),
+      body: transform(rest, [...captures, { name, kind: "state" }]),
       isLocal: false,
       isRecursive: false,
       location: LOCATION,
@@ -193,31 +278,43 @@ export const suspendDefinitions = (
             kind: "Tuple",
             elements: [
               { kind: "Number", value: id, location: LOCATION },
-              ...captures.map(identifier),
+              ...captures.map((capture) => identifier(capture.name)),
             ],
             location: LOCATION,
           },
         ]),
-        alternative: apply(step, [...captures, name].map(identifier)),
+        alternative: apply(
+          step,
+          [...captures.map((capture) => capture.name), name].map(identifier),
+        ),
         location: LOCATION,
       },
       location: LOCATION,
     };
   };
-  const transform = (expression: Expression, scope: readonly string[]): Expression => {
+  const transform = (expression: Expression, scope: readonly Capture[]): Expression => {
     if (!isSuspending(expression) || !getChildren(expression).some(isSuspending)) {
       return expression;
     }
     if (expression.kind === "Let") {
       const index = expression.definitions.findIndex((definition) => isSuspending(definition.body));
       const before = expression.definitions.slice(0, Math.max(index, 0));
-      const inner = [...scope, ...before.map((definition) => definition.name)];
+      const inner = [
+        ...scope,
+        ...before.map((definition) => ({
+          name: definition.name,
+          kind: getBoundKind(definition, scope),
+        })),
+      ];
       if (index === -1) {
         return {
           ...expression,
           body: transform(expression.body, [
             ...inner,
-            ...expression.definitions.map((definition) => definition.name),
+            ...expression.definitions.map((definition) => ({
+              name: definition.name,
+              kind: getBoundKind(definition, scope),
+            })),
           ]),
         };
       }
@@ -293,29 +390,38 @@ export const suspendDefinitions = (
         ...parsed,
         body: transform(
           suspendingCalls.size === 0 ? parsed.body : renameCalls(parsed.body, suspendingCalls),
-          parsed.params.map((param) => param.name),
+          parsed.params.map((param) => ({
+            name: param.name,
+            kind: PARAMETER_KINDS.get(param.name) ?? "state",
+          })),
         ),
       }),
     };
   });
-  return [
-    ...transformed,
-    ...resumptions.map((resumption) => ({
-      name: resumption.name,
-      arity: resumption.params.length,
-      text: printText(resumption),
-    })),
-    {
-      name: "ResumeCode",
-      arity: 2,
-      text: [
-        "ResumeCode(args, r) ==",
-        steps.length === 0
-          ? `  Assert(FALSE, "tla-ts can't resume a program without a step")`
-          : `  ${getDispatch(steps.length, (id) => `${steps[id - 1].name}(${[...steps[id - 1].captures.map((_value, index) => `args[${index + 2}]`), "r"].join(", ")})`)}`,
-      ].join("\n"),
-    },
-  ];
+  return {
+    definitions: [
+      ...transformed,
+      ...resumptions.map((resumption) => ({
+        name: resumption.name,
+        arity: resumption.params.length,
+        text: printText(resumption),
+      })),
+      {
+        name: "ResumeCode",
+        arity: 2,
+        text: [
+          "ResumeCode(args, r) ==",
+          steps.length === 0
+            ? `  Assert(FALSE, "tla-ts can't resume a program without a step")`
+            : `  ${getDispatch(steps.length, (id) => `${steps[id - 1].name}(${[...steps[id - 1].captures.map((_value, index) => `args[${index + 2}]`), "r"].join(", ")})`)}`,
+        ].join("\n"),
+      },
+    ],
+    codeArgs:
+      steps.length === 0
+        ? undefined
+        : `ProgramCodeArgs == <<${steps.map((step) => `<<${step.captures.map((capture) => FRAME_ARG_KINDS.indexOf(capture.kind)).join(", ")}>>`).join(", ")}>>`,
+  };
 };
 
 const getDispatch = (count: number, getArm: (id: number) => string) => {

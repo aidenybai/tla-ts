@@ -16,7 +16,7 @@ import {
   MAXIMUM_INTEGER,
   MINIMUM_INTEGER,
   setTrace,
-  toFiniteSet,
+  toChargedFiniteSet,
   type OperatorValue,
   type Value,
 } from "./values";
@@ -71,7 +71,7 @@ export const toEnumeratedSet = (value: Value, name: string, expected: string, re
   if (!isSetValue(value) || isOverriddenSet(value)) {
     throw createWrongValueError(name, expected, reported);
   }
-  return toFiniteSet(value);
+  return toChargedFiniteSet(value);
 };
 
 const isOperatorValue = (argument: Value): argument is OperatorValue =>
@@ -113,7 +113,7 @@ export const defineConstant = (name: string, value: Value): Builtin => ({
 export const defineOperator = (
   name: string,
   arity: number,
-  evaluate: (args: Value[]) => Value,
+  evaluate: (args: Value[], context?: Context) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,

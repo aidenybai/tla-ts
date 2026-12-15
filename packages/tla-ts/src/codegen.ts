@@ -1,4 +1,5 @@
 import {
+  forEachChild,
   getChildren,
   getReferencedName,
   isAssumeProve,
@@ -7,7 +8,7 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import { isNonconstantOperator, isTlcEvalReached } from "./dependencies";
+import { isPureStateOperator, isTlcEvalReached } from "./dependencies";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -48,6 +49,7 @@ import {
   getLazyArgument,
   getOperatorCode,
   getStartupValue,
+  hasStartupValue,
   getCalledBody,
   createCaseConditionError,
   createCaseExhaustedError,
@@ -76,12 +78,12 @@ import {
   getLazySubsetAt,
   getLazySubsetCount,
   getRecordShape,
+  getSortedFiniteElements,
   isElementOf,
   isBeyondSetBound,
   isEqualLikeTlc,
   isReducibleSet,
   isTlcInteger,
-  toFiniteSet,
   updateFunction,
   type Value,
 } from "./values";
@@ -152,8 +154,6 @@ const isInStrings = (value: Value, strings: string[], isNegated: boolean) =>
     ? strings.includes(value)
     : isElementOf(value, createEnumeratedSet([...strings]))) !== isNegated;
 
-const getFiniteElements = (set: Value) => toFiniteSet(set).elements;
-
 const createValueBinding = (value: Value): ArgumentBinding => ({
   kind: "Value",
   value,
@@ -199,7 +199,7 @@ const createGeneratedHelpers = () => ({
   },
   filterPredicate: expectFilterPredicate,
   isReducible: isReducibleSet,
-  finiteElements: getFiniteElements,
+  finiteElements: getSortedFiniteElements,
   addBounded: addBoundedElement,
   normalizedSet: createNormalizedSet,
   isBeyondBound: isBeyondSetBound,
@@ -267,11 +267,12 @@ const addReference = (generator: Generator, value: unknown) => {
 const createLocal = (generator: Generator) => `local${generator.counter++}`;
 
 const getFreeNames = (expression: Expression, names = new Set<string>()) => {
-  const name = expression.kind === "ExceptAt" ? "@" : getReferencedName(expression);
-  if (name !== undefined) names.add(name);
-  if (expression.kind !== "Selection") {
-    for (const child of getChildren(expression)) getFreeNames(child, names);
-  }
+  const visit = (node: Expression): void => {
+    const name = node.kind === "ExceptAt" ? "@" : getReferencedName(node);
+    if (name !== undefined) names.add(name);
+    if (node.kind !== "Selection") forEachChild(node, visit);
+  };
+  visit(expression);
   return names;
 };
 
@@ -491,7 +492,7 @@ const isInlinedCall = (generator: Generator, closure: Closure, frame: Frame) =>
   !generator.environment.bodyValues.has(closure.body) &&
   getInlinedSize(closure.body, new Set(closure.params.map((param) => param.name)), new Set()) <=
     MAX_INLINED_SIZE &&
-  !isNonconstantOperator(closure, generator.environment);
+  isPureStateOperator(closure, generator.environment);
 
 const isDirectCall = (
   environment: Environment,
@@ -540,7 +541,7 @@ const isHeadCalled = (closure: Closure, environment: Environment) =>
   isStrictEnvironment(environment) &&
   closure.scope === undefined &&
   closure.params.every((param) => param.arity === 0) &&
-  !isNonconstantOperator(closure, environment);
+  isPureStateOperator(closure, environment);
 
 const walkHead = (
   expression: Expression,
@@ -580,7 +581,7 @@ const walkHead = (
         global?.kind === "Value" ||
         (global?.kind === "Definition" &&
           getCalledBody(expression, global.definition.body, environment) === undefined &&
-          getStartupValue(global.definition, environment) !== undefined)
+          hasStartupValue(global.definition, environment))
       );
     }
     case "Record":
