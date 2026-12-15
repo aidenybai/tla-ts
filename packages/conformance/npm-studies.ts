@@ -251790,4 +251790,74 @@ index 0ca96e9..34800a0 100644
  _IN('1.2.840.113549.2.5', 'md5');
 `,
   },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 519,
+    project: "node-forge",
+    slug: "node-forge-utf8-subject-mojibake",
+    title: "a UTF-8 subject name was decoded as Latin-1",
+    summary:
+      "`certificateFromPem` returned `B\u00c3\u00bccher.example` for a subject encoded as a UTF8String with `B\u00fccher.example`, because the name parser kept the raw bytes of the string instead of decoding them.",
+    example:
+      "The certificate's subject uses `UTF8String` for its common name and organisation. The parser copied the attribute bytes into the value and recorded the tag, but never decoded them, so the two-byte UTF-8 sequence for `u with diaeresis` reached callers as two Latin-1 characters and any comparison with the real name failed.",
+    cause:
+      "The parser recorded the string type and then ignored it. The fix decodes the value with `forge.util.decodeUtf8` when the tag is `UTF8`, and leaves PrintableString and IA5String values as they were.",
+    action: "parseSubject()",
+    observation: "decodes",
+    actual: false,
+    expected: true,
+    invariant: "decodesUtf8",
+    property:
+      "The record parses an embedded self-signed certificate whose common name and organisation are UTF8Strings and compares both values with the text they encode. `decodesUtf8` requires both to match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodes = FALSE
+
+State 2: <parseSubject>
+/\ tested = TRUE
+/\ decodes = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodes = false;
+
+export const parseSubject = () => {
+  tested = true;
+  decodes = outputs.decodes === true;
+};
+
+export const decodesUtf8 = () => !tested || decodes;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUMrakNDQWVLZ0F3SUJBZ0lVQU1nazMxZ0orbDJYRHUxc2FtdjhaUHlKQUp3d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0xqRVlNQllHQTFVRUF3d1BRc084WTJobGNpNWxlR0Z0Y0d4bE1SSXdFQVlEVlFRS0RBbFV3NnR6ZENCUApjbWN3SGhjTk1qWXhNakUxTURJek1EUXdXaGNOTXpZeE1qRXlNREl6TURRd1dqQXVNUmd3RmdZRFZRUUREQTlDCnc3eGphR1Z5TG1WNFlXMXdiR1V4RWpBUUJnTlZCQW9NQ1ZURHEzTjBJRTl5WnpDQ0FTSXdEUVlKS29aSWh2Y04KQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQU1ZQnViQkc5ZjNrUnpIQzNWd0NiM2lnRFZXQjBudDNmQmUrUlVOcQpXTWZRclpSUi9ZM1lkcVgrL0R6bnFLRyt6b0h4YzVBbzBESmRmekUyc1p4cHo1UUJIRjhVRExlNjJpeGkwalFHCkRzbzd0SSt1YWFaQTJZYzJhWXpyZFgvQTFQR3Vrd1ZoQmNKR1hENUk2emRKdlJjdWJlU3F0R0cxV3JxbTFKNTcKbk5LdXdqYWN4QVI0dVp4d3pSR1ByQUppTWFXRSt5RVRaTGZFdUxjK3dYZ3B5NjMyTTVPVGtheFdQN0NCMmkxcgowMFNxM1dCOHFhVjVtWUVLZFhJanVSLzk0Q3piSFQyWTRtNGErWkpucVJ1eC9Dc0doclQvTVZUQjNKWXVJcldOCkt3alpRWkpIaFRNdEdDbnBwRFd2ME42QmdadGdaeDE1Yng2RE1YUDVWMTJaYzcwQ0F3RUFBYU1RTUE0d0RBWUQKVlIwVEFRSC9CQUl3QURBTkJna3Foa2lHOXcwQkFRc0ZBQU9DQVFFQUF5aWY5eEY5bHRQTWtFTTlhcTh3OGZjNgo2dnlBbTJya2w1dldXZGI4bGdvcDFVSm8xdnkrY3J1OEtOY3kxVkJwOXNqSVdLb1dEODdZcTJmQStvVG5GL3FNCkRGMjFSRXVBZ3grV0ZJcEZ0MHlidDZ1YlloelZRWlFQb21WUmNRVHg4NGN6SDlEenFKYXVvVWZySWJhZDNST2IKaHVZTkRXQnhrN1dzMlVxb2VQYXpQWGpMMzVBWEl1WWQ0eGpjOUx0T3Qzek1TeEVMUlNqWnZXQnlpMm51WU1Wdgo0OUk1dDhKK045dDY3NUg5Z2YrcFVtM3hTcG92NE4yZXVha2gva0dwQnZBSkpEWGh6cUhHdlBCTGczeUhCOThJCmRscWIvamtRSGx4dU9qVkN0aFpNN2haaWNKNWU2VkNHandOMGwrbVFPRGJhNFFiQ28vOW1iWVBzTHJUbSt3PT0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+
+const commonName = cert.subject.getField("CN").value;
+const organization = cert.subject.getField("O").value;
+
+console.log(
+  JSON.stringify({ decodes: commonName === "B\\u00fccher.example" && organization === "T\\u00ebst Org" }),
+);
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..fc05094 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -520,2 +520,5 @@ pki.RDNAttributesAsArray = function(rdn, md) {
+       obj.valueTagClass = attr.value[1].type;
++      if(obj.valueTagClass === asn1.Type.UTF8) {
++        obj.value = forge.util.decodeUtf8(obj.value);
++      }
+       // if the OID is known, get its name and short name
+`,
+  },
 ];
