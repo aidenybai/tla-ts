@@ -578,5 +578,41 @@
   "@tanstack/store": {
     "downloads": 49910745,
     "stars": 921
+  },
+  "fp-ts": {
+    "downloads": 5632430,
+    "stars": 11559
+  },
+  "simple-statistics": {
+    "downloads": 1601082,
+    "stars": 3533
+  },
+  "d3-hierarchy": {
+    "downloads": 45390989,
+    "stars": 1284
+  },
+  "d3-shape": {
+    "downloads": 144634403,
+    "stars": 2545
+  },
+  "ml-matrix": {
+    "downloads": 2251861,
+    "stars": 401
+  },
+  "three": {
+    "downloads": 42668511,
+    "stars": 121209
+  },
+  "chart.js": {
+    "downloads": 19468295,
+    "stars": 67863
+  },
+  "@tanstack/virtual-core": {
+    "downloads": 62518690,
+    "stars": 7244
+  },
+  "mathjs": {
+    "downloads": 5609249,
+    "stars": 15116
   }
 }

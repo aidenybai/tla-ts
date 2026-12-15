@@ -298,7 +298,7 @@ const FEATURED_FILES = new Set(
 const LISTED_NPM_BUGS = [
   ...Map.groupBy(
     [...NPM_BUGS].filter((entry) => !entry[1].isFixed),
-    (entry) => `${entry[1].project}:${entry[1].file}`,
+    (entry) => (entry[1].proof ? entry[0] : `${entry[1].project}:${entry[1].file}`),
   ),
 ].flatMap((group) =>
   FEATURED_FILES.has(group[0])
@@ -327,7 +327,9 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: BUG_CATEGORIES.get(bug.slug) ?? "correctness",
+    category: NPM_BUGS.get(bug.slug)?.proof
+      ? "performance"
+      : (BUG_CATEGORIES.get(bug.slug) ?? "correctness"),
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,
@@ -395,7 +397,7 @@ const getBugSections = (slug: string, highlight: Awaited<ReturnType<typeof creat
     .find((section) => section.title === "What TLA-ts found")
     ?.blocks.find((block) => block.kind === "code");
   if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
-  const replay = getBugReplay(slug, log.source.code);
+  const replay = getBugReplay(slug, log.source.code, NPM_BUGS.get(slug)?.proof);
   blocks[blocks.indexOf(model)] = {
     kind: "model",
     typescript: model.source,
