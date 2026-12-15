@@ -264751,4 +264751,89 @@ index 3ae6728..6b68d57 100644
              parser.attribValue = ''
 `,
   },
+  {
+    name: "xml2js-ctor-old",
+    version: "0.6.2",
+    file: "lib/parser.js",
+    line: 104,
+    project: "xml2js",
+    slug: "xml2js-prototype-element",
+    title: "an element named constructor is parsed together with the inherited function",
+    summary:
+      '`<r><constructor>c</constructor></r>` parses to `[Function, "c"]` (rendered as `[null, "c"]` in JSON), and `<toString>` behaves the same, because the child-merge check uses `key in obj` and therefore treats names inherited from `Object.prototype` as already present. The element value arrives with a non-string first entry. No CVE covers 0.6.2.',
+    example:
+      'the record parses a `constructor` element, a `toString` element and a normal repeated element. In 0.6.2 both prototype-named elements yield a two-entry array whose first entry is the inherited function; with the record\'s patch they yield `["c"]` and `["t"]`, while the repeated `a` element still yields `["1","2"]`.',
+    cause:
+      "`assignOrPush` asks `key in obj`, which is true for `constructor`, `toString`, `hasOwnProperty` and `__proto__` before any child is stored, so the first value is appended to the inherited one. The patch asks for an own property instead, so the first child is stored alone and every later one appends normally.",
+    action: "parseElement()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsElement",
+    property:
+      "the record parses elements named after prototype members and a repeated ordinary element, and `keepsElement` requires both prototype-named values to be a clean single-entry array while the repeated element still accumulates.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseElement>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    dependencies: ["sax@1.6.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseElement = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsElement = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parseString } = require("./package/lib/parser.js");
+
+const parse = (xml) =>
+  new Promise((resolve, reject) =>
+    parseString(xml, (error, result) => (error ? reject(error) : resolve(result))),
+  );
+
+const constructorElement = (await parse("<r><constructor>c</constructor></r>")).r;
+const toStringElement = (await parse("<r><toString>t</toString></r>")).r;
+const repeated = (await parse("<r><a>1</a><a>2</a></r>")).r;
+
+const leaked =
+  constructorElement.constructor.length !== 1 ||
+  typeof constructorElement.constructor[0] !== "string" ||
+  typeof toStringElement.toString[0] !== "string";
+const fixed =
+  JSON.stringify(constructorElement.constructor) === '["c"]' &&
+  JSON.stringify(toStringElement.toString) === '["t"]';
+const controls = JSON.stringify(repeated.a) === '["1","2"]';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/parser.js b/lib/parser.js
+index 7fa2fc5..cb71c68 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -104,3 +104,3 @@
+     Parser.prototype.assignOrPush = function(obj, key, newValue) {
+-      if (!(key in obj)) {
++      if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+         if (!this.options.explicitArray) {
+`,
+  },
 ];

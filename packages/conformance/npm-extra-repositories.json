@@ -733,5 +733,10 @@
     "name": "sax-attr-old",
     "repository": "https://github.com/isaacs/sax-js.git",
     "commit": "961ceeefcc5186005466f2085aeb36f31b161e37"
+  },
+  {
+    "name": "xml2js-ctor-old",
+    "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+    "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
   }
 ]
