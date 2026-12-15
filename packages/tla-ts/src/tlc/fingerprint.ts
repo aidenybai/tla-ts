@@ -304,6 +304,47 @@ export const getRecordHeaderValueExtension = (
   return extension;
 };
 
+export const getRecordTwoFieldExtension = (
+  fieldCount: number,
+  firstFieldName: string,
+  firstValue: Value,
+  secondFieldName: string,
+  secondValue: Value,
+) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendByte(FCN_RCD_VALUE);
+  extendInt(fieldCount);
+  const length =
+    5 +
+    extendScalar(firstFieldName) +
+    extendValue(firstValue) +
+    extendScalar(secondFieldName) +
+    extendValue(secondValue);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
+export const getQuadExtension = (firstKey: Value, firstValue: Value, secondKey: Value, secondValue: Value) => {
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  const length =
+    extendValue(firstKey) +
+    extendValue(firstValue) +
+    extendValue(secondKey) +
+    extendValue(secondValue);
+  const extension = [length, high, low];
+  high = outerHigh;
+  low = outerLow;
+  return extension;
+};
+
 const getByteCode = (byte: string) =>
   `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ L0[m]; h = (h >>> 8) ^ H0[m];`;
 const getWordCode = (word: string) =>
