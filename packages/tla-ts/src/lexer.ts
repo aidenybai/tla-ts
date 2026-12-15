@@ -315,16 +315,11 @@ const UNICODE_OPERATORS = new Map([
   ["≀", "\\wr"],
 ]);
 
-const NUMBER_BASES = new Map([
-  ["b", 2],
-  ["o", 8],
-  ["h", 16],
-]);
+const getBasedLiteral = (text: string) =>
+  `0${text[1] === "h" || text[1] === "H" ? "x" : text[1]}${text.slice(2)}`;
 
 export const getNumeralValue = (text: string) =>
-  text.startsWith("\\")
-    ? parseInt(text.slice(2), NUMBER_BASES.get(text[1].toLowerCase()))
-    : Number(text);
+  Number(text.startsWith("\\") ? getBasedLiteral(text) : text);
 
 export const MODULE_HEADER = /-{4,} *MODULE/;
 
@@ -704,7 +699,13 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
     }
     const basedLength = matchBasedNumber(source, index, isTlapm);
     if (basedLength > 0) {
-      lexer.pushToken("Number", source.slice(index, index + basedLength), basedLength);
+      const numeral = source.slice(index, index + basedLength);
+      // Deviation from tlapm: int_of_string wraps based integers above 2^62 − 1 or fails.
+      lexer.pushToken(
+        "Number",
+        isTlapm ? BigInt(getBasedLiteral(numeral)).toString() : numeral,
+        basedLength,
+      );
       continue;
     }
     if (isInClass(code, IDENTIFIER)) {

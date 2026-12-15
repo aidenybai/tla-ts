@@ -8,6 +8,14 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("prints binary, octal and hexadecimal literals in decimal", () => {
+    expect(
+      getTexts(
+        String.raw`THEOREM <<\b101, \o12, \hDEAD, \h20000000000001>> = <<5, 10, 57005, 9007199254740993>> OBVIOUS`,
+      ),
+    ).toEqual(["<<5, 10, 57005, 9007199254740993>> = <<5, 10, 57005, 9007199254740993>>\n"]);
+  });
+
   it("keeps strings named after built-in constants in action subscripts", () => {
     expect(
       getTexts(`THEOREM WF_"TRUE"(TRUE) OBVIOUS
