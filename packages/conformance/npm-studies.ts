@@ -266937,4 +266937,96 @@ index f821948..ac65b52 100644
          if (ipv6Regexes.native.test(string)) {
 `,
   },
+  {
+    name: "scp-domain-old",
+    version: "4.1.0",
+    file: "lib/set-cookie.js",
+    line: 106,
+    project: "set-cookie-parser",
+    slug: "set-cookie-parser-domain",
+    title: "a cookie domain keeps its leading dot and its capitals",
+    summary:
+      "`parse('a=b; Domain=.Example.COM')` returns `domain: '.Example.COM'`, where the specification says the leading dot is ignored and the domain is canonicalized to `example.com`. Two spellings of one domain therefore compare unequal, so a server that matches an upstream cookie against its own host, or merges it with one it set itself, treats them as different domains, and `Domain=` is reported as an empty string, which is not a domain at all. No CVE covers 4.1.0.",
+    example:
+      "the record parses four headers: a dotted mixed-case domain, a mixed-case domain, an empty domain and an ordinary domain with `Max-Age`. On 4.1.0 the first two keep their original spelling and the empty one yields `''`; with the record's patch both spellings become `example.com`, the empty attribute is absent, and the path, flags and `Max-Age` are unchanged.",
+    cause:
+      "every attribute is copied from the header into the result with its value untouched, and `domain` is one of the attributes with no special handling. The patch canonicalizes it the way the specification does when the cookie is stored: drop a leading dot and lower-case what is left, and drop the attribute when nothing remains.",
+    action: "readCookie()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "canonicalizesDomain",
+    property:
+      "the record parses a dotted mixed-case domain, a mixed-case domain, an empty domain and an ordinary one, and `canonicalizesDomain` requires the two spellings to meet at `example.com`, the empty attribute to disappear, and the other attributes to keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readCookie>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/set-cookie.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readCookie = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const canonicalizesDomain = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { parse } from "./module.js";
+
+const options = { decodeValues: false };
+const dotted = parse("a=b; Domain=.Example.COM; Path=/; Secure; HttpOnly", options)[0];
+const upper = parse("a=b; Domain=EXAMPLE.com", options)[0];
+const empty = parse("a=b; Domain=", options)[0];
+const plain = parse("a=b; Domain=example.com; Max-Age=60", options)[0];
+
+const leaked =
+  dotted.domain === ".Example.COM" || upper.domain === "EXAMPLE.com";
+const fixed =
+  dotted.domain === "example.com" &&
+  upper.domain === "example.com" &&
+  empty.domain === undefined;
+const controls =
+  plain.domain === "example.com" &&
+  plain.maxAge === 60 &&
+  dotted.path === "/" &&
+  dotted.secure === true &&
+  dotted.httpOnly === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/set-cookie.js b/lib/set-cookie.js
+index 8c5a050..3949740 100644
+--- a/lib/set-cookie.js
++++ b/lib/set-cookie.js
+@@ -107,2 +107,12 @@ function parseString(setCookieValue, options) {
+ 
++  if (typeof cookie.domain === "string") {
++    // rfc6265bis 5.6.3: a leading dot is ignored and the domain is canonicalized
++    const domain = cookie.domain.replace(/^\\./, "").toLowerCase();
++    if (domain) {
++      cookie.domain = domain;
++    } else {
++      delete cookie.domain;
++    }
++  }
++
+   return cookie;
+`,
+  },
 ];

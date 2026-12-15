@@ -863,5 +863,10 @@
     "name": "ipaddr-compat-old",
     "repository": "https://github.com/whitequark/ipaddr.js.git",
     "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
+  },
+  {
+    "name": "scp-domain-old",
+    "repository": "https://github.com/nfriedly/set-cookie-parser.git",
+    "commit": "5c133839fe837d1743d18e5314e38049d1c7d1f4"
   }
 ]
