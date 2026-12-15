@@ -3,7 +3,18 @@ import { createContext, getBoundName, popNames, pushName } from "../../obligatio
 import type { Bound, Builtin, Expr, Hyp, Sequent } from "../../obligations/expression";
 import { format, formatDelimited, renderDoc, text, type Doc } from "../../obligations/format";
 import { getUnprintableError, pickle, printFact, splitFirstBound } from "../first-order";
-import { FALSE, GOAL_NAME, TRUE, UNIVERSE, type Expr as ZenonExpr, type Expressions } from "./expr";
+import {
+  FALSE,
+  FAPPLY_ID,
+  GOAL_NAME,
+  IN_ID,
+  STRING_ID,
+  TRUE,
+  UNIVERSE,
+  type Expr as ZenonExpr,
+  type Expressions,
+  type VarExpr,
+} from "./expr";
 import type { Phrase } from "./parse";
 
 const SPACE = format("@ ");
@@ -426,16 +437,29 @@ class FallbackZenonEncode extends Error {}
 
 export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase[] | undefined => {
   const context = createContext();
+  const boundNames: string[] = [];
+  const boundVars: (VarExpr | undefined)[] = [];
   const adjoin = (name: string) => {
     const bound = pushName(context, pickle(name));
     if (!isSafeZenonIdent(bound)) throw new FallbackZenonEncode();
+    boundNames.push(bound);
+    boundVars.push(undefined);
     return bound;
   };
-  const bump = () => pushName(context, "");
+  const bump = () => {
+    pushName(context, "");
+    boundNames.push("");
+    boundVars.push(undefined);
+  };
+  const popBound = (count: number) => {
+    popNames(context, count);
+    boundNames.length -= count;
+    boundVars.length -= count;
+  };
 
   const makeString = (value: string): ZenonExpr => {
     if (!isSafeZenonString(value)) throw new FallbackZenonEncode();
-    return exprs.eapp("$string", [exprs.evar(`"${value}"`)]);
+    return exprs.eapp1ById("$string", STRING_ID, exprs.evar(`"${value}"`));
   };
 
   const buildArgs = (args: Expr[]): ZenonExpr[] => {
@@ -474,26 +498,33 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
         case "-.":
           return exprs.enot(buildExpr(args[0]));
         case "=":
-          return exprs.eapp("=", [buildExpr(args[0]), buildExpr(args[1])]);
+          return exprs.eeq(buildExpr(args[0]), buildExpr(args[1]));
+        case "TLA.in":
+          return exprs.eapp2ById("TLA.in", IN_ID, buildExpr(args[0]), buildExpr(args[1]));
         default:
+          if (args.length === 2) return exprs.eapp2(symbol, buildExpr(args[0]), buildExpr(args[1]));
+          if (args.length === 1) return exprs.eapp1(symbol, buildExpr(args[0]));
           return exprs.eapp(symbol, buildArgs(args));
       }
     }
     if (args.length === 2) {
       switch (builtin) {
         case "Neq":
-          return exprs.enot(exprs.eapp("=", [buildExpr(args[0]), buildExpr(args[1])]));
+          return exprs.eneq(buildExpr(args[0]), buildExpr(args[1]));
         case "Notmem":
-          return exprs.enot(exprs.eapp("TLA.in", [buildExpr(args[0]), buildExpr(args[1])]));
+          return exprs.enot(
+            exprs.eapp2ById("TLA.in", IN_ID, buildExpr(args[0]), buildExpr(args[1])),
+          );
         case "Minus":
-          return exprs.eapp("arith.add", [
+          return exprs.eapp2(
+            "arith.add",
             buildExpr(args[0]),
-            exprs.eapp("arith.minus", [buildExpr(args[1])]),
-          ]);
+            exprs.eapp1("arith.minus", buildExpr(args[1])),
+          );
         case "Gteq":
-          return exprs.eapp("arith.le", [buildExpr(args[1]), buildExpr(args[0])]);
+          return exprs.eapp2("arith.le", buildExpr(args[1]), buildExpr(args[0]));
         case "Gt":
-          return exprs.eapp("arith.lt", [buildExpr(args[1]), buildExpr(args[0])]);
+          return exprs.eapp2("arith.lt", buildExpr(args[1]), buildExpr(args[0]));
       }
     }
     if (builtin === "Unprimable" && args.length === 1) return buildExpr(args[0]);
@@ -503,15 +534,29 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
   const buildApply = (operator: Expr, args: Expr[]): ZenonExpr => {
     switch (operator.kind) {
       case "Ix": {
-        const name = getBoundName(context, operator.index);
-        if (operator.index <= 0 || name === undefined) throw new TlapmBugError();
-        if (!isSafeZenonIdent(name)) throw new FallbackZenonEncode();
-        return args.length === 0 ? exprs.evar(name) : exprs.eapp(name, buildArgs(args));
+        const stackIndex = boundNames.length - operator.index;
+        if (operator.index <= 0 || stackIndex < 0) throw new TlapmBugError();
+        const name = boundNames[stackIndex];
+        if (name.length === 0) throw new FallbackZenonEncode();
+        if (args.length === 0) {
+          let cached = boundVars[stackIndex];
+          if (cached === undefined) {
+            cached = exprs.evar(name);
+            boundVars[stackIndex] = cached;
+          }
+          return cached;
+        }
+        if (args.length === 1) return exprs.eapp1(name, buildExpr(args[0]));
+        if (args.length === 2) return exprs.eapp2(name, buildExpr(args[0]), buildExpr(args[1]));
+        return exprs.eapp(name, buildArgs(args));
       }
       case "Opaque": {
         const name = pickle(operator.name);
         if (!isSafeZenonIdent(name)) throw new FallbackZenonEncode();
-        return args.length === 0 ? exprs.evar(name) : exprs.eapp(name, buildArgs(args));
+        if (args.length === 0) return exprs.evar(name);
+        if (args.length === 1) return exprs.eapp1(name, buildExpr(args[0]));
+        if (args.length === 2) return exprs.eapp2(name, buildExpr(args[0]), buildExpr(args[1]));
+        return exprs.eapp(name, buildArgs(args));
       }
       case "Internal":
         return buildInternal(operator.builtin, args);
@@ -521,7 +566,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
           names.push(adjoin(operator.params[index].name));
         }
         let body = buildExpr(operator.body);
-        popNames(context, operator.params.length);
+        popBound(operator.params.length);
         for (let index = names.length - 1; index >= 0; index--) {
           body = exprs.elam(exprs.evar(names[index]), UNIVERSE, body);
         }
@@ -539,7 +584,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
     if (split.first.domain.kind === "NoDomain") {
       const bound = adjoin(split.first.name);
       const inner = buildExpr(split.inner);
-      popNames(context, 1);
+      popBound(1);
       return isForall
         ? exprs.eall(exprs.evar(bound), UNIVERSE, inner)
         : exprs.eex(exprs.evar(bound), UNIVERSE, inner);
@@ -548,11 +593,12 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
     const domain = buildExpr(split.first.domain.expression);
     const bound = adjoin(split.first.name);
     const inner = buildExpr(split.inner);
-    popNames(context, 1);
-    return exprs.eapp(isForall ? "TLA.bAll" : "TLA.bEx", [
+    popBound(1);
+    return exprs.eapp2(
+      isForall ? "TLA.bAll" : "TLA.bEx",
       domain,
       exprs.elam(exprs.evar(bound), UNIVERSE, inner),
-    ]);
+    );
   };
 
   const buildOneBound = (name: string, bounds: Bound[], body: Expr, what: string): ZenonExpr => {
@@ -562,8 +608,8 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
     const domain = buildExpr(bound.domain.expression);
     const boundName = adjoin(bound.name);
     const inner = buildExpr(body);
-    popNames(context, 1);
-    return exprs.eapp(name, [domain, exprs.elam(exprs.evar(boundName), UNIVERSE, inner)]);
+    popBound(1);
+    return exprs.eapp2(name, domain, exprs.elam(exprs.evar(boundName), UNIVERSE, inner));
   };
 
   const buildNestedSequent = (innerSequent: Sequent, offset: number): ZenonExpr => {
@@ -573,7 +619,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
       const fact = hyp.visibility === "Visible" ? buildExpr(hyp.expression) : undefined;
       bump();
       const rest = buildNestedSequent(innerSequent, offset + 1);
-      popNames(context, 1);
+      popBound(1);
       return fact === undefined ? rest : exprs.eimply(fact, rest);
     }
     if (hyp.kind === "Defn") throw new TlapmBugError();
@@ -583,7 +629,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
         : undefined;
     const name = adjoin(hyp.name);
     const rest = buildNestedSequent(innerSequent, offset + 1);
-    popNames(context, 1);
+    popBound(1);
     if (hyp.kind === "Flex") {
       return exprs.eall(
         exprs.evar(name),
@@ -593,7 +639,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
     }
     return domain === undefined
       ? exprs.eall(exprs.evar(name), UNIVERSE, rest)
-      : exprs.eapp("TLA.bAll", [domain, exprs.elam(exprs.evar(name), UNIVERSE, rest)]);
+      : exprs.eapp2("TLA.bAll", domain, exprs.elam(exprs.evar(name), UNIVERSE, rest));
   };
 
   const buildExpr = (expression: Expr): ZenonExpr => {
@@ -636,20 +682,20 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
           const domain = buildExpr(expression.domain);
           const bound = adjoin(expression.name);
           const body = buildExpr(expression.body);
-          popNames(context, 1);
-          return exprs.eapp("TLA.bChoice", [domain, exprs.elam(exprs.evar(bound), UNIVERSE, body)]);
+          popBound(1);
+          return exprs.eapp2("TLA.bChoice", domain, exprs.elam(exprs.evar(bound), UNIVERSE, body));
         }
         const bound = adjoin(expression.name);
         const body = buildExpr(expression.body);
-        popNames(context, 1);
+        popBound(1);
         return exprs.etau(exprs.evar(bound), UNIVERSE, body);
       }
       case "SetSt": {
         const domain = buildExpr(expression.domain);
         const bound = adjoin(expression.name);
         const body = buildExpr(expression.body);
-        popNames(context, 1);
-        return exprs.eapp("TLA.subsetOf", [domain, exprs.elam(exprs.evar(bound), UNIVERSE, body)]);
+        popBound(1);
+        return exprs.eapp2("TLA.subsetOf", domain, exprs.elam(exprs.evar(bound), UNIVERSE, body));
       }
       case "SetOf":
         return buildOneBound("TLA.setOfAll", expression.bounds, expression.element, "Setof");
@@ -662,14 +708,20 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
       case "FcnApp": {
         const target = buildExpr(expression.function);
         return expression.args.length === 1
-          ? exprs.eapp("TLA.fapply", [target, buildExpr(expression.args[0])])
-          : exprs.eapp("TLA.fapply", [target, exprs.eapp("TLA.tuple", buildArgs(expression.args))]);
+          ? exprs.eapp2ById("TLA.fapply", FAPPLY_ID, target, buildExpr(expression.args[0]))
+          : exprs.eapp2ById(
+              "TLA.fapply",
+              FAPPLY_ID,
+              target,
+              exprs.eapp("TLA.tuple", buildArgs(expression.args)),
+            );
       }
       case "Arrow":
-        return exprs.eapp("TLA.FuncSet", [
+        return exprs.eapp2(
+          "TLA.FuncSet",
           buildExpr(expression.domain),
           buildExpr(expression.range),
-        ]);
+        );
       case "Rect":
       case "Record": {
         const args: ZenonExpr[] = [];
@@ -693,19 +745,18 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
         ]);
       }
       case "Dot":
-        return exprs.eapp("TLA.fapply", [
+        return exprs.eapp2ById(
+          "TLA.fapply",
+          FAPPLY_ID,
           buildExpr(expression.expression),
           makeString(expression.field),
-        ]);
+        );
       case "Tuple":
         return exprs.eapp("TLA.tuple", buildArgs(expression.elements));
       case "Product":
         return expression.factors.length === 2
-          ? exprs.eapp("TLA.prod", [
-              buildExpr(expression.factors[0]),
-              buildExpr(expression.factors[1]),
-            ])
-          : exprs.eapp("TLA.Product", [exprs.eapp("TLA.tuple", buildArgs(expression.factors))]);
+          ? exprs.eapp2("TLA.prod", buildExpr(expression.factors[0]), buildExpr(expression.factors[1]))
+          : exprs.eapp1("TLA.Product", exprs.eapp("TLA.tuple", buildArgs(expression.factors)));
       case "Sub":
       case "Tsub":
       case "Fair":
@@ -729,7 +780,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
         if (count > 0) {
           const succ = exprs.evar("TLA.Succ");
           for (let index = 0; index < count; index++) {
-            current = exprs.eapp("TLA.fapply", [succ, current]);
+            current = exprs.eapp2ById("TLA.fapply", FAPPLY_ID, succ, current);
           }
         }
         return current;
@@ -754,7 +805,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
             phrases.push({
               kind: "hyp",
               name: `${name}_in`,
-              formula: exprs.eapp("TLA.in", [exprs.evar(name), domain]),
+              formula: exprs.eapp2ById("TLA.in", IN_ID, exprs.evar(name), domain),
               goalness: 1,
             });
           }
@@ -772,6 +823,8 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
             hyp.visibility === "Visible"
               ? printFact(context, () => buildExpr(hyp.expression))
               : undefined;
+          boundNames.length = context.stack.length;
+          boundVars.length = context.stack.length;
           bump();
           if (fact !== undefined && !(fact instanceof TlaUnsupportedError)) {
             phrases.push({ kind: "hyp", name: `v'${count}`, formula: fact, goalness: 1 });

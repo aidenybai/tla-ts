@@ -238,6 +238,7 @@ export const difference = (left: Expr[], right: Expr[]) =>
 
 const NO_STRINGS: string[] = [];
 const NO_EXPRS: Expr[] = [];
+const EMPTY_INT32 = new Int32Array(0);
 const BINARY_KEYS = { and: -1, or: -2, imply: -3, equiv: -4 };
 
 export const union = (left: Expr[], right: Expr[]) => {
@@ -434,13 +435,6 @@ export interface AppFrameStep {
 
 export type FrameStep = { kind: "not" } | AppFrameStep;
 
-export interface PathTrieNode {
-  handle: PathLambdaHandle | undefined;
-  notChild: PathTrieNode | undefined;
-  unaryChildren: Map<number, PathTrieNode> | undefined;
-  binChildren: Map<number, PathTrieNode> | undefined;
-}
-
 interface PendingPathLambda {
   kind: "pending";
   steps: readonly FrameStep[];
@@ -452,6 +446,11 @@ interface PendingPathLambda {
 }
 
 export type PathLambdaHandle = BinderExpr | PendingPathLambda;
+
+const EMPTY_STEPS: readonly FrameStep[] = [];
+
+const cloneSteps = (steps: readonly FrameStep[]): readonly FrameStep[] =>
+  steps.length === 0 ? EMPTY_STEPS : steps.slice();
 
 const isSameSteps = (left: readonly FrameStep[], right: readonly FrameStep[]): boolean => {
   const length = left.length;
@@ -515,23 +514,25 @@ const isPathMatchingExpr = (
 };
 
 export const createExpressions = () => {
-  const binders = new Map<number, PathLambdaHandle[]>();
+  const binders = new Map<number, BinderExpr[]>();
+  const emptyLamBinders = new Map<number, PathLambdaHandle[]>();
+  let hasMaterializedEmptyLam = false;
   const pendingByExact = new Map<number, PendingPathLambda[]>();
   const vars = new Map<string, VarExpr>();
   let notTrue: NotExpr | undefined;
   let notFalse: NotExpr | undefined;
-  const metaExprs: (MetaExpr | undefined)[] = [];
+  const metaExprs = new Map<number, MetaExpr>();
   const binaryInterned = new Map<number, BinaryExpr[]>();
   const symbolIds = new Map<string, number>();
-  let appMask = 1023;
-  let appKeys = new Int32Array(1024);
+  let appMask = 127;
+  let appKeys = new Int32Array(128);
   let appValues: (AppExpr | undefined)[] = [];
-  appValues.length = 1024;
+  appValues.length = 128;
   let appCount = 0;
-  let binMask = 4095;
-  let binTriples = new Int32Array(4096 * 4);
+  let binMask = 255;
+  let binTriples = new Int32Array(256 * 4);
   let binVal: (AppExpr | undefined)[] = [];
-  binVal.length = 4096;
+  binVal.length = 256;
   let binCount = 0;
   let nextId = FALSE.id + 1;
   let createdCount = 0;
@@ -701,23 +702,32 @@ export const createExpressions = () => {
 
   const mergeBinder = (candidate: BinderExpr) => {
     const bucketKey = getBinderBucketKey(candidate.structHash, candidate.freeVarsMask);
+    if (candidate.kind === "lam" && candidate.symbol === "") {
+      const bucket = emptyLamBinders.get(bucketKey);
+      if (bucket !== undefined) {
+        for (let index = 0; index < bucket.length; index++) {
+          const entry = bucket[index];
+          if (entry.kind === "pending") {
+            if (isPathMatchingExpr(candidate.args[0], candidate.args[1], entry.steps, 0)) {
+              const materialized = materializePending(entry);
+              bucket[index] = materialized;
+              hasMaterializedEmptyLam = true;
+              return materialized;
+            }
+          } else if (isSameBinder(entry, candidate)) {
+            return entry;
+          }
+        }
+        bucket.push(candidate);
+      } else emptyLamBinders.set(bucketKey, [candidate]);
+      hasMaterializedEmptyLam = true;
+      createdCount++;
+      return candidate;
+    }
     const bucket = binders.get(bucketKey);
     if (bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
-        const entry = bucket[index];
-        if (entry.kind === "pending") {
-          if (
-            candidate.kind === "lam" &&
-            candidate.symbol === "" &&
-            isPathMatchingExpr(candidate.args[0], candidate.args[1], entry.steps, 0)
-          ) {
-            const materialized = materializePending(entry);
-            bucket[index] = materialized;
-            return materialized;
-          }
-        } else if (isSameBinder(entry, candidate)) {
-          return entry;
-        }
+        if (isSameBinder(bucket[index], candidate)) return bucket[index];
       }
       bucket.push(candidate);
     } else binders.set(bucketKey, [candidate]);
@@ -732,7 +742,7 @@ export const createExpressions = () => {
       kind: "var",
       symbol: name,
       symbolId: getSymbolId(name),
-      args: [],
+      args: NO_EXPRS as [],
       id: nextId++,
       ocamlHash: -1,
       structHash: STRUCT_TAGS.var,
@@ -749,7 +759,7 @@ export const createExpressions = () => {
   };
 
   const emeta = (quantified: Expr): MetaExpr => {
-    const known = metaExprs[quantified.id];
+    const known = metaExprs.get(quantified.id);
     if (known !== undefined) return known;
     const result: MetaExpr = {
       kind: "meta",
@@ -766,7 +776,7 @@ export const createExpressions = () => {
       metas: [quantified],
       negation: undefined,
     };
-    metaExprs[quantified.id] = result;
+    metaExprs.set(quantified.id, result);
     createdCount++;
     return result;
   };
@@ -870,6 +880,28 @@ export const createExpressions = () => {
     return result;
   };
 
+  const peekApp2ById = (symbolId: number, first: Expr, second: Expr): AppExpr | undefined => {
+    const firstId = first.id;
+    const secondId = second.id;
+    const mask = binMask;
+    const triples = binTriples;
+    let slot = (Math.imul(Math.imul(symbolId, FNV_PRIME) ^ firstId, FNV_PRIME) ^ secondId) & mask;
+    let base = slot << 2;
+    for (;;) {
+      const storedSym = triples[base];
+      if (storedSym === 0) return undefined;
+      if (
+        storedSym === symbolId &&
+        triples[base + 1] === firstId &&
+        triples[base + 2] === secondId
+      ) {
+        return binVal[slot];
+      }
+      slot = (slot + 1) & mask;
+      base = slot << 2;
+    }
+  };
+
   const eapp2 = (symbol: string, first: Expr, second: Expr): AppExpr =>
     eapp2ById(symbol, getSymbolId(symbol), first, second);
 
@@ -938,6 +970,9 @@ export const createExpressions = () => {
     createdCount++;
     return result;
   };
+
+  const peekNot = (operand: Expr): NotExpr | undefined =>
+    operand.id > 1 ? operand.negation : operand.id === 0 ? notTrue : notFalse;
 
   const enot = (operand: Expr): NotExpr => {
     const known = operand.id > 1 ? operand.negation : operand.id === 0 ? notTrue : notFalse;
@@ -1247,19 +1282,47 @@ export const createExpressions = () => {
   const emptyTypeId = getSymbolId("");
   const lamTypeHash = Math.imul(STRUCT_TAGS.lam, FNV_PRIME) ^ emptyTypeId;
   let identityLambda: PathLambdaHandle | undefined;
-  const rootPathTrie: PathTrieNode = {
-    handle: undefined,
-    notChild: undefined,
-    unaryChildren: undefined,
-    binChildren: undefined,
+  const pathHandles: PathLambdaHandle[] = [];
+  let pathNotChildren = EMPTY_INT32;
+  let trieEdgeMask = 0;
+  let trieEdges = EMPTY_INT32;
+  let trieEdgeCount = 0;
+
+  const allocPathNode = (handle: PathLambdaHandle): number => {
+    const nodeId = pathHandles.length;
+    pathHandles.push(handle);
+    if (nodeId >= pathNotChildren.length) {
+      const nextSize = pathNotChildren.length === 0 ? 32 : pathNotChildren.length * 2;
+      const grown = new Int32Array(nextSize).fill(-1);
+      if (pathNotChildren.length > 0) grown.set(pathNotChildren);
+      pathNotChildren = grown;
+    }
+    return nodeId;
   };
 
-  const makePathTrieNode = (handle: PathLambdaHandle): PathTrieNode => ({
-    handle,
-    notChild: undefined,
-    unaryChildren: undefined,
-    binChildren: undefined,
-  });
+  const growTrieEdges = () => {
+    const oldEdges = trieEdges;
+    const oldSize = trieEdgeMask + 1;
+    const nextSize = oldSize * 2;
+    const mask = nextSize - 1;
+    const nextEdges = new Int32Array(nextSize * 4);
+    for (let index = 0; index < oldSize; index++) {
+      const oldBase = index << 2;
+      const parentPlus1 = oldEdges[oldBase];
+      if (parentPlus1 === 0) continue;
+      const symPos = oldEdges[oldBase + 1];
+      const otherId = oldEdges[oldBase + 2];
+      let slot = (Math.imul(Math.imul(parentPlus1, FNV_PRIME) ^ symPos, FNV_PRIME) ^ otherId) & mask;
+      while (nextEdges[slot << 2] !== 0) slot = (slot + 1) & mask;
+      const nextBase = slot << 2;
+      nextEdges[nextBase] = parentPlus1;
+      nextEdges[nextBase + 1] = symPos;
+      nextEdges[nextBase + 2] = otherId;
+      nextEdges[nextBase + 3] = oldEdges[oldBase + 3];
+    }
+    trieEdgeMask = mask;
+    trieEdges = nextEdges;
+  };
 
   const registerFreshPathLambda = (
     steps: readonly FrameStep[],
@@ -1289,13 +1352,12 @@ export const createExpressions = () => {
     }
     const structHash = Math.imul(lamTypeHash, FNV_PRIME) ^ bodyStructHash;
     const bucketKey = getBinderBucketKey(structHash, freeVarsMask);
-    const bucket = binders.get(bucketKey);
-    if (bucket !== undefined) {
+    const bucket = emptyLamBinders.get(bucketKey);
+    if (hasMaterializedEmptyLam && bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
         const existing = bucket[index];
         if (
           existing.kind === "lam" &&
-          existing.symbol === "" &&
           isPathMatchingExpr(existing.args[0], existing.args[1], steps, 0)
         ) {
           return existing;
@@ -1304,81 +1366,80 @@ export const createExpressions = () => {
     }
     const pending: PendingPathLambda = {
       kind: "pending",
-      steps: steps.slice(),
+      steps: cloneSteps(steps),
       holeIndex,
       exactHash2: 0,
       structHash,
       freeVarsMask,
       materialized: undefined,
     };
-    if (bucket === undefined) binders.set(bucketKey, [pending]);
+    if (bucket === undefined) emptyLamBinders.set(bucketKey, [pending]);
     else bucket.push(pending);
     if (length === 0) identityLambda = pending;
     createdCount += length + 2;
     return pending;
   };
 
-  const getRootPathTrie = (holeIndex: number): PathTrieNode => {
-    if (rootPathTrie.handle === undefined) {
-      rootPathTrie.handle = registerFreshPathLambda([], holeIndex);
+  const getRootPathTrie = (holeIndex: number): number => {
+    if (pathHandles.length === 0) {
+      allocPathNode(registerFreshPathLambda([], holeIndex));
     }
-    return rootPathTrie;
+    return 0;
   };
 
-  const stepPathNot = (
-    parent: PathTrieNode | undefined,
-    steps: readonly FrameStep[],
-    holeIndex: number,
-  ): PathTrieNode | undefined => {
-    if (parent === undefined) return undefined;
-    const existing = parent.notChild;
-    if (existing !== undefined) return existing;
-    const child = makePathTrieNode(registerFreshPathLambda(steps, holeIndex));
-    parent.notChild = child;
-    return child;
+  const getPathHandle = (nodeId: number): PathLambdaHandle => pathHandles[nodeId];
+
+  const stepPathNot = (parentId: number, steps: readonly FrameStep[], holeIndex: number): number => {
+    if (parentId < 0) return -1;
+    const existing = pathNotChildren[parentId];
+    if (existing !== -1) return existing;
+    const childId = allocPathNode(registerFreshPathLambda(steps, holeIndex));
+    pathNotChildren[parentId] = childId;
+    return childId;
   };
 
   const stepPathApp = (
-    parent: PathTrieNode | undefined,
-    step: AppFrameStep,
+    parentId: number,
+    symbolId: number,
+    args: readonly Expr[],
+    position: number,
     steps: readonly FrameStep[],
     holeIndex: number,
-  ): PathTrieNode | undefined => {
-    if (parent === undefined) return undefined;
-    const args = step.args;
+  ): number => {
+    if (parentId < 0) return -1;
     const argLen = args.length;
-    if (argLen === 2) {
-      const otherId = args[1 - step.position].id;
-      if (otherId < 4194304) {
-        const key = (step.symbolId * 2 + step.position) * 4194304 + otherId;
-        let map = parent.binChildren;
-        if (map !== undefined) {
-          const existing = map.get(key);
-          if (existing !== undefined) return existing;
-        } else {
-          map = new Map();
-          parent.binChildren = map;
-        }
-        const child = makePathTrieNode(registerFreshPathLambda(steps, holeIndex));
-        map.set(key, child);
-        return child;
-      }
-      return undefined;
+    if (argLen !== 2 && argLen !== 1) return -1;
+    if (trieEdgeMask === 0) {
+      trieEdgeMask = 63;
+      trieEdges = new Int32Array(64 * 4);
     }
-    if (argLen === 1) {
-      let map = parent.unaryChildren;
-      if (map !== undefined) {
-        const existing = map.get(step.symbolId);
-        if (existing !== undefined) return existing;
-      } else {
-        map = new Map();
-        parent.unaryChildren = map;
+    const parentPlus1 = parentId + 1;
+    const symPos = (symbolId << 1) | position;
+    const otherId = argLen === 2 ? args[1 - position].id : -1;
+    const mask = trieEdgeMask;
+    const edges = trieEdges;
+    let slot = (Math.imul(Math.imul(parentPlus1, FNV_PRIME) ^ symPos, FNV_PRIME) ^ otherId) & mask;
+    let base = slot << 2;
+    for (;;) {
+      const storedParent = edges[base];
+      if (storedParent === 0) break;
+      if (
+        storedParent === parentPlus1 &&
+        edges[base + 1] === symPos &&
+        edges[base + 2] === otherId
+      ) {
+        return edges[base + 3];
       }
-      const child = makePathTrieNode(registerFreshPathLambda(steps, holeIndex));
-      map.set(step.symbolId, child);
-      return child;
+      slot = (slot + 1) & mask;
+      base = slot << 2;
     }
-    return undefined;
+    const childId = allocPathNode(registerFreshPathLambda(steps, holeIndex));
+    edges[base] = parentPlus1;
+    edges[base + 1] = symPos;
+    edges[base + 2] = otherId;
+    edges[base + 3] = childId;
+    if (++trieEdgeCount * 2 > mask) growTrieEdges();
+    return childId;
   };
 
   const registerPathLambda = (steps: readonly FrameStep[], holeIndex: number): PathLambdaHandle => {
@@ -1447,13 +1508,12 @@ export const createExpressions = () => {
     }
     const structHash = Math.imul(lamTypeHash, FNV_PRIME) ^ bodyStructHash;
     const bucketKey = getBinderBucketKey(structHash, freeVarsMask);
-    const bucket = binders.get(bucketKey);
-    if (bucket !== undefined) {
+    const bucket = emptyLamBinders.get(bucketKey);
+    if (hasMaterializedEmptyLam && bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
         const existing = bucket[index];
         if (
           existing.kind === "lam" &&
-          existing.symbol === "" &&
           isPathMatchingExpr(existing.args[0], existing.args[1], steps, 0)
         ) {
           return existing;
@@ -1462,7 +1522,7 @@ export const createExpressions = () => {
     }
     const pending: PendingPathLambda = {
       kind: "pending",
-      steps: steps.slice(),
+      steps: cloneSteps(steps),
       holeIndex,
       exactHash2,
       structHash,
@@ -1471,7 +1531,7 @@ export const createExpressions = () => {
     };
     if (exactBucket === undefined) pendingByExact.set(exactHash, [pending]);
     else exactBucket.push(pending);
-    if (bucket === undefined) binders.set(bucketKey, [pending]);
+    if (bucket === undefined) emptyLamBinders.set(bucketKey, [pending]);
     else bucket.push(pending);
     if (steps.length === 0) identityLambda = pending;
     createdCount += steps.length + 2;
@@ -1490,13 +1550,16 @@ export const createExpressions = () => {
     eapp1ById,
     eapp2,
     eapp2ById,
+    peekApp2ById,
     eeq,
     eneq,
     enot,
+    peekNot,
     binary,
     binder,
     registerPathLambda,
     getRootPathTrie,
+    getPathHandle,
     stepPathNot,
     stepPathApp,
     materializeLambda,
