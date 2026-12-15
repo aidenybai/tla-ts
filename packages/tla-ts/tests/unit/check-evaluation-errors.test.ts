@@ -546,6 +546,34 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      'Request(s) ==\n  LET m == [type |-> SUBSET "req", src |-> s]\n  IN msgs\' = msgs \\cup {m}\nNext == \\E s \\in {1, 2} : Request(s)',
+      [
+        "line 6, col 14 to line 6, col 26 of module M",
+        "line 5, col 12 to line 5, col 45 of module M",
+        "line 5, col 22 to line 5, col 33 of module M",
+      ],
+    ],
+    [
+      'Next == \\E s \\in {1, 2} : LET m == [type |-> SUBSET "req", src |-> s] IN msgs\' = msgs \\cup {m}',
+      [
+        "line 4, col 82 to line 4, col 94 of module M",
+        "line 4, col 36 to line 4, col 69 of module M",
+        "line 4, col 46 to line 4, col 57 of module M",
+      ],
+    ],
+  ])(
+    "reports the sources of a LET value in a failed successor, which TLC's Tool#getActions leaves unbound and builds again: %s",
+    async (definitions, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLE msgs\nInit == msgs = {}\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
       '[c : {"a", "b"}, a : b]',
       [
         "line 5, col 48 to line 5, col 74 of module M",
