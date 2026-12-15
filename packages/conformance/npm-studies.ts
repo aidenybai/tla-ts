@@ -273375,4 +273375,274 @@ index 2920751..a86dd6f 100644
    args.sort();
 `,
   },
+  {
+    name: "gql-float-old",
+    version: "17.1.0",
+    file: "src/type/scalars.ts",
+    line: 141,
+    project: "graphql",
+    slug: "graphql-float-infinity",
+    title: "a float literal that overflows a double is accepted as infinity",
+    summary:
+      "graphql accepts `1e400` where a `Float` argument is expected: validation reports no error, the resolver receives `Infinity`, and the JSON response prints that value as `null`. A caller that checks the field's value for finiteness sees a number that came from nowhere, and a numeric default in a schema behaves the same way. No CVE covers 17.1.0.",
+    example:
+      "the record runs three overflowing literals through execution and nine ordinary ones. On 17.1.0 each overflowing literal reaches the resolver as a non-finite number; with the record's patch each is rejected with `Float cannot represent non-finite value`, while ordinary floats, the maximum double, `Int` range checks and string rejection keep their results.",
+    cause:
+      "the literal coercion returns `parseFloat` of the token with no finiteness check, while the variable coercion already rejects a non-finite number, so only the literal path leaks. The patch throws the same kind of error the variable path does, naming the token.",
+    action: "CoerceFloatLiteral()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noNonFiniteFloat",
+    property:
+      "the record executes three overflowing Float literals and nine ordinary ones, and `noNonFiniteFloat` requires the overflowing ones to be rejected before the resolver runs while the ordinary ones keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CoerceFloatLiteral>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CoerceFloatLiteral = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noNonFiniteFloat = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { buildSchema, execute, parse, validate } from "./module.js";
+
+const schema = buildSchema("type Query { readFloat(x: Float): String }");
+
+const run = (source) => {
+  const seen = [];
+  const result = execute({
+    schema,
+    document: parse(source),
+    rootValue: {
+      readFloat: (args) => {
+        seen.push(args.x);
+        return "ok";
+      },
+    },
+  });
+  return { seen, result };
+};
+
+let leakCount = 0;
+let fixedCount = 0;
+let controlsOk = true;
+
+for (const literal of ["1e400", "-1e400", "1e309"]) {
+  const { seen, result } = run("{ readFloat(x: " + literal + ") }");
+  if (seen.length === 1 && !Number.isFinite(seen[0])) leakCount++;
+  if (seen.length === 0 && result.errors?.length === 1 && result.errors[0].message.includes("non-finite")) fixedCount++;
+}
+
+if (run("{ readFloat(x: 1.5) }").seen[0] !== 1.5) controlsOk = false;
+if (run("{ readFloat(x: -0.25) }").seen[0] !== -0.25) controlsOk = false;
+if (run("{ readFloat(x: 1.7976931348623157e308) }").seen[0] !== Number.MAX_VALUE) controlsOk = false;
+if (run("{ readFloat(x: 1) }").seen[0] !== 1) controlsOk = false;
+if (run('{ readFloat(x: "x") }').result.errors?.length !== 1) controlsOk = false;
+if (validate(schema, parse("{ readFloat(x: 1.5) }")).length !== 0) controlsOk = false;
+if (validate(schema, parse('{ readFloat(x: "x") }')).length !== 1) controlsOk = false;
+
+const intSchema = buildSchema("type Query { readInt(x: Int): String }");
+if (validate(intSchema, parse("{ readInt(x: 2147483648) }")).length !== 1) controlsOk = false;
+if (validate(intSchema, parse("{ readInt(x: -2147483648) }")).length !== 0) controlsOk = false;
+
+console.log(JSON.stringify({ leaked: leakCount > 0, fixed: fixedCount === 3, controls: controlsOk }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/type/scalars.ts b/src/type/scalars.ts
+index 712f270ca..b71ffb738 100644
+--- a/src/type/scalars.ts
++++ b/src/type/scalars.ts
+@@ -140,3 +140,10 @@ export const GraphQLFloat: GraphQLScalarType<number> =
+       }
+-      return parseFloat(valueNode.value);
++      const num = parseFloat(valueNode.value);
++      if (!Number.isFinite(num)) {
++        throw new GraphQLError(
++          \`Float cannot represent non-finite value: \${valueNode.value}\`,
++          { nodes: valueNode },
++        );
++      }
++      return num;
+     },
+`,
+  },
+  {
+    name: "gql-oneof-old",
+    version: "17.1.0",
+    file: "src/validation/rules/VariablesInAllowedPositionRule.ts",
+    line: 115,
+    project: "graphql",
+    slug: "graphql-oneof-variable-position",
+    title: "a nullable variable on a one of field passes validation in a non-null position",
+    summary:
+      "graphql skips its one of input object check when the input object sits in a non-null position, so `query ($cat: String) { addPet(pet: { cat: $cat }) }` validates even though the argument is `PetInput!`. The same usage is rejected when the argument is nullable, so a stricter position accepts what a looser one rejects, and a request that sends `null` fails during execution instead of at validation. No CVE covers 17.1.0.",
+    example:
+      "the record validates the same nullable-variable usage in a non-null argument and in a nullable one, then checks six other documents and two executions. On 17.1.0 the non-null position reports no error; with the record's patch it reports the same one-of error as the nullable position, while whole-object variables, literal values and execution results are unchanged.",
+    cause:
+      "the rule tests for an input object on the raw parent type, which inside a non-null argument is `PetInput!` and inside a non-null list item is `[PetInput!]`, so the one-of branch never runs there. The patch records whether the variable is the value of an input object field and unwraps the parent type, which also closes the list positions without flagging a variable that stands for the whole object.",
+    action: "ValidateOneOfArgument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "validatesOneOf",
+    property:
+      "the record validates a nullable variable on a one-of field in two positions and six other documents, then executes two requests, and `validatesOneOf` requires both positions to report the same error while the other documents and executions keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ValidateOneOfArgument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ValidateOneOfArgument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const validatesOneOf = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { buildSchema, execute, parse, validate } from "./module.js";
+
+const schema = buildSchema(
+  "input PetInput @oneOf { cat: String, dog: String } " +
+    "type Query { addPet(pet: PetInput!): String optPet(pet: PetInput): String }",
+);
+
+const errorsOf = (source) => validate(schema, parse(source)).map((error) => error.message);
+
+let leakCount = 0;
+let fixedCount = 0;
+let controlsOk = true;
+
+const leakedSources = [
+  "query ($name: String) { addPet(pet: { cat: $name }) }",
+  "query ($cat: String) { addPet(pet: { cat: $cat }) }",
+];
+for (const source of leakedSources) {
+  const messages = errorsOf(source);
+  if (messages.length === 0) leakCount++;
+  if (messages.length === 1 && messages[0].includes("must be non-nullable to be used for OneOf")) fixedCount++;
+}
+
+if (errorsOf("query ($name: String) { optPet(pet: { cat: $name }) }").length !== 1) controlsOk = false;
+if (errorsOf("query ($name: String!) { addPet(pet: { cat: $name }) }").length !== 0) controlsOk = false;
+if (errorsOf("{ addPet(pet: { cat: null }) }").length !== 1) controlsOk = false;
+if (errorsOf('{ addPet(pet: { cat: "x" }) }').length !== 0) controlsOk = false;
+if (errorsOf("query ($pet: PetInput) { optPet(pet: $pet) }").length !== 0) controlsOk = false;
+if (errorsOf("query ($pet: PetInput) { addPet(pet: $pet) }").length !== 1) controlsOk = false;
+if (errorsOf("query ($pet: PetInput) { addPet(pet: $pet) }")[0].includes("must be non-nullable")) controlsOk = false;
+if (errorsOf('{ addPet(pet: { cat: "x", dog: "y" }) }').length !== 1) controlsOk = false;
+
+const failed = execute({
+  schema,
+  document: parse("query ($name: String) { addPet(pet: { cat: $name }) }"),
+  rootValue: { addPet: (args) => JSON.stringify(args.pet) },
+  variableValues: { name: null },
+});
+if (failed.errors?.length !== 1 || failed.data?.addPet !== null) controlsOk = false;
+
+const ok = execute({
+  schema,
+  document: parse("query ($name: String) { addPet(pet: { cat: $name }) }"),
+  rootValue: { addPet: (args) => JSON.stringify(args.pet) },
+  variableValues: { name: "Tom" },
+});
+if (ok.errors !== undefined || ok.data?.addPet !== '{"cat":"Tom"}') controlsOk = false;
+
+console.log(JSON.stringify({ leaked: leakCount > 0, fixed: fixedCount === leakedSources.length, controls: controlsOk }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/validation/ValidationContext.ts b/src/validation/ValidationContext.ts
+index 6e1f32892..22ff0d8a9 100644
+--- a/src/validation/ValidationContext.ts
++++ b/src/validation/ValidationContext.ts
+@@ -42,2 +42,3 @@ interface VariableUsage {
+   readonly parentType: Maybe<GraphQLInputType>;
++  readonly isObjectField: boolean;
+   readonly defaultValue: unknown;
+@@ -420,2 +421,3 @@ export class ValidationContext extends ASTValidationContext {
+         node.kind === Kind.FRAGMENT_DEFINITION ? node : undefined;
++      let isObjectField = false;
+       visit(
+@@ -424,2 +426,5 @@ export class ValidationContext extends ASTValidationContext {
+           VariableDefinition: () => false,
++          ObjectField(field) {
++            isObjectField = field.value.kind === Kind.VARIABLE;
++          },
+           Variable(variable) {
+@@ -438,2 +443,3 @@ export class ValidationContext extends ASTValidationContext {
+               parentType: typeInfo.getParentInputType(),
++              isObjectField,
+               defaultValue: typeInfo.getDefaultValue(),
+@@ -441,2 +447,3 @@ export class ValidationContext extends ASTValidationContext {
+             });
++            isObjectField = false;
+           },
+diff --git a/src/validation/rules/VariablesInAllowedPositionRule.ts b/src/validation/rules/VariablesInAllowedPositionRule.ts
+index a71d8ecc1..3a64b6534 100644
+--- a/src/validation/rules/VariablesInAllowedPositionRule.ts
++++ b/src/validation/rules/VariablesInAllowedPositionRule.ts
+@@ -12,2 +12,3 @@ import type { GraphQLType } from '../../type/definition.ts';
+ import {
++  getNamedType,
+   isInputObjectType,
+@@ -81,2 +82,3 @@ export function VariablesInAllowedPositionRule(
+           parentType,
++          isObjectField,
+           defaultValue,
+@@ -114,5 +116,7 @@ export function VariablesInAllowedPositionRule(
+ 
++            const namedParentType = parentType && getNamedType(parentType);
+             if (
+-              isInputObjectType(parentType) &&
+-              parentType.isOneOf &&
++              isObjectField &&
++              isInputObjectType(namedParentType) &&
++              namedParentType.isOneOf &&
+               isNullableType(varType)
+@@ -121,3 +125,3 @@ export function VariablesInAllowedPositionRule(
+                 new GraphQLError(
+-                  \`Variable "$\${varName}" is of type "\${varType}" but must be non-nullable to be used for OneOf Input Object "\${parentType}".\`,
++                  \`Variable "$\${varName}" is of type "\${varType}" but must be non-nullable to be used for OneOf Input Object "\${namedParentType}".\`,
+                   { nodes: [varDef, node] },
+`,
+  },
 ];

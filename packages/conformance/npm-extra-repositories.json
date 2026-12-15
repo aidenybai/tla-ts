@@ -1103,5 +1103,15 @@
     "name": "picomatch-range-old",
     "repository": "https://github.com/micromatch/picomatch.git",
     "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "gql-float-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "gql-oneof-old",
+    "repository": "https://github.com/graphql/graphql-js.git",
+    "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
   }
 ]
