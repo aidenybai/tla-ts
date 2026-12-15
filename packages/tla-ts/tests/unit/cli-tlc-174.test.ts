@@ -12,7 +12,7 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
   const check174 = (name: string) =>
     cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
 
-  const simulate174 = (directory: string, name: string, depth: string) =>
+  const simulate174 = (directory: string, name: string, depth: string, ...args: string[]) =>
     cli.runCliWith(directory, [
       "-cp",
       JAR_174,
@@ -23,6 +23,7 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
       "num=1",
       "-depth",
       depth,
+      ...args,
       `${name}.tla`,
     ]);
 
@@ -82,6 +83,12 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
     expect(result.stdout).toContain(
       "@!@!@STARTMSG 2217:4 @!@!@\n1: <Initial predicate>\nx = 0\n\n@!@!@ENDMSG 2217 @!@!@\n",
     );
+  });
+
+  it("counts generated successors once in simulation coverage", () => {
+    const result = simulate174("tlc-174", "Climb", "1", "-coverage", "1");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("<Step line 5, col 1 to line 5, col 7 of module Climb>: 0:1\n");
   });
 
   it("ends a successful simulation with one progress message and no trace statistics", () => {

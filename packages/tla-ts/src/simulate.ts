@@ -789,7 +789,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       }
       if (shouldCheckCandidates && !satisfiesConstraints(node.state, current.state)) return false;
       if (keptSuccessors.length === getSetBound()) throw new TlaTooManyStatesError();
-      if (coverage && coveredAction) coverage.secondary[coveredAction.node]++;
+      if (coverage && coveredAction && !is174) coverage.secondary[coveredAction.node]++;
       keptSuccessors.push(node);
       if (generator) generator.kept++;
       return false;
