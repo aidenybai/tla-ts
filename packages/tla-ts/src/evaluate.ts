@@ -1007,6 +1007,28 @@ export const forEachBoundElement = (
   return visitBound(bounds.length - 1, scope);
 };
 
+export const getBoundScopes = (
+  bounds: Bound[],
+  sets: ReturnType<typeof getQuantifierElements>[],
+  scope: Scope | undefined,
+) => {
+  const sizes = sets.map((set) => getElementCount(set));
+  const count = sizes.reduce((total, size) => total * size, 1);
+  const getScopeAt = (position: number) => {
+    let boundScope = scope;
+    let divisor = count;
+    for (let index = sets.length - 1; index >= 0; index--) {
+      divisor /= sizes[index];
+      const element = getElementAt(sets[index], Math.floor(position / divisor) % sizes[index]);
+      boundScope = bindPattern(boundScope, bounds[index].pattern, element);
+    }
+    return boundScope;
+  };
+  return { count, getScopeAt };
+};
+
+export type BoundScopes = ReturnType<typeof getBoundScopes>;
+
 export const forEachBinding = (
   bounds: Bound[],
   context: Context,
