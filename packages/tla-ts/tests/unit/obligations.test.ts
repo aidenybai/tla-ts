@@ -8,6 +8,33 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it.each([
+    ['Op == "===="\t ====', 13, 13],
+    ['Op == "====" (*\t*) ====', 16, 13],
+    ['Op == "a\tb"', 9, 6],
+    ['Op == "a\\\tb"', 10, 6],
+    ['Op ==\t"broken', 6, 6],
+    ["Op == TRUE (*\t", 14, 11],
+  ])("stops at the tab in %j and reports the last complete token", (body, tab, end) => {
+    const warnings: string[] = [];
+    expect(() =>
+      getObligations(
+        [{ file: "Test.tla", source: `---- MODULE Test ----\n${body}\n====` }],
+        () => undefined,
+        {
+          onWarning: (warning) => {
+            if (warning.channel === "stderr") warnings.push(warning.text);
+          },
+        },
+      ),
+    ).toThrow('Could not parse "Test.tla" successfully.');
+    expect(warnings).toEqual([
+      `File "Test.tla", line 2, character ${tab}\nUnexpected TAB character. TLAPS does not handle TAB characters in source files.`,
+      `File "Test.tla", line 2, character ${end}\nUnexpected EOF`,
+      'File "<unknown>":\nError: Could not parse "Test.tla" successfully.',
+    ]);
+  });
+
   it("keeps a recursive function reference in the second CASE arm", () => {
     const texts = getTexts(
       "f[n \\in Nat] == CASE n = 0 -> 0 [] n > 0 -> f[n-1]\nTHEOREM f[0] = 0 BY DEF f",

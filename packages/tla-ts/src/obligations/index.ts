@@ -24,7 +24,7 @@ import { getUnique, type Counter, type ObligationKind } from "./proof";
 import type { OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
-import { tokenize, MODULE_HEADER, type Token } from "../lexer";
+import { tokenize, MODULE_HEADER } from "../lexer";
 import { parse } from "../parser";
 import type { Module } from "../ast";
 
@@ -58,34 +58,8 @@ interface ObligationOptions {
   printing?: PrinterOptions;
 }
 
-const END_FAILURE = "Unexpected EOF";
-
 export const formatLocus = (locus: Locus | undefined) =>
   locus ? `${locus.startLine}:${locus.startColumn}:${locus.endLine}:${locus.endColumn}` : "";
-
-const findTab = (source: string, tokens: Token[]) => {
-  const offset = source.indexOf("\t", source.search(MODULE_HEADER));
-  if (offset === -1) return undefined;
-  const lines = source.split("\n");
-  const endLine = tokens.at(-1)?.line ?? lines.length;
-  const moduleEnd =
-    lines.slice(0, endLine - 1).reduce((total, line) => total + line.length + 1, 0) +
-    lines[endLine - 1].indexOf("====");
-  if (offset >= moduleEnd) return undefined;
-  const line = source.slice(0, offset).split("\n").length;
-  const column = offset - source.lastIndexOf("\n", offset - 1);
-  const last = tokens.findLast(
-    (token) =>
-      token.kind !== "End" && (token.line < line || (token.line === line && token.column < column)),
-  );
-  const end: SyntaxFailure = {
-    reason: END_FAILURE,
-    line: last?.line ?? line,
-    column: last ? last.endColumn + 1 : column,
-    isEnd: true,
-  };
-  return { offset, line, column, end };
-};
 
 const catchSyntaxFailure = <Value>(read: () => Value): Value | SyntaxFailure => {
   try {
@@ -99,22 +73,19 @@ const catchSyntaxFailure = <Value>(read: () => Value): Value | SyntaxFailure => 
 const parseSource = (source: string): Module | SyntaxFailure[] => {
   const tokens = catchSyntaxFailure(() => tokenize(source, true));
   if (!Array.isArray(tokens)) return [tokens];
-  const tab = findTab(source, tokens);
-  const parsed = catchSyntaxFailure(() =>
-    tab ? parse(source.slice(0, tab.offset), "tlapm") : parse(source, "tlapm", tokens),
-  );
-  if (tab && (!("reason" in parsed) || parsed.isEnd)) {
-    return [
-      {
-        reason: "Unexpected TAB character. TLAPS does not handle TAB characters in source files.",
-        line: tab.line,
-        column: tab.column,
-        isEnd: false,
-      },
-      "reason" in parsed && parsed.reason === END_FAILURE ? parsed : tab.end,
-    ];
-  }
-  return "reason" in parsed ? [parsed] : parsed;
+  const parsed = catchSyntaxFailure(() => parse(source, "tlapm", tokens));
+  if (!("reason" in parsed)) return parsed;
+  const end = tokens[tokens.length - 1];
+  if (!parsed.isEnd || end.spelling !== "\t") return [parsed];
+  return [
+    {
+      reason: "Unexpected TAB character. TLAPS does not handle TAB characters in source files.",
+      line: end.line,
+      column: end.column,
+      isEnd: false,
+    },
+    parsed,
+  ];
 };
 
 const loadMule = (

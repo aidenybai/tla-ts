@@ -559,11 +559,11 @@ class Lexer {
   }
 }
 
-export const scanTokens = (source: string, isTlapm: boolean): Token[] => {
-  const headerMatch = MODULE_HEADER.exec(source);
+export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
+  const headerMatch = MODULE_HEADER.exec(input);
   if (!headerMatch) {
     // SANY skips the text before a module header, so it fails at the end of the file.
-    const end = getEndOfFile(source);
+    const end = getEndOfFile(input);
     const reason = "Expected a module header such as ---- MODULE Name ----";
     throw new TlaSyntaxError(`${reason} at line ${end.line}, column ${end.column}`, undefined, {
       reason,
@@ -572,6 +572,8 @@ export const scanTokens = (source: string, isTlapm: boolean): Token[] => {
       isEnd: true,
     });
   }
+  const tab = isTlapm ? input.indexOf("\t", headerMatch.index) : -1;
+  const source = tab === -1 ? input : input.slice(0, tab);
   const lineRest = /[^\n\r]*/y;
   const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
   const names = new Map<string, string>();
@@ -585,7 +587,7 @@ export const scanTokens = (source: string, isTlapm: boolean): Token[] => {
   const tokens = lexer.tokens;
   let moduleDepth = 0;
 
-  while (lexer.index < source.length) {
+  scan: while (lexer.index < source.length) {
     const index = lexer.index;
     const code = source.charCodeAt(index);
 
@@ -612,6 +614,7 @@ export const scanTokens = (source: string, isTlapm: boolean): Token[] => {
         const mark = commentMark.exec(source)?.[0];
         if (mark === undefined) {
           lexer.index = source.length;
+          if (lexer.index === tab) break scan;
           throw lexer.createError("Unterminated comment");
         }
         lexer.index = commentMark.lastIndex;
@@ -657,10 +660,15 @@ export const scanTokens = (source: string, isTlapm: boolean): Token[] => {
       while (source.charCodeAt(lexer.index) !== CODE_QUOTE) {
         const next = source.charCodeAt(lexer.index);
         if (lexer.index >= source.length || next === CODE_NEWLINE || next === CODE_RETURN) {
+          if (lexer.index === tab) break scan;
           throw lexer.createError("Unterminated string");
         }
         if (next === CODE_BACKSLASH) {
           const escaped = source[lexer.index + 1];
+          if (lexer.index + 1 === tab) {
+            lexer.index++;
+            break scan;
+          }
           if (escaped === undefined || !'ntrf\\"'.includes(escaped)) {
             throw lexer.createError("Invalid escape in string");
           }
@@ -757,7 +765,7 @@ export const scanTokens = (source: string, isTlapm: boolean): Token[] => {
   tokens.push({
     kind: "End",
     text: "",
-    spelling: undefined,
+    spelling: lexer.index === tab ? "\t" : undefined,
     line: lexer.line,
     column: endColumn,
     endColumn,
