@@ -1608,5 +1608,15 @@
     "name": "hljs-ini-old",
     "repository": "https://github.com/highlightjs/highlight.js.git",
     "commit": "8c9ed72808fb2a58180a0f2a128262a0cb67280b"
+  },
+  {
+    "name": "mysql2-zerodate-old",
+    "repository": "https://github.com/sidorares/node-mysql2.git",
+    "commit": "be78792dd66536256d6eaf40c95cea1a6845d4ff"
+  },
+  {
+    "name": "pgarray-quote-old",
+    "repository": "https://github.com/bendrucker/postgres-array.git",
+    "commit": "3d215dbec63d9f799cfda1438a07b657bb51748b"
   }
 ]

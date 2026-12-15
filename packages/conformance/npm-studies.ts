@@ -285847,4 +285847,216 @@ index 5d3d96f3..5f16a143 100644
      regex.lookahead(/\\s*=\\s*[^#\\s]/)
 `,
   },
+  {
+    name: "mysql2-zerodate-old",
+    version: "3.27.0",
+    file: "lib/packets/packet.js",
+    line: 870,
+    project: "mysql2",
+    slug: "mysql2-zero-date-text",
+    title: "the zero date is decoded as eighteen ninety nine through one protocol only",
+    summary:
+      "a date column holding the zero date decodes to the last day of November eighteen ninety nine when the row arrives through the text protocol, while the same stored value decodes to an invalid date through the binary protocol. One row therefore yields two different values depending on the api used, and the text value is a date the server never stored, so writing it back replaces the zero date and an invalid date check never fires on that path. No CVE covers 3.27.0.",
+    example:
+      "the record decodes the zero date through both protocols and three ordinary dates through both. On 3.27.0 the text zero date is eighteen ninety nine; with the record's patch both protocols answer an invalid date, and the three ordinary dates decode identically in both.",
+    cause:
+      "the text parser passes the parsed year, month and day to the date helper without the zero date check that the binary reader already performs, and a month below one sends the constructor into the previous year. The patch returns an invalid date when the three fields are zero.",
+    action: "CheckZeroDate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "zeroDateDecodesCorrectly",
+    property:
+      "the record decodes the zero date and three ordinary dates through both protocols, and `zeroDateDecodesCorrectly` requires both zero dates to be invalid while the ordinary dates keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckZeroDate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-mysql2date.ts",
+    dependencies: [
+      "long@5.3.2",
+      "iconv-lite@0.7.3",
+      "safer-buffer@2.1.2",
+      "lru.min@1.1.5",
+      "generate-function@2.3.1",
+      "is-property@1.0.2",
+      "sql-escaper@1.10.5",
+      "aws-ssl-profiles@1.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckZeroDate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const zeroDateDecodesCorrectly = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { parseTextDate, parseBinaryDate } from "./module.js";
+
+const sameValue = (left, right) => {
+  const isLeftInvalid = Number.isNaN(left.getTime());
+  const isRightInvalid = Number.isNaN(right.getTime());
+  if (isLeftInvalid || isRightInvalid) return isLeftInvalid === isRightInvalid;
+  return left.getTime() === right.getTime();
+};
+
+const zeroText = parseTextDate("0000-00-00");
+const zeroBinary = parseBinaryDate([0]);
+
+const leaked = !Number.isNaN(zeroText.getTime()) && zeroText.getFullYear() === 1899;
+const fixed = Number.isNaN(zeroText.getTime()) && Number.isNaN(zeroBinary.getTime());
+
+const controls =
+  sameValue(parseTextDate("2024-03-05"), parseBinaryDate([4, 0xe8, 0x07, 3, 5])) &&
+  sameValue(parseTextDate("9999-12-31"), parseBinaryDate([4, 0x0f, 0x27, 12, 31])) &&
+  sameValue(parseTextDate("0000-01-01"), parseBinaryDate([4, 0, 0, 1, 1]));
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/packets/packet.js b/lib/packets/packet.js
+index cba087e..12f1ee6 100644
+--- a/lib/packets/packet.js
++++ b/lib/packets/packet.js
+@@ -868,2 +868,6 @@ class Packet {
+     const d = this.parseInt(2);
++    // the zero date has no JS Date; answer like readDateTime, not 1899-11-30
++    if (y + m + d === 0) {
++      return new Date(NaN);
++    }
+     if (!timezone || timezone === 'local') {
+`,
+  },
+  {
+    name: "pgarray-quote-old",
+    version: "3.0.4",
+    file: "index.js",
+    line: 71,
+    project: "postgres-array",
+    slug: "postgres-array-unterminated-quote",
+    title: "an array literal with an unterminated quoted element never returns",
+    summary:
+      "when a quoted element has no closing quote the parser rewinds its scan position to less than zero, and the enclosing loop turns that into zero, so the whole literal is parsed again and appends one more nested array each pass. The call neither returns nor throws: it grows the heap until the process aborts, while every other malformed literal is rejected with an error, so one bad value takes the whole process down. No CVE covers 3.0.4.",
+    example:
+      "the record parses an unterminated literal and three controls in a worker so a call that never returns can be observed. On 3.0.4 the unterminated call does not return; with the record's patch it throws, and the escaped quote, numeric literal and surplus brace keep their results.",
+    cause:
+      "the search for the closing quote returns minus one when the last quote was escaped, and nothing checks that before assigning it to the scan position, so the loop restarts from the first byte. The patch throws when no closing quote is found.",
+    action: "CheckUnterminatedQuote()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsUnterminatedQuote",
+    property:
+      "the record parses four literals in a worker, and `rejectsUnterminatedQuote` requires the unterminated one to return by throwing while the other three keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckUnterminatedQuote>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-pgarr.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckUnterminatedQuote = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsUnterminatedQuote = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { Worker } from "node:worker_threads";
+
+const moduleUrl = new URL("./module.js", import.meta.url).href;
+
+const workerCode =
+  'const { parentPort, workerData } = require("node:worker_threads");' +
+  "import(workerData.url).then(function (loaded) {" +
+  "  try {" +
+  "    parentPort.postMessage({ ok: true, value: loaded.parseArray(workerData.text) });" +
+  "  } catch (error) {" +
+  "    parentPort.postMessage({ ok: false, error: error.message });" +
+  "  }" +
+  "});";
+
+const parseInWorker = (text) =>
+  new Promise((resolve) => {
+    const worker = new Worker(workerCode, { eval: true, workerData: { url: moduleUrl, text } });
+    const timer = setTimeout(() => {
+      worker.terminate();
+      resolve({ ok: false, error: "did not return" });
+    }, 2000);
+    worker.on("message", (result) => {
+      clearTimeout(timer);
+      worker.terminate();
+      resolve(result);
+    });
+    worker.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: error.message });
+    });
+  });
+
+const unbalanced = await parseInWorker('{"\\\\"}');
+const escapedQuote = await parseInWorker('{"a\\\\"b","c"}');
+const numbers = await parseInWorker("{1,2}");
+const surplusBrace = await parseInWorker("{a}}");
+
+const leaked = unbalanced.ok === false && unbalanced.error === "did not return";
+const fixed = unbalanced.ok === false && unbalanced.error !== "did not return";
+
+const controls =
+  escapedQuote.ok === true &&
+  escapedQuote.value.length === 2 &&
+  escapedQuote.value[0] === 'a"b' &&
+  escapedQuote.value[1] === "c" &&
+  numbers.ok === true &&
+  numbers.value.join(",") === "1,2" &&
+  surplusBrace.ok === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 3383d2b..ff9a356 100644
+--- a/index.js
++++ b/index.js
+@@ -70,2 +70,5 @@ function makeParseArrayWithTransform (transform) {
+         }
++        if (dquot === -1) {
++          throw new Error('Invalid array text - unterminated quote')
++        }
+         position = dquot
+`,
+  },
 ];
