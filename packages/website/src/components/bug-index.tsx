@@ -104,6 +104,7 @@ const BugIndexChart = () => {
               <a
                 key={bug.slug}
                 href={`${BUGS_ROUTE}/${bug.slug}`}
+                aria-label={`${bug.project}. ${bug.title}`}
                 tabIndex={-1}
                 onPointerEnter={() => setHoveredBug(bug)}
                 className={cn(
