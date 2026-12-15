@@ -696,6 +696,10 @@ describe("typed tier matches TLC", () => {
     ["", "x < 0 /\\ <<x>> \\in [1..2147483647 -> Int] /\\ x' = 1"],
     ["S == 1..2147483647", "x < 0 /\\ x' = Cardinality(S \\cup {x})"],
     ["S == SUBSET (1..30)", "x < 0 /\\ x' = Cardinality(S \\cup {{x}})"],
+    [
+      "S == UNION ([a: [1..12 -> 0..3]] \\cup [b: 1..3])",
+      "x < 0 /\\ x' = IF {} \\in S THEN 1 ELSE 2",
+    ],
   ])(
     "compiles no constant set too large to enumerate, which TLC never enumerates in a disabled action: %s Next == %s",
     async (definition, next) => {
