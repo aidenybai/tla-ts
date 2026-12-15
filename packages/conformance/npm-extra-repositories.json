@@ -343,5 +343,15 @@
     "name": "jws",
     "repository": "https://github.com/brianloveswords/node-jws.git",
     "commit": "7d4a0717a74edc59c3154a8f11d701af376060f6"
+  },
+  {
+    "name": "ejs",
+    "repository": "https://github.com/mde/ejs.git",
+    "commit": "80bf3d7dcc20dffa38686a58b4e0ba70d5cac8a1"
+  },
+  {
+    "name": "express",
+    "repository": "https://github.com/expressjs/express.git",
+    "commit": "8368dc178af16b91b576c4c1d135f701a0007e5d"
   }
 ]

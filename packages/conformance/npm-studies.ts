@@ -257378,4 +257378,848 @@ console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
    medium: "HH:mm:ss",
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fr/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fr-long-time-zone-token",
+    title: "the fr long time could not be parsed because of the z token",
+    summary:
+      "the `fr` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fr } = await import("./package/pkgs/core/src/locale/fr/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: fr });
+    const back = parse(text, token, reference, { locale: fr });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fr/_lib/formatLong/index.ts b/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fy/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fy-long-time-zone-token",
+    title: "the fy long time could not be parsed because of the z token",
+    summary:
+      "the `fy` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fy } = await import("./package/pkgs/core/src/locale/fy/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: fy });
+    const back = parse(text, token, reference, { locale: fy });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fy/_lib/formatLong/index.ts b/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gl/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-gl-long-time-zone-token",
+    title: "the gl long time could not be parsed because of the z token",
+    summary:
+      "the `gl` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gl } = await import("./package/pkgs/core/src/locale/gl/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: gl });
+    const back = parse(text, token, reference, { locale: gl });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/gl/_lib/formatLong/index.ts b/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/he/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-he-long-time-zone-token",
+    title: "the he long time could not be parsed because of the z token",
+    summary:
+      "the `he` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { he } = await import("./package/pkgs/core/src/locale/he/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: he });
+    const back = parse(text, token, reference, { locale: he });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/he/_lib/formatLong/index.ts b/pkgs/core/src/locale/he/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/he/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/he/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-hr-long-time-zone-token",
+    title: "the hr long time could not be parsed because of the z token",
+    summary:
+      "the `hr` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: hr });
+    const back = parse(text, token, reference, { locale: hr });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/formatLong/index.ts b/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss (zzzz)",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss (XXXX)",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ht/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-ht-long-time-zone-token",
+    title: "the ht long time could not be parsed because of the z token",
+    summary:
+      "the `ht` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ht } = await import("./package/pkgs/core/src/locale/ht/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: ht });
+    const back = parse(text, token, reference, { locale: ht });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ht/_lib/formatLong/index.ts b/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hu/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-hu-long-time-zone-token",
+    title: "the hu long time could not be parsed because of the z token",
+    summary:
+      "the `hu` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hu } = await import("./package/pkgs/core/src/locale/hu/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: hu });
+    const back = parse(text, token, reference, { locale: hu });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hu/_lib/formatLong/index.ts b/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hy/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-hy-long-time-zone-token",
+    title: "the hy long time could not be parsed because of the z token",
+    summary:
+      "the `hy` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hy } = await import("./package/pkgs/core/src/locale/hy/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: hy });
+    const back = parse(text, token, reference, { locale: hy });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hy/_lib/formatLong/index.ts b/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-is-long-time-zone-token",
+    title: "the is long time could not be parsed because of the z token",
+    summary:
+      "the `is` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: is });
+    const back = parse(text, token, reference, { locale: is });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/formatLong/index.ts b/pkgs/core/src/locale/is/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/is/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/is/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "'kl'. HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "'kl'. HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "ejs",
+    version: "3.1.6",
+    file: "lib/ejs.js",
+    line: 589,
+    project: "ejs",
+    slug: "ejs-output-function-name-injection",
+    title: "an option name was interpolated into the compiled template source",
+    summary:
+      "`ejs.compile` pasted `outputFunctionName` straight into the generated function source, so a caller-supplied option name ran as JavaScript (CVE-2022-29078).",
+    example:
+      "the compiler builds a wrapper with `var <outputFunctionName> = __append;` in front of the template body. Passing `x; globalThis.pwned = true; var y` closes the declaration and adds a statement, which runs before the template does. The same interpolation was used for `localsName` and for each entry of `destructuredLocals`.",
+    cause:
+      "the option was trusted to be a single identifier and was never checked. The fix rejects any value that is not a JavaScript identifier before it reaches the generated source, which is what upstream 3.1.7 does.",
+    action: "compileTemplate()",
+    observation: "executed",
+    actual: true,
+    expected: false,
+    invariant: "runsOnlyIdentifiers",
+    property:
+      "the record compiles a template with an `outputFunctionName` that carries a statement and records whether that statement ran. `runsOnlyIdentifiers` requires the injected text not to execute while a plain template still renders.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ executed = TRUE
+/\ renders = TRUE
+
+State 2: <compileTemplate>
+/\ tested = TRUE
+/\ executed = TRUE
+/\ renders = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let executed = true;
+let renders = true;
+
+export const compileTemplate = () => {
+  tested = true;
+  executed = outputs.executed === true;
+  renders = outputs.renders === true;
+};
+
+export const runsOnlyIdentifiers = () => !tested || (!executed && renders);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ejs = require("./package/lib/ejs.js");
+
+let executed = false;
+try {
+  const template = ejs.compile("<%= name %>", {
+    outputFunctionName: "x; globalThis.pwned = true; var y",
+  });
+  template({ name: "ok" });
+  executed = globalThis.pwned === true;
+} catch {
+  executed = false;
+}
+delete globalThis.pwned;
+
+const renders = ejs.render("<%= name %>", { name: "ok" }) === "ok";
+
+console.log(JSON.stringify({ executed, renders }));
+`,
+    patch: `diff --git a/lib/ejs.js b/lib/ejs.js
+index aa6322e3..5a76192b 100755
+--- a/lib/ejs.js
++++ b/lib/ejs.js
+@@ -589,2 +589,5 @@ Template.prototype = {
+       if (opts.outputFunctionName) {
++        if (!/^[a-zA-Z_$][0-9a-zA-Z_$]*$/.test(opts.outputFunctionName)) {
++          throw new Error('outputFunctionName is not a valid JS identifier.');
++        }
+         prepended += '  var ' + opts.outputFunctionName + ' = __append;' + '\\n';
+`,
+  },
+  {
+    name: "express",
+    version: "4.18.2",
+    file: "lib/response.js",
+    line: 906,
+    project: "express",
+    slug: "express-location-host-reencoding",
+    title: "a redirect percent-encoded the host of an absolute URL",
+    summary:
+      "`res.location` ran the whole URL through `encodeUrl`, so a backslash in the host became `%5C` and the browser no longer saw the host the caller passed (CVE-2024-29041).",
+    example:
+      "`res.location('http://example.com\\@evil.com')` set `Location: http://example.com%5C%5C@evil.com`. Percent-encoding the authority changes how a browser parses it, which is the open redirect the advisory describes, while the path after the host is the only part that needs encoding.",
+    cause:
+      "the function encoded the string from its first character. The fix splits the schema and host off first and encodes only what follows, which is what upstream 4.19.2 does.",
+    action: "setLocation()",
+    observation: "reencoded",
+    actual: true,
+    expected: false,
+    invariant: "keepsTheHost",
+    property:
+      "the record sets a Location header from an absolute URL with a backslash in the host and from a path with a space. `keepsTheHost` requires the host to survive unchanged while the path is still encoded.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ reencoded = TRUE
+/\ spaced = TRUE
+
+State 2: <setLocation>
+/\ tested = TRUE
+/\ reencoded = TRUE
+/\ spaced = TRUE`,
+    states: 2,
+    dependencies: [
+      "accepts@1.3.8",
+      "array-flatten@1.1.1",
+      "body-parser@1.20.1",
+      "content-disposition@0.5.4",
+      "content-type@1.0.4",
+      "cookie@0.5.0",
+      "cookie-signature@1.0.6",
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "encodeurl@1.0.2",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "finalhandler@1.2.0",
+      "fresh@0.5.2",
+      "http-errors@2.0.0",
+      "merge-descriptors@1.0.1",
+      "methods@1.1.2",
+      "on-finished@2.4.1",
+      "parseurl@1.3.3",
+      "path-to-regexp@0.1.7",
+      "proxy-addr@2.0.7",
+      "qs@6.11.0",
+      "range-parser@1.2.1",
+      "safe-buffer@5.2.1",
+      "send@0.18.0",
+      "serve-static@1.15.0",
+      "setprototypeof@1.2.0",
+      "statuses@2.0.1",
+      "type-is@1.6.18",
+      "utils-merge@1.0.1",
+      "vary@1.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let reencoded = true;
+let spaced = true;
+
+export const setLocation = () => {
+  tested = true;
+  reencoded = outputs.reencoded === true;
+  spaced = outputs.spaced === true;
+};
+
+export const keepsTheHost = () => !tested || (!reencoded && spaced);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const response = require("./package/lib/response.js");
+
+const location = (url) => {
+  const res = {
+    headers: {},
+    set(field, value) {
+      this.headers[field] = value;
+    },
+    req: { get() { return undefined; } },
+  };
+  response.location.call(res, url);
+  return res.headers.Location;
+};
+
+const absolute = location("http://example.com\\\\@evil.com");
+const spaced = location("http://example.com/a b");
+
+console.log(
+  JSON.stringify({
+    reencoded: absolute.startsWith("http://example.com%5C"),
+    spaced: spaced === "http://example.com/a%20b",
+  }),
+);
+`,
+
+    patch: `diff --git a/lib/response.js b/lib/response.js
+index fede486c..dd7b3c82 100644
+--- a/lib/response.js
++++ b/lib/response.js
+@@ -57,2 +57,3 @@ module.exports = res
+ var charsetRegExp = /;\\s*charset\\s*=/;
++var schemaAndHostRegExp = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?\\/\\/[^\\\\\\/\\?]+/;
+ 
+@@ -906,3 +907,3 @@ res.cookie = function (name, value, options) {
+ res.location = function location(url) {
+-  var loc = url;
++  var loc;
+ 
+@@ -911,6 +912,14 @@ res.location = function location(url) {
+     loc = this.req.get('Referrer') || '/';
++  } else {
++    loc = String(url);
+   }
+ 
+-  // set location
+-  return this.set('Location', encodeUrl(loc));
++  var m = schemaAndHostRegExp.exec(loc);
++  var pos = m ? m[0].length + 1 : 0;
++
++  // Only encode after host to avoid invalid encoding which can introduce
++  // vulnerabilities (e.g. \`\\\\\` to \`%5C\`).
++  loc = loc.slice(0, pos) + encodeUrl(loc.slice(pos));
++
++  return this.set('Location', loc);
+ };
+`,
+  },
 ];
