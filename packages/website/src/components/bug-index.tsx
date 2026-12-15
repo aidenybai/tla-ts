@@ -2,7 +2,8 @@ import { IconChevronSm, IconSearch } from "@pierre/icons";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { BugName, FixLink, ProjectLogo } from "@/components/found-bugs";
+import { BugName, COUNT_FORMAT, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
+import { useInView } from "@/hooks/use-in-view";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -82,14 +83,19 @@ const BugIndexTabs = () => {
   );
 };
 
-const CHART_ROWS = 8;
-const DOWNLOADS_FORMAT = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+const CHART_BARS = 8;
+const NARROW_CHART_BARS = 5;
+
+const getAxisTicks = (peak: number) => {
+  const magnitude = 10 ** Math.floor(Math.log10(peak));
+  const step = peak / magnitude > 3 ? magnitude : magnitude / 2;
+  return Array.from({ length: Math.ceil(peak / step) + 1 }, (_tick, position) => position * step);
+};
 
 const BugIndexChart = () => {
   const index = bugIndexContext.useParts();
+  const chartRef = useRef<HTMLElement>(null);
+  const isInView = useInView(chartRef, { isOnce: true, amount: 0.5 });
   const projects = [...Map.groupBy(index.bugs, (bug) => bug.project)]
     .map((group) => ({
       project: group[0],
@@ -97,40 +103,71 @@ const BugIndexChart = () => {
       downloads: Math.max(...group[1].map((bug) => bug.downloads)),
     }))
     .sort((left, right) => right.downloads - left.downloads)
-    .slice(0, CHART_ROWS);
+    .slice(0, CHART_BARS);
+  const ticks = getAxisTicks(projects[0].downloads);
+  const ceiling = ticks[ticks.length - 1];
   return (
-    <figure className="flex flex-col gap-3 text-sm">
-      <figcaption className="text-faint">
+    <figure ref={chartRef} className="flex flex-col gap-4 text-xs tabular-nums">
+      <figcaption className="text-sm text-faint">
         Weekly npm downloads of the most used packages with a bug
       </figcaption>
-      <div className="grid grid-cols-[auto_1fr_auto] gap-x-4 gap-y-1 tabular-nums">
-        {projects.map((row) => (
-          <button
-            key={row.project}
-            type="button"
-            aria-pressed={index.project === row.project}
-            onClick={() =>
-              index.setProject(index.project === row.project ? undefined : row.project)
-            }
-            className="group col-span-3 grid cursor-pointer grid-cols-subgrid items-center py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
-          >
-            <span className="text-muted-foreground group-hover:text-foreground group-aria-pressed:text-foreground">
-              {row.project}{" "}
-              <span className="text-faint">
-                {row.count} {row.count === 1 ? "bug" : "bugs"}
-              </span>
+      <div className="grid grid-cols-[auto_1fr] gap-x-3">
+        <div className="flex h-48 flex-col-reverse justify-between text-right text-faint">
+          {ticks.map((tick) => (
+            <span key={tick} className="h-0 leading-0">
+              {COUNT_FORMAT.format(tick)}
             </span>
-            <span className="h-2 bg-accent forced-colors:outline forced-colors:outline-[CanvasText]">
-              <span
-                style={{ width: `${(row.downloads / projects[0].downloads) * 100}%` }}
-                className="block h-full bg-muted-foreground group-hover:bg-foreground group-aria-pressed:bg-foreground forced-colors:bg-[CanvasText]"
-              />
+          ))}
+        </div>
+        <div className="relative h-48">
+          <div className="absolute inset-0 flex flex-col justify-between">
+            {ticks.map((tick) => (
+              <span key={tick} className="border-t border-dashed border-border" />
+            ))}
+          </div>
+          <div className="absolute inset-0 flex items-end gap-3 px-2">
+            {projects.map((bar, position) => (
+              <button
+                key={bar.project}
+                type="button"
+                aria-label={`${bar.project}, ${bar.count} bugs, ${COUNT_FORMAT.format(bar.downloads)} downloads per week`}
+                aria-pressed={index.project === bar.project}
+                onClick={() =>
+                  index.setProject(index.project === bar.project ? undefined : bar.project)
+                }
+                className={cn(
+                  "group flex h-full flex-1 cursor-pointer items-end outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint",
+                  position >= NARROW_CHART_BARS && "max-sm:hidden",
+                )}
+              >
+                <span
+                  style={{
+                    height: `${(bar.downloads / ceiling) * 100}%`,
+                    scale: `1 ${isInView ? 1 : 0}`,
+                    transitionDelay: `${position * 40}ms`,
+                  }}
+                  className={cn(
+                    "w-full origin-bottom rounded-t-sm bg-linear-to-b from-syntax-number to-syntax-number/10 transition-[scale,opacity] duration-700 ease-(--ease-out) group-hover:opacity-80 motion-reduce:transition-none forced-colors:bg-[CanvasText]",
+                    index.project !== undefined && index.project !== bar.project && "opacity-30",
+                  )}
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="col-start-2 mt-2 flex gap-3 px-2 text-center leading-tight text-faint">
+          {projects.map((bar, position) => (
+            <span
+              key={bar.project}
+              className={cn(
+                "min-w-0 flex-1 wrap-anywhere",
+                position >= NARROW_CHART_BARS && "max-sm:hidden",
+              )}
+            >
+              {bar.project}
             </span>
-            <span className="text-right text-foreground">
-              {DOWNLOADS_FORMAT.format(row.downloads)}
-            </span>
-          </button>
-        ))}
+          ))}
+        </div>
       </div>
     </figure>
   );
@@ -275,6 +312,7 @@ const BugIndexList = () => {
                   <span className="min-w-0 text-faint tabular-nums sm:flex-1">
                     {row.count.toLocaleString("en-US")} bugs
                   </span>
+                  <ProjectStats bug={row.bug} className="max-sm:hidden" />
                   <Chevron isOpen={row.isOpen} />
                 </button>
               )}
@@ -291,6 +329,7 @@ const BugIndexList = () => {
                   <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
                     {row.bug.title}
                   </span>
+                  {row.isNamed && <ProjectStats bug={row.bug} className="max-sm:hidden" />}
                   <FixLink bug={row.bug} />
                 </>
               )}
