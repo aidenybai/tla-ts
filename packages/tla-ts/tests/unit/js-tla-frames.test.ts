@@ -67,7 +67,9 @@ describe("the types of a compiled call's captures", () => {
       [],
       new Map(),
     ).codeArgs;
-    return [...(codeArgs?.matchAll(/\d+/g) ?? [])].map((match) => FRAME_ARG_KINDS[Number(match[0])]);
+    return [...(codeArgs?.matchAll(/\d+/g) ?? [])].map(
+      (match) => FRAME_ARG_KINDS[Number(match[0])],
+    );
   };
 
   it("types a result that the resumed code reads only through Val and IsAbrupt as a result", () => {

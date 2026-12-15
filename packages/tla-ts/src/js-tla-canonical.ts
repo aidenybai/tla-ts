@@ -1316,7 +1316,10 @@ const createSuspendedChanges = (
   const switchChanges = { input: renameMaybe };
   const resourceChanges = { value: renameMaybe, method: renameMaybe };
   const empty = createModelValue("Empty");
-  const resultChanges = { s: () => empty, c: (completion: Value) => except(completion, valueChanges) };
+  const resultChanges = {
+    s: () => empty,
+    c: (completion: Value) => except(completion, valueChanges),
+  };
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":
@@ -1353,7 +1356,7 @@ const createSuspendedChanges = (
   const renameFrame = (frame: Value) => {
     const kinds = getFrameKinds(frame, realm);
     return except(frame, {
-      args: (args) => mapTuple(args, (arg, index) => renameArg(kinds[index], arg)),
+      args: (args) => mapTuple(args, (argument, index) => renameArg(kinds[index], argument)),
     });
   };
   const renameFrames = (frames: Value) => mapTuple(frames, renameFrame);
