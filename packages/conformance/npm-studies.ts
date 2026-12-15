@@ -260743,4 +260743,285 @@ console.log(JSON.stringify({ accepted }));`,
  /* eslint-enable max-len */
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 25,
+    project: "validator.js",
+    slug: "validator-mobile-by-trunk-prefix",
+    title: "a Belarussian number with the trunk prefix 8 was rejected",
+    summary:
+      "`isMobilePhone` allowed the country code `375` before a Belarussian mobile operator code but neither the `8` trunk prefix nor the `0` that follows it, so `80294911911` was rejected.",
+    example:
+      "Belarussian numbers are dialled `8 0 29 …`, so the pattern needs both the trunk digit and the operator's leading zero. The fix adds them as optional parts of the prefix.",
+    cause:
+      "The locale pattern knew only the international writing of a Belarussian number. The fix allows the trunk `8` and the operator's `0` beside the country code.",
+    action: "checkBelarussianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBelarussianNumber",
+    property:
+      "`checkBelarussianNumber` checks the number and records the answer. `keepsBelarussianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBelarussianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBelarussianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBelarussianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("80294911911", "be-BY");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -22,7 +22,7 @@
+   'az-AZ': /^(\\+994|0)(10|5[015]|7[07]|99)\\d{7}$/,
+   'ar-QA': /^(\\+?974|0)?([3567]\\d{7})$/,
+   'bs-BA': /^((((\\+|00)3876)|06))((([0-3]|[5-6])\\d{6})|(4\\d{7}))$/,
+-  'be-BY': /^(\\+?375)?(24|25|29|33|44)\\d{7}$/,
++  'be-BY': /^(\\+?375|8)?0?(24|25|29|33|44)\\d{7}$/,
+   'bg-BG': /^(\\+?359|0)?8[789]\\d{7}$/,
+   'bn-BD': /^(\\+?880|0)1[13456789][0-9]{8}$/,
+   'ca-AD': /^(\\+376)?[346]\\d{5}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 148,
+    project: "validator.js",
+    slug: "validator-mobile-so-legacy-length",
+    title: "a Somali mobile number without its prefix was rejected",
+    summary:
+      "`isMobilePhone` required `252` or `0` for Somalia and counted nine digits after it, so the eight-digit national form `71123456` was rejected.",
+    example:
+      "The prefix was mandatory and the subscriber length was fixed, while Somali numbers are also written without a prefix and in the shorter legacy form. The fix makes the prefix optional and the subscriber six or seven digits, and moves the fixture `25260123456`, which the plan treats as valid, to the valid list.",
+    cause:
+      "The locale pattern encoded one writing of a Somali number. The fix covers the national form and the shorter numbers, and corrects the fixture that the wider pattern now accepts.",
+    action: "checkSomaliNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSomaliNumber",
+    property:
+      "`checkSomaliNumber` checks the number and records the answer. `keepsSomaliNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSomaliNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSomaliNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSomaliNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("71123456", "so-SO");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -145,7 +145,7 @@
+   'si-LK': /^(?:0|94|\\+94)?(7(0|1|2|4|5|6|7|8)( |-)?)\\d{7}$/,
+   'sl-SI': /^(\\+386\\s?|0)(\\d{1}\\s?\\d{3}\\s?\\d{2}\\s?\\d{2}|\\d{2}\\s?\\d{3}\\s?\\d{3})$/,
+   'sk-SK': /^(\\+?421)? ?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$/,
+-  'so-SO': /^(\\+?252|0)((6[0-9])\\d{7}|(7[1-9])\\d{7})$/,
++  'so-SO': /^(?:\\+?252|0)?((6[0-9])\\d{6,7}|(7[1-9])\\d{6,7})$/,
+   'sq-AL': /^(\\+355|0)6[2-9]\\d{7}$/,
+   'sr-RS': /^(\\+3816|06)[- \\d]{5,9}$/,
+   'sv-SE': /^(\\+?46|0)[\\s\\-]?7[\\s\\-]?[02369]([\\s\\-]?\\d){7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -10732,13 +10732,13 @@
+           '252751234567',
+           '0601234567',
+           '0609876543',
++                  '25260123456',
+         ],
+         invalid: [
+           '',
+           'not a number',
+           '+2526012345678',
+-          '25260123456',
+-          '+252705555555',
++                    '+252705555555',
+           '+0601234567',
+           '06945454545',
+         ],
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 163,
+    project: "validator.js",
+    slug: "validator-mobile-eh-mobile-code",
+    title: "a Western Sahara mobile code was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the landline codes 5288 and 5289 for Western Sahara but no mobile code, so `0650123456` was rejected.",
+    example:
+      "The code alternation named the two landline exchanges only, so numbers from the mobile range never matched. The fix adds the four-digit mobile codes that start with `6`.",
+    cause:
+      "The locale pattern enumerated the landline codes and left out the mobile range. The fix adds it to the alternation.",
+    action: "checkWesternSaharanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsWesternSaharanNumber",
+    property:
+      "`checkWesternSaharanNumber` checks the number and records the answer. `keepsWesternSaharanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkWesternSaharanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkWesternSaharanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsWesternSaharanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0650123456", "ar-EH");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -160,7 +160,7 @@
+   'zh-TW': /^(\\+?886\\-?|0)?9\\d{8}$/,
+   'dz-BT': /^(\\+?975|0)?(17|16|77|02)\\d{6}$/,
+   'ar-YE': /^(((\\+|00)9677|0?7)[0137]\\d{7}|((\\+|00)967|0)[1-7]\\d{6})$/,
+-  'ar-EH': /^(\\+?212|0)[\\s\\-]?(5288|5289)[\\s\\-]?\\d{5}$/,
++  'ar-EH': /^(\\+?212|0)[\\s\\-]?(5288|5289|6\\d{3})[\\s\\-]?\\d{5}$/,
+   'fa-AF': /^(\\+93|0)?(2{1}[0-8]{1}|[3-5]{1}[0-4]{1})(\\d{7})$/,
+   'mk-MK': /^(\\+?389|0)?((?:2[2-9]\\d{6}|(?:3[1-4]|4[2-8])\\d{6}|500\\d{5}|5[2-9]\\d{6}|7[0-9][2-9]\\d{5}|8[1-9]\\d{6}|800\\d{5}|8009\\d{4}))$/,
+ };
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 44,
+    project: "validator.js",
+    slug: "validator-mobile-gg-mobile-range",
+    title: "a Guernsey mobile number was rejected",
+    summary:
+      "`isMobilePhone` accepted only the 1481 landline range for Guernsey, so a mobile number such as `07781123456` was rejected.",
+    example:
+      "The pattern described the island's fixed line and nothing else, although Guernsey numbers use the United Kingdom mobile ranges. The fix adds that range and moves the fixture `+447123456789`, a valid mobile number, to the valid list.",
+    cause:
+      "The locale pattern knew the landline exchange alone. The fix adds the mobile range that the island shares with the United Kingdom, and corrects the fixture that the wider pattern now accepts.",
+    action: "checkGuernseyNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGuernseyNumber",
+    property:
+      "`checkGuernseyNumber` checks the number and records the answer. `keepsGuernseyNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGuernseyNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGuernseyNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGuernseyNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("07781123456", "en-GG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -41,7 +41,7 @@
+   'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
+   'en-BS': /^(\\+?1[-\\s]?|0)?\\(?242\\)?[-\\s]?\\d{3}[-\\s]?\\d{4}$/,
+   'en-GB': /^(\\+?44|0)7[1-9]\\d{8}$/,
+-  'en-GG': /^(\\+?44|0)1481\\d{6}$/,
++  'en-GG': /^(\\+?44|0)(1481\\d{6}|7\\d{9})$/,
+   'en-GH': /^(\\+233|0)(20|50|24|54|27|57|26|56|23|53|28|55|59)\\d{7}$/,
+   'en-GY': /^(\\+592|0)6\\d{6}$/,
+   'en-HK': /^(\\+?852[-\\s]?)?[456789]\\d{3}[-\\s]?\\d{4}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -8414,12 +8414,12 @@
+           '+441481789123',
+           '441481123456',
+           '441481789123',
++                  '+447123456789',
+         ],
+         invalid: [
+           '999',
+           '+441481123456789',
+-          '+447123456789',
+-        ],
++                  ],
+       },
+       {
+         locale: 'en-GH',
+`,
+  },
 ];
