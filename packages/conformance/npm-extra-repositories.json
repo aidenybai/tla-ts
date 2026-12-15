@@ -418,5 +418,10 @@
     "name": "glob-parent",
     "repository": "https://github.com/gulpjs/glob-parent.git",
     "commit": "9b6e8747ddf664c9b1a36fbd2a23e43a35b8a52f"
+  },
+  {
+    "name": "semver-old",
+    "repository": "https://github.com/npm/node-semver.git",
+    "commit": "aa016a67162c195938f7873ea29a73dac47ff9ba"
   }
 ]

@@ -259535,4 +259535,91 @@ index 789dbbf..45f1cb9 100644
  var globby = /(^|[^\\\\])([\\{\\[]|\\([^\\)]+$)/;
 `,
   },
+  {
+    name: "semver-old",
+    version: "7.5.1",
+    file: "classes/range.js",
+    line: 29,
+    project: "semver",
+    slug: "semver-range-whitespace-redos",
+    title: "a range with thirty thousand spaces took most of a second to parse",
+    summary:
+      "`new Range` ran `\\s*` expressions over the raw range, so `1.2.3 ` followed by 30,000 spaces and ` <1.3.0` took about 830 ms (CVE-2022-25883).",
+    example:
+      "the parser matched the whole string with loose whitespace patterns before splitting it into comparators. With 30,000 consecutive spaces the scan restarted at every one of them, so the work grew with the square of the input; the library's own regression test uses 500,000 spaces and notes the call would take minutes without the fix.",
+    cause:
+      "whitespace was left in the string for the regular expressions to consume. The fix trims the range, collapses every whitespace run with `split(/\\s+/).join(' ')` and parses the normalized string, which is what upstream 7.5.2 does, and the same normalization feeds the error message.",
+    action: "parseRange()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record builds a range containing 30,000 spaces, times the call and requires it under 100 ms while the normalized range still reads `1.2.3 <1.3.0`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ range = TRUE
+
+State 2: <parseRange>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ range = TRUE`,
+    states: 2,
+    dependencies: ["lru-cache@6.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let range = true;
+
+export const parseRange = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  range = outputs.range === "1.2.3 <1.3.0";
+};
+
+export const avoidsBacktracking = () => !tested || (fast && range);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { Range } = require("./package/index.js");
+
+const input = "1.2.3 " + " ".repeat(30000) + " <1.3.0";
+const start = performance.now();
+const range = new Range(input).range;
+const elapsed = performance.now() - start;
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), range }));
+`,
+    patch: `diff --git a/classes/range.js b/classes/range.js
+index d9e866d..2fdbb3f 100644
+--- a/classes/range.js
++++ b/classes/range.js
+@@ -28,8 +28,15 @@ class Range {
+ 
+-    // First, split based on boolean or ||
++    // First reduce all whitespace as much as possible so we do not have to rely
++    // on potentially slow regexes like \\s*. This is then stored and used for
++    // future error messages as well.
+     this.raw = range
+-    this.set = range
++      .trim()
++      .split(/\\s+/)
++      .join(' ')
++
++    // First, split on ||
++    this.set = this.raw
+       .split('||')
+       // map the range to a 2d array of comparators
+-      .map(r => this.parseRange(r.trim()))
++      .map(r => this.parseRange(r))
+       // throw out any comparator lists that are empty
+@@ -40,3 +47,3 @@ class Range {
+     if (!this.set.length) {
+-      throw new TypeError(\`Invalid SemVer Range: \${range}\`)
++      throw new TypeError(\`Invalid SemVer Range: \${this.raw}\`)
+     }
+`,
+  },
 ];
