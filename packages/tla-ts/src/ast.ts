@@ -582,6 +582,15 @@ export interface Module {
   recordFields: string[];
 }
 
+export const getRecursiveDeclarations = (module: Module): Declaration[] => {
+  const declarations: Declaration[] = [];
+  for (const unit of module.units) {
+    if (unit.kind !== "Recursive") continue;
+    for (const declaration of unit.declarations) declarations.push(declaration);
+  }
+  return declarations;
+};
+
 const functionConstructions = new WeakMap<FunctionDefinition, Expression>();
 
 export const getFunctionConstruction = (definition: FunctionDefinition) => {

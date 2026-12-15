@@ -1,6 +1,7 @@
 import { getBuiltBody } from "./lazy-body";
 import {
   getChildren,
+  getRecursiveDeclarations,
   isLocallyResolved,
   type ApplyExpression,
   type AssumeProve,
@@ -3349,9 +3350,7 @@ export const resolveModule = (
     recursive.add(binding);
   }
   const nestedDefinitions = unit.nestedRecursion.flatMap((item) => item.definitions);
-  const recursiveDeclarations = module.units.flatMap((item) =>
-    item.kind === "Recursive" ? item.declarations : [],
-  );
+  const recursiveDeclarations = getRecursiveDeclarations(module);
   const recursiveDefinitions = getRecursiveDefinitions(
     module,
     [

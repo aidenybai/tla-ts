@@ -3,6 +3,7 @@ import {
   getArgumentName,
   getChildren,
   getOpDefBody,
+  getRecursiveDeclarations,
   type AssumeProve,
   type Assumption,
   type Declaration,
@@ -390,7 +391,7 @@ const getModuleConstantOrder = (module: Module) =>
   getConstantOrder(
     module.units.flatMap((unit) => (unit.kind === "Definition" ? [unit.definition] : [])),
     module.instances,
-    module.units.flatMap((unit) => (unit.kind === "Recursive" ? unit.declarations : [])),
+    getRecursiveDeclarations(module),
   );
 
 const getModuleScope = (module: Module, enclosing: ReadonlyMap<string, Module>) =>
@@ -1812,9 +1813,7 @@ export const createEnvironment = (
         firstDeclarations.get(innerDeclaration.name) === innerDeclaration,
     ))
       exported.set(declaration.name, getDeclarationSymbol(declaration));
-    const recursiveDeclarations = parsed.units.flatMap((item) =>
-      item.kind === "Recursive" ? item.declarations : [],
-    );
+    const recursiveDeclarations = getRecursiveDeclarations(parsed);
     const outerRecursive = scope.recursiveCount.declarations
       .filter((declared) => !declared.isTaken)
       .map((declared) => declared.declaration);
