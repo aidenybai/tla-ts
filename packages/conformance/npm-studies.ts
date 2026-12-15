@@ -255418,4 +255418,6034 @@ console.log(JSON.stringify({ matches }));
    long: "d. MMMM y",
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/af/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-af-long-time-zone-token",
+    title: "the Afrikaans long time could not be parsed because of the z token",
+    summary:
+      "the Afrikaans long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { af } = await import("./package/pkgs/core/src/locale/af/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: af });
+    const back = parse(text, token, reference, { locale: af });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/af/_lib/formatLong/index.ts b/pkgs/core/src/locale/af/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/af/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/af/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/be/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-be-long-time-zone-token",
+    title: "the Belarusian long time could not be parsed because of the z token",
+    summary:
+      "the Belarusian long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { be } = await import("./package/pkgs/core/src/locale/be/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: be });
+    const back = parse(text, token, reference, { locale: be });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/be/_lib/formatLong/index.ts b/pkgs/core/src/locale/be/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/be/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/be/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bg/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-bg-long-time-zone-token",
+    title: "the Bulgarian long time could not be parsed because of the z token",
+    summary:
+      "the Bulgarian long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bg } = await import("./package/pkgs/core/src/locale/bg/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: bg });
+    const back = parse(text, token, reference, { locale: bg });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bg/_lib/formatLong/index.ts b/pkgs/core/src/locale/bg/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/bg/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/bg/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ca/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-ca-long-time-zone-token",
+    title: "the Catalan long time could not be parsed because of the z token",
+    summary:
+      "the Catalan long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ca } = await import("./package/pkgs/core/src/locale/ca/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: ca });
+    const back = parse(text, token, reference, { locale: ca });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ca/_lib/formatLong/index.ts b/pkgs/core/src/locale/ca/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ca/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ca/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/cs/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-cs-long-time-zone-token",
+    title: "the Czech long time could not be parsed because of the z token",
+    summary:
+      "the Czech long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { cs } = await import("./package/pkgs/core/src/locale/cs/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: cs });
+    const back = parse(text, token, reference, { locale: cs });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/cs/_lib/formatLong/index.ts b/pkgs/core/src/locale/cs/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/cs/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/cs/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/cy/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-cy-long-time-zone-token",
+    title: "the Welsh long time could not be parsed because of the z token",
+    summary:
+      "the Welsh long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { cy } = await import("./package/pkgs/core/src/locale/cy/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: cy });
+    const back = parse(text, token, reference, { locale: cy });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/cy/_lib/formatLong/index.ts b/pkgs/core/src/locale/cy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/cy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/cy/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/da/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-da-long-time-zone-token",
+    title: "the Danish long time could not be parsed because of the z token",
+    summary:
+      "the Danish long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { da } = await import("./package/pkgs/core/src/locale/da/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: da });
+    const back = parse(text, token, reference, { locale: da });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/da/_lib/formatLong/index.ts b/pkgs/core/src/locale/da/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/da/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/da/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/de/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-de-long-time-zone-token",
+    title: "the German long time could not be parsed because of the z token",
+    summary:
+      "the German long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with `HH:mm:ss zzzz` and `HH:mm:ss z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { de } = await import("./package/pkgs/core/src/locale/de/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: de });
+    const back = parse(text, token, reference, { locale: de });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/de/_lib/formatLong/index.ts b/pkgs/core/src/locale/de/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/de/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/de/_lib/formatLong/index.ts
+@@ -12,4 +12,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-ar-EG-long-time-zone-token",
+    title: "the ar-EG long time could not be parsed because of the z token",
+    summary:
+      "the `ar-EG` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arEG } = await import("./package/pkgs/core/src/locale/ar-EG/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: arEG });
+    const back = parse(text, token, reference, { locale: arEG });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts b/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ar-EG/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-be-tarask-long-time-zone-token",
+    title: "the be-tarask long time could not be parsed because of the z token",
+    summary:
+      "the `be-tarask` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { beTarask } = await import("./package/pkgs/core/src/locale/be-tarask/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: beTarask });
+    const back = parse(text, token, reference, { locale: beTarask });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts b/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/be-tarask/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bn/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-bn-long-time-zone-token",
+    title: "the bn long time could not be parsed because of the z token",
+    summary:
+      "the `bn` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bn } = await import("./package/pkgs/core/src/locale/bn/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: bn });
+    const back = parse(text, token, reference, { locale: bn });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bn/_lib/formatLong/index.ts b/pkgs/core/src/locale/bn/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/bn/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/bn/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bs/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-bs-long-time-zone-token",
+    title: "the bs long time could not be parsed because of the z token",
+    summary:
+      "the `bs` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bs } = await import("./package/pkgs/core/src/locale/bs/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: bs });
+    const back = parse(text, token, reference, { locale: bs });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bs/_lib/formatLong/index.ts b/pkgs/core/src/locale/bs/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/bs/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/bs/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss (zzzz)",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss (XXXX)",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/el/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-el-long-time-zone-token",
+    title: "the el long time could not be parsed because of the z token",
+    summary:
+      "the `el` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { el } = await import("./package/pkgs/core/src/locale/el/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: el });
+    const back = parse(text, token, reference, { locale: el });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/el/_lib/formatLong/index.ts b/pkgs/core/src/locale/el/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/el/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/el/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-en-CA-long-time-zone-token",
+    title: "the en-CA long time could not be parsed because of the z token",
+    summary:
+      "the `en-CA` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enCA } = await import("./package/pkgs/core/src/locale/en-CA/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: enCA });
+    const back = parse(text, token, reference, { locale: enCA });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-CA/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-en-GB-long-time-zone-token",
+    title: "the en-GB long time could not be parsed because of the z token",
+    summary:
+      "the `en-GB` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enGB } = await import("./package/pkgs/core/src/locale/en-GB/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: enGB });
+    const back = parse(text, token, reference, { locale: enGB });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-GB/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-en-IN-long-time-zone-token",
+    title: "the en-IN long time could not be parsed because of the z token",
+    summary:
+      "the `en-IN` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enIN } = await import("./package/pkgs/core/src/locale/en-IN/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: enIN });
+    const back = parse(text, token, reference, { locale: enIN });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-IN/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-US/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-en-US-long-time-zone-token",
+    title: "the en-US long time could not be parsed because of the z token",
+    summary:
+      "the `en-US` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enUS } = await import("./package/pkgs/core/src/locale/en-US/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: enUS });
+    const back = parse(text, token, reference, { locale: enUS });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-US/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/eo/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-eo-long-time-zone-token",
+    title: "the eo long time could not be parsed because of the z token",
+    summary:
+      "the `eo` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { eo } = await import("./package/pkgs/core/src/locale/eo/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: eo });
+    const back = parse(text, token, reference, { locale: eo });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/eo/_lib/formatLong/index.ts b/pkgs/core/src/locale/eo/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/eo/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/eo/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "Ho 'horo kaj' m:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "Ho 'horo kaj' m:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-az-long-time-zone-token",
+    title: "the az long time could not be parsed because of the z token",
+    summary:
+      "the `az` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: az });
+    const back = parse(text, token, reference, { locale: az });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/formatLong/index.ts b/pkgs/core/src/locale/az/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/az/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/az/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-en-NZ-long-time-zone-token",
+    title: "the en-NZ long time could not be parsed because of the z token",
+    summary:
+      "the `en-NZ` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enNZ } = await import("./package/pkgs/core/src/locale/en-NZ/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: enNZ });
+    const back = parse(text, token, reference, { locale: enNZ });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-NZ/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-en-ZA-long-time-zone-token",
+    title: "the en-ZA long time could not be parsed because of the z token",
+    summary:
+      "the `en-ZA` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { enZA } = await import("./package/pkgs/core/src/locale/en-ZA/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: enZA });
+    const back = parse(text, token, reference, { locale: enZA });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts b/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/en-ZA/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/es/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-es-long-time-zone-token",
+    title: "the es long time could not be parsed because of the z token",
+    summary:
+      "the `es` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { es } = await import("./package/pkgs/core/src/locale/es/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: es });
+    const back = parse(text, token, reference, { locale: es });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/es/_lib/formatLong/index.ts b/pkgs/core/src/locale/es/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/es/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/es/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/et/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-et-long-time-zone-token",
+    title: "the et long time could not be parsed because of the z token",
+    summary:
+      "the `et` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { et } = await import("./package/pkgs/core/src/locale/et/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: et });
+    const back = parse(text, token, reference, { locale: et });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/et/_lib/formatLong/index.ts b/pkgs/core/src/locale/et/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/et/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/et/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/eu/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-eu-long-time-zone-token",
+    title: "the eu long time could not be parsed because of the z token",
+    summary:
+      "the `eu` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { eu } = await import("./package/pkgs/core/src/locale/eu/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: eu });
+    const back = parse(text, token, reference, { locale: eu });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fa-IR-long-time-zone-token",
+    title: "the fa-IR long time could not be parsed because of the z token",
+    summary:
+      "the `fa-IR` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { faIR } = await import("./package/pkgs/core/src/locale/fa-IR/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: faIR });
+    const back = parse(text, token, reference, { locale: faIR });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts b/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fa-IR/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "h:mm:ss a zzzz",
+-  long: "h:mm:ss a z",
++  full: "h:mm:ss a XXXX",
++  long: "h:mm:ss a XXX",
+   medium: "h:mm:ss a",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fi/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fi-long-time-zone-token",
+    title: "the fi long time could not be parsed because of the z token",
+    summary:
+      "the `fi` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fi } = await import("./package/pkgs/core/src/locale/fi/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: fi });
+    const back = parse(text, token, reference, { locale: fi });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH.mm.ss zzzz",
+-  long: "HH.mm.ss z",
++  full: "HH.mm.ss XXXX",
++  long: "HH.mm.ss XXX",
+   medium: "HH.mm.ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fr-CA-long-time-zone-token",
+    title: "the fr-CA long time could not be parsed because of the z token",
+    summary:
+      "the `fr-CA` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { frCA } = await import("./package/pkgs/core/src/locale/fr-CA/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: frCA });
+    const back = parse(text, token, reference, { locale: frCA });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts b/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fr-CA/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fr-CH-long-time-zone-token",
+    title: "the fr-CH long time could not be parsed because of the z token",
+    summary:
+      "the `fr-CH` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { frCH } = await import("./package/pkgs/core/src/locale/fr-CH/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: frCH });
+    const back = parse(text, token, reference, { locale: frCH });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts b/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fr-CH/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fr/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fr-long-time-zone-token",
+    title: "the fr long time could not be parsed because of the z token",
+    summary:
+      "the `fr` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fr } = await import("./package/pkgs/core/src/locale/fr/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: fr });
+    const back = parse(text, token, reference, { locale: fr });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fr/_lib/formatLong/index.ts b/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fr/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fy/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-fy-long-time-zone-token",
+    title: "the fy long time could not be parsed because of the z token",
+    summary:
+      "the `fy` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fy } = await import("./package/pkgs/core/src/locale/fy/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: fy });
+    const back = parse(text, token, reference, { locale: fy });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fy/_lib/formatLong/index.ts b/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fy/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/gl/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-gl-long-time-zone-token",
+    title: "the gl long time could not be parsed because of the z token",
+    summary:
+      "the `gl` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { gl } = await import("./package/pkgs/core/src/locale/gl/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: gl });
+    const back = parse(text, token, reference, { locale: gl });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/gl/_lib/formatLong/index.ts b/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/gl/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/he/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-he-long-time-zone-token",
+    title: "the he long time could not be parsed because of the z token",
+    summary:
+      "the `he` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { he } = await import("./package/pkgs/core/src/locale/he/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: he });
+    const back = parse(text, token, reference, { locale: he });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/he/_lib/formatLong/index.ts b/pkgs/core/src/locale/he/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/he/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/he/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hr/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-hr-long-time-zone-token",
+    title: "the hr long time could not be parsed because of the z token",
+    summary:
+      "the `hr` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hr } = await import("./package/pkgs/core/src/locale/hr/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: hr });
+    const back = parse(text, token, reference, { locale: hr });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hr/_lib/formatLong/index.ts b/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hr/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss (zzzz)",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss (XXXX)",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ht/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-ht-long-time-zone-token",
+    title: "the ht long time could not be parsed because of the z token",
+    summary:
+      "the `ht` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ht } = await import("./package/pkgs/core/src/locale/ht/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: ht });
+    const back = parse(text, token, reference, { locale: ht });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ht/_lib/formatLong/index.ts b/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/ht/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hu/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-hu-long-time-zone-token",
+    title: "the hu long time could not be parsed because of the z token",
+    summary:
+      "the `hu` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hu } = await import("./package/pkgs/core/src/locale/hu/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: hu });
+    const back = parse(text, token, reference, { locale: hu });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hu/_lib/formatLong/index.ts b/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hu/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "H:mm:ss zzzz",
+-  long: "H:mm:ss z",
++  full: "H:mm:ss XXXX",
++  long: "H:mm:ss XXX",
+   medium: "H:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/hy/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-hy-long-time-zone-token",
+    title: "the hy long time could not be parsed because of the z token",
+    summary:
+      "the `hy` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { hy } = await import("./package/pkgs/core/src/locale/hy/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: hy });
+    const back = parse(text, token, reference, { locale: hy });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/hy/_lib/formatLong/index.ts b/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/hy/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/is/_lib/formatLong/index.ts",
+    line: 10,
+    project: "date-fns",
+    slug: "date-fns-is-long-time-zone-token",
+    title: "the is long time could not be parsed because of the z token",
+    summary:
+      "the `is` long time pattern ended with a `z` token the parser does not implement, so `parse` threw for `ppp` and `pppp` instead of reading the time it had just formatted.",
+    example:
+      "the locale formats a time with a pattern ending in `zzzz` and `z`, which print the zone name or abbreviation through the `z` token. The parser has no `z` token, so it reports the character as an unescaped latin letter and refuses the whole string.",
+    cause:
+      "the time patterns used the zone-name token. The fix uses the zone-offset token `XXXX` and `XXX`, which format the same instant and parse back.",
+    action: "parseLongTime()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsLongTime",
+    property:
+      "the record formats a 14:30 time with `pppp` and `ppp` in this locale and parses each text back. `readsLongTime` requires both to return the same hours and minutes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseLongTime>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseLongTime = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsLongTime = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { is } = await import("./package/pkgs/core/src/locale/is/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: is });
+    const back = parse(text, token, reference, { locale: is });
+    return back.getHours() === 14 && back.getMinutes() === 30;
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ matches: read("pppp") && read("ppp") }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/is/_lib/formatLong/index.ts b/pkgs/core/src/locale/is/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/is/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/is/_lib/formatLong/index.ts
+@@ -11,4 +11,4 @@
+ const timeFormats = {
+-  full: "'kl'. HH:mm:ss zzzz",
+-  long: "HH:mm:ss z",
++  full: "'kl'. HH:mm:ss XXXX",
++  long: "HH:mm:ss XXX",
+   medium: "HH:mm:ss",
+`,
+  },
+  {
+    name: "ejs",
+    version: "3.1.6",
+    file: "lib/ejs.js",
+    line: 589,
+    project: "ejs",
+    slug: "ejs-output-function-name-injection",
+    title: "an option name was interpolated into the compiled template source",
+    summary:
+      "`ejs.compile` pasted `outputFunctionName` straight into the generated function source, so a caller-supplied option name ran as JavaScript (CVE-2022-29078).",
+    example:
+      "the compiler builds a wrapper with `var <outputFunctionName> = __append;` in front of the template body. Passing `x; globalThis.pwned = true; var y` closes the declaration and adds a statement, which runs before the template does. The same interpolation was used for `localsName` and for each entry of `destructuredLocals`.",
+    cause:
+      "the option was trusted to be a single identifier and was never checked. The fix rejects any value that is not a JavaScript identifier before it reaches the generated source, which is what upstream 3.1.7 does.",
+    action: "compileTemplate()",
+    observation: "executed",
+    actual: true,
+    expected: false,
+    invariant: "runsOnlyIdentifiers",
+    property:
+      "the record compiles a template with an `outputFunctionName` that carries a statement and records whether that statement ran. `runsOnlyIdentifiers` requires the injected text not to execute while a plain template still renders.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ executed = TRUE
+/\ renders = TRUE
+
+State 2: <compileTemplate>
+/\ tested = TRUE
+/\ executed = TRUE
+/\ renders = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let executed = true;
+let renders = true;
+
+export const compileTemplate = () => {
+  tested = true;
+  executed = outputs.executed === true;
+  renders = outputs.renders === true;
+};
+
+export const runsOnlyIdentifiers = () => !tested || (!executed && renders);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ejs = require("./package/lib/ejs.js");
+
+let executed = false;
+try {
+  const template = ejs.compile("<%= name %>", {
+    outputFunctionName: "x; globalThis.pwned = true; var y",
+  });
+  template({ name: "ok" });
+  executed = globalThis.pwned === true;
+} catch {
+  executed = false;
+}
+delete globalThis.pwned;
+
+const renders = ejs.render("<%= name %>", { name: "ok" }) === "ok";
+
+console.log(JSON.stringify({ executed, renders }));
+`,
+    patch: `diff --git a/lib/ejs.js b/lib/ejs.js
+index aa6322e3..5a76192b 100755
+--- a/lib/ejs.js
++++ b/lib/ejs.js
+@@ -589,2 +589,5 @@ Template.prototype = {
+       if (opts.outputFunctionName) {
++        if (!/^[a-zA-Z_$][0-9a-zA-Z_$]*$/.test(opts.outputFunctionName)) {
++          throw new Error('outputFunctionName is not a valid JS identifier.');
++        }
+         prepended += '  var ' + opts.outputFunctionName + ' = __append;' + '\\n';
+`,
+  },
+  {
+    name: "express",
+    version: "4.18.2",
+    file: "lib/response.js",
+    line: 906,
+    project: "express",
+    slug: "express-location-host-reencoding",
+    title: "a redirect percent-encoded the host of an absolute URL",
+    summary:
+      "`res.location` ran the whole URL through `encodeUrl`, so a backslash in the host became `%5C` and the browser no longer saw the host the caller passed (CVE-2024-29041).",
+    example:
+      "`res.location('http://example.com\\@evil.com')` set `Location: http://example.com%5C%5C@evil.com`. Percent-encoding the authority changes how a browser parses it, which is the open redirect the advisory describes, while the path after the host is the only part that needs encoding.",
+    cause:
+      "the function encoded the string from its first character. The fix splits the schema and host off first and encodes only what follows, which is what upstream 4.19.2 does.",
+    action: "setLocation()",
+    observation: "reencoded",
+    actual: true,
+    expected: false,
+    invariant: "keepsTheHost",
+    property:
+      "the record sets a Location header from an absolute URL with a backslash in the host and from a path with a space. `keepsTheHost` requires the host to survive unchanged while the path is still encoded.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ reencoded = TRUE
+/\ spaced = TRUE
+
+State 2: <setLocation>
+/\ tested = TRUE
+/\ reencoded = TRUE
+/\ spaced = TRUE`,
+    states: 2,
+    dependencies: [
+      "accepts@1.3.8",
+      "array-flatten@1.1.1",
+      "body-parser@1.20.1",
+      "content-disposition@0.5.4",
+      "content-type@1.0.4",
+      "cookie@0.5.0",
+      "cookie-signature@1.0.6",
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "encodeurl@1.0.2",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "finalhandler@1.2.0",
+      "fresh@0.5.2",
+      "http-errors@2.0.0",
+      "merge-descriptors@1.0.1",
+      "methods@1.1.2",
+      "on-finished@2.4.1",
+      "parseurl@1.3.3",
+      "path-to-regexp@0.1.7",
+      "proxy-addr@2.0.7",
+      "qs@6.11.0",
+      "range-parser@1.2.1",
+      "safe-buffer@5.2.1",
+      "send@0.18.0",
+      "serve-static@1.15.0",
+      "setprototypeof@1.2.0",
+      "statuses@2.0.1",
+      "type-is@1.6.18",
+      "utils-merge@1.0.1",
+      "vary@1.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let reencoded = true;
+let spaced = true;
+
+export const setLocation = () => {
+  tested = true;
+  reencoded = outputs.reencoded === true;
+  spaced = outputs.spaced === true;
+};
+
+export const keepsTheHost = () => !tested || (!reencoded && spaced);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const response = require("./package/lib/response.js");
+
+const location = (url) => {
+  const res = {
+    headers: {},
+    set(field, value) {
+      this.headers[field] = value;
+    },
+    req: { get() { return undefined; } },
+  };
+  response.location.call(res, url);
+  return res.headers.Location;
+};
+
+const absolute = location("http://example.com\\\\@evil.com");
+const spaced = location("http://example.com/a b");
+
+console.log(
+  JSON.stringify({
+    reencoded: absolute.startsWith("http://example.com%5C"),
+    spaced: spaced === "http://example.com/a%20b",
+  }),
+);
+`,
+
+    patch: `diff --git a/lib/response.js b/lib/response.js
+index fede486c..dd7b3c82 100644
+--- a/lib/response.js
++++ b/lib/response.js
+@@ -57,2 +57,3 @@ module.exports = res
+ var charsetRegExp = /;\\s*charset\\s*=/;
++var schemaAndHostRegExp = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?\\/\\/[^\\\\\\/\\?]+/;
+ 
+@@ -906,3 +907,3 @@ res.cookie = function (name, value, options) {
+ res.location = function location(url) {
+-  var loc = url;
++  var loc;
+ 
+@@ -911,6 +912,14 @@ res.location = function location(url) {
+     loc = this.req.get('Referrer') || '/';
++  } else {
++    loc = String(url);
+   }
+ 
+-  // set location
+-  return this.set('Location', encodeUrl(loc));
++  var m = schemaAndHostRegExp.exec(loc);
++  var pos = m ? m[0].length + 1 : 0;
++
++  // Only encode after host to avoid invalid encoding which can introduce
++  // vulnerabilities (e.g. \`\\\\\` to \`%5C\`).
++  loc = loc.slice(0, pos) + encodeUrl(loc.slice(pos));
++
++  return this.set('Location', loc);
+ };
+`,
+  },
+  {
+    name: "dot-prop",
+    version: "5.0.0",
+    file: "index.js",
+    line: 30,
+    project: "dot-prop",
+    slug: "dot-prop-prototype-pollution",
+    title: "a dotted __proto__ path polluted Object.prototype",
+    summary:
+      '`dotProp.set({}, "__proto__.polluted", "yes")` wrote the value into `Object.prototype` instead of the object (CVE-2020-8116).',
+    example:
+      "the module splits a dotted path and walks it with plain property reads, so a segment named `__proto__` resolved to the inherited prototype and the assignment landed there. `get`, `set`, `has` and `delete` all used the same segment list.",
+    cause:
+      "the path segments were used as written. The fix rejects a path containing `__proto__`, `prototype` or `constructor`, which is what upstream 5.1.1 does, while ordinary paths keep working.",
+    action: "setKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record sets a key through a `__proto__` path and records whether `Object.prototype` gained it. `keepsPrototype` requires the prototype to stay clean while an ordinary dotted path still reads.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <setKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    dependencies: ["is-obj@2.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const setKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const dotProp = require("./package/index.js");
+
+delete Object.prototype.polluted;
+dotProp.set({}, "__proto__.polluted", "yes");
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const reads = dotProp.get({ a: { b: 1 } }, "a.b") === 1;
+
+console.log(JSON.stringify({ polluted, reads }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 438f4c1..6311e40 100644
+--- a/index.js
++++ b/index.js
+@@ -3,2 +3,10 @@ const isObj = require('is-obj');
+ 
++const disallowedKeys = [
++	'__proto__',
++	'prototype',
++	'constructor'
++];
++
++const isValidPath = pathSegments => !pathSegments.some(segment => disallowedKeys.includes(segment));
++
+ function getPathSegments(path) {
+@@ -18,2 +26,6 @@ function getPathSegments(path) {
+ 
++	if (!isValidPath(parts)) {
++		return [];
++	}
++
+ 	return parts;
+@@ -28,2 +40,5 @@ module.exports = {
+ 		const pathArray = getPathSegments(path);
++		if (pathArray.length === 0) {
++			return;
++		}
+ 
+@@ -107,2 +122,5 @@ module.exports = {
+ 		const pathArray = getPathSegments(path);
++		if (pathArray.length === 0) {
++			return false;
++		}
+ 
+`,
+  },
+  {
+    name: "deep-extend",
+    version: "0.5.0",
+    file: "lib/deep-extend.js",
+    line: 104,
+    project: "deep-extend",
+    slug: "deep-extend-prototype-pollution",
+    title: "a __proto__ key in the source object polluted Object.prototype",
+    summary:
+      '`deepExtend({}, JSON.parse(\'{"__proto__":{"polluted":"yes"}}\'))` wrote the nested keys into `Object.prototype`.',
+    example:
+      "the merge loop cast every key of the source with `obj[key]`, and for `__proto__` that read returns the inherited prototype. Copying the nested object into it added the keys to every object in the process.",
+    cause:
+      "the source and target values were read with plain property access. The fix reads through `safeGetProperty`, which returns `undefined` for `__proto__`, so the key is copied as an ordinary one, matching upstream 0.5.1.",
+    action: "extendKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record extends an object with a payload that has a `__proto__` key and records whether `Object.prototype` gained the nested property. `keepsPrototype` requires the prototype to stay clean while a normal merge still combines both objects.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <extendKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const extendKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const deepExtend = require("./package/lib/deep-extend.js");
+
+delete Object.prototype.polluted;
+deepExtend({}, JSON.parse('{"__proto__":{"polluted":"yes"}}'));
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const merged = JSON.stringify(deepExtend({ a: { b: 1 } }, { a: { c: 2 } })) === '{"a":{"b":1,"c":2}}';
+
+console.log(JSON.stringify({ polluted, merged }));
+`,
+    patch: `diff --git a/lib/deep-extend.js b/lib/deep-extend.js
+index 08f70ed..964acd3 100644
+--- a/lib/deep-extend.js
++++ b/lib/deep-extend.js
+@@ -37,2 +37,6 @@ function isSpecificValue(val) {
+ 
++function safeGetProperty(object, property) {
++	return property === '__proto__' ? undefined : object[property];
++}
++
+ function cloneSpecificValue(val) {
+@@ -104,4 +108,4 @@ var deepExtend = module.exports = function (/*obj_1, [obj_2], [obj_N]*/) {
+ 		Object.keys(obj).forEach(function (key) {
+-			src = target[key]; // source value
+-			val = obj[key]; // new value
++			src = safeGetProperty(target, key); // source value
++			val = safeGetProperty(obj, key); // new value
+ 
+`,
+  },
+  {
+    name: "cookie-old",
+    version: "0.6.0",
+    file: "index.js",
+    line: 27,
+    project: "cookie",
+    slug: "cookie-invalid-name-path-domain",
+    title: "a cookie was serialized with characters its own grammar forbids",
+    summary:
+      "`cookie.serialize` emitted `a b=v`, `Path=/x;y` and `Domain=exa mple.com` without complaint, because the only check was the loose RFC 7230 field-content class (CVE-2024-47764).",
+    example:
+      "RFC 6265 gives the name the `token` grammar and the path a value without `;`. The 0.6.0 code validated each with `field-content`, which allows spaces, so a space in the name or path reached the response header, where a browser splits the cookie differently from the server that wrote it.",
+    cause:
+      "one loose pattern was used for three fields with three different grammars. The fix adds the RFC 6265 patterns for the name, the domain and the path and checks each of them before the header is built, which is what upstream 0.7.0 does.",
+    action: "serializeCookie()",
+    observation: "rejected",
+    actual: false,
+    expected: true,
+    invariant: "validatesInput",
+    property:
+      "the record serializes a name with a space, a path with a semicolon and a domain with a space, then a valid cookie. `validatesInput` requires the three invalid ones to be refused while the valid one is unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejected = FALSE
+/\ normal = TRUE
+
+State 2: <serializeCookie>
+/\ tested = TRUE
+/\ rejected = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejected = false;
+let normal = true;
+
+export const serializeCookie = () => {
+  tested = true;
+  rejected = outputs.rejected === true;
+  normal = outputs.normal === true;
+};
+
+export const validatesInput = () => !tested || (rejected && normal);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const cookie = require("./package/index.js");
+
+const accepts = (run) => {
+  try {
+    run();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const rejected =
+  !accepts(() => cookie.serialize("a b", "v")) &&
+  !accepts(() => cookie.serialize("a", "v", { path: "/x;y" })) &&
+  !accepts(() => cookie.serialize("a", "v", { domain: "exa mple.com" }));
+const normal = cookie.serialize("a", "b", { path: "/", maxAge: 60 }) === "a=b; Max-Age=60; Path=/";
+
+console.log(JSON.stringify({ rejected, normal }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 03d4c38..7f2d553 100644
+--- a/index.js
++++ b/index.js
+@@ -34,2 +34,27 @@ var fieldContentRegExp = /^[\\u0009\\u0020-\\u007e\\u0080-\\u00ff]+$/;
+ 
++/**
++ * RegExp to match cookie-name in RFC 6265 sec 4.1.1
++ *
++ * cookie-name       = token
++ * token             = 1*tchar
++ */
++
++var cookieNameRegExp = /^[!#$%&'*+\\-.^_\`|~0-9A-Za-z]+$/;
++
++/**
++ * RegExp to match domain-value in RFC 6265 sec 4.1.1
++ *
++ * domain-value      = <subdomain>
++ */
++
++var domainValueRegExp = /^([!#$%&'*+\\-.^_\`|~0-9A-Za-z]|[^\\x00-\\x20\\x7f()<>@,;:\\\\"/\\[\\]?={}\\u0080-\\u00ff])+$/;
++
++/**
++ * RegExp to match path-value in RFC 6265 sec 4.1.1
++ *
++ * path-value        = <any CHAR except CTLs or ";">
++ */
++
++var pathValueRegExp = /^[\\u0020-\\u003A\\u003D-\\u007E]+$/;
++
+ /**
+@@ -118,3 +143,3 @@ function serialize(name, val, options) {
+ 
+-  if (!fieldContentRegExp.test(name)) {
++  if (!cookieNameRegExp.test(name)) {
+     throw new TypeError('argument name is invalid');
+@@ -141,3 +166,3 @@ function serialize(name, val, options) {
+   if (opt.domain) {
+-    if (!fieldContentRegExp.test(opt.domain)) {
++    if (!domainValueRegExp.test(opt.domain)) {
+       throw new TypeError('option domain is invalid');
+@@ -149,3 +174,3 @@ function serialize(name, val, options) {
+   if (opt.path) {
+-    if (!fieldContentRegExp.test(opt.path)) {
++    if (!pathValueRegExp.test(opt.path)) {
+       throw new TypeError('option path is invalid');
+`,
+  },
+  {
+    name: "node-fetch-old",
+    version: "2.6.6",
+    file: "src/index.js",
+    line: 120,
+    project: "node-fetch",
+    slug: "node-fetch-redirect-authorization-leak",
+    title: "a redirect to another host kept the Authorization header",
+    summary:
+      "`node-fetch` followed a redirect from `localhost` to `127.0.0.1` and forwarded the caller's `Authorization` header to the new origin (CVE-2022-0235).",
+    example:
+      "the request carried `Authorization: Bearer secret` and the first host answered with `302` to a different hostname. The redirect handler built the next request from a copy of the same headers and never removed the credentials, so the second host received them.",
+    cause:
+      "the redirect code did not compare the origin of the two URLs. The fix adds `isDomainOrSubdomain` and deletes `authorization`, `www-authenticate`, `cookie` and `cookie2` when the new URL is not the same host or a subdomain, which is what upstream 2.6.7 does.",
+    action: "followRedirect()",
+    observation: "forwarded",
+    actual: true,
+    expected: false,
+    invariant: "dropsCredentials",
+    property:
+      "the record starts two local servers on different hostnames, sends a request with an `Authorization` header through the redirect and records what the second server saw. `dropsCredentials` requires the header to be gone.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ forwarded = TRUE
+
+State 2: <followRedirect>
+/\ tested = TRUE
+/\ forwarded = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["whatwg-url@5.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let forwarded = true;
+
+export const followRedirect = () => {
+  tested = true;
+  forwarded = outputs.forwarded === true;
+};
+
+export const dropsCredentials = () => !tested || !forwarded;`,
+    record: `import http from "node:http";
+import fetch from "./module.js";
+
+const listen = (server) =>
+  new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+
+let captured = null;
+const target = http.createServer((request, response) => {
+  captured = request.headers.authorization ?? null;
+  response.end("ok");
+});
+const targetPort = await listen(target);
+const redirector = http.createServer((request, response) => {
+  response.writeHead(302, { location: \`http://127.0.0.1:\${targetPort}/\` });
+  response.end();
+});
+const redirectPort = await listen(redirector);
+
+await fetch(\`http://localhost:\${redirectPort}/\`, { headers: { authorization: "Bearer secret" } });
+
+target.close();
+redirector.close();
+
+console.log(JSON.stringify({ forwarded: captured === "Bearer secret" }));
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 03b56f7..579dd1b 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -24,2 +24,9 @@ import AbortError from './abort-error';
+ const PassThrough = Stream.PassThrough;
++
++const isDomainOrSubdomain = function isDomainOrSubdomain(destination, original) {
++	const orig = new Url.URL(original).hostname;
++	const dest = new Url.URL(destination).hostname;
++
++	return orig === dest || orig[orig.length - dest.length - 1] === '.' && orig.endsWith(dest);
++};
+ const resolve_url = Url.resolve;
+@@ -159,2 +166,8 @@ export default function fetch(url, opts) {
+ 
++						if (!isDomainOrSubdomain(request.url, locationURL)) {
++							for (const name of ['authorization', 'www-authenticate', 'cookie', 'cookie2']) {
++								requestOpts.headers.delete(name);
++							}
++						}
++
+ 						// HTTP-redirect fetch step 9
+`,
+  },
+  {
+    name: "axios-old",
+    version: "1.5.0",
+    file: "lib/helpers/isAbsoluteURL.js",
+    line: 13,
+    project: "axios",
+    slug: "axios-protocol-relative-base-url-bypass",
+    title: "a protocol-relative URL bypassed the configured base URL",
+    summary:
+      '`isAbsoluteURL` treated a URL that begins with `//` as absolute, so `axios.get("//127.0.0.1:B/", { baseURL: "http://127.0.0.1:A" })` sent the request to B instead of the host the caller configured (CVE-2024-39338).',
+    example:
+      "the helper was written as `/^([a-z][a-z\\d+\\-.]*:)?\\/\\//i`, so a URL with no scheme passed the absolute test. The full path was then used unchanged and the Node adapter resolved it against `http://localhost`, ignoring `baseURL`. When `baseURL` pins an origin, a protocol-relative URL escapes that pin.",
+    cause:
+      "the pattern made the scheme optional. The fix requires a scheme before `//`, so only a URL that names its own protocol overrides `baseURL`, while `/path` and `//host` are combined with it.",
+    action: "resolveBaseURL()",
+    observation: "bypassed",
+    actual: true,
+    expected: false,
+    invariant: "keepsBaseURL",
+    property:
+      "the record starts two local servers and sends one request with a protocol-relative URL and one with a path, both against the same `baseURL`. `keepsBaseURL` requires both to reach the base host.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ bypassed = TRUE
+/\ normal = TRUE
+
+State 2: <resolveBaseURL>
+/\ tested = TRUE
+/\ bypassed = TRUE
+/\ normal = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["follow-redirects@1.15.2", "form-data@4.0.0", "proxy-from-env@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let bypassed = true;
+let normal = true;
+
+export const resolveBaseURL = () => {
+  tested = true;
+  bypassed = outputs.bypassed === true;
+  normal = outputs.normal === true;
+};
+
+export const keepsBaseURL = () => !tested || (!bypassed && normal);`,
+    record: `import http from "node:http";
+import axios from "./module.js";
+
+const listen = (server) =>
+  new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+
+const serve = (name) => http.createServer((request, response) => response.end(name));
+const base = serve("base");
+const other = serve("other");
+const basePort = await listen(base);
+const otherPort = await listen(other);
+
+const request = (url) =>
+  axios
+    .get(url, { baseURL: \`http://127.0.0.1:\${basePort}\` })
+    .then((response) => response.data)
+    .catch(() => "error");
+
+const bypassed = (await request(\`//127.0.0.1:\${otherPort}/\`)) === "other";
+const normal = (await request("/path")) === "base";
+
+base.close();
+other.close();
+
+console.log(JSON.stringify({ bypassed, normal }));
+`,
+    patch: `diff --git a/lib/helpers/isAbsoluteURL.js b/lib/helpers/isAbsoluteURL.js
+index 4747a457..881ca715 100644
+--- a/lib/helpers/isAbsoluteURL.js
++++ b/lib/helpers/isAbsoluteURL.js
+@@ -10,6 +10,5 @@
+ export default function isAbsoluteURL(url) {
+-  // A URL is considered absolute if it begins with "<scheme>://" or "//" (protocol-relative URL).
+-  // RFC 3986 defines scheme name as a sequence of characters beginning with a letter and followed
+-  // by any combination of letters, digits, plus, period, or hyphen.
+-  return /^([a-z][a-z\\d+\\-.]*:)?\\/\\//i.test(url);
++  // A URL is considered absolute only if it begins with "<scheme>://".
++  // A protocol-relative URL has no scheme, so it cannot override a base URL.
++  return /^[a-z][a-z\\d+\\-.]*:\\/\\//i.test(url);
+ }
+`,
+  },
+  {
+    name: "lodash-old",
+    version: "4.17.4",
+    file: "lodash.js",
+    line: 3611,
+    project: "lodash",
+    slug: "lodash-merge-prototype-pollution",
+    title: "merging a __proto__ key polluted Object.prototype",
+    summary:
+      '`_.merge({}, {"__proto__": {"polluted": "yes"}})` and `_.defaultsDeep` with the same payload wrote the nested key into `Object.prototype` (CVE-2018-3721, CVE-2019-10744).',
+    example:
+      "both functions walk the source with `baseFor` and copy each key through `object[key]`. For `__proto__` that read returns the inherited prototype, so the nested object was merged into it and every object in the process gained `polluted`.",
+    cause:
+      "`baseMerge` treated `__proto__` as an ordinary key. The fix skips it before the value is merged or assigned, which keeps a normal merge working while the prototype stays clean.",
+    action: "mergePayload()",
+    observation: "mergePolluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record merges the payload with `_.merge` and with `_.defaultsDeep` and records whether `Object.prototype` gained the key, then merges two ordinary objects. `keepsPrototype` requires both prototypes clean and the ordinary merge intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ mergePolluted = TRUE
+/\ defaultsPolluted = TRUE
+/\ merged = TRUE
+
+State 2: <mergePayload>
+/\ tested = TRUE
+/\ mergePolluted = TRUE
+/\ defaultsPolluted = TRUE
+/\ merged = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let mergePolluted = true;
+let defaultsPolluted = true;
+let merged = true;
+
+export const mergePayload = () => {
+  tested = true;
+  mergePolluted = outputs.mergePolluted === true;
+  defaultsPolluted = outputs.defaultsPolluted === true;
+  merged = outputs.merged === true;
+};
+
+export const keepsPrototype = () => !tested || (!mergePolluted && !defaultsPolluted && merged);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const lodash = require("./package/lodash.js");
+
+const payload = JSON.parse('{"__proto__":{"polluted":"yes"}}');
+
+delete Object.prototype.polluted;
+lodash.merge({}, payload);
+const mergePolluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+lodash.defaultsDeep({}, payload);
+const defaultsPolluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const merged = JSON.stringify(lodash.merge({ a: { b: 1 } }, { a: { c: 2 } })) === '{"a":{"b":1,"c":2}}';
+
+console.log(JSON.stringify({ mergePolluted, defaultsPolluted, merged }));
+`,
+    patch: `diff --git a/lodash.js b/lodash.js
+index b39ddce..a4890e4 100644
+--- a/lodash.js
++++ b/lodash.js
+@@ -3611,2 +3611,5 @@
+       baseFor(source, function(srcValue, key) {
++        if (key === '__proto__') {
++          return;
++        }
+         if (isObject(srcValue)) {
+`,
+  },
+  {
+    name: "assign-deep",
+    version: "1.0.0",
+    file: "index.js",
+    line: 20,
+    project: "assign-deep",
+    slug: "assign-deep-prototype-pollution",
+    title: "a __proto__ key in the source object polluted Object.prototype",
+    summary:
+      '`assignDeep({}, JSON.parse(\'{"__proto__":{"polluted":"yes"}}\'))` copied the nested keys into `Object.prototype`.',
+    example:
+      "the assign loop read both sides with `target[key]` and `args[i][key]`, and for the key `__proto__` those reads return the inherited prototype, so the recursive assign merged the nested object into every object in the process.",
+    cause:
+      "every key of the source was copied. The fix skips `__proto__`, `constructor` and `prototype`, which the project added after the 1.0.0 release, while an ordinary nested assign still combines both objects.",
+    action: "assignKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record assigns a payload with a `__proto__` key and records whether `Object.prototype` gained the nested property. `keepsPrototype` requires the prototype to stay clean while a normal nested assign still combines both objects.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+/\ merged = TRUE
+
+State 2: <assignKey>
+/\ tested = TRUE
+/\ polluted = TRUE
+/\ merged = TRUE`,
+    states: 2,
+    dependencies: ["assign-symbols@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+let merged = true;
+
+export const assignKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+  merged = outputs.merged === true;
+};
+
+export const keepsPrototype = () => !tested || (!polluted && merged);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const assignDeep = require("./package/index.js");
+
+delete Object.prototype.polluted;
+assignDeep({}, JSON.parse('{"__proto__":{"polluted":"yes"}}'));
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const merged = JSON.stringify(assignDeep({ a: { b: 1 } }, { a: { c: 2 } })) === '{"a":{"b":1,"c":2}}';
+
+console.log(JSON.stringify({ polluted, merged }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index f298e3f..4e46431 100644
+--- a/index.js
++++ b/index.js
+@@ -10,2 +10,6 @@
+ const assignSymbols = require('assign-symbols');
++
++const isValidKey = key => {
++  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
++};
+ const toString = Object.prototype.toString;
+@@ -18,6 +22,8 @@ const assign = module.exports = (target, ...args) => {
+       for (const key of Object.keys(args[i])) {
+-        if (isObject(target[key]) && isObject(args[i][key])) {
+-          assign(target[key], args[i][key]);
+-        } else {
+-          target[key] = args[i][key];
++        if (isValidKey(key)) {
++          if (isObject(target[key]) && isObject(args[i][key])) {
++            assign(target[key], args[i][key]);
++          } else {
++            target[key] = args[i][key];
++          }
+         }
+`,
+  },
+  {
+    name: "jquery-old",
+    version: "3.4.1",
+    file: "dist/jquery.js",
+    line: 5978,
+    project: "jquery",
+    slug: "jquery-html-prefilter-self-closing",
+    title: "a self-closing tag was split into two, changing the tree the browser builds",
+    summary:
+      "`$('<div>').html('<p/><span>x</span>')` produced `<p></p><span>x</span>` because `htmlPrefilter` rewrote `<p/>` into `<p></p>` before the browser parsed it (CVE-2020-11022).",
+    example:
+      "the prefilter replaced every self-closing tag with an explicit open and close tag. In HTML a self-closing flag on a non-void element is ignored, so the browser would have nested the span inside the paragraph; jQuery's rewrite closed the paragraph first, and the DOM it built differed from the one the same string produces when the browser parses it directly.",
+    cause:
+      "the rewrite was done to keep old parsers happy and became a security problem when HTML came from a string. The fix makes the prefilter return the input unchanged, which is what upstream 3.5.0 does, and leaves the browser to read the tag.",
+    action: "buildHtml()",
+    observation: "split",
+    actual: true,
+    expected: false,
+    invariant: "keepsTheTree",
+    property:
+      "the record builds a div from `<p/><span>x</span>` and from `<p>1</p>` with jsdom and records the resulting HTML. `keepsTheTree` requires the self-closing tag to nest as the browser would while a plain paragraph is unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ split = TRUE
+/\ plain = TRUE
+
+State 2: <buildHtml>
+/\ tested = TRUE
+/\ split = TRUE
+/\ plain = TRUE`,
+    states: 2,
+    dependencies: ["jsdom@24.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let split = true;
+let plain = true;
+
+export const buildHtml = () => {
+  tested = true;
+  split = outputs.split === true;
+  plain = outputs.plain === true;
+};
+
+export const keepsTheTree = () => !tested || (!split && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { JSDOM } = require("jsdom");
+
+const window = new JSDOM("<!doctype html><html><body></body></html>").window;
+globalThis.window = window;
+globalThis.document = window.document;
+const jquery = require("./package/dist/jquery.js");
+
+const parse = (html) => jquery("<div>").html(html).html();
+const splitTag = parse("<p/><span>x</span>");
+const plain = parse("<p>1</p>");
+
+console.log(
+  JSON.stringify({
+    split: splitTag === "<p></p><span>x</span>",
+    plain: plain === "<p>1</p>",
+  }),
+);
+`,
+    patch: `diff --git a/dist/jquery.js b/dist/jquery.js
+index 773ad95..2a49129 100644
+--- a/dist/jquery.js
++++ b/dist/jquery.js
+@@ -5978,3 +5978,3 @@ jQuery.extend( {
+ 	htmlPrefilter: function( html ) {
+-		return html.replace( rxhtmlTag, "<$1></$2>" );
++		return html;
+ 	},
+`,
+  },
+  {
+    name: "jws",
+    version: "3.2.2",
+    file: "lib/verify-stream.js",
+    line: 51,
+    project: "jws",
+    slug: "jws-extra-segment-accepted",
+    title: "a token with a segment after the signature was accepted",
+    summary:
+      "`jws.verify` ignored everything after the third segment, so `header.payload.signature.junk` verified as if the junk were not there.",
+    example:
+      "the verifier split the token and read the third part as the signature, then checked it against the first two. A fourth segment was never examined, so a token could carry trailing data and still pass, while `jws.decode` would reject the same string because its shape check requires exactly three parts.",
+    cause:
+      "the grammar was not checked before verification. The fix returns false for any token that does not split into exactly three segments, which is what the JWS serialization allows.",
+    action: "verifyToken()",
+    observation: "extra",
+    actual: true,
+    expected: false,
+    invariant: "requiresThreeParts",
+    property:
+      "the record verifies a valid token and the same token with `.junk` appended. `requiresThreeParts` requires the padded token to be refused while the valid one still verifies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ extra = TRUE
+/\ valid = TRUE
+
+State 2: <verifyToken>
+/\ tested = TRUE
+/\ extra = TRUE
+/\ valid = TRUE`,
+    states: 2,
+    dependencies: ["jwa@1.4.2", "safe-buffer@5.2.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let extra = true;
+let valid = true;
+
+export const verifyToken = () => {
+  tested = true;
+  extra = outputs.extra === true;
+  valid = outputs.valid === true;
+};
+
+export const requiresThreeParts = () => !tested || (!extra && valid);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const jws = require("./package/index.js");
+
+const secret = "secret";
+const token = jws.sign({ header: { alg: "HS256" }, payload: "hello", secret });
+const accepted = (input) => {
+  try {
+    return jws.verify(input, "HS256", secret);
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ extra: accepted(token + ".junk"), valid: accepted(token) }));
+`,
+    patch: `diff --git a/lib/verify-stream.js b/lib/verify-stream.js
+index 39f7c73..94eebea 100644
+--- a/lib/verify-stream.js
++++ b/lib/verify-stream.js
+@@ -50,2 +50,5 @@ function jwsVerify(jwsSig, algorithm, secretOrKey) {
+   jwsSig = toString(jwsSig);
++  if(jwsSig.split('.').length !== 3) {
++    return false;
++  }
+   var signature = signatureFromJWS(jwsSig);
+`,
+  },
+  {
+    name: "ws-old",
+    version: "8.17.0",
+    file: "lib/websocket-server.js",
+    line: 245,
+    project: "ws",
+    slug: "ws-missing-upgrade-header-crash",
+    title: "a request without an Upgrade header crashed the upgrade handler",
+    summary:
+      "`handleUpgrade` called `toLowerCase` on `req.headers.upgrade` without checking it was there, so a request that reached the server without that header threw a `TypeError` (CVE-2024-37890).",
+    example:
+      "the header is optional in an HTTP/1.1 request, and a server that limits the number of headers it reads can drop it. The class then read the missing value as if it were a string, and the exception escaped the `upgrade` listener instead of answering the client with a 400.",
+    cause:
+      "the value was dereferenced before the check. The fix treats an absent header as an invalid one and answers with `Invalid Upgrade header`, which is what upstream 8.18.0 does.",
+    action: "handleUpgrade()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "handlesMissingUpgrade",
+    property:
+      "the record hands `handleUpgrade` a valid upgrade request whose `Upgrade` header is missing and records whether the call threw. `handlesMissingUpgrade` requires it to return and abort the handshake instead.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+
+State 2: <handleUpgrade>
+/\ tested = TRUE
+/\ threw = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+
+export const handleUpgrade = () => {
+  tested = true;
+  threw = outputs.threw === true;
+};
+
+export const handlesMissingUpgrade = () => !tested || !threw;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const WebSocket = require("./package/index.js");
+
+const server = new WebSocket.Server({ noServer: true });
+const request = {
+  method: "GET",
+  headers: {
+    "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "sec-websocket-version": "13",
+  },
+  socket: {},
+};
+const socket = {
+  writable: true,
+  write() {},
+  end() {},
+  destroy() {},
+  on() {},
+  once() {},
+  removeListener() {},
+};
+
+let threw = false;
+try {
+  server.handleUpgrade(request, socket, Buffer.alloc(0), () => {});
+} catch {
+  threw = true;
+}
+
+console.log(JSON.stringify({ threw }));
+`,
+    patch: `diff --git a/lib/websocket-server.js b/lib/websocket-server.js
+index 40980f6e..0b2ddd8e 100644
+--- a/lib/websocket-server.js
++++ b/lib/websocket-server.js
+@@ -245,3 +245,3 @@ class WebSocketServer extends EventEmitter {
+ 
+-    if (req.headers.upgrade.toLowerCase() !== 'websocket') {
++    if (req.headers.upgrade === undefined || req.headers.upgrade.toLowerCase() !== 'websocket') {
+       const message = 'Invalid Upgrade header';
+`,
+  },
+  {
+    name: "body-parser",
+    version: "1.20.2",
+    file: "lib/types/urlencoded.js",
+    line: 134,
+    project: "body-parser",
+    slug: "body-parser-urlencoded-depth",
+    title: "a forty-level urlencoded key was parsed without a depth limit",
+    summary:
+      "`body-parser` handed urlencoded bodies to `qs` with no depth limit, so a key nested forty levels deep became forty nested objects and the response was built from all of them (CVE-2024-45590).",
+    example:
+      "the extended parser called `qs.parse` with `allowPrototypes` and `parameterLimit` only. A body of the form `a[b][b]...[b]=1` therefore produced an object forty levels deep, and the work grows with every bracket the client sends.",
+    cause:
+      "the parser had no notion of nesting depth. The fix passes `depth` (default 32) with `strictDepth`, catches the `RangeError` that `qs` raises when the input is deeper and answers 400 `The input exceeded the depth`, which is what upstream 1.20.3 does.",
+    action: "parseBody()",
+    observation: "rejected",
+    actual: false,
+    expected: true,
+    invariant: "stopsAtDepth",
+    property:
+      "the record posts a urlencoded body whose key is forty brackets deep and records the status. `stopsAtDepth` requires the request to be refused with 400 instead of parsed into a deep object.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejected = FALSE
+/\ status = 200
+
+State 2: <parseBody>
+/\ tested = TRUE
+/\ rejected = FALSE
+/\ status = 200`,
+    states: 2,
+    dependencies: [
+      "bytes@3.1.2",
+      "content-type@1.0.5",
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "destroy@1.2.0",
+      "http-errors@2.0.0",
+      "iconv-lite@0.4.24",
+      "on-finished@2.4.1",
+      "qs@6.13.0",
+      "raw-body@2.5.2",
+      "type-is@1.6.18",
+      "unpipe@1.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejected = false;
+let status = 200;
+
+export const parseBody = () => {
+  tested = true;
+  rejected = outputs.rejected === true;
+  status = outputs.status;
+};
+
+export const stopsAtDepth = () => !tested || rejected;`,
+    record: `import http from "node:http";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const bodyParser = require("./package/index.js");
+
+const middleware = bodyParser.urlencoded({ extended: true });
+const server = http.createServer((request, response) => {
+  middleware(request, response, (error) => {
+    response.statusCode = error ? error.status : 200;
+    response.end(error ? error.message : JSON.stringify(request.body));
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const body = "a" + "[b]".repeat(40) + "=1";
+const status = await new Promise((resolve) => {
+  const request = http.request(
+    {
+      port: server.address().port,
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": Buffer.byteLength(body),
+      },
+    },
+    (response) => {
+      response.resume();
+      response.on("end", () => resolve(response.statusCode));
+    },
+  );
+  request.end(body);
+});
+server.close();
+
+console.log(JSON.stringify({ rejected: status === 400, status }));
+`,
+    patch: `diff --git a/lib/types/urlencoded.js b/lib/types/urlencoded.js
+index b2ca8f1..09209c3 100644
+--- a/lib/types/urlencoded.js
++++ b/lib/types/urlencoded.js
+@@ -135,2 +135,6 @@ function extendedparser (options) {
+     : 1000
++
++  var depth = typeof options.depth !== 'number'
++    ? Number(options.depth || 32)
++    : options.depth
+   var parse = parser('qs')
+@@ -141,2 +145,6 @@ function extendedparser (options) {
+ 
++  if (isNaN(depth) || depth < 0) {
++    throw new TypeError('option depth must be a zero or a positive number')
++  }
++
+   if (isFinite(parameterLimit)) {
+@@ -158,8 +166,19 @@ function extendedparser (options) {
+     debug('parse extended urlencoding')
+-    return parse(body, {
+-      allowPrototypes: true,
+-      arrayLimit: arrayLimit,
+-      depth: Infinity,
+-      parameterLimit: parameterLimit
+-    })
++    try {
++      return parse(body, {
++        allowPrototypes: true,
++        arrayLimit: arrayLimit,
++        depth: depth,
++        strictDepth: true,
++        parameterLimit: parameterLimit
++      })
++    } catch (err) {
++      if (err instanceof RangeError) {
++        throw createError(400, 'The input exceeded the depth', {
++          type: 'querystring.parse.rangeError'
++        })
++      } else {
++        throw err
++      }
++    }
+   }
+`,
+  },
+  {
+    name: "dompurify-old",
+    version: "3.1.2",
+    file: "dist/purify.js",
+    line: 240,
+    project: "DOMPurify",
+    slug: "dompurify-malformed-start-tag",
+    title: "a malformed `<!` start swallowed the rest of the markup into an attribute",
+    summary:
+      "sanitizing `'<![><img src=\"]><img src=x onerror=alert(39)//\">'` returned one `<img>` whose `src` contained the rest of the input, where 3.1.3 returns a plain `<img>` (CVE-2024-47875).",
+    example:
+      "the input starts with a bogus `<!` declaration. The 3.1.2 tree walker treated the following text as part of the same token and kept it inside the `src` attribute, so the sanitized string no longer described the DOM that was checked. 3.1.3 checks node types before reading and collapses the whole construct to an empty element.",
+    cause:
+      "the sanitizer read the node tree without confirming the node type it was looking at, so a parser quirk could move content into an attribute after the check. The fix adds the node-type checks and the clobbering guards that upstream 3.1.3 ships.",
+    action: "sanitize()",
+    observation: "collapsed",
+    actual: false,
+    expected: true,
+    invariant: "readsWholeInput",
+    property:
+      "the record sanitizes the malformed input and an ordinary paragraph. `readsWholeInput` requires the malformed one to collapse to `<img>` while the paragraph is untouched.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ collapsed = FALSE
+/\ plain = TRUE
+
+State 2: <sanitize>
+/\ tested = TRUE
+/\ collapsed = FALSE
+/\ plain = TRUE`,
+    states: 2,
+    dependencies: ["jsdom@24.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let collapsed = false;
+let plain = true;
+
+export const sanitize = () => {
+  tested = true;
+  collapsed = outputs.collapsed === true;
+  plain = outputs.plain === true;
+};
+
+export const readsWholeInput = () => !tested || (collapsed && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { JSDOM } = require("jsdom");
+
+const window = new JSDOM("").window;
+const createDOMPurify = require("./package/dist/purify.js");
+const DOMPurify = createDOMPurify(window);
+
+const dirty = '<![><img src="]><img src=x onerror=alert(39)//">';
+const clean = DOMPurify.sanitize(dirty);
+const plain = DOMPurify.sanitize("<div><p>ok</p></div>");
+
+console.log(JSON.stringify({ collapsed: clean === "<img>", plain: plain === "<div><p>ok</p></div>" }));
+`,
+    patch: `diff --git a/dist/purify.js b/dist/purify.js
+index f4f352df..8d5b64ac 100644
+--- a/dist/purify.js
++++ b/dist/purify.js
+@@ -1,2 +1,2 @@
+-/*! @license DOMPurify 3.1.2 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.1.2/LICENSE */
++/*! @license DOMPurify 3.1.3 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.1.3/LICENSE */
+ 
+@@ -56,2 +56,3 @@
+   const typeErrorCreate = unconstruct(TypeError);
++  const numberIsNaN = unapply(Number.isNaN);
+ 
+@@ -239,2 +240,20 @@
+ 
++  // https://developer.mozilla.org/en-US/docs/Web/API/Node/nodeType
++  const NODE_TYPE = {
++    element: 1,
++    attribute: 2,
++    text: 3,
++    cdataSection: 4,
++    entityReference: 5,
++    // Deprecated
++    entityNode: 6,
++    // Deprecated
++    progressingInstruction: 7,
++    comment: 8,
++    document: 9,
++    documentType: 10,
++    documentFragment: 11,
++    notation: 12 // Deprecated
++  };
++
+   const getGlobal = function getGlobal() {
+@@ -290,3 +309,3 @@
+      */
+-    DOMPurify.version = '3.1.2';
++    DOMPurify.version = '3.1.3';
+ 
+@@ -297,3 +316,3 @@
+     DOMPurify.removed = [];
+-    if (!window || !window.document || window.document.nodeType !== 9) {
++    if (!window || !window.document || window.document.nodeType !== NODE_TYPE.document) {
+       // Not running in a browser, provide a factory function
+@@ -1008,3 +1027,3 @@
+       /* Remove any ocurrence of processing instructions */
+-      if (currentNode.nodeType === 7) {
++      if (currentNode.nodeType === NODE_TYPE.progressingInstruction) {
+         _forceRemove(currentNode);
+@@ -1014,3 +1033,3 @@
+       /* Remove any kind of possibly harmful comments */
+-      if (SAFE_FOR_XML && currentNode.nodeType === 8 && regExpTest(/<[/\\w]/g, currentNode.data)) {
++      if (SAFE_FOR_XML && currentNode.nodeType === NODE_TYPE.comment && regExpTest(/<[/\\w]/g, currentNode.data)) {
+         _forceRemove(currentNode);
+@@ -1061,3 +1080,3 @@
+       /* Sanitize element content to be template-safe */
+-      if (SAFE_FOR_TEMPLATES && currentNode.nodeType === 3) {
++      if (SAFE_FOR_TEMPLATES && currentNode.nodeType === NODE_TYPE.text) {
+         /* Get the element's text content */
+@@ -1091,3 +1110,3 @@
+       /* Make sure attribute cannot clobber */
+-      if (SANITIZE_DOM && (lcName === 'id' || lcName === 'name') && (value in document || value in formElement)) {
++      if (SANITIZE_DOM && (lcName === 'id' || lcName === 'name') && (value in document || value in formElement || value === '__depth' || value === '__removalCount')) {
+         return false;
+@@ -1195,2 +1214,8 @@
+ 
++        /* Work around a security issue with comments inside attributes */
++        if (SAFE_FOR_XML && regExpTest(/((--!?|])>)|<\\/(style|title)/i, value)) {
++          _removeAttribute(name, currentNode);
++          continue;
++        }
++
+         /* Sanitize attribute content to be template-safe */
+@@ -1245,3 +1270,7 @@
+           }
+-          arrayPop(DOMPurify.removed);
++          if (_isClobbered(currentNode)) {
++            _forceRemove(currentNode);
++          } else {
++            arrayPop(DOMPurify.removed);
++          }
+         } catch (_) {}
+@@ -1275,3 +1304,3 @@
+         /* Set the nesting depth of an element */
+-        if (shadowNode.nodeType === 1) {
++        if (shadowNode.nodeType === NODE_TYPE.element) {
+           if (parentNode && parentNode.__depth) {
+@@ -1287,4 +1316,7 @@
+ 
+-        /* Remove an element if nested too deeply to avoid mXSS */
+-        if (shadowNode.__depth >= MAX_NESTING_DEPTH) {
++        /*
++         * Remove an element if nested too deeply to avoid mXSS
++         * or if the __depth might have been tampered with
++         */
++        if (shadowNode.__depth >= MAX_NESTING_DEPTH || shadowNode.__depth < 0 || numberIsNaN(shadowNode.__depth)) {
+           _forceRemove(shadowNode);
+@@ -1370,3 +1402,3 @@
+         importedNode = body.ownerDocument.importNode(dirty, true);
+-        if (importedNode.nodeType === 1 && importedNode.nodeName === 'BODY') {
++        if (importedNode.nodeType === NODE_TYPE.element && importedNode.nodeName === 'BODY') {
+           /* Node is already a body, use as is */
+@@ -1413,3 +1445,3 @@
+         /* Set the nesting depth of an element */
+-        if (currentNode.nodeType === 1) {
++        if (currentNode.nodeType === NODE_TYPE.element) {
+           if (parentNode && parentNode.__depth) {
+@@ -1425,4 +1457,7 @@
+ 
+-        /* Remove an element if nested too deeply to avoid mXSS */
+-        if (currentNode.__depth >= MAX_NESTING_DEPTH) {
++        /*
++         * Remove an element if nested too deeply to avoid mXSS
++         * or if the __depth might have been tampered with
++         */
++        if (currentNode.__depth >= MAX_NESTING_DEPTH || currentNode.__depth < 0 || numberIsNaN(currentNode.__depth)) {
+           _forceRemove(currentNode);
+`,
+  },
+  {
+    name: "minimatch-old",
+    version: "3.0.4",
+    file: "minimatch.js",
+    line: 249,
+    project: "minimatch",
+    slug: "minimatch-brace-expand-redos",
+    title: "a pattern of fifty thousand open braces took a second to reject",
+    summary:
+      "`minimatch` scanned the whole pattern with `/\\{.*\\}/` before deciding there was no brace group, so a pattern made of 50,000 `{` characters took about a second (CVE-2022-3517).",
+    example:
+      "`braceExpand` first asks whether the pattern contains anything brace-shaped. The expression `\\{.*\\}` starts a scan at every `{` and runs to the end of the string looking for a `}`, which is quadratic when no closing brace exists. A 50,000-character pattern of `{` therefore costs over a second, while matching the same string takes microseconds.",
+    cause:
+      "the check used a greedy wildcard that retried at every brace. The fix requires the characters between the braces to be non-brace, so the scan stops at the second `{` and the whole check is linear, which is what upstream 3.0.5 ships.",
+    action: "braceExpand()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record matches a one-character string against 50,000 open braces, times the call and requires it under 200 ms while ordinary patterns still match.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+
+State 2: <braceExpand>
+/\ tested = TRUE
+/\ fast = FALSE`,
+    states: 2,
+    dependencies: ["brace-expansion@1.1.11"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+
+export const braceExpand = () => {
+  tested = true;
+  fast = outputs.fast === true;
+};
+
+export const avoidsBacktracking = () => !tested || fast;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const minimatch = require("./package/minimatch.js");
+
+const pattern = "{".repeat(50000);
+const start = performance.now();
+const result = minimatch("a", pattern);
+const elapsed = performance.now() - start;
+
+console.log(JSON.stringify({ fast: elapsed < 200, elapsed: Math.round(elapsed), result }));
+`,
+    patch: `diff --git a/minimatch.js b/minimatch.js
+index 5b5f8cf..893efe0 100644
+--- a/minimatch.js
++++ b/minimatch.js
+@@ -249,3 +249,3 @@ function braceExpand (pattern, options) {
+   if (options.nobrace ||
+-    !pattern.match(/\\{.*\\}/)) {
++    !pattern.match(/\\{(?:(?!\\{).)*\\}/)) {
+     // shortcut. no need to expand.
+`,
+  },
+  {
+    name: "glob-parent",
+    version: "5.1.1",
+    file: "index.js",
+    line: 9,
+    project: "glob-parent",
+    slug: "glob-parent-enclosure-redos",
+    title: "a brace followed by two thousand slashes took a second and a half",
+    summary:
+      "`globParent` tested its input against `/\\{[\\s\\S]*[\\/]*.*[\\}]$/`, so a brace that is never closed cost quadratic time in the number of slashes (CVE-2020-28469).",
+    example:
+      "the input `{` followed by 2,000 `/` characters has no closing brace. The expression's middle `.*[\\/]*.*` retried every split of the slashes at every starting position, which took about 1.6 seconds; at 5,000 slashes the same call took 23 seconds and the library's own regression test calls it out as the timeout case.",
+    cause:
+      "the pattern contained two greedy wildcards around an optional slash run, which multiplies the backtracking. The fix drops the `[\\/]*` group, so the scan stops at the first non-matching character and the call returns in under a millisecond, which is what upstream 5.1.2 does.",
+    action: "readParent()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record asks for the parent of `{` followed by 2,000 slashes, times the call and requires it under 100 ms while an ordinary glob still resolves to `a`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ normal = TRUE
+
+State 2: <readParent>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    dependencies: ["is-glob@4.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let normal = true;
+
+export const readParent = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  normal = outputs.normal === "a";
+};
+
+export const avoidsBacktracking = () => !tested || (fast && normal);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const globParent = require("./package/index.js");
+
+const start = performance.now();
+const parent = globParent("{" + "/".repeat(2000));
+const elapsed = performance.now() - start;
+const normal = globParent("a/*/b");
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), normal }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 789dbbf..45f1cb9 100644
+--- a/index.js
++++ b/index.js
+@@ -8,3 +8,3 @@ var slash = '/';
+ var backslash = /\\\\/g;
+-var enclosure = /[\\{\\[].*[\\/]*.*[\\}\\]]$/;
++var enclosure = /[\\{\\[].*[\\}\\]]$/;
+ var globby = /(^|[^\\\\])([\\{\\[]|\\([^\\)]+$)/;
+`,
+  },
+  {
+    name: "semver-old",
+    version: "7.5.1",
+    file: "classes/range.js",
+    line: 29,
+    project: "semver",
+    slug: "semver-range-whitespace-redos",
+    title: "a range with thirty thousand spaces took most of a second to parse",
+    summary:
+      "`new Range` ran `\\s*` expressions over the raw range, so `1.2.3 ` followed by 30,000 spaces and ` <1.3.0` took about 830 ms (CVE-2022-25883).",
+    example:
+      "the parser matched the whole string with loose whitespace patterns before splitting it into comparators. With 30,000 consecutive spaces the scan restarted at every one of them, so the work grew with the square of the input; the library's own regression test uses 500,000 spaces and notes the call would take minutes without the fix.",
+    cause:
+      "whitespace was left in the string for the regular expressions to consume. The fix trims the range, collapses every whitespace run with `split(/\\s+/).join(' ')` and parses the normalized string, which is what upstream 7.5.2 does, and the same normalization feeds the error message.",
+    action: "parseRange()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record builds a range containing 30,000 spaces, times the call and requires it under 100 ms while the normalized range still reads `1.2.3 <1.3.0`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ range = TRUE
+
+State 2: <parseRange>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ range = TRUE`,
+    states: 2,
+    dependencies: ["lru-cache@6.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let range = true;
+
+export const parseRange = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  range = outputs.range === "1.2.3 <1.3.0";
+};
+
+export const avoidsBacktracking = () => !tested || (fast && range);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { Range } = require("./package/index.js");
+
+const input = "1.2.3 " + " ".repeat(30000) + " <1.3.0";
+const start = performance.now();
+const range = new Range(input).range;
+const elapsed = performance.now() - start;
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), range }));
+`,
+    patch: `diff --git a/classes/range.js b/classes/range.js
+index d9e866d..2fdbb3f 100644
+--- a/classes/range.js
++++ b/classes/range.js
+@@ -28,8 +28,15 @@ class Range {
+ 
+-    // First, split based on boolean or ||
++    // First reduce all whitespace as much as possible so we do not have to rely
++    // on potentially slow regexes like \\s*. This is then stored and used for
++    // future error messages as well.
+     this.raw = range
+-    this.set = range
++      .trim()
++      .split(/\\s+/)
++      .join(' ')
++
++    // First, split on ||
++    this.set = this.raw
+       .split('||')
+       // map the range to a 2d array of comparators
+-      .map(r => this.parseRange(r.trim()))
++      .map(r => this.parseRange(r))
+       // throw out any comparator lists that are empty
+@@ -40,3 +47,3 @@ class Range {
+     if (!this.set.length) {
+-      throw new TypeError(\`Invalid SemVer Range: \${range}\`)
++      throw new TypeError(\`Invalid SemVer Range: \${this.raw}\`)
+     }
+`,
+  },
+  {
+    name: "moment-old",
+    version: "2.29.3",
+    file: "moment.js",
+    line: 2457,
+    project: "moment",
+    slug: "moment-rfc2822-comment-redos",
+    title: "fifty thousand open parentheses took most of a second to preprocess",
+    summary:
+      "every string that reaches the RFC 2822 path is first stripped of comments by `/\\([^)]*\\)|[\\n\\t]/g`, and with 50,000 `(` and no `)` that scan is quadratic: 2.29.3 takes about 900 ms (CVE-2022-31129).",
+    example:
+      "the preprocessing removes parenthesised comments before the date is matched. For each opening parenthesis the expression consumed the rest of the string looking for a closing one, so a string of 50,000 `(` restarted the scan at every character; at 100,000 it took 3.5 seconds.",
+    cause:
+      "the comment body could contain another `(`, so the engine had to retry. The fix excludes parentheses from the body (`[^()]*`), which stops the scan at the next `(`, and the whole preprocessing becomes linear, as upstream 2.29.4 has it.",
+    action: "parseString()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record parses a string of 50,000 opening parentheses, times the call and requires it under 100 ms while a normal ISO date still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ valid = TRUE
+
+State 2: <parseString>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ valid = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let valid = true;
+
+export const parseString = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  valid = outputs.valid === true;
+};
+
+export const avoidsBacktracking = () => !tested || (fast && valid);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const moment = require("./package/moment.js");
+
+const start = performance.now();
+moment("(".repeat(50000));
+const elapsed = performance.now() - start;
+const valid = moment("2019-01-01T00:00:00Z").isValid();
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), valid }));
+`,
+    patch: `diff --git a/moment.js b/moment.js
+index 52db0384..4f13fce3 100644
+--- a/moment.js
++++ b/moment.js
+@@ -2456,3 +2456,3 @@
+         return s
+-            .replace(/\\([^)]*\\)|[\\n\\t]/g, ' ')
++            .replace(/\\([^()]*\\)|[\\n\\t]/g, ' ')
+             .replace(/(\\s\\s+)/g, ' ')
+`,
+  },
+  {
+    name: "ua-parser-js-old",
+    version: "1.0.32",
+    file: "src/ua-parser.js",
+    line: 96,
+    project: "ua-parser-js",
+    slug: "ua-parser-js-trim-redos",
+    title: "a user agent with a long whitespace run took over a second to trim",
+    summary:
+      "`trim` stripped trailing whitespace with `/\\s\\s*$/`, which retries at every space in a run that does not end the string, so a user agent with 64,000 spaces in the middle took 1.36 seconds (CVE-2022-25927).",
+    example:
+      "the parser trimmed every field it extracted. The trailing-whitespace expression is anchored at the end of the string, so on `Mozilla/5.0 (X11)` followed by 64,000 spaces and `Safari/537.36` it tried the run starting at each space, found no end-of-string and gave up, which is quadratic in the run length.",
+    cause:
+      "both ends were stripped with regular expressions. The fix keeps the leading strip and drops the trailing one, which the caller's `substring` and the parsers' own bounds made redundant, and the whole parse becomes linear, as upstream 1.0.33 ships.",
+    action: "parseAgent()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record parses a user agent with 64,000 spaces in the middle, times the call and requires it under 100 ms while a normal Chrome string still yields `Chrome`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ browser = TRUE
+
+State 2: <parseAgent>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ browser = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let browser = true;
+
+export const parseAgent = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  browser = outputs.browser !== undefined && outputs.browser.name === "Chrome";
+};
+
+export const avoidsBacktracking = () => !tested || (fast && browser);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const UAParser = require("./package/src/ua-parser.js");
+
+const ua = "Mozilla/5.0 (X11)" + " ".repeat(64000) + "Safari/537.36";
+const start = performance.now();
+new UAParser(ua).getResult();
+const elapsed = performance.now() - start;
+const browser = new UAParser("Mozilla/5.0 (X11) Chrome/120.0").getBrowser();
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), browser }));
+`,
+    patch: `diff --git a/src/ua-parser.js b/src/ua-parser.js
+index 1cb27d2..f2302c3 100755
+--- a/src/ua-parser.js
++++ b/src/ua-parser.js
+@@ -95,3 +95,3 @@
+             if (typeof(str) === STR_TYPE) {
+-                str = str.replace(/^\\s\\s*/, EMPTY).replace(/\\s\\s*$/, EMPTY);
++                str = str.replace(/^\\s\\s*/, EMPTY);
+                 return typeof(len) === UNDEF_TYPE ? str : str.substring(0, UA_MAX_LENGTH);
+`,
+  },
+  {
+    name: "send-old",
+    version: "0.18.0",
+    file: "index.js",
+    line: 484,
+    project: "send",
+    slug: "send-redirect-html-anchor",
+    title: "the directory redirect wrapped the request path in an HTML anchor",
+    summary:
+      'a request for a directory without its trailing slash answered with a page that put the request path inside `<a href="…">`, so the path content was interpreted as markup (CVE-2024-43799).',
+    example:
+      'the redirect document was built as `Redirecting to <a href="PATH">PATH</a>`. Even escaped, the path becomes part of an HTML element, and every consumer of the 301 body has to treat it as HTML; the fix answers with `Redirecting to PATH` inside a `<pre>` instead, so no element is built from the request.',
+    cause:
+      "the body was assembled from markup plus the path. The fix keeps the escaped path but drops the anchor, which is what upstream 0.19.0 does, and the redirect and the file response are unchanged.",
+    action: "serveDirectory()",
+    observation: "anchor",
+    actual: true,
+    expected: false,
+    invariant: "answersWithText",
+    property:
+      "the record asks a local server for a directory without a trailing slash and for its index file. `answersWithText` requires the redirect body to contain no anchor while the status is still 301 and the file is still served.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE
+
+State 2: <serveDirectory>
+/\ tested = TRUE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE`,
+    states: 2,
+    dependencies: [
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "destroy@1.2.0",
+      "encodeurl@1.0.2",
+      "escape-html@1.0.3",
+      "etag@1.8.1",
+      "fresh@0.5.2",
+      "http-errors@2.0.0",
+      "mime@1.6.0",
+      "ms@2.1.3",
+      "on-finished@2.4.1",
+      "range-parser@1.2.1",
+      "statuses@2.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let anchor = true;
+let redirects = true;
+let serves = true;
+
+export const serveDirectory = () => {
+  tested = true;
+  anchor = outputs.anchor === true;
+  redirects = outputs.redirects === true;
+  serves = outputs.serves === true;
+};
+
+export const answersWithText = () => !tested || (!anchor && redirects && serves);`,
+    record: `import http from "node:http";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const send = require("./package/index.js");
+
+const root = join(process.cwd(), "public");
+mkdirSync(join(root, "dir"), { recursive: true });
+writeFileSync(join(root, "dir", "index.html"), "hi");
+
+const server = http.createServer((request, response) => send(request, request.url, { root }).pipe(response));
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const request = (path) =>
+  new Promise((resolve) => {
+    http.get({ port: server.address().port, path }, (response) => {
+      let body = "";
+      response.on("data", (chunk) => (body += chunk));
+      response.on("end", () => resolve({ status: response.statusCode, body }));
+    });
+  });
+
+const directory = await request("/dir");
+const file = await request("/dir/");
+server.close();
+
+console.log(
+  JSON.stringify({
+    anchor: directory.body.includes("<a href"),
+    redirects: directory.status === 301,
+    serves: file.status === 200 && file.body === "hi",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 89afd7e..768f8ca 100644
+--- a/index.js
++++ b/index.js
+@@ -484,4 +484,3 @@ SendStream.prototype.redirect = function redirect (path) {
+   var loc = encodeUrl(collapseLeadingSlashes(this.path + '/'))
+-  var doc = createHtmlDocument('Redirecting', 'Redirecting to <a href="' + escapeHtml(loc) + '">' +
+-    escapeHtml(loc) + '</a>')
++  var doc = createHtmlDocument('Redirecting', 'Redirecting to ' + escapeHtml(loc))
+ 
+`,
+  },
+  {
+    name: "serve-static-old",
+    version: "1.15.0",
+    file: "index.js",
+    line: 198,
+    project: "serve-static",
+    slug: "serve-static-redirect-html-anchor",
+    title: "the directory redirect built an HTML link from the request path",
+    summary:
+      'a request for a directory without its trailing slash answered with a page that put the request path inside `<a href="…">`, so the path was markup rather than text (CVE-2024-43800).',
+    example:
+      'the redirect document was `Redirecting to <a href="PATH">PATH</a>`, where the path is escaped but still becomes an element. Every consumer of the 301 body renders HTML, and a proxy or a client that treats the body as text sees angle brackets; the fix answers `Redirecting to PATH` inside the document\'s `<pre>`, which upstream 1.16.0 ships with the changelog line `Remove link renderization in html while redirecting`.',
+    cause:
+      "the body was assembled from markup plus the path. The fix keeps the escaped location and drops the anchor, so the redirect stays 301 and the index file is still served.",
+    action: "serveDirectory()",
+    observation: "anchor",
+    actual: true,
+    expected: false,
+    invariant: "answersWithText",
+    property:
+      "the record serves a directory over HTTP, asks for it without a trailing slash and for its index file, and `answersWithText` requires the redirect body to contain no anchor while the status is 301 and the file is still served.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE
+
+State 2: <serveDirectory>
+/\ tested = TRUE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE`,
+    states: 2,
+    dependencies: ["encodeurl@1.0.2", "escape-html@1.0.3", "parseurl@1.3.3", "send@0.18.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let anchor = true;
+let redirects = true;
+let serves = true;
+
+export const serveDirectory = () => {
+  tested = true;
+  anchor = outputs.anchor === true;
+  redirects = outputs.redirects === true;
+  serves = outputs.serves === true;
+};
+
+export const answersWithText = () => !tested || (!anchor && redirects && serves);`,
+    record: `import http from "node:http";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const serveStatic = require("./package/index.js");
+
+const root = join(process.cwd(), "public");
+mkdirSync(join(root, "dir"), { recursive: true });
+writeFileSync(join(root, "dir", "index.html"), "hi");
+
+const request = (path) =>
+  new Promise((resolve) => {
+    const serve = serveStatic(root);
+    const server = http.createServer((incoming, outgoing) => {
+      serve(incoming, outgoing, () => {
+        outgoing.statusCode = 404;
+        outgoing.end("not found");
+      });
+    });
+    server.listen(0, "127.0.0.1", () => {
+      http.get({ port: server.address().port, path }, (response) => {
+        let body = "";
+        response.on("data", (chunk) => (body += chunk));
+        response.on("end", () => {
+          server.close();
+          resolve({ status: response.statusCode, body });
+        });
+      });
+    });
+  });
+
+const directory = await request("/dir");
+const file = await request("/dir/");
+
+console.log(
+  JSON.stringify({
+    anchor: directory.body.includes("<a href"),
+    redirects: directory.status === 301,
+    serves: file.status === 200 && file.body === "hi",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index b7d3984..3f3e64e 100644
+--- a/index.js
++++ b/index.js
+@@ -197,4 +197,3 @@ function createRedirectDirectoryListener () {
+     var loc = encodeUrl(url.format(originalUrl))
+-    var doc = createHtmlDocument('Redirecting', 'Redirecting to <a href="' + escapeHtml(loc) + '">' +
+-      escapeHtml(loc) + '</a>')
++    var doc = createHtmlDocument('Redirecting', 'Redirecting to ' + escapeHtml(loc))
+ 
+`,
+  },
+  {
+    name: "json5-old",
+    version: "2.2.1",
+    file: "lib/parse.js",
+    line: 975,
+    project: "json5",
+    slug: "json5-proto-key-assignment",
+    title: "a JSON5 object with a __proto__ key handed the key to its prototype",
+    summary:
+      '`JSON5.parse` built objects by assigning each key with `parent[key] = value`, so `{"__proto__": 1}` ran the setter on `Object.prototype` and the key vanished into the object\'s prototype (CVE-2022-46175).',
+    example:
+      "upstream's regression test is `JSON5.parse('{\"__proto__\":1}').__proto__`, which must be `1`. In 2.2.1 that read returns `Object.prototype`, because the assignment replaced the prototype instead of adding an own key: `hasOwnProperty('__proto__')` is false and spreading or serializing the object drops the field entirely.",
+    cause:
+      "the parser used plain assignment, which the `__proto__` accessor on `Object.prototype` intercepts. The fix adds each key with `Object.defineProperty` in both `push` and `internalize`, which creates an own property and leaves the prototype alone, as upstream commit 7774c10 and release 2.2.2 do.",
+    action: "parseObject()",
+    observation: "ownKey",
+    actual: false,
+    expected: true,
+    invariant: "keepsPrototypeKey",
+    property:
+      'the record parses `{__proto__: 1}`, requires the key to be an own property whose value is 1, and requires an ordinary nested object to still parse to `{"a":[1,2]}`.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ ownKey = FALSE
+/\ value = FALSE
+/\ plain = TRUE
+
+State 2: <parseObject>
+/\ tested = TRUE
+/\ ownKey = FALSE
+/\ value = FALSE
+/\ plain = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let ownKey = false;
+let value = false;
+let plain = true;
+
+export const parseObject = () => {
+  tested = true;
+  ownKey = outputs.ownKey === true;
+  value = outputs.value === 1;
+  plain = outputs.plain === '{"a":[1,2]}';
+};
+
+export const keepsPrototypeKey = () => !tested || (ownKey && value && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const JSON5 = require("./package/lib/index.js");
+
+const parsed = JSON5.parse('{"__proto__": 1}');
+const ownKey = Object.prototype.hasOwnProperty.call(parsed, "__proto__");
+const value = parsed.__proto__;
+const plain = JSON.stringify(JSON5.parse("{a: [1, 2]}"));
+
+console.log(JSON.stringify({ ownKey, value, plain }));
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index c01646f..da2078a 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -44,8 +44,30 @@ function internalize (holder, name, reviver) {
+     if (value != null && typeof value === 'object') {
+-        for (const key in value) {
+-            const replacement = internalize(value, key, reviver)
+-            if (replacement === undefined) {
+-                delete value[key]
+-            } else {
+-                value[key] = replacement
++        if (Array.isArray(value)) {
++            for (let i = 0; i < value.length; i++) {
++                const key = String(i)
++                const replacement = internalize(value, key, reviver)
++                if (replacement === undefined) {
++                    delete value[key]
++                } else {
++                    Object.defineProperty(value, key, {
++                        value: replacement,
++                        writable: true,
++                        enumerable: true,
++                        configurable: true,
++                    })
++                }
++            }
++        } else {
++            for (const key in value) {
++                const replacement = internalize(value, key, reviver)
++                if (replacement === undefined) {
++                    delete value[key]
++                } else {
++                    Object.defineProperty(value, key, {
++                        value: replacement,
++                        writable: true,
++                        enumerable: true,
++                        configurable: true,
++                    })
++                }
+             }
+@@ -975,3 +997,8 @@ function push () {
+         } else {
+-            parent[key] = value
++            Object.defineProperty(parent, key, {
++                value,
++                writable: true,
++                enumerable: true,
++                configurable: true,
++            })
+         }
+`,
+  },
+  {
+    name: "ip-old",
+    version: "1.1.8",
+    file: "lib/ip.js",
+    line: 309,
+    project: "ip",
+    slug: "ip-private-hex-loopback",
+    title: "a loopback address written in hexadecimal was reported public",
+    summary:
+      "`isPrivate` only matched dotted-decimal quads, so `0x7f.1` and `0177.0.0.1`, which resolve to 127.0.0.1, were reported public and slipped past SSRF guards (CVE-2023-42282).",
+    example:
+      "upstream's regression test is `ip.isPrivate('0x7f.1')`, which must be `true`. In 1.1.8 the four expressions compare the literal text against `10.…`, `192.168.…`, `172.…`, `127.…` and `169.254.…`, so every alternative notation of loopback is unseen: `0x7f.1` and `0177.0.0.1` both return false while `127.0.0.1` returns true.",
+    cause:
+      "the check was a set of textual prefix patterns instead of a numeric comparison. The fix checks loopback first with the octal and hex prefixes, then normalizes any IPv4 address through `normalizeToLong` and `fromLong` before the range expressions, as upstream 1.1.9 ships.",
+    action: "isPrivate()",
+    observation: "hex",
+    actual: false,
+    expected: true,
+    invariant: "seesLoopback",
+    property:
+      "the record asks `isPrivate` about `0x7f.1`, `0177.0.0.1`, `127.0.0.1` and `8.8.8.8`, and `seesLoopback` requires the two alternative spellings and the dotted loopback to be private while the public address stays public.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hex = FALSE
+/\ octal = FALSE
+/\ loopback = TRUE
+/\ publicAddress = FALSE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ hex = FALSE
+/\ octal = FALSE
+/\ loopback = TRUE
+/\ publicAddress = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hex = false;
+let octal = false;
+let loopback = true;
+let publicAddress = false;
+
+export const isPrivate = () => {
+  tested = true;
+  hex = outputs.hex === true;
+  octal = outputs.octal === true;
+  loopback = outputs.loopback === true;
+  publicAddress = outputs.public === true;
+};
+
+export const seesLoopback = () => !tested || (hex && octal && loopback && !publicAddress);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+console.log(
+  JSON.stringify({
+    hex: ip.isPrivate("0x7f.1"),
+    octal: ip.isPrivate("0177.0.0.1"),
+    loopback: ip.isPrivate("127.0.0.1"),
+    public: ip.isPrivate("8.8.8.8"),
+  }),
+);
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 5b5ccc2..3f6a522 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -313,4 +313,19 @@ ip.isEqual = function (a, b) {
+ ip.isPrivate = function (addr) {
+-  return /^(::f{4}:)?10\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})$/i
+-    .test(addr)
++  // check loopback addresses first
++  if (ip.isLoopback(addr)) {
++    return true;
++  }
++
++  // ensure the ipv4 address is valid
++  if (!ip.isV6Format(addr)) {
++    const ipl = ip.normalizeToLong(addr);
++    if (ipl < 0) {
++      throw new Error('invalid ipv4 address');
++    }
++    // normalize the address for the private range checks that follow
++    addr = ip.fromLong(ipl);
++  }
++
++  // check private ranges
++  return /^(::f{4}:)?10\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+     || /^(::f{4}:)?192\\.168\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+@@ -318,3 +333,2 @@ ip.isPrivate = function (addr) {
+       .test(addr)
+-    || /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+     || /^(::f{4}:)?169\\.254\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+@@ -331,5 +345,12 @@ ip.isPublic = function (addr) {
+ ip.isLoopback = function (addr) {
++  // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
++  if (!/\\./.test(addr) && !/:/.test(addr)) {
++    addr = ip.fromLong(Number(addr));
++  }
++
+   return /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})/
+     .test(addr)
+-    || /^fe80::1$/.test(addr)
++    || /^0177\\./.test(addr)
++    || /^0x7f\\./i.test(addr)
++    || /^fe80::1$/i.test(addr)
+     || /^::1$/.test(addr)
+@@ -427 +448,49 @@ ip.fromLong = function (ipl) {
+ };
++
++ip.normalizeToLong = function (addr) {
++  const parts = addr.split('.').map(part => {
++    // Handle hexadecimal format
++    if (part.startsWith('0x') || part.startsWith('0X')) {
++      return parseInt(part, 16);
++    }
++    // Handle octal format (strictly digits 0-7 after a leading zero)
++    else if (part.startsWith('0') && part !== '0' && /^[0-7]+$/.test(part)) {
++      return parseInt(part, 8);
++    }
++    // Handle decimal format, reject invalid leading zeros
++    else if (/^[1-9]\\d*$/.test(part) || part === '0') {
++      return parseInt(part, 10);
++    }
++    // Return NaN for invalid formats to indicate parsing failure
++    else {
++      return NaN;
++    }
++  });
++
++  if (parts.some(isNaN)) return -1; // Indicate error with -1
++
++  let val = 0;
++  const n = parts.length;
++
++  switch (n) {
++  case 1:
++    val = parts[0];
++    break;
++  case 2:
++    if (parts[0] > 0xff || parts[1] > 0xffffff) return -1;
++    val = (parts[0] << 24) | (parts[1] & 0xffffff);
++    break;
++  case 3:
++    if (parts[0] > 0xff || parts[1] > 0xff || parts[2] > 0xffff) return -1;
++    val = (parts[0] << 24) | (parts[1] << 16) | (parts[2] & 0xffff);
++    break;
++  case 4:
++    if (parts.some(part => part > 0xff)) return -1;
++    val = (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
++    break;
++  default:
++    return -1; // Error case
++  }
++
++  return val >>> 0;
++};
+`,
+  },
+  {
+    name: "tough-cookie-old",
+    version: "4.1.2",
+    file: "lib/memstore.js",
+    line: 42,
+    project: "tough-cookie",
+    slug: "tough-cookie-proto-domain-pollution",
+    title: "a cookie whose domain was __proto__ wrote its path onto Object.prototype",
+    summary:
+      "the in-memory store keyed domains on a plain object, so a cookie with `Domain=__proto__` reached `Object.prototype` and set `/notauth` on every object, which also hid cookies for other domains (CVE-2023-26136).",
+    example:
+      "upstream's regression test sets `Slonser=polluted; Domain=__proto__; Path=/notauth` and then asserts that a bare `{}` has no `/notauth` property. In 4.1.2 that assertion fails: the domain lookup finds the inherited `Object.prototype` instead of creating an entry, so the path map is written onto the global prototype, and a second cookie for `google.com` with the same path reads back as the empty string.",
+    cause:
+      "`this.idx` and every domain and path map were plain objects, so a `__proto__` key was a prototype assignment rather than a property. The fix creates each with `Object.create(null)`, which has no prototype to inherit, as upstream 4.1.3 ships.",
+    action: "setCookie()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "isolatesStore",
+    property:
+      "the record stores a cookie with domain `__proto__` and one for `google.com`, then `isolatesStore` requires a bare object to have no `/notauth` property and the `google.com` request to still return `Auth=Lol`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ auth = FALSE
+
+State 2: <setCookie>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ auth = FALSE`,
+    states: 2,
+    dependencies: ["psl@1.9.0", "punycode@2.3.1", "universalify@0.2.0", "url-parse@1.5.10"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let auth = false;
+
+export const setCookie = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  auth = outputs.auth === "Auth=Lol";
+};
+
+export const isolatesStore = () => !tested || (!leaked && auth);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const tough = require("./package/lib/cookie.js");
+
+const jar = new tough.CookieJar(undefined, { rejectPublicSuffixes: false });
+jar.setCookieSync("Slonser=polluted; Domain=__proto__; Path=/notauth", "https://__proto__/admin");
+jar.setCookieSync("Auth=Lol; Domain=google.com; Path=/notauth", "https://google.com/");
+
+const leaked = "/notauth" in {};
+const auth = jar.getCookieStringSync("https://google.com/notauth");
+
+console.log(JSON.stringify({ leaked, auth }));
+`,
+    patch: `diff --git a/lib/memstore.js b/lib/memstore.js
+index 001ca93..f313bbf 100644
+--- a/lib/memstore.js
++++ b/lib/memstore.js
+@@ -41,3 +41,3 @@ class MemoryCookieStore extends Store {
+     this.synchronous = true;
+-    this.idx = {};
++    this.idx = Object.create(null);
+     const customInspectSymbol = getCustomInspectSymbol();
+@@ -113,6 +113,6 @@ class MemoryCookieStore extends Store {
+     if (!this.idx[cookie.domain]) {
+-      this.idx[cookie.domain] = {};
++      this.idx[cookie.domain] = Object.create(null);
+     }
+     if (!this.idx[cookie.domain][cookie.path]) {
+-      this.idx[cookie.domain][cookie.path] = {};
++      this.idx[cookie.domain][cookie.path] = Object.create(null);
+     }
+@@ -148,3 +148,3 @@ class MemoryCookieStore extends Store {
+   removeAllCookies(cb) {
+-    this.idx = {};
++    this.idx = Object.create(null);
+     return cb(null);
+@@ -198,5 +198,5 @@ function inspectFallback(val) {
+   if (domains.length === 0) {
+-    return "{}";
++    return "[Object: null prototype] {}";
+   }
+-  let result = "{\\n";
++  let result = "[Object: null prototype] {\\n";
+   Object.keys(val).forEach((domain, i) => {
+@@ -214,3 +214,3 @@ function formatDomain(domainName, domainValue) {
+   const indent = "  ";
+-  let result = \`\${indent}'\${domainName}': {\\n\`;
++  let result = \`\${indent}'\${domainName}': [Object: null prototype] {\\n\`;
+   Object.keys(domainValue).forEach((path, i, paths) => {
+@@ -228,3 +228,3 @@ function formatPath(pathName, pathValue) {
+   const indent = "    ";
+-  let result = \`\${indent}'\${pathName}': {\\n\`;
++  let result = \`\${indent}'\${pathName}': [Object: null prototype] {\\n\`;
+   Object.keys(pathValue).forEach((cookieName, i, cookieNames) => {
+`,
+  },
+  {
+    name: "follow-redirects-old",
+    version: "1.14.6",
+    file: "index.js",
+    line: 394,
+    project: "follow-redirects",
+    slug: "follow-redirects-cookie-cross-domain",
+    title: "a redirect to another host still carried the original Cookie header",
+    summary:
+      "the redirect handler stripped `Authorization` across hosts but not `Cookie`, so a 302 from `127.0.0.1` to `localhost` sent the caller's session cookie to the other origin (CVE-2022-0155).",
+    example:
+      "upstream's regression test redirects `http://127.0.0.1:3000/a` to `http://localhost:3000/b` with a `Cookie` header set. In 1.14.6 the second request still carries `cookie: session=secret`, because only `/^authorization$/i` was removed when the host changed; in 1.14.7 the header is gone. A redirect within the same host still carries it, which the test checks too.",
+    cause:
+      "the cross-domain header filter listed one header. The fix adds `cookie` to the same expression, as upstream commit 8b347cb and release 1.14.7 do, so both confidential headers are dropped when the host changes and kept otherwise.",
+    action: "followRedirect()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "dropsCookie",
+    property:
+      "the record runs two requests through a local server with `Cookie: session=secret`. One is redirected from `127.0.0.1` to `localhost`, the other within the same host, and `dropsCookie` requires the cross-host request to arrive without the cookie while the same-host one still has it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ sameHost = TRUE
+
+State 2: <followRedirect>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ sameHost = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let sameHost = true;
+
+export const followRedirect = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  sameHost = outputs.sameHost === true;
+};
+
+export const dropsCookie = () => !tested || (!leaked && sameHost);`,
+    record: `import http from "node:http";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const followRedirects = require("./package/index.js").http;
+
+let port = 0;
+const server = http.createServer((request, response) => {
+  if (request.url === "/cross") {
+    response.writeHead(302, { location: \`http://localhost:\${port}/done\` });
+    response.end();
+    return;
+  }
+  if (request.url === "/same") {
+    response.writeHead(302, { location: "/done" });
+    response.end();
+    return;
+  }
+  response.end(JSON.stringify(request.headers));
+});
+
+const get = (path) =>
+  new Promise((resolve, reject) => {
+    followRedirects
+      .get(
+        { host: "127.0.0.1", port, path, headers: { cookie: "session=secret" } },
+        (response) => {
+          let body = "";
+          response.on("data", (chunk) => (body += chunk));
+          response.on("end", () => resolve(JSON.parse(body)));
+        },
+      )
+      .on("error", reject);
+  });
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+port = server.address().port;
+
+const crossed = await get("/cross");
+const stayed = await get("/same");
+server.close();
+
+console.log(
+  JSON.stringify({
+    leaked: crossed.cookie === "session=secret",
+    sameHost: stayed.cookie === "session=secret",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 6f0c238..ecb05f7 100644
+--- a/index.js
++++ b/index.js
+@@ -394,5 +394,5 @@ RedirectableRequest.prototype._processResponse = function (response) {
+ 
+-    // Drop the Authorization header if redirecting to another domain
++    // Drop the confidential headers when redirecting to another domain
+     if (!(redirectUrlParts.host === currentHost || isSubdomainOf(redirectUrlParts.host, currentHost))) {
+-      removeMatchingHeaders(/^authorization$/i, this._options.headers);
++      removeMatchingHeaders(/^(?:authorization|cookie)$/i, this._options.headers);
+     }
+`,
+  },
+  {
+    name: "xml2js-old",
+    version: "0.4.22",
+    file: "lib/parser.js",
+    line: 144,
+    project: "xml2js",
+    slug: "xml2js-proto-element",
+    title: "an element named __proto__ replaced its parent's prototype instead of being stored",
+    summary:
+      "the parser built each element with `obj[key] = value` on a plain object, so a document with a `<__proto__>` element set that key on the parent's prototype and the subtree disappeared from the result (CVE-2023-0842).",
+    example:
+      "parsing `<root><__proto__><admin>true</admin></__proto__><kept>1</kept></root>` gives a `root` whose own keys are only `kept`: the `<__proto__>` element is not a property, `JSON.stringify` drops it, and `root.__proto__` reads the prototype array instead of the element. The data that was in the document is reachable only through `Object.getPrototypeOf`.",
+    cause:
+      "`__proto__` exists on every plain object, so the parser's `key in obj` check thought the element already occurred and assigned an array to the accessor, which replaced the prototype. The fix creates every parsed object with `Object.create(null)`, which has no inherited `__proto__`, as upstream commit 581b19a and release 0.5.0 do.",
+    action: "parseString()",
+    observation: "ownKey",
+    actual: false,
+    expected: true,
+    invariant: "keepsElement",
+    property:
+      "the record parses the document above and `keepsElement` requires `__proto__` to be an own key, the serialized result to contain it, and the sibling `kept` element to survive.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ ownKey = FALSE
+/\ serialized = FALSE
+/\ kept = TRUE
+
+State 2: <parseString>
+/\ tested = TRUE
+/\ ownKey = FALSE
+/\ serialized = FALSE
+/\ kept = TRUE`,
+    states: 2,
+    dependencies: ["sax@1.2.4", "util.promisify@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let ownKey = false;
+let serialized = false;
+let kept = true;
+
+export const parseString = () => {
+  tested = true;
+  ownKey = outputs.ownKey === true;
+  serialized = outputs.serialized === true;
+  kept = outputs.kept === true;
+};
+
+export const keepsElement = () => !tested || (ownKey && serialized && kept);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parseString } = require("./package/lib/parser.js");
+
+const xml = "<root><__proto__><admin>true</admin></__proto__><kept>1</kept></root>";
+const parsed = await new Promise((resolve, reject) =>
+  parseString(xml, (error, result) => (error ? reject(error) : resolve(result))),
+);
+
+const root = parsed.root;
+console.log(
+  JSON.stringify({
+    ownKey: Object.prototype.hasOwnProperty.call(root, "__proto__"),
+    serialized: JSON.stringify(parsed).includes('"__proto__"'),
+    kept: root.kept[0] === "1",
+  }),
+);
+`,
+    patch: `diff --git a/lib/parser.js b/lib/parser.js
+index cbcc8f3..a87bde2 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -145,3 +145,3 @@
+           var key, newValue, obj, processedKey, ref;
+-          obj = {};
++          obj = Object.create(null);
+           obj[charkey] = "";
+@@ -152,3 +152,3 @@
+               if (!(attrkey in obj) && !_this.options.mergeAttrs) {
+-                obj[attrkey] = {};
++                obj[attrkey] = Object.create(null);
+               }
+@@ -226,3 +226,3 @@
+             if (!_this.options.preserveChildrenOrder) {
+-              node = {};
++              node = Object.create(null);
+               if (_this.options.attrkey in obj) {
+@@ -241,3 +241,3 @@
+               s[_this.options.childkey] = s[_this.options.childkey] || [];
+-              objClone = {};
++              objClone = Object.create(null);
+               for (key in obj) {
+@@ -258,3 +258,3 @@
+               old = obj;
+-              obj = {};
++              obj = Object.create(null);
+               obj[nodeName] = old;
+`,
+  },
+  {
+    name: "loader-utils-old",
+    version: "1.4.0",
+    file: "lib/parseQuery.js",
+    line: 29,
+    project: "loader-utils",
+    slug: "loader-utils-proto-array-query",
+    title: "a __proto__[] query argument became the prototype array instead of a property",
+    summary:
+      "`parseQuery` returned a plain object, so the `__proto__[]` argument assigned an array to the prototype accessor: the argument vanished from the object and its value surfaced under numeric keys (CVE-2022-37601).",
+    example:
+      '`parseQuery(\'?__proto__[]=a&a=1\')` in 1.4.0 returns an object whose own keys are only `a`, whose `JSON.stringify` is `{"a":"1"}`, and whose `[0]` is `"a"` through the array that replaced the prototype. In 1.4.1 the result has own keys `__proto__` and `a`, `[0]` is undefined and the array value is stored where the caller asked for it.',
+    cause:
+      "the accumulator was `{}`, so `result['__proto__'] = []` hit the accessor that exists on every plain object, and the following `push` wrote into the prototype. The fix creates the result with `Object.create(null)`, which has no inherited `__proto__`, as upstream commit 4504e34 and release 1.4.1 do.",
+    action: "parseQuery()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsArgument",
+    property:
+      "the record parses `?__proto__[]=a&a=1` and `keepsArgument` requires no value under `[0]`, `__proto__` to be an own key, and the ordinary `a` argument to survive.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ ownKey = FALSE
+/\ kept = TRUE
+
+State 2: <parseQuery>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ ownKey = FALSE
+/\ kept = TRUE`,
+    states: 2,
+    dependencies: ["json5@1.0.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let ownKey = false;
+let kept = true;
+
+export const parseQuery = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  ownKey = outputs.ownKey === true;
+  kept = outputs.kept === true;
+};
+
+export const keepsArgument = () => !tested || (!leaked && ownKey && kept);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const parseQuery = require("./package/lib/parseQuery.js");
+
+const parsed = parseQuery("?__proto__[]=a&a=1");
+
+console.log(
+  JSON.stringify({
+    leaked: parsed[0] === "a",
+    ownKey: Object.prototype.hasOwnProperty.call(parsed, "__proto__"),
+    kept: parsed.a === "1",
+  }),
+);
+`,
+    patch: `diff --git a/lib/parseQuery.js b/lib/parseQuery.js
+index 12b3efc..3dd7cb9 100644
+--- a/lib/parseQuery.js
++++ b/lib/parseQuery.js
+@@ -28,3 +28,3 @@ function parseQuery(query) {
+   const queryArgs = query.split(/[,&]/g);
+-  const result = {};
++  const result = Object.create(null);
+ 
+`,
+  },
+  {
+    name: "path-to-regexp-old",
+    version: "1.8.0",
+    file: "index.js",
+    line: 75,
+    project: "path-to-regexp",
+    slug: "path-to-regexp-segment-backtracking",
+    title: "a route with two parameters in one segment retried every split of the path",
+    summary:
+      "`/:a-:b` compiled both parameters to `[^/]+?`, so neither was stopped by the `-` between them and a path that cannot match made the engine try every split: 533 ms for a 60 KB path (CVE-2024-45296).",
+    example:
+      "the advisory's own input is `/a` followed by `-a` repeated and then `/a`. The first parameter can swallow any number of `-a` pairs and the second takes the rest, so after the final `/a` makes the match fail the engine revisits each combination; halving the string makes it four times faster. With the same route, `/foo-bar` still matches with parameters `foo` and `bar`.",
+    cause:
+      "the separator before a parameter was not excluded from that parameter's own pattern. The fix keeps the literal that precedes a parameter (`prevText`) and compiles the pattern to that literal or `(?:(?!literal)[^/])`, so a parameter cannot consume the text that delimits it, as upstream 1.9.0 does.",
+    action: "matchRoute()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "avoidsBacktracking",
+    property:
+      "the record builds `/a` + `-a` repeated 30,000 times + `/a`, requires the failed match to finish under 100 ms, and requires `/foo-bar` to still split into `foo` and `bar`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ normal = TRUE
+
+State 2: <matchRoute>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    dependencies: ["isarray@0.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let normal = true;
+
+export const matchRoute = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  normal = outputs.normal === true;
+};
+
+export const avoidsBacktracking = () => !tested || (fast && normal);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const pathToRegexp = require("./package/index.js");
+
+const route = pathToRegexp("/:a-:b");
+const input = "/a" + "-a".repeat(30000) + "/a";
+const start = performance.now();
+const missed = route.exec(input) === null;
+const elapsed = performance.now() - start;
+const normal = route.exec("/foo-bar");
+
+console.log(
+  JSON.stringify({
+    fast: elapsed < 100,
+    elapsed: Math.round(elapsed),
+    missed,
+    normal: normal !== null && normal[1] === "foo" && normal[2] === "bar",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index e485afe..73cd8b5 100644
+--- a/index.js
++++ b/index.js
+@@ -74,4 +74,5 @@ function parse (str, options) {
+     var optional = modifier === '?' || modifier === '*'
+-    var delimiter = res[2] || defaultDelimiter
++    var delimiter = prefix || defaultDelimiter
+     var pattern = capture || group
++    var prevText = prefix || (typeof tokens[tokens.length - 1] === 'string' ? tokens[tokens.length - 1] : '')
+ 
+@@ -85,3 +86,3 @@ function parse (str, options) {
+       asterisk: !!asterisk,
+-      pattern: pattern ? escapeGroup(pattern) : (asterisk ? '.*' : '[^' + escapeString(delimiter) + ']+?')
++      pattern: pattern ? escapeGroup(pattern) : (asterisk ? '.*' : restrictBacktrack(delimiter, prevText))
+     })
+@@ -102,2 +103,10 @@ function parse (str, options) {
+ 
++function restrictBacktrack(delimiter, prevText) {
++  if (!prevText || prevText.indexOf(delimiter) > -1) {
++    return '[^' + escapeString(delimiter) + ']+?'
++  }
++
++  return escapeString(prevText) + '|(?:(?!' + escapeString(prevText) + ')[^' + escapeString(delimiter) + '])+?'
++}
++
+ /**
+`,
+  },
+  {
+    name: "tar-old",
+    version: "6.1.1",
+    file: "lib/unpack.js",
+    line: 467,
+    project: "tar",
+    slug: "tar-symlink-dircache-write",
+    title: "a file entry was written through a symlink that had replaced its directory",
+    summary:
+      "the extraction cache still recorded `x` as a directory after an archive made `x` a symlink, so the following `x/ginkoid` entry was written through the link to `outside/ginkoid`, outside the extraction root (CVE-2021-32803).",
+    example:
+      "an archive with three entries, Directory `x`, SymbolicLink `x` to `../outside`, then File `x/ginkoid`, extracts in 6.1.1 with no warning and creates `outside/ginkoid`. In 6.1.2 the entry is skipped with `TAR_ENTRY_ERROR` and the message `Cannot extract through symbolic link`, so `outside/ginkoid` never appears. The symlink itself is still created.",
+    cause:
+      "the unpacker remembers directories it created so it does not `lstat` them again. When a later entry replaced the directory with a symlink, the cache kept the path and the following write never checked that its parent was still a real directory. The fix removes a non-directory entry and its children from the cache, as upstream 6.1.2 does.",
+    action: "unpackArchive()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsWritesInside",
+    property:
+      "the record unpacks the three-entry archive into a fresh directory and `keepsWritesInside` requires nothing to appear in the sibling `outside` directory, the symlink to exist, and the unpacker to report a `TAR_ENTRY_ERROR` warning.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ symlink = TRUE
+/\ warned = FALSE
+
+State 2: <unpackArchive>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ symlink = TRUE
+/\ warned = FALSE`,
+    states: 2,
+    dependencies: [
+      "chownr@2.0.0",
+      "fs-minipass@2.1.0",
+      "minipass@3.3.6",
+      "minizlib@2.1.2",
+      "mkdirp@1.0.4",
+      "yallist@4.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let symlink = true;
+let warned = false;
+
+export const unpackArchive = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  symlink = outputs.symlink === true;
+  warned = outputs.warned === true;
+};
+
+export const keepsWritesInside = () => !tested || (!leaked && symlink && warned);`,
+    record: `import { mkdirSync, mkdtempSync, existsSync, lstatSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const tar = require("./package/index.js");
+
+const buildTar = (entries) => {
+  const blocks = [];
+  for (const entry of entries) {
+    const header = Buffer.alloc(512);
+    header.write(entry.path, 0, 100, "utf8");
+    header.write("644", 100, 8, "utf8");
+    header.write("0", 108, 8, "utf8");
+    header.write("0", 116, 8, "utf8");
+    header.write((entry.data ? Buffer.byteLength(entry.data) : 0).toString(8), 124, 12, "utf8");
+    header.write("00000000000", 136, 12, "utf8");
+    header.write("        ", 148, 8, "utf8");
+    header.write(entry.type || "0", 156, 1, "utf8");
+    if (entry.link) header.write(entry.link, 157, 100, "utf8");
+    header.write("ustar\\u000000", 257, 8, "utf8");
+    let sum = 0;
+    for (const byte of header) sum += byte;
+    header.write(\`\${sum.toString(8).padStart(6, "0")}\\u0000 \`, 148, 8, "utf8");
+    blocks.push(header);
+    if (entry.data) {
+      const body = Buffer.from(entry.data);
+      blocks.push(body, Buffer.alloc((512 - (body.length % 512)) % 512));
+    }
+  }
+  blocks.push(Buffer.alloc(1024));
+  return Buffer.concat(blocks);
+};
+
+const root = mkdtempSync(join(tmpdir(), "tar-study-"));
+const outside = join(root, "outside");
+const cwd = join(root, "root");
+mkdirSync(outside);
+mkdirSync(cwd);
+
+const archive = buildTar([
+  { path: "x", type: "5" },
+  { path: "x", type: "2", link: "../outside" },
+  { path: "x/ginkoid", data: "ginkoid" },
+]);
+
+const warnings = [];
+await new Promise((resolve, reject) => {
+  new tar.Unpack({ cwd })
+    .on("warn", (code, message) => warnings.push([code, message]))
+    .on("error", reject)
+    .on("close", resolve)
+    .end(archive);
+});
+
+console.log(
+  JSON.stringify({
+    leaked: existsSync(join(outside, "ginkoid")),
+    symlink: lstatSync(join(cwd, "x")).isSymbolicLink(),
+    warned: warnings.some(([code]) => code === "TAR_ENTRY_ERROR"),
+  }),
+);
+`,
+    patch: `diff --git a/lib/unpack.js b/lib/unpack.js
+index 216fa71..edaf783 100644
+--- a/lib/unpack.js
++++ b/lib/unpack.js
+@@ -467,2 +467,15 @@ class Unpack extends Parser {
+   [CHECKFS2] (entry, done) {
++    // if we are not creating a directory, and the path is in the dirCache,
++    // then that means we are about to delete the directory we created
++    // previously, and it is no longer going to be a directory, and neither
++    // is any of its children.
++    if (entry.type !== 'Directory') {
++      for (const path of this.dirCache.keys()) {
++        if (path === entry.absolute ||
++            path.indexOf(entry.absolute + '/') === 0 ||
++            path.indexOf(entry.absolute + '\\\\') === 0)
++          this.dirCache.delete(path)
++      }
++    }
++
+     this[MKDIR](path.dirname(entry.absolute), this.dmode, er => {
+@@ -531,2 +544,11 @@ class UnpackSync extends Unpack {
+   [CHECKFS] (entry) {
++    if (entry.type !== 'Directory') {
++      for (const path of this.dirCache.keys()) {
++        if (path === entry.absolute ||
++            path.indexOf(entry.absolute + '/') === 0 ||
++            path.indexOf(entry.absolute + '\\\\') === 0)
++          this.dirCache.delete(path)
++      }
++    }
++
+     const er = this[MKDIR](path.dirname(entry.absolute), this.dmode, neverCalled)
+`,
+  },
+  {
+    name: "posthog-js-old",
+    version: "1.57.1",
+    file: "src/extensions/toolbar.ts",
+    line: 102,
+    project: "posthog-js",
+    slug: "posthog-toolbar-api-url",
+    title: "the toolbar loaded its script from an apiURL kept in the URL hash",
+    summary:
+      "`loadToolbar` took the toolbar script host from the parameters it was handed, and those come from the URL hash or localStorage, so a crafted link could point `static/toolbar.js` at any origin and run its code on the page (CVE-2023-32325).",
+    example:
+      "the record loads the toolbar with the parameters a stored session would hold, `{ token: 'phc_test', apiURL: 'https://evil.example' }`. In 1.57.1 the script element is created with `src` on `https://evil.example/static/toolbar.js`, so the attacker's file executes with the page's privileges; in 1.57.2 the same call uses `https://app.posthog.com`, the configured `api_host`, and the params' `apiURL` is overwritten before it is passed on.",
+    cause:
+      "the script host was `params?.['apiURL'] || get_config('api_host')`, and the parameters are deserialized from `#__posthog=`/`#state=` or the `_postHogToolbarParams` storage entry. The fix always uses the configured host and merges it after the spread of the untrusted parameters, as release 1.57.2 does.",
+    action: "loadToolbar()",
+    observation: "evil",
+    actual: true,
+    expected: false,
+    invariant: "usesConfiguredHost",
+    property:
+      "the record loads the toolbar with a forged `apiURL` and `usesConfiguredHost` requires the created script to come from the configured `https://app.posthog.com` and not from `https://evil.example`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ evil = TRUE
+/\ configured = FALSE
+
+State 2: <loadToolbar>
+/\ tested = TRUE
+/\ evil = TRUE
+/\ configured = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/loader-module.ts",
+    dependencies: ["fflate@0.4.8", "jsdom@31.3.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let evil = true;
+let configured = false;
+
+export const loadToolbar = () => {
+  tested = true;
+  evil = outputs.evil === true;
+  configured = outputs.configured === true;
+};
+
+export const usesConfiguredHost = () => !tested || (!evil && configured);`,
+    record: `import { JSDOM } from "jsdom";
+
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "https://example.com/page" });
+const window = dom.window;
+globalThis.window = window;
+globalThis.document = window.document;
+globalThis.localStorage = window.localStorage;
+globalThis.location = window.location;
+globalThis.history = window.history;
+globalThis.XMLHttpRequest = window.XMLHttpRequest;
+
+const { default: posthog } = await import("./module.js");
+posthog.toolbar.loadToolbar({ token: "phc_test", apiURL: "https://evil.example" });
+
+const script = window.document.querySelector("script[src]");
+const source = script ? script.src : "";
+
+console.log(
+  JSON.stringify({
+    evil: source.startsWith("https://evil.example/"),
+    configured: source.startsWith("https://app.posthog.com/"),
+  }),
+);
+`,
+    patch: `diff --git a/src/extensions/toolbar.ts b/src/extensions/toolbar.ts
+index 17351c7c4..5cc071b6e 100644
+--- a/src/extensions/toolbar.ts
++++ b/src/extensions/toolbar.ts
+@@ -21,7 +21,6 @@ export class Toolbar {
+         ) {
+             this.loadToolbar({
+                 ...toolbarParams,
+-                apiURL: this.instance.get_config('api_host'),
+             })
+         }
+     }
+@@ -80,10 +79,6 @@ export class Toolbar {
+                 delete toolbarParams.userIntent
+             }
+ 
+-            if (!toolbarParams.apiURL) {
+-                toolbarParams.apiURL = this.instance.get_config('api_host')
+-            }
+-
+             if (toolbarParams['token'] && this.instance.get_config('token') === toolbarParams['token']) {
+                 this.loadToolbar(toolbarParams)
+                 return true
+@@ -102,10 +97,9 @@ export class Toolbar {
+         // only load the toolbar once, even if there are multiple instances of PostHogLib
+         ;(window as any)['_postHogToolbarLoaded'] = true
+ 
+-        // the toolbar does not use the \`jsURL\` as that route is cached for 24 hours.
+         // By design array.js, recorder.js, and toolbar.js are served from Django with no or limited caching, not from our CDN
+         // Django respects the query params for caching, returning a 304 if appropriate
+-        const host = params?.['apiURL'] || this.instance.get_config('api_host')
++        const host = this.instance.get_config('api_host')
+         const timestampToNearestThirtySeconds = Math.floor(Date.now() / 30000) * 30000
+         const toolbarUrl = \`\${host}\${
+             host.endsWith('/') ? '' : '/'
+@@ -115,10 +109,9 @@ export class Toolbar {
+             this.instance.get_config('advanced_disable_toolbar_metrics')
+ 
+         const toolbarParams = {
+-            apiURL: host, // defaults to api_host from the instance config if nothing else set
+-            jsURL: host, // defaults to api_host from the instance config if nothing else set
+             token: this.instance.get_config('token'),
+             ...params,
++            apiURL: host, // defaults to api_host from the instance config if nothing else set
+             ...(disableToolbarMetrics ? { instrument: false } : {}),
+         }
+ 
+diff --git a/src/types.ts b/src/types.ts
+index a010c7180..526b525fb 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -269,8 +269,6 @@ export type ToolbarVersion = 'toolbar'
+ 
+ /* sync with posthog */
+ export interface ToolbarParams {
+-    apiURL?: string
+-    jsURL?: string
+     token?: string /** public posthog-js token */
+     temporaryToken?: string /** private temporary user token */
+     actionId?: number
+`,
+  },
+  {
+    name: "jsonwebtoken-old",
+    version: "8.5.1",
+    file: "verify.js",
+    line: 109,
+    project: "jsonwebtoken",
+    slug: "jsonwebtoken-none-algorithm",
+    title: "an unsigned token was accepted when no key was passed to verify",
+    summary:
+      '`jwt.verify(token, null)` with a `{"alg":"none"}` header and an empty signature returned the claims, because verify defaulted `algorithms` to `[\'none\']` whenever the token had no signature and the caller named no algorithms (CVE-2022-23540).',
+    example:
+      'the record builds `eyJhbGciOiJub25lIn0.eyJzdWIiOiJhdHRhY2tlciIsImFkbWluIjp0cnVlfQ.` by hand and calls `jwt.verify(token, null)`. In 8.5.1 this returns `{ sub: \'attacker\', admin: true }`: a token anyone can mint is accepted as authentic. In 9.0.0 the same call throws `please specify "none" in "algorithms" to verify unsigned tokens`, and a normally signed token still verifies.',
+    cause:
+      "the fallback treated a missing key as permission to skip the signature. The fix replaces the assignment with an error, so `none` is only allowed when the caller asks for it in `options.algorithms`, as upstream commit 8345030 and release 9.0.0 do.",
+    action: "verifyToken()",
+    observation: "accepted",
+    actual: true,
+    expected: false,
+    invariant: "rejectsUnsigned",
+    property:
+      "the record verifies a hand-built unsigned token with a null key and a token signed with `secret`, and `rejectsUnsigned` requires the unsigned one to be rejected while the signed one still returns `alice`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepted = TRUE
+/\ signed = TRUE
+
+State 2: <verifyToken>
+/\ tested = TRUE
+/\ accepted = TRUE
+/\ signed = TRUE`,
+    states: 2,
+    dependencies: [
+      "jws@3.2.2",
+      "lodash.includes@4.3.0",
+      "lodash.isboolean@3.0.3",
+      "lodash.isinteger@4.0.4",
+      "lodash.isnumber@3.0.3",
+      "lodash.isplainobject@4.0.6",
+      "lodash.isstring@4.0.1",
+      "lodash.once@4.1.1",
+      "ms@2.1.3",
+      "semver@5.7.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepted = true;
+let signed = true;
+
+export const verifyToken = () => {
+  tested = true;
+  accepted = outputs.accepted === true;
+  signed = outputs.signed === true;
+};
+
+export const rejectsUnsigned = () => !tested || (!accepted && signed);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const jwt = require("./package/index.js");
+
+const base64url = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const unsigned = \`\${base64url({ alg: "none", typ: "JWT" })}.\${base64url({ sub: "attacker", admin: true })}.\`;
+
+let accepted = false;
+try {
+  accepted = jwt.verify(unsigned, null).admin === true;
+} catch (error) {
+  accepted = false;
+}
+
+const signed = jwt.verify(jwt.sign({ sub: "alice" }, "secret"), "secret").sub === "alice";
+
+console.log(JSON.stringify({ accepted, signed }));
+`,
+    patch: `diff --git a/verify.js b/verify.js
+index 1df99f8..a7efd9f 100644
+--- a/verify.js
++++ b/verify.js
+@@ -109,3 +109,3 @@ module.exports = function (jwtString, secretOrPublicKey, options, callback) {
+     if (!hasSignature && !options.algorithms) {
+-      options.algorithms = ['none'];
++      return done(new JsonWebTokenError('please specify "none" in "algorithms" to verify unsigned tokens'));
+     }
+`,
+  },
+  {
+    name: "react-dom-old",
+    version: "16.4.1",
+    file: "packages/react-dom/src/server/DOMMarkupOperations.js",
+    line: 63,
+    project: "react-dom",
+    slug: "react-dom-attribute-name-xss",
+    title: "an attribute name from user input was written into server markup unchecked",
+    summary:
+      "`renderToStaticMarkup` wrote any prop name it did not recognise straight into the tag, so a name containing a quote or a closing bracket produced markup the browser read as new attributes or elements (CVE-2018-6341), which is the classic server-rendered attribute injection.",
+    example:
+      'the record renders `<div {...{\'blah" onclick="beevil" noise="hi\': \'selected\'}}>hi</div>` and a second element whose only prop is named `></div><script>alert("hi")</script>`. In 16.4.1 the first markup contains `onclick` and the second contains `script`, so the browser creates an attribute or a script element the application never wrote. In 16.4.2 both are gone and `<a href="/x" title="t">hi</a>` still renders unchanged.',
+    cause:
+      "only known DOM properties took the checked path through `attributeName`; unknown props fell through to a raw `name + '=' + value`. The fix requires `isAttributeNameSafe(name)` there and returns an empty string otherwise, as upstream 16.4.2 does, and it also stops calling `props.hasOwnProperty` so a prop named `hasOwnProperty` cannot break the loop.",
+    action: "renderMarkup()",
+    observation: "onclick",
+    actual: true,
+    expected: false,
+    invariant: "dropsUnsafeNames",
+    property:
+      "the record renders both hostile names and one ordinary anchor, and `dropsUnsafeNames` requires neither `onclick` nor `script` to appear while the anchor keeps both of its attributes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ onclick = TRUE
+/\ script = TRUE
+/\ plain = TRUE
+
+State 2: <renderMarkup>
+/\ tested = TRUE
+/\ onclick = TRUE
+/\ script = TRUE
+/\ plain = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let onclick = true;
+let script = true;
+let plain = true;
+
+export const renderMarkup = () => {
+  tested = true;
+  onclick = outputs.onclick === true;
+  script = outputs.script === true;
+  plain = outputs.plain === true;
+};
+
+export const dropsUnsafeNames = () => !tested || (!onclick && !script && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const React = require("./package/build/node_modules/react");
+const server = require("./package/build/node_modules/react-dom/server.js");
+
+const injected = server
+  .renderToStaticMarkup(React.createElement("div", { 'blah" onclick="beevil" noise="hi': "selected" }, "hi"))
+  .toLowerCase();
+const breakout = server
+  .renderToStaticMarkup(React.createElement("div", { '></div><script>alert("hi")</script>': "selected" }, "hi"))
+  .toLowerCase();
+const plain = server.renderToStaticMarkup(React.createElement("a", { href: "/x", title: "t" }, "hi"));
+
+console.log(
+  JSON.stringify({
+    onclick: injected.includes("onclick"),
+    script: breakout.includes("script"),
+    plain: plain === '<a href="/x" title="t">hi</a>',
+  }),
+);
+`,
+    patch: `diff --git a/packages/react-dom/src/__tests__/ReactDOMComponent-test.js b/packages/react-dom/src/__tests__/ReactDOMComponent-test.js
+index 441545f..642c583 100644
+--- a/packages/react-dom/src/__tests__/ReactDOMComponent-test.js
++++ b/packages/react-dom/src/__tests__/ReactDOMComponent-test.js
+@@ -554,39 +554,174 @@ describe('ReactDOMComponent', () => {
+       expect(stubStyle.color).toEqual('green');
+     });
+ 
+-    it('should reject attribute key injection attack on markup', () => {
++    it('should reject attribute key injection attack on markup for regular DOM (SSR)', () => {
+       expect(() => {
+         for (let i = 0; i < 3; i++) {
+-          const container = document.createElement('div');
+-          const element = React.createElement(
++          const element1 = React.createElement(
++            'div',
++            {'blah" onclick="beevil" noise="hi': 'selected'},
++            null,
++          );
++          const element2 = React.createElement(
++            'div',
++            {'></div><script>alert("hi")</script>': 'selected'},
++            null,
++          );
++          let result1 = ReactDOMServer.renderToString(element1);
++          let result2 = ReactDOMServer.renderToString(element2);
++          expect(result1.toLowerCase()).not.toContain('onclick');
++          expect(result2.toLowerCase()).not.toContain('script');
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></div><script>alert("hi")</script>\`',
++      ]);
++    });
++
++    it('should reject attribute key injection attack on markup for custom elements (SSR)', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const element1 = React.createElement(
+             'x-foo-component',
+             {'blah" onclick="beevil" noise="hi': 'selected'},
+             null,
+           );
+-          ReactDOM.render(element, container);
++          const element2 = React.createElement(
++            'x-foo-component',
++            {'></x-foo-component><script>alert("hi")</script>': 'selected'},
++            null,
++          );
++          let result1 = ReactDOMServer.renderToString(element1);
++          let result2 = ReactDOMServer.renderToString(element2);
++          expect(result1.toLowerCase()).not.toContain('onclick');
++          expect(result2.toLowerCase()).not.toContain('script');
+         }
+-      }).toWarnDev(
++      }).toWarnDev([
+         'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
+-      );
++        'Warning: Invalid attribute name: \`></x-foo-component><script>alert("hi")</script>\`',
++      ]);
+     });
+ 
+-    it('should reject attribute key injection attack on update', () => {
++    it('should reject attribute key injection attack on mount for regular DOM', () => {
+       expect(() => {
+         for (let i = 0; i < 3; i++) {
+           const container = document.createElement('div');
+-          const beforeUpdate = React.createElement('x-foo-component', {}, null);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.unmountComponentAtNode(container);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'></div><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></div><script>alert("hi")</script>\`',
++      ]);
++    });
++
++    it('should reject attribute key injection attack on mount for custom elements', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const container = document.createElement('div');
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.unmountComponentAtNode(container);
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'></x-foo-component><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></x-foo-component><script>alert("hi")</script>\`',
++      ]);
++    });
++
++    it('should reject attribute key injection attack on update for regular DOM', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const container = document.createElement('div');
++          const beforeUpdate = React.createElement('div', {}, null);
+           ReactDOM.render(beforeUpdate, container);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.render(
++            React.createElement(
++              'div',
++              {'></div><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++        }
++      }).toWarnDev([
++        'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
++        'Warning: Invalid attribute name: \`></div><script>alert("hi")</script>\`',
++      ]);
++    });
+ 
+-          const afterUpdate = React.createElement(
+-            'x-foo-component',
+-            {'blah" onclick="beevil" noise="hi': 'selected'},
+-            null,
++    it('should reject attribute key injection attack on update for custom elements', () => {
++      expect(() => {
++        for (let i = 0; i < 3; i++) {
++          const container = document.createElement('div');
++          const beforeUpdate = React.createElement('x-foo-component', {}, null);
++          ReactDOM.render(beforeUpdate, container);
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'blah" onclick="beevil" noise="hi': 'selected'},
++              null,
++            ),
++            container,
++          );
++          expect(container.firstChild.attributes.length).toBe(0);
++          ReactDOM.render(
++            React.createElement(
++              'x-foo-component',
++              {'></x-foo-component><script>alert("hi")</script>': 'selected'},
++              null,
++            ),
++            container,
+           );
+-          ReactDOM.render(afterUpdate, container);
++          expect(container.firstChild.attributes.length).toBe(0);
+         }
+-      }).toWarnDev(
++      }).toWarnDev([
+         'Warning: Invalid attribute name: \`blah" onclick="beevil" noise="hi\`',
+-      );
++        'Warning: Invalid attribute name: \`></x-foo-component><script>alert("hi")</script>\`',
++      ]);
+     });
+ 
+     it('should update arbitrary attributes for tags containing dashes', () => {
+diff --git a/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js b/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js
+index b7c6eca..5de87a4 100644
+--- a/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js
++++ b/packages/react-dom/src/__tests__/ReactServerRendering-test.internal.js
+@@ -174,6 +174,19 @@ describe('ReactDOMServer', () => {
+           (__DEV__ ? '\\n    in iframe (at **)' : ''),
+       );
+     });
++
++    it('should not crash on poisoned hasOwnProperty', () => {
++      let html;
++      expect(
++        () =>
++          (html = ReactDOMServer.renderToString(
++            <div hasOwnProperty="poison">
++              <span unknown="test" />
++            </div>,
++          )),
++      ).toWarnDev(['React does not recognize the \`hasOwnProperty\` prop']);
++      expect(html).toContain('<span unknown="test">');
++    });
+   });
+ 
+   describe('renderToStaticMarkup', () => {
+diff --git a/packages/react-dom/src/server/DOMMarkupOperations.js b/packages/react-dom/src/server/DOMMarkupOperations.js
+index 37eb5de..67d89a1 100644
+--- a/packages/react-dom/src/server/DOMMarkupOperations.js
++++ b/packages/react-dom/src/server/DOMMarkupOperations.js
+@@ -60,9 +60,10 @@ export function createMarkupForProperty(name: string, value: mixed): string {
+     } else {
+       return attributeName + '=' + quoteAttributeValueForBrowser(value);
+     }
+-  } else {
++  } else if (isAttributeNameSafe(name)) {
+     return name + '=' + quoteAttributeValueForBrowser(value);
+   }
++  return '';
+ }
+ 
+ /**
+diff --git a/packages/react-dom/src/server/ReactPartialRenderer.js b/packages/react-dom/src/server/ReactPartialRenderer.js
+index d3ca7a8..785b7a9 100644
+--- a/packages/react-dom/src/server/ReactPartialRenderer.js
++++ b/packages/react-dom/src/server/ReactPartialRenderer.js
+@@ -308,6 +308,7 @@ function processContext(type, context) {
+   return maskedContext;
+ }
+ 
++const hasOwnProperty = Object.prototype.hasOwnProperty;
+ const STYLE = 'style';
+ const RESERVED_PROPS = {
+   children: null,
+@@ -327,7 +328,7 @@ function createOpenTagMarkup(
+   let ret = '<' + tagVerbatim;
+ 
+   for (const propKey in props) {
+-    if (!props.hasOwnProperty(propKey)) {
++    if (!hasOwnProperty.call(props, propKey)) {
+       continue;
+     }
+     let propValue = props[propKey];
+diff --git a/packages/react-dom/src/shared/DOMProperty.js b/packages/react-dom/src/shared/DOMProperty.js
+index b01c069..2027f35 100644
+--- a/packages/react-dom/src/shared/DOMProperty.js
++++ b/packages/react-dom/src/shared/DOMProperty.js
+@@ -66,14 +66,15 @@ export const VALID_ATTRIBUTE_NAME_REGEX = new RegExp(
+   '^[' + ATTRIBUTE_NAME_START_CHAR + '][' + ATTRIBUTE_NAME_CHAR + ']*$',
+ );
+ 
++const hasOwnProperty = Object.prototype.hasOwnProperty;
+ const illegalAttributeNameCache = {};
+ const validatedAttributeNameCache = {};
+ 
+ export function isAttributeNameSafe(attributeName: string): boolean {
+-  if (validatedAttributeNameCache.hasOwnProperty(attributeName)) {
++  if (hasOwnProperty.call(validatedAttributeNameCache, attributeName)) {
+     return true;
+   }
+-  if (illegalAttributeNameCache.hasOwnProperty(attributeName)) {
++  if (hasOwnProperty.call(illegalAttributeNameCache, attributeName)) {
+     return false;
+   }
+   if (VALID_ATTRIBUTE_NAME_REGEX.test(attributeName)) {
+`,
+  },
 ];

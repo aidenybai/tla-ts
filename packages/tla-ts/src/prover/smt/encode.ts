@@ -97,37 +97,75 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
   const symbols = new Map<string, SymbolSpec>();
   const axioms = new Map<string, Axiom>();
   const add = (name: string) => {
+    if (symbols.has(name)) return;
     const work = new Set([name]);
     while (work.size > 0) {
-      const next = [...work].toSorted(compareNames)[0];
+      let next: string | undefined;
+      for (const candidate of work) {
+        if (next === undefined || compareNames(candidate, next) < 0) next = candidate;
+      }
+      if (next === undefined) break;
       work.delete(next);
       if (symbols.has(next)) continue;
       const spec = getSymbolSpec(next, state);
       symbols.set(next, spec);
-      for (const dep of spec.deps) work.add(dep);
-      for (const entry of spec.axioms) axioms.set(getAxiomKey(entry), entry);
+      for (let index = 0; index < spec.deps.length; index++) {
+        const dep = spec.deps[index];
+        if (!symbols.has(dep)) work.add(dep);
+      }
+      for (let index = 0; index < spec.axioms.length; index++) {
+        const entry = spec.axioms[index];
+        axioms.set(getAxiomKey(entry), entry);
+      }
     }
   };
+  const flattened = encoder.flattener.flattened;
   const visit = (text: string) => {
-    const tokens = text.match(/[()]|[^\s()]+/g) ?? [];
     const pending: { depth: number; text: string }[] = [];
-    tokens.reduce((depth, token, index) => {
-      if (token === "(") return depth + 1;
-      if (token === ")") {
-        if (pending.at(-1)?.depth === depth) visit(pending.pop()?.text ?? "");
-        return depth - 1;
+    const length = text.length;
+    let depth = 0;
+    let prevWasOpen = false;
+    let index = 0;
+    while (index < length) {
+      const code = text.charCodeAt(index);
+      if (code <= 32) {
+        index++;
+        continue;
       }
-      const flat = encoder.flattener.flattened.get(token);
-      if (!flat) {
+      if (code === 40) {
+        depth++;
+        prevWasOpen = true;
+        index++;
+        continue;
+      }
+      if (code === 41) {
+        if (pending.length > 0 && pending[pending.length - 1].depth === depth) {
+          visit(pending.pop()?.text ?? "");
+        }
+        depth--;
+        prevWasOpen = false;
+        index++;
+        continue;
+      }
+      const start = index;
+      index++;
+      while (index < length) {
+        const nextCode = text.charCodeAt(index);
+        if (nextCode <= 32 || nextCode === 40 || nextCode === 41) break;
+        index++;
+      }
+      const token = text.slice(start, index);
+      const flat = flattened.get(token);
+      if (flat === undefined) {
         const builtin = getTlaName(token);
         if (builtin !== undefined) add(builtin);
-        return depth;
+      } else {
+        if (flat.kind !== "") add(flat.kind);
+        if (prevWasOpen) pending.push({ depth, text: flat.visit });
+        else visit(flat.visit);
       }
-      if (flat.kind !== "") add(flat.kind);
-      if (tokens[index - 1] === "(") pending.push({ depth, text: flat.visit });
-      else visit(flat.visit);
-      return depth;
-    }, 0);
+      prevWasOpen = false;
+    }
   };
   for (const entry of entries) {
     if (typeof entry === "string") visit(entry);
@@ -276,6 +314,7 @@ export const encodeSmt = (
   session: EncodingSession,
   header: SmtHeader,
   encoding: SmtEncoding,
+  isCompact = false,
 ) => {
   const simplified = sortRecordFields(
     simplifyRecordEqualities({ kind: "Sequent", sequent: prepared }),
@@ -320,6 +359,16 @@ export const encodeSmt = (
         (hyp.definition.kind === "Operator" || hyp.definition.kind === "Recursive") &&
         !isExpanded(hyp),
     );
+  if (isCompact) {
+    const parts: string[] = [`(set-logic ${header.logic})\n`];
+    if (isIdvUsed) parts.push("(declare-sort Idv 0)\n");
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
+      if (!line.startsWith(";")) parts.push(`${replaceTokens(resolve(line), NATIVE_OPERATORS)}\n`);
+    }
+    parts.push("(check-sat)\n(exit)\n");
+    return parts.join("");
+  }
   const printCommand = (line: string) => {
     if (line.startsWith(";")) return line;
     const command = layOutCommand(replaceTokens(resolve(line), NATIVE_OPERATORS));

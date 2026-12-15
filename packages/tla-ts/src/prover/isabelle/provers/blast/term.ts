@@ -24,6 +24,8 @@ interface Fields {
   readonly body: BlastTerm;
   readonly fun: BlastTerm;
   readonly arg: BlastTerm;
+  readonly flags: number;
+  readonly loose: number;
 }
 
 type Prototerm<Kind extends string, Used extends keyof Fields> = { readonly kind: Kind } & Pick<
@@ -32,13 +34,19 @@ type Prototerm<Kind extends string, Used extends keyof Fields> = { readonly kind
 > & { readonly [Key in Exclude<keyof Fields, Used>]: undefined };
 
 export type BlastTerm =
-  | Prototerm<"Const", "name" | "typargs">
-  | Prototerm<"Skolem", "name" | "args">
-  | Prototerm<"Free", "name">
-  | Prototerm<"Var", "ref">
-  | Prototerm<"Bound", "index">
-  | Prototerm<"Abs", "name" | "body">
-  | Prototerm<"App", "fun" | "arg">;
+  | Prototerm<"Const", "name" | "typargs" | "flags" | "loose">
+  | Prototerm<"Skolem", "name" | "args" | "flags" | "loose">
+  | Prototerm<"Free", "name" | "flags" | "loose">
+  | Prototerm<"Var", "ref" | "flags" | "loose">
+  | Prototerm<"Bound", "index" | "flags" | "loose">
+  | Prototerm<"Abs", "name" | "body" | "flags" | "loose">
+  | Prototerm<"App", "fun" | "arg" | "flags" | "loose">;
+
+const BLAST_HAS_VAR = 1;
+const BLAST_HAS_SKOLEM = 2;
+const BLAST_HAS_REDEX = 4;
+const BLAST_VAR_OR_SKOLEM = BLAST_HAS_VAR | BLAST_HAS_SKOLEM;
+const BLAST_NORM_MASK = BLAST_HAS_VAR | BLAST_HAS_SKOLEM | BLAST_HAS_REDEX;
 
 export interface ConstType {
   readonly typargs: readonly TypargPosition[];
@@ -49,17 +57,28 @@ export const FALSE_NAME = "*False*";
 
 const NO_TYPARGS: readonly BlastTerm[] = [];
 
-export const mkBlastConst = (name: string, innerTypargs = NO_TYPARGS): BlastTerm => ({
-  kind: "Const",
-  name,
-  typargs: innerTypargs,
-  args: undefined,
-  ref: undefined,
-  index: undefined,
-  body: undefined,
-  fun: undefined,
-  arg: undefined,
-});
+export const mkBlastConst = (name: string, innerTypargs = NO_TYPARGS): BlastTerm => {
+  let flags = 0;
+  let loose = 0;
+  for (let index = 0; index < innerTypargs.length; index++) {
+    const arg = innerTypargs[index];
+    flags |= arg.flags;
+    if (arg.loose > loose) loose = arg.loose;
+  }
+  return {
+    kind: "Const",
+    name,
+    typargs: innerTypargs,
+    args: undefined,
+    ref: undefined,
+    index: undefined,
+    body: undefined,
+    fun: undefined,
+    arg: undefined,
+    flags,
+    loose,
+  };
+};
 export const mkBlastSkolem = (name: string, args: readonly VarRef[]): BlastTerm => ({
   kind: "Skolem",
   name,
@@ -70,6 +89,8 @@ export const mkBlastSkolem = (name: string, args: readonly VarRef[]): BlastTerm 
   body: undefined,
   fun: undefined,
   arg: undefined,
+  flags: BLAST_HAS_SKOLEM,
+  loose: 0,
 });
 export const mkBlastFree = (name: string): BlastTerm => ({
   kind: "Free",
@@ -81,6 +102,8 @@ export const mkBlastFree = (name: string): BlastTerm => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
+  flags: 0,
+  loose: 0,
 });
 export const mkBlastVar = (ref: VarRef): BlastTerm => ({
   kind: "Var",
@@ -92,9 +115,12 @@ export const mkBlastVar = (ref: VarRef): BlastTerm => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
+  flags: BLAST_HAS_VAR,
+  loose: 0,
 });
-export const mkBlastBound = (index: number): BlastTerm => ({
-  kind: "Bound",
+
+const BOUND_TERMS: readonly BlastTerm[] = Array.from({ length: 32 }, (_value, index) => ({
+  kind: "Bound" as const,
   name: undefined,
   typargs: undefined,
   args: undefined,
@@ -103,7 +129,26 @@ export const mkBlastBound = (index: number): BlastTerm => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
-});
+  flags: 0,
+  loose: index + 1,
+}));
+
+export const mkBlastBound = (index: number): BlastTerm =>
+  index >= 0 && index < BOUND_TERMS.length
+    ? BOUND_TERMS[index]
+    : {
+        kind: "Bound",
+        name: undefined,
+        typargs: undefined,
+        args: undefined,
+        ref: undefined,
+        index,
+        body: undefined,
+        fun: undefined,
+        arg: undefined,
+        flags: 0,
+        loose: index + 1,
+      };
 export const mkBlastAbs = (name: string, body: BlastTerm): BlastTerm => ({
   kind: "Abs",
   name,
@@ -114,6 +159,8 @@ export const mkBlastAbs = (name: string, body: BlastTerm): BlastTerm => ({
   body,
   fun: undefined,
   arg: undefined,
+  flags: body.flags,
+  loose: body.loose > 0 ? body.loose - 1 : 0,
 });
 export const mkBlastApp = (fun: BlastTerm, arg: BlastTerm): BlastTerm => ({
   kind: "App",
@@ -125,6 +172,8 @@ export const mkBlastApp = (fun: BlastTerm, arg: BlastTerm): BlastTerm => ({
   body: undefined,
   fun,
   arg,
+  flags: fun.flags | arg.flags | (fun.kind === "Abs" ? BLAST_HAS_REDEX : 0),
+  loose: fun.loose > arg.loose ? fun.loose : arg.loose,
 });
 
 export const listBlastComb = (head: BlastTerm, args: readonly BlastTerm[]) =>
@@ -154,19 +203,34 @@ export const blastAconv = (left: BlastTerm, right: BlastTerm): boolean => {
   return false;
 };
 
-const blastAconvs = (lefts: readonly BlastTerm[], rights: readonly BlastTerm[]) =>
-  lefts.length === rights.length && lefts.every((left, index) => blastAconv(left, rights[index]));
+const blastAconvs = (lefts: readonly BlastTerm[], rights: readonly BlastTerm[]) => {
+  if (lefts.length !== rights.length) return false;
+  for (let index = 0; index < lefts.length; index++) {
+    if (!blastAconv(lefts[index], rights[index])) return false;
+  }
+  return true;
+};
 
-export const insTerm = (term: BlastTerm, terms: readonly BlastTerm[]) =>
-  terms.some((other) => blastAconv(term, other)) ? terms : [term, ...terms];
+export const insTerm = (term: BlastTerm, terms: readonly BlastTerm[]) => {
+  for (let index = 0; index < terms.length; index++) {
+    if (blastAconv(term, terms[index])) return terms;
+  }
+  return [term, ...terms];
+};
 
-export const sameVars = (left: readonly VarRef[], right: readonly VarRef[]) =>
-  left.length === right.length && left.every((ref, index) => ref === right[index]);
+export const sameVars = (left: readonly VarRef[], right: readonly VarRef[]) => {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+};
 
 const insVar = (ref: VarRef, refs: readonly VarRef[]) =>
   refs.includes(ref) ? refs : [ref, ...refs];
 
 export const addTermVars = (term: BlastTerm, refs: readonly VarRef[]): readonly VarRef[] => {
+  if ((term.flags & BLAST_VAR_OR_SKOLEM) === 0) return refs;
   switch (term.kind) {
     case "Skolem":
       return addVarsVars(term.args, refs);
@@ -185,35 +249,47 @@ export const addTermVars = (term: BlastTerm, refs: readonly VarRef[]): readonly 
   }
 };
 
-export const addTermsVars = (terms: readonly BlastTerm[], refs: readonly VarRef[]) =>
-  terms.reduce((result, term) => addTermVars(term, result), refs);
+export const addTermsVars = (terms: readonly BlastTerm[], refs: readonly VarRef[]) => {
+  let result = refs;
+  for (let index = 0; index < terms.length; index++) result = addTermVars(terms[index], result);
+  return result;
+};
 
-const addVarsVars = (vars: readonly VarRef[], refs: readonly VarRef[]) =>
-  vars.reduce(
-    (result, ref) =>
-      ref.value === undefined ? insVar(ref, result) : addTermVars(ref.value, result),
-    refs,
-  );
+const addVarsVars = (vars: readonly VarRef[], refs: readonly VarRef[]) => {
+  let result = refs;
+  for (let index = 0; index < vars.length; index++) {
+    const ref = vars[index];
+    result = ref.value === undefined ? insVar(ref, result) : addTermVars(ref.value, result);
+  }
+  return result;
+};
 
 export const varsInVars = (refs: readonly VarRef[]) => addVarsVars(refs, []);
 
 const incrBv = (increment: number, level: number, term: BlastTerm): BlastTerm => {
+  if (term.loose <= level) return term;
   switch (term.kind) {
     case "Bound":
-      return term.index >= level ? mkBlastBound(term.index + increment) : term;
-    case "Abs":
-      return mkBlastAbs(term.name, incrBv(increment, level + 1, term.body));
-    case "App":
-      return mkBlastApp(incrBv(increment, level, term.fun), incrBv(increment, level, term.arg));
+      return mkBlastBound(term.index + increment);
+    case "Abs": {
+      const body = incrBv(increment, level + 1, term.body);
+      return body === term.body ? term : mkBlastAbs(term.name, body);
+    }
+    case "App": {
+      const fun = incrBv(increment, level, term.fun);
+      const arg = incrBv(increment, level, term.arg);
+      return fun === term.fun && arg === term.arg ? term : mkBlastApp(fun, arg);
+    }
     default:
       return term;
   }
 };
 
 export const incrBlastBoundvars = (increment: number, term: BlastTerm) =>
-  increment === 0 ? term : incrBv(increment, 0, term);
+  increment === 0 || term.loose === 0 ? term : incrBv(increment, 0, term);
 
 export const hasLooseBound0 = (term: BlastTerm, level = 0): boolean => {
+  if (term.loose <= level) return false;
   switch (term.kind) {
     case "Bound":
       return term.index === level;
@@ -227,22 +303,29 @@ export const hasLooseBound0 = (term: BlastTerm, level = 0): boolean => {
 };
 
 const substBoundAt = (arg: BlastTerm, level: number, term: BlastTerm): BlastTerm => {
+  if (term.loose <= level) return term;
   switch (term.kind) {
     case "Bound":
-      if (term.index < level) return term;
       return term.index === level ? incrBlastBoundvars(level, arg) : mkBlastBound(term.index - 1);
-    case "Abs":
-      return mkBlastAbs(term.name, substBoundAt(arg, level + 1, term.body));
-    case "App":
-      return mkBlastApp(substBoundAt(arg, level, term.fun), substBoundAt(arg, level, term.arg));
+    case "Abs": {
+      const body = substBoundAt(arg, level + 1, term.body);
+      return body === term.body ? term : mkBlastAbs(term.name, body);
+    }
+    case "App": {
+      const fun = substBoundAt(arg, level, term.fun);
+      const argTerm = substBoundAt(arg, level, term.arg);
+      return fun === term.fun && argTerm === term.arg ? term : mkBlastApp(fun, argTerm);
+    }
     default:
       return term;
   }
 };
 
-export const blastSubstBound = (arg: BlastTerm, body: BlastTerm) => substBoundAt(arg, 0, body);
+export const blastSubstBound = (arg: BlastTerm, body: BlastTerm) =>
+  body.loose === 0 ? body : substBoundAt(arg, 0, body);
 
 export const norm = (term: BlastTerm): BlastTerm => {
+  if ((term.flags & BLAST_NORM_MASK) === 0) return term;
   switch (term.kind) {
     case "Skolem": {
       const args = varsInVars(term.args);
@@ -250,10 +333,15 @@ export const norm = (term: BlastTerm): BlastTerm => {
     }
     case "Const": {
       if (term.typargs.length === 0) return term;
-      const innerTypargs = term.typargs.map(norm);
-      return innerTypargs.every((arg, index) => arg === term.typargs[index])
-        ? term
-        : mkBlastConst(term.name, innerTypargs);
+      let innerTypargs: BlastTerm[] | undefined;
+      for (let index = 0; index < term.typargs.length; index++) {
+        const mapped = norm(term.typargs[index]);
+        if (mapped !== term.typargs[index]) {
+          if (innerTypargs === undefined) innerTypargs = term.typargs.slice();
+          innerTypargs[index] = mapped;
+        }
+      }
+      return innerTypargs === undefined ? term : mkBlastConst(term.name, innerTypargs);
     }
     case "Var":
       return term.ref.value === undefined ? term : norm(term.ref.value);
@@ -305,15 +393,18 @@ export const wkNorm = (term: BlastTerm): BlastTerm => {
 };
 
 const occurs = (ref: VarRef, level: number, term: BlastTerm): boolean => {
+  if ((term.flags & BLAST_VAR_OR_SKOLEM) === 0 && term.loose <= level) return false;
   switch (term.kind) {
     case "Var":
       return (
         ref === term.ref || (term.ref.value !== undefined && occurs(ref, level, term.ref.value))
       );
     case "Skolem":
-      return term.args.some(
-        (arg) => ref === arg || (arg.value !== undefined && occurs(ref, level, arg.value)),
-      );
+      for (let index = 0; index < term.args.length; index++) {
+        const arg = term.args[index];
+        if (ref === arg || (arg.value !== undefined && occurs(ref, level, arg.value))) return true;
+      }
+      return false;
     case "Bound":
       return level <= term.index;
     case "Abs":
@@ -416,6 +507,7 @@ export const toTemplate = (
   skolems: readonly BlastTerm[],
   term: BlastTerm,
 ): Template => {
+  if ((term.flags & BLAST_VAR_OR_SKOLEM) === 0) return { kind: "ground", term };
   switch (term.kind) {
     case "Var": {
       const index = refs.indexOf(term.ref);

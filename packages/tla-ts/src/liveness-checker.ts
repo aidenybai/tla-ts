@@ -1,4 +1,9 @@
-import { isVirtualMachineError, TlaEvaluationError, TlaStackOverflowError } from "./errors";
+import {
+  isVirtualMachineError,
+  TlaEvaluationError,
+  TlaSetBoundError,
+  TlaStackOverflowError,
+} from "./errors";
 import { isExpressionImpure, isImpureDefinition } from "./dependencies";
 import {
   getValueSources,
@@ -217,6 +222,7 @@ const isCycleConstrained = (solution: Solution) =>
 export const isSkippedComparison = (error: unknown) =>
   error instanceof TlaEvaluationError &&
   !(error instanceof TlaStackOverflowError) &&
+  !(error instanceof TlaSetBoundError) &&
   !isVirtualMachineError(error) &&
   !isEvalException(error);
 

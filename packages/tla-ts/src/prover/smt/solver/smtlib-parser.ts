@@ -728,135 +728,262 @@ const getBuiltinSortNames = (logic: string | undefined, isEveryPlugin: boolean) 
 export const isUnsigned = (numeral: string) =>
   BigInt(numeral) >= 0n && BigInt(numeral) <= 0xffffffffn;
 
-const SYMBOL_CHARACTER = /[A-Za-z0-9~!@$%^&*_\-+=<>.?/,]/;
+const SYMBOL_CHAR_CODES = new Uint8Array(128);
+for (const char of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789~!@$%^&*_-+=<>.?/,") {
+  SYMBOL_CHAR_CODES[char.charCodeAt(0)] = 1;
+}
+
+const isSymbolCode = (code: number) => code < 128 && SYMBOL_CHAR_CODES[code] === 1;
+const isDigitCode = (code: number) => code >= 48 && code <= 57;
+const isHexCode = (code: number) =>
+  (code >= 48 && code <= 57) || (code >= 65 && code <= 70) || (code >= 97 && code <= 102);
 
 const createScanner = (text: string) => {
   // Z3 prints the null symbol its scanner starts with as null.
-  const state = { index: 0, line: 1, lineStart: -1, lastId: "null", tokenColumn: 0 };
-  const getColumn = () => state.index - state.lineStart - (state.line === 1 ? 0 : 1);
-  const advance = () => {
-    if (text[state.index] === "\n") {
-      state.line++;
-      state.lineStart = state.index;
-    }
-    state.index++;
-  };
-  const readWhile = (pattern: RegExp) => {
-    while (state.index < text.length && pattern.test(text[state.index])) advance();
-  };
+  const length = text.length;
+  let index = 0;
+  let line = 1;
+  let lineStart = -1;
+  let lastId = "null";
+  let tokenColumn = 0;
+  const getColumn = () => index - lineStart - (line === 1 ? 0 : 1);
   const next = (): SmtToken | undefined => {
     for (;;) {
-      state.tokenColumn = getColumn();
-      const character = text[state.index];
-      if (character === undefined) return undefined;
-      if (character === ";") {
-        while (state.index < text.length && text[state.index] !== "\n") advance();
-        continue;
+      while (index < length) {
+        const code = text.charCodeAt(index);
+        if (code === 32 || code === 9 || code === 13) {
+          index++;
+          continue;
+        }
+        if (code === 10) {
+          line++;
+          lineStart = index;
+          index++;
+          continue;
+        }
+        if (code === 59) {
+          index++;
+          while (index < length && text.charCodeAt(index) !== 10) index++;
+          continue;
+        }
+        break;
       }
-      if (character === " " || character === "\t" || character === "\r" || character === "\n") {
-        advance();
-        continue;
-      }
-      const start = state.index;
-      const position = { line: state.line, column: state.tokenColumn };
-      const getToken = (kind: SmtToken["kind"], tokenText = text.slice(start, state.index)) => {
-        if (kind === "symbol" || kind === "keyword") state.lastId = tokenText;
+      tokenColumn = getColumn();
+      if (index >= length) return undefined;
+      const start = index;
+      const startLine = line;
+      const startColumn = tokenColumn;
+      const code = text.charCodeAt(index);
+      if (code === 40) {
+        index++;
         return {
-          kind,
-          text: tokenText,
-          ...position,
+          kind: "(",
+          text: "(",
+          line: startLine,
+          column: startColumn,
           offset: start,
-          endOffset: state.index,
-          lastId: state.lastId,
+          endOffset: index,
+          lastId,
         };
-      };
-      if (character === "(" || character === ")") {
-        advance();
-        return getToken(character);
       }
-      if (character === "|" || character === '"') {
-        advance();
+      if (code === 41) {
+        index++;
+        return {
+          kind: ")",
+          text: ")",
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
+      }
+      if (code === 124 || code === 34) {
+        const isQuotedSymbol = code === 124;
+        index++;
         for (;;) {
-          if (state.index >= text.length)
+          if (index >= length)
             throw new SmtParseError(
-              character === "|" ? "unexpected end of quoted symbol" : "unexpected end of string",
-              { line: state.line, column: getColumn() },
+              isQuotedSymbol ? "unexpected end of quoted symbol" : "unexpected end of string",
+              { line, column: getColumn() },
             );
-          const current = text[state.index];
-          if (character === "|" && current === "\\")
+          const current = text.charCodeAt(index);
+          if (isQuotedSymbol && current === 92)
             throw new SmtParseError("invalid character '\\' in quoted symbol", {
-              line: state.line,
+              line,
               column: getColumn(),
             });
-          advance();
-          // Z3 counts one more column after a newline in a quoted symbol or a string.
-          if (current === "\n") state.lineStart--;
-          if (current !== character) continue;
+          if (current === 10) {
+            line++;
+            // Z3 counts one more column after a newline in a quoted symbol or a string.
+            lineStart = index - 1;
+          }
+          index++;
+          if (current !== code) continue;
           // Z3's scanner rereads the last character at the end of the file, as if the quote were doubled.
-          if (character === '"' && state.index === text.length)
-            throw new SmtParseError("unexpected end of file", position);
-          if (character !== '"' || text[state.index] !== '"') break;
-          advance();
+          if (!isQuotedSymbol && index === length)
+            throw new SmtParseError("unexpected end of file", {
+              line: startLine,
+              column: startColumn,
+            });
+          if (isQuotedSymbol || text.charCodeAt(index) !== 34) break;
+          index++;
         }
-        const inner = text.slice(start + 1, state.index - 1);
-        return character === "|"
-          ? getToken("symbol", inner)
-          : getToken("string", inner.replaceAll('""', '"'));
+        const inner = text.slice(start + 1, index - 1);
+        if (isQuotedSymbol) {
+          lastId = inner;
+          return {
+            kind: "symbol",
+            text: inner,
+            line: startLine,
+            column: startColumn,
+            offset: start,
+            endOffset: index,
+            lastId,
+          };
+        }
+        return {
+          kind: "string",
+          text: inner.includes('""') ? inner.replaceAll('""', '"') : inner,
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      if (/[0-9]/.test(character) || (character === "-" && /[0-9]/.test(text[start + 1] ?? ""))) {
-        advance();
-        readWhile(/[0-9]/);
-        if (text[state.index] !== ".") return getToken("numeral");
-        advance();
-        readWhile(/[0-9]/);
-        return getToken("decimal");
+      if (
+        isDigitCode(code) ||
+        (code === 45 && start + 1 < length && isDigitCode(text.charCodeAt(start + 1)))
+      ) {
+        index++;
+        while (index < length && isDigitCode(text.charCodeAt(index))) index++;
+        if (index >= length || text.charCodeAt(index) !== 46) {
+          return {
+            kind: "numeral",
+            text: text.slice(start, index),
+            line: startLine,
+            column: startColumn,
+            offset: start,
+            endOffset: index,
+            lastId,
+          };
+        }
+        index++;
+        while (index < length && isDigitCode(text.charCodeAt(index))) index++;
+        return {
+          kind: "decimal",
+          text: text.slice(start, index),
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      if (character === "#") {
-        advance();
-        const radix = text[state.index];
-        if (radix === "|") {
-          advance();
-          while (state.index < text.length) {
-            const current = text[state.index];
-            advance();
-            if (current !== "|" || text[state.index] !== "#") continue;
-            advance();
+      if (code === 35) {
+        index++;
+        const radix = index < length ? text.charCodeAt(index) : -1;
+        if (radix === 124) {
+          index++;
+          while (index < length) {
+            const current = text.charCodeAt(index);
+            if (current === 10) {
+              line++;
+              lineStart = index;
+            }
+            index++;
+            if (current !== 124 || index >= length || text.charCodeAt(index) !== 35) continue;
+            index++;
             break;
           }
           continue;
         }
-        if (radix !== "f" && radix !== "x" && radix !== "b")
+        if (radix !== 102 && radix !== 120 && radix !== 98)
           throw new SmtParseError("invalid bit-vector literal, expecting 'x' or 'b'", {
-            line: state.line,
+            line,
             column: getColumn(),
           });
-        advance();
-        const digitsStart = state.index;
-        readWhile(radix === "f" ? /[0-9m-]/ : radix === "x" ? /[0-9a-fA-F]/ : /[01]/);
-        if (state.index === digitsStart && radix !== "f")
+        index++;
+        const digitsStart = index;
+        if (radix === 102) {
+          while (index < length) {
+            const ch = text.charCodeAt(index);
+            if (!isDigitCode(ch) && ch !== 109 && ch !== 45) break;
+            index++;
+          }
+        } else if (radix === 120) {
+          while (index < length && isHexCode(text.charCodeAt(index))) index++;
+        } else {
+          while (index < length) {
+            const ch = text.charCodeAt(index);
+            if (ch !== 48 && ch !== 49) break;
+            index++;
+          }
+        }
+        if (index === digitsStart && radix !== 102)
           throw new SmtParseError("invalid empty bit-vector literal", {
-            line: state.line,
+            line,
             column: getColumn(),
           });
         // Z3's scanner rereads the last digit at the end of the file.
-        if (state.index === text.length && state.index !== digitsStart)
-          throw new SmtParseError("unexpected end of file", position);
-        return getToken(radix === "f" ? "symbol" : "bitvector");
+        if (index === length && index !== digitsStart)
+          throw new SmtParseError("unexpected end of file", {
+            line: startLine,
+            column: startColumn,
+          });
+        const tokenText = text.slice(start, index);
+        if (radix === 102) {
+          lastId = tokenText;
+          return {
+            kind: "symbol",
+            text: tokenText,
+            line: startLine,
+            column: startColumn,
+            offset: start,
+            endOffset: index,
+            lastId,
+          };
+        }
+        return {
+          kind: "bitvector",
+          text: tokenText,
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      if (character === ":" || SYMBOL_CHARACTER.test(character)) {
-        advance();
-        readWhile(SYMBOL_CHARACTER);
-        return getToken(character === ":" ? "keyword" : "symbol");
+      if (code === 58 || isSymbolCode(code)) {
+        const isKeyword = code === 58;
+        index++;
+        while (index < length && isSymbolCode(text.charCodeAt(index))) index++;
+        const tokenText = text.slice(start, index);
+        lastId = tokenText;
+        return {
+          kind: isKeyword ? "keyword" : "symbol",
+          text: tokenText,
+          line: startLine,
+          column: startColumn,
+          offset: start,
+          endOffset: index,
+          lastId,
+        };
       }
-      advance();
-      throw new SmtParseError("unexpected character", position);
+      if (code === 10) {
+        line++;
+        lineStart = index;
+      }
+      index++;
+      throw new SmtParseError("unexpected character", { line: startLine, column: startColumn });
     }
   };
   return {
     next,
-    getPosition: () => ({ line: state.line, column: getColumn() }),
-    getTokenPosition: () => ({ line: state.line, column: state.tokenColumn }),
-    getLastId: () => state.lastId,
+    getPosition: () => ({ line, column: getColumn() }),
+    getTokenPosition: () => ({ line, column: tokenColumn }),
+    getLastId: () => lastId,
   };
 };
 

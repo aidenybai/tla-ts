@@ -59,6 +59,297 @@ const JSON_DECLARATIONS = {
   text: 'declare module "*.json" { const value: any; export = value; }',
 };
 
+const CORE_PRELUDE = {
+  path: "/tla-ts/core.d.ts",
+  text: `interface Object {}
+interface ObjectConstructor {
+  keys(o: object): string[];
+  values<T>(o: { [s: string]: T } | ArrayLike<T>): T[];
+  entries<T>(o: { [s: string]: T } | ArrayLike<T>): [string, T][];
+  fromEntries<T = any>(entries: Iterable<readonly [PropertyKey, T]>): { [k: string]: T };
+  assign<T extends {}, U>(target: T, source: U): T & U;
+  assign(target: object, ...sources: any[]): any;
+  is(value1: any, value2: any): boolean;
+  freeze<T>(o: T): Readonly<T>;
+  hasOwn(o: object, v: PropertyKey): boolean;
+}
+declare var Object: ObjectConstructor;
+interface Function {}
+interface Boolean {}
+interface BooleanConstructor { (value?: any): boolean; }
+declare var Boolean: BooleanConstructor;
+interface Number { toString(radix?: number): string; toFixed(fractionDigits?: number): string; }
+interface NumberConstructor {
+  (value?: any): number;
+  isFinite(number: unknown): boolean;
+  isInteger(number: unknown): boolean;
+  isNaN(number: unknown): boolean;
+  readonly MAX_SAFE_INTEGER: number;
+  readonly MIN_SAFE_INTEGER: number;
+  readonly MAX_VALUE: number;
+  readonly MIN_VALUE: number;
+  readonly POSITIVE_INFINITY: number;
+  readonly NEGATIVE_INFINITY: number;
+  readonly NaN: number;
+}
+declare var Number: NumberConstructor;
+interface String {
+  readonly length: number;
+  [index: number]: string;
+  charAt(pos: number): string;
+  charCodeAt(index: number): number;
+  slice(start?: number, end?: number): string;
+  substring(start: number, end?: number): string;
+  indexOf(searchString: string, position?: number): number;
+  lastIndexOf(searchString: string, position?: number): number;
+  includes(searchString: string, position?: number): boolean;
+  startsWith(searchString: string, position?: number): boolean;
+  endsWith(searchString: string, endPosition?: number): boolean;
+  split(splitter: string | RegExp, limit?: number): string[];
+  trim(): string;
+  toLowerCase(): string;
+  toUpperCase(): string;
+  replace(searchValue: string | RegExp, replaceValue: string): string;
+  replaceAll(searchValue: string | RegExp, replaceValue: string): string;
+  repeat(count: number): string;
+  padStart(maxLength: number, fillString?: string): string;
+  padEnd(maxLength: number, fillString?: string): string;
+}
+interface StringConstructor { (value?: any): string; fromCharCode(...codes: number[]): string; }
+declare var String: StringConstructor;
+interface RegExp { test(string: string): boolean; exec(string: string): RegExpExecArray | null; }
+interface RegExpExecArray extends Array<string> { index: number; input: string; }
+interface Symbol { readonly description: string | undefined; }
+interface SymbolConstructor { (description?: string | number): symbol; readonly iterator: unique symbol; }
+declare var Symbol: SymbolConstructor;
+interface BigInt {}
+interface IArguments { [index: number]: any; length: number; }
+interface ArrayLike<T> { readonly length: number; readonly [n: number]: T; }
+interface IteratorYieldResult<TYield> { done?: false; value: TYield; }
+interface IteratorReturnResult<TReturn> { done: true; value: TReturn; }
+type IteratorResult<T, TReturn = any> = IteratorYieldResult<T> | IteratorReturnResult<TReturn>;
+interface Iterator<T, TReturn = any, TNext = any> { next(...[value]: [] | [TNext]): IteratorResult<T, TReturn>; }
+interface Iterable<T> { [Symbol.iterator](): Iterator<T>; }
+interface IterableIterator<T> extends Iterator<T> { [Symbol.iterator](): IterableIterator<T>; }
+interface Array<T> extends Iterable<T> {
+  length: number;
+  [n: number]: T;
+  push(...items: T[]): number;
+  pop(): T | undefined;
+  shift(): T | undefined;
+  unshift(...items: T[]): number;
+  slice(start?: number, end?: number): T[];
+  splice(start: number, deleteCount?: number, ...items: T[]): T[];
+  concat(...items: (T | ReadonlyArray<T>)[]): T[];
+  join(separator?: string): string;
+  reverse(): T[];
+  sort(compareFn?: (a: T, b: T) => number): this;
+  indexOf(searchElement: T, fromIndex?: number): number;
+  lastIndexOf(searchElement: T, fromIndex?: number): number;
+  includes(searchElement: T, fromIndex?: number): boolean;
+  every<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): this is S[];
+  every(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
+  some(predicate: (value: T, index: number, array: T[]) => unknown): boolean;
+  forEach(callbackfn: (value: T, index: number, array: T[]) => void): void;
+  map<U>(callbackfn: (value: T, index: number, array: T[]) => U): U[];
+  filter<S extends T>(predicate: (value: T, index: number, array: T[]) => value is S): S[];
+  filter(predicate: (value: T, index: number, array: T[]) => unknown): T[];
+  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T): T;
+  reduce(callbackfn: (previousValue: T, currentValue: T, currentIndex: number, array: T[]) => T, initialValue: T): T;
+  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: T[]) => U, initialValue: U): U;
+  find<S extends T>(predicate: (value: T, index: number, obj: T[]) => value is S): S | undefined;
+  find(predicate: (value: T, index: number, obj: T[]) => unknown): T | undefined;
+  findIndex(predicate: (value: T, index: number, obj: T[]) => unknown): number;
+  flatMap<U>(callback: (value: T, index: number, array: T[]) => U | readonly U[]): U[];
+  fill(value: T, start?: number, end?: number): this;
+  at(index: number): T | undefined;
+  entries(): IterableIterator<[number, T]>;
+  keys(): IterableIterator<number>;
+  values(): IterableIterator<T>;
+}
+interface ReadonlyArray<T> extends Iterable<T> {
+  readonly length: number;
+  readonly [n: number]: T;
+  slice(start?: number, end?: number): T[];
+  concat(...items: (T | ReadonlyArray<T>)[]): T[];
+  join(separator?: string): string;
+  indexOf(searchElement: T, fromIndex?: number): number;
+  includes(searchElement: T, fromIndex?: number): boolean;
+  every(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
+  some(predicate: (value: T, index: number, array: readonly T[]) => unknown): boolean;
+  forEach(callbackfn: (value: T, index: number, array: readonly T[]) => void): void;
+  map<U>(callbackfn: (value: T, index: number, array: readonly T[]) => U): U[];
+  filter<S extends T>(predicate: (value: T, index: number, array: readonly T[]) => value is S): S[];
+  filter(predicate: (value: T, index: number, array: readonly T[]) => unknown): T[];
+  reduce<U>(callbackfn: (previousValue: U, currentValue: T, currentIndex: number, array: readonly T[]) => U, initialValue: U): U;
+  find(predicate: (value: T, index: number, obj: readonly T[]) => unknown): T | undefined;
+  findIndex(predicate: (value: T, index: number, obj: readonly T[]) => unknown): number;
+  at(index: number): T | undefined;
+}
+interface ArrayConstructor {
+  new <T = any>(arrayLength?: number): T[];
+  new <T>(...items: T[]): T[];
+  isArray(arg: any): arg is any[];
+  from<T>(iterable: Iterable<T> | ArrayLike<T>): T[];
+  from<T, U>(iterable: Iterable<T> | ArrayLike<T>, mapfn: (v: T, k: number) => U): U[];
+}
+declare var Array: ArrayConstructor;
+interface Map<K, V> extends Iterable<[K, V]> {
+  readonly size: number;
+  clear(): void;
+  delete(key: K): boolean;
+  forEach(callbackfn: (value: V, key: K, map: Map<K, V>) => void): void;
+  get(key: K): V | undefined;
+  has(key: K): boolean;
+  set(key: K, value: V): this;
+  entries(): IterableIterator<[K, V]>;
+  keys(): IterableIterator<K>;
+  values(): IterableIterator<V>;
+}
+interface ReadonlyMap<K, V> extends Iterable<[K, V]> {
+  readonly size: number;
+  get(key: K): V | undefined;
+  has(key: K): boolean;
+  entries(): IterableIterator<[K, V]>;
+  keys(): IterableIterator<K>;
+  values(): IterableIterator<V>;
+}
+interface MapConstructor {
+  new <K = any, V = any>(entries?: readonly (readonly [K, V])[] | null): Map<K, V>;
+  new <K = any, V = any>(iterable?: Iterable<readonly [K, V]> | null): Map<K, V>;
+}
+declare var Map: MapConstructor;
+interface Set<T> extends Iterable<T> {
+  readonly size: number;
+  add(value: T): this;
+  clear(): void;
+  delete(value: T): boolean;
+  forEach(callbackfn: (value: T, value2: T, set: Set<T>) => void): void;
+  has(value: T): boolean;
+  entries(): IterableIterator<[T, T]>;
+  keys(): IterableIterator<T>;
+  values(): IterableIterator<T>;
+}
+interface ReadonlySet<T> extends Iterable<T> {
+  readonly size: number;
+  has(value: T): boolean;
+  entries(): IterableIterator<[T, T]>;
+  keys(): IterableIterator<T>;
+  values(): IterableIterator<T>;
+}
+interface SetConstructor {
+  new <T = any>(values?: readonly T[] | null): Set<T>;
+  new <T = any>(iterable?: Iterable<T> | null): Set<T>;
+}
+declare var Set: SetConstructor;
+interface Promise<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): Promise<TResult1 | TResult2>; }
+interface PromiseLike<T> { then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null): PromiseLike<TResult1 | TResult2>; }
+interface Error { name: string; message: string; stack?: string; }
+interface ErrorConstructor { new (message?: string): Error; (message?: string): Error; }
+declare var Error: ErrorConstructor;
+interface Math {
+  abs(x: number): number;
+  ceil(x: number): number;
+  clz32(x: number): number;
+  floor(x: number): number;
+  imul(x: number, y: number): number;
+  max(...values: number[]): number;
+  min(...values: number[]): number;
+  pow(x: number, y: number): number;
+  round(x: number): number;
+  sign(x: number): number;
+  sqrt(x: number): number;
+  trunc(x: number): number;
+}
+declare var Math: Math;
+interface JSON { parse(text: string): any; stringify(value: any): string; }
+declare var JSON: JSON;
+interface Console { log(...data: any[]): void; error(...data: any[]): void; warn(...data: any[]): void; }
+declare var console: Console;
+declare var undefined: undefined;
+declare var NaN: number;
+declare var Infinity: number;
+declare function isNaN(number: number): boolean;
+declare function isFinite(number: number): boolean;
+declare function parseInt(string: string, radix?: number): number;
+declare function parseFloat(string: string): number;
+type PropertyKey = string | number | symbol;
+type Partial<T> = { [P in keyof T]?: T[P] };
+type Required<T> = { [P in keyof T]-?: T[P] };
+type Readonly<T> = { readonly [P in keyof T]: T[P] };
+type Pick<T, K extends keyof T> = { [P in K]: T[P] };
+type Record<K extends keyof any, T> = { [P in K]: T };
+type Exclude<T, U> = T extends U ? never : T;
+type Extract<T, U> = T extends U ? T : never;
+type Omit<T, K extends keyof any> = Pick<T, Exclude<keyof T, K>>;
+type NonNullable<T> = T & {};
+type Parameters<T extends (...args: any) => any> = T extends (...args: infer P) => any ? P : never;
+type ReturnType<T extends (...args: any) => any> = T extends (...args: any) => infer R ? R : any;
+type Awaited<T> = T extends null | undefined ? T : T extends object & { then(onfulfilled: infer F, ...args: infer _): any } ? F extends (value: infer V, ...args: infer _) => any ? Awaited<V> : never : T;
+`,
+};
+
+const FAST_PRELUDE_DISQUALIFIER =
+  /\/\/\/\s*<reference\b|\bimport\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b/;
+
+const tryCreateFastProgram = (
+  root: string,
+  rootText: string,
+  options: ts.CompilerOptions,
+  system: ProgramSystem,
+): ts.Program | undefined => {
+  if (
+    options.noLib === true ||
+    /\.[jt]sx$/.test(root) ||
+    FAST_PRELUDE_DISQUALIFIER.test(rootText)
+  ) {
+    return undefined;
+  }
+  const rootFile = createFile(
+    root,
+    rootText,
+    { languageVersion: ts.ScriptTarget.ESNext, jsDocParsingMode: ts.JSDocParsingMode.ParseAll },
+    system,
+  );
+  const preludeFile = ts.createSourceFile(
+    CORE_PRELUDE.path,
+    CORE_PRELUDE.text,
+    LIBRARY_PARSE_OPTIONS,
+    true,
+  );
+  const fastOptions: ts.CompilerOptions = {
+    ...options,
+    noLib: true,
+    lib: undefined,
+    types: [],
+    jsx: ts.JsxEmit.Preserve,
+    jsxImportSource: undefined,
+  };
+  const fastHost: ts.CompilerHost = {
+    getSourceFile: (fileName) => {
+      if (fileName === root) return rootFile;
+      if (fileName === CORE_PRELUDE.path) return preludeFile;
+      return undefined;
+    },
+    getDefaultLibFileName: () => CORE_PRELUDE.path,
+    getDefaultLibLocation: () => "",
+    writeFile: () => undefined,
+    getCurrentDirectory: () => "",
+    getCanonicalFileName: (fileName) => fileName,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => "\n",
+    fileExists: (fileName) => fileName === root || fileName === CORE_PRELUDE.path,
+    readFile: (fileName) =>
+      fileName === root ? rootText : fileName === CORE_PRELUDE.path ? CORE_PRELUDE.text : undefined,
+  };
+  const program = ts.createProgram({
+    rootNames: [root, CORE_PRELUDE.path],
+    options: fastOptions,
+    host: fastHost,
+  });
+  return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
+};
+
 // The extension of a file that Node loads as JavaScript or JSON.
 const getExtension = (path: string) =>
   [
@@ -120,7 +411,7 @@ export interface Library {
 
 const LIBRARY_PARSE_OPTIONS: ts.CreateSourceFileOptions = {
   languageVersion: ts.ScriptTarget.ESNext,
-  jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
 };
 
 export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
@@ -350,8 +641,9 @@ const isStrippedModuleStatement = (statement: ts.Statement) =>
 const isTypeOnlySpecifier = (node: ts.Node) =>
   (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
 
-const hasCrossFileExport = (path: string, text: string) => {
-  const statements = parseFile(path, text).statements.filter(isStrippedModuleStatement);
+const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
+  const statements = sourceFile.statements.filter(isStrippedModuleStatement);
+  if (statements.length === 0) return false;
   const imported = new Set(
     statements
       .filter(ts.isImportDeclaration)
@@ -418,7 +710,19 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
 
 const getKey = (node: ts.Node) => `${node.kind}@${node.pos}`;
 
-const isElided = (path: string, text: string) => {
+const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
+  const candidates = sourceFile.statements.filter(
+    (statement) =>
+      isStrippedModuleStatement(statement) &&
+      !(
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier === undefined &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.length === 0
+      ),
+  );
+  if (candidates.length === 0) return false;
   const kept = new Set<string>();
   ts.transpileModule(text, {
     fileName: path,
@@ -434,18 +738,7 @@ const isElided = (path: string, text: string) => {
       ],
     },
   });
-  return parseFile(path, text)
-    .statements.filter(
-      (statement) =>
-        isStrippedModuleStatement(statement) &&
-        !(
-          ts.isExportDeclaration(statement) &&
-          statement.moduleSpecifier === undefined &&
-          statement.exportClause !== undefined &&
-          ts.isNamedExports(statement.exportClause) &&
-          statement.exportClause.elements.length === 0
-        ),
-    )
+  return candidates
     .flatMap(getModuleNodes)
     .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
 };
@@ -460,19 +753,20 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
   if (!isElidable && options.erasableSyntaxOnly === true) return text;
-  const isStrippable =
-    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  let parsed: ts.SourceFile | undefined;
+  const getParsed = () => (parsed ??= parseFile(path, text));
+  const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable) return text;
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
-    hasCrossFileExport(path, text)
+    hasCrossFileExport(getParsed())
   ) {
     return emitInProject(path, options, system);
   }
-  return isStrippable && !isElided(path, text)
+  return isStrippable && !isElided(getParsed(), path, text)
     ? text
     : emit(
         path,
@@ -532,6 +826,19 @@ const createRootsProgram = (
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
+  if (
+    libraries === undefined &&
+    project !== undefined &&
+    roots.length === 1 &&
+    project.projectReferences === undefined
+  ) {
+    const root = roots[0];
+    const rootText = root === source?.path ? source.text : system.readFile(root);
+    if (rootText !== undefined) {
+      const fast = tryCreateFastProgram(root, rootText, options, system);
+      if (fast !== undefined) return fast;
+    }
+  }
   if (libraries === undefined && ts.sys === undefined) {
     throw new TlaTypeScriptError(
       "tla-ts can't read TypeScript's declaration files without a file system, so a host without one passes their texts",
@@ -582,7 +889,7 @@ const createRootsProgram = (
       return file;
     }
     if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
-      return host.getSourceFile(fileName, languageVersion);
+      return host.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
     }
     const text = host.readFile(fileName);
     return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);

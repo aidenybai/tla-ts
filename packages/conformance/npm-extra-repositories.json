@@ -343,5 +343,160 @@
     "name": "jws",
     "repository": "https://github.com/brianloveswords/node-jws.git",
     "commit": "7d4a0717a74edc59c3154a8f11d701af376060f6"
+  },
+  {
+    "name": "ejs",
+    "repository": "https://github.com/mde/ejs.git",
+    "commit": "80bf3d7dcc20dffa38686a58b4e0ba70d5cac8a1"
+  },
+  {
+    "name": "express",
+    "repository": "https://github.com/expressjs/express.git",
+    "commit": "8368dc178af16b91b576c4c1d135f701a0007e5d"
+  },
+  {
+    "name": "dot-prop",
+    "repository": "https://github.com/sindresorhus/dot-prop.git",
+    "commit": "3de4456a52fa1bb4b6a06c74e8053e4c40ac0f34"
+  },
+  {
+    "name": "deep-extend",
+    "repository": "https://github.com/unclechu/node-deep-extend.git",
+    "commit": "adb9c495d1dccbff3e87cdae157dc856f3a05c65"
+  },
+  {
+    "name": "cookie-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "38323bad3aa04bce840103ff6075bc05cc0bf884"
+  },
+  {
+    "name": "node-fetch-old",
+    "repository": "https://github.com/node-fetch/node-fetch.git",
+    "commit": "f56b0c66d3dd2ef185436de1f2fd40f66bfea8f4"
+  },
+  {
+    "name": "axios-old",
+    "repository": "https://github.com/axios/axios.git",
+    "commit": "6365751ba6725cc283f7364b9ee6ca9917e9737c"
+  },
+  {
+    "name": "lodash-old",
+    "repository": "https://github.com/lodash/lodash.git",
+    "commit": "912d6b04a1f6b732508a6da72a95ec4f96bda154"
+  },
+  {
+    "name": "assign-deep",
+    "repository": "https://github.com/jonschlinkert/assign-deep.git",
+    "commit": "edab79f1fe37bb8f78f4d7a4fe205c66885acee3"
+  },
+  {
+    "name": "jquery-old",
+    "repository": "https://github.com/jquery/jquery.git",
+    "commit": "75f7e963708b60f37a42b777f35825d33c4f8e7a"
+  },
+  {
+    "name": "ws-old",
+    "repository": "https://github.com/websockets/ws.git",
+    "commit": "b73b11828d166e9692a9bffe9c01a7e93bab04a8"
+  },
+  {
+    "name": "body-parser",
+    "repository": "https://github.com/expressjs/body-parser.git",
+    "commit": "ee91374eae1555af679550b1d2fb5697d9924109"
+  },
+  {
+    "name": "dompurify-old",
+    "repository": "https://github.com/cure53/DOMPurify.git",
+    "commit": "5b2e3171e403535656270e3aa1842ff030f136e4"
+  },
+  {
+    "name": "minimatch-old",
+    "repository": "https://github.com/isaacs/minimatch.git",
+    "commit": "e46989a323d5f0aa4781eff5e2e6e7aafa223321"
+  },
+  {
+    "name": "glob-parent",
+    "repository": "https://github.com/gulpjs/glob-parent.git",
+    "commit": "9b6e8747ddf664c9b1a36fbd2a23e43a35b8a52f"
+  },
+  {
+    "name": "semver-old",
+    "repository": "https://github.com/npm/node-semver.git",
+    "commit": "aa016a67162c195938f7873ea29a73dac47ff9ba"
+  },
+  {
+    "name": "moment-old",
+    "repository": "https://github.com/moment/moment.git",
+    "commit": "57c90622e402c929504cc6d6f3de4ebe2a9ffc73"
+  },
+  {
+    "name": "ua-parser-js-old",
+    "repository": "https://github.com/faisalman/ua-parser-js.git",
+    "commit": "a2b2e805fa7cbde4aaf9ed2dd7cdc79bfa7e4d40"
+  },
+  {
+    "name": "send-old",
+    "repository": "https://github.com/pillarjs/send.git",
+    "commit": "b69cbb3dc4c09c37917d08a4c13fcd1bac97ade5"
+  },
+  {
+    "name": "serve-static-old",
+    "repository": "https://github.com/expressjs/serve-static.git",
+    "commit": "9b5a12a76f4d70530d2d2a8c7742e9158ed3c0a4"
+  },
+  {
+    "name": "json5-old",
+    "repository": "https://github.com/json5/json5.git",
+    "commit": "502da86f8e8e2168e301dc5157919935082d0f7b"
+  },
+  {
+    "name": "ip-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "5dc3b2f3f4b4690fa9a918fa5085b6fca9979fca"
+  },
+  {
+    "name": "tough-cookie-old",
+    "repository": "https://github.com/salesforce/tough-cookie.git",
+    "commit": "b1a8898ee3f8af52c6c1c355555d9f50ebe626ce"
+  },
+  {
+    "name": "follow-redirects-old",
+    "repository": "https://github.com/follow-redirects/follow-redirects.git",
+    "commit": "6f5029ae1a0fdab4dc25f6379a5ee303c2319070"
+  },
+  {
+    "name": "xml2js-old",
+    "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+    "commit": "aefc64af9e9badbd0aade00814548f2ea33c9b4e"
+  },
+  {
+    "name": "loader-utils-old",
+    "repository": "https://github.com/webpack/loader-utils.git",
+    "commit": "d95b8b53f0ad547133b47ac8226f735c479f76de"
+  },
+  {
+    "name": "path-to-regexp-old",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "79a5dcf5f2a79a99fbaaccae20cd922a745e0f83"
+  },
+  {
+    "name": "tar-old",
+    "repository": "https://github.com/isaacs/node-tar.git",
+    "commit": "1e33534e1e96ca6385b3a4749876aea2cda61cea"
+  },
+  {
+    "name": "posthog-js-old",
+    "repository": "https://github.com/PostHog/posthog-js.git",
+    "commit": "2bd489fb20c975c48f97ae98f0a1eb514807d76f"
+  },
+  {
+    "name": "jsonwebtoken-old",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "7f1f8b4b842ca3168018ab1ef53001105a1a2948"
+  },
+  {
+    "name": "react-dom-old",
+    "repository": "https://github.com/facebook/react.git",
+    "commit": "9725065eb4054be5a223b16d28de0aeda91f4464"
   }
 ]

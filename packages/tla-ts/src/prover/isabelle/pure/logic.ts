@@ -7,6 +7,7 @@ import {
   funTs,
   incrBoundvars,
   mapAtyps,
+  maxidxOfTyp,
   mkAbs,
   mkApp,
   mkBound,
@@ -140,7 +141,7 @@ export const rlistAbs = (binders: readonly Binder[], body: Term) =>
   binders.reduce((result, binder) => mkAbs(binder.name, binder.type, result), body);
 
 const incrTVar = (increment: number, type: Typ) =>
-  increment === 0
+  increment === 0 || maxidxOfTyp(type) < 0
     ? type
     : mapAtyps(
         (atom) =>
@@ -155,9 +156,11 @@ const incrIndexesFixed = (
   level: number,
   term: Term,
 ): Term => {
-  if (fixed.length === 0 && types.length === 0 && increment === 0) return term;
+  const hasFixed = fixed.length > 0;
+  if (!hasFixed && ((types.length === 0 && increment === 0) || term.maxidx < 0)) return term;
   const count = types.length;
   const incr = (depth: number, current: Term): Term => {
+    if (!hasFixed && current.maxidx < 0) return current;
     switch (current.kind) {
       case "Var":
         return combound(
@@ -169,24 +172,35 @@ const incrIndexesFixed = (
           depth,
           count,
         );
-      case "Free":
-        return fixed.includes(current.name)
-          ? combound(
-              mkFree(current.name, funTs(types, incrTVar(increment, current.type))),
-              depth,
-              count,
-            )
-          : mkFree(current.name, incrTVar(increment, current.type));
-      case "Abs":
-        return mkAbs(
-          current.name,
-          incrTVar(increment, current.type),
-          incr(depth + 1, current.body),
-        );
-      case "App":
-        return mkApp(incr(depth, current.fun), incr(depth, current.arg));
-      case "Const":
-        return mkConst(current.name, incrTVar(increment, current.type));
+      case "Free": {
+        if (hasFixed && fixed.includes(current.name)) {
+          return combound(
+            mkFree(current.name, funTs(types, incrTVar(increment, current.type))),
+            depth,
+            count,
+          );
+        }
+        const nextType = incrTVar(increment, current.type);
+        return nextType === current.type ? current : mkFree(current.name, nextType);
+      }
+      case "Abs": {
+        const nextType = incrTVar(increment, current.type);
+        const nextBody = incr(depth + 1, current.body);
+        return nextType === current.type && nextBody === current.body
+          ? current
+          : mkAbs(current.name, nextType, nextBody);
+      }
+      case "App": {
+        const nextFun = incr(depth, current.fun);
+        const nextArg = incr(depth, current.arg);
+        return nextFun === current.fun && nextArg === current.arg
+          ? current
+          : mkApp(nextFun, nextArg);
+      }
+      case "Const": {
+        const nextType = incrTVar(increment, current.type);
+        return nextType === current.type ? current : mkConst(current.name, nextType);
+      }
       case "Bound":
         return current;
     }
