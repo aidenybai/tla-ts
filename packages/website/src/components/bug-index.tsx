@@ -138,8 +138,8 @@ const getTreemap = (bugs: BugListing[], width: number, height: number): TreemapC
   return cells;
 };
 
-const LABEL_WIDTH_PX = 64;
-const LABEL_HEIGHT_PX = 40;
+const LABEL_WIDTH_PX = 44;
+const LABEL_HEIGHT_PX = 36;
 
 interface TreemapProps {
   width: number;
@@ -178,14 +178,16 @@ const Treemap = (props: TreemapProps) => {
         >
           <span
             className={cn(
-              "flex size-full flex-col items-start overflow-hidden rounded-[3px] bg-muted p-2 text-left text-xs leading-4 transition-colors duration-150 ease-out group-hover:bg-input group-aria-pressed:bg-foreground group-aria-pressed:text-background motion-reduce:transition-none",
+              "flex size-full flex-col items-start overflow-hidden rounded-[3px] bg-foreground/10 text-left text-[0.6875rem] leading-3.5 transition-colors duration-150 ease-out group-hover:bg-foreground/20 group-aria-pressed:bg-foreground group-aria-pressed:text-background motion-reduce:transition-none",
               !matchedProjects.has(cell.project) && "opacity-40",
             )}
           >
             {cell.width >= LABEL_WIDTH_PX && cell.height >= LABEL_HEIGHT_PX && (
               <>
-                <span className="max-w-full truncate font-medium">{cell.project}</span>
-                <span className="text-faint tabular-nums group-aria-pressed:text-background/70">
+                <span className="mt-1.5 max-w-full truncate px-1.5 font-medium">
+                  {cell.project}
+                </span>
+                <span className="px-1.5 text-faint tabular-nums group-aria-pressed:text-background/70">
                   {cell.count}
                 </span>
               </>
