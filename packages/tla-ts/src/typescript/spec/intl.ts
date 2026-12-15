@@ -1,6 +1,12 @@
 import ts from "@typescript/typescript6";
 import { getUnitsOf, joinInHalves, parsePrintedUnits } from "./units";
-import { formatValue, getSequenceElements, isModelValue, type Value } from "../../values";
+import {
+  decodeCodeUnits,
+  formatValue,
+  getSequenceElements,
+  isModelValue,
+  type Value,
+} from "../../values";
 
 type Validator = (value: unknown) => boolean;
 
@@ -1292,7 +1298,7 @@ const getList = (decoded: Decoded | undefined): readonly Decoded[] =>
 
 const getText = (decoded: Decoded | undefined) =>
   Array.isArray(decoded) && decoded.every((unit) => typeof unit === "number")
-    ? decoded.map((unit) => String.fromCharCode(Number(unit))).join("")
+    ? decodeCodeUnits(decoded)
     : undefined;
 
 const getOption = (decoded: Decoded | undefined) =>

@@ -34,7 +34,7 @@ import {
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
-import { formatValue, getSequenceElements, type Value } from "../../values";
+import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import { type HostRealm, isBuiltinModule } from "./realm";
@@ -85,7 +85,7 @@ import {
   withInnerLines,
 } from "./code-store";
 import { layOutProgramCode } from "./program-code";
-import { getPatchedUnits, getUnitsOf, isTlaString } from "./units";
+import { getPatchedUnits, getUnitsOf, getUnitsText, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { DOM_MODEL, DOM_MODULE } from "./react";
 import { NODE_IMPORT } from "./node-import";
@@ -226,7 +226,7 @@ const createUnitsNames = () => {
   const getSequence = (input: string | readonly string[]) => {
     const value =
       typeof input !== "string" && input.every(isCodeUnitText)
-        ? input.map((text) => String.fromCharCode(Number(text))).join("")
+        ? decodeCodeUnits(input.map(Number))
         : input;
     const kind = typeof value === "string" ? "units" : "numbers";
     const key = typeof value === "string" ? value : `<<${value.join(", ")}>>`;
@@ -2361,11 +2361,6 @@ interface SourceOptions {
 }
 
 const MOST_LEARNED_HOST_KEYS = 20_000;
-
-const getUnitsText = (value: Value) =>
-  Array.from(getSequenceElements(value) ?? [], (unit) => String.fromCharCode(Number(unit))).join(
-    "",
-  );
 
 const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
