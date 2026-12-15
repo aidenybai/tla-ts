@@ -193,6 +193,25 @@ describe("check matches TLC 1.7.4", () => {
     expect(await getRevision("1.7.4")).toBe("TLCGet(revision) was undefined.");
   });
 
+  it.each([
+    "[{} -> Nat]",
+    "[Nat -> {}]",
+    "[a : {}, b : Nat]",
+    "(Nat \\X {})",
+    "[a : {}, b : [Nat -> {}]]",
+  ])("sizes every component of %s before enumerating its power set", async (set) => {
+    const definitions = `Init == x = 0\nNext == (\\A f \\in SUBSET ${set} : TRUE) /\\ x' = x`;
+    const result = await check174(definitions);
+    expect(result.failure?.fingerprint?.reason).toBe(
+      "Attempted to compute the number of elements in the overridden value Nat.",
+    );
+    const current = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definitions}\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(current.status).toBe("success");
+  });
+
   it("sizes every component of a set of functions as TLC 1.7.4 does", async () => {
     const getCardinality = async (version: TlcVersion) => {
       const result = await check({

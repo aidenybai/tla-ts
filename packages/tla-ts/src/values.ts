@@ -3299,8 +3299,13 @@ const getSortedSubsets = (base: Value[], costNode: number | undefined) => {
 const describeUnenumerableSubsetBase = (value: SubsetValue) =>
   `Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n${prettyPrint(formatValue(value.base))}`;
 
+const getSubsetBaseSize = (
+  value: SubsetValue,
+  version: TlcVersion = isVersion174 ? "1.7.4" : "master",
+) => getCardinality(value.base, version);
+
 const getSubsetBase = (value: SubsetValue) => {
-  if (getCardinality(value.base) === 0) return [];
+  if (getSubsetBaseSize(value) === 0) return [];
   if (!isSetValue(value.base)) throw createAttemptError(describeUnenumerableSubsetBase, value);
   return toFiniteSet(value.base).elements;
 };
@@ -5166,7 +5171,7 @@ const someElementOfStream = (
   if (
     value.kind === "Subset" &&
     value.enumerated === undefined &&
-    getCardinality(value.base) > MAXIMUM_BUILT_SUBSET_BASE
+    getSubsetBaseSize(value) > MAXIMUM_BUILT_SUBSET_BASE
   ) {
     return someSubset(getSubsetBase(value), visit, value.cost?.node);
   }
@@ -5373,7 +5378,7 @@ const getCombinedCardinality = (
 ) => {
   switch (value.kind) {
     case "Subset": {
-      const size = getCardinality(value.base, version);
+      const size = getSubsetBaseSize(value, version);
       if (size >= 31) throw createAttemptError(describeOverflow, value);
       return 2 ** size;
     }
@@ -7202,7 +7207,7 @@ const expandLazySet = (value: LazySetValue) => {
   }
   value.cost?.charges?.chargePrintedSize(value);
   if (value.kind === "Subset") {
-    if (getCardinality(value.base) > MAXIMUM_EXPANDED_SUBSET_BASE) return undefined;
+    if (getSubsetBaseSize(value) > MAXIMUM_EXPANDED_SUBSET_BASE) return undefined;
     return toPrintedSet(value);
   }
   if (value.kind === "FunctionSet") {
