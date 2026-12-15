@@ -273270,4 +273270,109 @@ index d21e251..90c1fb8 100644
    }
 `,
   },
+  {
+    name: "picomatch-range-old",
+    version: "4.0.7",
+    file: "lib/parse.js",
+    line: 22,
+    project: "picomatch",
+    slug: "picomatch-numeric-range",
+    title: "a zero-padded brace range matches nothing at all",
+    summary:
+      "`isMatch('file04.txt', 'file{01..05}.txt')` is false: the range is turned into a character class built from its endpoints, and `[01-05]` is not a valid class, so the whole expression falls back to the literal text `01..05`. A deny-list or allow-list written with a padded range therefore matches nothing, and `{01..10}` is worse: it becomes the class `[01-10]`, which matches one digit rather than ten values. No CVE covers 4.0.7.",
+    example:
+      "the record matches two padded ranges against the values they name and one value outside each, then three ordinary patterns. On 4.0.7 every padded-range match fails, and `file{01..10}` compiles to a one-character class; with the record's patch each range lists its values, `file10.txt` matches `{01..10}` and `file11.txt` does not, and the unpadded range, the comma brace and the character class are unchanged.",
+    cause:
+      "`expandRange` joins the two endpoints and reads the result as a character class, which only works when each endpoint is a single character: with two digits the class is invalid (so the pattern falls back to literal text) or means something else entirely. The patch recognises a numeric range, lists its values with the width the endpoints show, and groups the alternation; every other range keeps the old path.",
+    action: "MatchRange()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "matchesNumericRange",
+    property:
+      "the record matches two padded ranges against named values inside and outside them, then three ordinary patterns, and `matchesNumericRange` requires the padded ranges to match exactly their own values while the other patterns keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MatchRange>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MatchRange = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const matchesNumericRange = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import picomatch from "./module.js";
+
+const match = (pattern, path) => picomatch(pattern)(path);
+
+const leaked =
+  !match("file{01..05}.txt", "file04.txt") || !match("file{01..10}.txt", "file10.txt");
+const fixed =
+  match("file{01..05}.txt", "file01.txt") &&
+  match("file{01..05}.txt", "file05.txt") &&
+  !match("file{01..05}.txt", "file10.txt") &&
+  match("file{01..10}.txt", "file10.txt") &&
+  !match("file{01..10}.txt", "file11.txt");
+const controls =
+  match("file{1..5}.txt", "file4.txt") &&
+  !match("file{1..5}.txt", "file6.txt") &&
+  match("{a,b}.txt", "a.txt") &&
+  !match("{a,b}.txt", "c.txt") &&
+  match("file[0-5].txt", "file3.txt") &&
+  !match("file[0-5].txt", "file7.txt");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 2920751..a86dd6f 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -26,2 +26,24 @@ const expandRange = (args, options) => {
+ 
++  // A range whose endpoints are numbers longer than one digit cannot be a
++  // character class: \`{01..10}\` is not \`[01-10]\`. List the values instead.
++  if (args.length === 2 && /^-?\\d+$/.test(args[0]) && /^-?\\d+$/.test(args[1])) {
++    const first = args[0];
++    const last = args[1];
++    const width = Math.max(first.replace('-', '').length, last.replace('-', '').length);
++    const isPadded = /^-?0\\d/.test(first) || /^-?0\\d/.test(last);
++    const start = Number(first);
++    const end = Number(last);
++    const step = start <= end ? 1 : -1;
++    const values = [];
++
++    for (let value = start; step > 0 ? value <= end : value >= end; value += step) {
++      const text = String(Math.abs(value)).padStart(width, '0');
++      values.push(utils.escapeRegex(value < 0 ? '-' + text : text));
++    }
++
++    if (values.length > 0 && (isPadded || width > 1)) {
++      return \`(?:\${values.join('|')})\`;
++    }
++  }
++
+   args.sort();
+`,
+  },
 ];

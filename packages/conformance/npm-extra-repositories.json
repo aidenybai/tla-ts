@@ -1098,5 +1098,10 @@
     "name": "clitable3-cut-old",
     "repository": "https://github.com/cli-table/cli-table3.git",
     "commit": "9577efd51114e61fb035b7cc493adf0c0dc7921b"
+  },
+  {
+    "name": "picomatch-range-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
   }
 ]
