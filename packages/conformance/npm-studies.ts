@@ -266162,4 +266162,125 @@ index ca0d8615..49f61986 100644
  }
 `,
   },
+  {
+    name: "cheerio-text-old",
+    version: "1.2.0",
+    file: "src/static.ts",
+    line: 133,
+    project: "cheerio",
+    slug: "cheerio-deep-text",
+    title: "reading the text of a deeply nested document overflows the stack",
+    summary:
+      "`load('<div>'.repeat(5000) + 'leaf').text()` throws `RangeError: Maximum call stack size exceeded`, because cheerio collects text with `domutils`' `textContent`, which recurses through every child. The same tree parses and can be queried, so the crash arrives only when the text is read, and the depth at which it arrives depends on the caller's remaining stack. No CVE covers 1.2.0.",
+    example:
+      "the record reads the text of a 5,000-level document, a document with a comment, a `br`, a script containing `<` and trailing text, a CDATA section and a list with an entity. On 1.2.0 the deep document throws `RangeError`; with the record's patch it returns `leaf`, and the three ordinary documents return exactly the strings they returned before.",
+    cause:
+      "`text` adds `textContent(node)` for each root element, and that helper walks children by calling itself. The patch walks the same tree with an explicit stack, visiting children in document order and appending only text nodes, so script contents, CDATA handling and entity decoding stay exactly as they were.",
+    action: "readText()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "readsDeepText",
+    property:
+      "the record reads text from a 5,000-level document and from three ordinary documents, and `readsDeepText` requires the deep read to return its text while every ordinary read returns the same string as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readText>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: [
+      "cheerio-select@2.1.0",
+      "dom-serializer@2.0.0",
+      "domhandler@5.0.3",
+      "domutils@3.2.2",
+      "encoding-sniffer@0.2.1",
+      "entities@6.0.0",
+      "htmlparser2@10.1.0",
+      "parse5@7.3.0",
+      "parse5-htmlparser2-tree-adapter@7.1.0",
+      "parse5-parser-stream@7.1.2",
+      "undici@7.19.0",
+      "whatwg-mimetype@4.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readText = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const readsDeepText = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { load } from "./module.js";
+
+const errorFor = (fn) => {
+  try {
+    return fn();
+  } catch (error) {
+    return error.name;
+  }
+};
+
+const deep = errorFor(() => load("<div>".repeat(5000) + "leaf").text());
+const mixed = load("<div><p>a</p><!-- c --><br><script>if (a < b) x()</script>tail</div>").text();
+const cdata = load("<div><![CDATA[raw <text>]]></div>").text();
+const entity = load("<ul><li>1</li><li>2 &amp; 3</li></ul>").text();
+
+const leaked = deep === "RangeError";
+const fixed = deep === "leaf";
+const controls =
+  mixed === "aif (a < b) x()tail" && cdata === "]]>" && entity === "12 & 3";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/src/static.ts b/src/static.ts
+index 3d93d4e9..d9792e2d 100644
+--- a/src/static.ts
++++ b/src/static.ts
+@@ -4,3 +4,2 @@ import type { Cheerio } from './cheerio.js';
+ import type { AnyNode, Document } from 'domhandler';
+-import { textContent } from 'domutils';
+ import {
+@@ -131,4 +130,22 @@ export function text(
+ 
+-  for (let i = 0; i < elems.length; i++) {
+-    ret += textContent(elems[i]);
++  /*
++   * \`domutils\` collects text by recursing through every child, which overflows
++   * the stack on a deeply nested document. This keeps the same order with an
++   * explicit stack instead.
++   */
++  const stack: AnyNode[] = [];
++  for (let index = elems.length - 1; index >= 0; index--) {
++    stack.push(elems[index]);
++  }
++
++  while (stack.length > 0) {
++    const node = stack.pop() as AnyNode;
++
++    if (node.type === 'text') {
++      ret += node.data;
++    } else if ('children' in node && node.children.length > 0) {
++      for (let index = node.children.length - 1; index >= 0; index--) {
++        stack.push(node.children[index]);
++      }
++    }
+   }
+`,
+  },
 ];
