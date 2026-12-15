@@ -46,6 +46,7 @@ import {
   chargeSize,
   costCoverage,
   countArgumentTuple,
+  countSelectorTuple,
   countCoverage,
   createBoundEnumerator,
   createFilterBaseEnumerator,
@@ -4110,6 +4111,28 @@ const bindExceptAt = (at: Expression, previous: Value, context: Context): Scope 
   return { name: EXCEPT_AT, binding: thunk, parent: context.scope };
 };
 
+const getSelectorTupleEvaluator = (
+  expression: Expression & { kind: "Except" },
+  elements: Expression[],
+  range: SourceRange,
+  environment: Environment,
+): Evaluator => {
+  const evaluator = getEvaluator(
+    {
+      kind: "Tuple",
+      elements,
+      location: { line: range.start.line, column: range.start.column, range },
+    },
+    environment,
+  );
+  const coverage = environment.coverage;
+  if (coverage === undefined) return evaluator;
+  return (context) => {
+    countSelectorTuple(coverage, coverage.current, expression, range);
+    return evaluator(context);
+  };
+};
+
 const compileExcept = (
   expression: Expression & { kind: "Except" },
   environment: Environment,
@@ -4124,20 +4147,9 @@ const compileExcept = (
             kind: "Index",
             name: "",
             args: [
-              getEvaluator(
-                step.args.length === 1
-                  ? step.args[0]
-                  : {
-                      kind: "Tuple",
-                      elements: step.args,
-                      location: {
-                        line: step.tupleRange.start.line,
-                        column: step.tupleRange.start.column,
-                        range: step.tupleRange,
-                      },
-                    },
-                environment,
-              ),
+              step.args.length === 1
+                ? getEvaluator(step.args[0], environment)
+                : getSelectorTupleEvaluator(expression, step.args, step.tupleRange, environment),
             ],
           },
     ),
