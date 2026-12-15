@@ -264303,4 +264303,70 @@ index 43fa21d..f76c3bf 100644
      "oxfmt": "0.75.0",
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIdentityCard.js",
+    line: 76,
+    project: "validator.js",
+    slug: "validator-identity-fi-birth-date",
+    title: "a Finnish identity code with an impossible birth date was accepted",
+    summary:
+      "`isIdentityCard` checked the control character of a Finnish personal identity code but not the birth date in its first six characters, so `310299-1234`, the thirty-first of February 1999, passed.",
+    example:
+      "The code carries the date as `ddmmyy` followed by a separator that names the century, and the control character is computed from the date and the individual number, so a bad date with a matching control character was accepted. The fix builds the date and rejects it when the calendar rolls it into another month.",
+    cause:
+      "The validator computed the control character from the digits and never asked whether those digits form a real date. The fix reconstructs the date from the day, month, century and year, and returns false when the month or day of the reconstructed date differs.",
+    action: "checkBirthDate()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleDate",
+    property:
+      "`checkBirthDate` checks the impossible date and records the answer. `rejectsImpossibleDate` requires it to be refused while a real date, including the leap day of 2000, still passes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkBirthDate>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkBirthDate = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsImpossibleDate = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIdentityCard("310299-1234", "FI");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIdentityCard.js b/src/lib/isIdentityCard.js
+--- a/src/lib/isIdentityCard.js
++++ b/src/lib/isIdentityCard.js
+@@ -78,2 +78,13 @@
+ 
++    // The first six characters are the birth date, and a date the calendar does not have is invalid.
++    const day = Number(str.slice(0, 2));
++    const month = Number(str.slice(2, 4));
++    const century = str[6] === '+' ? 1800 : str[6] === '-' ? 1900 : 2000;
++    const year = century + Number(str.slice(4, 6));
++    const date = new Date(Date.UTC(year, month - 1, day));
++
++    if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
++      return false;
++    }
++
+     const checkDigits = '0123456789ABCDEFHJKLMNPRSTUVWXY';
+`,
+  },
 ];
