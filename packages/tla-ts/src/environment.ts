@@ -407,6 +407,20 @@ export const createEnvironment = (
   const definitions = new Map<string, Definition>();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
   const preparedLevels = new Map<string, OperatorLevels>();
+  const lazyPreparedLevels = new Map<
+    string,
+    [levels: (OperatorLevels | undefined)[], position: number]
+  >();
+  const getOwnPreparedLevels = (key: string): OperatorLevels | undefined => {
+    const cached = preparedLevels.get(key);
+    if (cached !== undefined) return cached;
+    const lazy = lazyPreparedLevels.get(key);
+    if (lazy === undefined) return undefined;
+    lazyPreparedLevels.delete(key);
+    const levels = lazy[0][lazy[1]];
+    if (levels !== undefined) preparedLevels.set(key, levels);
+    return levels;
+  };
   const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
@@ -2149,7 +2163,7 @@ export const createEnvironment = (
         if (RUNTIME_VARIABLES.includes(name)) return undefined;
         const key = visible.get(name)?.key ?? name;
         if (definitions.has(key) || getReplacedLevelDefinition(key, name)) {
-          return preparedLevels.get(key);
+          return getOwnPreparedLevels(key);
         }
         return getSignatureLevels(name) ?? "declared";
       },
@@ -2236,19 +2250,23 @@ export const createEnvironment = (
         if (facts && !facts.isWide) narrowDefinitions.add(definition);
       }
     }
-    const definitionLevels = acceptedLevels
-      ? new Map(
-          module.definitions.map((definition, position) => [definition, acceptedLevels[position]]),
-        )
-      : leadingPlain &&
-        new Map(
-          plainLeading.map((definition, position) => [definition, leadingPlain.levels[position]]),
-        );
+    const definitionPositions =
+      acceptedLevels !== undefined
+        ? new Map(module.definitions.map((definition, position) => [definition, position]))
+        : undefined;
+    const definitionLevels =
+      acceptedLevels === undefined && leadingPlain !== undefined
+        ? new Map(
+            plainLeading.map((definition, position) => [definition, leadingPlain.levels[position]]),
+          )
+        : undefined;
     for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
-      const levels = acceptedLevels && definitionLevels?.get(definition);
-      if (levels) preparedLevels.set(key, levels);
+      if (acceptedLevels !== undefined) {
+        const position = definitionPositions?.get(definition);
+        if (position !== undefined) lazyPreparedLevels.set(key, [acceptedLevels, position]);
+      }
       parameterized.set(key, !isParameterFree);
       // SANY's checks resolved every body of a module they accepted.
       if (
@@ -2366,7 +2384,7 @@ export const createEnvironment = (
             getDefinition: (symbol) =>
               getParsedDefinition(visible.get(symbol)?.key ?? symbol, symbol),
             getQualifiedName: (symbol) => qualifiedNames.get(visible.get(symbol)?.key ?? symbol),
-            getPreparedLevels: (symbol) => preparedLevels.get(visible.get(symbol)?.key ?? symbol),
+            getPreparedLevels: (symbol) => getOwnPreparedLevels(visible.get(symbol)?.key ?? symbol),
             instances: instanceLevels.instances,
             recursiveSections,
             checkedNodes,
@@ -2589,7 +2607,7 @@ export const createEnvironment = (
         prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
     );
   const getPreparedLevels = (name: string) =>
-    isPreparedLevelsLinked ? preparedLevels.get(name) : undefined;
+    isPreparedLevelsLinked ? getOwnPreparedLevels(name) : undefined;
   const analyzer = createLevelAnalyzer({
     // TLC's getLevelBound counts a theorem's arguments but not its body.
     constants: new Map([...constants.keys(), ...theorems.keys()].map((key) => [key, 0])),
@@ -2633,6 +2651,10 @@ export const createEnvironment = (
     facts,
     narrowDefinitions,
     startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
+    preparedStartup: Array.from(
+      { length: facts.ids.size },
+      (): ReadonlyMap<Definition, Value> | undefined => undefined,
+    ),
     deferredStartup: new Map(),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
@@ -2675,8 +2697,7 @@ export const createEnvironment = (
     for (const definition of values.keys()) {
       const id = facts.ids.get(definition);
       if (id === undefined) continue;
-      const value = values.get(definition);
-      if (value !== undefined) environment.startupValues[id] = value;
+      environment.preparedStartup[id] = values;
     }
   }
   const getSubstitute = (key: string) => {

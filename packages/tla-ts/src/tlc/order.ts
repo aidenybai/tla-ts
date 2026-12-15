@@ -896,11 +896,16 @@ const getStringOrder = (
   const parsedUnits = new Set<string | undefined>([undefined]);
   const dependencies = new Map<string | undefined, string[]>();
   // Without source text, only string literals are interned, unlike TLC reading the text.
-  if (typeof source !== "string") for (const name of SANY_NODE_NAMES) intern(name);
+  if (typeof source !== "string") {
+    for (let i = 0; i < SANY_NODE_NAMES.length; i++) order.add(SANY_NODE_NAMES[i]);
+  }
   getParsed(undefined).getModule();
-  for (const [index, text] of getTokenTexts(getUnitTokens(undefined)).entries()) {
-    if (index === 3) for (const name of SANY_NODE_NAMES) intern(name);
-    intern(text);
+  const rootTokenTexts = getTokenTexts(getUnitTokens(undefined));
+  for (let index = 0; index < rootTokenTexts.length; index++) {
+    if (index === 3) {
+      for (let j = 0; j < SANY_NODE_NAMES.length; j++) order.add(SANY_NODE_NAMES[j]);
+    }
+    order.add(rootTokenTexts[index]);
   }
   const rootReferences = getUnitReferences(undefined);
   rootReferences.extends.push(...rootExtendees);
@@ -920,9 +925,10 @@ const getStringOrder = (
       throw createMissingModuleError(name, importer);
     }
     getParsed(name).getModule();
-    for (const text of getUnitParsedTexts(name)) intern(text);
+    const parsedTexts = getUnitParsedTexts(name);
+    for (let i = 0; i < parsedTexts.length; i++) order.add(parsedTexts[i]);
   }
-  for (const text of SEMANTIC_PRELUDE) intern(text);
+  for (let i = 0; i < SEMANTIC_PRELUDE.length; i++) order.add(SEMANTIC_PRELUDE[i]);
   const analyzed = new Set<string | undefined>();
   const analyze = (name: string | undefined) => {
     if (analyzed.has(name)) return;
@@ -938,13 +944,16 @@ const getStringOrder = (
       internStrings(source, intern);
       return;
     }
-    for (const text of getUnitStrings(name)) intern(text);
+    const unitStrings = getUnitStrings(name);
+    for (let i = 0; i < unitStrings.length; i++) order.add(unitStrings[i]);
   };
   analyze(undefined);
   for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
-    for (const text of getTokenTexts(tokens)) intern(text);
-    for (const text of getStrings(tokens)) intern(text);
+    const tokenTexts = getTokenTexts(tokens);
+    for (let i = 0; i < tokenTexts.length; i++) order.add(tokenTexts[i]);
+    const tokenStrings = getStrings(tokens);
+    for (let i = 0; i < tokenStrings.length; i++) order.add(tokenStrings[i]);
   }
   return [...order];
 };
