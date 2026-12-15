@@ -393,5 +393,10 @@
     "name": "jquery-old",
     "repository": "https://github.com/jquery/jquery.git",
     "commit": "75f7e963708b60f37a42b777f35825d33c4f8e7a"
+  },
+  {
+    "name": "ws-old",
+    "repository": "https://github.com/websockets/ws.git",
+    "commit": "b73b11828d166e9692a9bffe9c01a7e93bab04a8"
   }
 ]

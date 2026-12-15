@@ -259000,4 +259000,88 @@ index 39f7c73..94eebea 100644
    var signature = signatureFromJWS(jwsSig);
 `,
   },
+  {
+    name: "ws-old",
+    version: "8.17.0",
+    file: "lib/websocket-server.js",
+    line: 245,
+    project: "ws",
+    slug: "ws-missing-upgrade-header-crash",
+    title: "a request without an Upgrade header crashed the upgrade handler",
+    summary:
+      "`handleUpgrade` called `toLowerCase` on `req.headers.upgrade` without checking it was there, so a request that reached the server without that header threw a `TypeError` (CVE-2024-37890).",
+    example:
+      "the header is optional in an HTTP/1.1 request, and a server that limits the number of headers it reads can drop it. The class then read the missing value as if it were a string, and the exception escaped the `upgrade` listener instead of answering the client with a 400.",
+    cause:
+      "the value was dereferenced before the check. The fix treats an absent header as an invalid one and answers with `Invalid Upgrade header`, which is what upstream 8.18.0 does.",
+    action: "handleUpgrade()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "handlesMissingUpgrade",
+    property:
+      "the record hands `handleUpgrade` a valid upgrade request whose `Upgrade` header is missing and records whether the call threw. `handlesMissingUpgrade` requires it to return and abort the handshake instead.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+
+State 2: <handleUpgrade>
+/\ tested = TRUE
+/\ threw = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+
+export const handleUpgrade = () => {
+  tested = true;
+  threw = outputs.threw === true;
+};
+
+export const handlesMissingUpgrade = () => !tested || !threw;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const WebSocket = require("./package/index.js");
+
+const server = new WebSocket.Server({ noServer: true });
+const request = {
+  method: "GET",
+  headers: {
+    "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+    "sec-websocket-version": "13",
+  },
+  socket: {},
+};
+const socket = {
+  writable: true,
+  write() {},
+  end() {},
+  destroy() {},
+  on() {},
+  once() {},
+  removeListener() {},
+};
+
+let threw = false;
+try {
+  server.handleUpgrade(request, socket, Buffer.alloc(0), () => {});
+} catch {
+  threw = true;
+}
+
+console.log(JSON.stringify({ threw }));
+`,
+    patch: `diff --git a/lib/websocket-server.js b/lib/websocket-server.js
+index 40980f6e..0b2ddd8e 100644
+--- a/lib/websocket-server.js
++++ b/lib/websocket-server.js
+@@ -245,3 +245,3 @@ class WebSocketServer extends EventEmitter {
+ 
+-    if (req.headers.upgrade.toLowerCase() !== 'websocket') {
++    if (req.headers.upgrade === undefined || req.headers.upgrade.toLowerCase() !== 'websocket') {
+       const message = 'Invalid Upgrade header';
+`,
+  },
 ];
