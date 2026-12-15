@@ -263947,4 +263947,83 @@ index 005b07d..b627f05 100644
    const value = cookie.value == null ? "" : enc(cookie.value);
 `,
   },
+  {
+    name: "cookie-partitioned-old",
+    version: "2.0.2",
+    file: "src/index.ts",
+    line: 345,
+    project: "cookie",
+    slug: "cookie-partitioned-attributes",
+    title: "Partitioned is serialized without the Secure and SameSite=None it requires",
+    summary:
+      "`stringifySetCookie({ name, value, partitioned: true })` emits `a=b; Partitioned` with neither `Secure` nor `SameSite=None`, and CHIPS rejects a partitioned cookie missing either; the serialized cookie is silently dropped. No CVE covers the current release.",
+    example:
+      "the record serializes a partitioned cookie without options, the same with `secure: true`, and a plain cookie. In 2.0.2 the first is `a=b; Partitioned`; with the record's patch it is `a=b; Secure; SameSite=None; Partitioned`, the explicit case is unchanged, and the plain cookie stays `a=b`.",
+    cause:
+      "the `Partitioned` branch appends the attribute without consulting `secure` or `sameSite`, although CHIPS requires both on a partitioned cookie. The patch adds whichever is missing, leaving explicit values and non-partitioned cookies untouched.",
+    action: "stringify()",
+    observation: "invalid",
+    actual: true,
+    expected: false,
+    invariant: "marksPartitioned",
+    property:
+      "the record serializes a partitioned cookie with and without Secure plus a plain cookie, and `marksPartitioned` requires the attributes to be present while the explicit and plain outputs are unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ invalid = TRUE
+/\ complete = FALSE
+/\ controls = TRUE
+
+State 2: <stringify>
+/\ tested = TRUE
+/\ invalid = TRUE
+/\ complete = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let invalid = true;
+let complete = false;
+let controls = true;
+
+export const stringify = () => {
+  tested = true;
+  invalid = outputs.invalid === true;
+  complete = outputs.complete === true;
+  controls = outputs.controls === true;
+};
+
+export const marksPartitioned = () => !tested || (!invalid && complete && controls);`,
+    record: `const { stringifySetCookie } = await import("./module.js");
+
+const partitioned = stringifySetCookie({ name: "a", value: "b", partitioned: true });
+const invalid = !partitioned.includes("Secure") || !partitioned.includes("SameSite=None");
+const complete =
+  partitioned.includes("Secure") && partitioned.includes("SameSite=None") && partitioned.includes("Partitioned");
+const explicit = stringifySetCookie({ name: "a", value: "b", partitioned: true, secure: true });
+const controls =
+  explicit.includes("Secure") &&
+  explicit.includes("Partitioned") &&
+  stringifySetCookie({ name: "a", value: "b" }) === "a=b";
+
+console.log(JSON.stringify({ invalid, complete, controls }));
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..680751a 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -345,2 +345,8 @@ export function stringifySetCookie(
+   if (cookie.partitioned) {
++    if (!cookie.secure) {
++      str += "; Secure";
++    }
++    if (!cookie.sameSite) {
++      str += "; SameSite=None";
++    }
+     str += "; Partitioned";
+`,
+  },
 ];
