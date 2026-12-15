@@ -853,6 +853,7 @@ interface Plains {
   ids: Map<string | ModelValue, number>;
   values: (string | ModelValue)[];
   isMaskUsed: boolean;
+  isStrMaskUsed: boolean;
   isSparse: boolean;
   isTupled: boolean;
   isVaried: boolean;
@@ -895,11 +896,27 @@ const getMixedAtom = (plains: Plains, value: Value) => {
   throw UNSUPPORTED;
 };
 
-const isMask = (type: Type, plains: Plains) => {
+const isIntMask = (type: Type, plains: Plains) => {
   const resolved = resolveType(type);
   if (resolved.kind !== "Set") throw UNSUPPORTED;
   return closeType(resolved.element).kind === "Int" && plains.isMaskUsed;
 };
+
+const isStrMask = (type: Type, plains: Plains) => {
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Set") throw UNSUPPORTED;
+  return closeType(resolved.element).kind === "Str" && plains.isStrMaskUsed;
+};
+
+const isMask = (type: Type, plains: Plains) => isIntMask(type, plains) || isStrMask(type, plains);
+
+const isMapKeyMask = (type: Type, plains: Plains) => {
+  if (isStrMask(type, plains)) throw WIDE;
+  return isIntMask(type, plains);
+};
+
+const getMaskBitsCode = (type: Type, plains: Plains, code: string) =>
+  isStrMask(type, plains) ? `H.strBits(R, RI, ${code})` : `H.bits(${code})`;
 
 const getElements = (value: Value) => {
   if (isEnumerable(value) && getSize(value) <= getMaximumSetSize()) {
@@ -935,7 +952,10 @@ const getConstantElements = (value: Value) => {
 const getEmptyRecordCode = (program: Program, record: RecType) =>
   record.shapes.length === 1 ? "H.EMPTY" : addConstant(program, [getShapeIndex(record, [])]);
 
-const getEmptyMap = (map: MapType, plains: Plains) => [isMask(map.keys, plains) ? 0 : [], []];
+const getEmptyMap = (map: MapType, plains: Plains) => [
+  isMapKeyMask(map.keys, plains) ? 0 : [],
+  [],
+];
 
 const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
   if (typeof value === "object" && value.kind === "LazyFunction") {
@@ -958,6 +978,15 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
   if (resolved.kind === "Set") {
     if (!isMask(resolved, plains)) {
       return getElements(value).map((inner) => toPlain(inner, resolved.element, plains));
+    }
+    if (isStrMask(resolved, plains)) {
+      const elementType = closeType(resolved.element);
+      if (elementType.kind !== "Str") throw UNSUPPORTED;
+      return getElements(value).reduce<number>((mask, element) => {
+        const atom = addAtom(elementType, plains, element);
+        if (atom >= 0 && atom < MASK_BITS) return mask | (1 << atom);
+        throw WIDE;
+      }, 0);
     }
     return getElements(value).reduce<number>((mask, element) => {
       if (typeof element === "number" && element >= 0 && element < MASK_BITS) {
@@ -1038,7 +1067,11 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
     };
   }
   if (resolved.kind === "Set") {
-    if (isMask(resolved, plains)) return (plain) => createSortedSet(getMaskElements(Number(plain)));
+    if (isIntMask(resolved, plains)) return (plain) => createSortedSet(getMaskElements(Number(plain)));
+    if (isStrMask(resolved, plains)) {
+      return (plain) =>
+        createSet(getMaskElements(Number(plain)).map((atom) => plains.values[atom]));
+    }
     const readElement = createValueReader(resolved.element, plains);
     return (plain) => createSet(getItems(plain).map(readElement));
   }
@@ -1060,7 +1093,7 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
   if (resolved.kind === "Map") {
     const readKey = createValueReader(resolved.keys.element, plains);
     const readValue = createValueReader(resolved.values.element, plains);
-    const isMasked = isMask(resolved.keys, plains);
+    const isMasked = isMapKeyMask(resolved.keys, plains);
     return (plain) => {
       const [keys, values] = getItems(plain);
       const domain = isMasked ? getMaskElements(Number(keys)) : getItems(keys).map(readKey);
@@ -1197,9 +1230,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
   };
   const getCompositeCode = (resolved: Type, name: string): string | undefined => {
-    // A mask's bits are its elements, in TLC's order.
-    if (resolved.kind === "Set" && isMask(resolved, plains)) {
+    // A mask's bits are its elements, in TLC's order for Int and rank-remapped for Str.
+    if (resolved.kind === "Set" && isIntMask(resolved, plains)) {
       return `${code.set(`H.count(${name})`)} for (let r${name} = ${name}; r${name} !== 0; r${name} &= r${name} - 1) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} }`;
+    }
+    if (resolved.kind === "Set" && isStrMask(resolved, plains)) {
+      return `${code.set(`H.count(${name})`)} for (let rm${name} = H.rankMask(R, ${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { let a${name} = RI[31 - Math.clz32(rm${name} & -rm${name})]; ${getAtomCode(`a${name}`)} }`;
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -1208,7 +1244,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     if (resolved.kind === "Set") {
       return `${code.set(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${getCode(resolved.element, `${name}[i${name}]`)} }`;
     }
-    if (resolved.kind === "Map" && isMask(resolved.keys, plains)) {
+    if (resolved.kind === "Map" && isMapKeyMask(resolved.keys, plains)) {
       return `const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`H.count(k${name})`)} for (let r${name} = k${name}, i${name} = 0; r${name} !== 0; r${name} &= r${name} - 1, i${name}++) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Map") {
@@ -1542,12 +1578,17 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       : `${code.function(String(projection.length))} ${projection.map((item, index) => `${code.integer(String(index + 1))} ${getProjectionCode(item)}`).join(" ")}`;
   const body = order.map(getProjectionCode).join("\n");
   const tables = getFingerprintTables();
+  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+  const ranks = getRanks(plains.values);
+  const rankOrder = getRankOrder(ranks);
   const fingerprinterCode = {
     source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
     tables,
     atoms,
     domains,
     zeroRuns: getZeroRunTables(runs, longest),
+    ranks,
+    rankOrder,
   };
   return {
     fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words),
@@ -1562,6 +1603,8 @@ interface FingerprinterCode {
   atoms: Int32Array;
   domains: Int32Array[];
   zeroRuns: Int32Array[];
+  ranks: Int32Array;
+  rankOrder: Int32Array;
 }
 
 const runFingerprinter = (
@@ -1584,6 +1627,8 @@ const runFingerprinter = (
     "W",
     "H",
     "Z",
+    "R",
+    "RI",
     code.source,
   )(
     code.tables.H0,
@@ -1600,6 +1645,8 @@ const runFingerprinter = (
     words,
     HELPERS,
     code.zeroRuns,
+    code.ranks,
+    code.rankOrder,
   );
 
 interface KeyPosition {
@@ -1759,8 +1806,11 @@ const getCompareCode = (program: Program, type: Type, left: string, right: strin
   if (resolved.kind === "Str") return `R[${left}] - R[${right}]`;
   if (resolved.kind === "Mix") return `H.compareMixed(R, ${left}, ${right})`;
   if (resolved.kind === "Opt") return `H.compareOption(R, ${left}, ${right})`;
-  if (resolved.kind === "Set" && isMask(resolved, program.plains)) {
+  if (resolved.kind === "Set" && isIntMask(resolved, program.plains)) {
     return `H.compareMasks(${left}, ${right})`;
+  }
+  if (resolved.kind === "Set" && isStrMask(resolved, program.plains)) {
+    return `H.compareStrMasks(R, ${left}, ${right})`;
   }
   return `${getComparerCode(program, resolved)}(${left}, ${right})`;
 };
@@ -1851,7 +1901,15 @@ const compareShapes = (left: string[], right: string[]) => {
 
 const getComparerCode = (program: Program, type: Type): string => {
   const resolved = closeType(type);
-  if (resolved.kind === "Set" && isMask(resolved, program.plains)) return "H.compareMasks";
+  if (resolved.kind === "Set" && isIntMask(resolved, program.plains)) return "H.compareMasks";
+  if (resolved.kind === "Set" && isStrMask(resolved, program.plains)) {
+    const known = program.comparers.names.get(resolved);
+    if (known) return known;
+    const name = `c${program.comparers.names.size}`;
+    program.comparers.names.set(resolved, name);
+    program.comparers.functions.push(`const ${name} = (l, r) => H.compareStrMasks(R, l, r);`);
+    return name;
+  }
   const known = program.comparers.names.get(resolved);
   if (known) return known;
   const name = `c${program.comparers.names.size}`;
@@ -2964,7 +3022,9 @@ const getConstantBound = (program: Program, elements: Value[], isBounded = true)
 
 // TLC's SubsetValue#elements enumerates the subsets in normalized order.
 const getSubsetsCode = (program: Program, base: Compiled) =>
-  `H.${isMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`;
+  isStrMask(base.type, program.plains)
+    ? `H.subsetStrMasks(R, RI, ${base.emit()})`
+    : `H.${isIntMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`;
 
 const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
   getSetElement(base);
@@ -2978,7 +3038,7 @@ const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
       const size = getName(program, "k");
       const selection = getName(program, "s");
       const last = getName(program, "l");
-      return `for (let ${items} = ${isMasked ? `H.bits(${base.emit()})` : base.emit()}, ${count} = H.selectionCount(${items}), ${all} = (1 << ${count}) - 1, ${size} = 0, ${selection} = 0, ${last} = 0, ${name}; ${size} <= ${count} && ((${name} = H.${isMasked ? "subsetMask" : "subsetOf"}(${items}, ${selection})), true); ${selection} === ${last} ? (${size}++, ${last} = (1 << ${size}) - 1, ${selection} = ${last} << (${count} - ${size})) : (${selection} = H.nextSelection(${selection}, ${all})))`;
+      return `for (let ${items} = ${isMasked ? getMaskBitsCode(base.type, program.plains, base.emit()) : base.emit()}, ${count} = H.selectionCount(${items}), ${all} = (1 << ${count}) - 1, ${size} = 0, ${selection} = 0, ${last} = 0, ${name}; ${size} <= ${count} && ((${name} = H.${isMasked ? "subsetMask" : "subsetOf"}(${items}, ${selection})), true); ${selection} === ${last} ? (${size}++, ${last} = (1 << ${size}) - 1, ${selection} = ${last} << (${count} - ${size})) : (${selection} = H.nextSelection(${selection}, ${all})))`;
     },
     isBounded: false,
   };
@@ -3122,7 +3182,9 @@ const getFunctionSetBound = (
   getLimits: () => string,
 ): SetLoop => {
   const getRangeCode = () =>
-    isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
+    isMask(range.type, program.plains)
+      ? getMaskBitsCode(range.type, program.plains, range.emit())
+      : range.emit();
   return {
     element: type,
     header: (name: string) => {
@@ -3130,7 +3192,7 @@ const getFunctionSetBound = (
       const map = getMap(type);
       if (map && type.kind === "Fn") throw UNSUPPORTED;
       if (!map) return getSequenceLoop(program, name, elements, getLimits());
-      const functions = isMask(map.keys, program.plains) ? "functionsMask" : "functions";
+      const functions = isMapKeyMask(map.keys, program.plains) ? "functionsMask" : "functions";
       return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
     },
     isBounded: true,
@@ -3269,8 +3331,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     return {
       element: map,
       header: (name) => {
+        isMapKeyMask(map.keys, program.plains);
         const elements = isMask(range.type, program.plains)
-          ? `H.bits(${range.emit()})`
+          ? getMaskBitsCode(range.type, program.plains, range.emit())
           : range.emit();
         return getIndexedLoop(program, name, `H.functionsOn(${elements}, ${keys.emit()})`);
       },
@@ -3495,6 +3558,9 @@ const getBoundedPush = (result: string, element: string) =>
 const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
+  if (isStrMask(set.type, program.plains)) {
+    return `for (let ${mask} = H.rankMask(R, ${set.emit()}), ${name}; ${mask} !== 0 && ((${name} = RI[31 - Math.clz32(${mask} & -${mask})]), true); ${mask} &= ${mask} - 1)`;
+  }
   return `for (let ${mask} = ${set.emit()}, ${name} = 0; ${mask} !== 0; ${mask} >>>= 1, ${name}++) if ((${mask} & 1) !== 0)`;
 };
 
@@ -4084,7 +4150,7 @@ const compileMembership = (
         emit: () => {
           const map = getMap(element.type);
           if (map) {
-            const keys = isMask(map.keys, program.plains) ? "range" : "interval";
+            const keys = isMapKeyMask(map.keys, program.plains) ? "range" : "interval";
             return `((${sequence}, ${first}, ${last}) => H.same(${sequence}[0], H.${keys}(${first}, ${last})) && ${sequence}[1].every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
           }
           return `((${sequence}, ${first}, ${last}) => (${last} < ${first} ? ${sequence}.length === 0 : ${first} === 1 && ${sequence}.length === ${last}) && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
@@ -4116,7 +4182,18 @@ const compileMembership = (
             const sequence = getName(program, "s");
             return `((${sequence}) => ${sequence}.length === ${domain.length} && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()})`;
           }
-          if (!map) return `${element.emit()}.every((${name}) => ${inner.emit()})`;
+          if (!map) {
+            const innerCode = inner.emit();
+            const hasPrefix = "H.has(";
+            const hasSuffix = `, ${name})`;
+            if (innerCode.startsWith(hasPrefix) && innerCode.endsWith(hasSuffix)) {
+              const maskExpr = innerCode.slice(hasPrefix.length, -hasSuffix.length);
+              if (!maskExpr.includes(name)) {
+                return `H.allInMask(${element.emit()}, ${maskExpr})`;
+              }
+            }
+            return `${element.emit()}.every((${name}) => ${innerCode})`;
+          }
           const pair = getName(program, "p");
           return `((${pair}) => H.same(${pair}[0], ${getDomainCode(program, map, domain)}) && ${pair}[1].every((${name}) => ${inner.emit()}))(${element.emit()})`;
         },
@@ -4770,7 +4847,7 @@ const isPrimitive = (type: Type) =>
   ["Int", "Mix", "Str", "Bool", "Opt"].includes(resolveType(type).kind);
 
 const getLookupCode = (program: Program, map: MapType, code: string, key: string) => {
-  if (isMask(map.keys, program.plains)) return `H.lookupMask(${code}, ${key})`;
+  if (isMapKeyMask(map.keys, program.plains)) return `H.lookupMask(${code}, ${key})`;
   const helper = isPrimitive(map.keys.element) ? "lookupScanned" : "lookup";
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${code}, ${key})`;
 };
@@ -4778,17 +4855,17 @@ const getLookupCode = (program: Program, map: MapType, code: string, key: string
 const readSequence = (program: Program, type: Type, code: string) => {
   const map = getMap(type);
   if (!map) return code;
-  return `H.toSequence${isMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
+  return `H.toSequence${isMapKeyMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
 };
 
 const writeSequence = (program: Program, type: Type, code: string) => {
   const map = getMap(type);
   if (!map) return code;
-  return `H.fromSequence${isMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
+  return `H.fromSequence${isMapKeyMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
 };
 
 const getFindCode = (program: Program, map: MapType, keys: string, key: string) => {
-  if (isMask(map.keys, program.plains)) return `H.findMaskKey(${keys}, ${key})`;
+  if (isMapKeyMask(map.keys, program.plains)) return `H.findMaskKey(${keys}, ${key})`;
   const helper = isPrimitive(map.keys.element) ? "findScannedKey" : "findKey";
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${keys}, ${key})`;
 };
@@ -5241,7 +5318,7 @@ const compileBuiltin = (
         if (resolved.kind === "Seq") return `(${code}).length`;
         if (resolved.kind === "Fn") return `(${code}, ${resolved.domain.length})`;
         if (resolved.kind === "Map") {
-          return isMask(resolved.keys, program.plains)
+          return isMapKeyMask(resolved.keys, program.plains)
             ? `H.count((${code})[0])`
             : `(${code})[0].length`;
         }
@@ -5287,7 +5364,7 @@ const compileBuiltin = (
     return {
       type,
       emit: () =>
-        `[${isMask(type.keys, program.plains) ? `H.bit(${key.emit()})` : `[${key.emit()}]`}, [${value.emit()}]]`,
+        `[${isMapKeyMask(type.keys, program.plains) ? `H.bit(${key.emit()})` : `[${key.emit()}]`}, [${value.emit()}]]`,
     };
   }
   // TLC's f @@ g takes the value of f where both are defined.
@@ -5336,7 +5413,7 @@ const compileBuiltin = (
     return {
       type,
       emit: () =>
-        isMask(type.keys, program.plains)
+        isMapKeyMask(type.keys, program.plains)
           ? `H.combineMasks(${left.emit()}, ${right.emit()})`
           : `${getComparerHelperCode(program, type.keys.element, "combine")}(${left.emit()}, ${right.emit()})`,
     };
@@ -6580,7 +6657,7 @@ const compileMapConstruction = (
   return {
     type,
     emit: () =>
-      isMask(type.keys, program.plains)
+      isMapKeyMask(type.keys, program.plains)
         ? `((${keys}) => { const ${values} = []; for (let ${mask} = ${keys}, ${key} = 0; ${mask} !== 0; ${mask} >>>= 1, ${key}++) if ((${mask} & 1) !== 0) ${values}.push(${body.emit()}); return [${keys}, ${values}]; })(${set.emit()})`
         : `((${keys}) => [${keys}, ${keys}.map((${key}) => ${body.emit()})])(${set.emit()})`,
   };
@@ -7532,7 +7609,7 @@ const getPlainReader = (
     case "Map": {
       const readKey = getPlainReader(resolved.keys.element, plains, readers);
       const readValue = getPlainReader(resolved.values.element, plains, readers);
-      const isKeyMask = isMask(resolved.keys, plains);
+      const isKeyMask = isMapKeyMask(resolved.keys, plains);
       return (cursor) => {
         const length = readSize(cursor);
         const keys = readPlains(cursor, length, readKey);
@@ -7919,6 +7996,36 @@ const HELPERS = {
   subsetMasks: (mask: number) => {
     const bits = getBits(mask);
     return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
+  },
+  rankMask: (ranks: Int32Array, mask: number) => {
+    let out = 0;
+    for (let rest = mask; rest !== 0; rest &= rest - 1) {
+      out |= 1 << ranks[31 - Math.clz32(rest & -rest)];
+    }
+    return out;
+  },
+  strBits: (ranks: Int32Array, order: Int32Array, mask: number) => {
+    const ranked = HELPERS.rankMask(ranks, mask);
+    const elements: number[] = [];
+    for (let rest = ranked; rest !== 0; rest &= rest - 1) {
+      elements.push(order[31 - Math.clz32(rest & -rest)]);
+    }
+    return elements;
+  },
+  compareStrMasks: (ranks: Int32Array, left: number, right: number) => {
+    if (left === right) return 0;
+    return HELPERS.compareMasks(HELPERS.rankMask(ranks, left), HELPERS.rankMask(ranks, right));
+  },
+  subsetStrMasks: (ranks: Int32Array, order: Int32Array, mask: number) => {
+    const bits = HELPERS.strBits(ranks, order, mask);
+    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
+  },
+  allInMask: (items: number[], mask: number) => {
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      if (item < 0 || item >= MASK_BITS || ((mask >>> item) & 1) === 0) return false;
+    }
+    return true;
   },
 
   // TLC enumerates [low..high -> S] varying the last argument fastest.
@@ -9799,6 +9906,7 @@ interface CodeInputs {
   constantSets: Map<number, Plain[]>[];
   bitmaps: Uint8Array[];
   ranks: Int32Array;
+  rankOrder: Int32Array;
   indexes: Int32Array[];
   lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
@@ -9815,24 +9923,30 @@ const getCodeInputs = (
   program: Program,
   atoms: Int32Array[],
   preimages: Int32Array[],
-): CodeInputs => ({
-  constants: program.constants,
-  constantSets: program.constantSets,
-  bitmaps: program.bitmaps,
-  ranks: getRanks(program.plains.values),
-  indexes: program.indexes,
-  lookups: program.lookups,
-  atoms,
-  preimages,
-  valueCount: program.plains.values.length,
-});
+): CodeInputs => {
+  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw WIDE;
+  const ranks = getRanks(program.plains.values);
+  return {
+    constants: program.constants,
+    constantSets: program.constantSets,
+    bitmaps: program.bitmaps,
+    ranks,
+    rankOrder: getRankOrder(ranks),
+    indexes: program.indexes,
+    lookups: program.lookups,
+    atoms,
+    preimages,
+    valueCount: program.plains.values.length,
+  };
+};
 
 const runSource = (code: SpecCode, level: { value: number }) =>
-  new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
+  new Function("K", "S", "B", "R", "RI", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
     code.inputs.ranks,
+    code.inputs.rankOrder,
     code.inputs.indexes,
     code.inputs.lookups,
     code.inputs.atoms,
@@ -10039,6 +10153,12 @@ const getRanks = (values: (string | ModelValue)[]) => {
   return ranks;
 };
 
+const getRankOrder = (ranks: Int32Array) => {
+  const order = new Int32Array(ranks.length);
+  for (let id = 0; id < ranks.length; id++) order[ranks[id]] = id;
+  return order;
+};
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
@@ -10053,6 +10173,7 @@ const runPasses = <Result>(
       const retry = (flags: Partial<Plains>) =>
         run({ ...plains, ids: new Map(), values: [], isInitCompiled: false, ...flags });
       if (error === INIT) return retry({});
+      if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
@@ -10066,6 +10187,7 @@ const runPasses = <Result>(
       ids: new Map(),
       values: [],
       isMaskUsed: true,
+      isStrMaskUsed: true,
       isSparse: false,
       isTupled: false,
       isVaried: false,
@@ -10337,6 +10459,7 @@ const search = (
   workers: TypedWorkers | undefined,
   lazyFunctions: LazyFunctionValue[],
 ): TypedResult | TlaError => {
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
   const program = createProgram(
     environment,
     plains,
