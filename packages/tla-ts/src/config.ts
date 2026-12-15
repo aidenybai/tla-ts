@@ -50,37 +50,65 @@ interface ConfigToken {
   line: number;
 }
 
-const SHARED_KEYWORDS = [
-  "CONSTANT",
-  "CONSTANTS",
-  "INIT",
-  "NEXT",
-  "SPECIFICATION",
-  "INVARIANT",
-  "INVARIANTS",
-  "PROPERTY",
-  "PROPERTIES",
-  "CONSTRAINT",
-  "CONSTRAINTS",
-  "ACTION_CONSTRAINT",
-  "ACTION_CONSTRAINTS",
-  "SYMMETRY",
-  "VIEW",
-  "CHECK_DEADLOCK",
+type Keyword =
+  | {
+      kind: "name";
+      field:
+        | "init"
+        | "next"
+        | "specification"
+        | "view"
+        | "symmetry"
+        | "alias"
+        | "periodic"
+        | "rlReward";
+    }
+  | {
+      kind: "list";
+      field:
+        | "invariants"
+        | "properties"
+        | "constraints"
+        | "actionConstraints"
+        | "postconditions"
+        | "possible";
+    }
+  | { kind: "constants" | "deadlock" | "type" };
+
+const SHARED_KEYWORDS: [string, Keyword][] = [
+  ["CONSTANT", { kind: "constants" }],
+  ["CONSTANTS", { kind: "constants" }],
+  ["INIT", { kind: "name", field: "init" }],
+  ["NEXT", { kind: "name", field: "next" }],
+  ["SPECIFICATION", { kind: "name", field: "specification" }],
+  ["INVARIANT", { kind: "list", field: "invariants" }],
+  ["INVARIANTS", { kind: "list", field: "invariants" }],
+  ["PROPERTY", { kind: "list", field: "properties" }],
+  ["PROPERTIES", { kind: "list", field: "properties" }],
+  ["CONSTRAINT", { kind: "list", field: "constraints" }],
+  ["CONSTRAINTS", { kind: "list", field: "constraints" }],
+  ["ACTION_CONSTRAINT", { kind: "list", field: "actionConstraints" }],
+  ["ACTION_CONSTRAINTS", { kind: "list", field: "actionConstraints" }],
+  ["SYMMETRY", { kind: "name", field: "symmetry" }],
+  ["VIEW", { kind: "name", field: "view" }],
+  ["CHECK_DEADLOCK", { kind: "deadlock" }],
 ];
 
-const KEYWORDS = new Set([
+const KEYWORDS = new Map<string, Keyword>([
   ...SHARED_KEYWORDS,
-  "ALIAS",
-  "POSTCONDITION",
-  "POSTCONDITIONS",
-  "_POSSIBLE",
-  "_PERIODIC",
-  "_RL_REWARD",
+  ["ALIAS", { kind: "name", field: "alias" }],
+  ["POSTCONDITION", { kind: "list", field: "postconditions" }],
+  ["POSTCONDITIONS", { kind: "list", field: "postconditions" }],
+  ["_POSSIBLE", { kind: "list", field: "possible" }],
+  ["_PERIODIC", { kind: "name", field: "periodic" }],
+  ["_RL_REWARD", { kind: "name", field: "rlReward" }],
 ]);
 
-const TYPE_KEYWORDS = ["TYPE", "TYPE_CONSTRAINT"];
-const KEYWORDS_174 = new Set([...SHARED_KEYWORDS, ...TYPE_KEYWORDS]);
+const KEYWORDS_174 = new Map<string, Keyword>([
+  ...SHARED_KEYWORDS,
+  ["TYPE", { kind: "type" }],
+  ["TYPE_CONSTRAINT", { kind: "type" }],
+]);
 
 const tokenizeConfig = (source: string) => {
   // TLC appends a line break, so a \* comment can end the file.
@@ -111,37 +139,6 @@ const createSyntaxError = (line: number, problem: string) =>
 const createDuplicateKeywordError = (line: number, keyword: string) =>
   createSyntaxError(line, `The keyword ${keyword} appeared twice.`);
 
-const SINGLE_KEYWORDS = new Map<
-  string,
-  "init" | "next" | "specification" | "view" | "symmetry" | "alias" | "periodic" | "rlReward"
->([
-  ["INIT", "init"],
-  ["NEXT", "next"],
-  ["SPECIFICATION", "specification"],
-  ["VIEW", "view"],
-  ["SYMMETRY", "symmetry"],
-  ["ALIAS", "alias"],
-  ["_PERIODIC", "periodic"],
-  ["_RL_REWARD", "rlReward"],
-]);
-
-const LIST_KEYWORDS = new Map<
-  string,
-  "invariants" | "properties" | "constraints" | "actionConstraints" | "postconditions" | "possible"
->([
-  ["INVARIANT", "invariants"],
-  ["INVARIANTS", "invariants"],
-  ["PROPERTY", "properties"],
-  ["PROPERTIES", "properties"],
-  ["CONSTRAINT", "constraints"],
-  ["CONSTRAINTS", "constraints"],
-  ["ACTION_CONSTRAINT", "actionConstraints"],
-  ["ACTION_CONSTRAINTS", "actionConstraints"],
-  ["POSTCONDITION", "postconditions"],
-  ["POSTCONDITIONS", "postconditions"],
-  ["_POSSIBLE", "possible"],
-]);
-
 export const parseConfig = (source: string, version: TlcVersion = "master"): ModelConfig => {
   const keywords = version === "1.7.4" ? KEYWORDS_174 : KEYWORDS;
   const tokens = tokenizeConfig(source);
@@ -166,8 +163,7 @@ export const parseConfig = (source: string, version: TlcVersion = "master"): Mod
     periodic: undefined,
     rlReward: undefined,
   };
-  let isDeadlockSet = false;
-  const typeKeywords = new Set<string>();
+  const assigned = new Set<string>();
   const advance = () => {
     const token = tokens[Math.min(tokenIndex++, tokens.length - 1)];
     if (token.kind === "Error") {
@@ -320,49 +316,32 @@ export const parseConfig = (source: string, version: TlcVersion = "master"): Mod
   while (keywordToken.kind !== "End") {
     const keyword = keywordToken.text;
     const line = keywordToken.line;
-    const singleKey = keywords.has(keyword) ? SINGLE_KEYWORDS.get(keyword) : undefined;
-    const listKey = keywords.has(keyword) ? LIST_KEYWORDS.get(keyword) : undefined;
-    const advanceToArgument = () => {
-      const argument = advance();
-      if (argument.kind === "End") {
-        throw createSyntaxError(line, `The keyword ${keyword} was not followed by an identifier.`);
-      }
-      return argument;
-    };
-    if (singleKey !== undefined) {
-      const name = advanceToArgument();
-      if (config[singleKey] !== undefined) {
-        throw createDuplicateKeywordError(line, keyword);
-      }
-      config[singleKey] = name.text;
-      keywordToken = advance();
+    const entry = keywords.get(keyword);
+    if (entry === undefined) {
+      throw createSyntaxError(line, "It was expecting a keyword, but did not find it.");
+    }
+    if (entry.kind === "list") {
+      keywordToken = parseNames(config[entry.field]);
       continue;
     }
-    if (listKey !== undefined) {
-      keywordToken = parseNames(config[listKey]);
-      continue;
-    }
-    if (keyword === "CONSTANT" || keyword === "CONSTANTS") {
+    if (entry.kind === "constants") {
       keywordToken = parseConstants(line);
       continue;
     }
-    if (keyword === "CHECK_DEADLOCK") {
-      const value = advanceToArgument();
-      if (value.text !== "TRUE" && value.text !== "FALSE") {
-        throw createSyntaxError(value.line, "It was expecting TRUE or FALSE, but did not find it.");
-      }
-      if (isDeadlockSet) throw createDuplicateKeywordError(line, keyword);
-      isDeadlockSet = true;
-      config.checkDeadlock = value.text === "TRUE";
-      keywordToken = advance();
-      continue;
+    const argument = advance();
+    if (argument.kind === "End") {
+      throw createSyntaxError(line, `The keyword ${keyword} was not followed by an identifier.`);
     }
-    if (!keywords.has(keyword) || !TYPE_KEYWORDS.includes(keyword)) {
-      throw createSyntaxError(line, "It was expecting a keyword, but did not find it.");
+    if (entry.kind === "deadlock" && argument.text !== "TRUE" && argument.text !== "FALSE") {
+      throw createSyntaxError(
+        argument.line,
+        "It was expecting TRUE or FALSE, but did not find it.",
+      );
     }
-    advanceToArgument();
-    if (typeKeywords.has(keyword)) throw createDuplicateKeywordError(line, keyword);
-    typeKeywords.add(keyword);
+    if (assigned.has(keyword)) throw createDuplicateKeywordError(line, keyword);
+    assigned.add(keyword);
+    if (entry.kind === "name") config[entry.field] = argument.text;
+    if (entry.kind === "deadlock") config.checkDeadlock = argument.text === "TRUE";
     keywordToken = advance();
   }
   return config;
