@@ -265481,4 +265481,110 @@ index 7728ced..ddc2adb 100644
    })
 `,
   },
+  {
+    name: "bb-name-old",
+    version: "1.6.0",
+    file: "lib/types/multipart.js",
+    line: 313,
+    project: "busboy",
+    slug: "busboy-empty-field-name",
+    title: "an empty field name is reported as the string undefined",
+    summary:
+      'a part whose `Content-Disposition` reads `name=""` is emitted as a field named `undefined`, because the name is taken only when it is truthy. Every consumer that keys fields by name, such as multer\'s `req.body`, stores that part under the literal key `undefined`, where it collides with a part actually named `undefined`: the two parts become one key and a value is lost. No CVE covers 1.6.0.',
+    example:
+      "the record parses four parts: one named by the empty string, one named `undefined`, one named `ok` and one file part. On 1.6.0 the first two arrive with the same name, so the three fields occupy two keys; with the record's patch the empty name arrives as an empty string, the three fields occupy three keys, and the ordinary field and the file part are unchanged.",
+    cause:
+      "the disposition handler tests `if (disp.params.name)`, so an empty name is treated as absent and the field name keeps its initial `undefined`. The patch tests for `undefined` instead, which distinguishes a name the part did not carry from a name that is empty, and leaves the file-side handling of an empty `filename` alone.",
+    action: "readFields()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsFieldNames",
+    property:
+      "the record parses an empty-named field, a field named `undefined`, an ordinary field and a file part, and `keepsFieldNames` requires the empty name to reach the consumer as an empty string so the three fields stay distinct, while the other parts arrive exactly as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readFields>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["streamsearch@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readFields = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsFieldNames = () => !tested || (!leaked && fixed && controls);`,
+    record: `import Busboy from "./module.js";
+
+const body = [
+  "--B",
+  'Content-Disposition: form-data; name=""',
+  "",
+  "empty",
+  "--B",
+  'Content-Disposition: form-data; name="undefined"',
+  "",
+  "real",
+  "--B",
+  'Content-Disposition: form-data; name="ok"',
+  "",
+  "1",
+  "--B",
+  'Content-Disposition: form-data; filename="x.txt"',
+  "Content-Type: text/plain",
+  "",
+  "file",
+  "--B--",
+  "",
+].join("\\r\\n");
+
+const fields = [];
+const files = [];
+await new Promise((resolve) => {
+  const busboy = Busboy({ headers: { "content-type": "multipart/form-data; boundary=B" } });
+  busboy.on("field", (name, value) => fields.push([name === undefined ? "undefined" : name, value]));
+  busboy.on("file", (name, stream, info) => {
+    files.push([name === undefined ? "undefined" : name, info.filename]);
+    stream.resume();
+  });
+  busboy.on("close", resolve);
+  busboy.end(Buffer.from(body));
+});
+
+const keys = new Set(fields.map(([name]) => name));
+const leaked = fields[0][0] === "undefined" && keys.size === 2;
+const fixed = fields[0][0] === "" && keys.size === 3 && fields[0][1] === "empty";
+const controls = fields[1][1] === "real" && fields[2][1] === "1" && files.length === 1 && files[0][1] === "x.txt";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/types/multipart.js b/lib/types/multipart.js
+index cc0d7bb..77cb99e 100644
+--- a/lib/types/multipart.js
++++ b/lib/types/multipart.js
+@@ -312,3 +312,3 @@ class Multipart extends Writable {
+       if (disp.params) {
+-        if (disp.params.name)
++        if (disp.params.name !== undefined)
+           partName = disp.params.name;
+`,
+  },
 ];
