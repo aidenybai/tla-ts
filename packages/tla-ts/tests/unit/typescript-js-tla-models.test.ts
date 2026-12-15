@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,6 +15,7 @@ import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
 import { FRAME_ARG_KINDS } from "../../src/js-tla-frames";
+import { IO_MODEL } from "../../src/typescript/spec/io";
 import { exploreInNode } from "./compile-worker";
 import { runStepsInNode } from "./node-steps";
 
@@ -45,7 +55,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict });
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -202,6 +212,7 @@ const checkModel = (
   mutation?: [string, string],
   operators?: string,
   isStrict = true,
+  calls?: number,
 ) =>
   new Promise<ModelResult>((resolve) => {
     worker.postMessage({
@@ -212,11 +223,19 @@ const checkModel = (
       mutation,
       operators,
       isStrict,
+      calls,
     });
     pending.push(resolve);
   });
 
 const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
+
+const SERVICE = join(import.meta.dirname, "../fixtures/typescript/cli/service");
+
+interface ServiceOptions {
+  calls?: number;
+  isStrict?: boolean;
+}
 
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
@@ -570,6 +589,126 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty]`,
       ]);
       expect(result.message).toContain("the native canonical form differs");
+    });
+  });
+
+  describe("starts a service's exported async calls and completes their requests in any order", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-service-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    mkdirSync(join(directory, "src"));
+    copyFileSync(join(SERVICE, "store.ts"), join(directory, "store.ts"));
+    const getRuns = (
+      cancel: string,
+    ) => `import { isCompletedKept, select, update, updateUnless } from "../store.ts";
+export const cancel = async (id: "a") => {
+  ${cancel}
+};
+export const complete = async (id: "a") => {
+  await update(id, "completed");
+};
+export const staysCompleted = () => isCompletedKept();
+`;
+    const racing = `const status = await select(id);
+  if (status === "completed") throw new Error("The run is already complete");
+  await update(id, "cancelling");`;
+    const checkService = (cancel: string, options: ServiceOptions = {}) => {
+      writeFileSync(join(directory, "src", "runs.ts"), getRuns(cancel));
+      return checkModel(
+        'export * as runs from "./runs.ts";\n',
+        join(directory, "src", "tla-ts-service.ts"),
+        "compared",
+        undefined,
+        undefined,
+        options.isStrict ?? false,
+        options.calls ?? 2,
+      );
+    };
+    const runInNode = (steps: (["start", string] | ["complete", number])[]) => {
+      const ioUrl = `data:text/javascript,${encodeURIComponent(IO_MODEL)}`;
+      const script = `import { registerHooks } from "node:module";
+registerHooks({ resolve: (specifier, context, next) => specifier === "tla-ts:io" ? { url: ${JSON.stringify(ioUrl)}, shortCircuit: true } : next(specifier, context) });
+const io = await import(${JSON.stringify(ioUrl)});
+const runs = await import(${JSON.stringify(pathToFileURL(join(directory, "src", "runs.ts")).href)});
+const seen = [];
+for (const [kind, step] of ${JSON.stringify(steps)}) {
+  if (kind === "start") runs[step]("a").catch(() => {});
+  else io.complete(step);
+  await new Promise((resolve) => setImmediate(resolve));
+  seen.push(io.getLabels());
+}
+console.log(JSON.stringify({ seen, holds: runs.staysCompleted() }));`;
+      return JSON.parse(
+        spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" })
+          .stdout,
+      );
+    };
+
+    it("finds the trace where cancel reads running, complete writes completed, then cancel writes cancelling", async () => {
+      const result = await checkService(racing);
+      expect(result.status).toBe("invariant-violation");
+      const trace = [
+        [],
+        ["select a"],
+        ["select a", "update a completed"],
+        ["update a completed", "update a cancelling"],
+        ["update a cancelling"],
+        [],
+      ];
+      expect(result.trace?.map((state) => state.openRequests)).toEqual(
+        trace.map((labels) => `<<${labels.map((label) => JSON.stringify(label)).join(", ")}>>`),
+      );
+      expect(
+        runInNode([
+          ["start", "cancel"],
+          ["start", "complete"],
+          ["complete", 0],
+          ["complete", 0],
+          ["complete", 0],
+        ]),
+      ).toEqual({ seen: trace.slice(1), holds: false });
+    });
+
+    it("passes where cancel checks and writes in one request", async () => {
+      expectCounts(
+        await checkService(`await updateUnless(id, "cancelling", "completed");`),
+      ).toEqual(["success", 57, 211]);
+    });
+
+    it("starts at most the given number of calls of each function at once", async () => {
+      expectCounts(await checkService(racing, { calls: 1 })).toEqual([
+        "invariant-violation",
+        19,
+        27,
+      ]);
+      expectCounts(await checkService(racing, { calls: 2 })).toEqual([
+        "invariant-violation",
+        70,
+        126,
+      ]);
+    });
+
+    const faulting = `const status = ((await select(id)) as unknown as { status: string }).status.length;
+  if (status === 0) await update(id, "cancelling");`;
+
+    it("stops on a fault that a call rejects with", async () => {
+      const result = await checkService(faulting);
+      expect(result.message).toContain(
+        "TypeError: Cannot read properties of undefined (reading 'length')",
+      );
+    });
+
+    it("stops on any rejection where it checks strictly", async () => {
+      const result = await checkService(racing, { isStrict: true });
+      expect(result.message).toContain("The run is already complete");
+    });
+
+    it("names the module that throws as the service loads", async () => {
+      const result = await checkService(
+        `${racing}\n};\nthrow new Error("boom");\nexport const unused = () => {`,
+      );
+      expect(result.message).toContain(
+        `tla-ts can't load the service: ${realpathSync(join(directory, "src", "runs.ts"))} throws boom`,
+      );
     });
   });
 

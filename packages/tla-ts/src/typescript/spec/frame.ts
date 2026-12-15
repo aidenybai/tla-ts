@@ -12,7 +12,6 @@ import {
   getCommonJsFunctions,
   getAnyFunction,
   getBoundNames,
-  getFunction,
   hasExports,
   isCast,
   isObjectType,
@@ -736,6 +735,7 @@ export const frameModel = (
   react?: ReactProject,
   heldExports: ReadonlyMap<number, string> = new Map(),
   compiled = parseFile(fileName, getCompiledText(fileName, source, system)),
+  isService = false,
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -746,6 +746,15 @@ export const frameModel = (
     ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
       ? checker.getShorthandAssignmentValueSymbol(node.parent)
       : checker.getSymbolAtLocation(node);
+  const isStarted = (node: ts.SignatureDeclaration) =>
+    isService &&
+    (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+    !isPlain(node) &&
+    node.asteriskToken === undefined;
+  const getCalledFunction = (node: ts.Node | undefined) => {
+    const found = getAnyFunction(node);
+    return found !== undefined && (isPlain(found) || isStarted(found)) ? found : undefined;
+  };
   const getTopLevelDeclaration = (symbol: ts.Symbol | undefined) => {
     const declaration =
       symbol?.declarations?.find(
@@ -779,7 +788,7 @@ export const frameModel = (
     if (
       ts.isExportAssignment(statement) &&
       statement.isExportEquals !== true &&
-      getFunction(statement)?.body !== undefined
+      getCalledFunction(statement)?.body !== undefined
     ) {
       return [{ name: "default", declaration: statement, identifier: statement }];
     }
@@ -1021,7 +1030,7 @@ export const frameModel = (
   };
   const getExported = (declared: Declared): Exported[] => {
     const declaration = declared.declaration;
-    const node = getFunction(declaration);
+    const node = getCalledFunction(declaration);
     const statement = ts.isVariableDeclaration(declaration)
       ? declaration.parent.parent
       : declaration;
@@ -3094,6 +3103,7 @@ export const frameModel = (
       }),
     );
   const isStepExport = (definition: Exported) => {
+    if (isStarted(definition.node)) return true;
     if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
     if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
@@ -3841,6 +3851,7 @@ export const frameModel = (
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
     exportIndexes: new Map(exported.map((definition, index) => [definition.name, index])),
+    started: steps.flatMap((definition) => (isStarted(definition.node) ? [definition.name] : [])),
   };
 };
 

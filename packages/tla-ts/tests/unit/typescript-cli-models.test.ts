@@ -1211,4 +1211,59 @@ export const measure = (box: Box) => {
     );
     expect(result.stdout).toContain('"check throws: -2147483647"\n');
   });
+
+  describe("checks a directory as one service", () => {
+    it("reports the trace where cancel reads running, complete writes completed, then cancel writes cancelling", () => {
+      const result = runCli(copyFixtures("service"), ["src"]);
+      expect(result.status).toBe(12);
+      expect(
+        result.stdout.replaceAll(
+          / line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g,
+          "",
+        ),
+      ).toContain(`Error: Invariant runs.staysCompleted is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+openRequests = <<>>
+
+State 2: <runs_cancel("a")>
+openRequests = <<"select a">>
+
+State 3: <runs_complete("a")>
+openRequests = <<"select a", "update a completed">>
+
+State 4: <CompleteRequest>
+openRequests = <<"update a completed", "update a cancelling">>
+
+State 5: <CompleteRequest>
+openRequests = <<"update a cancelling">>
+
+State 6: <CompleteRequest>
+openRequests = <<>>
+
+126 states generated, 70 distinct states found`);
+    });
+
+    it.each([
+      [["a/b.ts", "a_b.ts"], "tla-ts can't name both a/b.ts and a_b.ts a_b in a service's entry"],
+      [
+        ["run-list.ts"],
+        "tla-ts can't name the module run-list.ts in a service's entry: run-list isn't an identifier",
+      ],
+      [
+        ["tla-ts-service.ts"],
+        "tla-ts can't check src as a service: it holds a file named tla-ts-service.ts, the name of the entry that tla-ts makes",
+      ],
+    ])("stops where the files %j can't make its entry", (files, message) => {
+      const directory = copyFixtures("service");
+      for (const file of files) {
+        mkdirSync(join(directory, "src", file, ".."), { recursive: true });
+        writeFileSync(join(directory, "src", file), "export const step = async () => {};\n");
+      }
+      expect(getExit(runCli(directory, ["src"]))).toEqual([
+        255,
+        `TlaTypeScriptError: ${message}\n`,
+      ]);
+    });
+  });
 });

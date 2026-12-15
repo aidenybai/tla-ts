@@ -859,18 +859,25 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       `Error: more than one input files: ${parsed.specs[0].replace(/\.tla$/, "")} and ${parsed.specs[1]}`,
     );
   }
+  const isService = (path: string) =>
+    !isProgramPath(path) &&
+    !path.endsWith(".tla") &&
+    !fileSystem.existsSync(`${path}.tla`) &&
+    fileSystem.existsSync(path) &&
+    fileSystem.statSync(path).isDirectory();
+  const isProgram = (path: string) => isProgramPath(path) || isService(path);
   const inputs = getInputPaths(parsed.specs);
   const specPaths = inputs
     .map((input) => ({
       ...input,
       path:
-        input.isGlobbed || /\.(tla|cfg)$/.test(input.path) || isProgramPath(input.path)
+        input.isGlobbed || /\.(tla|cfg)$/.test(input.path) || isProgram(input.path)
           ? input.path.replace(/\.cfg$/, ".tla")
           : `${input.path}.tla`,
     }))
     .filter(
       (input) =>
-        isProgramPath(input.path) ||
+        isProgram(input.path) ||
         (input.path.endsWith(".tla") &&
           (!input.isGlobbed ||
             isConfigured ||
@@ -893,14 +900,14 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const paths = [...new Set(specPaths.map(findSpec))];
   const held = process.argv.slice(2).some(isProgramArgument) ? getHeldOutput() : undefined;
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
-  if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
+  if (paths.some(isProgram)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
   const userFile = parsed.userFile;
   const shareFiles = async <Result>(programPaths: readonly string[], run: () => Promise<Result>) =>
     programPaths.length > 1 ? (await import("../typescript/program")).shareParsedFiles(run) : run();
   const isShared =
     parsed.isShared &&
-    paths.filter(isProgramPath).length > 1 &&
+    paths.filter(isProgram).length > 1 &&
     (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = isShared ? getSharedGroup() : undefined;
@@ -908,7 +915,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   if (isShared && group === undefined) return checkSharedGroups(process.argv.slice(2), paths);
   const groupPaths =
     group === undefined ? paths : paths.slice(group.first, group.first + group.count);
-  const programPaths = groupPaths.filter(isProgramPath);
+  const programPaths = groupPaths.filter(isProgram);
   const checkGroup = () =>
     shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
@@ -927,7 +934,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
         });
         const exitCode = await reportErrors(async () => {
-          const isTypeScript = isProgramPath(path);
+          const isTypeScript = isProgram(path);
           if (paths.length > 1) {
             console.log(
               isTypeScript
@@ -936,16 +943,17 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             );
           }
           const checkFile = async (isLowerable: boolean): Promise<number> => {
-            const compiled = isTypeScript
-              ? await (
-                  await import("./typescript")
-                ).compileTypeScriptFile(path, {
-                  setBound: parsed.maxSetSize,
-                  isStrict: parsed.isStrictThrows,
-                  heldExports: getHeldExports(),
-                  isLowerable,
-                })
-              : undefined;
+            const entryOptions = {
+              setBound: parsed.maxSetSize,
+              isStrict: parsed.isStrictThrows,
+              heldExports: getHeldExports(),
+              isLowerable,
+            };
+            const compiled = !isTypeScript
+              ? undefined
+              : isService(path)
+                ? await (await import("./typescript")).compileServiceDirectory(path, entryOptions)
+                : await (await import("./typescript")).compileTypeScriptFile(path, entryOptions);
             if (
               held !== undefined &&
               compiled?.isLowered !== true &&
