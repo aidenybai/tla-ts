@@ -443,5 +443,10 @@
     "name": "serve-static-old",
     "repository": "https://github.com/expressjs/serve-static.git",
     "commit": "9b5a12a76f4d70530d2d2a8c7742e9158ed3c0a4"
+  },
+  {
+    "name": "json5-old",
+    "repository": "https://github.com/json5/json5.git",
+    "commit": "502da86f8e8e2168e301dc5157919935082d0f7b"
   }
 ]

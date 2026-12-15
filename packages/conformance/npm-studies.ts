@@ -259973,4 +259973,117 @@ index b7d3984..3f3e64e 100644
  
 `,
   },
+  {
+    name: "json5-old",
+    version: "2.2.1",
+    file: "lib/parse.js",
+    line: 975,
+    project: "json5",
+    slug: "json5-proto-key-assignment",
+    title: "a JSON5 object with a __proto__ key handed the key to its prototype",
+    summary:
+      '`JSON5.parse` built objects by assigning each key with `parent[key] = value`, so `{"__proto__": 1}` ran the setter on `Object.prototype` and the key vanished into the object\'s prototype (CVE-2022-46175).',
+    example:
+      "upstream's regression test is `JSON5.parse('{\"__proto__\":1}').__proto__`, which must be `1`. In 2.2.1 that read returns `Object.prototype`, because the assignment replaced the prototype instead of adding an own key: `hasOwnProperty('__proto__')` is false and spreading or serializing the object drops the field entirely.",
+    cause:
+      "the parser used plain assignment, which the `__proto__` accessor on `Object.prototype` intercepts. The fix adds each key with `Object.defineProperty` in both `push` and `internalize`, which creates an own property and leaves the prototype alone, as upstream commit 7774c10 and release 2.2.2 do.",
+    action: "parseObject()",
+    observation: "ownKey",
+    actual: false,
+    expected: true,
+    invariant: "keepsPrototypeKey",
+    property:
+      'the record parses `{__proto__: 1}`, requires the key to be an own property whose value is 1, and requires an ordinary nested object to still parse to `{"a":[1,2]}`.',
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ ownKey = FALSE
+/\ value = FALSE
+/\ plain = TRUE
+
+State 2: <parseObject>
+/\ tested = TRUE
+/\ ownKey = FALSE
+/\ value = FALSE
+/\ plain = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let ownKey = false;
+let value = false;
+let plain = true;
+
+export const parseObject = () => {
+  tested = true;
+  ownKey = outputs.ownKey === true;
+  value = outputs.value === 1;
+  plain = outputs.plain === '{"a":[1,2]}';
+};
+
+export const keepsPrototypeKey = () => !tested || (ownKey && value && plain);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const JSON5 = require("./package/lib/index.js");
+
+const parsed = JSON5.parse('{"__proto__": 1}');
+const ownKey = Object.prototype.hasOwnProperty.call(parsed, "__proto__");
+const value = parsed.__proto__;
+const plain = JSON.stringify(JSON5.parse("{a: [1, 2]}"));
+
+console.log(JSON.stringify({ ownKey, value, plain }));
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index c01646f..da2078a 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -44,8 +44,30 @@ function internalize (holder, name, reviver) {
+     if (value != null && typeof value === 'object') {
+-        for (const key in value) {
+-            const replacement = internalize(value, key, reviver)
+-            if (replacement === undefined) {
+-                delete value[key]
+-            } else {
+-                value[key] = replacement
++        if (Array.isArray(value)) {
++            for (let i = 0; i < value.length; i++) {
++                const key = String(i)
++                const replacement = internalize(value, key, reviver)
++                if (replacement === undefined) {
++                    delete value[key]
++                } else {
++                    Object.defineProperty(value, key, {
++                        value: replacement,
++                        writable: true,
++                        enumerable: true,
++                        configurable: true,
++                    })
++                }
++            }
++        } else {
++            for (const key in value) {
++                const replacement = internalize(value, key, reviver)
++                if (replacement === undefined) {
++                    delete value[key]
++                } else {
++                    Object.defineProperty(value, key, {
++                        value: replacement,
++                        writable: true,
++                        enumerable: true,
++                        configurable: true,
++                    })
++                }
+             }
+@@ -975,3 +997,8 @@ function push () {
+         } else {
+-            parent[key] = value
++            Object.defineProperty(parent, key, {
++                value,
++                writable: true,
++                enumerable: true,
++                configurable: true,
++            })
+         }
+`,
+  },
 ];
