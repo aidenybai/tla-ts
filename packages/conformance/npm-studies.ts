@@ -287042,4 +287042,284 @@ index efc1247..7c7f664 100644
    const gitHostName = gitHostShortcut || gitHostDomain
 `,
   },
+  {
+    name: "o4a-azp-old",
+    version: "3.8.9",
+    file: "src/index.ts",
+    line: 4252,
+    project: "oauth4webapi",
+    slug: "oauth4webapi-unchecked-azp",
+    title: "the authorized party claim is ignored when the audience is a single value",
+    summary:
+      "an identity token whose authorized party claim names a different client is accepted whenever the audience claim holds a single value, while the same token with two audiences is rejected. A token minted for another party therefore signs the user in, because the comparison that catches it only runs for a multi valued audience. No CVE covers 3.8.9.",
+    example:
+      "the record signs a token for another client and checks six variants against a client id. On 3.8.9 the mismatched authorized party passes; with the record's patch it is rejected, and the matching, absent, multi audience, wrong audience, wrong nonce and expired variants keep their verdicts.",
+    cause:
+      "the comparison sits inside the branch taken only for an audience array of two or more values, so a string audience or a one element array skips it. The patch moves the comparison out of that branch and runs it whenever the claim is present.",
+    action: "TestAzp()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsForeignParty",
+    property:
+      "the record checks six token variants, and `rejectsForeignParty` requires the mismatched authorized party to be rejected while the other five keep their verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestAzp>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestAzp = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsForeignParty = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const oauth = await import("./module.js");
+
+const b64u = (input) => Buffer.from(input).toString("base64url");
+const enc = new TextEncoder();
+
+const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+jwk.kid = "k1";
+jwk.alg = "ES256";
+jwk.use = "sig";
+
+globalThis.fetch = async () =>
+  new Response(JSON.stringify({ keys: [jwk] }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+
+async function sign(claims) {
+  const header = b64u(JSON.stringify({ alg: "ES256", kid: "k1" }));
+  const payload = b64u(JSON.stringify(claims));
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    keyPair.privateKey,
+    enc.encode(header + "." + payload),
+  );
+  return header + "." + payload + "." + b64u(signature);
+}
+
+const as = { issuer: "https://as.example.com", jwks_uri: "https://as.example.com/jwks", id_token_signing_alg_values_supported: ["ES256"] };
+const client = { client_id: "my-client", id_token_signed_response_alg: "ES256" };
+const now = Math.floor(Date.now() / 1000);
+
+async function isAccepted(extra) {
+  const idToken = await sign({ iss: as.issuer, aud: "my-client", sub: "subject", iat: now, exp: now + 300, ...extra });
+  const response = new Response(
+    JSON.stringify({ access_token: "at", token_type: "Bearer", id_token: idToken }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+  try {
+    await oauth.processAuthorizationCodeResponse(as, client, response, { expectedNonce: "n" });
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+const leaked = await isAccepted({ nonce: "n", azp: "other-client" });
+const fixed = !(await isAccepted({ nonce: "n", azp: "other-client" }));
+const controls =
+  (await isAccepted({ nonce: "n", azp: "my-client" })) &&
+  (await isAccepted({ nonce: "n" })) &&
+  !(await isAccepted({ nonce: "n", azp: "other-client", aud: ["my-client", "other"] })) &&
+  !(await isAccepted({ nonce: "n", azp: "my-client", aud: "other-client" })) &&
+  !(await isAccepted({ nonce: "wrong", azp: "my-client" })) &&
+  !(await isAccepted({ nonce: "n", azp: "my-client", exp: now - 400 }));
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index bce71f6..223e4df 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -4260,9 +4260,10 @@ function validateIdTokenAuthorizedParty(client: Client, claims: JWTPayload) {
+     }
+-    if (claims.azp !== client.client_id) {
+-      throw OPE('unexpected ID Token "azp" (authorized party) claim value', JWT_CLAIM_COMPARISON, {
+-        expected: client.client_id,
+-        claims,
+-        claim: 'azp',
+-      })
+-    }
++  }
++
++  if (claims.azp !== undefined && claims.azp !== client.client_id) {
++    throw OPE('unexpected ID Token "azp" (authorized party) claim value', JWT_CLAIM_COMPARISON, {
++      expected: client.client_id,
++      claims,
++      claim: 'azp',
++    })
+   }
+`,
+  },
+  {
+    name: "o4a-userinfo-old",
+    version: "3.8.9",
+    file: "src/index.ts",
+    line: 3559,
+    project: "oauth4webapi",
+    slug: "oauth4webapi-unbound-userinfo",
+    title: "a signed userinfo response is accepted without an issuer or audience claim",
+    summary:
+      "a signed userinfo response that carries neither an issuer nor an audience claim is accepted, though the specification requires both in a signed response, so a token minted for another client of the same issuer is accepted as this client claims. The introspection path in the same file requires the two claims, which makes the omission inconsistent. No CVE covers 3.8.9.",
+    example:
+      "the record signs a userinfo token without the two claims and six variants. On 3.8.9 the bare token is accepted; with the record's patch it is rejected, and the complete token, the wrong audience, the wrong issuer, the multi audience, the wrong subject and the expired token keep their verdicts.",
+    cause:
+      "the response path chains the optional audience and issuer checks, which return the token unchanged when the claim is absent, while the other paths use the required checks. The patch uses the required checks and removes the optional helpers.",
+    action: "TestUserInfo()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "bindsUserInfo",
+    property:
+      "the record checks seven userinfo tokens, and `bindsUserInfo` requires the bare token to be rejected while the other six keep their verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestUserInfo>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestUserInfo = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const bindsUserInfo = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const oauth = await import("./module.js");
+
+const b64u = (input) => Buffer.from(input).toString("base64url");
+const enc = new TextEncoder();
+
+const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+jwk.kid = "k1";
+jwk.alg = "ES256";
+jwk.use = "sig";
+
+globalThis.fetch = async () =>
+  new Response(JSON.stringify({ keys: [jwk] }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+
+async function sign(claims) {
+  const header = b64u(JSON.stringify({ alg: "ES256", kid: "k1" }));
+  const payload = b64u(JSON.stringify(claims));
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    keyPair.privateKey,
+    enc.encode(header + "." + payload),
+  );
+  return header + "." + payload + "." + b64u(signature);
+}
+
+const as = { issuer: "https://as.example.com", jwks_uri: "https://as.example.com/jwks" };
+const client = { client_id: "my-client", userinfo_signed_response_alg: "ES256" };
+const now = Math.floor(Date.now() / 1000);
+
+async function isAccepted(sub, extra) {
+  const jwt = await sign({ sub, iat: now, exp: now + 300, ...extra });
+  const response = new Response(jwt, { status: 200, headers: { "content-type": "application/jwt" } });
+  try {
+    await oauth.processUserInfoResponse(as, client, "subject", response);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+const leaked = await isAccepted("subject", {});
+const fixed = !(await isAccepted("subject", {}));
+const controls =
+  (await isAccepted("subject", { iss: as.issuer, aud: "my-client" })) &&
+  !(await isAccepted("subject", { iss: as.issuer, aud: "other-client" })) &&
+  !(await isAccepted("subject", { iss: "https://evil.example.com", aud: "my-client" })) &&
+  !(await isAccepted("subject", { iss: as.issuer, aud: ["other-client", "third"] })) &&
+  !(await isAccepted("someone-else", { iss: as.issuer, aud: "my-client" })) &&
+  !(await isAccepted("subject", { iss: as.issuer, aud: "my-client", exp: now - 400 }));
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index bce71f6..ef9bb96 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -3558,4 +3558,4 @@ export async function processUserInfoResponse(
+     )
+-      .then(validateOptionalAudience.bind(undefined, client.client_id))
+-      .then(validateOptionalIssuer.bind(undefined, as))
++      .then(validateAudience.bind(undefined, client.client_id))
++      .then(validateIssuer.bind(undefined, as))
+ 
+@@ -3931,12 +3931,2 @@ export async function processRefreshTokenResponse(
+ 
+-function validateOptionalAudience(
+-  expected: string,
+-  result: Awaited<ReturnType<typeof validateJwt>>,
+-) {
+-  if (result.claims.aud !== undefined) {
+-    return validateAudience(expected, result)
+-  }
+-  return result
+-}
+-
+ function validateAudience(expected: string, result: Awaited<ReturnType<typeof validateJwt>>) {
+@@ -3961,12 +3951,2 @@ function validateAudience(expected: string, result: Awaited<ReturnType<typeof va
+ 
+-function validateOptionalIssuer(
+-  as: AuthorizationServer,
+-  result: Awaited<ReturnType<typeof validateJwt>>,
+-) {
+-  if (result.claims.iss !== undefined) {
+-    return validateIssuer(as, result)
+-  }
+-  return result
+-}
+-
+ function validateIssuer(as: AuthorizationServer, result: Awaited<ReturnType<typeof validateJwt>>) {
+`,
+  },
 ];

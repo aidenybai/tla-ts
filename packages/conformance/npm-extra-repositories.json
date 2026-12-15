@@ -1663,5 +1663,15 @@
     "name": "hgi-proto-old",
     "repository": "https://github.com/npm/hosted-git-info.git",
     "commit": "d4cadbcb6743a605a7e77998f826cc917033507a"
+  },
+  {
+    "name": "o4a-azp-old",
+    "repository": "https://github.com/panva/oauth4webapi.git",
+    "commit": "5b5c5a902dc6615508f3d43ad733807b6cdad7bb"
+  },
+  {
+    "name": "o4a-userinfo-old",
+    "repository": "https://github.com/panva/oauth4webapi.git",
+    "commit": "5b5c5a902dc6615508f3d43ad733807b6cdad7bb"
   }
 ]
