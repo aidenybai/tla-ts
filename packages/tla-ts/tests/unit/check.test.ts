@@ -1203,6 +1203,32 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it("keeps assignments after a disjunction local to each branch", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Naturals, TLC",
+        "VARIABLES x, y, z, w",
+        "Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ w = 0",
+        "Next == /\\ x = 0 /\\ x' = 1",
+        "        /\\ (TLCSet(1, 1) \\/ TLCSet(1, 2))",
+        "        /\\ y' = TLCGet(1) /\\ z' = z",
+        "        /\\ x' > x /\\ UNCHANGED z /\\ w' = y'",
+        "        /\\ PrintT(<<x', y', z', w'>>)",
+        "====",
+      ].join("\n"),
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      3,
+      3,
+    ]);
+    expect(prints).toEqual(["<<1, 1, 0, 1>>", "<<1, 2, 0, 2>>"]);
+  });
+
   it("enters an operator argument whose value was cached under other primed variables, as TLC's LazyValue does", async () => {
     const result = await check({
       source: [
