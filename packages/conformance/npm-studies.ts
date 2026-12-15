@@ -266634,4 +266634,133 @@ index 0a364f3..67964b0 100644
      /**
 `,
   },
+  {
+    name: "bb-orphan-old",
+    version: "1.6.0",
+    file: "lib/types/multipart.js",
+    line: 300,
+    project: "busboy",
+    slug: "busboy-orphan-part",
+    title: "a part without a Content-Disposition header is dropped without a word",
+    summary:
+      "a part whose headers are only `Content-Type: text/plain` is skipped entirely: no `field` event, no `file` event and no `error`, so the parse reports success and the value is gone. The same release raises `Malformed part header` for other malformed parts, so the silence is inconsistent with its own reporting. No CVE covers 1.6.0.",
+    example:
+      "the record parses a body whose first part has no `Content-Disposition` and whose second is an ordinary field, then a well-formed two-field body. On 1.6.0 the first produces only the ordinary field and a `close`; with the record's patch it reports `Malformed part: no Content-Disposition` and still delivers the ordinary field, and the well-formed body is unchanged.",
+    cause:
+      "the header callback sets `skipPart` and returns when the part has no `Content-Disposition`, without telling the caller. The patch emits an error with the same shape as the existing malformed-header report and lets the rest of the parse continue, so a client that omits the header is visible in logs and metrics instead of vanishing.",
+    action: "readParts()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "reportsOrphanPart",
+    property:
+      "the record parses a body with an orphan part and one ordinary field, then a well-formed two-field body, and `reportsOrphanPart` requires the orphan to be reported while the ordinary field still arrives and the well-formed body parses as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readParts>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["streamsearch@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readParts = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const reportsOrphanPart = () => !tested || (!leaked && fixed && controls);`,
+    record: `import Busboy from "./module.js";
+
+const run = (body) =>
+  new Promise((resolve) => {
+    const events = [];
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        resolve(events);
+      }
+    };
+    const busboy = Busboy({
+      headers: { "content-type": "multipart/form-data; boundary=B" },
+    });
+    busboy.on("field", (name, value) => events.push("field:" + name + "=" + value));
+    busboy.on("file", (name) => events.push("file:" + name));
+    busboy.on("error", (error) => {
+      events.push("error:" + error.message);
+      setTimeout(done, 30);
+    });
+    busboy.on("close", () => {
+      events.push("close");
+      done();
+    });
+    setTimeout(done, 200);
+    busboy.end(Buffer.from(body));
+  });
+
+const orphan = await run(
+  [
+    "--B",
+    "Content-Type: text/plain",
+    "",
+    "orphan",
+    "--B",
+    'Content-Disposition: form-data; name="ok"',
+    "",
+    "1",
+    "--B--",
+    "",
+  ].join("\\r\\n"),
+);
+const normal = await run(
+  [
+    "--B",
+    'Content-Disposition: form-data; name="a"',
+    "",
+    "1",
+    "--B",
+    'Content-Disposition: form-data; name="b"',
+    "",
+    "2",
+    "--B--",
+    "",
+  ].join("\\r\\n"),
+);
+
+const leaked = !orphan.some((event) => event.startsWith("error:"));
+const fixed =
+  orphan.includes("error:Malformed part: no Content-Disposition") &&
+  orphan.includes("field:ok=1");
+const controls =
+  JSON.stringify(normal) ===
+  JSON.stringify(["field:a=1", "field:b=2", "close"]);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/types/multipart.js b/lib/types/multipart.js
+index cc0d7bb..24a41a0 100644
+--- a/lib/types/multipart.js
++++ b/lib/types/multipart.js
+@@ -301,2 +301,3 @@ class Multipart extends Writable {
+         skipPart = true;
++        this.emit('error', new Error('Malformed part: no Content-Disposition'));
+         return;
+`,
+  },
 ];
