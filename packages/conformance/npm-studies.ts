@@ -263837,4 +263837,114 @@ index 005b07d..b23bdf1 100644
          str += "; SameSite=None";
 `,
   },
+  {
+    name: "cookie-prefix-old",
+    version: "2.0.2",
+    file: "src/index.ts",
+    line: 295,
+    project: "cookie",
+    slug: "cookie-prefix-attributes",
+    title: "the current release emits __Host- cookies with the attributes browsers reject",
+    summary:
+      "`__Host-` names require `Secure`, `Path=/` and no `Domain`, and `__Secure-` names require `Secure`; the serializer checks none of it, so `__Host-a` with a Domain or without a Path is written to the wire and silently dropped by the browser, voiding the host-locking guarantee those prefixes exist for. No CVE covers it.",
+    example:
+      "the record serializes `__Host-a` with a Domain, `__Host-a` without a Path, `__Secure-a` without Secure, a valid `__Host-` cookie and a plain one. In 2.0.2 the first three all produce a header; with the record's patch they raise a TypeError, while the valid `__Host-` cookie and the plain cookie serialize byte-identically.",
+    cause:
+      "name validation checks only the token grammar, and the prefix rules live in browser implementations rather than in the serializer. The patch enforces the `__Host-` and `__Secure-` requirements at serialization so the mistake surfaces where the cookie is built instead of at the user agent.",
+    action: "stringify()",
+    observation: "invalid",
+    actual: true,
+    expected: false,
+    invariant: "enforcesPrefix",
+    property:
+      "the record serializes three invalid prefix combinations and two valid cookies, and `enforcesPrefix` requires the invalid ones to raise while the valid output is unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ invalid = TRUE
+/\ rejectedPath = FALSE
+/\ rejectedSecure = FALSE
+/\ valid = TRUE
+
+State 2: <stringify>
+/\ tested = TRUE
+/\ invalid = TRUE
+/\ rejectedPath = FALSE
+/\ rejectedSecure = FALSE
+/\ valid = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let invalid = true;
+let rejectedPath = false;
+let rejectedSecure = false;
+let valid = true;
+
+export const stringify = () => {
+  tested = true;
+  invalid = outputs.invalid === true;
+  rejectedPath = outputs.rejectedPath === true;
+  rejectedSecure = outputs.rejectedSecure === true;
+  valid = outputs.valid === true;
+};
+
+export const enforcesPrefix = () =>
+  !tested || (!invalid && rejectedPath && rejectedSecure && valid);`,
+    record: `const { stringifySetCookie } = await import("./module.js");
+
+let invalid = false;
+try {
+  const emitted = stringifySetCookie({
+    name: "__Host-a",
+    value: "b",
+    secure: true,
+    path: "/",
+    domain: "example.com",
+  });
+  invalid = emitted.includes("Domain=");
+} catch (error) {
+  invalid = false;
+}
+
+let rejectedPath = false;
+try {
+  stringifySetCookie({ name: "__Host-a", value: "b", secure: true });
+} catch (error) {
+  rejectedPath = true;
+}
+let rejectedSecure = false;
+try {
+  stringifySetCookie({ name: "__Secure-a", value: "b" });
+} catch (error) {
+  rejectedSecure = true;
+}
+
+const valid =
+  stringifySetCookie({ name: "__Host-a", value: "b", secure: true, path: "/" }) ===
+    "__Host-a=b; Path=/; Secure" &&
+  stringifySetCookie({ name: "a", value: "b" }) === "a=b";
+
+console.log(JSON.stringify({ invalid, rejectedPath, rejectedSecure, valid }));
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..b627f05 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -295,2 +295,12 @@ export function stringifySetCookie(
+ 
++  if (cookie.name.startsWith("__Host-")) {
++    if (!cookie.secure || cookie.domain || cookie.path !== "/") {
++      throw new TypeError(
++        \`cookie name \${cookie.name} requires Secure, Path=/, and no Domain\`,
++      );
++    }
++  } else if (cookie.name.startsWith("__Secure-") && !cookie.secure) {
++    throw new TypeError(\`cookie name \${cookie.name} requires Secure\`);
++  }
++
+   const value = cookie.value == null ? "" : enc(cookie.value);
+`,
+  },
 ];
