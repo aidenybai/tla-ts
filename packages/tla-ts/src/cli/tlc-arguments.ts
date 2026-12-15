@@ -1,7 +1,7 @@
 import { fileSystem } from "../file-system";
 import { availableParallelism } from "node:os";
 import type { CheckOptions, ModuleOperator } from "../check";
-import { parseJavaDouble } from "../java-string";
+import { parseJavaDouble, trimJava } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
 import { FINGERPRINT_POLYNOMIAL_COUNT } from "../tlc/fingerprint";
 import { MAXIMUM_INTEGER } from "../values";
@@ -503,7 +503,7 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
       missing: "Error: expect an integer or 'auto' for -workers option.",
       apply: (parsed, text) => {
         const count =
-          text.trim().toLowerCase() === "auto"
+          trimJava(text).toLowerCase() === "auto"
             ? BigInt(availableParallelism())
             : parseJavaInteger(text, 32);
         if (count === undefined) {

@@ -62,6 +62,18 @@ describe("TLC's -simulate arguments", () => {
 });
 
 describe("TLC's integer arguments", () => {
+  it("trims auto like Java and leaves a numeric worker count untouched", () => {
+    expect(parseTlcArguments(["-workers", "\u001cAuTo\u001c", "Spec"])).toMatchObject({
+      specs: ["Spec"],
+    });
+    for (const text of ["\u00a0AuTo\u00a0", " 1 "]) {
+      expect(parseTlcArguments(["-workers", text, "Spec"])).toMatchObject({
+        kind: "command-line",
+        error: `Error: worker number or 'auto' required. But encountered ${text}`,
+      });
+    }
+  });
+
   it("accepts the last fingerprint polynomial and rejects the next index", () => {
     expect(parseTlcArguments(["-fp", "130", "Spec"])).toMatchObject({ fingerprintIndex: 130 });
     expect(parseTlcArguments(["-fp", "131", "Spec"])).toMatchObject({
