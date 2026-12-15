@@ -582,6 +582,25 @@ export interface Module {
   recordFields: string[];
 }
 
+export const getModuleUnitLocation = (unit: ModuleUnit): SourceLocation => {
+  switch (unit.kind) {
+    case "Definition":
+      return unit.definition.location;
+    case "Instance":
+      return unit.instance.location;
+    case "Assumption":
+      return unit.assumption.location;
+    case "Theorem":
+      return unit.theorem.location;
+    case "Use":
+      return unit.use.location;
+    case "Module":
+      return unit.module.location;
+    default:
+      return unit.location;
+  }
+};
+
 export const getRecursiveDeclarations = (module: Module): Declaration[] => {
   const declarations: Declaration[] = [];
   for (const unit of module.units) {
@@ -590,6 +609,9 @@ export const getRecursiveDeclarations = (module: Module): Declaration[] => {
   }
   return declarations;
 };
+
+export const getRecursiveNames = (module: Module): string[] =>
+  getRecursiveDeclarations(module).map((declaration) => declaration.name);
 
 const functionConstructions = new WeakMap<FunctionDefinition, Expression>();
 

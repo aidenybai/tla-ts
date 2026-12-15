@@ -1,7 +1,7 @@
 import {
   getChildren,
   getDefinitionExpressions,
-  getRecursiveDeclarations,
+  getRecursiveNames,
   type Definition,
   type Expression,
   type Instance,
@@ -140,7 +140,7 @@ const getSymbolNames = (module: Module): string[] => [
   ...module.instances.flatMap((instance) => instance.name ?? []),
   ...module.assumptions.flatMap((assumption) => assumption.name ?? []),
   ...module.theorems.flatMap((theorem) => theorem.name ?? []),
-  ...getRecursiveDeclarations(module).map((declaration) => declaration.name),
+  ...getRecursiveNames(module),
   ...module.modules.flatMap((inner) => [inner.name, ...getSymbolNames(inner)]),
 ];
 

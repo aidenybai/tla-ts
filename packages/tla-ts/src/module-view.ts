@@ -1,4 +1,11 @@
-import type { Definition, Expression, Module, ModuleUnit, SourceLocation } from "./ast";
+import {
+  getModuleUnitLocation,
+  type Definition,
+  type Expression,
+  type Module,
+  type ModuleUnit,
+  type SourceLocation,
+} from "./ast";
 import type { Token } from "./lexer";
 import { parseModule } from "./parser";
 import { getParsedTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
@@ -23,25 +30,6 @@ const WIDE_TOKEN = /[\u0100-\uffff]|^(?:nd)?JsonDeserialize$/;
 
 const getReadNames = (text: string) => [...(text.match(/\b[A-Z]\w*\b/g) ?? [])];
 
-const getUnitLocation = (unit: ModuleUnit): SourceLocation => {
-  switch (unit.kind) {
-    case "Definition":
-      return unit.definition.location;
-    case "Instance":
-      return unit.instance.location;
-    case "Assumption":
-      return unit.assumption.location;
-    case "Theorem":
-      return unit.theorem.location;
-    case "Use":
-      return unit.use.location;
-    case "Module":
-      return unit.module.location;
-    default:
-      return unit.location;
-  }
-};
-
 const getUnitNames = (unit: ModuleUnit) =>
   unit.kind === "Definition"
     ? [unit.definition.name]
@@ -59,7 +47,7 @@ const getModuleView = (module: Module, isKept: (location: SourceLocation) => boo
   assumptions: module.assumptions.filter((assumption) => isKept(assumption.location)),
   theorems: module.theorems.filter((theorem) => isKept(theorem.location)),
   uses: module.uses.filter((use) => isKept(use.location)),
-  units: module.units.filter((unit) => isKept(getUnitLocation(unit))),
+  units: module.units.filter((unit) => isKept(getModuleUnitLocation(unit))),
 });
 
 const getNameIds = (nameIds: ReadonlyMap<string, number>, names: string[]) =>
@@ -168,7 +156,7 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
     unitStartNames.set(start, [...(unitStartNames.get(start) ?? []), ...names]);
   };
   for (const unit of prepared.module.units)
-    addUnitStart(getUnitLocation(unit).line - 1, getUnitNames(unit));
+    addUnitStart(getModuleUnitLocation(unit).line - 1, getUnitNames(unit));
   addUnitStart(prepared.tokens[prepared.tokens.length - 1].line - 1, []);
   const unitStarts = [...unitStartNames.keys()].sort((left, right) => left - right);
   const moduleUnits = unitStarts.map((start, position) => {
