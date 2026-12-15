@@ -713,5 +713,10 @@
     "name": "followredir-sub-old",
     "repository": "https://github.com/follow-redirects/follow-redirects.git",
     "commit": "0130c9ab9296132408319cf53b5e6bd47c055510"
+  },
+  {
+    "name": "psl-ip-old",
+    "repository": "https://github.com/lupomontero/psl.git",
+    "commit": "22b64785690b9bacb4066c849b32d956fa55360e"
   }
 ]

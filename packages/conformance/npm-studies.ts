@@ -264414,4 +264414,76 @@ index f96546b..886c2b4 100644
      removeMatchingHeaders(this._headerFilter, this._options.headers);
 `,
   },
+  {
+    name: "psl-ip-old",
+    version: "1.15.0",
+    file: "index.js",
+    line: 135,
+    project: "psl",
+    slug: "psl-ip-literal-domain",
+    title: "an IPv4 literal is turned into the registrable domain 0.1",
+    summary:
+      "`psl.get('127.0.0.1')` returns `0.1` and `psl.get('10.0.0.1')` also returns `0.1`, because the library splits the literal into labels and keeps the last two; every IPv4 host therefore claims a registrable domain that is not part of the address, and unrelated hosts such as 10.0.0.1 and 192.168.0.1 share the pseudo-domain `0.1`. No CVE covers the current release.",
+    example:
+      "the record asks the latest release for the registrable domain of three IPv4 literals and two real domains. In 1.15.0 the literals yield `0.1`; with the record's patch they yield null, while example.com and b.co.uk are unchanged. Consumers that key same-site checks, cookie scope or per-domain rate limits on this answer collapse distinct hosts into one bucket.",
+    cause:
+      "the parser lowercases the input, splits it on dots and keeps the last two labels without asking whether the input is an address at all; the IPv6 case happens to fall out as null, but IPv4 does not. The patch recognises a dotted-quad and returns the no-domain result the API already uses for non-Internet names.",
+    action: "getDomain()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "recognisesLiterals",
+    property:
+      "the record resolves three IPv4 literals and two domain names, and `recognisesLiterals` requires every literal to have no registrable domain while the real domains keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ literals = FALSE
+/\ controls = TRUE
+
+State 2: <getDomain>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ literals = FALSE
+/\ controls = TRUE`,
+    dependencies: ["punycode@2.3.1"],
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let literals = false;
+let controls = true;
+
+export const getDomain = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  literals = outputs.literals === true;
+  controls = outputs.controls === true;
+};
+
+export const recognisesLiterals = () => !tested || (!leaked && literals && controls);`,
+    record: `const psl = await import("./module.js");
+
+const leaked = psl.get("127.0.0.1") === "0.1" || psl.get("10.0.0.1") === "0.1";
+const literals = psl.get("127.0.0.1") === null && psl.get("10.0.0.1") === null && psl.get("192.168.0.1") === null;
+const controls = psl.get("example.com") === "example.com" && psl.get("a.b.co.uk") === "b.co.uk";
+
+console.log(JSON.stringify({ leaked, literals, controls }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index e23601d..460eea5 100644
+--- a/index.js
++++ b/index.js
+@@ -135,2 +135,6 @@ export const parse = (input) => {
+ 
++  if (/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(domain)) {
++    return { input, tld: null, sld: null, domain: null, subdomain: null, listed: false };
++  }
++
+   // Validate and sanitise input.
+`,
+  },
 ];
