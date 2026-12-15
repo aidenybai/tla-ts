@@ -840,6 +840,8 @@ export const getUnorderedString = () => stringOrder.unorderedString;
 
 let isVersion174 = false;
 
+export const shouldCheckProductEmptiness = () => !isVersion174;
+
 const printing = { isExpanded: true, isViewPrinted: false };
 
 export const isLazyValueExpanded = () => printing.isExpanded;
@@ -3648,7 +3650,7 @@ const enumerateSet = (
       return getSortedSubsets(base, value.cost?.node);
     }
     case "FunctionSet": {
-      if (!isVersion174 && isEmptySet(value)) return [];
+      if (shouldCheckProductEmptiness() && isEmptySet(value)) return [];
       if (isOverriddenSet(value.domain)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
       }
@@ -3675,7 +3677,7 @@ const enumerateSet = (
       );
     }
     case "RecordSet": {
-      if (!isVersion174 && isEmptySet(value)) return [];
+      if (shouldCheckProductEmptiness() && isEmptySet(value)) return [];
       const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
         getCartesianProduct(fields, isBounded, (combination) =>
@@ -3685,7 +3687,7 @@ const enumerateSet = (
       );
     }
     case "ProductSet": {
-      if (!isVersion174 && isEmptySet(value)) return [];
+      if (shouldCheckProductEmptiness() && isEmptySet(value)) return [];
       const factors = getComponentElements(value, getElements, isBounded);
       return setCostModels(getCartesianProduct(factors, isBounded, createTuple), value.cost);
     }
@@ -4124,7 +4126,7 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
 
 // TLC's elements() checks that the set has an element and reads the first element of each component, which nextElement continues.
 const openProductStream = (value: CartesianProduct): ElementStream => {
-  if (!isVersion174 && isEmptySet(value)) return EMPTY_STREAM;
+  if (shouldCheckProductEmptiness() && isEmptySet(value)) return EMPTY_STREAM;
   const stream: ProductStream = {
     kind: "Product",
     set: value,
@@ -4614,7 +4616,7 @@ const openChargedProduct = (
   value: CartesianProduct,
   node: number,
 ): ChargedStream => {
-  if (!isVersion174 && isChargedEmpty(charges, value)) return EMPTY_CHARGED_STREAM;
+  if (shouldCheckProductEmptiness() && isChargedEmpty(charges, value)) return EMPTY_CHARGED_STREAM;
   const stream: ChargedProductStream = {
     kind: "ChargedProduct",
     node,
@@ -4929,7 +4931,7 @@ const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
       return;
     }
     case "FunctionSet": {
-      if (value.enumerated || (!isVersion174 && isEmptySet(value))) return;
+      if (value.enumerated || (shouldCheckProductEmptiness() && isEmptySet(value))) return;
       const domain = value.domain;
       openOperandStream(domain, true);
       if (isOverriddenSet(domain)) {
@@ -4948,12 +4950,12 @@ const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
     }
     case "RecordSet":
     case "ProductSet": {
-      if (value.enumerated || (!isVersion174 && isEmptySet(value))) return;
+      if (value.enumerated || (shouldCheckProductEmptiness() && isEmptySet(value))) return;
       const sets = value.kind === "RecordSet" ? value.sets : value.factors;
       for (let index = 0; index < sets.length; index++) {
         const component = getEnumerableComponent(value, index);
         openOperandStream(component, true);
-        if (isVersion174 && isEmptySet(component)) return;
+        if (!shouldCheckProductEmptiness() && isEmptySet(component)) return;
       }
     }
   }

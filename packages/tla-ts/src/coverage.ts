@@ -60,6 +60,7 @@ import {
   isReducibleSet,
   isTlcEnumerable,
   markStreamedSet,
+  shouldCheckProductEmptiness,
   someStreamedElement,
   toFiniteSet,
   toSetEnumLikeTlc,
@@ -1288,7 +1289,11 @@ const createProductEnumerator = (
   };
 };
 
+const EMPTY_RANGE_SIZES: readonly number[] = [0];
+
 const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
+  // TLC's function set enumerator stops at the first empty range, whatever the domain size.
+  if (set.kind === "FunctionSet" && size === 0) return EMPTY_RANGE_SIZES;
   const width =
     set.kind === "FunctionSet"
       ? getEnumeratedDomainSize(set)
@@ -1328,17 +1333,22 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
     return undefined;
   }
   if (set.cost?.charges === undefined) return undefined;
-  if (set.kind === "FunctionSet" && size === 0) {
-    chargeIsEmpty(coverage, set);
-    return EMPTY_ENUMERATOR;
-  }
   const sizes = getComponentSizes(set, size);
   if (sizes === undefined) return undefined;
-  chargeIsEmpty(coverage, set);
-  if (sizes.includes(0)) return EMPTY_ENUMERATOR;
+  const empty = sizes.indexOf(0);
+  if (shouldCheckProductEmptiness()) {
+    chargeIsEmpty(coverage, set);
+    if (empty >= 0) return EMPTY_ENUMERATOR;
+  }
   if (set.kind === "FunctionSet") {
     const domain = getChargedSet(set.domain);
     if (domain) chargeSetEnumeration(coverage, domain);
+  }
+  if (empty >= 0) {
+    for (let index = 0; index <= empty; index++) {
+      createEnumerator(coverage, getProductComponent(set, index), sizes[index], false).next();
+    }
+    return EMPTY_ENUMERATOR;
   }
   const enumerators = sizes.map((componentSize, index) =>
     createEnumerator(coverage, getProductComponent(set, index), componentSize, false),
