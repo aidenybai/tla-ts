@@ -261086,4 +261086,126 @@ console.log(JSON.stringify({ accepted }));
    'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 40,
+    project: "validator.js",
+    slug: "validator-postal-ie-unspaced",
+    title: "an Irish Eircode without its space was rejected",
+    summary:
+      "`isPostalCode` required the space between the two halves of an Eircode, so the same code stored without a space, such as `A65F4E2`, was rejected.",
+    example:
+      "The pattern spelled the separator as a mandatory `\\s`, but an Eircode is also written and stored as one seven-character token, and the published format allows a hyphen in place of the space. The fix makes the separator optional and accepts either character.",
+    cause:
+      "The locale pattern treated the printed spacing as part of the code. The fix makes the separator optional so the same Eircode passes with a space, a hyphen or neither, while the invalid samples still fail.",
+    action: "checkEircode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsEircode",
+    property:
+      "`checkEircode` checks the code and records the answer. `keepsEircode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkEircode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkEircode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsEircode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("A65F4E2", "IE");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -37,7 +37,7 @@
+   HT: /^HT\\d{4}$/,
+   HU: fourDigit,
+   ID: fiveDigit,
+-  IE: /^(?!.*(?:o))[A-Za-z]\\d[\\dw]\\s\\w{4}$/i,
++  IE: /^(?!.*(?:o))[A-Za-z]\\d[\\dw][\\s-]?\\w{4}$/i,
+   IL: /^(\\d{5}|\\d{7})$/,
+   IN: /^((?!10|29|35|54|55|65|66|86|87|88|89)[1-9][0-9]{5})$/,
+   IR: /^(?!(\\d)\\1{3})[13-9]{4}[1346-9][013-9]{5}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 27,
+    project: "validator.js",
+    slug: "validator-postal-dk-prefix",
+    title: "a Danish postal code with its country prefix was rejected",
+    summary:
+      "`isPostalCode` accepted a bare four-digit Danish code but not the `DK` prefixed form that the same code carries internationally, such as `DK-1120`.",
+    example:
+      "The locale mapped to the plain four-digit pattern, so the country prefix that Danish codes are written with abroad was left out. The fix accepts the optional prefix with or without a separator, and keeps the four-digit requirement.",
+    cause:
+      "The locale pattern described the domestic writing of a Danish code only. The fix allows the country prefix in front of it, with any run of spaces or hyphens.",
+    action: "checkDanishCode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsDanishCode",
+    property:
+      "`checkDanishCode` checks the code and records the answer. `keepsDanishCode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkDanishCode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkDanishCode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsDanishCode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("DK-1120", "DK");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -24,7 +24,7 @@
+   CO: /^(05|08|11|13|15|17|18|19|20|23|25|27|41|44|47|50|52|54|63|66|68|70|73|76|81|85|86|88|91|94|95|97|99)(\\d{4})$/,
+   CZ: /^\\d{3}\\s?\\d{2}$/,
+   DE: fiveDigit,
+-  DK: fourDigit,
++  DK: /^(?:DK[ -]*)?\\d{4}$/i,
+   DO: fiveDigit,
+   DZ: fiveDigit,
+   EE: fiveDigit,
+`,
+  },
 ];
