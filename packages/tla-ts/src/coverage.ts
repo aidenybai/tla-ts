@@ -1468,21 +1468,28 @@ const hasKnownSize = (set: Value): boolean => {
   }
 };
 
+const getUnionPartSize = (set: Value) => {
+  if (typeof set !== "object" || set.kind !== "Subset") return getKnownSize(set);
+  // TLC's SubsetValue#elements sizes the base even when SubsetValue#size would overflow.
+  return getKnownSize(set.base) === undefined ? undefined : 2 ** getCardinality(set.base);
+};
+
 const createUnionEnumerator = (
   coverage: ChargeTable,
   set: SetOperationValue,
-  node: number | undefined,
-  size: number,
-  isNormalized: boolean,
+  size: number | undefined,
 ): ChargedEnumerator | undefined => {
   if (set.cost?.charges === undefined) return undefined;
-  const knownLeft = getKnownSize(set.left);
-  const knownRight = getKnownSize(set.right);
-  if (isNormalized && (knownLeft === undefined || knownRight === undefined)) return undefined;
-  const leftSize = knownLeft ?? (knownRight === undefined ? undefined : size - knownRight);
-  if (leftSize === undefined) return undefined;
+  const node = set.cost.node;
+  const knownLeft = getUnionPartSize(set.left);
+  const knownRight = getUnionPartSize(set.right);
+  const leftSize =
+    knownLeft ?? (size !== undefined && knownRight !== undefined ? size - knownRight : undefined);
+  const rightSize =
+    knownRight ?? (size !== undefined && knownLeft !== undefined ? size - knownLeft : undefined);
+  if (leftSize === undefined || rightSize === undefined) return undefined;
   const left = createEnumerator(coverage, set.left, leftSize, false);
-  const right = createEnumerator(coverage, set.right, knownRight ?? size - leftSize, false);
+  const right = createEnumerator(coverage, set.right, rightSize, false);
   return {
     next: () => {
       if (node !== undefined) coverage.secondary[node]++;
@@ -1498,15 +1505,15 @@ const createUnionEnumerator = (
 const createUnionOfSetsEnumerator = (
   coverage: ChargeTable,
   set: UnionValue,
-  node: number | undefined,
 ): ChargedEnumerator | undefined => {
+  const node = set.cost?.node;
   const baseSize = getKnownSize(set.base);
   if (set.cost?.charges === undefined || baseSize === undefined) return undefined;
   const sets = getStreamedElements(set.base);
   // eslint-disable-next-line unicorn/no-new-array
   const sizes = new Array<number>(sets.length);
   for (let index = 0; index < sets.length; index++) {
-    const known = getKnownSize(sets[index]);
+    const known = getUnionPartSize(sets[index]);
     if (known === undefined) return undefined;
     sizes[index] = known;
   }
@@ -1566,6 +1573,17 @@ const createIntersectionEnumerator = (
   };
 };
 
+const createOperationEnumerator = (
+  coverage: ChargeTable,
+  set: SetOperationValue | UnionValue,
+  size: number | undefined,
+) => {
+  if (set.kind === "Union") return createUnionOfSetsEnumerator(coverage, set);
+  return set.operator === "\\cup"
+    ? createUnionEnumerator(coverage, set, size)
+    : createIntersectionEnumerator(coverage, set);
+};
+
 const createEnumerator = (
   coverage: ChargeTable,
   set: Value,
@@ -1584,13 +1602,9 @@ const createEnumerator = (
     return createListEnumerator(coverage, set.isCached ? node : undefined, size);
   }
   const operation =
-    typeof set === "object" && set.kind === "SetOperation"
-      ? set.operator === "\\cup"
-        ? createUnionEnumerator(coverage, set, node, size, isNormalized)
-        : createIntersectionEnumerator(coverage, set)
-      : typeof set === "object" && set.kind === "Union"
-        ? createUnionOfSetsEnumerator(coverage, set, node)
-        : undefined;
+    typeof set === "object" && (set.kind === "SetOperation" || set.kind === "Union")
+      ? createOperationEnumerator(coverage, set, isNormalized ? undefined : size)
+      : undefined;
   const elements = operation ?? createProductSetEnumerator(coverage, set, size);
   if (!elements) return createListEnumerator(coverage, node, size);
   if (!isNormalized) return elements;
@@ -1638,11 +1652,10 @@ export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value)
 const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator | undefined => {
   if (
     typeof set === "object" &&
-    set.kind === "SetOperation" &&
-    set.operator !== "\\cup" &&
+    (set.kind === "SetOperation" || set.kind === "Union") &&
     set.cost?.charges !== undefined
   )
-    return createIntersectionEnumerator(coverage, set);
+    return createOperationEnumerator(coverage, set, undefined);
   const size = getKnownSize(set);
   return size === undefined ? undefined : createEnumerator(coverage, set, size, false);
 };

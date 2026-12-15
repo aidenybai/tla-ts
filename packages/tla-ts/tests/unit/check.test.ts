@@ -12053,6 +12053,55 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "x' = Cardinality(UNION {SUBSET (1..31)})",
+      [
+        "line 5, col 9 to line 5, col 48 of module M: 0",
+        "|line 5, col 14 to line 5, col 48 of module M: 2",
+        "||line 5, col 26 to line 5, col 47 of module M: 2",
+        "|||line 5, col 32 to line 5, col 47 of module M: 2:28",
+        "||||line 5, col 33 to line 5, col 46 of module M: 2",
+      ],
+    ],
+    [
+      "x' = Cardinality((SUBSET (1..31)) \\cup {{}})",
+      [
+        "line 5, col 9 to line 5, col 52 of module M: 0",
+        "|line 5, col 14 to line 5, col 52 of module M: 2",
+        "||line 5, col 26 to line 5, col 51 of module M: 2",
+        "|||line 5, col 27 to line 5, col 40 of module M: 2",
+        "|||line 5, col 48 to line 5, col 51 of module M: 2:52",
+        "||||line 5, col 49 to line 5, col 50 of module M: 2",
+      ],
+    ],
+    [
+      "x' = Cardinality({{}} \\cup (SUBSET (1..31)))",
+      [
+        "line 5, col 9 to line 5, col 52 of module M: 0",
+        "|line 5, col 14 to line 5, col 52 of module M: 2",
+        "||line 5, col 26 to line 5, col 51 of module M: 2",
+        "|||line 5, col 26 to line 5, col 29 of module M: 2:52",
+        "||||line 5, col 27 to line 5, col 28 of module M: 2",
+        "|||line 5, col 37 to line 5, col 50 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the union in %s through the rejected insertion without sizing the power set",
+    async (next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 12,
+        coverage: 1,
+      });
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>12).",
+      );
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("stops at the first infinite parameter before charging a later union under -coverage", async () => {
     const result = await check({
       source:
