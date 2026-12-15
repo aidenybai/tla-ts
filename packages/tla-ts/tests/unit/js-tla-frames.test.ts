@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../src/js-tla-frames";
 import { CANONICAL_MODULE } from "../../src/typescript/spec/canonical";
+import { suspendDefinitions } from "../../src/typescript/spec/suspend";
 
 const JS_TLA = readFileSync(join(import.meta.dirname, "../../ecmascript/JS.tla"), "utf8");
 
@@ -49,5 +50,34 @@ describe("the types of the arguments of JS.tla's frames", () => {
     expect(getArms("RenameArg").toSorted()).toEqual(
       getKindsBut(["plain", "node", "state", "class"]).toSorted(),
     );
+  });
+});
+
+describe("the types of a compiled call's captures", () => {
+  const getCaptureKinds = (resumed: string) => {
+    const codeArgs = suspendDefinitions(
+      [
+        {
+          name: "Statements1",
+          arity: 2,
+          text: `Statements1(s, ctx) ==\n  LET q1 == Ok(s, 1)\n  IN  StatementResult(AwaitThen(ctx, Ok(q1.s, 2)), ${resumed})`,
+        },
+      ],
+      new Set(),
+      [],
+      new Map(),
+    ).codeArgs;
+    return [...(codeArgs?.matchAll(/\d+/g) ?? [])].map((match) => FRAME_ARG_KINDS[Number(match[0])]);
+  };
+
+  it("types a result that the resumed code reads only through Val and IsAbrupt as a result", () => {
+    expect(getCaptureKinds("Val(q1)")).toEqual(["result"]);
+    expect(getCaptureKinds("IF IsAbrupt(q1) THEN Empty ELSE Val(q1)")).toEqual(["result"]);
+  });
+
+  it("keeps a state where the resumed code reads it another way", () => {
+    expect(getCaptureKinds("q1")).toEqual(["state"]);
+    expect(getCaptureKinds("q1.s")).toEqual(["state"]);
+    expect(getCaptureKinds("IF IsAbrupt(q1) THEN q1 ELSE Val(q1)")).toEqual(["state"]);
   });
 });

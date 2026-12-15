@@ -525,17 +525,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `[] kind = ${FRAME_ARG_KINDS.indexOf("context")} -> PlainContextRefs(a, r)`,
         `[] kind = ${FRAME_ARG_KINDS.indexOf("context")} -> <<>>`,
       ]);
-      expect(result.message).toBe("probe");
+      expect(result.message).toContain("which is not in the domain of the function");
     });
 
-    it("stops where a suspended call holds a state", async () => {
+    it("keeps a call that waits after a declaration, whose result it reads only as a value", async () => {
       const source = getSource("\n        const before = log.length;").replace(
         "log.push(label)",
         "log.push(label + before)",
       );
-      expect((await checkModel(source)).message).toContain(
-        "tla-ts can't keep a suspended call that holds a state in a model's state yet",
-      );
+      expectCounts(await checkModel(source)).toEqual(["success", 3, 6]);
     });
   });
 
@@ -563,19 +561,63 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(runStepsInNode(path, ["make", "next", "next", "next"])).toEqual(
         Array.from({ length: 5 }, () => ({ isSmall: true })),
       );
-      expectCounts(await checkModel(getSource(4))).toEqual(["deadlock", 4, 4]);
-    });
-
-    it("rejects another result", async () => {
-      expectCounts(await checkModel(getSource(2))).toEqual(["invariant-violation", 4, 4]);
-    });
-
-    it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await checkModel(getSource(4), "spec.ts", "compared")).toEqual([
         "deadlock",
         4,
         4,
       ]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource(2), "spec.ts", "compared")).toEqual([
+        "invariant-violation",
+        4,
+        4,
+      ]);
+    });
+  });
+
+  describe("keeps a generator paused in a loop after a declaration", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-loop-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const source = `
+      function* count() {
+        let n = 0;
+        while (true) {
+          yield n;
+          n += 1;
+        }
+      }
+      let counter: Generator<number> | undefined;
+      let bumped = 0;
+      let seen = -1;
+      export const start = () => {
+        if (counter === undefined) {
+          counter = count();
+          seen = counter.next().value as number;
+        }
+      };
+      export const bump = () => {
+        bumped = 1;
+      };
+      export const next = () => {
+        if (counter !== undefined && seen < 1) seen = counter.next().value as number;
+      };
+      export const isSmall = () => seen <= 1;
+    `;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "count.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["start", "bump", "next", "next"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
+    });
+
+    it("merges the states that differ only in the state a paused statement list left behind", async () => {
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
   });
 
