@@ -274134,4 +274134,192 @@ index 81ae857..08818ba 100755
  				rows[rows.length - 1] += ' ';
 `,
   },
+  {
+    name: "validator-isurl-old",
+    version: "13.15.35",
+    file: "src/lib/isURL.js",
+    line: 205,
+    project: "validator",
+    slug: "validator-isurl-backslash-allowlist",
+    title: "the url host allowlist accepts a backslash before the at sign",
+    summary:
+      "browsers read a backslash in an http url as a slash, so `http://evil.com@good.com` has the host `evil.com` and the path `/@good.com`, while `isURL` splits the authority on the at sign and reads the host as `good.com`, so a `host_whitelist` of `good.com` passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`, and the check is what stops a proxy or an image loader from fetching an internal host. No CVE covers 13.15.35.",
+    example:
+      "the record asks `isURL` about a url with a backslash before the at sign under a strict allowlist, then four ordinary urls that the allowlist must accept or reject. On 13.15.35 the backslash url passes the allowlist even though `new URL` reports `evil.com`; with the record's patch it is rejected and the ordinary urls keep their verdicts.",
+    cause:
+      "the check removes the scheme, normalises nothing else and splits the rest on the at sign, so a backslash inside the userinfo is treated as an ordinary character and the text after the at sign as the host. The patch rewrites a backslash to a slash for the special schemes before the authority is read, which is what the browser parser does.",
+    action: "CheckAllowlistedUrl()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "allowlistHolds",
+    property:
+      "the record checks a backslash url under a strict allowlist and four ordinary urls, and `allowlistHolds` requires the backslash url to be rejected while the ordinary urls keep their verdicts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckAllowlistedUrl>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckAllowlistedUrl = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const allowlistHolds = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const isURL = thing.isURL;
+
+const allowlist = ["good.com"];
+const strict = { protocols: ["http", "https"], require_protocol: true, host_whitelist: allowlist };
+
+const leaked = isURL("http://evil.com\\\\@good.com", strict) === true;
+const fixed = isURL("http://evil.com\\\\@good.com", strict) === false;
+
+const controls = isURL("http://good.com", strict) === true
+  && isURL("http://other.com", strict) === false
+  && isURL("http://user:pass@good.com", strict) === true
+  && isURL("http://good.com:8080/path", strict) === true
+  && isURL("http://good.com", { protocols: ["https"], require_protocol: true, host_whitelist: allowlist }) === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/lib/isURL.js b/src/lib/isURL.js
+index 600a91d..b3ee8ab 100644
+--- a/src/lib/isURL.js
++++ b/src/lib/isURL.js
+@@ -182,2 +182,7 @@ export default function isURL(url, options) {
+ 
++  // Browsers read a \`\\\` in a special URL as \`/\`, so the host ends before the \`@\` in \`http://evil.com\\@good.com\`
++  if (!had_explicit_protocol || ['http', 'https', 'ftp', 'ws', 'wss'].indexOf(protocol) !== -1) {
++    url = url.replace(/\\\\/g, '/');
++  }
++
+   // Handle leading '//' only as protocol-relative when there was NO explicit protocol.
+`,
+  },
+  {
+    name: "qs-bracket-old",
+    version: "6.17.2",
+    file: "lib/parse.js",
+    line: 261,
+    project: "qs",
+    slug: "qs-bracket-equals-key-split",
+    title: "a value that holds a close bracket equals pair renames the key in qs",
+    summary:
+      "qs lets a bracketed key contain an equals sign, such as `a[>=]=23`, by ending the key at the next close bracket equals pair, and the guard for that rule never checks that a bracket exists, so `a=x]=y` is parsed as the key `a=x]` with the value `y` and `a` is missing from the parsed object. The same parameter parses one way when the client percent-encodes the bracket and another when it does not, so a server that reads `a` gets nothing and a denylist or signature computed over the parsed names sees a different name than the client meant. No CVE covers 6.17.2.",
+    example:
+      "the record parses one query whose value contains a close bracket equals pair and five ordinary queries, then compares the result with what the platform parser returns. On 6.17.2 the key keeps the value text; with the record's patch `a` holds `x]=y` like the platform parser, and the bracket group with an equals sign, the plain pair and the percent-encoded case keep their results.",
+    cause:
+      "the value splitter moves the key boundary to the first close bracket equals pair whenever the raw part contains one, without requiring a bracket before it, so any value containing that pair is treated as a bracketed key. The patch also requires an opening bracket before the pair, which keeps the bracketed-key case working.",
+    action: "MisparseQuery()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "valueStaysWithItsKey",
+    property:
+      "the record parses a query whose value holds a close bracket equals pair and five ordinary queries, and `valueStaysWithItsKey` requires the hostile value to stay under its own key while the ordinary queries keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MisparseQuery>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["es-define-property@1.0.1", "side-channel@1.1.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MisparseQuery = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const valueStaysWithItsKey = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const parse = thing.parse;
+
+const hostile = parse("a=x]=y");
+const leaked = hostile.a !== "x]=y" || "a=x]" in hostile;
+const fixed = hostile.a === "x]=y" && !("a=x]" in hostile);
+
+const controls = parse("a=b").a === "b"
+  && parse("a[b]=c").a.b === "c"
+  && parse("a[>=]=23").a[">="] === "23"
+  && parse("a=b[c]=d")["a=b"].c === "d"
+  && parse("a=x%5D=y").a === "x]=y";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index e3ca6a2..e6ea283 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -220,3 +220,3 @@ var parseValues = function parseQueryStringValues(str, options) {
+     var rawParts;
+-    var hasLiteralBracketEquals = function (index) {
++    var hasLiteralBracketEquals = function (index, part, bracketEqualsPos) {
+         if (!rawParts) {
+@@ -224,3 +224,6 @@ var parseValues = function parseQueryStringValues(str, options) {
+         }
+-        return rawParts.length !== parts.length || rawParts[index].indexOf(']=') !== -1;
++        if (rawParts.length !== parts.length) {
++            return true;
++        }
++        return rawParts[index].indexOf(']=') !== -1 && part.lastIndexOf('[', bracketEqualsPos) !== -1;
+     };
+@@ -260,7 +263,10 @@ var parseValues = function parseQueryStringValues(str, options) {
+         var bracketEqualsPos = part.indexOf(']=');
+-        var pos = bracketEqualsPos === -1
+-            || bracketEqualsPos + 1 === equalsPos
+-            || (part.lastIndexOf('[', equalsPos) === -1 && !hasLiteralBracketEquals(i))
+-            ? equalsPos
+-            : bracketEqualsPos + 1;
++        var pos = equalsPos;
++        if (
++            bracketEqualsPos !== -1
++            && bracketEqualsPos + 1 !== equalsPos
++            && (part.lastIndexOf('[', equalsPos) !== -1 || hasLiteralBracketEquals(i, part, bracketEqualsPos))
++        ) {
++            pos = bracketEqualsPos + 1;
++        }
+ 
+`,
+  },
 ];

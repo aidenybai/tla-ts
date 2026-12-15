@@ -1133,5 +1133,15 @@
     "name": "wrapansi-width-old",
     "repository": "https://github.com/chalk/wrap-ansi.git",
     "commit": "4e44ec236852ac3ca28a554dbc3b5fc396346f1d"
+  },
+  {
+    "name": "validator-isurl-old",
+    "repository": "https://github.com/validatorjs/validator.js.git",
+    "commit": "7a8079709cd4cb27b2a1846e6f6508d68c9d928f"
+  },
+  {
+    "name": "qs-bracket-old",
+    "repository": "https://github.com/ljharb/qs.git",
+    "commit": "4250edaae73315825c221b700f372ec7f086855e"
   }
 ]
