@@ -251294,4 +251294,112 @@ index e0fea0e..cf9e938 100644
  };
 `,
   },
+  {
+    name: "passport",
+    version: "0.5.3",
+    file: "lib/sessionmanager.js",
+    line: 14,
+    project: "passport",
+    slug: "passport-login-keeps-session-id",
+    title: "logging in kept the session ID chosen by the visitor",
+    summary:
+      "`req.logIn` wrote the user into the session it was given and never regenerated it, so a session ID that an attacker had fixed before login stayed valid after it (CVE-2022-25896).",
+    example:
+      "The session manager serialized the user and stored it under `req.session.passport`, keeping the same session object and ID. An attacker who could set a session ID on the victim's browser before login shared that ID afterwards, and so could reuse the authenticated session.",
+    cause:
+      "`logIn` only wrote the serialized user into the current session. The fix regenerates the session first and stores the user in the new one, which is what upstream 0.6.0 does.",
+    action: "logIn()",
+    observation: "regenerated",
+    actual: false,
+    expected: true,
+    invariant: "guardsSession",
+    property:
+      "The record calls `req.logIn` on a session whose `regenerate` records the call. `guardsSession` requires the session to be regenerated and the user to be stored in the new session.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ regenerated = FALSE
+/\ stored = TRUE
+
+State 2: <logIn>
+/\ tested = TRUE
+/\ regenerated = FALSE
+/\ stored = TRUE`,
+    states: 2,
+    dependencies: ["passport-strategy@1.0.0", "pause@0.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let regenerated = false;
+let stored = true;
+
+export const logIn = () => {
+  tested = true;
+  regenerated = outputs.regenerated === true;
+  stored = outputs.stored === true;
+};
+
+export const guardsSession = () => !tested || (regenerated && stored);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const passport = require("./package/lib/index.js");
+
+const instance = new passport.Passport();
+instance.serializeUser((user, done) => done(null, user.id));
+instance.deserializeUser((id, done) => done(null, { id }));
+const middleware = instance.initialize();
+const req = { session: { id: "fixed-by-attacker" }, isAuthenticated: () => false };
+req.session.regenerate = (callback) => {
+  req.session = { id: "new-id", regenerated: true, save: (done) => done(null) };
+  callback(null);
+};
+req.session.save = (callback) => callback(null);
+middleware(req, {}, () => {});
+
+let regenerated = false;
+let stored = false;
+req.logIn({ id: 7 }, (error) => {
+  if (error) throw error;
+  regenerated = req.session.regenerated === true;
+  stored = req.session.passport !== undefined && req.session.passport.user === 7;
+});
+
+console.log(JSON.stringify({ regenerated, stored }));
+`,
+    patch: `diff --git a/lib/sessionmanager.js b/lib/sessionmanager.js
+index 3d5c51c..6aed467 100644
+--- a/lib/sessionmanager.js
++++ b/lib/sessionmanager.js
+@@ -13,3 +13,4 @@ SessionManager.prototype.logIn = function(req, user, cb) {
+   var self = this;
+-  this._serializeUser(user, req, function(err, obj) {
++  // regenerate the session to guard against forms of session fixation
++  req.session.regenerate(function(err) {
+     if (err) {
+@@ -17,11 +18,14 @@ SessionManager.prototype.logIn = function(req, user, cb) {
+     }
+-    // TODO: Error if session isn't available here.
+-    if (!req.session) {
+-      req.session = {};
+-    }
+-    if (!req.session[self._key]) {
+-      req.session[self._key] = {};
+-    }
+-    req.session[self._key].user = obj;
+-    cb();
++    self._serializeUser(user, req, function(err, obj) {
++      if (err) {
++        return cb(err);
++      }
++      if (!req.session[self._key]) {
++        req.session[self._key] = {};
++      }
++      req.session[self._key].user = obj;
++      req.session.save(function(err) {
++        cb(err);
++      });
++    });
+   });
+`,
+  },
 ];

@@ -328,5 +328,10 @@
     "name": "node-forge",
     "repository": "https://github.com/digitalbazaar/forge.git",
     "commit": "2162bfca12ef16de04a99d8bfa208eabcdf177be"
+  },
+  {
+    "name": "passport",
+    "repository": "https://github.com/jaredhanson/passport.git",
+    "commit": "5e6d92f1ef2adf21b54492cc86a7c066ef3f1e98"
   }
 ]
