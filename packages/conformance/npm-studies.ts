@@ -263669,4 +263669,97 @@ index 9022443..fe10c6d 100644
    if (prefixlen > 32) {
 `,
   },
+  {
+    name: "ipaddr-mapped-old",
+    version: "2.5.0",
+    file: "lib/ipaddr.js",
+    line: 1063,
+    project: "ipaddr.js",
+    slug: "ipaddr-subnet-mapped",
+    title: "subnetMatch answers the default for IPv4-mapped forms of addresses it matches",
+    summary:
+      "`subnetMatch(parse('::ffff:127.0.0.1'), { loopback: [127.0.0.0/8] })` returns the default, because a mapped IPv6 address never has the same `kind` as an IPv4 subnet and the loop skips it without converting; `::ffff:10.0.0.1` against `10.0.0.0/8` is likewise called public. No CVE covers it.",
+    example:
+      "the record asks `subnetMatch` about a mapped loopback in dotted and hexadecimal spellings, a mapped 10/8 address, and a plain IPv4 pair. In 2.5.0 all three mapped forms fall through to `public`; with the record's patch they classify as loopback and private, plain addresses are unchanged, and `range()` still reports `ipv4Mapped` for the mapped form.",
+    cause:
+      "the loop requires the address kind to equal the subnet kind before matching, so a mapped IPv6 address is silently skipped for every IPv4 range; converting the address once at the top would recurse, because `isIPv4MappedAddress` itself calls `range()` which calls `subnetMatch`. The patch converts a structurally mapped address per subnet attempt instead, using the raw `parts`, so `range()` and the special ranges keep their behaviour.",
+    action: "subnetMatch()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "seesMapped",
+    property:
+      "the record classifies mapped dotted, mapped hexadecimal and mapped private addresses plus two plain ones, and `seesMapped` requires every mapped form to match its IPv4 range while plain answers and `range()` stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ dotted = FALSE
+/\ privateMapped = FALSE
+/\ controls = TRUE
+
+State 2: <subnetMatch>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ dotted = FALSE
+/\ privateMapped = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let dotted = false;
+let privateMapped = false;
+let controls = true;
+
+export const subnetMatch = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  dotted = outputs.dotted === true;
+  privateMapped = outputs.privateMapped === true;
+  controls = outputs.controls === true;
+};
+
+export const seesMapped = () => !tested || (!leaked && dotted && privateMapped && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ipaddr = require("./package/lib/ipaddr.js");
+
+const ranges = {
+  loopback: [ipaddr.parseCIDR("127.0.0.0/8")],
+  private: [ipaddr.parseCIDR("10.0.0.0/8")],
+};
+
+const leaked = ipaddr.subnetMatch(ipaddr.parse("::ffff:127.0.0.1"), ranges, "public") === "public";
+const dotted = ipaddr.subnetMatch(ipaddr.parse("::ffff:7f00:1"), ranges, "public") === "loopback";
+const privateMapped = ipaddr.subnetMatch(ipaddr.parse("::ffff:10.0.0.1"), ranges, "public") === "private";
+const controls =
+  ipaddr.subnetMatch(ipaddr.parse("127.0.0.1"), ranges, "public") === "loopback" &&
+  ipaddr.subnetMatch(ipaddr.parse("8.8.8.8"), ranges, "public") === "public" &&
+  ipaddr.parse("::ffff:127.0.0.1").range() === "ipv4Mapped";
+
+console.log(JSON.stringify({ leaked, dotted, privateMapped, controls }));
+`,
+    patch: `diff --git a/lib/ipaddr.js b/lib/ipaddr.js
+index f821948..76add74 100644
+--- a/lib/ipaddr.js
++++ b/lib/ipaddr.js
+@@ -1079,3 +1079,13 @@
+                     subnet = rangeSubnets[i];
+-                    if (address.kind() === subnet[0].kind() && address.match.apply(address, subnet)) {
++                    let candidate = address;
++
++                    if (address.kind() !== subnet[0].kind() && address.kind() === 'ipv6') {
++                        const parts = address.parts;
++
++                        if (parts[0] === 0 && parts[1] === 0 && parts[2] === 0 && parts[3] === 0 && parts[4] === 0 && parts[5] === 0xffff) {
++                            candidate = new ipaddr.IPv4([parts[6] >> 8, parts[6] & 0xff, parts[7] >> 8, parts[7] & 0xff]);
++                        }
++                    }
++
++                    if (candidate.kind() === subnet[0].kind() && candidate.match.apply(candidate, subnet)) {
+                         return rangeName;
+`,
+  },
 ];
