@@ -648,6 +648,26 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["Next == x < 3 /\\ x' = x + 1 /\\ A'", ""],
+    ["Next == x < 3 /\\ x' = x + 1\nC == A'", "ACTION_CONSTRAINT C"],
+    ["Next == x < 3 /\\ x' = x + 1\nProp == [][A']_x", "PROPERTY Prop"],
+  ])(
+    "reports the variable a prime reads inside a primed PrintT that SANY levels constant in %s, where TLC throws a NullPointerException",
+    async (definitions, config) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nA == PrintT(x')\nInit == x = 0\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\n${config}`,
+      });
+      expect([
+        result.failure?.message.endsWith(
+          "In evaluation, the identifier x is either undefined or not an operator.\nline 4, col 13 to line 4, col 13 of module M",
+        ),
+        result.failure?.exitCode,
+      ]).toEqual([true, 75]);
+    },
+  );
+
   it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
     const result = await check({
       source:
