@@ -33,6 +33,7 @@ import type { ProgramSystem } from "../typescript/system";
 import type { JsTlaSpec } from "../typescript/spec/compile";
 import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
+import type { ServiceVariables } from "../typescript/spec/linearize";
 
 interface NodeWarning {
   message: string;
@@ -59,6 +60,7 @@ export interface CompiledInput extends LearnedInput {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
+  serviceVariables?: ServiceVariables;
 }
 
 // The escapes of a TLA+ string literal, which TLC reads and prints.
@@ -879,5 +881,6 @@ export const compileServiceDirectory = async (
     exportTables: model.exportTables,
     shownNames: model.shownNames,
     isLowered: model.isLowered,
+    serviceVariables: model.serviceVariables,
   };
 };

@@ -109,11 +109,13 @@ import {
   type SpecDescription,
 } from "./spec-description";
 import {
+  createGraphWriter,
   createLivenessDump,
   createStateWriter,
   type GraphState,
   type LivenessDump,
   type StateDump,
+  type StateGraph,
   type StateWriter,
 } from "./state-graph";
 import {
@@ -191,6 +193,8 @@ export interface CheckOptions {
   maxSetSize?: number;
   /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile. */
   dump?: StateDump;
+  /** Receives the state graph, which the check of a service's calls reads after the search. */
+  stateGraph?: StateGraph;
   /** TLC's -tool, which changes the messages of TLC's errors. */
   isTool?: boolean;
   /** TLC's -continue: reports each violation through onProgress and goes on. */
@@ -499,8 +503,11 @@ export const checkSequentially = (
   clock: Clock,
   sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
-  const stateWriter =
+  const dumpWriter =
     options.dump && createStateWriter(options.dump, options.writeFile, options.version);
+  const stateWriter = options.stateGraph
+    ? createGraphWriter(options.stateGraph, dumpWriter)
+    : dumpWriter;
   const livenessDump = options.dump?.dot
     ? createLivenessDump(options.dump, options.writeFile, options.version)
     : undefined;
@@ -596,6 +603,7 @@ const searchStates = (
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
     options.dump === undefined &&
+    options.stateGraph === undefined &&
     !options.isContinued
       ? () =>
           launcher.launch(
@@ -1572,6 +1580,7 @@ const searchStates = (
   const getGraphAction = (action: SpecAction) => ({
     name: action.name,
     signature: getActionSignature(action),
+    label: getActionLabel(action, { version: options.version }),
   });
   const getGraphState = (state: Value[], level: number) =>
     search.getGraphState(state, runtime.getFingerprint(state), level);
@@ -1882,6 +1891,7 @@ const searchStates = (
     !(config.checkDeadlock && isStepless) &&
     !sequential.isTypedTierSkipped &&
     options.dump === undefined &&
+    options.stateGraph === undefined &&
     isTierBounded &&
     isTypedSearchable &&
     !getDescription().isNextOverlapping
@@ -2102,7 +2112,8 @@ const searchStates = (
     return createSuccess();
   }
   const isNamingEdges = Boolean(
-    options.dump?.dot && (options.dump.actionLabels || options.dump.colorize),
+    options.stateGraph ||
+    (options.dump?.dot && (options.dump.actionLabels || options.dump.colorize)),
   );
   const isNextSplit =
     isNamingEdges ||
