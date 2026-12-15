@@ -3635,6 +3635,7 @@ const enumerateSet = (
       if (typeof value.domain === "object" && value.domain.kind === "Interval") {
         getEnumeratedDomainSize(value);
       }
+      markSortedSet(value.domain);
       const domain = getFunctionDomain(value.domain);
       if ((domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);

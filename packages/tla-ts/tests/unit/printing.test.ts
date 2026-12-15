@@ -1119,6 +1119,8 @@ describe("printing matches TLC", () => {
     ["Cardinality(S) = 2", sortedSearch],
     ["Cardinality([a : S]) = 2", sortedSearch],
     ["Cardinality([S -> {1}]) = 1", writtenSearch],
+    ["\\E f \\in [S -> {1}] : TRUE", sortedSearch],
+    ["[S -> {1}] # {}", sortedSearch],
     ["Cardinality([{1} -> S]) = 2", sortedSearch],
     ["Cardinality({x \\in S : TRUE}) = 2", sortedSearch],
     ["Cardinality(UNION {S, {5}}) = 3", writtenSearch],
@@ -1127,11 +1129,31 @@ describe("printing matches TLC", () => {
     ["S \\subseteq {0, 2}", sortedSearch],
     ["{0, 2} \\subseteq S", writtenSearch],
     ["\\A r \\in S \\ {5} : TRUE", writtenSearch],
+    ["{5} \\cup S = {0, 2, 5}", sortedSearch],
+    ["5 \\in {5} \\cup S", sortedSearch],
+    ["0 \\in (0..1) \\cup S", sortedSearch],
+    ["S \\cup {5} = {0, 2, 5}", writtenSearch],
+    ["5 \\notin {} \\cup S", writtenSearch],
   ])(
     'searches S == {2, 0} for "b" after %s as TLC does, by halves only once TLC has sorted S',
     async (expression, message) => {
       const result = await check({
         source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
+  it.each([
+    ["<<S>>", '({5} \\cup S = {0, 2, 5}) /\\ "b" \\in T[1]', sortedSearch],
+    ["[f |-> S]", '({5} \\cup S = {0, 2, 5}) /\\ "b" \\in T.f', sortedSearch],
+    ["<<S>>", '(S \\cup {5} = {0, 2, 5}) /\\ "b" \\in T[1]', writtenSearch],
+  ])(
+    "searches S == {2, 0} through T == %s after %s as TLC does, which sorts the one set both hold in place",
+    async (definition, expression, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET S == {2, 0} T == ${definition} IN ${expression}\n====`,
         config: "",
       });
       expect(result.violation?.message).toBe(message);
