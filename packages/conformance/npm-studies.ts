@@ -251548,4 +251548,92 @@ index 39f7c73..066a474 100644
    var securedInput = securedInputFromJWS(jwsSig);
 `,
   },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/util.js",
+    line: 1670,
+    project: "node-forge",
+    slug: "node-forge-decode-utf8-throw",
+    title: "invalid UTF-8 made the decoder throw instead of replacing bytes",
+    summary:
+      "`forge.util.decodeUtf8` raised `URIError: URI malformed` for bytes that are not valid UTF-8, where the platform decoder substitutes U+FFFD, so one stray byte stopped the decode.",
+    example:
+      "The decoder was `decodeURIComponent(escape(str))`, which rejects any byte sequence that is not well-formed UTF-8. A caller decoding untrusted bytes got an exception rather than a string, and forge's own ASN.1 printer had to catch the error to print a malformed value.",
+    cause:
+      "`decodeURIComponent` is strict about its input. The fix decodes through `TextDecoder`, which substitutes U+FFFD for each invalid sequence, and keeps the old path for environments without it.",
+    action: "decodeInvalid()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "replacesInvalidBytes",
+    property:
+      "The record decodes the single byte `ff`, the text `h\u00e9` and then `ff` again. `replacesInvalidBytes` requires no exception, the valid text unchanged, and the invalid byte replaced by U+FFFD.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ valid = TRUE
+/\ replaced = FALSE
+
+State 2: <decodeInvalid>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ valid = TRUE
+/\ replaced = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let valid = true;
+let replaced = false;
+
+export const decodeInvalid = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  valid = outputs.valid === true;
+  replaced = outputs.replaced === true;
+};
+
+export const replacesInvalidBytes = () => !tested || (!threw && valid && replaced);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const decode = (hex) => forge.util.decodeUtf8(forge.util.hexToBytes(hex));
+
+let threw = false;
+try {
+  decode("ff");
+} catch {
+  threw = true;
+}
+
+const valid = decode("68c3a9") === "h\\u00e9";
+let replaced = false;
+try {
+  replaced = decode("ff") === "\\uFFFD";
+} catch {
+  replaced = false;
+}
+
+console.log(JSON.stringify({ threw, valid, replaced }));
+`,
+    patch: `diff --git a/lib/util.js b/lib/util.js
+index aaede5a..f78d78d 100644
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -1670,2 +1670,9 @@ util.encodeUtf8 = function(str) {
+ util.decodeUtf8 = function(str) {
++  if(typeof TextDecoder !== 'undefined') {
++    var bytes = new Uint8Array(str.length);
++    for(var i = 0; i < str.length; ++i) {
++      bytes[i] = str.charCodeAt(i);
++    }
++    return new TextDecoder().decode(bytes);
++  }
+   return decodeURIComponent(escape(str));
+`,
+  },
 ];
