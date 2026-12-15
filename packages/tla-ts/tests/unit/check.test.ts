@@ -12102,6 +12102,21 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("charges the tuple in a permutation domain only as TLC orders the set", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nCONSTANTS a,b,c\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == {a, <<x>>} IN PrintT(Cardinality(Permutations(S)))\nInv == TRUE\n====",
+      "CONSTANTS a = a b = b c = c\nINIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 14 of module M: 1",
+      "line 6, col 28 to line 6, col 37 of module M: 1",
+      "|line 6, col 29 to line 6, col 29 of module M: 1",
+      "|line 6, col 32 to line 6, col 36 of module M: 1:2",
+      "||line 6, col 34 to line 6, col 34 of module M: 1",
+      "line 6, col 42 to line 6, col 77 of module M: 1",
+    ]);
+  });
+
   it("stops at the first infinite parameter before charging a later union under -coverage", async () => {
     const result = await check({
       source:

@@ -269,13 +269,8 @@ export const createTlcOperators = (
       "Permutations",
       "a finite set",
     ).elements;
-    return createSet(
-      getPermutations(elements).map((permutation) =>
-        createFunction(
-          elements.map((element, index): [Value, Value] => [element, permutation[index]]),
-        ),
-      ),
-    );
+    const domain = Array.from(elements);
+    return createSet(getPermutations(domain).map((range) => createSortedFunction(domain, range)));
   }),
   defineHigherOrderOperator("SortSeq", 2, (args) => {
     const sequence = getValue(args, 0, "SortSeq");
