@@ -6,7 +6,6 @@ import { BugName, FixLink, ProjectLogo } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
-import { BUGS_ROUTE } from "@/router";
 
 type BugTab = "all" | BugCategory;
 
@@ -17,18 +16,14 @@ const BUG_TABS: { value: BugTab; label: string }[] = [
   { value: "performance", label: "Performance" },
 ];
 
-const CATEGORY_FILLS: Record<BugCategory, string> = {
-  security: "bg-destructive",
-  performance: "bg-syntax-number",
-  correctness: "bg-muted-foreground",
-};
-
 interface BugIndexState {
   bugs: BugListing[];
   tab: BugTab;
   setTab: (tab: BugTab) => void;
   query: string;
   setQuery: (query: string) => void;
+  project: string | undefined;
+  setProject: (project: string | undefined) => void;
   matches: BugListing[];
 }
 
@@ -42,14 +37,19 @@ interface BugIndexRootProps {
 const BugIndexRoot = (props: BugIndexRootProps) => {
   const [tab, setTab] = useState<BugTab>("all");
   const [query, setQuery] = useState("");
+  const [project, setProject] = useState<string>();
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = props.bugs.filter((bug) => {
     const text = `${bug.project} ${bug.title} ${bug.summary}`.toLowerCase();
-    return (tab === "all" || bug.category === tab) && terms.every((term) => text.includes(term));
+    return (
+      (tab === "all" || bug.category === tab) &&
+      (project === undefined || bug.project === project) &&
+      terms.every((term) => text.includes(term))
+    );
   });
   return (
     <bugIndexContext.PartsContext
-      value={{ bugs: props.bugs, tab, setTab, query, setQuery, matches }}
+      value={{ bugs: props.bugs, tab, setTab, query, setQuery, project, setProject, matches }}
     >
       {props.children}
     </bugIndexContext.PartsContext>
@@ -70,11 +70,6 @@ const BugIndexTabs = () => {
     >
       {BUG_TABS.map((tab) => (
         <ToggleGroup.Item key={tab.value} value={tab.value}>
-          {tab.value !== "all" && (
-            <span
-              className={cn("mr-1.5 size-2 self-center rounded-[2px]", CATEGORY_FILLS[tab.value])}
-            />
-          )}
           {tab.label}
           <span className="ml-1 text-faint tabular-nums max-sm:hidden">
             {tab.value === "all"
@@ -87,43 +82,138 @@ const BugIndexTabs = () => {
   );
 };
 
+interface TreemapCell {
+  project: string;
+  count: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const getTreemap = (bugs: BugListing[], width: number, height: number): TreemapCell[] => {
+  const groups = [...Map.groupBy(bugs, (bug) => bug.project)]
+    .map((group) => ({ project: group[0], count: group[1].length }))
+    .sort((left, right) => right.count - left.count);
+  const scale = (width * height) / bugs.length;
+  const cells: TreemapCell[] = [];
+  let left = 0;
+  let top = 0;
+  let start = 0;
+  while (start < groups.length) {
+    const isTall = height - top > width - left;
+    const side = isTall ? width - left : height - top;
+    const getWorstRatio = (rowArea: number, last: number) =>
+      Math.max(
+        (side * side * groups[start].count * scale) / (rowArea * rowArea),
+        (rowArea * rowArea) / (side * side * groups[last].count * scale),
+      );
+    let end = start + 1;
+    let rowArea = groups[start].count * scale;
+    while (
+      end < groups.length &&
+      getWorstRatio(rowArea + groups[end].count * scale, end) <= getWorstRatio(rowArea, end - 1)
+    ) {
+      rowArea += groups[end].count * scale;
+      end += 1;
+    }
+    const thickness = rowArea / side;
+    let offset = 0;
+    for (const group of groups.slice(start, end)) {
+      const length = (group.count * scale) / thickness;
+      cells.push({
+        project: group.project,
+        count: group.count,
+        left: isTall ? left + offset : left,
+        top: isTall ? top : top + offset,
+        width: isTall ? length : thickness,
+        height: isTall ? thickness : length,
+      });
+      offset += length;
+    }
+    if (isTall) top += thickness;
+    else left += thickness;
+    start = end;
+  }
+  return cells;
+};
+
+const LABEL_WIDTH_PX = 64;
+const LABEL_HEIGHT_PX = 40;
+
+interface TreemapProps {
+  width: number;
+  height: number;
+  className: string;
+  onHover: (cell: TreemapCell | undefined) => void;
+}
+
+const Treemap = (props: TreemapProps) => {
+  const index = bugIndexContext.useParts();
+  const matchedProjects = new Set(index.matches.map((bug) => bug.project));
+  return (
+    <div
+      className={cn("relative", props.className)}
+      style={{ aspectRatio: `${props.width} / ${props.height}` }}
+      onPointerLeave={() => props.onHover(undefined)}
+    >
+      {getTreemap(index.bugs, props.width, props.height).map((cell) => (
+        <button
+          key={cell.project}
+          type="button"
+          tabIndex={-1}
+          aria-label={`${cell.project}, ${cell.count} bugs`}
+          aria-pressed={index.project === cell.project}
+          onPointerEnter={() => props.onHover(cell)}
+          onClick={() =>
+            index.setProject(index.project === cell.project ? undefined : cell.project)
+          }
+          style={{
+            left: `${(cell.left / props.width) * 100}%`,
+            top: `${(cell.top / props.height) * 100}%`,
+            width: `${(cell.width / props.width) * 100}%`,
+            height: `${(cell.height / props.height) * 100}%`,
+          }}
+          className="group absolute cursor-pointer p-px outline-none"
+        >
+          <span
+            className={cn(
+              "flex size-full flex-col items-start overflow-hidden rounded-[3px] bg-muted p-2 text-left text-xs leading-4 transition-colors duration-150 ease-out group-hover:bg-input group-aria-pressed:bg-foreground group-aria-pressed:text-background motion-reduce:transition-none",
+              !matchedProjects.has(cell.project) && "opacity-40",
+            )}
+          >
+            {cell.width >= LABEL_WIDTH_PX && cell.height >= LABEL_HEIGHT_PX && (
+              <>
+                <span className="max-w-full truncate font-medium">{cell.project}</span>
+                <span className="text-faint tabular-nums group-aria-pressed:text-background/70">
+                  {cell.count}
+                </span>
+              </>
+            )}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
 const BugIndexChart = () => {
   const index = bugIndexContext.useParts();
-  const [hoveredBug, setHoveredBug] = useState<BugListing>();
-  const matches = new Set(index.matches);
+  const [hoveredCell, setHoveredCell] = useState<TreemapCell>();
   return (
     <figure aria-hidden className="flex flex-col gap-2.5">
-      <div
-        className="grid grid-cols-[repeat(auto-fill,minmax(0.75rem,1fr))] gap-0.5"
-        onPointerLeave={() => setHoveredBug(undefined)}
-      >
-        {Object.keys(CATEGORY_FILLS).flatMap((category) =>
-          index.bugs
-            .filter((bug) => bug.category === category)
-            .map((bug) => (
-              <a
-                key={bug.slug}
-                href={`${BUGS_ROUTE}/${bug.slug}`}
-                aria-label={`${bug.project}. ${bug.title}`}
-                tabIndex={-1}
-                onPointerEnter={() => setHoveredBug(bug)}
-                className={cn(
-                  "aspect-square rounded-[2px] transition-opacity duration-150 ease-out hover:opacity-60 motion-reduce:transition-none",
-                  CATEGORY_FILLS[bug.category],
-                  !matches.has(bug) && "opacity-15 hover:opacity-15",
-                )}
-              />
-            )),
-        )}
-      </div>
+      <Treemap width={596} height={298} className="max-sm:hidden" onHover={setHoveredCell} />
+      <Treemap width={342} height={342} className="sm:hidden" onHover={setHoveredCell} />
       <figcaption className="flex h-5 min-w-0 gap-2 text-sm text-faint">
-        {hoveredBug ? (
+        {hoveredCell ? (
           <>
-            <span className="shrink-0 font-medium text-foreground">{hoveredBug.project}</span>
-            <span className="truncate">{hoveredBug.title}</span>
+            <span className="truncate font-medium text-foreground">{hoveredCell.project}</span>
+            <span className="shrink-0 tabular-nums">
+              {hoveredCell.count} {hoveredCell.count === 1 ? "bug" : "bugs"}
+            </span>
           </>
         ) : (
-          "Each square is one bug."
+          `${index.bugs.length} bugs in ${new Set(index.bugs.map((bug) => bug.project)).size} projects.`
         )}
       </figcaption>
     </figure>
