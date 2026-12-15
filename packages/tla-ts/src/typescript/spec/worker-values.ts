@@ -71,9 +71,8 @@ export const encodeWorkerValues = (
           const deferral =
             environment.deferredStartup.get(definition) ??
             (id !== undefined &&
-            (environment.startupValues[id] !== undefined ||
-              environment.preparedStartup[id] !== undefined) &&
-            !reached.has(definition)
+            !reached.has(definition) &&
+            getStartupValue(definition, environment) !== undefined
               ? "withheld"
               : undefined);
           return deferral === undefined ? [] : [[moduleIndex, definitionIndex, deferral]];
