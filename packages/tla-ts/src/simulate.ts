@@ -286,6 +286,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const runtime = environment.runtime;
   capture.captureMessages(runtime, options.errorCodes);
   const search = prepared.search;
+  const is174 = options.version === "1.7.4";
   const seed = options.seed ?? 0n;
   const traceDepth = options.traceDepth === -1 ? INFINITE_DEPTH : options.traceDepth;
   const traceLimit = options.traceCount ?? (1n << 63n) - 1n;
@@ -412,6 +413,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   runtime.getSimulationValue = (key, state) => {
     const node = state && getNode(state);
     switch (key) {
+      case "level":
+        return is174 ? (isOnWorker ? currentNode.level : 0) : undefined;
       case "diameter":
         return isOnWorker ? worker.traceCount + 1 : 0;
       case "generated":
@@ -501,7 +504,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     reportMessage,
   );
   if (assumptionStatus !== undefined) return assumptionStatus;
-  const is174 = options.version === "1.7.4";
   const initAction = initActions[initActions.length - 1];
   const toNode = (state: Value[], action: SpecAction, predecessor: TraceNode | undefined) => {
     const node: TraceNode = { state, action, predecessor, level: (predecessor?.level ?? 0) + 1 };
@@ -542,6 +544,14 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const getInitialCounterExample = (node: TraceNode) =>
     createCounterExample(runtime, [toRecord(node.state)], [], undefined);
 
+  const satisfiesConstraints = (state: Value[], previous?: Value[]) => {
+    if (!search.satisfiesConstraints(state, previous)) return false;
+    search.trackStatePossible(state);
+    if (previous === undefined) return true;
+    if (!search.satisfiesActionConstraints(previous, state)) return false;
+    search.trackActionPossible(previous, state);
+    return true;
+  };
   const initialStates: TraceNode[] = [];
   const reportInitialException = (error: unknown, state: Value[] | undefined) => {
     const failure = toEvaluationError(error);
@@ -582,7 +592,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     undefined,
     MESSAGE_LEVEL.none,
   );
-  const generatedNodes = search.isConstrained ? new Array<TraceNode>() : undefined;
+  const generatedNodes = !is174 && search.isConstrained ? new Array<TraceNode>() : undefined;
   for (const state of generated) {
     if (!isComplete(state)) {
       reportMessage(
@@ -605,10 +615,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         return EXIT_STATUS.safetyViolation;
       }
       generatedNodes?.push(node);
-      if (search.satisfiesConstraints(state)) {
-        search.trackStatePossible(state);
-        initialStates.push(node);
-      }
+      if (is174 || satisfiesConstraints(state)) initialStates.push(node);
     } catch (error) {
       return reportInitialException(error, state);
     }
@@ -778,10 +785,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         };
         return true;
       }
-      if (!search.satisfiesConstraints(node.state, current.state)) return false;
-      search.trackStatePossible(node.state);
-      if (!search.satisfiesActionConstraints(current.state, node.state)) return false;
-      search.trackActionPossible(current.state, node.state);
+      if (!is174 && !satisfiesConstraints(node.state, current.state)) return false;
       if (keptSuccessors.length === getSetBound()) throw new TlaTooManyStatesError();
       if (coverage && coveredAction) coverage.secondary[coveredAction.node]++;
       keptSuccessors.push(node);
@@ -872,8 +876,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const workerRandom = worker.random;
     const scheduler = worker.scheduler;
     currentNode = initialStates[Math.floor(workerRandom.nextDouble() * initialStates.length)];
+    let isInModel = !is174 || satisfiesConstraints(currentNode.state);
     let currentActionId = initActions.length - 1;
-    for (let depth = 0; depth < traceDepth; depth++) {
+    for (let depth = 0; depth < traceDepth && isInModel; depth++) {
       if (runtime.isStopped || (--stepsUntilClock === 0 && isStoppedByReport())) {
         return "stopped";
       }
@@ -897,6 +902,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       }
       const successor = successors[Math.floor(workerRandom.nextDouble() * successors.length)];
       evaluatedNode = successor;
+      if (is174) isInModel = satisfiesConstraints(successor.state, currentNode.state);
       // TLC's SimulationWorker runs TLCDefer's callable before the successor becomes the current state, so a failing callable leaves it out of the trace.
       successor.deferred?.(successor.state);
       currentNode = successor;

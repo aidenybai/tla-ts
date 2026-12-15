@@ -12,8 +12,8 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
   const check174 = (name: string) =>
     cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
 
-  it.each(["Climb", "Cycle"])("starts a simulated %s trace with the initial predicate", (name) => {
-    const result = cli.runCliWith("tlc-174", [
+  const simulate174 = (directory: string, name: string, depth: string) =>
+    cli.runCliWith(directory, [
       "-cp",
       JAR_174,
       ...tlcArgs,
@@ -22,9 +22,36 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
       "-simulate",
       "num=1",
       "-depth",
-      "6",
+      depth,
       `${name}.tla`,
     ]);
+
+  it("ends a trace outside a constraint without reporting a deadlock", () => {
+    const result = simulate174("tlc-174", "Bounded", "6");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "3 states generated, -1 distinct states found, -1 states left on queue.",
+    );
+  });
+
+  it("checks invariants on every candidate and constraints on the states drawn by the worker", () => {
+    const result = simulate174("tlc-constraint-order", "Order", "1");
+    expect(result.status).toBe(0);
+    expect(getToolSequence(result.stdout).filter((line) => line.startsWith("<<"))).toEqual([
+      '<<"invariant", 0, 0>>',
+      '<<"invariant", 1, 0>>',
+      '<<"constraint", 0, 1>>',
+      '<<"invariant", 0, 1>>',
+      '<<"property", 0, 0>>',
+      '<<"invariant", 1, 1>>',
+      '<<"property", 0, 1>>',
+      '<<"constraint", 0, 1>>',
+      '<<"action constraint", 0, 0, 1>>',
+    ]);
+  });
+
+  it.each(["Climb", "Cycle"])("starts a simulated %s trace with the initial predicate", (name) => {
+    const result = simulate174("tlc-174", name, "6");
     expect(result.stdout).toContain(
       "@!@!@STARTMSG 2217:4 @!@!@\n1: <Initial predicate>\nx = 0\n\n@!@!@ENDMSG 2217 @!@!@\n",
     );
