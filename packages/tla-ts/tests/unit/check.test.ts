@@ -1626,6 +1626,92 @@ IsTwo == x \\in {2, 3}
     },
   );
 
+  it.each([
+    ["on the interpreter", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "checks the remaining bindings of Init in TLC order for each complete state %s",
+    async (_mode, coverage) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----
+EXTENDS Naturals, TLC
+VARIABLE x
+Init == \\A i,j \\in (IF PrintT("range") THEN 1..2 ELSE {}) : PrintT(<<i,j>>) /\\ x \\in 1..2
+Next == x' = x
+====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 1000000,
+        coverage,
+        onPrint: (line) => prints.push(line),
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        4,
+        2,
+      ]);
+      expect(prints).toEqual([
+        '"range"',
+        "<<1, 1>>",
+        "<<2, 2>>",
+        "<<1, 2>>",
+        "<<2, 1>>",
+        "<<2, 2>>",
+        "<<1, 2>>",
+        "<<2, 1>>",
+      ]);
+    },
+  );
+
+  it("stops at the first witness of ENABLED before binding a malformed tuple under coverage", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == ENABLED (\\E <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ x' = x) /\\ x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      onPrint: (line) => prints.push(line),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+    expect(prints).toEqual(["<<1, 2>>"]);
+  });
+
+  it.each([
+    ["during replay", undefined],
+    ["under coverage", 1],
+  ] as const)(
+    "reports the assertion before binding a malformed tuple %s",
+    async (_mode, coverage) => {
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (\\E <<i,j>> \\in {<<1,2>>, <<2,3,4>>} : PrintT(<<i,j>>) /\\ Assert(FALSE,"body") /\\ x\' = x)\n====',
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect(result.failure).toMatchObject({
+        message:
+          'The first argument of Assert evaluated to FALSE; the second argument was:\n"body"',
+        exitCode: 14,
+      });
+    },
+  );
+
+  it("charges each draw of a malformed tuple before reporting the mismatch", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == \\A <<i,j>> \\in {<<1,2>>, <<2>>} : PrintT(<<i,j>>) /\\ x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCoverage(result)?.at(-1)).toContain(
+      "line 5, col 24 to line 5, col 39 of module M: 2:2",
+    );
+  });
+
   it("walks the subsets of a large power set backwards for an action's \\A on the interpreter, in TLC's order", async () => {
     const result = await check({
       source:

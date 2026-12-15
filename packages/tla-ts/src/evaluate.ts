@@ -1012,7 +1012,7 @@ export const forEachBinding = (
   visit: (scope: Scope | undefined) => boolean,
 ) => forEachBoundElement(bounds, getBoundElements(bounds, context), context.scope, visit);
 
-export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
+const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
   const version = context.environment.runtime.version;
   return mapBoundSets(bounds, (set) => {
     const value = evaluate(set, context);
@@ -1022,13 +1022,17 @@ export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Co
   });
 };
 
-const forEachChargedBinding = (
+export const forEachChargedBinding = (
   bounds: Bound[],
   context: Context,
   coverage: Coverage,
   visit: (scope: Scope | undefined) => boolean,
+  node?: number,
 ) => {
-  const bounded = getChargedBounds(bounds, context, coverage);
+  const bounded =
+    node === undefined
+      ? getChargedBounds(bounds, context, coverage)
+      : runAtCoverageNode(coverage, node, () => getChargedBounds(bounds, context, coverage));
   const charge = chargeContexts(coverage, bounded);
   const sets = bounded.map((item) => item.elements);
   return forEachBoundElement(bounds, sets, context.scope, (scope) => {

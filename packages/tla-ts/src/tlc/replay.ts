@@ -9,7 +9,6 @@ import {
 } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import {
-  chargeContexts,
   chargeRandomOrder,
   countArgumentTuple,
   countCoverage,
@@ -32,12 +31,12 @@ import {
   bindLazyArguments,
   bindOperatorArguments,
   evaluate,
+  forEachBinding,
   forEachBoundElement,
+  forEachChargedBinding,
   freezeCallStack,
   getArgumentTuple,
   getBodyLiteral,
-  getBoundElements,
-  getChargedBounds,
   getLazyFunction,
   hasLookupValue,
   getMissingArgumentDescriber,
@@ -970,26 +969,28 @@ const getRandomOrder = (replay: Replay, set: Value, count: number) => {
   return order;
 };
 
-const getBindings = (
+const forEachActionBinding = (
   replay: Replay,
   expression: Expression & { kind: "Exists" | "Forall" },
   context: Context,
   node: number,
+  visitBinding: (scope: Scope | undefined) => boolean,
 ) => {
-  const bindings: (Scope | undefined)[] = [];
-  const coverage = replay.coverage;
-  const bounded =
-    coverage &&
-    runAtCoverageNode(coverage, node, () => getChargedBounds(expression.bounds, context, coverage));
-  const sets = bounded
-    ? bounded.map((item) => item.elements)
-    : getBoundElements(expression.bounds, context);
-  forEachBoundElement(expression.bounds, sets, context.scope, (bound) => {
-    bindings.push(bound);
-    return false;
-  });
-  const charge = coverage && bounded && chargeContexts(coverage, bounded);
-  return { bindings, charge };
+  if (expression.kind === "Exists" && replay.generator) {
+    const version = replay.environment.runtime.version;
+    const orders = runAt(replay, node, () =>
+      mapBoundSets(expression.bounds, (set) => evaluate(set, context)),
+    ).map((set, position) => {
+      const elements = getQuantifierElements(set, expression.bounds[position].set, version);
+      return !Array.isArray(elements) && elements.kind === "Interval"
+        ? createRandomInterval(elements, replay.environment.runtime.getRandom(), version)
+        : getRandomOrder(replay, set, getElementCount(elements));
+    });
+    return forEachBoundElement(expression.bounds, orders, context.scope, visitBinding);
+  }
+  return replay.coverage
+    ? forEachChargedBinding(expression.bounds, context, replay.coverage, visitBinding, node)
+    : forEachBinding(expression.bounds, context, visitBinding);
 };
 
 const evaluateArgument = (
@@ -1108,41 +1109,24 @@ const visitApplication = (
     }
     case "Exists": {
       const generator = replay.generator;
-      if (generator) {
-        const version = replay.environment.runtime.version;
-        const orders = runAt(replay, node, () =>
-          mapBoundSets(expression.bounds, (set) => evaluate(set, context)),
-        ).map((set, position) => {
-          const elements = getQuantifierElements(set, expression.bounds[position].set, version);
-          return !Array.isArray(elements) && elements.kind === "Interval"
-            ? createRandomInterval(elements, replay.environment.runtime.getRandom(), version)
-            : getRandomOrder(replay, set, getElementCount(elements));
-        });
-        let isProduced = false;
-        forEachBoundElement(expression.bounds, orders, context.scope, (bound) => {
-          isProduced = visit(replay, expression.body, items, bound, partial, node) || isProduced;
-          return generator.kept > 0;
-        });
-        return isProduced;
-      }
-      const bound = getBindings(replay, expression, context, node);
-      return bound.bindings.reduce((isProduced, innerScope) => {
-        bound.charge?.();
-        return visit(replay, expression.body, items, innerScope, partial, node) || isProduced;
-      }, false);
+      let isProduced = false;
+      forEachActionBinding(replay, expression, context, node, (bound) => {
+        isProduced = visit(replay, expression.body, items, bound, partial, node) || isProduced;
+        return generator !== undefined && generator.kept > 0;
+      });
+      return isProduced;
     }
     case "Forall": {
-      const bound = getBindings(replay, expression, context, node);
-      const bounds = bound.bindings;
-      for (let index = 0; index < bounds.length; index++) bound.charge?.();
+      const bounds: (Scope | undefined)[] = [];
+      forEachActionBinding(replay, expression, context, node, (bound) => {
+        bounds.push(bound);
+        return false;
+      });
       if (bounds.length === 0) return proceed(replay, items, partial, node);
-      const rest = bounds
-        .slice(1)
-        .reduce<ActionItem | undefined>(
-          (tail, innerBound) =>
-            createItem(replay, "Predicate", expression.body, innerBound, node, tail),
-          items,
-        );
+      let rest = items;
+      for (let index = 1; index < bounds.length; index++) {
+        rest = createItem(replay, "Predicate", expression.body, bounds[index], node, rest);
+      }
       return visit(replay, expression.body, rest, bounds[0], partial, node);
     }
     case "If": {
