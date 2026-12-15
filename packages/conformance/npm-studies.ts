@@ -262508,4 +262508,89 @@ index 9022443..faa97e1 100644
      .test(addr)
 `,
   },
+  {
+    name: "ip-hostname-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 317,
+    project: "ip",
+    slug: "ip-hostname-throws",
+    title: "the current release throws on a hostname instead of classifying it",
+    summary:
+      "`isPrivate('example.com')` and `isPrivate('localhost')` throw `invalid ipv4 address`, so an SSRF guard that classifies the host of a user-supplied URL crashes on every domain name unless the caller wraps the call. No CVE covers it.",
+    example:
+      "the record asks the latest release about a domain, the name `localhost`, and two addresses. In 2.0.1 both names throw and the addresses classify correctly; with the record's patch the names answer `false` and the addresses are unchanged.",
+    cause:
+      "`isPrivate` throws when `normalizeToLong` cannot parse the text, a behaviour aimed at catching typos in configuration but hit by every hostname at request time. The patch returns `false` instead, leaving the address cases untouched.",
+    action: "isPrivate()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "answersHostnames",
+    property:
+      "the record calls `isPrivate` with a domain, `localhost`, a private address and a public one; `answersHostnames` requires the names not to throw while both addresses classify as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ localhostThrew = TRUE
+/\ privateKept = TRUE
+/\ publicKept = TRUE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ localhostThrew = TRUE
+/\ privateKept = TRUE
+/\ publicKept = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let localhostThrew = true;
+let privateKept = true;
+let publicKept = true;
+
+export const isPrivate = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  localhostThrew = outputs.localhostThrew === true;
+  privateKept = outputs.privateKept === true;
+  publicKept = outputs.publicKept === true;
+};
+
+export const answersHostnames = () => !tested || (!threw && !localhostThrew && privateKept && publicKept);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let threw = false;
+try {
+  ip.isPrivate("example.com");
+} catch (error) {
+  threw = true;
+}
+let localhostThrew = false;
+try {
+  ip.isPrivate("localhost");
+} catch (error) {
+  localhostThrew = true;
+}
+const privateKept = ip.isPrivate("10.0.0.1") === true && ip.isPrivate("127.0.0.1") === true;
+const publicKept = ip.isPrivate("8.8.8.8") === false;
+
+console.log(JSON.stringify({ threw, localhostThrew, privateKept, publicKept }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..6e03a29 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -317,3 +317,3 @@ ip.isPrivate = function (addr) {
+     if (ipl < 0) {
+-      throw new Error('invalid ipv4 address');
++      return false;
+     }
+`,
+  },
 ];
