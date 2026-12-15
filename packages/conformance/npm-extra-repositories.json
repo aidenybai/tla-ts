@@ -983,5 +983,25 @@
     "name": "http-proxy-chunked-old",
     "repository": "https://github.com/http-party/node-http-proxy.git",
     "commit": "9b96cd725127a024dabebec6c7ea8c807272223d"
+  },
+  {
+    "name": "fastglob-base-old",
+    "repository": "https://github.com/mrmlnc/fast-glob.git",
+    "commit": "48687898dd26d4e935a0e5ecf6720e7c5aeac15d"
+  },
+  {
+    "name": "ini-backslash-old",
+    "repository": "https://github.com/npm/ini.git",
+    "commit": "847941ced4fb8465f0ccb383fd8b15c7e5aa09fc"
+  },
+  {
+    "name": "fflate-gzip-old",
+    "repository": "https://github.com/101arrowz/fflate.git",
+    "commit": "f64ca79db88dbb021bd9f16191dbe212ed66515d"
+  },
+  {
+    "name": "base64js-old",
+    "repository": "https://github.com/beatgammit/base64-js.git",
+    "commit": "f3ea7adb089960fefdba11bf3ec4bd3c907ecf8a"
   }
 ]

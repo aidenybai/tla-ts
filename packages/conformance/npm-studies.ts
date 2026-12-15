@@ -270096,4 +270096,441 @@ index 7ae7355..41b419c 100644
      }
 `,
   },
+  {
+    name: "fastglob-base-old",
+    version: "3.3.3",
+    file: "src/managers/tasks.ts",
+    line: 103,
+    project: "fast-glob",
+    slug: "fast-glob-proto-base",
+    title: "a directory named after an object property makes the glob throw",
+    summary:
+      "fast-glob groups patterns by the directory they start in and stores the groups in a plain object, testing membership with `in`, so a base named `__proto__`, `constructor`, `toString`, `valueOf` or `hasOwnProperty` resolves to an inherited value and the first push throws `TypeError: collection[base].push is not a function`. Every file below that directory is lost, and a walker handed a caller-supplied tree dies instead of returning a list. No CVE covers 3.3.3.",
+    example:
+      "the record creates a tree with a `__proto__` directory and a `src` directory, globs each and then the whole tree. On 3.3.3 the `__proto__` glob throws; with the record's patch it returns `__proto__/file.txt`, the literal `src` glob is unchanged and the whole-tree glob still finds both files.",
+    cause:
+      "the grouping object is a bare `{}` and the membership test is `base in collection`, which is true for every name inherited from `Object.prototype`, so the code calls `.push` on a prototype member or on a built-in function. The patch groups into a null-prototype object, where `in` sees only the bases the walk found.",
+    action: "GlobProtoBase()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLostFile",
+    property:
+      "the record globs a directory named `__proto__`, an ordinary directory and the whole tree, and `noLostFile` requires the unusual base to return its file while the other two globs keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <GlobProtoBase>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    compile: { entry: "src/index.ts", outDir: "out" },
+    dependencies: [
+      "@nodelib/fs.scandir@2.1.5",
+      "@nodelib/fs.stat@2.0.5",
+      "@nodelib/fs.walk@1.2.8",
+      "braces@3.0.3",
+      "fastq@1.20.5",
+      "fill-range@7.1.1",
+      "glob-parent@5.1.2",
+      "is-extglob@2.1.1",
+      "is-glob@4.0.3",
+      "is-number@7.0.0",
+      "merge2@1.4.1",
+      "micromatch@4.0.8",
+      "picomatch@2.3.2",
+      "queue-microtask@1.2.3",
+      "reusify@1.1.0",
+      "run-parallel@1.2.0",
+      "to-regex-range@5.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const GlobProtoBase = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLostFile = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import fastGlobModule from "./package/out/index.js";
+
+const fastGlob = fastGlobModule.default ?? fastGlobModule;
+
+const root = mkdtempSync(join(tmpdir(), "glob-base-"));
+const cwd = join(root, "tree");
+let result = { leaked: true, fixed: false, controls: false };
+
+try {
+  mkdirSync(join(cwd, "__proto__"), { recursive: true });
+  mkdirSync(join(cwd, "src"), { recursive: true });
+  writeFileSync(join(cwd, "__proto__", "file.txt"), "one\\n");
+  writeFileSync(join(cwd, "src", "file.txt"), "two\\n");
+
+  try {
+    const found = fastGlob.globSync("__proto__/*", { cwd });
+    result.fixed = JSON.stringify(found) === JSON.stringify(["__proto__/file.txt"]);
+    result.leaked = result.fixed === false;
+  } catch (error) {
+    result.leaked = true;
+  }
+
+  const literalDirectory = fastGlob.globSync("src/*.txt", { cwd });
+  const globalPattern = fastGlob.globSync("**/*.txt", { cwd }).sort();
+  result.controls =
+    JSON.stringify(literalDirectory) === JSON.stringify(["src/file.txt"]) &&
+    JSON.stringify(globalPattern) ===
+      JSON.stringify(["__proto__/file.txt", "src/file.txt"]);
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}
+
+console.log(JSON.stringify(result));
+process.exit(0);`,
+    patch: `diff --git a/src/managers/tasks.ts b/src/managers/tasks.ts
+index 1d27082..c419223 100644
+--- a/src/managers/tasks.ts
++++ b/src/managers/tasks.ts
+@@ -102,3 +102,3 @@ export function getNegativePatternsAsPositive(patterns: Pattern[], ignore: Patte
+ export function groupPatternsByBaseDirectory(patterns: Pattern[]): PatternsGroup {
+-	const group: PatternsGroup = {};
++	const group: PatternsGroup = Object.create(null);
+ 
+`,
+  },
+  {
+    name: "ini-backslash-old",
+    version: "7.0.0",
+    file: "lib/ini.js",
+    line: 227,
+    project: "ini",
+    slug: "ini-backslash-escape",
+    title: "a written value loses its backslashes and can be cut short at a semicolon",
+    summary:
+      "`stringify` doubles semicolons and hashes so `parse` can undo them but leaves a backslash alone, while `parse` treats a backslash as an escape and consumes the character after it: a share path `\\\\server\\share\\data` comes back as `\\server\\share\\data`, and `C:\\logs\\;archive` comes back as `C:\\logs\\`, cut short at the semicolon. Config written and read back through the same library silently holds a different value, which for npm itself means a saved setting is not the one that loads. No CVE covers 7.0.0.",
+    example:
+      "the record writes and re-reads a share path, a path containing a backslash before a semicolon, a plain value and a value with a bare semicolon. On 7.0.0 the two backslash values come back different, one of them truncated; with the record's patch both round trip exactly, and the two ordinary values stay correct.",
+    cause:
+      "the writer escapes the two characters that end a value scan but not the escape character itself, which is not symmetric with the reader, where a doubled backslash collapses, `\\;` becomes a plain semicolon that ends the scan and the rest is dropped. The patch doubles a backslash that precedes a backslash, semicolon or hash, which restores the round trip and leaves values without those pairs byte-identical.",
+    action: "RoundtripValue()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noTruncatedValue",
+    property:
+      "the record writes and re-reads two backslash values and two ordinary ones, and `noTruncatedValue` requires both backslash values to come back exactly while the ordinary values keep their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RoundtripValue>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/ini.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RoundtripValue = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noTruncatedValue = () => !tested || (!leaked && fixed && controls);`,
+    record: `import ini from "./module.js";
+
+const share = "\\\\\\\\server\\\\share\\\\data";
+const shareBack = ini.parse(ini.stringify({ share })).share;
+const archive = "C:\\\\logs\\\\;archive";
+const archiveBack = ini.parse(ini.stringify({ path: archive })).path;
+
+const leaked = shareBack !== share || archiveBack !== archive;
+const fixed = shareBack === share && archiveBack === archive;
+
+const plain = ini.parse(ini.stringify({ plain: "value" })).plain;
+const semicolon = ini.parse(ini.stringify({ k: "a;b" })).k;
+const controls = plain === "value" && semicolon === "a;b";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/lib/ini.js b/lib/ini.js
+index beb390d..aa2413d 100644
+--- a/lib/ini.js
++++ b/lib/ini.js
+@@ -226,3 +226,3 @@ const safe = val => {
+   }
+-  return val.split(';').join('\\\\;').split('#').join('\\\\#')
++  return val.replace(/\\\\(?=[\\\\;#])/g, '\\\\\\\\').split(';').join('\\\\;').split('#').join('\\\\#')
+ }
+`,
+  },
+  {
+    name: "fflate-gzip-old",
+    version: "0.8.4",
+    file: "src/index.ts",
+    line: 1954,
+    project: "fflate",
+    slug: "fflate-gzip-trailer",
+    title: "a gzip stream is inflated without its checksum, so corrupt data decodes without error",
+    summary:
+      "`gunzipSync` inflates the deflate body and never reads the eight byte trailer, so the CRC32 and the uncompressed size are not compared with the result: one flipped bit in the body returns the bytes with wrong content and no error, and a trailer that claims a shorter size silently cuts the output. zlib throws on both, and a caller that treats a successful `gunzipSync` as proof of integrity stores corrupted data. No CVE covers 0.8.4.",
+    example:
+      "the record decompresses a valid stream, the same stream with one bit flipped in its body, one whose trailer claims 100 bytes instead of 900, a stream with a file name field and a truncated stream. On 0.8.4 the corrupt and lying streams both decode without error; with the record's patch they throw, while the valid and named streams still decode and the truncated one still throws.",
+    cause:
+      "the trailer bytes are read only to compute the start of the payload and are never compared with what was inflated, and the declared size is trusted as the buffer length. The patch inflates, then rejects the stream when the result length disagrees with the trailer or its CRC32 does not match, using the same error code the function already raises for a bad header.",
+    action: "ReadGzipTrailer()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSilentCorruption",
+    property:
+      "the record decompresses a valid stream, a bit-flipped one, one with a lying size, one with a name field and a truncated one, and `noSilentCorruption` requires the corrupt and lying streams to be refused while the valid ones decode and the truncated one stays refused.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadGzipTrailer>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadGzipTrailer = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSilentCorruption = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { gzipSync, gunzipSync } from "./module.js";
+
+const original = new TextEncoder().encode("The quick brown fox jumps over the lazy dog. ".repeat(20));
+const valid = gzipSync(original);
+const same = (left, right) =>
+  left.length === right.length && left.every((value, index) => value === right[index]);
+const decode = (input) => {
+  try {
+    return { out: gunzipSync(input) };
+  } catch {
+    return { threw: true };
+  }
+};
+
+const corrupted = valid.slice();
+corrupted[20] ^= 1;
+
+const lying = valid.slice();
+new DataView(lying.buffer, lying.byteOffset, lying.byteLength).setUint32(lying.length - 4, 100, true);
+
+const name = [0x61, 0x2e, 0x74, 0x78, 0x74, 0x00];
+const named = new Uint8Array(valid.length + name.length);
+named.set(valid.subarray(0, 10));
+named[3] = 0x08;
+named.set(name, 10);
+named.set(valid.subarray(10), 10 + name.length);
+
+const truncated = valid.subarray(0, valid.length - 8);
+
+const corruptedResult = decode(corrupted);
+const lyingResult = decode(lying);
+const validResult = decode(valid);
+const namedResult = decode(named);
+
+const leaked = corruptedResult.threw !== true || lyingResult.threw !== true;
+const fixed = corruptedResult.threw === true && lyingResult.threw === true;
+const controls =
+  validResult.threw !== true &&
+  same(validResult.out, original) &&
+  namedResult.threw !== true &&
+  same(namedResult.out, original) &&
+  decode(truncated).threw === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index cb3d3eb..e41f14b 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1953,3 +1953,7 @@ export function gunzipSync(data: Uint8Array, opts?: GunzipOptions) {
+   if (sc < 0 || su > sc * 1032) err(6, 'invalid gzip data');
+-  return inflt(data.subarray(st, -8), { i: 2 }, opts && opts.out || new u8(su), opts && opts.dictionary);
++  const out = inflt(data.subarray(st, -8), { i: 2 }, opts && opts.out || new u8(su), opts && opts.dictionary);
++  const c = crc();
++  c.p(out);
++  if (out.length !== su || (c.d() >>> 0) !== b4(data, data.length - 8)) err(6, 'invalid gzip data');
++  return out;
+ }
+`,
+  },
+  {
+    name: "base64js-old",
+    version: "1.5.1",
+    file: "index.js",
+    line: 74,
+    project: "base64-js",
+    slug: "base64-js-invalid-chars",
+    title: "a character outside the alphabet decodes as zero bits instead of being skipped",
+    summary:
+      'every group of four characters is read through a reverse lookup table, and a character with no entry contributes six zero bits to the output instead of being skipped, so `toByteArray("aGVsbG8gd29ybGQ\\r")` returns the twelve bytes of the string plus a NUL where Node\'s `Buffer` returns the eleven real bytes, and `LA.t` decodes to `2c 00 2d` instead of `2c 0b`. A body split across lines throws outright, because the length check counts characters rather than data. No CVE covers 1.5.1.',
+    example:
+      "the record decodes five strings containing carriage returns, exclamation marks, newlines and dots, and compares each result with Node's own base64 decoder. On 1.5.1 three of them return bytes Node does not and one throws; with the record's patch every result matches Node, and the clean round trip, the length calculation and the re-encode are unchanged.",
+    cause:
+      "the length check only requires a multiple of four, so a junk character passes, and the group read shifts in a zero for the missing table entry. The patch drops characters that have no reverse mapping before measuring the string, accepts a final group of two or three characters, and decodes the cleaned string.",
+    action: "DecodeBase64()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noInjectedZeroBits",
+    property:
+      "the record decodes five strings with characters outside the alphabet and a clean one, and `noInjectedZeroBits` requires every result to match Node's decoder while the length calculation and the re-encode stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeBase64>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeBase64 = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noInjectedZeroBits = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { toByteArray, byteLength, fromByteArray } from "./module.js";
+
+const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+const reference = (input) => hex(Buffer.from(input, "base64"));
+const attempt = (input) => {
+  try {
+    return hex(toByteArray(input));
+  } catch {
+    return "throw";
+  }
+};
+
+const hostile = [
+  "aGVsbG8gd29ybGQ\\r",
+  "aGVsbG8gd29ybGQ!",
+  "aGVs\\nbG8=",
+  "LA.t",
+  "SGVsbG8sIFdvcmxkIQ!",
+];
+
+let acceptedWrong = false;
+let matchesReference = true;
+for (const input of hostile) {
+  const got = attempt(input);
+  const want = reference(input);
+  if (got !== want) matchesReference = false;
+  if (got !== "throw" && got !== want) acceptedWrong = true;
+}
+
+const clean = "SGVsbG8sIFdvcmxkIQ==";
+const cleanBytes = toByteArray(clean);
+const controls =
+  hex(cleanBytes) === reference(clean) &&
+  byteLength(clean) === cleanBytes.length &&
+  fromByteArray(cleanBytes) === clean &&
+  byteLength("aGVsbG8gd29ybGQ=") === 11 &&
+  hex(toByteArray("aGVsbG8gd29ybGQ=")) === reference("aGVsbG8gd29ybGQ=");
+
+console.log(JSON.stringify({ leaked: acceptedWrong, fixed: matchesReference, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 0599f3e..bdbbe30 100644
+--- a/index.js
++++ b/index.js
+@@ -21,6 +21,19 @@ revLookup['_'.charCodeAt(0)] = 63
+ 
++function stripInvalid (b64) {
++  var cleaned = ''
++
++  for (var i = 0; i < b64.length; ++i) {
++    var code = b64.charCodeAt(i)
++    if (code === 61 || revLookup[code] !== undefined) cleaned += b64[i]
++  }
++
++  return cleaned
++}
++
+ function getLens (b64) {
++  b64 = stripInvalid(b64)
++
+   var len = b64.length
+ 
+-  if (len % 4 > 0) {
++  if (len % 4 === 1) {
+     throw new Error('Invalid string. Length must be a multiple of 4')
+@@ -33,7 +46,5 @@ function getLens (b64) {
+ 
+-  var placeHoldersLen = validLen === len
+-    ? 0
+-    : 4 - (validLen % 4)
++  var placeHoldersLen = (4 - (validLen % 4)) % 4
+ 
+-  return [validLen, placeHoldersLen]
++  return [validLen, placeHoldersLen, b64]
+ }
+@@ -57,2 +68,3 @@ function toByteArray (b64) {
+   var placeHoldersLen = lens[1]
++  b64 = lens[2]
+ 
+`,
+  },
 ];
