@@ -625,6 +625,7 @@ const matchFcnConst = (state: ParserState) => {
 };
 
 const getStepLevel = (token: SanyToken) => {
+  // Deviation from SANY: TLAplusParser#getLevel reads the level with Integer.parseInt, so a step level past 2147483647 throws NumberFormatException; tla-ts checks the level.
   if (token.image[1] === "*") return -1;
   return token.image[1] === "+" ? -2 : Number.parseInt(token.image.slice(1));
 };
