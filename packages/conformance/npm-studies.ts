@@ -274143,7 +274143,7 @@ index 81ae857..08818ba 100755
     slug: "validator-isurl-backslash-allowlist",
     title: "the url host allowlist accepts a backslash before the at sign",
     summary:
-      "browsers read a backslash in an http url as a slash, so `http://evil.com@good.com` has the host `evil.com` and the path `/@good.com`, while `isURL` splits the authority on the at sign and reads the host as `good.com`, so a `host_whitelist` of `good.com` passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`, and the check is what stops a proxy or an image loader from fetching an internal host. No CVE covers 13.15.35.",
+      "browsers read a backslash in an http url as a slash, so `http://evil.com\\@good.com` has the host `evil.com` and the path `/@good.com`, while `isURL` splits the authority on the at sign and reads the host as `good.com`, so a `host_whitelist` of `good.com` passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`, and the check is what stops a proxy or an image loader from fetching an internal host. No CVE covers 13.15.35.",
     example:
       "the record asks `isURL` about a url with a backslash before the at sign under a strict allowlist, then four ordinary urls that the allowlist must accept or reject. On 13.15.35 the backslash url passes the allowlist even though `new URL` reports `evil.com`; with the record's patch it is rejected and the ordinary urls keep their verdicts.",
     cause:
