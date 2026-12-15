@@ -273916,4 +273916,222 @@ index 025f6c3..65995fe 100644
  
 `,
   },
+  {
+    name: "yargs-choices-old",
+    version: "18.2.1",
+    file: "lib/validation.ts",
+    line: 268,
+    project: "yargs",
+    slug: "yargs-choices-rewritten-key",
+    title: "choices validation is skipped for option keys the parser rewrites",
+    summary:
+      "yargs checks a choices list by looking up the argument under the exact key passed to `option()`, but the parser stores a dotted key as a nested object and, under `strip-dashed`, stores a dashed key under its camel case spelling, so the lookup yields `undefined` and every value passes. A cli that trusts `choices` to reject bad input accepts values that are not in the list and hands them to the rest of the program, which then takes a branch it never validated. No CVE covers 18.2.1.",
+    example:
+      "the record parses an invalid value for a dotted option and for an option whose key the parser renames, then five valid and invalid parses of ordinary options. On 18.2.1 both rewritten keys are accepted; with the record's patch both are rejected, and the ordinary cases keep their results.",
+    cause:
+      "the check walks the keys of the parsed argument object and reads the value under the registered key, so no key matches once the parser has nested the value or renamed it, and the existing skip for `undefined` hides the miss. The patch resolves the registered key through the parser configuration and the dotted path before reading it.",
+    action: "ParseChoices()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noChoicesLeak",
+    property:
+      "the record parses two invalid values under rewritten option keys and five ordinary valid or invalid values, and `noChoicesLeak` requires the rewritten keys to be rejected while the ordinary cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseChoices>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseChoices = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noChoicesLeak = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const createYargs = loaded.default ?? loaded;
+
+const accepted = (argv, configure) => {
+  const yargs = createYargs(argv, process.cwd(), undefined);
+  yargs.exitProcess(false);
+  yargs.fail(() => {
+    throw new Error("rejected");
+  });
+  try {
+    configure(yargs).parse();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const dottedInvalid = accepted(["--cache.strategy=disk"], instance =>
+  instance.option("cache.strategy", { choices: ["memory"] })
+);
+const stripDashedInvalid = accepted(["--output-format=xml"], instance =>
+  instance
+    .parserConfiguration({ "strip-dashed": true })
+    .option("output-format", { choices: ["json", "text"] })
+);
+
+const controls =
+  accepted(["--cache.strategy=memory"], instance =>
+    instance.option("cache.strategy", { choices: ["memory"] })
+  ) === true &&
+  accepted(["--mode=zzz"], instance =>
+    instance.option("mode", { choices: ["a"] })
+  ) === false &&
+  accepted(["--mode=a"], instance =>
+    instance.option("mode", { choices: ["a"] })
+  ) === true &&
+  accepted(["--f=zzz"], instance =>
+    instance.option("foo", { alias: "f", choices: ["a"] })
+  ) === false &&
+  accepted(["--x=a", "--x=zzz"], instance =>
+    instance.array("x").choices("x", ["a"])
+  ) === false;
+
+console.log(JSON.stringify({ leaked: dottedInvalid || stripDashedInvalid, fixed: !dottedInvalid && !stripDashedInvalid, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/validation.ts b/lib/validation.ts
+index cec9dfd..21a5c6a 100644
+--- a/lib/validation.ts
++++ b/lib/validation.ts
+@@ -267,8 +267,25 @@ export function validation(
+ 
+-    Object.keys(argv).forEach(key => {
+-      if (
+-        specialKeys.indexOf(key) === -1 &&
+-        Object.prototype.hasOwnProperty.call(options.choices, key)
+-      ) {
+-        [].concat(argv[key]).forEach(value => {
++    // The parser renames keys ('strip-dashed') and nests values ('dot-notation'),
++    // so a choices key does not have to be a key of argv.
++    const getArgvValue = (key: string): any => {
++      if (Object.prototype.hasOwnProperty.call(argv, key)) {
++        return argv[key];
++      }
++
++      const parserKey = yargs.getInternalMethods().getParserConfiguration()[
++        'strip-dashed'
++      ]
++        ? shim.Parser.camelCase(key)
++        : key;
++
++      return parserKey.split('.').reduce<any>(
++        (value, part) =>
++          typeof value === 'object' && value !== null ? value[part] : undefined,
++        argv as any
++      );
++    };
++
++    Object.keys(options.choices).forEach(key => {
++      if (specialKeys.indexOf(key) === -1) {
++        [].concat(getArgvValue(key)).forEach(value => {
+           // TODO case-insensitive configurability
+`,
+  },
+  {
+    name: "wrapansi-width-old",
+    version: "10.0.2",
+    file: "index.js",
+    line: 596,
+    project: "wrap-ansi",
+    slug: "wrap-ansi-unbounded-row",
+    title: "a row grows past the column limit when a zero width character follows a space",
+    summary:
+      "wrap-ansi appends the separator space between words without checking that the row still fits, so a following word made only of zero width characters is added past the requested width and the returned row is one or more columns too wide; with a tab and hard wrapping the excess grows to the whole tab stop. A caller that reserved columns for the text, such as a table cell, a bordered box or a progress line, renders misaligned output that can run past the terminal edge. No CVE covers 10.0.2.",
+    example:
+      "the record wraps three strings whose last word is zero width and six ordinary strings, measuring each row with the package's own width function. On 10.0.2 the three rows are wider than the limit; with the record's patch every row fits and the ordinary strings keep their exact output.",
+    cause:
+      "the separator space is appended with no width guard, and a zero width word passes the word break test because that test needs a positive width, so a space that sits before a zero width grapheme is never trimmed back. The patch skips the separator when the row already fills the column limit.",
+    action: "WrapLine()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWidthOverflow",
+    property:
+      "the record wraps three strings with a zero width tail and six ordinary strings, and `noWidthOverflow` requires every row to fit the column limit while the ordinary strings keep their exact output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WrapLine>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-wrapansi.js",
+    dependencies: ["ansi-styles@6.2.3", "string-width@8.3.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WrapLine = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWidthOverflow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const wrapAnsi = loaded.default ?? loaded;
+const stringWidth = loaded.stringWidth;
+
+const widestRow = (text) => Math.max(...text.split("\\n").map((row) => stringWidth(row)));
+
+const hardOverflow = widestRow(wrapAnsi("aaa \\u200b", 3, { hard: true })) > 3;
+const softOverflow = widestRow(wrapAnsi("aa  \\u200b", 3)) > 3;
+
+const controls =
+  wrapAnsi("aaaa bbbb", 4, { hard: true }) === "aaaa\\nbbbb" &&
+  wrapAnsi("a  b", 10, { trim: false }) === "a  b" &&
+  wrapAnsi("aaaaa", 3) === "aaaaa" &&
+  wrapAnsi("ab cd", 5) === "ab cd" &&
+  widestRow(wrapAnsi("ab cd ef", 5)) === 5 &&
+  wrapAnsi("\\u001b[31maa\\u001b[39m b", 2, { hard: true }) === "\\u001b[31maa\\u001b[39m\\nb";
+
+console.log(JSON.stringify({ leaked: hardOverflow || softOverflow, fixed: !hardOverflow && !softOverflow, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 81ae857..08818ba 100755
+--- a/index.js
++++ b/index.js
+@@ -595,3 +595,3 @@ const exec = (string, columns, options = {}) => {
+ 
+-			if (rowLength > 0 || options.trim === false) {
++			if ((rowLength > 0 || options.trim === false) && rowLength < columns) {
+ 				rows[rows.length - 1] += ' ';
+`,
+  },
 ];

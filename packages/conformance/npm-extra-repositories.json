@@ -1123,5 +1123,15 @@
     "name": "vue-attr-name-old",
     "repository": "https://github.com/vuejs/core.git",
     "commit": "4d464dc86a2861b6bc2aff36c3a5850ccb2d3f7c"
+  },
+  {
+    "name": "yargs-choices-old",
+    "repository": "https://github.com/yargs/yargs.git",
+    "commit": "91f8e293285dc4b9932d6004a998de9734e67cd7"
+  },
+  {
+    "name": "wrapansi-width-old",
+    "repository": "https://github.com/chalk/wrap-ansi.git",
+    "commit": "4e44ec236852ac3ca28a554dbc3b5fc396346f1d"
   }
 ]
