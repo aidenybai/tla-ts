@@ -265230,4 +265230,104 @@ index 765c4d04..a7e509e8 100644
        )
 `,
   },
+  {
+    name: "fxp-name-old",
+    version: "5.12.1",
+    file: "src/xmlparser/OrderedObjParser.js",
+    line: 907,
+    project: "fast-xml-parser",
+    slug: "fast-xml-parser-element-names",
+    title: "an element named constructor makes the whole document unparseable",
+    summary:
+      "`new XMLParser().parse('<r><constructor>c</constructor></r>')` throws, and so does any document using `prototype` or `__proto__` as an element or attribute name. The name guard throws before it consults `onDangerousProperty`, the option the library provides for exactly these names, so no configuration can parse such a document, while the node layer already renames `__proto__` to `#__proto__` and needs no guard at all. No CVE covers 5.12.1.",
+    example:
+      "the record parses one element named `constructor`, one named `prototype` and one named `__proto__`, then checks an ordinary element. On 5.12.1 the first two throw; with the record's patch `constructor` and `prototype` keep their names, `__proto__` lands under `#__proto__` as the node layer already stores it, the result's prototype is still `Object.prototype`, and `Object.prototype` itself gains nothing.",
+    cause:
+      "`sanitizeName` tests the three critical names first and throws, and only the other dangerous names reach `onDangerousProperty`; the throw is redundant because `XmlNode.add` already maps `__proto__` to `#__proto__`, and `constructor` and `prototype` are ordinary writable properties that an own assignment shadows. The patch sends both lists to the option, whose default keeps every name, so a `constructor` element parses to `constructor`.",
+    action: "parseElement()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "parsesLegalNames",
+    property:
+      "the record parses elements named after the three critical properties and an ordinary element, and `parsesLegalNames` requires the first two to keep their names, the third to stay under the library's own `#__proto__` key, the prototypes to stay clean and the ordinary element to be unaffected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseElement>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/fxp.js",
+    dependencies: [
+      "@nodable/entities@3.1.0",
+      "fast-xml-builder@1.3.2",
+      "is-unsafe@2.0.3",
+      "path-expression-matcher@1.6.2",
+      "strnum@2.5.1",
+      "xml-naming@0.3.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseElement = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const parsesLegalNames = () => !tested || (!leaked && fixed && controls);`,
+    record: `const { XMLParser } = await import("./module.js");
+
+const parse = (xml) => {
+  try {
+    return new XMLParser().parse(xml);
+  } catch (error) {
+    return "threw";
+  }
+};
+
+const constructorElement = parse("<r><constructor>c</constructor></r>");
+const prototypeElement = parse("<r><prototype>p</prototype></r>");
+const protoNamed = parse("<r><__proto__>v</__proto__></r>");
+
+const leaked = constructorElement === "threw" || prototypeElement === "threw";
+const fixed =
+  !leaked &&
+  constructorElement.r.constructor === "c" &&
+  prototypeElement.r.prototype === "p" &&
+  protoNamed.r["#__proto__"] === "v" &&
+  Object.getPrototypeOf(constructorElement.r) === Object.prototype;
+const controls =
+  parse("<r><ok>1</ok></r>").r.ok === 1 &&
+  ({}).c === undefined &&
+  ({}).p === undefined &&
+  ({}).v === undefined;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/src/xmlparser/OrderedObjParser.js b/src/xmlparser/OrderedObjParser.js
+index 2cd0362..3f53d90 100644
+--- a/src/xmlparser/OrderedObjParser.js
++++ b/src/xmlparser/OrderedObjParser.js
+@@ -906,5 +906,3 @@ function transformTagName(fn, tagName, tagExp, options) {
+ function sanitizeName(name, options) {
+-  if (criticalProperties.includes(name)) {
+-    throw new Error(\`[SECURITY] Invalid name: "\${name}" is a reserved JavaScript keyword that could cause prototype pollution\`);
+-  } else if (DANGEROUS_PROPERTY_NAMES.includes(name)) {
++  if (criticalProperties.includes(name) || DANGEROUS_PROPERTY_NAMES.includes(name)) {
+     return options.onDangerousProperty(name);
+`,
+  },
 ];
