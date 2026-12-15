@@ -1028,5 +1028,15 @@
     "name": "jwt-audience-old",
     "repository": "https://github.com/auth0/node-jsonwebtoken.git",
     "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
+  },
+  {
+    "name": "jsxss-attr-old",
+    "repository": "https://github.com/leizongmin/js-xss.git",
+    "commit": "a76f7f06d30ce83a8a064b0b3b41feddc8d8899b"
+  },
+  {
+    "name": "jsdom-nested-old",
+    "repository": "https://github.com/jsdom/jsdom.git",
+    "commit": "9ee247c02ae693a29eff4ecd1f610b313d62790b"
   }
 ]

@@ -271179,4 +271179,336 @@ index cdbfdc4..bdc4bc4 100644
          });
 `,
   },
+  {
+    name: "jsxss-attr-old",
+    version: "1.0.17",
+    file: "lib/parser.js",
+    line: 170,
+    project: "js-xss",
+    slug: "js-xss-attribute-quadratic",
+    title: "a tag with many attributes takes quadratic time to sanitise",
+    summary:
+      "`parseAttr` rewrites the whole attribute string once per whitespace character, so one tag holding 16,000 attributes keeps the sanitiser busy for about five seconds, 32,000 attributes for twenty seconds and 128,000 attributes for minutes. The sanitiser only ever sees untrusted markup, so a single crafted tag stalls the process filtering it, and the cost grows with the square of the attribute count. No CVE covers 1.0.17.",
+    example:
+      "the record times one tag with 12,000 attributes, then checks that an event handler is dropped, a safe link is kept and a `javascript:` link is blanked. On 1.0.17 the timed tag takes seconds; with the record's patch it stays well under the quarter-second bound, and the three sanitising results are unchanged.",
+    cause:
+      "the whitespace normalisation runs inside the character loop, so every space allocates a new copy of the entire remaining attribute string. The replacement preserves the string length, so the patch hoists it above the loop: every index the loop uses is unchanged, and the sanitiser's output is byte-identical across 30,000 generated inputs.",
+    action: "SanitizeAttributes()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "sanitizesInLinearTime",
+    property:
+      "the record times a tag with 12,000 attributes and checks three ordinary sanitiser results, and `sanitizesInLinearTime` requires the timed run to stay under a quarter second with those results unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SanitizeAttributes>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["cssfilter@0.0.10"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SanitizeAttributes = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const sanitizesInLinearTime = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import xss from "./module.js";
+
+const filterXSS = xss.filterXSS ?? xss.default?.filterXSS ?? xss;
+
+const elapsedMs = () => {
+  const start = process.hrtime.bigint();
+  filterXSS("<a " + "b=c ".repeat(12000) + ">x</a>");
+  return Number(process.hrtime.bigint() - start) / 1e6;
+};
+
+const isSlow = elapsedMs() > 250;
+
+const text = filterXSS('<div onclick="alert(1)">x & y</div>');
+const link = filterXSS('<a href="https://example.com" title="t">x</a>');
+const scheme = filterXSS('<a href="javascript:alert(1)">x</a>');
+
+const controls =
+  text === "<div>x & y</div>" &&
+  link === '<a href="https://example.com" title="t">x</a>' &&
+  scheme === "<a href>x</a>";
+
+console.log(JSON.stringify({ leaked: isSlow, fixed: !isSlow, controls }));
+process.exit(0);`,
+    patch: `diff --git a/lib/parser.js b/lib/parser.js
+index 8d147b5..52b77b5 100644
+--- a/lib/parser.js
++++ b/lib/parser.js
+@@ -142,2 +142,4 @@ function parseAttr(html, onAttr) {
+   // 逐个分析字符
++  html = html.replace(/\\s|\\n|\\t/g, " ");
++
+   for (var i = 0; i < len; i++) {
+@@ -169,3 +171,2 @@ function parseAttr(html, onAttr) {
+     if (/\\s|\\n|\\t/.test(c)) {
+-      html = html.replace(/\\s|\\n|\\t/g, " ");
+       if (tmpName === false) {
+`,
+  },
+  {
+    name: "jsdom-nested-old",
+    version: "31.3.0",
+    file: "lib/jsdom/living/nodes/Node-impl.js",
+    line: 1092,
+    project: "jsdom",
+    slug: "jsdom-nested-ancestor-walk",
+    title: "parsing nested markup takes quadratic time because every insertion walks its ancestors",
+    summary:
+      "building a document from 32,000 nested `div` elements, 160 KB of markup, keeps jsdom busy for about a minute: 8,000 take 2.7 seconds, 16,000 take 18 seconds and 32,000 take 63. Each inserted node walks its whole ancestor chain four times, for mutation records, radio groups, shadow roots and cache invalidation, so a nested markup bomb stalls any server that parses untrusted HTML, with or without a sanitiser behind it. No CVE covers 31.3.0.",
+    example:
+      "the record times a parse of 12,000 nested elements, then checks that an element serialises back unchanged, that a registered observer still sees an insertion, that a live collection still grows, that a radio group still unchecks the first input and that a slot still receives a node. On 31.3.0 the timed parse takes seconds; with the record's patch it stays under the third-of-a-second bound and the five behaviours are unchanged.",
+    cause:
+      "`_insert` performs four bookkeeping walks towards the root for every appended node, and each can only find something when a mutation observer is registered, a live collection exists or the document has a shadow root. The patch records whether anything is watching or whether a shadow root exists, and skips each walk when nothing can observe it, which leaves the walks intact for documents that do use them.",
+    action: "ParseNestedMarkup()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "parsesInLinearTime",
+    property:
+      "the record times a parse of 12,000 nested elements and checks five observable behaviours, and `parsesInLinearTime` requires the timed parse to stay under a third of a second with those behaviours unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseNestedMarkup>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/api.js",
+    dependencies: [
+      "@exodus/bytes@1.16.0",
+      "bcp-47@3.0.1",
+      "bcp-47-match@3.0.0",
+      "character-entities@2.0.2",
+      "data-urls@8.0.0",
+      "decimal.js@10.6.0",
+      "html-encoding-sniffer@7.0.0",
+      "is-potential-custom-element-name@1.0.1",
+      "lru-cache@11.6.0",
+      "parse5-parser-stream@8.1.1",
+      "parse5@8.1.1",
+      "saxes@6.0.0",
+      "tough-cookie@6.1.1",
+      "undici@8.14.1",
+      "w3c-xmlserializer@6.0.0",
+      "webidl-conversions@8.0.1",
+      "whatwg-mimetype@5.0.0",
+      "whatwg-url@17.3.2",
+      "xml-name-validator@5.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseNestedMarkup = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const parsesInLinearTime = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { JSDOM } = loaded.default ?? loaded;
+
+const elapsedMs = () => {
+  const start = process.hrtime.bigint();
+  new JSDOM("<div>".repeat(12000));
+  return Number(process.hrtime.bigint() - start) / 1e6;
+};
+
+const isSlow = elapsedMs() > 300;
+
+const page = new JSDOM('<!doctype html><body><p id="t">a</p></body>');
+const document = page.window.document;
+const body = document.body;
+
+const plain = document.createElement("div");
+plain.className = "c";
+plain.textContent = "hello";
+body.appendChild(plain);
+const keptMarkup = body.lastElementChild.outerHTML === '<div class="c">hello</div>';
+
+const observer = new page.window.MutationObserver(() => {});
+observer.observe(body, { childList: true, subtree: true });
+body.appendChild(document.createElement("b"));
+const sawInsertion = observer.takeRecords().length === 1;
+
+const spans = document.getElementsByTagName("span");
+const before = spans.length;
+body.appendChild(document.createElement("span"));
+const liveList = spans.length === before + 1;
+
+const radioForm = document.createElement("form");
+const first = document.createElement("input");
+first.type = "radio";
+first.name = "g";
+first.checked = true;
+const second = document.createElement("input");
+second.type = "radio";
+second.name = "g";
+second.checked = true;
+radioForm.appendChild(first);
+radioForm.appendChild(second);
+body.appendChild(radioForm);
+const grouped = first.checked === false && second.checked === true;
+
+const host = document.createElement("div");
+const shadow = host.attachShadow({ mode: "open" });
+shadow.innerHTML = "<slot></slot>";
+body.appendChild(host);
+host.appendChild(document.createElement("i"));
+const slotted = shadow.querySelector("slot").assignedNodes().length === 1;
+
+const controls = keptMarkup && sawInsertion && liveList && grouped && slotted;
+
+console.log(JSON.stringify({ leaked: isSlow, fixed: !isSlow, controls }));
+process.exit(0);`,
+    patch: `diff --git a/lib/jsdom/living/helpers/form-controls.js b/lib/jsdom/living/helpers/form-controls.js
+index 05509347..c787d3f6 100644
+--- a/lib/jsdom/living/helpers/form-controls.js
++++ b/lib/jsdom/living/helpers/form-controls.js
+@@ -316,3 +316,15 @@ exports.sanitizeValueByType = (input, val) => {
+ exports.updateRadioButtonGroupsForTreeChange = (root, parent) => {
+-  if (closest(parent, "form") === null) {
++  let hasCheckedRadio = false;
++  for (const element of root._inclusiveDescendants()) {
++    if (
++      element._namespaceURI === HTML_NS &&
++      element._localName === "input" &&
++      element._checkedness
++    ) {
++      hasCheckedRadio = true;
++      break;
++    }
++  }
++
++  if (!hasCheckedRadio || closest(parent, "form") === null) {
+     return;
+diff --git a/lib/jsdom/living/helpers/mutation-observers.js b/lib/jsdom/living/helpers/mutation-observers.js
+index f1944744..8e23b62c 100644
+--- a/lib/jsdom/living/helpers/mutation-observers.js
++++ b/lib/jsdom/living/helpers/mutation-observers.js
+@@ -48,2 +48,7 @@ function queueMutationRecord(
+ ) {
++  // Without a registered observer the ancestor walk below can only find nothing.
++  if (!target._ownerDocument._hasWatchers) {
++    return;
++  }
++
+   // This is a hot path, and measurements show that avoiding the spec's interested-observers map for zero or one
+diff --git a/lib/jsdom/living/mutation-observer/MutationObserver-impl.js b/lib/jsdom/living/mutation-observer/MutationObserver-impl.js
+index dc8f8bba..223b8962 100644
+--- a/lib/jsdom/living/mutation-observer/MutationObserver-impl.js
++++ b/lib/jsdom/living/mutation-observer/MutationObserver-impl.js
+@@ -84,2 +84,3 @@ class MutationObserverImpl {
+       this._nodeList.append(target);
++      target._ownerDocument._hasWatchers = true;
+     }
+diff --git a/lib/jsdom/living/nodes/Document-impl.js b/lib/jsdom/living/nodes/Document-impl.js
+index c74f2590..5cf2743c 100644
+--- a/lib/jsdom/living/nodes/Document-impl.js
++++ b/lib/jsdom/living/nodes/Document-impl.js
+@@ -226,2 +226,6 @@ class DocumentImpl extends NodeImpl {
+     this._ownerDocument = this;
++    // Set once anything outside the tree could read a node's version or be told about a mutation:
++    // a live collection, a memoized query, or a registered mutation observer.
++    this._hasWatchers = false;
++    this._hasShadowRoots = false;
+     // XPath iterators track tree, attribute and character data mutations throughout
+@@ -1420,2 +1424,5 @@ class DocumentImpl extends NodeImpl {
+     if (oldDocument !== newDocument) {
++      newDocument._hasWatchers ||= oldDocument._hasWatchers;
++      newDocument._hasShadowRoots ||= oldDocument._hasShadowRoots;
++
+       for (const inclusiveDescendant of node._shadowIncludingInclusiveDescendants()) {
+diff --git a/lib/jsdom/living/nodes/Element-impl.js b/lib/jsdom/living/nodes/Element-impl.js
+index 096f462f..97452a94 100644
+--- a/lib/jsdom/living/nodes/Element-impl.js
++++ b/lib/jsdom/living/nodes/Element-impl.js
+@@ -462,2 +462,3 @@ class ElementImpl extends NodeImpl {
+     this._shadowRoot = shadow;
++    this._ownerDocument._hasShadowRoots = true;
+     this._invalidateSelectorState();
+diff --git a/lib/jsdom/living/nodes/HTMLCollection-impl.js b/lib/jsdom/living/nodes/HTMLCollection-impl.js
+index a7f65492..0ad89277 100644
+--- a/lib/jsdom/living/nodes/HTMLCollection-impl.js
++++ b/lib/jsdom/living/nodes/HTMLCollection-impl.js
+@@ -11,2 +11,3 @@ exports.implementation = class HTMLCollectionImpl {
+     this._query = privateData.query;
++    this._element._ownerDocument._hasWatchers = true;
+ 
+diff --git a/lib/jsdom/living/nodes/Node-impl.js b/lib/jsdom/living/nodes/Node-impl.js
+index ee6c1f47..de08dfa2 100644
+--- a/lib/jsdom/living/nodes/Node-impl.js
++++ b/lib/jsdom/living/nodes/Node-impl.js
+@@ -244,2 +244,3 @@ class NodeImpl extends EventTargetImpl {
+       this.#memoizedQueries = createMemoizedQueries();
++      this._ownerDocument._hasWatchers = true;
+     }
+@@ -500,5 +501,7 @@ class NodeImpl extends EventTargetImpl {
+     this.#memoizedQueries = null;
+-    for (let ancestor = this; ancestor !== null; ancestor = ancestor.parentNode) {
+-      ancestor._version++;
+-      ancestor.#memoizedQueries = null;
++    if (this._ownerDocument._hasWatchers) {
++      for (let ancestor = this; ancestor !== null; ancestor = ancestor.parentNode) {
++        ancestor._version++;
++        ancestor.#memoizedQueries = null;
++      }
+     }
+@@ -1082,5 +1085,7 @@ class NodeImpl extends EventTargetImpl {
+ 
+-      const root = node.getRootNode();
+-      if (isShadowRoot(root)) {
+-        assignSlotableForTree(root);
++      if (this._ownerDocument._hasShadowRoots) {
++        const root = node.getRootNode();
++        if (isShadowRoot(root)) {
++          assignSlotableForTree(root);
++        }
+       }
+diff --git a/lib/jsdom/living/nodes/NodeList-impl.js b/lib/jsdom/living/nodes/NodeList-impl.js
+index 104d2996..01df5962 100644
+--- a/lib/jsdom/living/nodes/NodeList-impl.js
++++ b/lib/jsdom/living/nodes/NodeList-impl.js
+@@ -15,2 +15,3 @@ exports.implementation = class NodeListImpl {
+       this._query = privateData.query;
++      this._element._ownerDocument._hasWatchers = true;
+       this._update();
+`,
+  },
 ];
