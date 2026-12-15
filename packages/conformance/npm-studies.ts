@@ -285699,4 +285699,152 @@ index 12f1261..153b664 100644
        }
 `,
   },
+  {
+    name: "prism-markup-old",
+    version: "1.30.0",
+    file: "components/prism-markup.js",
+    line: 35,
+    project: "prismjs",
+    slug: "prismjs-markup-quadratic",
+    title:
+      "an unclosed start tag makes the highlighter walk the rest of the block for every position",
+    summary:
+      "the markup grammar accepts a tag attribute name that may contain a less than sign, so a start tag that never reaches its closing bracket reads every later tag as another attribute and the pattern engine retries at every position of the block. A sixty four kilobyte block of unclosed tags takes seconds instead of a millisecond, and the grammar is reused by the html, svg, xml and markdown languages, so a page that highlights user code hangs. No CVE covers 1.30.0.",
+    example:
+      "the record highlights a sixty four kilobyte block of unclosed start tags against a four hundred millisecond budget, then a closed tag and a comment for the controls. On 1.30.0 the long block takes several seconds; with the record's patch it finishes well inside the budget, and the closed tag and comment keep their tokens.",
+    cause:
+      "the attribute name class admits the less than sign, which only appears in a tag when the tag is unclosed, so the scan keeps growing and gives back one character at a time from every start position. The patch removes that character from the class.",
+    action: "RunRecord()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "markupHighlightStaysLinear",
+    property:
+      "the record highlights one long block, one closed tag and one comment, and `markupHighlightStaysLinear` requires the long block to stay inside the budget while the tag and comment keep their tokens.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RunRecord>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-prism.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RunRecord = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const markupHighlightStaysLinear = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const result = loaded.probe();
+
+const leaked = result.elapsed > 400;
+const fixed = result.elapsed <= 400;
+
+const controls =
+  result.tag.indexOf("token tag") !== -1 && result.comment.indexOf("token comment") !== -1;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/components/prism-markup.js b/components/prism-markup.js
+index 651c62ee..d6857bb7 100644
+--- a/components/prism-markup.js
++++ b/components/prism-markup.js
+@@ -34,3 +34,3 @@ Prism.languages.markup = {
+ 	'tag': {
+-		pattern: /<\\/?(?!\\d)[^\\s>\\/=$<%]+(?:\\s(?:\\s*[^\\s>\\/=]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s'">=]+(?=[\\s>]))|(?=[\\s/>])))+)?\\s*\\/?>/,
++		pattern: /<\\/?(?!\\d)[^\\s>\\/=$<%]+(?:\\s(?:\\s*[^\\s>\\/=<]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s'">=]+(?=[\\s>]))|(?=[\\s/>])))+)?\\s*\\/?>/,
+ 		greedy: true,
+`,
+  },
+  {
+    name: "hljs-ini-old",
+    version: "11.13.0",
+    file: "src/languages/ini.js",
+    line: 107,
+    project: "highlight.js",
+    slug: "highlightjs-ini-quadratic",
+    title: "a long bare word makes the ini grammar read every position as a possible key",
+    summary:
+      "the ini grammar matches a key followed by an equals sign, so inside a long run of letters with no equals sign the matcher reads to the end of the run, gives back one character at a time and starts again at the next position. A thirty two kilobyte word takes seconds instead of milliseconds, and the automatic language guess spends most of its budget in this grammar, so highlighting a file with one long line stalls. No CVE covers 11.13.0.",
+    example:
+      "the record highlights a thirty two kilobyte bare word against a four hundred millisecond budget, then a short assignment for the control. On 11.13.0 the long word takes seconds; with the record's patch it finishes well inside the budget, and the assignment keeps its markup.",
+    cause:
+      "the key pattern can begin at any position and reads greedily to the end of the run before failing its lookahead, so the work grows with the square of the run length. The patch anchors the key to the start of a line, which is where a key can begin.",
+    action: "RunRecord()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "iniHighlightStaysLinear",
+    property:
+      "the record highlights one long word and one assignment, and `iniHighlightStaysLinear` requires the long word to stay inside the budget while the assignment keeps its markup.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RunRecord>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-hljs.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RunRecord = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const iniHighlightStaysLinear = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const result = loaded.probe();
+
+const leaked = result.elapsed > 400;
+const fixed = result.elapsed <= 400;
+
+const controls = result.sample.indexOf("a") !== -1 && result.sample.length > 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/languages/ini.js b/src/languages/ini.js
+index 5d3d96f3..5f16a143 100644
+--- a/src/languages/ini.js
++++ b/src/languages/ini.js
+@@ -106,3 +106,3 @@ export default function(hljs) {
+   const DOTTED_KEY = regex.concat(
+-    ANY_KEY, '(\\\\s*\\\\.\\\\s*', ANY_KEY, ')*',
++    /^[ \\t]*/, ANY_KEY, '(\\\\s*\\\\.\\\\s*', ANY_KEY, ')*',
+     regex.lookahead(/\\s*=\\s*[^#\\s]/)
+`,
+  },
 ];

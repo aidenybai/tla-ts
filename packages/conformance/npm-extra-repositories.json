@@ -1598,5 +1598,15 @@
     "name": "fmw-host-old",
     "repository": "https://github.com/delvedor/find-my-way.git",
     "commit": "0458a1e44c025f664fd9c1e08f8f83703c1b1090"
+  },
+  {
+    "name": "prism-markup-old",
+    "repository": "https://github.com/PrismJS/prism.git",
+    "commit": "76dde18a575831c91491895193f56081ac08b0c5"
+  },
+  {
+    "name": "hljs-ini-old",
+    "repository": "https://github.com/highlightjs/highlight.js.git",
+    "commit": "8c9ed72808fb2a58180a0f2a128262a0cb67280b"
   }
 ]
