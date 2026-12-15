@@ -270,7 +270,58 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   };
 };
 
-const readModule = (prepared: PreparedModule) => {
+const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: readonly string[]) => {
+  const isLeaf = new Uint8Array(tables.nameIds.size);
+  for (let index = 0; index < leaves.length; index++) {
+    const id = tables.nameIds.get(leaves[index]);
+    if (id !== undefined) isLeaf[id] = 1;
+  }
+  const keptNames = new Uint8Array(tables.nameIds.size);
+  const pending: number[] = [];
+  const keepName = (id: number) => {
+    if (keptNames[id] === 1) return;
+    keptNames[id] = 1;
+    if (isLeaf[id] === 0) pending.push(id);
+  };
+  for (let index = 0; index < names.length; index++) {
+    const id = tables.nameIds.get(names[index]);
+    if (id !== undefined) keepName(id);
+  }
+  for (let index = 0; index < tables.rootReadIds.length; index++) {
+    keepName(tables.rootReadIds[index]);
+  }
+  const keptUnits = new Uint8Array(tables.unitNameOffsets.length - 1);
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    const end = tables.nameUnitOffsets[name + 1];
+    for (let position = tables.nameUnitOffsets[name]; position < end; position++) {
+      const unit = tables.nameUnitData[position];
+      if (keptUnits[unit] === 1) continue;
+      keptUnits[unit] = 1;
+      const readEnd = tables.unitReadOffsets[unit + 1];
+      for (let read = tables.unitReadOffsets[unit]; read < readEnd; read++) {
+        keepName(tables.unitReadData[read]);
+      }
+    }
+  }
+  for (let unit = 0; unit < keptUnits.length; unit++) {
+    if (keptUnits[unit] === 1) continue;
+    const start = tables.unitNameOffsets[unit];
+    const end = tables.unitNameOffsets[unit + 1];
+    if (start === end) {
+      keptUnits[unit] = 1;
+      continue;
+    }
+    for (let position = start; position < end; position++) {
+      if (keptNames[tables.unitNameData[position]] === 1) {
+        keptUnits[unit] = 1;
+        break;
+      }
+    }
+  }
+  return keptUnits;
+};
+
+export const createModuleView = (prepared: PreparedModule) => {
   const tables = prepared.viewTables ?? getViewTables(prepared);
   const isStoodIn = tables.isStoodIn;
   const lineUnits = tables.lineUnits;
@@ -296,162 +347,92 @@ const readModule = (prepared: PreparedModule) => {
   };
   const values = prepared.values ?? new Map<Definition, Value>();
   const unitTokenStarts = tables.unitTokenStarts;
-  const getUnitTokens = (unit: number) =>
-    isStoodIn[unit] === 1
-      ? []
-      : prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
-  let splitUnits: { unitTexts: string[]; unitBlanks: string[] } | undefined;
-  const getSplitUnits = () => {
-    if (splitUnits !== undefined) return splitUnits;
-    const moduleLines = prepared.text.split("\n");
-    const unitCount = tables.unitStarts.length;
-    const unitTexts: string[] = [];
-    const unitBlanks: string[] = [];
-    for (let unit = 0; unit < unitCount; unit++) {
-      const start = tables.unitStarts[unit];
-      const end = unit + 1 < unitCount ? tables.unitStarts[unit + 1] : moduleLines.length;
-      unitTexts.push(moduleLines.slice(start, end).join("\n"));
-      unitBlanks.push("\n".repeat(end - start - 1));
+  let splitUnits: { texts: string[]; blanks: string[] } | undefined;
+  const buildText = (keptUnits: Uint8Array) => {
+    if (splitUnits === undefined) {
+      const lines = prepared.text.split("\n");
+      const texts: string[] = [];
+      const blanks: string[] = [];
+      for (let unit = 0; unit < tables.unitStarts.length; unit++) {
+        const start = tables.unitStarts[unit];
+        const end = tables.unitStarts[unit + 1] ?? lines.length;
+        texts.push(lines.slice(start, end).join("\n"));
+        blanks.push("\n".repeat(end - start - 1));
+      }
+      splitUnits = { texts, blanks };
     }
-    splitUnits = { unitTexts, unitBlanks };
-    return splitUnits;
+    const parts: string[] = [];
+    parts.length = keptUnits.length;
+    for (let unit = 0; unit < keptUnits.length; unit++) {
+      parts[unit] = keptUnits[unit] === 1 ? splitUnits.texts[unit] : splitUnits.blanks[unit];
+    }
+    return parts.join("\n");
   };
   const valueDefinitions: Definition[] = [];
   for (const definition of prepared.module.definitions) {
     if (values.has(definition)) valueDefinitions.push(definition);
   }
-  return {
-    nameIds: tables.nameIds,
-    nameUnitOffsets: tables.nameUnitOffsets,
-    nameUnitData: tables.nameUnitData,
-    unitNameOffsets: tables.unitNameOffsets,
-    unitNameData: tables.unitNameData,
-    unitReadOffsets: tables.unitReadOffsets,
-    unitReadData: tables.unitReadData,
-    rootReadIds: tables.rootReadIds,
-    lineUnits,
-    buildText: (keptUnits: Uint8Array) => {
-      const { unitTexts, unitBlanks } = getSplitUnits();
-      const parts: string[] = [];
-      for (let unit = 0; unit < unitTexts.length; unit++) {
-        parts.push(keptUnits[unit] === 1 ? unitTexts[unit] : unitBlanks[unit]);
-      }
-      return parts.join("\n");
-    },
-    unitTextsInOrder,
-    getUnitTokens,
-    module,
-    getValues: (isKept: (location: SourceLocation) => boolean) => {
-      const originals = new Map<Definition, Definition>();
-      for (let index = 0; index < valueDefinitions.length; index++) {
-        const definition = valueDefinitions[index];
-        if (isKept(definition.location)) originals.set(getStandIn(definition), definition);
-      }
-      return new ViewValues(originals, values);
-    },
-    facts: prepared.facts,
-    letOwners: prepared.letOwners,
-    allTexts,
-    hasValues: values.size > 0,
-    hasTokens: prepared.tokens.length > 0,
-    name: prepared.name,
-    levels: prepared.levels,
-    hasLetInstances: prepared.hasLetInstances,
-    hasRuntimeVariables: prepared.hasRuntimeVariables,
+  const getValues = (isKept: (location: SourceLocation) => boolean) => {
+    const originals = new Map<Definition, Definition>();
+    for (let index = 0; index < valueDefinitions.length; index++) {
+      const definition = valueDefinitions[index];
+      if (isKept(definition.location)) originals.set(getStandIn(definition), definition);
+    }
+    return new ViewValues(originals, values);
   };
-};
-
-export const createModuleView = (prepared: PreparedModule) => {
-  const tables = readModule(prepared);
+  const facts = prepared.facts;
+  const letOwners = prepared.letOwners;
+  const hasValues = values.size > 0;
+  const hasTokens = prepared.tokens.length > 0;
+  const name = prepared.name;
+  const levels = prepared.levels;
+  const hasLetInstances = prepared.hasLetInstances;
+  const hasRuntimeVariables = prepared.hasRuntimeVariables;
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
-    const isLeaf = new Uint8Array(tables.nameIds.size);
-    for (let index = 0; index < leaves.length; index++) {
-      const id = tables.nameIds.get(leaves[index]);
-      if (id !== undefined) isLeaf[id] = 1;
-    }
-    const keptNames = new Uint8Array(tables.nameIds.size);
-    const pending: number[] = [];
-    for (let index = 0; index < names.length; index++) {
-      const id = tables.nameIds.get(names[index]);
-      if (id !== undefined) pending.push(id);
-    }
-    for (let index = 0; index < tables.rootReadIds.length; index++) {
-      pending.push(tables.rootReadIds[index]);
-    }
-    const { nameUnitOffsets, nameUnitData, unitReadOffsets, unitReadData } = tables;
-    while (pending.length > 0) {
-      const name = pending.pop() ?? 0;
-      if (keptNames[name] === 1) continue;
-      keptNames[name] = 1;
-      if (isLeaf[name] === 1) continue;
-      const unitStart = nameUnitOffsets[name];
-      const unitEnd = nameUnitOffsets[name + 1];
-      for (let unitPos = unitStart; unitPos < unitEnd; unitPos++) {
-        const unit = nameUnitData[unitPos];
-        const readStart = unitReadOffsets[unit];
-        const readEnd = unitReadOffsets[unit + 1];
-        for (let readPos = readStart; readPos < readEnd; readPos++) {
-          pending.push(unitReadData[readPos]);
-        }
-      }
-    }
-    const { unitNameOffsets, unitNameData } = tables;
-    const unitCount = unitNameOffsets.length - 1;
-    const keptUnits = new Uint8Array(unitCount);
-    for (let unit = 0; unit < unitCount; unit++) {
-      const start = unitNameOffsets[unit];
-      const end = unitNameOffsets[unit + 1];
-      if (start === end) {
-        keptUnits[unit] = 1;
-        continue;
-      }
-      for (let pos = start; pos < end; pos++) {
-        if (keptNames[unitNameData[pos]] === 1) {
-          keptUnits[unit] = 1;
-          break;
-        }
-      }
-    }
-    const isKept = (location: SourceLocation) =>
-      keptUnits[tables.lineUnits[location.line - 1]] === 1;
+    const keptUnits = getKeptUnits(tables, names, leaves);
+    const isKept = (location: SourceLocation) => keptUnits[lineUnits[location.line - 1]] === 1;
     const tokens: Token[] = [];
-    if (tables.hasTokens) {
-      for (let unit = 0; unit < unitCount; unit++) {
-        if (keptUnits[unit] === 0) continue;
-        for (const token of tables.getUnitTokens(unit)) tokens.push(token);
+    if (hasTokens) {
+      for (let unit = 0; unit < keptUnits.length; unit++) {
+        if (keptUnits[unit] === 0 || isStoodIn[unit] === 1) continue;
+        const sourceTokens = prepared.tokens;
+        const end = unitTokenStarts[unit + 1];
+        for (let index = unitTokenStarts[unit]; index < end; index++) {
+          tokens.push(sourceTokens[index]);
+        }
       }
     }
     const result: PreparedModule = {
-      name: tables.name,
+      name,
       text: "",
       tokens,
-      module: getModuleView(tables.module, isKept),
-      texts: tables.hasValues
-        ? tables.allTexts
+      module: getModuleView(module, isKept),
+      texts: hasValues
+        ? allTexts
         : {
-            parsed: (tables.unitTextsInOrder ?? []).flatMap((texts, unit) =>
+            parsed: (unitTextsInOrder ?? []).flatMap((texts, unit) =>
               keptUnits[unit] === 1 ? texts.parsed : [],
             ),
-            strings: (tables.unitTextsInOrder ?? []).flatMap((texts, unit) =>
+            strings: (unitTextsInOrder ?? []).flatMap((texts, unit) =>
               keptUnits[unit] === 1 ? texts.strings : [],
             ),
           },
       levels:
-        tables.levels &&
-        tables.module.definitions.flatMap((definition, position) =>
-          isKept(definition.location) ? [tables.levels?.[position]] : [],
+        levels &&
+        module.definitions.flatMap((definition, position) =>
+          isKept(definition.location) ? [levels[position]] : [],
         ),
-      values: tables.getValues(isKept),
-      facts: tables.facts,
-      letOwners: tables.letOwners,
-      hasLetInstances: tables.hasLetInstances,
-      hasRuntimeVariables: tables.hasRuntimeVariables,
+      values: getValues(isKept),
+      facts,
+      letOwners,
+      hasLetInstances,
+      hasRuntimeVariables,
     };
     let builtText: string | undefined;
     Object.defineProperty(result, "text", {
       enumerable: true,
       configurable: true,
-      get: () => (builtText ??= tables.buildText(keptUnits)),
+      get: () => (builtText ??= buildText(keptUnits)),
     });
     return result;
   };

@@ -69,6 +69,7 @@ Read == Alias
       "Read",
     ]);
     expect(leaf.text).toBe(text.replace("Unused == 0", "").replace("Value == 1", ""));
+    expect(view(["First", "Alias"], ["Alias"]).text).toBe(view(["First"]).text);
   });
 
   it("shares a value's definition across views and their unit lists", () => {
