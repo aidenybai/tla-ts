@@ -62,6 +62,14 @@ describe("TLC's -simulate arguments", () => {
 });
 
 describe("TLC's integer arguments", () => {
+  it("trims only the ends of a message code with a long gap between digits", () => {
+    const code = `1${" ".repeat(100_000)}2`;
+    expect(parseTlcArguments(["-messagesAsErrors", `\u001c${code}\t`, "Spec"])).toMatchObject({
+      kind: "command-line",
+      error: `Error: For input string: "${code}"`,
+    });
+  });
+
   it("trims auto like Java and leaves a numeric worker count untouched", () => {
     expect(parseTlcArguments(["-workers", "\u001cAuTo\u001c", "Spec"])).toMatchObject({
       specs: ["Spec"],

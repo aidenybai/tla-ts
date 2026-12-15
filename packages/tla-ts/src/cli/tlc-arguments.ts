@@ -681,7 +681,7 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       }
       const codes = flag === "-suppressMessages" ? suppressedCodes : errorCodes;
       for (const item of splitLikeJava(text, ",")) {
-        const trimmed = item.replace(/^[^!-\uffff]+|[^!-\uffff]+$/g, "");
+        const trimmed = trimJava(item);
         const parsedCode = parseJavaInteger(trimmed, 32);
         if (parsedCode === undefined) return reject(`Error: For input string: "${trimmed}"`);
         const code = Number(parsedCode);
