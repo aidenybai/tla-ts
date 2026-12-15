@@ -11,7 +11,13 @@ interface ExprData {
   size: number;
   taus: number;
   metas: Expr[];
+  negation: NotExpr | undefined;
 }
+
+export const EQ_ID = 16;
+export const IN_ID = 17;
+export const FAPPLY_ID = 18;
+export const STRING_ID = 19;
 
 export interface VarExpr extends ExprData {
   kind: "var";
@@ -184,6 +190,7 @@ const makeConstant = (
   size: 1,
   taus: 0,
   metas: [],
+  negation: undefined,
 });
 
 export const TRUE = makeConstant("true", 0, SKELETONS.true, STRUCT_TAGS.true);
@@ -493,7 +500,8 @@ const isPathMatchingExpr = (
 export const createExpressions = () => {
   const binders = new Map<number, PathLambdaHandle[]>();
   const vars = new Map<string, VarExpr>();
-  const negations: (NotExpr | undefined)[] = [];
+  let notTrue: NotExpr | undefined;
+  let notFalse: NotExpr | undefined;
   const metaExprs: (MetaExpr | undefined)[] = [];
   const binaryInterned = new Map<number, BinaryExpr[]>();
   const symbolIds = new Map<string, number>();
@@ -512,10 +520,6 @@ export const createExpressions = () => {
   // Zenon's Ext_focal takes the first five fresh names at startup, so the first name Zenon gives out is zenon_Vf.
   let nameIndex = 5;
 
-  const EQ_ID = 16;
-  const IN_ID = 17;
-  const FAPPLY_ID = 18;
-  const STRING_ID = 19;
   const DOMAIN_ID = 20;
   const SUBSETEQ_ID = 21;
   const CUP_ID = 22;
@@ -618,6 +622,7 @@ export const createExpressions = () => {
           size: frame.size + 1,
           taus: frame.taus,
           metas: frame.metas,
+          negation: undefined,
         };
       } else {
         const args = step.args.slice();
@@ -650,6 +655,7 @@ export const createExpressions = () => {
           size,
           taus,
           metas,
+          negation: undefined,
         };
       }
     }
@@ -667,6 +673,7 @@ export const createExpressions = () => {
       size: 1,
       taus: frame.taus,
       metas: frame.metas,
+      negation: undefined,
     };
     pending.materialized = materialized;
     return materialized;
@@ -717,6 +724,7 @@ export const createExpressions = () => {
       size: 1,
       taus: 0,
       metas: NO_EXPRS,
+      negation: undefined,
     };
     vars.set(name, result);
     createdCount++;
@@ -739,6 +747,7 @@ export const createExpressions = () => {
       size: 1,
       taus: 0,
       metas: [quantified],
+      negation: undefined,
     };
     metaExprs[quantified.id] = result;
     createdCount++;
@@ -776,6 +785,7 @@ export const createExpressions = () => {
       size: 1 + first.size,
       taus: first.taus,
       metas: first.metas,
+      negation: undefined,
     };
     appKeys[slot] = key;
     appValues[slot] = result;
@@ -796,8 +806,7 @@ export const createExpressions = () => {
       const storedSym = syms[slot];
       if (storedSym === 0) break;
       if (storedSym === symbolId && as[slot] === firstId && bs[slot] === secondId) {
-        const found = binVal[slot];
-        if (found !== undefined) return found;
+        return binVal[slot] as AppExpr;
       }
       slot = (slot + 1) & mask;
     }
@@ -827,6 +836,7 @@ export const createExpressions = () => {
       size: 1 + first.size + second.size,
       taus: first.taus > second.taus ? first.taus : second.taus,
       metas,
+      negation: undefined,
     };
     syms[slot] = symbolId;
     as[slot] = firstId;
@@ -897,6 +907,7 @@ export const createExpressions = () => {
       size,
       taus,
       metas,
+      negation: undefined,
     };
     appKeys[slot] = key;
     appValues[slot] = result;
@@ -906,7 +917,8 @@ export const createExpressions = () => {
   };
 
   const enot = (operand: Expr): NotExpr => {
-    const known = negations[operand.id];
+    const known =
+      operand.id > 1 ? operand.negation : operand.id === 0 ? notTrue : notFalse;
     if (known !== undefined) return known;
     const result: NotExpr = {
       kind: "not",
@@ -921,8 +933,11 @@ export const createExpressions = () => {
       size: operand.size + 1,
       taus: operand.taus,
       metas: operand.metas,
+      negation: undefined,
     };
-    negations[operand.id] = result;
+    if (operand.id > 1) operand.negation = result;
+    else if (operand.id === 0) notTrue = result;
+    else notFalse = result;
     createdCount++;
     return result;
   };
@@ -952,6 +967,7 @@ export const createExpressions = () => {
       size: left.size + right.size + 1,
       taus: Math.max(left.taus, right.taus),
       metas: union(left.metas, right.metas),
+      negation: undefined,
     };
     if (bucket === undefined) binaryInterned.set(key, [result]);
     else bucket.push(result);
@@ -983,12 +999,15 @@ export const createExpressions = () => {
       size: kind === "tau" || kind === "lam" ? 1 : body.size + 1,
       taus: kind === "tau" ? body.taus + 1 : body.taus,
       metas: body.metas,
+      negation: undefined,
     });
   };
 
   const rebuild = (expression: AppExpr | NotExpr | BinaryExpr, args: Expr[]): Expr =>
     expression.kind === "app"
-      ? eapp(expression.symbol, args)
+      ? args.length === 2
+        ? eapp2ById(expression.symbol, expression.symbolId, args[0], args[1])
+        : eapp(expression.symbol, args)
       : expression.kind === "not"
         ? enot(args[0])
         : binary(expression.kind, args[0], args[1]);
@@ -1261,6 +1280,9 @@ export const createExpressions = () => {
     return pending;
   };
 
+  const eeq = (left: Expr, right: Expr) => eapp2ById("=", EQ_ID, left, right);
+  const eneq = (left: Expr, right: Expr) => enot(eapp2ById("=", EQ_ID, left, right));
+
   return {
     getSymbolId,
     evar,
@@ -1268,6 +1290,9 @@ export const createExpressions = () => {
     eapp,
     eapp1,
     eapp2,
+    eapp2ById,
+    eeq,
+    eneq,
     enot,
     binary,
     binder,
