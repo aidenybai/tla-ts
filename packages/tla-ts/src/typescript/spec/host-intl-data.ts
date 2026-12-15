@@ -12,7 +12,6 @@ import {
   tuple,
   withInnerLines,
 } from "./code-store";
-import type { CodeDefinition } from "./code-tree";
 import type { HostRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
@@ -27,7 +26,7 @@ const getZoneNames = (text: string) =>
 export const getHostTimeZone = (
   text: string,
   realm: HostRealm,
-): Pick<CodeDefinition, "code" | "text"> => {
+): { code?: number; text?: string } => {
   const names = [...new Set(getZoneNames(text).map((name) => name.toLowerCase()))];
   const prefixes = names.filter((name) => /[/+-]$/.test(name));
   const supported =
