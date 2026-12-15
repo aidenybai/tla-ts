@@ -284897,4 +284897,806 @@ index b224ad1..84a4571 100644
      };
 `,
   },
+  {
+    name: "jscookie-read-old",
+    version: "3.0.8",
+    file: "src/api.mjs",
+    line: 57,
+    project: "js-cookie",
+    slug: "js-cookie-prototype-jar",
+    title: "a cookie named after an object prototype member cannot be read",
+    summary:
+      "reading a cookie whose name the object prototype already provides returns the inherited member instead of the cookie value, and a missing cookie with such a name returns a function rather than nothing, so a truthiness check passes when no cookie exists. The read jar is a plain object tested with the membership operator, so the built in names never become keys. No CVE covers 3.0.8.",
+    example:
+      "the record reads cookies named double underscore proto, tostring and constructor, then an ordinary one, a missing one and a fresh write. On 3.0.8 the built in names return prototype members and the absent one returns a function; with the record's patch they return their values and nothing, and the ordinary, missing and write cases keep their results.",
+    cause:
+      "the jar has a prototype, so the membership test is already true for those names and the assignment goes through the prototype setter, which ignores a primitive. The patch gives the jar no prototype, so both operations see only own keys.",
+    action: "TestCookieRead()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "readsEveryCookie",
+    property:
+      "the record reads five names and writes one, and `readsEveryCookie` requires the built in names to return their values while the ordinary, missing and write cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestCookieRead>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/api.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestCookieRead = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const readsEveryCookie = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Cookies = loaded.default ?? loaded;
+
+const jar = ["__proto__=proto-value", "a=1", "toString=ts-value"];
+
+globalThis.document = {
+  get cookie() {
+    return jar.join("; ");
+  },
+  set cookie(str) {
+    const segment = String(str).split(";")[0].replace(/^ +/, "");
+    const equals = segment.indexOf("=");
+    if (equals === -1) return;
+    let replaced = false;
+    for (let index = 0; index < jar.length; index++) {
+      if (jar[index].slice(0, jar[index].indexOf("=")) === segment.slice(0, equals)) {
+        jar[index] = segment;
+        replaced = true;
+      }
+    }
+    if (!replaced) jar.push(segment);
+  },
+};
+
+const protoValue = Cookies.get("__proto__");
+const toStringValue = Cookies.get("toString");
+const absentConstructor = Cookies.get("constructor");
+
+const leaked =
+  protoValue !== "proto-value" ||
+  toStringValue !== "ts-value" ||
+  typeof absentConstructor !== "undefined";
+
+const fixed =
+  protoValue === "proto-value" &&
+  toStringValue === "ts-value" &&
+  typeof absentConstructor === "undefined" &&
+  Object.keys(Cookies.get()).indexOf("__proto__") !== -1;
+
+let controls = Cookies.get("a") === "1" && Cookies.get("missing") === undefined;
+Cookies.set("b", "v 1");
+controls = controls && Cookies.get("b") === "v 1" && jar.length === 4;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/api.mjs b/src/api.mjs
+index ad7b5fb..e470fa4 100644
+--- a/src/api.mjs
++++ b/src/api.mjs
+@@ -56,3 +56,3 @@ function init(converter, defaultAttributes) {
+     var cookies = document.cookie ? document.cookie.split('; ') : []
+-    var jar = {}
++    var jar = Object.create(null)
+     for (var i = 0; i < cookies.length; i++) {
+`,
+  },
+  {
+    name: "ucookie-list-old",
+    version: "8.1.2",
+    file: "packages/universal-cookie/src/Cookies.ts",
+    line: 78,
+    project: "universal-cookie",
+    slug: "universal-cookie-getall-proto",
+    title:
+      "listing the jar drops a cookie named double underscore proto and takes its value as the prototype",
+    summary:
+      "the list helper omits a cookie named double underscore proto from the map it returns, and when that cookie holds json the parsed object becomes the prototype of the map, so keys no cookie defines appear through the prototype chain. The server side path that hands the whole jar to a request therefore loses one cookie and gains phantom ones. No CVE covers 8.1.2.",
+    example:
+      "the record lists a jar whose built in name holds a json object, then reads an ordinary cookie, a missing one, the built in name itself and a fresh write. On 8.1.2 the built in cookie is missing from the list and its key appears through the prototype; with the record's patch it is an own key and no phantom appears, and the other reads and the write keep their results.",
+    cause:
+      "the map is a plain object and the store is walked with a loop that includes inherited keys, so assigning the built in name runs the prototype setter. The patch gives the map no prototype and walks only the store's own keys.",
+    action: "TestCookieList()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "listsEveryCookie",
+    property:
+      "the record lists one jar and reads four names, and `listsEveryCookie` requires the built in cookie to be an own key of the list while the other reads and the write keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestCookieList>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/universal-cookie/src/index.ts",
+    dependencies: ["cookie@1.1.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestCookieList = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const listsEveryCookie = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Cookies = loaded.default ?? loaded;
+
+const jar = ["__proto__=%7B%22injected%22%3Atrue%7D", "a=plain"];
+
+globalThis.document = {
+  get cookie() {
+    return jar.join("; ");
+  },
+  set cookie(str) {
+    const segment = String(str).split(";")[0].replace(/^ +/, "");
+    const equals = segment.indexOf("=");
+    if (equals === -1) return;
+    let replaced = false;
+    for (let index = 0; index < jar.length; index++) {
+      if (jar[index].slice(0, jar[index].indexOf("=")) === segment.slice(0, equals)) {
+        jar[index] = segment;
+        replaced = true;
+      }
+    }
+    if (!replaced) jar.push(segment);
+  },
+};
+
+const cookies = new Cookies();
+const all = cookies.getAll();
+const protoEntry = Object.keys(all).indexOf("__proto__") !== -1;
+
+const leaked = !protoEntry && all.injected === true;
+const fixed = protoEntry && all["__proto__"].injected === true && all.injected === undefined;
+
+let controls = cookies.get("a") === "plain" && cookies.get("missing") === undefined;
+controls = controls && cookies.get("__proto__").injected === true;
+cookies.set("b", "v 1");
+controls = controls && cookies.get("b") === "v 1" && jar.length === 3;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/universal-cookie/src/Cookies.ts b/packages/universal-cookie/src/Cookies.ts
+index 20944c9..72cc588 100644
+--- a/packages/universal-cookie/src/Cookies.ts
++++ b/packages/universal-cookie/src/Cookies.ts
+@@ -77,5 +77,5 @@ export default class Cookies {
+ 
+-    const result: { [name: string]: any } = {};
++    const result: { [name: string]: any } = Object.create(null);
+ 
+-    for (let name in this.cookies) {
++    for (const name of Object.keys(this.cookies)) {
+       result[name] = readCookie(this.cookies[name], options);
+`,
+  },
+  {
+    name: "bowser-yahoo-old",
+    version: "2.15.1",
+    file: "src/parser-platforms.js",
+    line: 254,
+    project: "bowser",
+    slug: "bowser-yahoo-app-bot",
+    title: "a yahoo japan app webview is reported as a bot instead of a mobile browser",
+    summary:
+      "the platform rule written for the slurp crawler matches any user agent that holds the word yahoo, and the reverse domain package name carried by every yahoo japan app webview holds it, so a real phone is classified as a bot. A site that blocks, rate limits or skips personalisation for bots serves that phone as a crawler, and a mobile check answers false for it. No CVE covers 2.15.1.",
+    example:
+      "the record parses the iphone and android app webviews, the crawler and two ordinary browsers. On 2.15.1 both app webviews are bots; with the record's patch they are mobile, the crawler stays a bot, and the two browsers and both operating system names keep their results.",
+    cause:
+      "the platform list matches the bare word yahoo under a comment naming the crawler, while the browser name parser already uses the full crawler token for the same agent. The patch gives the platform rule that token, so only the crawler is a bot.",
+    action: "GetPlatformType()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noFalseBot",
+    property:
+      "the record parses five agents, and `noFalseBot` requires the two app webviews to be mobile and the crawler to stay a bot while the ordinary browsers and system names keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <GetPlatformType>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/bowser.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const GetPlatformType = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noFalseBot = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { getParser } = loaded;
+
+const ios =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Version/27.0.1 YJApp-IOS jp.co.yahoo.ipn.appli/4.175.0";
+const android =
+  "Mozilla/5.0 (Linux; Android 14; CPH2523 Build/UKQ1.230924.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/156.0.8078.47 Mobile Safari/537.36 YJApp-ANDROID jp.co.yahoo.android.yjtop/3.230.5";
+const slurp = "Mozilla/5.0 (compatible; Yahoo! Slurp; http://help.yahoo.com/help/us/ysearch/slurp)";
+const chrome =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+const safari =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
+const platformType = (ua) => getParser(ua).getPlatformType();
+const iosApp = platformType(ios);
+const androidApp = platformType(android);
+
+const leaked = iosApp === "bot" && androidApp === "bot";
+const fixed = iosApp === "mobile" && androidApp === "mobile";
+const controls =
+  platformType(slurp) === "bot" &&
+  platformType(chrome) === "mobile" &&
+  platformType(safari) === "mobile" &&
+  getParser(ios).getOSName() === "iOS" &&
+  getParser(android).getOSName() === "Android";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/parser-platforms.js b/src/parser-platforms.js
+index 5a010eb..cfb9b86 100644
+--- a/src/parser-platforms.js
++++ b/src/parser-platforms.js
+@@ -253,3 +253,3 @@ export default [
+   {
+-    test: [/yahoo/i],
++    test: [/yahoo!?[\\s/]*slurp/i],
+     describe() {
+`,
+  },
+  {
+    name: "uaparser-ladybird-old",
+    version: "2.0.11",
+    file: "src/main/ua-parser.js",
+    line: 535,
+    project: "ua-parser-js",
+    slug: "ua-parser-ladybird-chrome",
+    title: "a browser that sends chrome compatibility tokens is reported as chrome",
+    summary:
+      "a browser whose agent carries the compatibility token chrome is named chrome with the blink engine, because the rule for its own name sits after the chrome rule and its engine rule sits after the blink rule. A gate that only runs on chrome, or a code path that only works on blink, therefore takes the wrong branch for a client that runs its own engine, and the browser's real name never appears. No CVE covers 2.0.11.",
+    example:
+      "the record parses the same browser with and without the compatibility tokens, plus a plain chrome agent and a firefox one. On 2.0.11 the tokenised agent is chrome with blink; with the record's patch it is its own name and engine, and the plain, chrome and firefox results keep theirs.",
+    cause:
+      "the name and engine of that browser are listed as alternatives after the generic chrome and blink rules, so the compatibility token wins and the specific token is never reached. The patch moves both rules above the generic ones, the order the file already uses for other browsers that carry a chrome token.",
+    action: "ParseUserAgent()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "namesOwnBrowser",
+    property:
+      "the record parses four agents, and `namesOwnBrowser` requires the tokenised agent to report its own name, version and engine while the plain, chrome and firefox results keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseUserAgent>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/main/ua-parser.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseUserAgent = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const namesOwnBrowser = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const UAParser = loaded.default ?? loaded;
+
+const ladybird =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Ladybird/2026.49.2 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
+const plainLadybird = "Mozilla/5.0 (X11; Linux x86_64) Ladybird/1.0";
+const chrome =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36";
+const firefox = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:141.0) Gecko/20100101 Firefox/141.0";
+
+const parse = (ua) => new UAParser(ua).getResult();
+
+const mixed = parse(ladybird);
+const plain = parse(plainLadybird);
+const chromeResult = parse(chrome);
+const firefoxResult = parse(firefox);
+
+const leaked = mixed.browser.name === "Chrome" && mixed.engine.name === "Blink";
+const fixed =
+  mixed.browser.name === "Ladybird" &&
+  mixed.browser.version === "2026.49.2" &&
+  mixed.engine.name === "LibWeb";
+const controls =
+  plain.browser.name === "Ladybird" &&
+  plain.engine.name === "LibWeb" &&
+  chromeResult.browser.name === "Chrome" &&
+  chromeResult.engine.name === "Blink" &&
+  mixed.os.name === "macOS" &&
+  firefoxResult.browser.name === "Firefox" &&
+  firefoxResult.engine.name === "Gecko";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/main/ua-parser.js b/src/main/ua-parser.js
+index 8e94b80..6cadc01 100755
+--- a/src/main/ua-parser.js
++++ b/src/main/ua-parser.js
+@@ -488,2 +488,5 @@
+ 
++            /\\b(ladybird)\\/v?([\\w\\.]+)/i                                        // Ladybird
++            ], [NAME, [VERSION, /_/g, '.']], [
++
+             /wv\\).+chrome\\/([\\w\\.]+).+edgw\\//i                                  // Edge WebView2
+@@ -968,2 +971,5 @@
+ 
++            /\\bladybird\\//i                                                     // LibWeb
++            ], [[NAME, 'LibWeb']], [
++
+             /webkit\\/537\\.36.+chrome\\/(?!27)([\\w\\.]+)/i                         // Blink
+@@ -979,4 +985,2 @@
+             ], [NAME, VERSION], [
+-            /ladybird\\//i
+-            ], [[NAME, 'LibWeb']], [
+ 
+`,
+  },
+  {
+    name: "hproxyagent-target-old",
+    version: "9.1.0",
+    file: "packages/http-proxy-agent/src/index.ts",
+    line: 111,
+    project: "http-proxy-agent",
+    slug: "http-proxy-agent-slash-target",
+    title: "a request path that starts with two slashes is fetched from another host",
+    summary:
+      "the agent resolves the request path against the origin with the url constructor, and a path that starts with two slashes is read as a network path reference, so its first segment becomes the authority of a different host. The proxy then fetches from that host while the headers the app set for its own host travel along, so the response the app reads can come from somewhere else entirely. No CVE covers 9.1.0.",
+    example:
+      "the record sends one request through the agent to a local proxy with a two slash path and one with a plain path, and sends the two slash path straight to a local origin for comparison. On 9.1.0 the proxy receives an absolute url for the other host; with the record's patch it receives the path under the intended host, and the direct request and the plain path keep their targets.",
+    cause:
+      "resolving the path with the url constructor lets a leading double slash replace the authority, while the path is only a path and the authority is the host that was dialled. The patch prefixes a dot so the first segment cannot be read as an authority.",
+    action: "RecordDoubleSlashTarget()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsOriginHost",
+    property:
+      "the record sends three requests, and `keepsOriginHost` requires the two slash path to stay under the dialled host while the direct request and the plain path keep their targets.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordDoubleSlashTarget>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-hproxyagent.ts",
+    dependencies: ["agent-base@9.0.0", "debug@4.4.3", "ms@2.1.3", "proxy-agent-negotiate@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordDoubleSlashTarget = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsOriginHost = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const outputs = await loaded.run();
+
+console.log(JSON.stringify({ leaked: outputs.leaked, fixed: outputs.fixed, controls: outputs.controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/http-proxy-agent/src/index.ts b/packages/http-proxy-agent/src/index.ts
+index 7ffb5a7..9e2518a 100644
+--- a/packages/http-proxy-agent/src/index.ts
++++ b/packages/http-proxy-agent/src/index.ts
+@@ -110,3 +110,6 @@ export class HttpProxyAgent<Uri extends string> extends Agent {
+ 		const base = \`\${protocol}//\${hostname}\`;
+-		const url = new URL(req.path, base);
++		const url = new URL(
++			req.path.startsWith('//') ? '.' + req.path : req.path,
++			base
++		);
+ 		if (opts.port !== 80) {
+`,
+  },
+  {
+    name: "pacagent-port-old",
+    version: "9.1.1",
+    file: "packages/pac-proxy-agent/src/index.ts",
+    line: 245,
+    project: "pac-proxy-agent",
+    slug: "pac-proxy-agent-port-decision",
+    title: "the port is dropped before the pac script chooses a proxy",
+    summary:
+      "the url handed to the policy script never carries a non default port, because the condition that should add it tests the default value, which is always set. A policy that sends one port to the proxy and the rest direct therefore decides on the default port: a request meant for the proxy goes direct and skips its filtering and its log, or a direct request is sent to the proxy. No CVE covers 9.1.1.",
+    example:
+      "the record starts a proxy and two origins, uses a policy that proxies one origin port and sends the rest direct, and requests both ports through the agent. On 9.1.1 the proxied port goes direct; with the record's patch it goes through the proxy, and the port the policy sends direct still reaches its origin.",
+    cause:
+      "the assignment tests the default port it just computed rather than the requested port, so it is always true and the port is never copied into the url the script evaluates. The patch compares the requested port with the default and passes it as a string.",
+    action: "RecordPacPortDecision()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "honoursPolicyPort",
+    property:
+      "the record requests one proxied port and one direct port, and `honoursPolicyPort` requires the proxied port to reach the proxy while the direct port keeps its origin.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordPacPortDecision>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-pacagent.ts",
+    dependencies: [
+      "agent-base@9.0.0",
+      "ast-types@0.13.4",
+      "basic-ftp@6.2.6",
+      "data-uri-to-buffer@8.0.0",
+      "debug@4.4.3",
+      "degenerator@7.0.2",
+      "escodegen@2.1.0",
+      "esprima@4.0.1",
+      "estraverse@5.3.0",
+      "esutils@2.0.3",
+      "get-uri@8.0.2",
+      "http-proxy-agent@9.1.0",
+      "https-proxy-agent@9.1.0",
+      "ip-address@10.7.7",
+      "ms@2.1.3",
+      "netmask@2.1.3",
+      "pac-resolver@9.0.2",
+      "proxy-agent-negotiate@1.1.0",
+      "quickjs-wasi@3.10.0",
+      "smart-buffer@4.2.0",
+      "socks-proxy-agent@10.1.0",
+      "socks@2.8.11",
+      "source-map@0.6.1",
+      "tslib@2.9.1",
+    ],
+
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordPacPortDecision = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const honoursPolicyPort = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const outputs = await loaded.run();
+
+console.log(JSON.stringify({ leaked: outputs.leaked, fixed: outputs.fixed, controls: outputs.controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/pac-proxy-agent/src/index.ts b/packages/pac-proxy-agent/src/index.ts
+index a3a97d3..d7145f8 100644
+--- a/packages/pac-proxy-agent/src/index.ts
++++ b/packages/pac-proxy-agent/src/index.ts
+@@ -244,3 +244,5 @@ export class PacProxyAgent<Uri extends string> extends Agent {
+ 			new URL(req.path, \`\${protocol}//\${host}\`),
+-			defaultPort ? undefined : { port: opts.port }
++			opts.port && Number(opts.port) !== defaultPort
++				? { port: String(opts.port) }
++				: undefined
+ 		);
+`,
+  },
+  {
+    name: "fastify-charset-old",
+    version: "5.12.10",
+    file: "lib/content-type-parser.js",
+    line: 359,
+    project: "fastify",
+    slug: "fastify-charset-ignored",
+    title: "a string body is decoded as utf-8 whatever charset it declares",
+    summary:
+      "the framework reads the charset parameter of the request content type and never uses it, so a body sent with a latin-1 or utf-16 charset reaches the handler with replacement characters or stray nul bytes. The decoded string is what the body schema validates and what handlers store, so a client that declares another encoding stores mangled text or fails a comparison, with no error. No CVE covers 5.12.10.",
+    example:
+      "the record posts the same word in three charsets and once with no charset, and returns what the handler received plus a reference decoding. On 5.12.10 the latin-1 and utf-16 bodies arrive mangled; with the record's patch both arrive as the word, and the utf-8 and uncharset bodies keep their text.",
+    cause:
+      "the body collector decodes every buffer as utf-8 at three sites, while the parsed content type already exposes the declared charset and nothing reads it. The patch decodes with the declared charset when it is not utf-8.",
+    action: "TestProbe()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "honoursDeclaredCharset",
+    property:
+      "the record posts four bodies, and `honoursDeclaredCharset` requires the latin-1 and utf-16 bodies to decode to their text while the utf-8 and default bodies keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestProbe>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-fastify.ts",
+    dependencies: [
+      "@fastify/ajv-compiler@4.0.9",
+      "@fastify/error@4.3.0",
+      "@fastify/fast-json-stringify-compiler@5.2.0",
+      "@fastify/proxy-addr@5.1.3",
+      "@fastify/merge-json-schemas@0.2.2",
+      "ajv@8.20.0",
+      "ajv-formats@3.0.1",
+      "avvio@9.3.1",
+      "fast-json-stringify@7.4.1",
+      "fast-querystring@1.1.2",
+      "fast-uri@4.2.4",
+      "find-my-way@9.10.2",
+      "light-my-request@6.8.4",
+      "pino@10.4.0",
+      "process-warning@5.1.1",
+      "secure-json-parse@4.1.1",
+      "toad-cache@3.7.4",
+      "rfdc@1.4.1",
+      "semver@7.7.3",
+      "fast-deep-equal@3.1.3",
+      "fast-decode-uri-component@1.0.1",
+      "safe-regex2@5.0.0",
+      "ret@0.5.0",
+      "abstract-logging@2.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestProbe = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const honoursDeclaredCharset = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const result = await loaded.probe();
+const observed = result.observed;
+
+const leaked =
+  observed.utf16le === result.utf8DecodedUtf16 && observed.latin1 === result.utf8DecodedLatin1;
+
+const fixed = observed.utf16le === "café" && observed.latin1 === "café";
+
+const controls = observed.utf8 === "café" && observed.none === "café";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/content-type-parser.js b/lib/content-type-parser.js
+index caa898c..39db902 100644
+--- a/lib/content-type-parser.js
++++ b/lib/content-type-parser.js
+@@ -357,9 +357,11 @@ function rawBody (request, reply, options, parser, done) {
+       // split across chunks intact
++      let received
+       if (chunks.length === 1 && mergedChunks.length === 0) {
+-        body = chunks[0].toString('utf8')
++        received = chunks[0]
+       } else if (chunks.length === 0 && mergedChunks.length === 1) {
+-        body = mergedChunks[0].toString('utf8')
++        received = mergedChunks[0]
+       } else {
+-        body = Buffer.concat(collectChunks(), receivedLength).toString('utf8')
++        received = Buffer.concat(collectChunks(), receivedLength)
+       }
++      body = decodeBody(request, received)
+     } else {
+@@ -405,2 +407,23 @@ function defaultPlainTextParser (req, body, done) {
+ 
++function decodeBody (request, buffer) {
++  const charset = getRequestCharset(request)
++  if (charset === undefined || charset === 'utf-8' || charset === 'utf8') {
++    return buffer.toString('utf8')
++  }
++  let decoder
++  try {
++    decoder = new TextDecoder(charset)
++  } catch {
++    return buffer.toString('utf8')
++  }
++  return decoder.decode(buffer)
++}
++
++function getRequestCharset (request) {
++  const contentType = request.headers['content-type']
++  if (contentType === undefined) return undefined
++  const charset = ContentType.from(contentType).parameters.get('charset')
++  return charset === undefined ? undefined : charset.toLowerCase()
++}
++
+ function Parser (asString, asBuffer, bodyLimit, fn) {
+`,
+  },
+  {
+    name: "fmw-host-old",
+    version: "9.10.2",
+    file: "lib/strategies/accept-host.js",
+    line: 23,
+    project: "find-my-way",
+    slug: "find-my-way-host-case",
+    title: "a host constraint matches only the exact case it was registered with",
+    summary:
+      "a route constrained to a host answers only when the request repeats the registered spelling, because the host table is keyed by the value as given and the request host is never folded. A differently cased host falls through to the next route or the default handler, though host names are case insensitive, so a server that routes on one host hands the request to another handler. No CVE covers 9.10.2.",
+    example:
+      "the record registers a constrained and an unconstrained route and resolves four hosts. On 9.10.2 the two differently cased spellings fall through to the generic handler; with the record's patch they reach the constrained route, and the exact spelling and an unrelated host keep their answers.",
+    cause:
+      "the table is keyed by the registration value and looked up with the header value verbatim, while the method and path are folded elsewhere. The patch folds the host on both sides.",
+    action: "TestProbe()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "matchesHostCaseInsensitively",
+    property:
+      "the record resolves four hosts, and `matchesHostCaseInsensitively` requires both differently cased spellings to reach the constrained route while the exact spelling and the unrelated host keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestProbe>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-fmw.ts",
+    dependencies: [
+      "safe-regex2@5.0.0",
+      "ret@0.5.0",
+      "fast-decode-uri-component@1.0.1",
+      "fast-querystring@1.1.2",
+      "semver@7.7.3",
+      "fast-deep-equal@3.1.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestProbe = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const matchesHostCaseInsensitively = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const observed = loaded.probe();
+
+const leaked = observed.mixedCase === "generic" && observed.upperCase === "generic";
+const fixed = observed.mixedCase === "admin" && observed.upperCase === "admin";
+const controls = observed.exact === "admin" && observed.other === "generic";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/strategies/accept-host.js b/lib/strategies/accept-host.js
+index 12f1261..153b664 100644
+--- a/lib/strategies/accept-host.js
++++ b/lib/strategies/accept-host.js
+@@ -22,2 +22,3 @@ function HostStorage () {
+     get: (host) => {
++      if (typeof host === 'string') host = host.toLowerCase()
+       const exact = hosts.get(host)
+@@ -42,3 +43,3 @@ function HostStorage () {
+       } else {
+-        hosts.set(host, value)
++        hosts.set(host.toLowerCase(), value)
+       }
+`,
+  },
 ];

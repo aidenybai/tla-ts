@@ -1558,5 +1558,45 @@
     "name": "elliptic-eddsa-old",
     "repository": "https://github.com/indutny/elliptic.git",
     "commit": "9b77436a59cc35eccf4ffb848259c8762a492ee7"
+  },
+  {
+    "name": "jscookie-read-old",
+    "repository": "https://github.com/js-cookie/js-cookie.git",
+    "commit": "d7a10966e3f2cbcbfa96e34e7544d23aab9e3372"
+  },
+  {
+    "name": "ucookie-list-old",
+    "repository": "https://github.com/reactivestack/cookies.git",
+    "commit": "54f246ee61c487792331d42f40f2a34960ba2a5b"
+  },
+  {
+    "name": "bowser-yahoo-old",
+    "repository": "https://github.com/bowser-js/bowser.git",
+    "commit": "688cc78ae165fa1426d0aca438c8d2cfea33e04c"
+  },
+  {
+    "name": "uaparser-ladybird-old",
+    "repository": "https://github.com/faisalman/ua-parser-js.git",
+    "commit": "9330ea0ee5af08e3ed7e27831fa63dc52ac32582"
+  },
+  {
+    "name": "hproxyagent-target-old",
+    "repository": "https://github.com/TooTallNate/proxy-agents.git",
+    "commit": "b7e5f7ccce1a3ac5b339cc4c587974e8989cbc16"
+  },
+  {
+    "name": "pacagent-port-old",
+    "repository": "https://github.com/TooTallNate/proxy-agents.git",
+    "commit": "89dd7b91783ecda6eeee1a4f6f780bfd5c026ca1"
+  },
+  {
+    "name": "fastify-charset-old",
+    "repository": "https://github.com/fastify/fastify.git",
+    "commit": "b6effe0d948fc048c6e24fb98e9c3be5655e73e8"
+  },
+  {
+    "name": "fmw-host-old",
+    "repository": "https://github.com/delvedor/find-my-way.git",
+    "commit": "0458a1e44c025f664fd9c1e08f8f83703c1b1090"
   }
 ]
