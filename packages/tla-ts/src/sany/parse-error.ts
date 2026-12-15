@@ -499,10 +499,11 @@ const SET_LAST_OPERATOR = action((state) => {
 const isUnprefixedId = (node: SyntaxNode) =>
   node.kind === "GeneralId" && node.heirs[0].kind !== "IdPrefix";
 
-// SANY also takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885.
+// Deviation from SANY: TLAplusParser#isLabel takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885.
 const isLabel = (node: SyntaxNode) =>
   isUnprefixedId(node) ||
   (node.kind === "OpApplication" &&
+    isUnprefixedId(node.heirs[0]) &&
     node.heirs[1].heirs.every((argument, index) => index % 2 === 0 || isUnprefixedId(argument)));
 
 const rejectAtLabel = (state: ParserState, node: SyntaxNode) => {

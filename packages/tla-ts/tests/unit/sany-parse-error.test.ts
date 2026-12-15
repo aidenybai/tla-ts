@@ -307,6 +307,21 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
       ],
     },
     {
+      check:
+        "a :: after a label with a prefix, which SANY takes for a label by its bug tlaplus/tlaplus#885",
+      body: "F == A!lbl(x) :: x",
+      report: [
+        "`::' at line 2, col 15 to line 2, col 16 of module Test does not follow a label.",
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    },
+    {
       check: "a label whose removal would change the parse",
       body: "F == a * l(u, v) :: b + c",
       report: [
