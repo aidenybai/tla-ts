@@ -14,6 +14,7 @@ import {
   getBoundNames,
   getFunction,
   hasExports,
+  hasModifier,
   isCast,
   isObjectType,
   isPlain,
@@ -652,13 +653,7 @@ const getCollectionType = (type: ts.Type) => {
   const base =
     declaration !== undefined &&
     ts.isClassLike(declaration) &&
-    declaration.members.every(
-      (member) =>
-        ts.canHaveModifiers(member) &&
-        (ts.getModifiers(member) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword,
-        ),
-    )
+    declaration.members.every((member) => hasModifier(member, ts.SyntaxKind.StaticKeyword))
       ? type.getBaseTypes()?.at(0)
       : undefined;
   return base !== undefined && ["Set", "Map"].includes(getTypeName(base)) ? base : type;
@@ -1805,12 +1800,7 @@ export const frameModel = (
     )[0];
     const isIn = (position: number) => {
       const parameter = declared?.[position];
-      return (
-        parameter !== undefined &&
-        (ts.getModifiers(parameter) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.InKeyword,
-        )
-      );
+      return parameter !== undefined && hasModifier(parameter, ts.SyntaxKind.InKeyword);
     };
     return given.reduce<Map<ts.Type, ts.Type> | undefined>((instantiation, argument, position) => {
       if (instantiation === undefined) return undefined;

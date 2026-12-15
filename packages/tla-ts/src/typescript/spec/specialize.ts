@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { hasModifier } from "../context";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import { getLocals, getOuterParts, isReference, type Locals } from "./locals";
@@ -468,10 +469,6 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   );
   return statements.flatMap((statement) => inStatement(statement, blocked));
 };
-
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
 
 const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
@@ -3047,9 +3044,7 @@ export const specialize = (
         ),
       ),
     };
-    const isStatic =
-      ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ===
-      true;
+    const isStatic = hasModifier(node, ts.SyntaxKind.StaticKeyword);
     return defineRecord(
       id,
       true,
@@ -3966,11 +3961,7 @@ export const specialize = (
     const records = elements.map((element, index) => {
       const isStatic =
         ts.isClassStaticBlockDeclaration(element) ||
-        (ts.canHaveModifiers(element) &&
-          (ts
-            .getModifiers(element)
-            ?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ??
-            false));
+        hasModifier(element, ts.SyntaxKind.StaticKeyword);
       const home = isStatic ? "F" : apply("Val", ["proto"]);
       const name = subscript(apply("Val", ["els"]), [numeral(index + 1)]);
       if (

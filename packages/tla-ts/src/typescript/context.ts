@@ -1,15 +1,31 @@
 import ts from "@typescript/typescript6";
-import { isJavaScriptFile } from "./common-js";
+
+export const isJavaScriptFile = (fileName: string) => /\.[cm]?js$/.test(fileName);
+
+export const getModifier = (node: ts.Node, kind: ts.SyntaxKind) => {
+  const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+  if (modifiers === undefined) return undefined;
+  for (let index = 0; index < modifiers.length; index++) {
+    if (modifiers[index].kind === kind) return modifiers[index];
+  }
+  return undefined;
+};
+
+export const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
+  getModifier(node, kind) !== undefined;
+
+const isExportSyntax = (node: ts.Node) =>
+  ts.isExportDeclaration(node) ||
+  ts.isExportAssignment(node) ||
+  hasModifier(node, ts.SyntaxKind.ExportKeyword);
+
+export const isImportOrExport = (node: ts.Node) =>
+  ts.isImportDeclaration(node) || isExportSyntax(node);
 
 const isModuleSyntax = (statement: ts.Statement) =>
   ts.isImportDeclaration(statement) ||
   ts.isImportEqualsDeclaration(statement) ||
-  ts.isExportDeclaration(statement) ||
-  ts.isExportAssignment(statement) ||
-  (ts.canHaveModifiers(statement) &&
-    (ts.getModifiers(statement) ?? []).some(
-      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-    ));
+  isExportSyntax(statement);
 
 const hasTopLevelAwait = (node: ts.Node): boolean =>
   ts.isAwaitExpression(node) ||
@@ -69,18 +85,6 @@ export const getFunction = (node: ts.Node | undefined) => {
   const found = getAnyFunction(node);
   return found !== undefined && isPlain(found) ? found : undefined;
 };
-
-const hasModuleSyntax = (sourceFile: ts.SourceFile) =>
-  sourceFile.statements.some(
-    (statement) =>
-      ts.isImportDeclaration(statement) ||
-      ts.isExportDeclaration(statement) ||
-      ts.isExportAssignment(statement) ||
-      (ts.canHaveModifiers(statement) &&
-        (ts.getModifiers(statement) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-        )),
-  );
 
 const isExports = (node: ts.Expression) =>
   (ts.isIdentifier(node) && node.text === "exports") ||
@@ -163,7 +167,7 @@ export const getCommonJsExports = (sourceFile: ts.SourceFile): CommonJsExports =
   const locals = new Map<string, string>();
   const functions = new Map<string, CommonJsFunction>();
   let unnamed: ts.Expression | undefined;
-  if (hasModuleSyntax(sourceFile)) return { locals, functions, unnamed };
+  if (sourceFile.statements.some(isImportOrExport)) return { locals, functions, unnamed };
   const assigned = getCommonJsProperties(sourceFile);
   for (const [name, property] of assigned.properties) {
     const value = getPropertyValue(property.value);
@@ -236,10 +240,7 @@ export const hasExports = (sourceFile: ts.SourceFile, commonJs: CommonJsExports)
         (statement.exportClause === undefined ||
           !ts.isNamedExports(statement.exportClause) ||
           statement.exportClause.elements.length > 0)) ||
-      (ts.canHaveModifiers(statement) &&
-        (ts.getModifiers(statement) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-        )),
+      hasModifier(statement, ts.SyntaxKind.ExportKeyword),
   );
 
 const isFunctionName = (sourceFile: ts.SourceFile, name: string) =>
@@ -268,10 +269,7 @@ export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =
     (statement) =>
       !(ts.isExportAssignment(statement) && isFunctionExportedByDefault(sourceFile, statement)) &&
       !(ts.isExportDeclaration(statement) && !statement.isTypeOnly) &&
-      (!ts.canHaveModifiers(statement) ||
-        !(ts.getModifiers(statement) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-        ) ||
+      (!hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
         !(ts.isVariableStatement(statement)
           ? statement.declarationList.declarations.some(
               (declaration) =>

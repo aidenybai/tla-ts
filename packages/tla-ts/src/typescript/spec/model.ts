@@ -5,7 +5,7 @@ import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import { getCommonJsExports, isCast } from "../context";
+import { getCommonJsExports, hasModifier, isCast } from "../context";
 import { getCompiledText, getDomDeclarations, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -649,10 +649,7 @@ const planModel = (
     file.statements.some(
       (statement) =>
         (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        (ts.canHaveModifiers(statement) &&
-          (ts.getModifiers(statement) ?? []).some(
-            (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
-          )) ||
+        hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ||
         (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
         (ts.isExportDeclaration(statement) &&
           statement.moduleSpecifier !== undefined &&
@@ -717,11 +714,7 @@ const planModel = (
         ]),
     );
   for (const statement of file.statements) {
-    const isExported =
-      ts.canHaveModifiers(statement) &&
-      (ts.getModifiers(statement) ?? []).some(
-        (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-      );
+    const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
     if (
       ts.isFunctionDeclaration(statement) &&
       (isExported || (statement.name !== undefined && listed.has(statement.name.text)))

@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
-import { createJavaScriptFile, isJavaScriptFile, resolveModule } from "./common-js";
+import { createJavaScriptFile, resolveModule } from "./common-js";
+import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { getHostSystem, type ProgramSystem } from "./system";
 
