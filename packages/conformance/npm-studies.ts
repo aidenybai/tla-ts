@@ -262945,4 +262945,88 @@ index 9022443..79e33d2 100644
    });
 `,
   },
+  {
+    name: "ip-spelling-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 432,
+    project: "ip",
+    slug: "ip-octal-disagreement",
+    title:
+      "the current release reads an octal octet as decimal, disagreeing with its own classifier",
+    summary:
+      "`toLong('010.0.0.1')` returns the value of `10.0.0.1` while `isPrivate('010.0.0.1')` classifies it as the octal `8.0.0.1`, so two functions in the same package name different hosts for one string. Hosts resolve `010` as octal. No CVE covers it.",
+    example:
+      "the record converts `010.0.0.1` and `8.0.0.1` with `toLong`, compares the classifier's answers for both, and checks a plain address. In 2.0.1 `toLong` says 10 while `isPrivate` says 8; with the record's patch both functions agree on the octal value, and `10.0.0.1` still converts to 167772161.",
+    cause:
+      "`toLong` adds `parseInt(octet)` with no radix, so a leading zero is ignored, while `isPrivate` normalizes through `normalizeToLong`, which honours octal. The patch parses `0x` as hex, `0[0-7]+` as octal and the rest as decimal, matching the classifier and the resolver.",
+    action: "toLong()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "readsOctal",
+    property:
+      "the record converts `010.0.0.1` and `8.0.0.1` with `toLong`, checks that `isPrivate` agrees on them, and checks a plain decimal address; `readsOctal` requires the two spellings to produce the same number.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ consistent = TRUE
+/\ control = TRUE
+
+State 2: <toLong>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ consistent = TRUE
+/\ control = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let consistent = true;
+let control = true;
+
+export const toLong = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  consistent = outputs.consistent === true;
+  control = outputs.control === true;
+};
+
+export const readsOctal = () => !tested || (!leaked && consistent && control);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+const leaked = ip.toLong("010.0.0.1") !== ip.toLong("8.0.0.1");
+const consistent = ip.isPrivate("010.0.0.1") === ip.isPrivate("8.0.0.1");
+const control = ip.toLong("10.0.0.1") === 167772161;
+
+console.log(JSON.stringify({ leaked, consistent, control }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..10395ec 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -4,2 +4,12 @@ const os = require('os');
+ 
++function parseOctet(part) {
++  if (/^0x/i.test(part)) {
++    return parseInt(part, 16);
++  }
++  if (/^0[0-7]+$/.test(part)) {
++    return parseInt(part, 8);
++  }
++  return parseInt(part, 10);
++}
++
+ ip.toBuffer = function (ip, buff, offset) {
+@@ -432,3 +442,3 @@ ip.toLong = function (ip) {
+     ipl <<= 8;
+-    ipl += parseInt(octet);
++    ipl += parseOctet(octet);
+   });
+`,
+  },
 ];
