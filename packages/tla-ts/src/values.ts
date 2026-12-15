@@ -2213,10 +2213,11 @@ const normalizeDeeplyWithin = (
       }
       toFiniteSet(value);
       return pending;
-    case "Function":
+    case "Function": {
       if ((value.flags & VALUE_ENUMERATED_WITHIN) !== 0) return pending;
       walked.push(value);
-      // TLC normalizes a function's values here, but only sorts its domain.
+      // TLC normalizes a function's values here, but only sorts its domain, and FcnRcdValue#sort compares its keys only when it holds two unsorted ones.
+      const isKeyCompared = value.writtenKeys !== undefined && value.domain.length > 1;
       value.writtenKeys = undefined;
       if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
@@ -2236,12 +2237,13 @@ const normalizeDeeplyWithin = (
       for (let index = 0; index < value.domain.length; index++) {
         const key = value.domain[index];
         const item = value.range[index];
-        if (!isScalarValue(key)) markNormalized(key);
+        if (isKeyCompared && !isScalarValue(key)) markNormalized(key);
         if (!isScalarValue(item)) {
           pending = normalizeDeeplyWithin(item, depth + 1, pending, walked);
         }
       }
       return pending;
+    }
     case "LazyFunction": {
       if (value.enumerated) {
         return normalizeDeeplyWithin(value.enumerated, depth + 1, pending, walked);
