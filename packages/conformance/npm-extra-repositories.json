@@ -738,5 +738,10 @@
     "name": "xml2js-ctor-old",
     "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
     "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
+  },
+  {
+    "name": "htmlparser2-old",
+    "repository": "https://github.com/fb55/htmlparser2.git",
+    "commit": "c73fec0c0586647cd1269d2598e2ba4203d0207f"
   }
 ]

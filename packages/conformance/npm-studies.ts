@@ -264836,4 +264836,79 @@ index 7fa2fc5..cb71c68 100644
          if (!this.options.explicitArray) {
 `,
   },
+  {
+    name: "htmlparser2-old",
+    version: "12.0.0",
+    file: "src/Parser.ts",
+    line: 596,
+    project: "htmlparser2",
+    slug: "htmlparser2-proto-attribute",
+    title: "an attribute named __proto__ disappears from the parsed element",
+    summary:
+      'the attribute table is a plain object and the store uses `attribs[name] = value`, so `<r __proto__="1" other="2">` yields `{ other: "2" }`: the accessor on `Object.prototype` swallows the entry, even though the duplicate check just below it uses `Object.hasOwn` and therefore never records the name. No CVE covers 12.0.0.',
+    example:
+      'the record parses one element with `__proto__` and `other` in XML mode and inspects the attribute table. In 12.0.0 only `other` is present; with the record\'s patch the table has an own `__proto__` key holding `"1"` beside `other`, which is what a consumer iterating the attributes needs.',
+    cause:
+      "`Object.hasOwn` guards the duplicate check but not the assignment, and a bracket assignment to `__proto__` invokes the inherited accessor instead of creating a property. The patch stores the value with `Object.defineProperty`, which always creates an own data property.",
+    action: "parseDocument()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsAttribute",
+    property:
+      "the record parses an element carrying `__proto__` and a normal attribute, and `keepsAttribute` requires both to be own keys with their values intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ restored = FALSE
+
+State 2: <parseDocument>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ restored = FALSE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["domelementtype@3.0.0", "domhandler@6.0.1", "domutils@4.1.2", "entities@8.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let restored = false;
+
+export const parseDocument = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  restored = outputs.restored === true;
+};
+
+export const keepsAttribute = () => !tested || (!leaked && restored);`,
+    record: `const { parseDocument } = await import("./module.js");
+
+const attribs = parseDocument('<r __proto__="1" other="2"></r>', { xmlMode: true }).children[0].attribs;
+
+const leaked = !Object.prototype.hasOwnProperty.call(attribs, "__proto__");
+const restored =
+  Object.prototype.hasOwnProperty.call(attribs, "__proto__") &&
+  attribs.__proto__ === "1" &&
+  attribs.other === "2";
+
+console.log(JSON.stringify({ leaked, restored }));
+`,
+    patch: `diff --git a/src/Parser.ts b/src/Parser.ts
+index 800ca0e..effcbbb 100644
+--- a/src/Parser.ts
++++ b/src/Parser.ts
+@@ -595,3 +595,8 @@ export class Parser implements Callbacks {
+         if (this.attribs && !Object.hasOwn(this.attribs, this.attribname)) {
+-            this.attribs[this.attribname] = this.attribvalue;
++            Object.defineProperty(this.attribs, this.attribname, {
++                value: this.attribvalue,
++                writable: true,
++                enumerable: true,
++                configurable: true,
++            });
+         }
+`,
+  },
 ];
