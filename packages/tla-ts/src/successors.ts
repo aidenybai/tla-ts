@@ -1322,6 +1322,8 @@ const compileRandomAction = (expression: Expression, environment: Environment) =
     : runners.reduce((left, right) => compileRandomChoice([left, right]));
 };
 
+const getForallIndex = (index: number, count: number) => (index === 0 ? 0 : count - index);
+
 const compileAction = (
   expression: Expression,
   environment: Environment,
@@ -1437,24 +1439,24 @@ const compileAction = (
           const count = getElementCount(elements);
           // Deviation from TLC: Tool#getNextStates recurses once per element of an action's \A, so TLC overflows its stack on \A i \in 1 .. 20000 : i > 0.
           for (let index = 0; index < count; index++) {
-            const element = getElementAt(elements, index === 0 ? 0 : count - index);
+            const element = getElementAt(elements, getForallIndex(index, count));
             const boundScope = bindValue(scope, boundName, element);
             if (!holdsElement(run, boundScope, partial, action)) return;
           }
           onComplete(partial, action);
           return;
         }
-        const boundScopes: (Scope | undefined)[] = [];
+        const scopes: (Scope | undefined)[] = [];
         forEachBinding(expression.bounds, getContext(run, scope, partial), (boundScope) => {
-          boundScopes.push(boundScope);
+          scopes.push(boundScope);
           return false;
         });
-        const scopes = [...boundScopes.slice(0, 1), ...boundScopes.slice(1).reverse()];
         if (isBoundToValues) {
-          const isSatisfied = scopes.every((boundScope) =>
-            holdsElement(run, boundScope, partial, action),
-          );
-          if (isSatisfied) onComplete(partial, action);
+          for (let index = 0; index < scopes.length; index++) {
+            const boundScope = scopes[getForallIndex(index, scopes.length)];
+            if (!holdsElement(run, boundScope, partial, action)) return;
+          }
+          onComplete(partial, action);
           return;
         }
         const visit = (index: number, nextPartial: State, nextAction: string | undefined): void => {
@@ -1462,16 +1464,17 @@ const compileAction = (
             onComplete(nextPartial, nextAction);
             return;
           }
+          const position = getForallIndex(index, scopes.length);
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
-            const isSatisfied = scopes
-              .slice(index)
-              .every((boundScope) =>
-                holds(run, expression.body, getContext(run, boundScope, nextPartial)),
-              );
-            if (isSatisfied) onComplete(nextPartial, nextAction);
+            for (let remaining = position; remaining > 0; remaining--) {
+              if (!holds(run, expression.body, getContext(run, scopes[remaining], nextPartial))) {
+                return;
+              }
+            }
+            onComplete(nextPartial, nextAction);
             return;
           }
-          body(run, scopes[index], nextPartial, nextAction, true, (afterPartial, afterAction) =>
+          body(run, scopes[position], nextPartial, nextAction, true, (afterPartial, afterAction) =>
             visit(index + 1, afterPartial, afterAction),
           );
         };
