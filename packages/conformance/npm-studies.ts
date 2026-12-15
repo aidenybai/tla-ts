@@ -290957,4 +290957,576 @@ index d053472..ab18fde 100644
    }
 `,
   },
+  {
+    name: "ssh2-zeropacket-old",
+    version: "1.17.0",
+    file: "lib/Channel.js",
+    line: 172,
+    project: "ssh2",
+    slug: "ssh2-zero-packet-size",
+    title: "a peer that declares a zero packet size makes the channel write forever",
+    summary:
+      "a channel whose peer declares a maximum packet size of zero turns one write into an endless run of empty data packets, because the loop that splits the data clamps each chunk to the peer value and only advances while the chunk is larger than zero. The loop runs inside one call, so the event loop stops and the connection and the whole process make no further progress, and the value comes from the other end of the connection. No CVE covers 1.17.0.",
+    example:
+      "the record writes five bytes into a session channel, a stderr stream and a file transfer request whose peer declared a packet size of zero, then repeats the three with a usable packet size. On 1.17.0 each zero write spins inside the call; with the record's patch each sends its data once and finishes, and the three sized writes keep their packets.",
+    cause:
+      "the slice is clamped to the peer packet size without asking whether the peer allows a byte, and the loop only advances when the slice is not empty, so both counters stay put and an empty packet is sent each turn. The patch treats a zero as no limit at the three splitting sites.",
+    action: "writeWithPeerPacketSize()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "writesTerminate",
+    property:
+      "the record performs six writes, and `writesTerminate` requires the three zero sized writes to finish with their data while the three sized writes keep their packets.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <writeWithPeerPacketSize>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-ssh2-zero.mjs",
+    dependencies: ["asn1@0.2.6", "safer-buffer@2.1.2", "bcrypt-pbkdf@1.0.2", "tweetnacl@0.14.5"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const writeWithPeerPacketSize = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const writesTerminate = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { outputs } from './module.js';
+console.log(JSON.stringify(outputs));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/Channel.js b/lib/Channel.js
+index 0120779..98f6af8 100644
+--- a/lib/Channel.js
++++ b/lib/Channel.js
+@@ -56,3 +56,3 @@ class ServerStderr extends WritableStream {
+         sliceLen = window;
+-      if (sliceLen > packetSize)
++      if (packetSize > 0 && sliceLen > packetSize)
+         sliceLen = packetSize;
+@@ -171,3 +171,3 @@ class Channel extends DuplexStream {
+         sliceLen = window;
+-      if (sliceLen > packetSize)
++      if (packetSize > 0 && sliceLen > packetSize)
+         sliceLen = packetSize;
+diff --git a/lib/protocol/SFTP.js b/lib/protocol/SFTP.js
+index 9f33c02..402fcf0 100644
+--- a/lib/protocol/SFTP.js
++++ b/lib/protocol/SFTP.js
+@@ -2664,3 +2664,6 @@ function tryWritePayload(sftp, payload) {
+   while (len - p > 0 && outgoing.window > 0) {
+-    const actualLen = Math.min(len - p, outgoing.window, outgoing.packetSize);
++    const actualLen = Math.min(len - p, outgoing.window,
++                               (outgoing.packetSize > 0
++                                ? outgoing.packetSize
++                                : Infinity));
+     outgoing.window -= actualLen;
+`,
+  },
+  {
+    name: "ssh2-padding-old",
+    version: "1.17.0",
+    file: "lib/protocol/crypto.js",
+    line: 597,
+    project: "ssh2",
+    slug: "ssh2-padding-length",
+    title: "a padding length larger than the packet surfaces as a typed array overflow",
+    summary:
+      "the first byte of every packet holds a padding length that is subtracted from the packet length to find the payload, and the byte is never checked. A peer that sends a byte larger than the packet makes that length negative, so the view starts past the end of the buffer and the cipher throws a range error from inside the protocol parser instead of the protocol error for a bad packet length, which code that tells protocol failures from bugs cannot classify. No CVE covers 1.17.0.",
+    example:
+      "the record sends a client a packet whose padding length byte is larger than the packet, reads the same packet through the unencrypted cipher and three encrypted ones, and round trips a valid packet through each cipher. On 1.17.0 each hostile packet raises a typed array range error; with the record's patch each raises the bad packet length error, and the valid packets keep their payload.",
+    cause:
+      "each cipher builds the payload view from the peer byte without checking it, so the buffer rejects the negative length and the error comes from the typed array rather than from a check of the packet. The patch rejects the padding length where it is read, in all seven ciphers.",
+    action: "readPaddingLength()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "reportsProtocolError",
+    property:
+      "the record feeds five hostile packets and four valid ones through the client and the ciphers, and `reportsProtocolError` requires every hostile packet to raise the protocol error while the valid payloads keep their bytes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readPaddingLength>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-ssh2-padding.mjs",
+    dependencies: ["asn1@0.2.6", "safer-buffer@2.1.2", "bcrypt-pbkdf@1.0.2", "tweetnacl@0.14.5"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readPaddingLength = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const reportsProtocolError = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { outputs } from './module.js';
+console.log(JSON.stringify(outputs));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/protocol/crypto.js b/lib/protocol/crypto.js
+index 851cc73..7effaf1 100644
+--- a/lib/protocol/crypto.js
++++ b/lib/protocol/crypto.js
+@@ -596,2 +596,5 @@ class NullDecipher {
+ 
++      if (this._packet && this._packet[0] >= this._packet.length)
++        throw new Error('Bad packet length');
++
+       const payload = (!this._packet
+@@ -734,2 +737,5 @@ class ChaChaPolyDecipherNative {
+ 
++      if (packet[0] >= packet.length)
++        throw new Error('Bad packet length');
++
+       const payload = new FastBuffer(packet.buffer,
+@@ -837,2 +843,5 @@ class ChaChaPolyDecipherBinding {
+ 
++      if (this._packet[0] >= this._packet.length)
++        throw new Error('Bad packet length');
++
+       const payload = new FastBuffer(this._packet.buffer,
+@@ -968,2 +977,5 @@ class AESGCMDecipherNative {
+ 
++      if (this._packet && this._packet[0] >= this._packet.length)
++        throw new Error('Bad packet length');
++
+       const payload = (!this._packet
+@@ -1072,2 +1084,5 @@ class AESGCMDecipherBinding {
+ 
++      if (this._packet[0] >= this._packet.length)
++        throw new Error('Bad packet length');
++
+       const payload = new FastBuffer(this._packet.buffer,
+@@ -1253,2 +1268,5 @@ class GenericDecipherNative {
+ 
++      if (this._packet[0] >= this._packet.length)
++        throw new Error('Bad packet length');
++
+       const payload = new FastBuffer(this._packet.buffer,
+@@ -1403,2 +1421,5 @@ class GenericDecipherBinding {
+ 
++      if (this._packet[0] >= this._packet.length)
++        throw new Error('Bad packet length');
++
+       const payload = new FastBuffer(this._packet.buffer,
+`,
+  },
+  {
+    name: "basicftp-split-old",
+    version: "6.2.6",
+    file: "src/parseControlResponse.ts",
+    line: 42,
+    project: "basic-ftp",
+    slug: "basic-ftp-split-reply",
+    title: "a control reply split inside its code is dropped and the client waits forever",
+    summary:
+      "the reply parser keeps only complete lines, and only an open multiline group survives as a remainder, so a chunk that ends in the middle of a three digit code is thrown away instead of being kept for the next chunk. The client then waits for a greeting it has already received, and with the default timeout of zero it never returns, so a server that flushes after one byte hangs every client it accepts. No CVE covers 6.2.6.",
+    example:
+      "the record connects to a server that sends the first digit of its greeting, waits, and sends the rest, then to one that sends the greeting in one write and one that splits a multiline greeting. On 6.2.6 the split code never arrives; with the record's patch it arrives with its code and message, and the whole and multiline greetings keep their messages.",
+    cause:
+      "a fragment of a code matches neither a single line nor a multiline group, so it is neither reported nor kept, and the next chunk cannot form a reply on its own. The patch keeps a trailing fragment of fewer than three digits as the remainder.",
+    action: "readSplitReply()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "repliesArrive",
+    property:
+      "the record connects to three servers, and `repliesArrive` requires the split code to resolve with its greeting while the whole and multiline greetings keep their messages.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readSplitReply>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-basic-ftp.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readSplitReply = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const repliesArrive = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { outputs } from './module.js';
+console.log(JSON.stringify(outputs));
+process.exit(0);
+`,
+    patch: `diff --git a/src/parseControlResponse.ts b/src/parseControlResponse.ts
+index e76b1fe..a2fb462 100644
+--- a/src/parseControlResponse.ts
++++ b/src/parseControlResponse.ts
+@@ -40,2 +40,11 @@ export function parseControlResponse(text: string): ParsedResponse {
+     }
++    // A reply can arrive split in the middle of its code. A trailing fragment of a code (fewer
++    // than three digits) is not a response yet, so keep it in the rest instead of dropping it:
++    // the code it belongs to would never be seen and the caller would wait for it forever.
++    if (!tokenRegex && !/\\n$/.test(text)) {
++        const fragment = text.substr(text.lastIndexOf(LF) + 1)
++        if (/^\\d{0,2}$/.test(fragment)) {
++            return { messages, rest: fragment }
++        }
++    }
+     // The last group might not have been closed, report it as a rest.
+`,
+  },
+  {
+    name: "iarnatoml-overflow-old",
+    version: "2.2.5",
+    file: "lib/toml-parser.js",
+    line: 189,
+    project: "@iarna/toml",
+    slug: "iarna-toml-int64-wrap",
+    title: "an integer one past the 64 bit range parses as a negative number",
+    summary:
+      "every integer literal that does not fit a signed 64 bit value is reduced to its low 64 bits, so one past the maximum parses as the minimum and a full width unsigned literal parses as minus one. A byte limit, file size or timestamp read from a document silently flips sign or magnitude, so a bound check built on it inverts, where the format requires an error. No CVE covers 2.2.5.",
+    example:
+      "the record parses two literals just past the range, the maximum and minimum values, one value above the exact integer range and the largest hexadecimal literal, then reads each as an integer. On 2.2.5 the two out of range literals wrap; with the record's patch they are refused, and the four in range literals keep their exact values.",
+    cause:
+      "the value is reduced with the signed 64 bit conversion, which keeps the low bits and reinterprets them rather than rejecting an out of range literal. The patch parses the literal in full and compares it with both bounds before storing it.",
+    action: "parseOverflow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWrap",
+    property:
+      "the record parses six integers, and `noWrap` requires the two out of range literals to be refused while the four in range literals keep their exact values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseOverflow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "toml.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseOverflow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWrap = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { parse } = loaded;
+
+const readInteger = (source) => {
+  try {
+    return BigInt(parse(source).a);
+  } catch (error) {
+    return null;
+  }
+};
+
+const overflow = readInteger("a = 9223372036854775808");
+const hexOverflow = readInteger("a = 0xFFFFFFFFFFFFFFFF");
+const max = readInteger("a = 9223372036854775807");
+const min = readInteger("a = -9223372036854775808");
+const precise = readInteger("a = 9007199254740993");
+const hexMax = readInteger("a = 0x7FFFFFFFFFFFFFFF");
+
+console.log(
+  JSON.stringify({
+    leaked: overflow === -9223372036854775808n && hexOverflow === -1n,
+    fixed: overflow === null && hexOverflow === null,
+    controls:
+      max === 9223372036854775807n &&
+      min === -9223372036854775808n &&
+      precise === 9007199254740993n &&
+      hexMax === 9223372036854775807n,
+  }),
+);
+process.exit(0);
+`,
+    patch: `diff --git a/lib/toml-parser.js b/lib/toml-parser.js
+index ebcaec8..f7d6bda 100644
+--- a/lib/toml-parser.js
++++ b/lib/toml-parser.js
+@@ -185,10 +185,17 @@ const _inspect = _custom || 'inspect'
+ 
++const MIN_INT64 = global.BigInt ? global.BigInt('-9223372036854775808') : null
++const MAX_INT64 = global.BigInt ? global.BigInt('9223372036854775807') : null
++
+ class BoxedBigInt {
+   constructor (value) {
++    let big = null
+     try {
+-      this.value = global.BigInt.asIntN(64, value)
++      big = global.BigInt(value)
+     } catch (_) {
+       /* istanbul ignore next */
+-      this.value = null
+     }
++    if (big !== null && (big < MIN_INT64 || big > MAX_INT64)) {
++      throw new RangeError('Integer ' + value + ' is outside the 64-bit signed range')
++    }
++    this.value = big
+     Object.defineProperty(this, _type, {value: INTEGER})
+`,
+  },
+  {
+    name: "json5-surrogate-old",
+    version: "2.2.3",
+    file: "lib/stringify.js",
+    line: 154,
+    project: "json5",
+    slug: "json5-lone-surrogate",
+    title: "an unpaired surrogate is written as bytes that are not valid utf-8",
+    summary:
+      "the stringifier copies every code unit into its output, so a string that holds an unpaired surrogate is written as bytes the encoder replaces with the replacement character, and every later read sees a different character. A file name, url or user text that was sliced in the middle of an emoji or decoded from binary data is silently changed, while the standard text encoder escapes the same unit. No CVE covers 2.2.3.",
+    example:
+      "the record writes a string holding one unpaired surrogate, encodes the text as utf-8 and reads it back, then does the same for a valid pair, an ascii string, a string with a nul and a string with a newline. On 2.2.3 the lone surrogate comes back as the replacement character; with the record's patch it survives, and the four other strings keep their values.",
+    cause:
+      "the quote path handles quotes, control characters and the two line separators, then appends every other code unit unchanged, so a lone surrogate reaches the output. The patch writes an escape for a surrogate that is not followed by its partner and copies a valid pair.",
+    action: "writeSurrogate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSplit",
+    property:
+      "the record round trips five strings through utf-8, and `noSplit` requires the lone surrogate to survive while the pair, ascii, nul and newline strings keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <writeSurrogate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const writeSurrogate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSplit = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const JSON5 = loaded.default ?? loaded;
+
+const lone = String.fromCharCode(0xd800);
+const pair = String.fromCharCode(0xd83d, 0xde00);
+const nul = String.fromCharCode(0);
+const line = String.fromCharCode(10);
+
+const encode = (value) => Buffer.from(JSON5.stringify({ v: value }), "utf8");
+const roundTrip = (value) => JSON5.parse(encode(value).toString("utf8")).v;
+const isWellFormed = (text) => Buffer.from(text, "utf8").toString("utf8") === text;
+
+const loneBack = roundTrip(lone);
+
+console.log(
+  JSON.stringify({
+    leaked: loneBack !== lone,
+    fixed: loneBack === lone && isWellFormed(JSON5.stringify({ v: lone })),
+    controls:
+      roundTrip("ok") === "ok" &&
+      roundTrip("a" + nul + "b") === "a" + nul + "b" &&
+      roundTrip(pair) === pair &&
+      roundTrip("line" + line + "break") === "line" + line + "break",
+  }),
+);
+process.exit(0);
+`,
+    patch: `diff --git a/lib/stringify.js b/lib/stringify.js
+index 7cb3b0e..e0beb3a 100644
+--- a/lib/stringify.js
++++ b/lib/stringify.js
+@@ -153,2 +153,16 @@ module.exports = function stringify (value, replacer, space) {
+ 
++            const code = c.charCodeAt(0)
++            if (code >= 0xd800 && code <= 0xdfff) {
++                const next = value.charCodeAt(i + 1)
++                if (code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
++                    product += c + value[i + 1]
++                    i++
++                    continue
++                }
++
++                let hexString = code.toString(16)
++                product += '\\\\u' + ('0000' + hexString).substring(hexString.length)
++                continue
++            }
++
+             product += c
+`,
+  },
+  {
+    name: "smoltoml-date-old",
+    version: "1.9.1",
+    file: "src/date.ts",
+    line: 107,
+    project: "smol-toml",
+    slug: "smol-toml-month-length",
+    title: "a day the month does not have is accepted and rolled into the next month",
+    summary:
+      "the date parser checks that the day is between one and thirty one but not that the month is long enough, so the thirtieth of february becomes the second of march and the thirty first of april becomes the first of may. A typo or an attacker supplied expiry, release or cache date is therefore stored as a different day, and only days past thirty one are refused. No CVE covers 1.9.1.",
+    example:
+      "the record parses the thirtieth of february, the thirty first of april, a leap day, a common february day, a full timestamp and a time of day. On 1.9.1 the two impossible dates roll into the next month; with the record's patch they are refused, and the four valid forms keep their values.",
+    cause:
+      "the constructor passes the text to the platform date parser, which maps an out of range day onto the next month, and the validity check only asks whether a date and a time were present. The patch checks the day against the length of the month before the text reaches the platform parser.",
+    action: "parseDay()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noRollover",
+    property:
+      "the record parses six dates, and `noRollover` requires the two impossible dates to be refused while the leap day, common day, timestamp and time of day keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseDay>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseDay = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noRollover = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { parse } = loaded;
+
+const readDay = (source) => {
+  try {
+    return parse("d = " + source).d.toISOString();
+  } catch (error) {
+    return null;
+  }
+};
+
+console.log(
+  JSON.stringify({
+    leaked: readDay("1979-02-30") === "1979-03-02" && readDay("1979-04-31") === "1979-05-01",
+    fixed: readDay("1979-02-30") === null && readDay("1979-04-31") === null,
+    controls:
+      readDay("2000-02-29") === "2000-02-29" &&
+      readDay("1979-02-28") === "1979-02-28" &&
+      readDay("1979-12-31T23:59:59Z") === "1979-12-31T23:59:59.000Z" &&
+      readDay("07:32:00") === "07:32:00.000",
+  }),
+);
+process.exit(0);
+`,
+    patch: `diff --git a/src/date.ts b/src/date.ts
+index bea3e5d..8c2ebc1 100644
+--- a/src/date.ts
++++ b/src/date.ts
+@@ -35,2 +35,15 @@ let DATE_TIME_RE = /^(\\d{4}-\\d{2}-\\d{2})?[Tt ]?(?:(\\d{2}):\\d{2}(?::\\d{2}(?:\\.\\d+
+ 
++const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
++
++function isRealDate(date: string) {
++	let year = +date.slice(0, 4)
++	let month = +date.slice(5, 7)
++	let day = +date.slice(8, 10)
++
++	if (month < 1 || month > 12 || day < 1) return false
++	if (month === 2 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))
++		return day <= 29
++	return day <= DAYS_IN_MONTH[month - 1]
++}
++
+ /** @internal */
+@@ -106,2 +119,4 @@ export class TomlDate extends Date {
+ 
++		if (typeof date === 'string' && hasDate && !isRealDate(date)) date = ''
++
+ 		super(date)
+`,
+  },
 ];

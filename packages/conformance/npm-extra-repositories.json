@@ -1813,5 +1813,35 @@
     "name": "semver-prerelease-old",
     "repository": "https://github.com/npm/node-semver.git",
     "commit": "b37b033b585ad5e575afeccadb426ea41bc6cea4"
+  },
+  {
+    "name": "ssh2-zeropacket-old",
+    "repository": "https://github.com/mscdex/ssh2.git",
+    "commit": "844f1edfc41589737671f96a4f4e76afdf46abd4"
+  },
+  {
+    "name": "ssh2-padding-old",
+    "repository": "https://github.com/mscdex/ssh2.git",
+    "commit": "844f1edfc41589737671f96a4f4e76afdf46abd4"
+  },
+  {
+    "name": "basicftp-split-old",
+    "repository": "https://github.com/patrickjuchli/basic-ftp.git",
+    "commit": "1850100bd6840f159f3cb5ccd8fe9c4861cf7d6a"
+  },
+  {
+    "name": "iarnatoml-overflow-old",
+    "repository": "https://github.com/iarna/iarna-toml.git",
+    "commit": "9b386f8cda2617b76775808576dd83cc575faca6"
+  },
+  {
+    "name": "json5-surrogate-old",
+    "repository": "https://github.com/json5/json5.git",
+    "commit": "c3a75242772a5026a49c4017a16d9b3543b62776"
+  },
+  {
+    "name": "smoltoml-date-old",
+    "repository": "https://github.com/squirrelchat/smol-toml.git",
+    "commit": "69aa050fef018b71799519bb2cbb54f158a0c5f9"
   }
 ]
