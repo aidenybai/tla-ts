@@ -3351,6 +3351,30 @@ ASSUME TLCFP(a) = -887695703
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([42, 10, 7]);
   });
 
+  it.each([
+    ["x' = x /\\ PrintT(ToString(Permutations({})))", '"{<<>>}"'],
+    [
+      "x' = x /\\ PrintT(ToString(Permutations({3,1,2,3})))",
+      '"{<<1, 2, 3>>, <<1, 3, 2>>, <<2, 1, 3>>, <<2, 3, 1>>, <<3, 1, 2>>, <<3, 2, 1>>}"',
+    ],
+    ["x' = x /\\ PrintT(Cardinality(Permutations(1..4)))", "24"],
+    [
+      "x' = x /\\ PrintT(CHOOSE p \\in Permutations(1..4) : p[1] = 3 /\\ p[2] = 2)",
+      "<<3, 2, 1, 4>>",
+    ],
+    ["x' = x /\\ LET S == {{}, {Any}} IN PrintT(IsFiniteSet(Permutations(S)))", "TRUE"],
+  ])("keeps the order and evaluation of Permutations in %s", async (next, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 12,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual([expected]);
+  });
+
   it("reduces a set of records that a permutation partly moves", async () => {
     const result = await checkFixture("symmetry", "SymmetricMessages");
     expect(result.status).toBe("success");

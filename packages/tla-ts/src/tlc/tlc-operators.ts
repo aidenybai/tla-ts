@@ -26,7 +26,7 @@ import { getRandomElement } from "./random";
 import {
   ANY_SET,
   createFunction,
-  createSet,
+  createNormalizedSet,
   createSortedFunction,
   createTuple,
   combineFunctions,
@@ -270,7 +270,10 @@ export const createTlcOperators = (
       "a finite set",
     ).elements;
     const domain = Array.from(elements);
-    return createSet(getPermutations(domain).map((range) => createSortedFunction(domain, range)));
+    const functions = getPermutations(domain).map((range) => createSortedFunction(domain, range));
+    return domain.length === 0
+      ? createNormalizedSet(functions)
+      : { kind: "MixedSet", elements: functions };
   }),
   defineHigherOrderOperator("SortSeq", 2, (args) => {
     const sequence = getValue(args, 0, "SortSeq");
