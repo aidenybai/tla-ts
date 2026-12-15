@@ -304,7 +304,8 @@ const readChapter = (slug: string, directory: URL) => {
 };
 
 const getBugListing = (
-  bug: Pick<BugListing, "slug" | "project"> & Partial<Pick<BugListing, "downloads" | "stars">>,
+  bug: Pick<BugListing, "slug" | "project"> &
+    Partial<Pick<BugListing, "family" | "downloads" | "stars">>,
 ): BugListing => {
   const chapter = readChapter(bug.slug, BUGS_URL);
   const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
@@ -314,6 +315,7 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
+    family: bug.family ?? bug.slug,
     category: BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
@@ -403,6 +405,7 @@ const bugs = (): Plugin => ({
       getBugListing({
         slug: entry[0],
         project: entry[1].project,
+        family: entry[1].family,
         downloads: entry[1].downloads,
         stars: entry[1].stars,
       }),

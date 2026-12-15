@@ -30,6 +30,7 @@ export const NPM_BUGS = new Map(
       study.slug ?? study.name,
       {
         project: study.project,
+        family: `${study.file}#${study.line}`,
         title: study.title,
         summary: study.summary,
         downloads: POPULARITY[study.name]?.downloads ?? 0,
