@@ -102,18 +102,7 @@ const TOGGLE_CLASS_NAME =
 
 type IndexRow =
   | { kind: "bug"; key: string; bug: BugListing; isNamed: boolean }
-  | { kind: "project"; key: string; bug: BugListing; count: number; isOpen: boolean }
-  | { kind: "family"; key: string; bug: BugListing; count: number; isOpen: boolean };
-
-const groupBugs = (bugs: BugListing[], getKey: (bug: BugListing) => string) => {
-  const groups = new Map<string, BugListing[]>();
-  for (const bug of bugs) {
-    const group = groups.get(getKey(bug));
-    if (group) group.push(bug);
-    else groups.set(getKey(bug), [bug]);
-  }
-  return groups;
-};
+  | { kind: "project"; key: string; bug: BugListing; count: number; isOpen: boolean };
 
 const getIndexRows = (
   bugs: BugListing[],
@@ -128,7 +117,7 @@ const getIndexRows = (
       isNamed: bugs[position - 1]?.project !== bug.project,
     }));
   const rows: IndexRow[] = [];
-  for (const [project, projectBugs] of groupBugs(bugs, (bug) => bug.project)) {
+  for (const [project, projectBugs] of Map.groupBy(bugs, (bug) => bug.project)) {
     if (projectBugs.length === 1) {
       rows.push({ kind: "bug", key: projectBugs[0].slug, bug: projectBugs[0], isNamed: true });
       continue;
@@ -143,21 +132,7 @@ const getIndexRows = (
       isOpen: isProjectOpen,
     });
     if (!isProjectOpen) continue;
-    for (const [family, familyBugs] of groupBugs(projectBugs, (bug) => bug.family)) {
-      const familyKey = `family:${project}:${family}`;
-      const isFamilyOpen = familyBugs.length === 1 || openKeys.has(familyKey);
-      if (familyBugs.length > 1)
-        rows.push({
-          kind: "family",
-          key: familyKey,
-          bug: familyBugs[0],
-          count: familyBugs.length,
-          isOpen: isFamilyOpen,
-        });
-      if (isFamilyOpen)
-        for (const bug of familyBugs)
-          rows.push({ kind: "bug", key: bug.slug, bug, isNamed: false });
-    }
+    for (const bug of projectBugs) rows.push({ kind: "bug", key: bug.slug, bug, isNamed: false });
   }
   return rows;
 };
@@ -238,21 +213,6 @@ const BugIndexList = () => {
                   </span>
                   <span className="min-w-0 text-faint tabular-nums sm:flex-1">
                     {row.count.toLocaleString("en-US")} bugs
-                  </span>
-                  <Chevron isOpen={row.isOpen} />
-                </button>
-              )}
-              {row.kind === "family" && (
-                <button
-                  type="button"
-                  aria-expanded={row.isOpen}
-                  onClick={() => toggle(row.key)}
-                  className={TOGGLE_CLASS_NAME}
-                >
-                  <span className="max-sm:hidden sm:w-44 sm:shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{row.bug.title}</span>
-                  <span className="shrink-0 text-faint tabular-nums">
-                    +{(row.count - 1).toLocaleString("en-US")} similar
                   </span>
                   <Chevron isOpen={row.isOpen} />
                 </button>

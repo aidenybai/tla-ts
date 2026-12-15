@@ -110,7 +110,6 @@ export type BugCategory = "correctness" | "security" | "performance";
 export interface BugListing {
   slug: string;
   project: string;
-  family: string;
   category: BugCategory;
   downloads: number;
   stars: number;

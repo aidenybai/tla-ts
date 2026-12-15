@@ -290,8 +290,17 @@ const FEATURED_BUGS = [
   { slug: "effect", project: "Effect" },
   { slug: "solid", project: "SolidJS" },
   { slug: "ink", project: "Ink" },
-  { slug: "typescript", project: "TypeScript" },
+  { slug: "typescript", project: "TypeScript", file: "packages/typescript/src/api/path.ts" },
 ];
+const listedFiles = new Set(
+  FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
+);
+const LISTED_NPM_BUGS = [...NPM_BUGS].filter((entry) => {
+  const key = `${entry[1].project}:${entry[1].file}`;
+  if (listedFiles.has(key)) return false;
+  listedFiles.add(key);
+  return true;
+});
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
 const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
 
@@ -304,8 +313,7 @@ const readChapter = (slug: string, directory: URL) => {
 };
 
 const getBugListing = (
-  bug: Pick<BugListing, "slug" | "project"> &
-    Partial<Pick<BugListing, "family" | "downloads" | "stars">>,
+  bug: Pick<BugListing, "slug" | "project"> & Partial<Pick<BugListing, "downloads" | "stars">>,
 ): BugListing => {
   const chapter = readChapter(bug.slug, BUGS_URL);
   const patch = [...chapter.body.matchAll(CONTENT_BLOCK)].find(
@@ -315,7 +323,6 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    family: bug.family ?? bug.slug,
     category: BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
@@ -401,11 +408,10 @@ const bugs = (): Plugin => ({
   resolveId: (id) => (id === BUGS_MODULE ? `\0${BUGS_MODULE}` : undefined),
   load(id) {
     if (id !== `\0${BUGS_MODULE}`) return undefined;
-    const listings = Array.from(NPM_BUGS, (entry) =>
+    const listings = LISTED_NPM_BUGS.map((entry) =>
       getBugListing({
         slug: entry[0],
         project: entry[1].project,
-        family: entry[1].family,
         downloads: entry[1].downloads,
         stars: entry[1].stars,
       }),
@@ -435,7 +441,7 @@ const siteData = (): Plugin => ({
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
       `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map(getBugListing))};`,
-      `export const npmBugCount = ${NPM_BUGS.size};`,
+      `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
