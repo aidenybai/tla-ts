@@ -8,6 +8,13 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps a recursive function reference in the second CASE arm", () => {
+    const texts = getTexts(
+      "f[n \\in Nat] == CASE n = 0 -> 0 [] n > 0 -> f[n-1]\nTHEOREM f[0] = 0 BY DEF f",
+    );
+    expect(texts[0]).toContain("n > 0 -> f[n - 1]");
+  });
+
   it("prints an @ that no earlier step defines", () => {
     const texts = getTexts(
       [

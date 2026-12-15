@@ -38,6 +38,34 @@ const encodeFixture = (name: string, obligationId: number) => {
 };
 
 describe("prove follows tlapm's default method", () => {
+  it("rejects a cited fact that changes the second CASE arm of an assumption", async () => {
+    const result = await prove({
+      source: `---- MODULE CaseArms ----
+THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] OTHER -> FALSE)
+        PROVE  (CASE FALSE -> FALSE [] TRUE -> FALSE [] OTHER -> FALSE)
+  BY (CASE FALSE -> FALSE [] TRUE -> FALSE [] OTHER -> FALSE)
+====`,
+    });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual(["proved", "failed"]);
+  });
+
+  it.each([
+    ["FALSE -> TRUE [] TRUE -> FALSE", "failed"],
+    ["TRUE -> FALSE [] FALSE -> FALSE", "failed"],
+    ["TRUE -> TRUE", "failed"],
+    ["TRUE -> TRUE [] FALSE -> FALSE", "proved"],
+  ])("checks all CASE arms in LevelComparison with %s", async (arms, status) => {
+    const result = await prove({
+      source: `---- MODULE CaseLevels ----
+EXTENDS TLAPS
+THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
+        PROVE  (CASE FALSE -> FALSE [] ${arms})
+  BY LevelComparison
+====`,
+    });
+    expect(result.obligations[0].status).toBe(status);
+  });
+
   it("numbers the defaults of incomplete CASE expressions across obligations", async () => {
     const source = String.raw`---- MODULE G ----
 EXTENDS Naturals, TLAPS
