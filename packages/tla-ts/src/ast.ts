@@ -635,6 +635,9 @@ export const getOpDefBody = (definition: Definition) =>
 export const isRecursiveConstruction = (expression: FunctionConstructionExpression) =>
   expression.isRecursive || expression.definition?.isSelfReferential === true;
 
+export const hasSameSetAsPrevious = (bounds: Bound[], index: number) =>
+  index > 0 && bounds[index - 1].set === bounds[index].set;
+
 export const getDefinitionExpressions = (definition: Definition) =>
   definition.kind === "Function"
     ? [...definition.bounds.map((bound) => bound.set), definition.body]

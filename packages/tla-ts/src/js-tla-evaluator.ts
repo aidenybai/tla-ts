@@ -1,5 +1,6 @@
 import {
   getChildren,
+  hasSameSetAsPrevious,
   isAssumeProve,
   isLocallyResolved,
   isRecursiveConstruction,
@@ -998,7 +999,7 @@ const compileExpression = (
       const inner = new Map(scope);
       const lists = expression.bounds.map(() => createName(unit));
       const declarations = expression.bounds.map((bound, index) =>
-        index > 0 && expression.bounds[index - 1].set === bound.set
+        hasSameSetAsPrevious(expression.bounds, index)
           ? `const ${lists[index]} = ${lists[index - 1]};`
           : `const ${lists[index]} = enumerate(${compileExpression(unit, block, scope, bound.set)}, ${addReference(unit, bound.set)}, ${getVersion(unit)});`,
       );
@@ -1054,7 +1055,7 @@ const compileExpression = (
       const inner = new Map(scope);
       const lists = expression.bounds.map(() => createName(unit));
       const declarations = expression.bounds.map((bound, index) =>
-        index > 0 && expression.bounds[index - 1].set === bound.set
+        hasSameSetAsPrevious(expression.bounds, index)
           ? `const ${lists[index]} = ${lists[index - 1]};`
           : `const ${lists[index]} = enumerate(${compileExpression(unit, block, scope, bound.set)}, ${addReference(unit, bound.set)}, ${getVersion(unit)});`,
       );

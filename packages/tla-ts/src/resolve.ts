@@ -2,6 +2,7 @@ import { getBuiltBody } from "./lazy-body";
 import {
   getChildren,
   getRecursiveDeclarations,
+  hasSameSetAsPrevious,
   isLocallyResolved,
   type ApplyExpression,
   type AssumeProve,
@@ -498,9 +499,7 @@ const getSelectors = (reference: Reference): Selector[] =>
       : getNameSelectors(reference.operator, reference.args, reference.argumentCounts);
 
 export const getBoundSets = (bounds: Bound[]) =>
-  bounds
-    .filter((bound, index) => index === 0 || bounds[index - 1].set !== bound.set)
-    .map((bound) => bound.set);
+  bounds.filter((_bound, index) => !hasSameSetAsPrevious(bounds, index)).map((bound) => bound.set);
 
 export const getBinder = (
   expression: Expression,

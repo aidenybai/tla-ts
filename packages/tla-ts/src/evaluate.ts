@@ -4,6 +4,7 @@ import {
   getExceptAtExpression,
   getFunctionConstruction,
   getReferencedName,
+  hasSameSetAsPrevious,
   isAssumeProve,
   isLocallyResolved,
   isRecursiveConstruction,
@@ -978,13 +979,13 @@ export const getElementAt = (
 export const mapBoundSets = <Result>(
   bounds: Bound[],
   map: (set: Expression, index: number) => Result,
-) =>
-  bounds.reduce<Result[]>((results, bound, index) => {
-    results.push(
-      index > 0 && bounds[index - 1].set === bound.set ? results[index - 1] : map(bound.set, index),
-    );
-    return results;
-  }, []);
+) => {
+  let previous: Result;
+  return bounds.map((bound, index) => {
+    if (!hasSameSetAsPrevious(bounds, index)) previous = map(bound.set, index);
+    return previous;
+  });
+};
 
 export const getBoundElements = (bounds: Bound[], context: Context) =>
   mapBoundSets(bounds, (set) =>
@@ -1163,7 +1164,7 @@ const getLazyFunctionTemplate = (bounds: Bound[], body: Expression) => {
   if (!range) return undefined;
   return {
     parameters: bounds.flatMap((bound, index) =>
-      index > 0 && bounds[index - 1].set === bound.set
+      hasSameSetAsPrevious(bounds, index)
         ? []
         : [
             {

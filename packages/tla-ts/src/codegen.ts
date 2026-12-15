@@ -1,6 +1,7 @@
 import {
   getChildren,
   getReferencedName,
+  hasSameSetAsPrevious,
   isAssumeProve,
   isLocallyResolved,
   isRecursiveConstruction,
@@ -359,7 +360,7 @@ const generateQuantifier = (
   return generateHelper(generator, frame, (bodyFrame) => {
     const lists = expression.bounds.map(() => createLocal(generator));
     const declarations = expression.bounds.map((bound, index) =>
-      index > 0 && expression.bounds[index - 1].set === bound.set
+      hasSameSetAsPrevious(expression.bounds, index)
         ? `const ${lists[index]} = ${lists[index - 1]};`
         : `const ${lists[index]} = enumerate(${generateExpression(generator, bound.set, bodyFrame)}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
     );

@@ -173,6 +173,24 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it("evaluates each written domain once and enumerates it independently for each name", async () => {
+    const outcome = await checkPrinting(
+      'ASSUME \\A i,j \\in Print("D", 1..2), k \\in Print("D", 1..2) : PrintT(<<i,j,k>>)',
+    );
+    expect(outcome.printed).toEqual([
+      '"D"  1..2',
+      '"D"  1..2',
+      "<<1, 1, 1>>",
+      "<<2, 1, 1>>",
+      "<<1, 2, 1>>",
+      "<<2, 2, 1>>",
+      "<<1, 1, 2>>",
+      "<<2, 1, 2>>",
+      "<<1, 2, 2>>",
+      "<<2, 2, 2>>",
+    ]);
+  });
+
   it("evaluates each bound set of a function constructor once", async () => {
     expect(
       (await checkPrinting("ASSUME PrintT([m \\in {}, n \\in Print(SUBSET {1, 2}, {1}) |-> 0])"))

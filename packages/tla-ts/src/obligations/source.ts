@@ -12,6 +12,7 @@ import type {
   SourceRange,
   UseOrHide,
 } from "../ast";
+import { hasSameSetAsPrevious } from "../ast";
 import { TlaProofError, TlaUnsupportedError } from "../errors";
 import {
   placeAt,
@@ -106,9 +107,6 @@ const mergeLoci = (left: Locus | undefined, right: Locus | undefined): Locus | u
 
 const TUPLY_FAILURE = "use instead the class`E_visit.iter_concrete`";
 const STEP_TUPLY_FAILURE = "use instead the class `P_visit.map_concrete`";
-
-const isDitto = (bounds: QuantifierExpression["bounds"], index: number) =>
-  index > 0 && bounds[index - 1].set === bounds[index].set;
 
 export const createModuleConverter = (
   file: string,
@@ -225,7 +223,7 @@ export const createModuleConverter = (
       return {
         name: bound.pattern.name,
         level: "Constant",
-        domain: isDitto(bounds, index)
+        domain: hasSameSetAsPrevious(bounds, index)
           ? { kind: "Ditto" }
           : { kind: "Domain", expression: convertExpression(bound.set, isExcept) },
         ...(range && { location: getRangeLocus(range) }),
@@ -243,7 +241,9 @@ export const createModuleConverter = (
       return {
         kind: "Name",
         name: bound.pattern.name,
-        domain: isDitto(bounds, index) ? { kind: "Ditto" } : { kind: "Domain", expression: domain },
+        domain: hasSameSetAsPrevious(bounds, index)
+          ? { kind: "Ditto" }
+          : { kind: "Domain", expression: domain },
       };
     });
 
