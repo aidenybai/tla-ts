@@ -286059,4 +286059,323 @@ index 3383d2b..ff9a356 100644
          position = dquot
 `,
   },
+  {
+    name: "micromark-comment-old",
+    version: "4.0.3",
+    file: "packages/micromark-core-commonmark/dev/lib/html-text.js",
+    line: 161,
+    project: "micromark",
+    slug: "micromark-unclosed-comment-quadratic",
+    title: "unclosed html comments make the parser take quadratic time",
+    summary:
+      "the parser scans forward from every comment opener for a closing marker and never remembers that an earlier scan failed, so a paragraph of four thousand unclosed openers spends seconds where the same paragraph with closed comments spends milliseconds. The cost grows with the square of the opener count, so one pasted document pins a service that renders user markdown per request. No CVE covers 4.0.3.",
+    example:
+      "the record parses a document of four thousand unclosed openers and one of four thousand closed comments three times each and compares the fastest runs, then checks eight small documents. On 4.0.3 the unclosed document costs dozens of times the closed one; with the record's patch the ratio collapses, and the eight small documents keep their output.",
+    cause:
+      "each failed scan rewinds, so every later opener reads the rest of the paragraph again. The patch remembers the first offset whose scan found nothing, per tokenizer, and fails a later opener at or after it without scanning, for comments and for cdata alike.",
+    action: "ParseManyComments()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "parsesInLinearTime",
+    property:
+      "the record times two documents and parses eight small ones, and `parsesInLinearTime` requires the unclosed document to stay within twenty times the closed one while the small documents keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseManyComments>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-micromark-a.js",
+    dependencies: [
+      "micromark-factory-destination@2.0.1",
+      "micromark-factory-label@2.0.1",
+      "micromark-factory-space@2.1.0",
+      "micromark-factory-title@2.0.1",
+      "micromark-factory-whitespace@2.0.1",
+      "micromark-util-character@2.1.1",
+      "micromark-util-chunked@2.0.1",
+      "micromark-util-classify-character@2.0.1",
+      "micromark-util-combine-extensions@2.0.1",
+      "micromark-util-decode-numeric-character-reference@2.0.2",
+      "micromark-util-edit-map@1.0.0",
+      "micromark-util-encode@2.0.1",
+      "micromark-util-html-tag-name@2.0.1",
+      "micromark-util-normalize-identifier@2.0.1",
+      "micromark-util-resolve-all@2.0.1",
+      "micromark-util-sanitize-uri@2.0.1",
+      "micromark-util-subtokenize@2.1.0",
+      "micromark-util-symbol@2.0.1",
+      "micromark-util-types@2.0.3",
+      "decode-named-character-reference@1.3.0",
+      "devlop@1.1.0",
+      "debug@4.4.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseManyComments = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const parsesInLinearTime = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const parseMarkdown = loaded.parseMarkdown;
+
+const count = 4000;
+const unclosed = "a <!-- b\\n".repeat(count);
+const closed = "a <!-- b -->\\n".repeat(count);
+
+const time = (input) => {
+  let best = Infinity;
+  for (let round = 0; round < 3; round++) {
+    const start = performance.now();
+    parseMarkdown(input);
+    const elapsed = performance.now() - start;
+    if (elapsed < best) best = elapsed;
+  }
+  return best;
+};
+
+const slow = time(unclosed);
+const quick = time(closed);
+const leaked = slow > quick * 20;
+
+const expected = "<p>" + "a &lt;!-- b\\n".repeat(count - 1) + "a &lt;!-- b</p>\\n";
+const fixed = !leaked && parseMarkdown(unclosed) === expected;
+
+const controls =
+  parseMarkdown("a <!-- b") === "<p>a &lt;!-- b</p>" &&
+  parseMarkdown("a <!-- b --> c") === "<p>a <!-- b --> c</p>" &&
+  parseMarkdown("a <!----> b") === "<p>a <!----> b</p>" &&
+  parseMarkdown("a <!--> b") === "<p>a <!--> b</p>" &&
+  parseMarkdown("a < b") === "<p>a &lt; b</p>" &&
+  parseMarkdown("<![CDATA[>&<]]>") === "<![CDATA[>&<]]>" &&
+  parseMarkdown("a <!-- b\\na <!-- c") === "<p>a &lt;!-- b\\na &lt;!-- c</p>" &&
+  parseMarkdown("&#38; <b>x</b>") === "<p>&amp; <b>x</b></p>";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/micromark-core-commonmark/dev/lib/html-text.js b/packages/micromark-core-commonmark/dev/lib/html-text.js
+index 386199f..b4ef0db 100644
+--- a/packages/micromark-core-commonmark/dev/lib/html-text.js
++++ b/packages/micromark-core-commonmark/dev/lib/html-text.js
+@@ -24,2 +24,40 @@ export const htmlText = {name: 'htmlText', tokenize: tokenizeHtmlText}
+ 
++/**
++ * Offsets from which a scan for the end of an inline comment or CDATA section
++ * reached the end of the chunk and found nothing, per tokenizer: a scan that
++ * finds nothing after an offset finds nothing after every later offset either,
++ * so a later opener can fail without reading the rest of the chunk again.
++ *
++ * @type {WeakMap<object, number>}
++ */
++const commentScansToEnd = new WeakMap()
++
++/** @type {WeakMap<object, number>} */
++const cdataScansToEnd = new WeakMap()
++
++/**
++ * @param {WeakMap<object, number>} scans
++ * @param {object} self
++ * @param {number} start
++ * @returns {boolean}
++ */
++function didScanToEnd(scans, self, start) {
++  const end = scans.get(self)
++  return end !== undefined && start >= end
++}
++
++/**
++ * @param {WeakMap<object, number>} scans
++ * @param {object} self
++ * @param {number} start
++ * @returns {undefined}
++ */
++function rememberScanToEnd(scans, self, start) {
++  const end = scans.get(self)
++
++  if (end === undefined || start < end) {
++    scans.set(self, start)
++  }
++}
++
+ /**
+@@ -37,2 +75,4 @@ function tokenizeHtmlText(effects, ok, nok) {
+   let returnState
++  /** @type {number} */
++  let openStart = 0
+ 
+@@ -143,2 +183,8 @@ function tokenizeHtmlText(effects, ok, nok) {
+     if (code === codes.dash) {
++      openStart = self.now().offset
++
++      if (didScanToEnd(commentScansToEnd, self, openStart)) {
++        return nok(code)
++      }
++
+       effects.consume(code)
+@@ -162,2 +208,3 @@ function tokenizeHtmlText(effects, ok, nok) {
+     if (code === codes.eof) {
++      rememberScanToEnd(commentScansToEnd, self, openStart)
+       return nok(code)
+@@ -231,3 +278,14 @@ function tokenizeHtmlText(effects, ok, nok) {
+       effects.consume(code)
+-      return index === value.length ? cdata : cdataOpenInside
++
++      if (index === value.length) {
++        openStart = self.now().offset
++
++        if (didScanToEnd(cdataScansToEnd, self, openStart)) {
++          return nok(code)
++        }
++
++        return cdata
++      }
++
++      return cdataOpenInside
+     }
+@@ -249,2 +307,3 @@ function tokenizeHtmlText(effects, ok, nok) {
+     if (code === codes.eof) {
++      rememberScanToEnd(cdataScansToEnd, self, openStart)
+       return nok(code)
+`,
+  },
+  {
+    name: "micromark-cdata-old",
+    version: "4.0.3",
+    file: "packages/micromark-core-commonmark/dev/lib/html-flow.js",
+    line: 857,
+    project: "micromark",
+    slug: "micromark-cdata-odd-bracket",
+    title: "an odd run of brackets in a cdata block swallows the rest of the document",
+    summary:
+      "an html block that opens with a cdata marker closes only when the character right after a pair of brackets is the closing angle, so a third bracket starts a new pair and the block never ends: every heading, paragraph and emphasis mark after it is read as part of the raw block. A single such line in a readme or a wiki page therefore makes every section after it disappear from the page. No CVE covers 4.0.3.",
+    example:
+      "the record parses a document of an intro, a cdata line with three closing brackets, a heading and a paragraph, then seven small documents and two nested contexts. On 4.0.3 the heading and paragraph are swallowed; with the record's patch they parse, and the small documents and nested contexts keep their output.",
+    cause:
+      "the inside rule closes on the angle and, for comments, keeps consuming extra dashes, but has no matching rule for an extra bracket, so the angle after a third bracket is not read as the close. The patch consumes a run of brackets before the angle, which is what the inline cdata end rule in the same package already does.",
+    action: "ParseCdataSection()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "parsesRestOfDocument",
+    property:
+      "the record parses one document with three brackets, seven small documents and two nested contexts, and `parsesRestOfDocument` requires the heading and paragraph to parse while the others keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseCdataSection>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-micromark-b.js",
+    dependencies: [
+      "micromark-factory-destination@2.0.1",
+      "micromark-factory-label@2.0.1",
+      "micromark-factory-space@2.1.0",
+      "micromark-factory-title@2.0.1",
+      "micromark-factory-whitespace@2.0.1",
+      "micromark-util-character@2.1.1",
+      "micromark-util-chunked@2.0.1",
+      "micromark-util-classify-character@2.0.1",
+      "micromark-util-combine-extensions@2.0.1",
+      "micromark-util-decode-numeric-character-reference@2.0.2",
+      "micromark-util-edit-map@1.0.0",
+      "micromark-util-encode@2.0.1",
+      "micromark-util-html-tag-name@2.0.1",
+      "micromark-util-normalize-identifier@2.0.1",
+      "micromark-util-resolve-all@2.0.1",
+      "micromark-util-sanitize-uri@2.0.1",
+      "micromark-util-subtokenize@2.1.0",
+      "micromark-util-symbol@2.0.1",
+      "micromark-util-types@2.0.3",
+      "decode-named-character-reference@1.3.0",
+      "devlop@1.1.0",
+      "debug@4.4.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseCdataSection = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const parsesRestOfDocument = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const parseMarkdown = loaded.parseMarkdown;
+
+const document = "Intro\\n\\n<![CDATA[a]]]>\\n\\n# Heading\\n\\nA *paragraph*.\\n";
+const parsed = parseMarkdown(document);
+const leaked = parsed.indexOf("<h1>Heading</h1>") === -1;
+
+const fixed =
+  parsed.startsWith("<p>Intro</p>\\n&lt;![CDATA[a]]]&gt;\\n") &&
+  parsed.endsWith("<h1>Heading</h1>\\n<p>A <em>paragraph</em>.</p>\\n") &&
+  !leaked;
+
+const controls =
+  parseMarkdown("<![CDATA[a]]>\\n\\nfoo") === "&lt;![CDATA[a]]&gt;\\n<p>foo</p>" &&
+  parseMarkdown("<![CDATA[a]]]]>\\n\\nfoo") === "&lt;![CDATA[a]]]]&gt;\\n<p>foo</p>" &&
+  parseMarkdown("<![CDATA[>&<]]>") === "&lt;![CDATA[&gt;&amp;&lt;]]&gt;" &&
+  parseMarkdown("<!-- a -- b -->\\n\\nfoo") === "&lt;!-- a -- b --&gt;\\n<p>foo</p>" &&
+  parseMarkdown("<!doctype html>\\n\\nfoo") === "&lt;!doctype html&gt;\\n<p>foo</p>" &&
+  parseMarkdown("&lt;[CDATA[]]&gt;") === "<p>&lt;[CDATA[]]&gt;</p>" &&
+  parseMarkdown("a < b\\n\\n<!-- c -->") === "<p>a &lt; b</p>\\n&lt;!-- c --&gt;";
+
+const quoted = parseMarkdown("> <![CDATA[a]]]>\\n>\\n> foo");
+const listed = parseMarkdown("- <![CDATA[a]]]>\\n\\n  foo");
+
+const contexts =
+  quoted === "<blockquote>\\n&lt;![CDATA[a]]]&gt;\\n<p>foo</p>\\n</blockquote>" &&
+  listed === "<ul>\\n<li>\\n&lt;![CDATA[a]]]&gt;\\n<p>foo</p>\\n</li>\\n</ul>";
+
+console.log(JSON.stringify({ leaked, fixed: fixed && contexts, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/micromark-core-commonmark/dev/lib/html-flow.js b/packages/micromark-core-commonmark/dev/lib/html-flow.js
+index 178b846..2d6895c 100644
+--- a/packages/micromark-core-commonmark/dev/lib/html-flow.js
++++ b/packages/micromark-core-commonmark/dev/lib/html-flow.js
+@@ -868,2 +868,8 @@ function tokenizeHtmlFlow(effects, ok, nok) {
+ 
++    // More brackets.
++    if (code === codes.rightSquareBracket && marker === constants.htmlCdata) {
++      effects.consume(code)
++      return continuationDeclarationInside
++    }
++
+     return continuation(code)
+`,
+  },
 ];

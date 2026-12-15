@@ -1618,5 +1618,15 @@
     "name": "pgarray-quote-old",
     "repository": "https://github.com/bendrucker/postgres-array.git",
     "commit": "3d215dbec63d9f799cfda1438a07b657bb51748b"
+  },
+  {
+    "name": "micromark-comment-old",
+    "repository": "https://github.com/micromark/micromark.git",
+    "commit": "4aec52013e73e8b33d07dc6a55de7a2ff9fcf64e"
+  },
+  {
+    "name": "micromark-cdata-old",
+    "repository": "https://github.com/micromark/micromark.git",
+    "commit": "4aec52013e73e8b33d07dc6a55de7a2ff9fcf64e"
   }
 ]
