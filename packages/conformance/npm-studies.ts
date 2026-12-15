@@ -277948,4 +277948,218 @@ index 56f7770..a13ef42 100644
          pathStr = this.escape(['$']
 `,
   },
+  {
+    name: "xlsx-sst-old",
+    version: "0.18.5",
+    file: "xlsx.js",
+    line: 14938,
+    project: "xlsx",
+    slug: "xlsx-shared-string-index",
+    title: "an out of range shared string index silently drops the whole worksheet",
+    summary:
+      "the reader takes the value of a shared string cell as an offset into the shared string table and dereferences it without checking that the entry exists, so one bad index throws inside the sheet parser. The per sheet catch that wraps the parser swallows the throw unless a debug flag is set, so the sheet name stays in the workbook while the sheet itself is gone and reading it returns an empty array with no error. Every cell in the file is lost instead of the one that pointed outside the table. No CVE covers 0.18.5.",
+    example:
+      "the record writes a two row book, reads it back, then rewrites one string index to a value inside the table and one past its end. On 0.18.5 the clean and in range books read their rows and the out of range book loses its sheet; with the record's patch the bad cell reads as blank and the rest of the sheet keeps its rows.",
+    cause:
+      "the value of a shared string cell is parsed as an index and the table is dereferenced with no bounds check, and the throw it raises is discarded by the per sheet catch, which leaves the sheet name behind without its cells. The patch treats a missing entry as a blank cell, or as a stub when the caller asked for stubs.",
+    action: "ReadSharedStringIndex()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSilentSheetLoss",
+    property:
+      "the record reads a clean book, one whose index stays inside the table and one whose index points past it, and `noSilentSheetLoss` requires the bad book to keep its sheet and its other cells while the two good books keep their rows.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadSharedStringIndex>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "xlsx.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadSharedStringIndex = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSilentSheetLoss = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const XLSX = loaded.default ?? loaded;
+
+const makeBook = () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ["hello", "world", "last"],
+      [1, 2, 3],
+    ]),
+    "S",
+  );
+  return Buffer.from(
+    XLSX.write(wb, { type: "buffer", bookType: "xlsx", bookSST: true, compression: false }),
+  );
+};
+const tamper = (bin, from, to) => Buffer.from(bin.toString("latin1").replace(from, to), "latin1");
+const readRows = (bin) => {
+  const sheet = XLSX.read(bin, { type: "buffer" }).Sheets["S"];
+  return sheet === undefined ? null : XLSX.utils.sheet_to_json(sheet, { header: 1 });
+};
+
+const clean = readRows(makeBook());
+const inRange = readRows(tamper(makeBook(), "<v>1</v>", "<v>2</v>"));
+const outOfRange = readRows(tamper(makeBook(), "<v>1</v>", "<v>9</v>"));
+
+const controls =
+  JSON.stringify(clean) === JSON.stringify([["hello", "world", "last"], [1, 2, 3]]) &&
+  JSON.stringify(inRange) === JSON.stringify([["hello", "last", "last"], [1, 2, 3]]);
+const leaked = outOfRange === null;
+const fixed = JSON.stringify(outOfRange) === JSON.stringify([["hello", null, "last"], [1, 2, 3]]);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/xlsx.js b/xlsx.js
+index e61c7cc..5129b8d 100644
+--- a/xlsx.js
++++ b/xlsx.js
+@@ -14938,2 +14938,3 @@ return function parse_ws_xml_data(sdata, s, opts, guess, themes, styles) {
+ 						sstr = strs[parseInt(p.v, 10)];
++						if(sstr == null) { if(!sheetStubs) continue; p.t = 'z'; break; }
+ 						p.v = sstr.t;
+`,
+  },
+  {
+    name: "xlsx-header-old",
+    version: "0.18.5",
+    file: "xlsx.js",
+    line: 23994,
+    project: "xlsx",
+    slug: "xlsx-json-header-key-collision",
+    title: "a header named after a built in object property is renamed with a nan suffix",
+    summary:
+      "the row to json helper keeps its table of seen headers in a plain object and tests membership by truthiness, so a column titled `constructor`, `toString`, `valueOf` or `hasOwnProperty` is mistaken for an inherited property and its key becomes `constructor_NaN`, because the repeat counter it reads is a function. A column titled `__proto__` is worse: it reaches the prototype setter of the row object, so the cell value vanishes. A hostile or careless header row therefore makes a column unreadable by its own name. No CVE covers 0.18.5.",
+    example:
+      "the record reads a csv whose first row is the five hostile names, one with two ordinary names and one with a repeated name. On 0.18.5 every hostile key is suffixed and the prototype cell is missing; with the record's patch each key keeps its spelling and its value, and the ordinary and repeated headers keep their keys.",
+    cause:
+      "the table of seen headers is a plain object, so inherited members answer the membership test and the counter it reads is a function that stringifies as not a number, while a key named `__proto__` goes through the prototype setter instead of defining an own property. The patch creates the table without a prototype and defines that one key as an own property.",
+    action: "ReadHeaderRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noHeaderKeyCollision",
+    property:
+      "the record reads a header row of five built in names plus two ordinary and repeated headers, and `noHeaderKeyCollision` requires each hostile header to keep its spelling and value while the ordinary and repeated headers keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadHeaderRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "xlsx.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadHeaderRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noHeaderKeyCollision = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const XLSX = loaded.default ?? loaded;
+
+const readRows = (csv) =>
+  XLSX.utils.sheet_to_json(XLSX.read(csv, { type: "string" }).Sheets.Sheet1);
+const keysOf = (rows) => Object.keys(rows[0]).sort();
+const valuesOf = (rows) => keysOf(rows).map((key) => rows[0][key]);
+
+const hostile = readRows("constructor,toString,__proto__,valueOf,plain\\n1,2,3,4,5");
+const plain = readRows("id,name\\n1,2");
+const repeated = readRows("x,x\\n1,2");
+
+const controls =
+  JSON.stringify(plain) === JSON.stringify([{ id: 1, name: 2 }]) &&
+  JSON.stringify(keysOf(repeated)) === JSON.stringify(["x", "x_1"]) &&
+  JSON.stringify(valuesOf(repeated)) === JSON.stringify([1, 2]);
+const leaked =
+  JSON.stringify(keysOf(hostile)) !==
+  JSON.stringify(["__proto__", "constructor", "plain", "toString", "valueOf"]);
+const fixed = !leaked && JSON.stringify(valuesOf(hostile)) === JSON.stringify([3, 1, 5, 2, 4]);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/xlsx.js b/xlsx.js
+index e61c7cc..1a5a70a 100644
+--- a/xlsx.js
++++ b/xlsx.js
+@@ -23932,2 +23932,7 @@ function writeFileAsync(filename, wb, opts, cb) {
+ }
++function set_row_prop(row, key, value) {
++	if(key !== "__proto__") { row[key] = value; return; }
++	Object.defineProperty(row, key, { value: value, enumerable: true, writable: true, configurable: true });
++}
++
+ function make_json_row(sheet, r, R, cols, header, hdr, dense, o) {
+@@ -23945,3 +23950,3 @@ function make_json_row(sheet, r, R, cols, header, hdr, dense, o) {
+ 			if(defval === undefined) continue;
+-			if(hdr[C] != null) { row[hdr[C]] = defval; }
++			if(hdr[C] != null) { set_row_prop(row, hdr[C], defval); }
+ 			continue;
+@@ -23957,8 +23962,8 @@ function make_json_row(sheet, r, R, cols, header, hdr, dense, o) {
+ 			if(v == null) {
+-				if(val.t == "e" && v === null) row[hdr[C]] = null;
+-				else if(defval !== undefined) row[hdr[C]] = defval;
+-				else if(raw && v === null) row[hdr[C]] = null;
++				if(val.t == "e" && v === null) set_row_prop(row, hdr[C], null);
++				else if(defval !== undefined) set_row_prop(row, hdr[C], defval);
++				else if(raw && v === null) set_row_prop(row, hdr[C], null);
+ 				else continue;
+ 			} else {
+-				row[hdr[C]] = raw && (val.t !== "n" || (val.t === "n" && o.rawNumbers !== false)) ? v : format_cell(val,v,o);
++				set_row_prop(row, hdr[C], raw && (val.t !== "n" || (val.t === "n" && o.rawNumbers !== false)) ? v : format_cell(val,v,o));
+ 			}
+@@ -23993,3 +23998,3 @@ function sheet_to_json(sheet, opts) {
+ 	var R = r.s.r, C = 0;
+-	var header_cnt = {};
++	var header_cnt = Object.create(null);
+ 	if(dense && !sheet[R]) sheet[R] = [];
+@@ -24413,3 +24418,3 @@ function write_json_stream(sheet, opts) {
+ 	var R = r.s.r, C = 0;
+-	var header_cnt = {};
++	var header_cnt = Object.create(null);
+ 	if(dense && !sheet[R]) sheet[R] = [];
+`,
+  },
 ];
