@@ -918,5 +918,15 @@
     "name": "unzipper-dotdot-old",
     "repository": "https://github.com/ZJONSSON/node-unzipper.git",
     "commit": "83bd089188b2f0088b9ed599eab463dbf427575e"
+  },
+  {
+    "name": "minimist-proto-old",
+    "repository": "https://github.com/minimistjs/minimist.git",
+    "commit": "6901ee286bc4c16da6830b48b46ce1574703cea1"
+  },
+  {
+    "name": "datefns-offset-old",
+    "repository": "https://github.com/date-fns/date-fns.git",
+    "commit": "cd53d2538cfa318404eff7ade6449b49bf34562e"
   }
 ]

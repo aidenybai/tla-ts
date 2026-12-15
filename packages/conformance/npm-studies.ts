@@ -268409,4 +268409,248 @@ index 18cb4b4..399c8d3 100644
        return cb();
 `,
   },
+  {
+    name: "minimist-proto-old",
+    version: "1.2.8",
+    file: "index.js",
+    line: 127,
+    project: "minimist",
+    slug: "minimist-prototype-flag-crash",
+    title: "a flag named after a prototype member throws and swallows what is under it",
+    summary:
+      "`minimist(['--toString', 'abc'])` throws `TypeError: (aliases[key] || []).forEach is not a function`, and `minimist(['--a.constructor.b', '1'])` returns `{a: {}}`, losing the value. The parser keeps its alias, boolean and string tables in plain objects, so a flag named `toString`, `constructor`, `valueOf`, `hasOwnProperty` or `__proto__` reads an inherited member where it expects its own data. A CLI or service that forwards a caller's argument list dies with an uncaught TypeError instead of reporting a bad option. No CVE covers 1.2.8.",
+    example:
+      "the record parses argument lists with flags named after three prototype members, a dotted path through `constructor`, and eight ordinary flag shapes. On 1.2.8 the prototype-named flags throw or lose their value; with the record's patch they parse like any other flag, `--a.__proto__.x` no longer throws, `Object.prototype` gains nothing, and the eight ordinary shapes keep their results.",
+    cause:
+      "`aliases`, `flags.bools` and `flags.strings` are plain objects, so an inherited member is mistaken for a table entry, and `setKey` treats inherited properties as existing values while `isConstructorOrProto` abandons the rest of a dotted path. The patch gives the tables a null prototype, asks for own properties instead of comparing with `undefined`, and reserves only `__proto__`.",
+    action: "ParseFlag()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noPrototypeFlagCrash",
+    property:
+      "the record parses flags named after prototype members, a dotted path through one of them and eight ordinary shapes, and `noPrototypeFlagCrash` requires every prototype-named flag to keep its value without throwing while the ordinary shapes stay unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseFlag>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseFlag = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noPrototypeFlagCrash = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import minimist from "./module.js";
+
+let leaked = false;
+
+const run = (args, options) => {
+  try {
+    return { value: minimist(args, options), threw: false };
+  } catch (error) {
+    return { value: undefined, threw: true };
+  }
+};
+
+const read = (result, path) =>
+  path.reduce(
+    (node, key) => (node === undefined || node === null ? undefined : node[key]),
+    result.value,
+  );
+
+const differs = (raw, expected) => JSON.stringify(raw) !== JSON.stringify(expected);
+
+const toStringFlag = run(["--toString", "abc"]);
+if (toStringFlag.threw || read(toStringFlag, ["toString"]) !== "abc") leaked = true;
+
+const hasOwnFlag = run(["--hasOwnProperty", "abc"]);
+if (hasOwnFlag.threw || read(hasOwnFlag, ["hasOwnProperty"]) !== "abc") leaked = true;
+
+const nestedConstructor = run(["--a.constructor.b", "1"]);
+if (nestedConstructor.threw || read(nestedConstructor, ["a", "constructor", "b"]) !== 1) leaked = true;
+
+const fixed =
+  !leaked &&
+  run(["--constructor", "abc"]).value?.constructor === "abc" &&
+  run(["--valueOf", "abc"]).value?.valueOf === "abc" &&
+  run(["--__proto__", "abc"]).threw === false &&
+  run(["--a.__proto__.x", "1"]).threw === false &&
+  ({}).x === undefined;
+
+const controls =
+  differs(run(["--a.b", "1"]).value, { _: [], a: { b: 1 } }) === false &&
+  differs(run(["--a", "1", "--a", "2"]).value, { _: [], a: [1, 2] }) === false &&
+  differs(run(["--no-c", "--d=2"]).value, { _: [], c: false, d: 2 }) === false &&
+  differs(run(["-ab"]).value, { _: [], a: true, b: true }) === false &&
+  differs(run(["x", "--", "--y"]).value, { _: ["x", "--y"] }) === false &&
+  differs(run(["--a", "1"], { alias: { a: "b" } }).value, { _: [], a: 1, b: 1 }) === false &&
+  differs(run(["--a", "1"], { string: ["a"] }).value, { _: [], a: "1" }) === false &&
+  run(["--a"], { boolean: ["a"] }).value?.a === true;
+
+process.stdout.write(JSON.stringify({ leaked, fixed, controls }) + "\\n");
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index f020f39..27337eb 100644
+--- a/index.js
++++ b/index.js
+@@ -19,3 +19,3 @@ function isNumber(x) {
+ function isConstructorOrProto(obj, key) {
+-	return (key === 'constructor' && typeof obj[key] === 'function') || key === '__proto__';
++	return key === '__proto__';
+ }
+@@ -26,4 +26,4 @@ module.exports = function (args, opts) {
+ 	var flags = {
+-		bools: {},
+-		strings: {},
++		bools: Object.create(null),
++		strings: Object.create(null),
+ 		unknownFn: null,
+@@ -43,3 +43,3 @@ module.exports = function (args, opts) {
+ 
+-	var aliases = {};
++	var aliases = Object.create(null);
+ 
+@@ -85,3 +85,3 @@ module.exports = function (args, opts) {
+ 			if (isConstructorOrProto(o, key)) { return; }
+-			if (o[key] === undefined) { o[key] = {}; }
++			if (!Object.prototype.hasOwnProperty.call(o, key)) { o[key] = {}; }
+ 			if (
+@@ -107,3 +107,3 @@ module.exports = function (args, opts) {
+ 		if (o === Array.prototype) { o = []; }
+-		if (o[lastKey] === undefined || flags.bools[lastKey] || typeof o[lastKey] === 'boolean') {
++		if (!Object.prototype.hasOwnProperty.call(o, lastKey) || flags.bools[lastKey] || typeof o[lastKey] === 'boolean') {
+ 			o[lastKey] = value;
+`,
+  },
+  {
+    name: "datefns-offset-old",
+    version: "4.4.0",
+    file: "pkgs/core/src/parseISO/index.ts",
+    line: 247,
+    project: "date-fns",
+    slug: "date-fns-bad-offset",
+    title: "parseISO accepts unparseable timezone text and impossible offsets",
+    summary:
+      "`parseISO('2025-01-01T00:00:00Zjunk')` returns a valid date and `parseISO('2025-01-01T00:00:00+99:00')` returns an instant four days away, where `Date.parse`, strict ISO parsing in moment and Python's `datetime.fromisoformat` all reject both. A service that gates untrusted timestamps with `parseISO` or `isValid(parseISO(x))` accepts malformed input and stores, or compares, the wrong instant, so an expiry check can read the wrong side of its boundary. No CVE covers 4.4.0.",
+    example:
+      "the record parses three malformed offsets, twelve well formed timestamps and four strings that are already refused. On 4.4.0 the trailing-junk zone and the two out-of-range offsets are accepted; with the record's patch all three are rejected, `-24:00` is rejected too, and the well formed timestamps keep their instants.",
+    cause:
+      "the timezone parser returns zero, meaning UTC, whenever the suffix fails its regular expression instead of reporting failure, and the validator never looks at the hour field, so `+25:00` and `+99:00` are subtracted in full. The patch returns `NaN` for an unparseable zone and requires the hour field to be at most 23.",
+    action: "ParseIsoString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noBadOffsetAccepted",
+    property:
+      "the record parses three malformed offsets, twelve well formed timestamps and four already-refused strings, and `noBadOffsetAccepted` requires the malformed ones to be refused while every well formed timestamp keeps its instant.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseIsoString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "pkgs/core/src/parseISO/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseIsoString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noBadOffsetAccepted = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { parseISO } from "./module.js";
+
+const isAccepted = (text) => {
+  try {
+    return !Number.isNaN(parseISO(text).getTime());
+  } catch (error) {
+    return false;
+  }
+};
+
+const sameInstant = (text, reference) =>
+  isAccepted(text) && parseISO(text).getTime() === Date.parse(reference);
+
+const leaked =
+  isAccepted("2025-01-01T00:00:00Zjunk") ||
+  isAccepted("2025-01-01T00:00:00+25:00") ||
+  isAccepted("2025-01-01T00:00:00+99:00");
+
+const fixed =
+  !isAccepted("2025-01-01T00:00:00Zjunk") &&
+  !isAccepted("2025-01-01T00:00:00+25:00") &&
+  !isAccepted("2025-01-01T00:00:00+99:00") &&
+  !isAccepted("2025-01-01T00:00:00-24:00");
+
+const controls =
+  sameInstant("2025-01-01T00:00:00Z", "2025-01-01T00:00:00Z") &&
+  sameInstant("2025-01-01T00:00:00+05:30", "2025-01-01T00:00:00+05:30") &&
+  sameInstant("2025-01-01T00:00:00-08:00", "2025-01-01T00:00:00-08:00") &&
+  sameInstant("2025-01-01T00:00:00+07", "2025-01-01T00:00:00+07:00") &&
+  sameInstant("2025-01-01T00:00:00.123Z", "2025-01-01T00:00:00.123Z") &&
+  sameInstant("2025-01-01T00:00:00+23:59", "2025-01-01T00:00:00+23:59") &&
+  isAccepted("2025-01-01T00:00:00-23:59") &&
+  !isAccepted("2025-02-30T00:00:00Z") &&
+  !isAccepted("2025-13-01T00:00:00Z") &&
+  !isAccepted("2025-01-01T00:00:00+04:60") &&
+  !isAccepted("2025-01-01T00:00:00+05:60") &&
+  !isAccepted("not a date");
+
+process.stdout.write(JSON.stringify({ leaked, fixed, controls }) + "\\n");
+process.exit(0);
+`,
+    patch: `diff --git a/pkgs/core/src/parseISO/index.ts b/pkgs/core/src/parseISO/index.ts
+index 6e14711..604b7cc 100644
+--- a/pkgs/core/src/parseISO/index.ts
++++ b/pkgs/core/src/parseISO/index.ts
+@@ -246,3 +246,3 @@ function parseTimezone(timezoneString: string): number {
+   const captures = timezoneString.match(timezoneRegex);
+-  if (!captures) return 0;
++  if (!captures) return NaN;
+ 
+@@ -317,4 +317,4 @@ function validateTime(
+ 
+-function validateTimezone(_hours: number, minutes: number): boolean {
+-  return minutes >= 0 && minutes <= 59;
++function validateTimezone(hours: number, minutes: number): boolean {
++  return hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+ }
+`,
+  },
 ];
