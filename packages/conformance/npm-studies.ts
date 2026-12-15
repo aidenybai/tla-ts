@@ -264077,4 +264077,61 @@ console.log(JSON.stringify({ accepted }));`,
    XK: /^(XK[0-9]{2})\\d{16}$/,
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isISO6346.js",
+    line: 6,
+    project: "validator.js",
+    slug: "validator-container-owner-anchor",
+    title: "a container number without an owner code was accepted",
+    summary:
+      "`isISO6346` accepted `J123456`, which is only an equipment category followed by six digits, because the alternative for non-freight containers was not anchored to the start of the string.",
+    example:
+      "The pattern was `^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$`: the anchor belongs to the first alternative only, so any string whose last seven or eight characters begin with `J` or `Z` and end in digits passed, with or without a three-letter owner code. `12AJ123456` and even `J123456` were accepted.",
+    cause:
+      "The regular expression grouped the two equipment categories without repeating the start anchor, so the second alternative could match a suffix. The fix anchors the whole expression and requires the three-letter owner code for both categories.",
+    action: "checkOwnerCode()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsBareCategory",
+    property:
+      "`checkOwnerCode` checks the bare category code and records the answer. `rejectsBareCategory` requires it to be refused while real container numbers still pass.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkOwnerCode>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkOwnerCode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsBareCategory = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isISO6346("J123456");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isISO6346.js b/src/lib/isISO6346.js
+--- a/src/lib/isISO6346.js
++++ b/src/lib/isISO6346.js
+@@ -5,3 +5,3 @@
+ // for other container types (J and Z)
+-const isISO6346Str = /^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$/;
++const isISO6346Str = /^[A-Z]{3}(U[0-9]{7}|[JZ][0-9]{6,7})$/;
+ const isDigit = /^[0-9]$/;
+`,
+  },
 ];
