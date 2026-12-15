@@ -12,6 +12,24 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
   const check174 = (name: string) =>
     cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
 
+  it.each(["Climb", "Cycle"])("starts a simulated %s trace with the initial predicate", (name) => {
+    const result = cli.runCliWith("tlc-174", [
+      "-cp",
+      JAR_174,
+      ...tlcArgs,
+      "-seed",
+      "0",
+      "-simulate",
+      "num=1",
+      "-depth",
+      "6",
+      `${name}.tla`,
+    ]);
+    expect(result.stdout).toContain(
+      "@!@!@STARTMSG 2217:4 @!@!@\n1: <Initial predicate>\nx = 0\n\n@!@!@ENDMSG 2217 @!@!@\n",
+    );
+  });
+
   it("ends a successful simulation with one progress message and no trace statistics", () => {
     const args = ["-seed", "0", "-simulate", "num=1", "-depth", "1", "Climb.tla"];
     const result = cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, ...args]);

@@ -501,6 +501,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     reportMessage,
   );
   if (assumptionStatus !== undefined) return assumptionStatus;
+  const is174 = options.version === "1.7.4";
   const initAction = initActions[initActions.length - 1];
   const toNode = (state: Value[], action: SpecAction, predecessor: TraceNode | undefined) => {
     const node: TraceNode = { state, action, predecessor, level: (predecessor?.level ?? 0) + 1 };
@@ -508,21 +509,22 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return node;
   };
   const toRecord = search.getTraceRecord;
-  const getTraceStep = (node: TraceNode, successor = node): TraceStep => ({
-    action: node.action.name,
-    label: getActionLabel(node.action, {
-      version: options.version,
-      isInitial: node.level === 1,
-    }),
-    state:
-      config.alias === undefined
-        ? toRecord(node.state)
-        : search.evaluateAlias(
-            config.alias,
-            node.incomplete ?? node.state,
-            successor.incomplete ?? successor.state,
-          ),
-  });
+  const getTraceStep = (node: TraceNode, successor = node): TraceStep => {
+    const isInitial = node.level === 1;
+    const action = is174 && isInitial ? undefined : node.action;
+    return {
+      action: action?.name,
+      label: action && getActionLabel(action, { version: options.version, isInitial }),
+      state:
+        config.alias === undefined
+          ? toRecord(node.state)
+          : search.evaluateAlias(
+              config.alias,
+              node.incomplete ?? node.state,
+              successor.incomplete ?? successor.state,
+            ),
+    };
+  };
   const toTraceSteps = (trace: TraceNode[]) =>
     trace.map((node, position) => getTraceStep(node, trace[position + 1]));
   const getCounterExample = (
@@ -644,7 +646,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       return reportInitialException(error, node.state);
     }
   }
-  const is174 = options.version === "1.7.4";
   if (!is174) {
     reportMessage(
       MESSAGE_CODE.initGenerated1,
