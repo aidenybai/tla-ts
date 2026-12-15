@@ -21,10 +21,8 @@ export class ResourceLimit {
     this.count += offset;
     if (!this.isCanceled) {
       if (
-        (this.signal !== undefined && this.signal.aborted) ||
-        (this.deadline !== Infinity &&
-          ((this.count - 1) & DEADLINE_CHECK_MASK) < offset &&
-          Date.now() > this.deadline)
+        (this.deadline !== Infinity && Date.now() > this.deadline) ||
+        (this.signal !== undefined && this.signal.aborted)
       ) {
         this.isCanceled = true;
         this.release();
@@ -125,7 +123,6 @@ export class ResourceLimit {
 
 const HEAP_FRACTION = 0.8;
 const HALF_HEAP_FRACTION = 0.5;
-const DEADLINE_CHECK_MASK = 255;
 const TIGHT_HEAP_CHECK_MASK = 255;
 const DEFAULT_HEAP_CHECK_MASK = 16383;
 // HACK: Bun's getHeapStatistics walks every live object, which made a proof 100 times slower.
