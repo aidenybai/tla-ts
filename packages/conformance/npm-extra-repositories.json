@@ -843,5 +843,10 @@
     "name": "cheerio-xml-old",
     "repository": "https://github.com/cheeriojs/cheerio.git",
     "commit": "e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc"
+  },
+  {
+    "name": "css-select-deep-old",
+    "repository": "https://github.com/fb55/css-select.git",
+    "commit": "6c73b05efdf0a75a158e157183b5d7c6d560e21d"
   }
 ]

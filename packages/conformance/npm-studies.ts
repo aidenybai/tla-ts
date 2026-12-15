@@ -266494,4 +266494,144 @@ index 00000000..f5124433
 +}
 `,
   },
+  {
+    name: "css-select-deep-old",
+    version: "7.0.0",
+    file: "src/compile.ts",
+    line: 69,
+    project: "css-select",
+    slug: "css-select-nested-pseudo",
+    title: "a deeply nested :is selector overflows the stack when compiled",
+    summary:
+      "`compile(parse(':is('.repeat(2000) + 'a' + ')'.repeat(2000)))` throws `RangeError: Maximum call stack size exceeded`. Compiling a pseudo selector compiles the selector inside it, so nesting in the selector becomes nesting in the stack, and the depth that fails is whatever the caller has left. `:not()` behaves the same. No CVE covers 7.0.0.",
+    example:
+      "the record compiles 2,000 nested `:is` selectors, 2,000 nested `:not` selectors, an ordinary selector and 500 nested `:is` selectors. On 7.0.0 the two deep selectors throw `RangeError`; with the record's patch they raise `selector nesting exceeded 1000`, and the ordinary and 500-deep selectors still compile to matchers.",
+    cause:
+      "`compileToken` reaches itself through the pseudo selector compiler, with several frames per level and no bound. The patch measures the token's nesting with an explicit stack before compiling and throws a named error once `maxNesting` is passed, defaulting to 1,000 and settable through the options; the walk is iterative, so the check itself cannot overflow.",
+    action: "compileSelector()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "compilesNested",
+    property:
+      "the record compiles two very deep selectors, an ordinary selector and a 500-deep selector, and `compilesNested` requires the deep ones to report the named limit while the shallow ones still compile to matchers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <compileSelector>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: [
+      "boolbase@2.0.0",
+      "css-what@8.0.0",
+      "domhandler@6.0.1",
+      "domutils@4.0.2",
+      "nth-check@3.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const compileSelector = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const compilesNested = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { parse } from "css-what";
+import { compile } from "./module.js";
+
+const errorFor = (fn) => {
+  try {
+    return fn();
+  } catch (error) {
+    return error.name + ": " + String(error.message).split("\\n")[0];
+  }
+};
+
+const deepIs = errorFor(() =>
+  compile(parse(":is(".repeat(2000) + "a" + ")".repeat(2000))),
+);
+const deepNot = errorFor(() =>
+  compile(parse(":not(".repeat(2000) + "a" + ")".repeat(2000))),
+);
+const shallow = errorFor(() => compile(parse(":is(a, b) > span.x")));
+const nested = errorFor(() =>
+  compile(parse(":is(".repeat(500) + "a" + ")".repeat(500))),
+);
+
+const leaked = deepIs === "RangeError: Maximum call stack size exceeded";
+const fixed =
+  deepIs === "Error: selector nesting exceeded 1000" &&
+  deepNot === "Error: selector nesting exceeded 1000";
+const controls = typeof shallow === "function" && typeof nested === "function";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/src/compile.ts b/src/compile.ts
+index e7ab3c1..530f279 100644
+--- a/src/compile.ts
++++ b/src/compile.ts
+@@ -68,2 +68,25 @@ function absolutize<Node, ElementNode extends Node>(
+  */
++/**
++ * Find how deeply the pseudo selectors in a token nest, without recursing.
++ */
++function getNestingDepth(token: InternalSelector[][]): number {
++    let depth = 0;
++    const stack: [InternalSelector[][], number][] = [[token, 1]];
++
++    while (stack.length > 0) {
++        const [selector, level] = stack.pop() as [InternalSelector[][], number];
++        depth = Math.max(depth, level);
++
++        for (const complex of selector) {
++            for (const rule of complex) {
++                if (rule.type === "pseudo" && Array.isArray(rule.data)) {
++                    stack.push([rule.data as InternalSelector[][], level + 1]);
++                }
++            }
++        }
++    }
++
++    return depth;
++}
++
+ export function compileToken<Node, ElementNode extends Node>(
+@@ -73,2 +96,7 @@ export function compileToken<Node, ElementNode extends Node>(
+ ): CompiledQuery<ElementNode> {
++    const maxNesting = options.maxNesting ?? 1000;
++    if (maxNesting >= 0 && getNestingDepth(token) > maxNesting) {
++        throw new Error(\`selector nesting exceeded \${maxNesting}\`);
++    }
++
+     for (const rules of token) {
+diff --git a/src/types.ts b/src/types.ts
+index 0a364f3..67964b0 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -104,2 +104,8 @@ export interface Options<Node, ElementNode extends Node> {
+     xmlMode?: boolean;
++    /**
++     * Maximum nesting depth of pseudo selectors such as \`:is()\`. Set to \`-1\`
++     * to disable the limit.
++     * @default 1000
++     */
++    maxNesting?: number;
+     /**
+`,
+  },
 ];
