@@ -1408,5 +1408,15 @@
     "name": "nodecron-dst-old",
     "repository": "https://github.com/node-cron/node-cron.git",
     "commit": "0be2ca03ffebc79fa823081b8a44bff6f731a583"
+  },
+  {
+    "name": "socketio-connect-old",
+    "repository": "https://github.com/socketio/socket.io.git",
+    "commit": "c239eb5d8945cee40a696a26e4aca00016f9565f"
+  },
+  {
+    "name": "socketio-mw-old",
+    "repository": "https://github.com/socketio/socket.io.git",
+    "commit": "c239eb5d8945cee40a696a26e4aca00016f9565f"
   }
 ]

@@ -281070,4 +281070,406 @@ index 36456f8..4035477 100644
  }
 `,
   },
+  {
+    name: "socketio-connect-old",
+    version: "4.8.4",
+    file: "packages/socket.io/lib/client.ts",
+    line: 283,
+    project: "socket.io",
+    slug: "socket-io-duplicate-connect",
+    title: "duplicate connect packets open one socket each",
+    summary:
+      "a single polling payload may carry any number of connect packets, and the server starts a full connection for each packet that arrives before the first one finishes, because the namespace map is filled only after an awaited step. One body of a thousand connect packets produces a thousand sockets, a thousand connection events and rooms for all of them, so a single request costs hundreds of times its own size in memory inside the body limit. No CVE covers 4.8.4.",
+    example:
+      "the record opens a polling session and posts a thousand connect packets, then posts one packet and two packets for two namespaces. On 4.8.4 the batch opens a thousand connections; with the record's patch it opens one, and the single and two namespace cases keep their counts.",
+    cause:
+      "the guard for a new connection consults the namespace map, which is filled only in the callback that runs after an awaited socket creation, so packets decoded during that await each start their own connection. The patch reserves the namespace before the await and releases it when the connection settles.",
+    action: "DuplicateConnect()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "atMostOneSocket",
+    property:
+      "the record posts a batch of connect packets, a single packet and two namespace packets, and `atMostOneSocket` requires the batch to open one socket while the other cases keep their counts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DuplicateConnect>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/socket.io/wrapper.mjs",
+    dependencies: [
+      "engine.io@6.6.13",
+      "engine.io-parser@5.2.3",
+      "socket.io-parser@4.2.7",
+      "socket.io-adapter@2.5.9",
+      "debug@4.4.3",
+      "accepts@1.3.9",
+      "cors@2.8.6",
+      "ws@8.23.2",
+      "cookie@0.7.2",
+      "mime-types@2.1.35",
+      "negotiator@0.6.5",
+      "ms@2.1.3",
+      "object-assign@4.1.1",
+      "vary@1.1.2",
+      "@socket.io/component-emitter@3.1.2",
+      "typescript@5.9.3",
+      "@types/node@24.19.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DuplicateConnect = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const atMostOneSocket = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import { Server } from "./module.js";
+
+const packets = 1000;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function startServer() {
+  const io = new Server({ serveClient: false });
+  const counts = { root: 0, admin: 0 };
+  io.on("connection", () => counts.root++);
+  io.of("/admin").on("connection", () => counts.admin++);
+  const httpServer = http.createServer();
+  io.attach(httpServer);
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const base =
+    "http://127.0.0.1:" + httpServer.address().port + "/socket.io/?EIO=4&transport=polling";
+  const stop = () => {
+    io.close();
+    httpServer.closeAllConnections();
+    httpServer.close();
+  };
+  return { io, counts, base, stop };
+}
+
+async function handshake(base) {
+  const res = await fetch(base);
+  const text = await res.text();
+  return JSON.parse(text.slice(1)).sid;
+}
+
+async function send(base, sid, body) {
+  const res = await fetch(base + "&sid=" + sid, {
+    method: "POST",
+    headers: { "content-type": "text/plain;charset=UTF-8" },
+    body,
+  });
+  return res.status === 200;
+}
+
+const duplicates = async () => {
+  const { io, counts, base, stop } = await startServer();
+  const sid = await handshake(base);
+  const body = new Array(packets).fill("40").join("\\x1e");
+  const status = await send(base, sid, body);
+  await wait(200);
+  const result = { status, connections: counts.root, sockets: io.of("/").sockets.size };
+  stop();
+  await wait(20);
+  return result;
+};
+
+const single = async () => {
+  const { io, counts, base, stop } = await startServer();
+  const sid = await handshake(base);
+  const status = await send(base, sid, "40");
+  await wait(200);
+  const result = { status, connections: counts.root, sockets: io.of("/").sockets.size };
+  stop();
+  await wait(20);
+  return result;
+};
+
+const twoNamespaces = async () => {
+  const { io, counts, base, stop } = await startServer();
+  const sid = await handshake(base);
+  const status = await send(base, sid, "40\\x1e40/admin");
+  await wait(200);
+  const result = {
+    status,
+    root: counts.root,
+    admin: counts.admin,
+    rootSockets: io.of("/").sockets.size,
+    adminSockets: io.of("/admin").sockets.size,
+  };
+  stop();
+  await wait(20);
+  return result;
+};
+
+const dup = await duplicates();
+const one = await single();
+const two = await twoNamespaces();
+
+const controls =
+  dup.status &&
+  one.status &&
+  two.status &&
+  one.connections === 1 &&
+  one.sockets === 1 &&
+  two.root === 1 &&
+  two.admin === 1 &&
+  two.rootSockets === 1 &&
+  two.adminSockets === 1;
+
+console.log(
+  JSON.stringify({
+    leaked: dup.connections !== 1,
+    fixed: dup.connections === 1 && dup.sockets === 1,
+    controls,
+  }),
+);
+process.exit(0);
+`,
+    patch: `diff --git a/packages/socket.io/lib/client.ts b/packages/socket.io/lib/client.ts
+index 08f4b1ec..66bae856 100644
+--- a/packages/socket.io/lib/client.ts
++++ b/packages/socket.io/lib/client.ts
+@@ -62,2 +62,3 @@ export class Client<
+   > = new Map();
++  private pendingNsps: Set<string> = new Set();
+   private connectTimeout?: NodeJS.Timeout;
+@@ -167,4 +168,6 @@ export class Client<
+     const nsp = this.server.of(name);
++    this.pendingNsps.add(nsp.name);
+ 
+     nsp._add(this, auth, (socket) => {
++      this.pendingNsps.delete(nsp.name);
+       this.sockets.set(socket.id, socket);
+@@ -200,2 +203,3 @@ export class Client<
+   ): void {
++    this.pendingNsps.delete(socket.nsp.name);
+     if (this.sockets.has(socket.id)) {
+@@ -283,2 +287,6 @@ export class Client<
+     if (!socket && packet.type === PacketType.CONNECT) {
++      if (this.pendingNsps.has(namespace)) {
++        debug("already connecting to namespace %s", namespace);
++        return;
++      }
+       this.connect(namespace, authPayload);
+`,
+  },
+  {
+    name: "socketio-mw-old",
+    version: "4.8.4",
+    file: "packages/socket.io/lib/namespace.ts",
+    line: 245,
+    project: "socket.io",
+    slug: "socket-io-middleware-throw",
+    title: "a throwing auth middleware ends the server process",
+    summary:
+      "the namespace middleware is called inside an async function that nothing awaits and nothing guards, so a synchronous throw, such as a string method on a non string auth field, becomes an unhandled rejection and node ends the process. One connect packet from an unauthenticated client kills the server, and the client never receives a connect error. No CVE covers 4.8.4.",
+    example:
+      "the record connects with an auth value of the wrong type through a throwing middleware, through one that rejects with an error, and through one that accepts, and reads the replies and unhandled rejections. On 4.8.4 the throw leaves an unhandled rejection and no reply; with the record's patch the client receives a connect error, and the rejecting and accepting cases keep their replies.",
+    cause:
+      "the middleware is invoked with no try block inside the async connect path, and the promise that path returns is dropped, so the throw escapes the connection that caused it. The patch catches a synchronous throw and routes it into the same next callback the middleware would call.",
+    action: "ThrowInConnectMiddleware()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "survivesMiddlewareThrow",
+    property:
+      "the record connects three times with different middleware and reads the replies and rejections, and `survivesMiddlewareThrow` requires the throwing case to answer with a connect error while the other two keep their replies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ThrowInConnectMiddleware>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/socket.io/wrapper.mjs",
+    dependencies: [
+      "engine.io@6.6.13",
+      "engine.io-parser@5.2.3",
+      "socket.io-parser@4.2.7",
+      "socket.io-adapter@2.5.9",
+      "debug@4.4.3",
+      "accepts@1.3.9",
+      "cors@2.8.6",
+      "ws@8.23.2",
+      "cookie@0.7.2",
+      "mime-types@2.1.35",
+      "negotiator@0.6.5",
+      "ms@2.1.3",
+      "object-assign@4.1.1",
+      "vary@1.1.2",
+      "@socket.io/component-emitter@3.1.2",
+      "typescript@5.9.3",
+      "@types/node@24.19.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ThrowInConnectMiddleware = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const survivesMiddlewareThrow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import { Server } from "./module.js";
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const rejections = [];
+process.on("unhandledRejection", (reason) => rejections.push(String(reason)));
+
+async function startServer(middleware) {
+  const io = new Server({ serveClient: false });
+  io.use(middleware);
+  let connections = 0;
+  io.on("connection", () => connections++);
+  const httpServer = http.createServer();
+  io.attach(httpServer);
+  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const base =
+    "http://127.0.0.1:" + httpServer.address().port + "/socket.io/?EIO=4&transport=polling";
+  const stop = () => {
+    io.close();
+    httpServer.closeAllConnections();
+    httpServer.close();
+  };
+  return { io, base, stop, counts: () => connections };
+}
+
+async function connect(base, auth, waitMs) {
+  const sid = JSON.parse((await (await fetch(base)).text()).slice(1)).sid;
+  await fetch(base + "&sid=" + sid, {
+    method: "POST",
+    headers: { "content-type": "text/plain;charset=UTF-8" },
+    body: "40" + auth,
+  });
+  await wait(waitMs);
+  const poll = await fetch(base + "&sid=" + sid, { signal: AbortSignal.timeout(400) }).catch(
+    () => null,
+  );
+  return poll ? await poll.text() : "";
+}
+
+const throwsOnBadAuth = (socket, next) => {
+  if (socket.handshake.auth.token.startsWith("Bearer ")) return next();
+  next(new Error("unauthorized"));
+};
+
+const rejectsWithError = (socket, next) => {
+  if (typeof socket.handshake.auth.token !== "string") return next(new Error("bad token"));
+  next();
+};
+
+const bad = async () => {
+  const server = await startServer(throwsOnBadAuth);
+  rejections.length = 0;
+  const reply = await connect(server.base, '{"token":123}', 300);
+  const result = { reply, rejections: rejections.length, connections: server.counts() };
+  server.stop();
+  await wait(20);
+  return result;
+};
+
+const denied = async () => {
+  const server = await startServer(rejectsWithError);
+  rejections.length = 0;
+  const reply = await connect(server.base, '{"token":123}', 300);
+  const result = { reply, rejections: rejections.length, connections: server.counts() };
+  server.stop();
+  await wait(20);
+  return result;
+};
+
+const good = async () => {
+  const server = await startServer(throwsOnBadAuth);
+  rejections.length = 0;
+  const reply = await connect(server.base, '{"token":"Bearer abc"}', 300);
+  const result = { reply, rejections: rejections.length, connections: server.counts() };
+  server.stop();
+  await wait(20);
+  return result;
+};
+
+const badResult = await bad();
+const deniedResult = await denied();
+const goodResult = await good();
+
+const isConnectError = (reply) => reply.indexOf("44{") !== -1 || reply.indexOf("44,") !== -1;
+const isConnectAck = (reply) => reply.indexOf("40{") !== -1;
+
+const controls =
+  isConnectError(deniedResult.reply) &&
+  deniedResult.rejections === 0 &&
+  deniedResult.connections === 0 &&
+  isConnectAck(goodResult.reply) &&
+  goodResult.rejections === 0 &&
+  goodResult.connections === 1;
+
+console.log(
+  JSON.stringify({
+    leaked: badResult.rejections > 0 || !isConnectError(badResult.reply),
+    fixed: badResult.rejections === 0 && isConnectError(badResult.reply),
+    controls,
+  }),
+);
+process.exit(0);
+`,
+    patch: `diff --git a/packages/socket.io/lib/namespace.ts b/packages/socket.io/lib/namespace.ts
+index 72df7301..816dc197 100644
+--- a/packages/socket.io/lib/namespace.ts
++++ b/packages/socket.io/lib/namespace.ts
+@@ -244,3 +244,7 @@ export class Namespace<
+     function run(i: number) {
+-      fns[i](socket, (err) => {
++      let isCalled = false;
++      const next = (err?: ExtendedError) => {
++        if (isCalled) return;
++        isCalled = true;
++
+         // upon error, short-circuit
+@@ -253,3 +257,9 @@ export class Namespace<
+         run(i + 1);
+-      });
++      };
++
++      try {
++        fns[i](socket, next);
++      } catch (err) {
++        next(err);
++      }
+     }
+`,
+  },
 ];
