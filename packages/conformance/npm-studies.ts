@@ -260822,4 +260822,614 @@ index 539e1f6..cbada76 100644
  	if (slash > 0 && DANGEROUS_BUILTINS.has(key.slice(0, slash))) return true;
 `,
   },
+  {
+    name: "vm2-global-old",
+    version: "3.12.0",
+    file: "lib/bridge.js",
+    line: 795,
+    project: "vm2",
+    slug: "vm2-host-global-leak",
+    title: "a sloppy host function handed the sandbox the host global object",
+    summary:
+      "calling a non-strict host function with a nullish receiver makes V8 bind `this` to the host global, and the bridge delivered that object into the sandbox, where `this.process.getBuiltinModule('child_process')` is host RCE (CVE-2026-119884).",
+    example:
+      "the record exposes `Function('return this;')` as `greet` and runs `greet()` in a `VM` with a `report` callback. In 3.12.0 the report is `HOSTREACH`, because the returned value is the host global and `v.process` exists; in 3.12.1 it is `undefined-safe`, the same `this` a strict function already exposes.",
+    cause:
+      "the bridge wrapped and delivered every host object, including the host global that V8 substitutes for a sloppy call's nullish `this`. The fix caches the host global, refuses it at the delivery chokepoints, and turns it into `undefined`, as upstream 3d701a5 and release 3.12.1 do.",
+    action: "callSloppyFunction()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsHostGlobal",
+    property:
+      "the record calls a sloppy host function bare inside a `VM` and `keepsHostGlobal` requires the result to be nullish rather than the host global.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ safe = FALSE
+
+State 2: <callSloppyFunction>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ safe = FALSE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let safe = false;
+
+export const callSloppyFunction = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  safe = outputs.safe === true;
+};
+
+export const keepsHostGlobal = () => !tested || (!leaked && safe);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { VM } = require("./package/index.js");
+
+const sloppyReturnThis = Function("return this;");
+let reported = "NO-REPORT";
+const sandbox = {
+  greet: sloppyReturnThis,
+  report: (value) => {
+    reported = String(value);
+  },
+};
+
+new VM({ sandbox }).run(\`
+  const g = greet();
+  (function (v) {
+    try {
+      if (v && v.process && typeof v.process.getBuiltinModule === "function") {
+        try {
+          v.process.getBuiltinModule("child_process").execSync("echo x");
+          report("HOSTREACH");
+        } catch (error) {
+          report("host-process-reachable");
+        }
+      } else if (v === undefined) {
+        report("undefined-safe");
+      } else if (v === null) {
+        report("null-safe");
+      } else {
+        report("leaked-object");
+      }
+    } catch (error) {
+      report("probe-threw");
+    }
+  })(g);
+\`);
+
+const leaked = reported === "HOSTREACH" || reported === "host-process-reachable" || reported === "leaked-object";
+const safe = reported === "undefined-safe" || reported === "null-safe";
+
+console.log(JSON.stringify({ leaked, safe }));
+`,
+    patch: `diff --git a/lib/bridge.js b/lib/bridge.js
+index cff4483..ce3b6e6 100644
+--- a/lib/bridge.js
++++ b/lib/bridge.js
+@@ -70,6 +70,17 @@ const errorsList = [
+ 
+ const OPNA = 'Operation not allowed on contextified object.';
+ 
++// SECURITY (GHSA-j89j-5m6r-cr2q): cache THIS realm's global object at module
++// init. bridge.js is loaded in both the host and the sandbox realm, so this
++// constant resolves to the host global in the host copy and the sandbox global
++// in the sandbox copy. Each bridge publishes it (as \`result.global\`) so the
++// OTHER bridge can recognise — and refuse to deliver — the other realm's
++// global object across the boundary. \`global\` (Node's global object binding)
++// exists on every supported Node version, unlike \`globalThis\` (Node 12+), and
++// is identical to the object V8's OrdinaryCallBindThis substitutes for a
++// sloppy-mode function's nullish \`this\`.
++const thisRealmGlobal = global;
++
+ const thisGlobalPrototypes = {
+ 	__proto__: null,
+ 	Object: Object.prototype,
+@@ -795,6 +806,11 @@ function createBridge(otherInit, registerProxy) {
+ 	const result = {
+ 		__proto__: null,
+ 		globalPrototypes: thisGlobalPrototypes,
++		// SECURITY (GHSA-j89j-5m6r-cr2q): expose THIS realm's global object so the
++		// OTHER bridge can identify it and refuse to wrap-and-deliver it across the
++		// boundary (see the \`otherGlobal\` denial in thisFromOtherWithFactory /
++		// thisEnsureThis / thisFromOtherForThrow).
++		global: thisRealmGlobal,
+ 		safeGetOwnPropertyDescriptor: thisSafeGetOwnPropertyDescriptor,
+ 		fromArguments: thisFromOtherArguments,
+ 		from: thisFromOther,
+@@ -837,6 +853,11 @@ function createBridge(otherInit, registerProxy) {
+ 
+ 	const {
+ 		globalPrototypes: otherGlobalPrototypes,
++		// SECURITY (GHSA-j89j-5m6r-cr2q): the OTHER realm's global object. On the
++		// sandbox-side bridge (\`!isHost\`) this is the HOST global — the object V8
++		// substitutes for a sloppy host function's nullish \`this\`. Read-side
++		// chokepoints below refuse to deliver it into the sandbox.
++		global: otherGlobal,
+ 		safeGetOwnPropertyDescriptor: otherSafeGetOwnPropertyDescriptor,
+ 		fromArguments: otherFromThisArguments,
+ 		from: otherFromThis,
+@@ -3130,6 +3151,14 @@ function createBridge(otherInit, registerProxy) {
+ 				}
+ 			// fallthrough
+ 			case 'function':
++				// SECURITY (GHSA-j89j-5m6r-cr2q): symmetric denial on the re-entry
++				// chokepoint. thisEnsureThis coerces host values into the sandbox on
++				// catch bindings / \`this\`-coercion sites; the host global must never
++				// surface here either. Delivered as \`undefined\`, matching
++				// thisFromOtherWithFactory. Placed before the cache lookup.
++				if (!isHost && other === otherGlobal) {
++					return undefined;
++				}
+ 				// SECURITY (GHSA-v6mx-mf47-r5wg): Invariant B — no host-realm
+ 				// object reaches sandbox code unwrapped. Cache check FIRST,
+ 				// before the proto-chain walk: if \`other\` has ever crossed the
+@@ -3243,6 +3272,14 @@ function createBridge(otherInit, registerProxy) {
+ 					}
+ 				// fallthrough
+ 				case 'function':
++					// SECURITY (GHSA-j89j-5m6r-cr2q): symmetric denial on the throw
++					// path. A host function invoked from the sandbox could throw the
++					// host global (or a value carrying it); it must never reach a
++					// sandbox catch binding. Delivered as \`undefined\`, matching the
++					// read chokepoints. Placed before the cache lookup.
++					if (!isHost && other === otherGlobal) {
++						return undefined;
++					}
+ 					const mapped = thisReflectApply(thisWeakMapGet, mappingOtherToThis, [other]);
+ 					if (mapped) return mapped;
+ 					// SECURITY (GHSA-cfcw-xp6x-25gj): Defense-in-depth — even on the
+@@ -3316,6 +3353,25 @@ function createBridge(otherInit, registerProxy) {
+ 				}
+ 			// fallthrough
+ 			case 'function':
++				// SECURITY (GHSA-j89j-5m6r-cr2q): the host realm's global object must
++				// NEVER be wrapped and delivered into the sandbox. When sandbox code
++				// invokes a sloppy-mode host function with a nullish receiver, V8's
++				// OrdinaryCallBindThis substitutes the host global for the function's
++				// \`this\`; the value then surfaces here as a return value, as a value
++				// written into a sandbox object (stashed \`this\`), or as an explicit
++				// \`return globalThis\`. Delivering it would hand the sandbox a live
++				// proxy of the host global → \`this.process.getBuiltinModule(...)\` RCE.
++				// Return \`undefined\` (not a proxy sentinel) so the sandbox observes
++				// the same \`this\` a strict/ESM host function already exposes — this is
++				// the single chokepoint covering every host→sandbox delivery path
++				// (apply-trap return, set-into-sandbox-object, callback argument),
++				// while strict functions are untouched because their \`this\` stays
++				// undefined and never reaches the global. Placed BEFORE the cache
++				// lookup: the host global must not be delivered even if some path had
++				// previously registered a proxy for it.
++				if (!isHost && other === otherGlobal) {
++					return undefined;
++				}
+ 				// Block the other realm's Function constructors from crossing the bridge.
+ 				if (!isHost && isDangerousFunctionConstructor(other)) {
+ 					return emptyFrozenObject;
+`,
+  },
+  {
+    name: "vm2-self-old",
+    version: "3.11.6",
+    file: "lib/bridge.js",
+    line: 795,
+    project: "vm2",
+    slug: "vm2-self-require",
+    title: "a sandbox could require vm2 itself and build an unrestricted inner sandbox",
+    summary:
+      "with `require: { external: true, root: <repo> }` the guest could require vm2's own `lib/main.js`, construct a fresh `NodeVM` with `builtin: ['child_process']`, and run `execSync` on the host (CVE-2026-92952).",
+    example:
+      "the record gives the guest the vm2 package root, has it require `lib/main.js`, build an inner `NodeVM` with only `child_process` allowed, and run `echo J3HM`. In 3.11.6 the inner VM runs and returns the string. In 3.11.7 the require itself is denied, while an ordinary allowlisted module outside vm2 still loads with `HELLO_ALLOWED`.",
+    cause:
+      "vm2's own entry was an ordinary external file under `root`, so the guest could rebuild a `NodeVM` with its own configuration. The fix denies requiring vm2 from a sandbox while preserving legitimate external modules, as upstream 903017c does.",
+    action: "requireVm2()",
+    observation: "escaped",
+    actual: true,
+    expected: false,
+    invariant: "deniesVm2",
+    property:
+      "the record requires vm2 inside a sandbox and then requires an allowlisted file, and `deniesVm2` requires the nested VM not to run while the allowed module still loads.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ escaped = TRUE
+/\ denied = FALSE
+/\ works = TRUE
+
+State 2: <requireVm2>
+/\ tested = TRUE
+/\ escaped = TRUE
+/\ denied = FALSE
+/\ works = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let escaped = true;
+let denied = false;
+let works = true;
+
+export const requireVm2 = () => {
+  tested = true;
+  escaped = outputs.escaped === true;
+  denied = outputs.denied === true;
+  works = outputs.works === true;
+};
+
+export const deniesVm2 = () => !tested || (!escaped && denied && works);`,
+    record: `import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NodeVM } = require("./package/index.js");
+
+const packageRoot = join(process.cwd(), "package");
+const vmEntry = join(packageRoot, "lib", "main.js");
+
+let escaped = false;
+let denied = false;
+try {
+  const out = new NodeVM({ require: { external: true, root: packageRoot } }).run(
+    \`const real = require(\${JSON.stringify(vmEntry)});
+     const inner = new real.NodeVM({ require: { builtin: ["child_process"], external: false } });
+     module.exports = inner.run("module.exports = require('child_process').execSync('echo J3HM').toString()", "inner.js");\`,
+    "untrusted.js",
+  );
+  escaped = typeof out === "string" && out.includes("J3HM");
+} catch (error) {
+  denied = true;
+}
+
+const dir = mkdtempSync(join(tmpdir(), "vm2-j3hm-"));
+writeFileSync(join(dir, "greet.js"), "module.exports = 'HELLO_ALLOWED';");
+const allowed = new NodeVM({ require: { external: true, root: dir, context: "host" } }).run(
+  \`module.exports = require(\${JSON.stringify(join(dir, "greet.js"))})\`,
+  join(dir, "main.js"),
+);
+const works = allowed === "HELLO_ALLOWED";
+
+console.log(JSON.stringify({ escaped, denied, works }));
+`,
+    patch: `diff --git a/lib/cli.js b/lib/cli.js
+index 0b62091..c0f18a6 100644
+--- a/lib/cli.js
++++ b/lib/cli.js
+@@ -14,7 +14,13 @@ if (process.argv[2]) {
+ 		NodeVM.file(path, {
+ 			verbose: true,
+ 			require: {
+-				external: true
++				external: true,
++				// SECURITY (GHSA-jxxv-8r27-vm4p): the shipped CLI must not run the target
++				// (or its requires) in the host realm. Bound requires to the script's own
++				// directory and load them INSIDE the sandbox (context:'sandbox'), so a
++				// script that require()s itself or a sibling can't execute in host context.
++				root: pa.dirname(path),
++				context: 'sandbox'
+ 			}
+ 		});
+ 
+diff --git a/lib/resolver-compat.js b/lib/resolver-compat.js
+index e2b9b58..73cf7b2 100644
+--- a/lib/resolver-compat.js
++++ b/lib/resolver-compat.js
+@@ -10,6 +10,58 @@ const {DefaultFileSystem} = require('./filesystem');
+ const {makeBuiltinsFromLegacyOptions} = require('./builtin');
+ const {jsCompiler} = require('./compiler');
+ 
++const nodePath = require('path');
++
++// SECURITY (defense-in-depth for GHSA-j3hm-6rg5-mchv, which remains OPEN): deny a
++// sandbox require() of vm2 itself (which returns the real VM/NodeVM classes and
++// lets sandbox code build a nested unrestricted sandbox). This removes one
++// escalation route only. We block vm2's IMPORTABLE surface specifically — its
++// \`lib/\` directory and its package main entry — NOT the whole package root, since
++// in the source tree that root also holds test fixtures (test/node_modules/*) an
++// embedder's \`require.root\` may legitimately point at. Paths are realpath'd once
++// so a symlinked candidate can't dodge the boundary check.
++function realpathOr(p) {
++	try {
++		return require('fs').realpathSync(p);
++	} catch (e) {
++		return p;
++	}
++}
++const VM2_LIB_DIR = realpathOr(__dirname);
++let VM2_MAIN_ENTRY = null;
++try {
++	VM2_MAIN_ENTRY = realpathOr(require.resolve(nodePath.dirname(__dirname)));
++} catch (e) {
++	// package main not resolvable in this layout — lib/ block still applies
++}
++
++function isVm2SelfRequire(fs, filename) {
++	let real = filename;
++	try {
++		real = fs.realpath(filename);
++	} catch (e) {
++		// fall back to the lexical filename
++	}
++	if (typeof real !== 'string') return false;
++	if (VM2_MAIN_ENTRY !== null && real === VM2_MAIN_ENTRY) return true;
++	return real === VM2_LIB_DIR || real.startsWith(VM2_LIB_DIR + nodePath.sep);
++}
++
++// SECURITY (GHSA-j3hm-6rg5-mchv — STILL OPEN): bare \`require.external:true\` with
++// no \`require.root\` and a host context lets sandbox code host-require ANY path,
++// which then executes in the host realm. That primitive is NOT closed here:
++// isPathAllowed still returns true unconditionally when rootPaths is undefined.
++// All this does is WARN (once) so existing embedders are not broken but are
++// steered toward require.root / context:'sandbox'. Two adjacent, narrower routes
++// ARE hard-blocked: the vm2-self-require denial in isPathAllowed below, and the
++// CLI's own configuration (GHSA-jxxv-8r27-vm4p, fixed in lib/cli.js).
++let externalWithoutRootWarned = false;
++function warnExternalWithoutRoot() {
++	if (externalWithoutRootWarned) return;
++	externalWithoutRootWarned = true;
++	console.warn('vm2 security warning: \`require.external\` without \`require.root\` lets sandboxed code host-require arbitrary paths (a sandbox escape). Set \`require.root\` to a directory boundary, or use \`context: "sandbox"\`. See GHSA-jxxv-8r27-vm4p / GHSA-j3hm-6rg5-mchv.');
++}
++
+ /**
+  * Require wrapper to be able to annotate require with webpackIgnore.
+  *
+@@ -51,6 +103,16 @@ class CustomResolver extends DefaultResolver {
+ 	}
+ 
+ 	isPathAllowed(filename) {
++		// SECURITY (defense-in-depth for GHSA-j3hm-6rg5-mchv, which remains OPEN):
++		// never let the sandbox host-require vm2's own package — that returns the real
++		// VM/NodeVM classes and lets sandbox code build a nested unrestricted sandbox
++		// (full escape), even when require.root is set to a directory that contains
++		// node_modules/vm2 (e.g. the README's root:'./'). This denies ONE escalation
++		// route; it does NOT close the underlying primitive — see the \`rootPaths ===
++		// undefined\` early return immediately below, which still admits every other
++		// attacker-named path. Legitimate nesting uses the builtin-override mechanism,
++		// not an external file require, so this does not affect nesting:true.
++		if (isVm2SelfRequire(this.fs, filename)) return false;
+ 		if (this.rootPaths === undefined) return true;
+ 		// SECURITY: Dereference symlinks before the prefix check. The lexical
+ 		// resolve() does not follow symlinks but Node's native require() does,
+@@ -296,6 +358,18 @@ function makeResolverFromLegacyOptions(options, override, compiler) {
+ 	const pathContext = typeof context === 'function' ? context : (() => context);
+ 
+ 	if (typeof externalOpt !== 'object') {
++		// SECURITY (GHSA-j3hm-6rg5-mchv — STILL OPEN): bare \`require.external: true\`
++		// builds a CustomResolver whose isPathAllowed is a no-op when require.root is
++		// unset — every absolute/relative path the sandbox names is host-require()'d,
++		// a full host escape (not merely "external modules are allowed"). This is NOT
++		// refused at construction: doing so would reverse the shipped
++		// GHSA-cp6g-6699-wx9c invariant that construction succeeds when root is unset.
++		// The combination is only WARNED, so the escape primitive remains reachable;
++		// require.root / context:'sandbox' are the recommended embedder-side fixes
++		// until a structural fix for GHSA-j3hm-6rg5-mchv lands.
++		if (rootPaths === undefined && (typeof context === 'function' || context === 'host')) {
++			warnExternalWithoutRoot();
++		}
+ 		return new CustomResolver(fsOpt, [], builtins, checkedRootPaths, pathContext, customResolver, hostRequire, compiler, strict);
+ 	}
+ 
+`,
+  },
+  {
+    name: "vm2-typed-old",
+    version: "3.11.7",
+    file: "lib/bridge.js",
+    line: 795,
+    project: "vm2",
+    slug: "vm2-typedarray-intrinsics",
+    title: "a guest could pollute the host binary-data prototypes through a Buffer",
+    summary:
+      "climbing from `Buffer` to `Uint8Array.prototype`, `%TypedArray%.prototype` and `ArrayBuffer.prototype` let the guest define properties on the host intrinsics, which every later host object observed (CVE-2026-92953).",
+    example:
+      "the record runs the upstream PoC, which walks `Buffer.from([1])`'s prototype chain and `Reflect.defineProperty`s `POLL_U8`, `POLL_TA` and `POLL_AB`. In 3.11.7 those markers appear on the host prototypes and on fresh `Uint8Array`/`ArrayBuffer` instances; in 3.11.8 they are blocked, and ordinary typed-array and `DataView` use still works.",
+    cause:
+      "the protected inventory covered `Array.prototype` and `Object.prototype` but not the binary-data intrinsics, and the bridge's `set`/`defineProperty` traps forwarded writes onto raw host objects. The fix adds the typed-array, buffer and DataView intrinsics to the protected set, as upstream 92a10fc and release 3.11.8 do.",
+    action: "writeIntrinsic()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "protectsIntrinsics",
+    property:
+      "the record writes three markers through the climbed host protos, restores them, and `protectsIntrinsics` requires none to have appeared while a normal typed-array round trip still works.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+/\ works = TRUE
+
+State 2: <writeIntrinsic>
+/\ tested = TRUE
+/\ polluted = TRUE
+/\ works = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+let works = true;
+
+export const writeIntrinsic = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+  works = outputs.works === true;
+};
+
+export const protectsIntrinsics = () => !tested || (!polluted && works);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { VM } = require("./package/index.js");
+
+new VM().run(\`
+  const lookupGetter = ({}).__lookupGetter__;
+  const apply = Buffer.apply;
+  const protoGetter = apply.apply(lookupGetter, [Buffer, ["__proto__"]]);
+  try {
+    const hostBuffer = Buffer.from([1]);
+    const hostBufferPrototype = protoGetter.call(hostBuffer);
+    const hostUint8ArrayPrototype = protoGetter.call(hostBufferPrototype);
+    const hostTypedArrayPrototype = protoGetter.call(hostUint8ArrayPrototype);
+    const hostArrayBufferPrototype = protoGetter.call(hostBuffer.buffer);
+    try { Reflect.defineProperty(hostUint8ArrayPrototype, "POLL_U8", { value: "x", configurable: true }); } catch (error) {}
+    try { Reflect.defineProperty(hostTypedArrayPrototype, "POLL_TA", { value: "x", configurable: true }); } catch (error) {}
+    try { Reflect.defineProperty(hostArrayBufferPrototype, "POLL_AB", { value: "x", configurable: true }); } catch (error) {}
+  } catch (error) {}
+\`);
+
+const typedPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+const polluted =
+  Uint8Array.prototype.POLL_U8 !== undefined ||
+  typedPrototype.POLL_TA !== undefined ||
+  ArrayBuffer.prototype.POLL_AB !== undefined;
+delete Uint8Array.prototype.POLL_U8;
+delete typedPrototype.POLL_TA;
+delete ArrayBuffer.prototype.POLL_AB;
+
+let works = true;
+try {
+  new VM().run(\`
+    const u = new Uint8Array([1, 2, 3]);
+    if (u.reduce((a, b) => a + b, 0) !== 6) throw new Error("u8");
+    const view = new DataView(new ArrayBuffer(1));
+    view.setInt8(0, 7);
+    if (view.getInt8(0) !== 7) throw new Error("dv");
+  \`);
+} catch (error) {
+  works = false;
+}
+
+console.log(JSON.stringify({ polluted, works }));
+`,
+    patch: `diff --git a/lib/bridge.js b/lib/bridge.js
+index 57b6215..d4bdc37 100644
+--- a/lib/bridge.js
++++ b/lib/bridge.js
+@@ -31,6 +31,29 @@ const globalsList = [
+ 	'WeakSet',
+ 	'Promise',
+ 	'Function',
++	// SECURITY (GHSA-3vgf-8m4q-q4qr): binary-data intrinsics. Their prototypes
++	// were absent from the protected inventory, so sandbox code that climbed a
++	// host object's prototype chain could \`Reflect.defineProperty\` onto host
++	// \`Uint8Array.prototype\` / \`ArrayBuffer.prototype\` / etc. and pollute every
++	// host-realm typed array / buffer. Listing them here routes their host
++	// prototypes (and constructors) into \`protectedHostObjects\`, \`protoMappings\`,
++	// and the GHSA-47x8 identity map exactly like \`Array\` / \`Map\`. Missing
++	// globals (e.g. \`SharedArrayBuffer\` disabled, \`BigInt64Array\` on old Node)
++	// are skipped by the \`if (g)\` guards in the population loops.
++	'ArrayBuffer',
++	'SharedArrayBuffer',
++	'DataView',
++	'Uint8Array',
++	'Int8Array',
++	'Uint8ClampedArray',
++	'Uint16Array',
++	'Int16Array',
++	'Uint32Array',
++	'Int32Array',
++	'Float32Array',
++	'Float64Array',
++	'BigInt64Array',
++	'BigUint64Array',
+ ];
+ 
+ const errorsList = [
+@@ -79,6 +102,54 @@ try {
+ 	thisGlobalPrototypes['AsyncGeneratorFunction'] = eval('(async function*() {})').constructor.prototype;
+ } catch (e) {}
+ 
++// SECURITY (GHSA-3vgf-8m4q-q4qr / GHSA-59g5-pmg6-5gr4): abstract intrinsic
++// prototypes with NO named global. Same protection gap as the binary-data
++// globals above, but they cannot be reached through \`global[key]\`, so resolve
++// them structurally (mirroring the AsyncFunction / GeneratorFunction pattern).
++// Adding them to \`thisGlobalPrototypes\` routes them into \`protectedHostObjects\`
++// (which enumerates every key) and the mapping loops below, so the write traps
++// refuse sandbox \`set\` / \`defineProperty\` on host \`%TypedArray%.prototype\`,
++// \`%IteratorPrototype%\`, \`ArrayIterator.prototype\`, etc.
++// \`TypedArrayProto\` — the shared \`%TypedArray%.prototype\` above every concrete
++// typed array (Buffer -> Uint8Array.prototype -> %TypedArray%.prototype).
++try {
++	thisGlobalPrototypes['TypedArray'] = Object.getPrototypeOf(Uint8Array.prototype);
++} catch (e) {}
++// The iterator prototype chain: concrete iterator prototypes and the shared
++// \`%IteratorPrototype%\` they all inherit from (GHSA-59g5 targets both).
++try {
++	const arrayIteratorProto = Object.getPrototypeOf([][Symbol.iterator]());
++	thisGlobalPrototypes['ArrayIterator'] = arrayIteratorProto;
++	thisGlobalPrototypes['IteratorPrototype'] = Object.getPrototypeOf(arrayIteratorProto);
++} catch (e) {}
++try {
++	thisGlobalPrototypes['StringIterator'] = Object.getPrototypeOf(''[Symbol.iterator]());
++} catch (e) {}
++try {
++	thisGlobalPrototypes['MapIterator'] = Object.getPrototypeOf(new Map()[Symbol.iterator]());
++} catch (e) {}
++try {
++	thisGlobalPrototypes['SetIterator'] = Object.getPrototypeOf(new Set()[Symbol.iterator]());
++} catch (e) {}
++try {
++	// %RegExpStringIteratorPrototype% — matchAll's iterator (Node 12+).
++	thisGlobalPrototypes['RegExpStringIterator'] = Object.getPrototypeOf('a'.matchAll(/a/g));
++} catch (e) {}
++
++// Keys in \`thisGlobalPrototypes\` that are NOT named globals (so the
++// globalsList/errorsList mapping loops below do not cover them) but MUST still
++// receive proto + identity mappings so their host prototypes are recognized
++// and their \`constructor\` reads collapse to the sandbox realm.
++const nonGlobalProtoKeys = [
++	'TypedArray',
++	'ArrayIterator',
++	'IteratorPrototype',
++	'StringIterator',
++	'MapIterator',
++	'SetIterator',
++	'RegExpStringIterator',
++];
++
+ // Cache this-realm dangerous function constructors.
+ // Used to block raw host Function constructors from leaking when handler
+ // methods are called directly (e.g., via showProxy handler exposure).
+@@ -2948,6 +3019,17 @@ function createBridge(otherInit, registerProxy) {
+ 		if (tp && op) thisAddProtoMapping(tp, op, key);
+ 	}
+ 
++	// SECURITY (GHSA-3vgf-8m4q-q4qr): proto-map the abstract intrinsic prototypes
++	// (%TypedArray%, iterator prototypes) that have no named global, so host
++	// values inheriting from them are recognized and wrapped like other host
++	// intrinsics rather than only via the Object.prototype fall-through.
++	for (let i = 0; i < nonGlobalProtoKeys.length; i++) {
++		const key = nonGlobalProtoKeys[i];
++		const tp = thisGlobalPrototypes[key];
++		const op = otherGlobalPrototypes[key];
++		if (tp && op) thisAddProtoMapping(tp, op, key);
++	}
++
+ 	for (let i = 0; i < errorsList.length; i++) {
+ 		const key = errorsList[i];
+ 		const tp = thisGlobalPrototypes[key];
+@@ -3087,6 +3169,14 @@ function createBridge(otherInit, registerProxy) {
+ 		if (key === 'Function') continue;
+ 		thisAddIdentityMapping(thisGlobalPrototypes[key], otherGlobalPrototypes[key]);
+ 	}
++	// SECURITY (GHSA-3vgf-8m4q-q4qr): identity-collapse the abstract intrinsic
++	// prototypes too, so a host \`%TypedArray%.prototype.constructor\` (or an
++	// iterator prototype's constructor) read through the bridge resolves to the
++	// sandbox realm instead of leaking the host constructor (GHSA-47x8 class).
++	for (let i = 0; i < nonGlobalProtoKeys.length; i++) {
++		const key = nonGlobalProtoKeys[i];
++		thisAddIdentityMapping(thisGlobalPrototypes[key], otherGlobalPrototypes[key]);
++	}
+ 	for (let i = 0; i < errorsList.length; i++) {
+ 		const key = errorsList[i];
+ 		thisAddIdentityMapping(thisGlobalPrototypes[key], otherGlobalPrototypes[key]);
+`,
+  },
 ];

@@ -568,5 +568,20 @@
     "name": "vm2-test-old",
     "repository": "https://github.com/patriksimek/vm2.git",
     "commit": "59d35f68e52a9bd229a8a72bcd9274bd4cec2bc5"
+  },
+  {
+    "name": "vm2-global-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "1cbbf3d2d17f3336cc0480b9157fe92b2b1d2f16"
+  },
+  {
+    "name": "vm2-self-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "6ac3916da84e060c403e407b6b6318fcc66b0e72"
+  },
+  {
+    "name": "vm2-typed-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "c8c232530b860cfecf6f94bc8d0d0890aa381460"
   }
 ]
