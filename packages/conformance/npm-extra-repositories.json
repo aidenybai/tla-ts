@@ -748,5 +748,10 @@
     "name": "yaml-quadratic-old",
     "repository": "https://github.com/eemeli/yaml.git",
     "commit": "1440ecd3d1bff41e4ac399f8f6839e810328bd16"
+  },
+  {
+    "name": "ajv-unique-old",
+    "repository": "https://github.com/ajv-validator/ajv.git",
+    "commit": "0fba0b8e649909613cfce0999b149cd08f4a4987"
   }
 ]

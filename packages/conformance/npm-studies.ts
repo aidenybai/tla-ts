@@ -265077,4 +265077,157 @@ index 1b5f8ed..7e37065 100644
  }
 `,
   },
+  {
+    name: "ajv-unique-old",
+    version: "8.20.0",
+    file: "lib/vocabularies/validation/uniqueItems.ts",
+    line: 69,
+    project: "Ajv",
+    slug: "ajv-quadratic-unique-items",
+    title: "checking a list for duplicates costs one comparison per pair",
+    summary:
+      "`uniqueItems` compiles to a nested loop over every pair of items unless the schema declares a primitive `items` type, so an array of 32,000 distinct values takes about 2 seconds to validate and a legal schema with a 32,000-value `enum` takes about 2 seconds to compile, because the draft-07 meta-schema declares `items: true` and so always takes the pair loop. Ajv's own fast path turns the same work into milliseconds. No CVE covers 8.20.0.",
+    example:
+      "the record compiles a schema whose `enum` lists 32,000 values, then validates a 32,000-item array against `uniqueItems`, and requires each to finish inside 500 milliseconds. On 8.20.0 both take about 1.9 seconds; with the record's patch the compile takes 14 milliseconds and the validation 2 milliseconds. The duplicate pairs still reported for five arrays match 8.20.0 exactly.",
+    cause:
+      "`loopN2` emits `eql(data[i], data[j])` for every pair, and the only shortcut, `canOptimize`, depends on the schema declaring `items` with a primitive type rather than on the data. The patch adds a runtime pass that indexes primitive values and returns the same pair the pair loop would report first, keeping the pair loop for arrays that hold objects, arrays or functions, where deep equality has no hash. A custom type is never involved: `NaN` matches `NaN` and `0` matches `-0`, as in `fast-deep-equal`.",
+    action: "validateArray()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "staysLinear",
+    property:
+      "the record compiles a 32,000-value enum schema and validates a 32,000-item array, then repeats five small arrays to read back the reported duplicate positions, and `staysLinear` requires both large cases to finish inside half a second while every reported pair stays the same.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <validateArray>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    compile: { entry: "lib/ajv.ts", outDir: "dist" },
+    dependencies: [
+      "fast-deep-equal@3.1.3",
+      "fast-uri@3.1.9",
+      "json-schema-traverse@1.0.0",
+      "require-from-string@2.0.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const validateArray = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const staysLinear = () => !tested || (!leaked && fixed && controls);`,
+    record: `import Ajv from "./package/dist/ajv.js";
+
+const enumSchema = (count) => ({
+  type: "string",
+  enum: Array.from({ length: count }, (_, index) => "v" + index),
+});
+
+const compileStart = Date.now();
+new Ajv({ allErrors: true }).compile(enumSchema(32000));
+const compileElapsed = Date.now() - compileStart;
+
+const ajv = new Ajv();
+const validate = ajv.compile({ type: "array", uniqueItems: true });
+const items = Array.from({ length: 32000 }, (_, index) => "v" + index);
+const runStart = Date.now();
+validate(items);
+const runElapsed = Date.now() - runStart;
+
+const pairs = [[1, 2, 1], [1, 2, 3, 1], ["a", "b", "a"], [null, null], [{ a: 1 }, { a: 1 }]].map((data) => {
+  validate(data);
+  return validate.errors[0].params;
+});
+
+const slow = compileElapsed > 500 || runElapsed > 500;
+const fixed = !slow;
+const controls =
+  JSON.stringify(pairs) ===
+    JSON.stringify([{ i: 2, j: 0 }, { i: 3, j: 0 }, { i: 2, j: 0 }, { i: 1, j: 0 }, { i: 1, j: 0 }]) &&
+  validate([1, 2, 3]) === true;
+
+console.log(JSON.stringify({ leaked: slow, fixed, controls }));
+`,
+    patch: `diff --git a/lib/runtime/uniqueItemsPrimitives.ts b/lib/runtime/uniqueItemsPrimitives.ts
+new file mode 100644
+index 00000000..8fc64cdb
+--- /dev/null
++++ b/lib/runtime/uniqueItemsPrimitives.ts
+@@ -0,0 +1,18 @@
++export default function uniqueItemsPrimitives(
++  items: unknown[]
++): [number, number] | -1 | null {
++  const lastIndex = new Map<unknown, number>()
++  let duplicate: [number, number] | -1 = -1
++  for (let index = 0; index < items.length; index++) {
++    const item = items[index]
++    if (item !== null && (typeof item === "object" || typeof item === "function"))
++      return null
++    const previous = lastIndex.get(item)
++    if (previous !== undefined) duplicate = [index, previous]
++    lastIndex.set(item, index)
++  }
++  return duplicate
++}
++
++uniqueItemsPrimitives.code =
++  'require("ajv/dist/runtime/uniqueItemsPrimitives").default'
+diff --git a/lib/vocabularies/validation/uniqueItems.ts b/lib/vocabularies/validation/uniqueItems.ts
+index 765c4d04..a7e509e8 100644
+--- a/lib/vocabularies/validation/uniqueItems.ts
++++ b/lib/vocabularies/validation/uniqueItems.ts
+@@ -6,2 +6,3 @@ import {useFunc} from "../../compile/util"
+ import equal from "../../runtime/equal"
++import uniqueItemsPrimitives from "../../runtime/uniqueItemsPrimitives"
+ 
+@@ -65,10 +66,25 @@ const def: CodeKeywordDefinition = {
+       const eql = useFunc(gen, equal)
+-      const outer = gen.name("outer")
+-      gen.label(outer).for(_\`;\${i}--;\`, () =>
+-        gen.for(_\`\${j} = \${i}; \${j}--;\`, () =>
+-          gen.if(_\`\${eql}(\${data}[\${i}], \${data}[\${j}])\`, () => {
++      const primitives = useFunc(gen, uniqueItemsPrimitives)
++      const duplicate = gen.const("duplicate", _\`\${primitives}(\${data})\`)
++      gen.if(
++        _\`\${duplicate} === null\`,
++        () => {
++          const outer = gen.name("outer")
++          gen.label(outer).for(_\`;\${i}--;\`, () =>
++            gen.for(_\`\${j} = \${i}; \${j}--;\`, () =>
++              gen.if(_\`\${eql}(\${data}[\${i}], \${data}[\${j}])\`, () => {
++                cxt.error()
++                gen.assign(valid, false).break(outer)
++              })
++            )
++          )
++        },
++        () => {
++          gen.if(_\`\${duplicate} !== -1\`, () => {
++            gen.assign(i, _\`\${duplicate}[0]\`)
++            gen.assign(j, _\`\${duplicate}[1]\`)
+             cxt.error()
+-            gen.assign(valid, false).break(outer)
++            gen.assign(valid, false)
+           })
+-        )
++        }
+       )
+`,
+  },
 ];
