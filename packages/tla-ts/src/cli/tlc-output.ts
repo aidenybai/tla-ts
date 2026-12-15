@@ -22,7 +22,7 @@ import type {
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
 import { getTracePrintFailure } from "../errors";
-import type { SimulationOutput, SimulationStatistics } from "../simulate";
+import type { SimulationOutput } from "../simulate";
 import {
   formatProbability,
   getActualProbability,
@@ -736,33 +736,34 @@ export const printSimulation = (
         `:\n${formatState(output.state, undefined, output.level)}`,
       );
       return;
-    case "progress": {
+    case "progress":
+    case "summary": {
       const statistics = output.statistics;
+      const is174 = printer.version === "1.7.4";
       if (printer.isTool) {
-        printSimulationProgress(printer, statistics);
+        print(
+          MESSAGE_CODE.simulationProgress,
+          MESSAGE_LEVEL.none,
+          `Progress(${is174 ? -1 : statistics.traces}) at ${formatTlcDate(new Date())}: ${statistics.generatedStates} states generated, -1 distinct states found, -1 states left on queue.`,
+        );
+      }
+      if (output.kind === "summary") {
+        print(
+          MESSAGE_CODE.simulationStats,
+          MESSAGE_LEVEL.none,
+          `The number of states generated: ${statistics.generatedStates}\nSimulation using seed ${statistics.seed} and aril ${statistics.aril}`,
+        );
         return;
       }
+      if (printer.isTool) return;
       const variance = statistics.levelM2 / (statistics.traces + 1);
       print(
         MESSAGE_CODE.simulationProgress,
         MESSAGE_LEVEL.none,
-        `Progress: ${statistics.generatedStates} states checked, ${statistics.traces} traces generated (trace length: mean=${statistics.levelMean}, var(x)=${Math.round(variance)}, sd=${Math.round(Math.sqrt(variance))})`,
+        is174
+          ? `Progress: ${statistics.generatedStates} states checked.`
+          : `Progress: ${statistics.generatedStates} states checked, ${statistics.traces} traces generated (trace length: mean=${statistics.levelMean}, var(x)=${Math.round(variance)}, sd=${Math.round(Math.sqrt(variance))})`,
       );
-      return;
     }
-    case "summary":
-      if (printer.isTool) printSimulationProgress(printer, output.statistics);
-      print(
-        MESSAGE_CODE.simulationStats,
-        MESSAGE_LEVEL.none,
-        `The number of states generated: ${output.statistics.generatedStates}\nSimulation using seed ${output.statistics.seed} and aril ${output.statistics.aril}`,
-      );
   }
 };
-
-const printSimulationProgress = (printer: MessagePrinter, statistics: SimulationStatistics) =>
-  printer.print(
-    MESSAGE_CODE.simulationProgress,
-    MESSAGE_LEVEL.none,
-    `Progress(${statistics.traces}) at ${formatTlcDate(new Date())}: ${statistics.generatedStates} states generated, -1 distinct states found, -1 states left on queue.`,
-  );

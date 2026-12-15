@@ -650,12 +650,15 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       return reportInitialException(error, node.state);
     }
   }
-  reportMessage(
-    MESSAGE_CODE.initGenerated1,
-    `Finished computing initial states: ${initialStates.length} distinct state generated at ${formatTlcDate(new Date())}.`,
-    undefined,
-    MESSAGE_LEVEL.none,
-  );
+  const is174 = options.version === "1.7.4";
+  if (!is174) {
+    reportMessage(
+      MESSAGE_CODE.initGenerated1,
+      `Finished computing initial states: ${initialStates.length} distinct state generated at ${formatTlcDate(new Date())}.`,
+      undefined,
+      MESSAGE_LEVEL.none,
+    );
+  }
   // TLC's Simulator deep-normalizes the initial states, which sorts their records.
   for (const node of initialStates) for (const item of node.state) normalizeDeeply(item);
   let reportAt = clock.now() + PROGRESS_INTERVAL;
@@ -1206,7 +1209,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       ? postconditionStatus
       : Math.max(errorStatus, postconditionStatus);
   if (!isReporterDead) reportProgress();
-  if (status === EXIT_STATUS.success) printSummary();
+  if (!is174 && status === EXIT_STATUS.success) printSummary();
   // Deviation from TLC: its ProgressReport stops on a FALSE _PERIODIC and dies when _PERIODIC fails to evaluate, yet TLC exits 0; tla-ts exits as model checking does.
   return status === EXIT_STATUS.success ? periodicStatus : status;
 };

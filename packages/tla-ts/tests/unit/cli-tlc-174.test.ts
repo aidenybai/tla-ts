@@ -12,6 +12,26 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
   const check174 = (name: string) =>
     cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
 
+  it("ends a successful simulation with one progress message and no trace statistics", () => {
+    const args = ["-seed", "0", "-simulate", "num=1", "-depth", "1", "Climb.tla"];
+    const result = cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, ...args]);
+    expect(result.status).toBe(0);
+    expect(getToolSequence(result.stdout)).toEqual([
+      "2262",
+      "2188",
+      "2220",
+      "2219",
+      "2185",
+      "2269",
+      "2209",
+      "2186",
+    ]);
+    expect(result.stdout).toContain("Progress(-1) at ");
+    const text = cli.runCliWith("tlc-174", ["-cp", JAR_174, "tlc2.TLC", "-fp", "0", ...args]);
+    expect(text.status).toBe(0);
+    expect(text.stdout).toContain("Progress: 2 states checked.\nFinished in ");
+  });
+
   it("prints a depth-first invariant trace with the same state messages as a runtime error", () => {
     const result = cli.runCliWith("tool-output", [
       "-cp",
