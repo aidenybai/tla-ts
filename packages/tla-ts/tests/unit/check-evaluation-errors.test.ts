@@ -2102,6 +2102,22 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([undefined, 1])(
+    "fails again as it formats a successor whose SUBSET it can't enumerate, with coverage %j, as TLC's StatePrinter does",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES f, n\nInit == n = 1 /\\ f = [i \\in 0..0 |-> 0]\nNext == n < 3 /\\ n' = n + 1 /\\ \\E g \\in [0..n -> 0..1] : f' = SUBSET g\n====",
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n(0 :> 0 @@ 1 :> 0)`,
+      );
+      expect(result.failure?.traceFailure?.message).toBe(result.failure?.message);
+    },
+  );
+
   it("fails again as it prints a successor it can't fingerprint", async () => {
     const result = await checkSteps(
       "Step == x' = IF x = 1 THEN {Nat} ELSE x + 1",

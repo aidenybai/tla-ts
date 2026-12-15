@@ -193,9 +193,11 @@ export const createTraceBuilder = (context: TraceContext) => {
       ? []
       : captureAtState(state, level, () => getFingerprintState(state)).lines;
   // TLC's ModelChecker#printTraceAndStop reports the error StatePrinter throws as it fingerprints the step it prints.
-  const getStateFingerprint = (state: Value[], level: number) =>
+  const getStateFingerprint = (state: Value[], level: number, isFormatted: boolean) =>
     captureAtState(state, level, () => {
       try {
+        // TLC's StatePrinter formats a state before it fingerprints it, so a lazy set in the state Tool#getState rebuilds for the last step charges its coverage twice.
+        if (isFormatted) for (const value of state) formatValue(value);
         fingerprintModelState(getFingerprintState(state));
         return undefined;
       } catch (error) {
@@ -390,14 +392,11 @@ export const createTraceBuilder = (context: TraceContext) => {
       ) {
         return { error: undefined, lines: [] };
       }
-      // TLC's StatePrinter formats a state before it fingerprints it, so a lazy set in the state Tool#getState rebuilds for the last step charges its coverage twice.
-      if (aliased === undefined && environment.coverage && !options.isViewPrinted) {
-        for (const value of state) formatValue(value);
-      }
       // TLC's RecordValue#toState builds the alias's state at the initial level.
       const fingerprinted = getStateFingerprint(
         printedState,
         aliased === undefined ? position + 1 : 1,
+        aliased === undefined && environment.coverage !== undefined && !options.isViewPrinted,
       );
       return {
         // Deviation from TLC: a VIEW that fails on the alias's values stops TLC's trace, where tla-ts prints the rest.
