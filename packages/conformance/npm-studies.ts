@@ -277620,4 +277620,332 @@ index 4171569..abb57cf 100644
            model.type = Enums.ValueType.RichText;
 `,
   },
+  {
+    name: "sequelize-ident-old",
+    version: "6.37.8",
+    file: "src/utils.js",
+    line: 364,
+    project: "sequelize",
+    slug: "sequelize-quoted-identifier",
+    title: "the quote character inside an identifier is deleted instead of doubled",
+    summary:
+      "each dialect builds a quoted identifier by stripping every occurrence of that dialect's quote character and wrapping the remains in one pair of quotes, so a column whose name contains a backtick, a double quote or a bracket reaches the database under a different name. When the mangled name matches another column that exists, the query silently reads the wrong column and returns the wrong rows instead of failing. No CVE covers 6.37.8.",
+    example:
+      "the record creates a table with both `na`me` and `name`, asks for the row where the ticked column holds a value, and runs the generated SQL in sqlite. On 6.37.8 the clause names `name` and returns the other row; with the record's patch the clause doubles the tick and returns the right row, and a filter on an ordinary column keeps its result.",
+    cause:
+      "the identifier is passed through a helper that removes every occurrence of the quote character, and sql escapes the quote inside an identifier by doubling it, so the same characters must be doubled rather than deleted. The patch strips at most one enclosing pair and doubles what remains, which leaves pre-quoted input unchanged.",
+    action: "QuoteTickedIdentifier()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWrongRow",
+    property:
+      "the record filters on a column whose name holds the quote character and on an ordinary column, and `noWrongRow` requires the ticked filter to return its own row while the ordinary filter keeps its result.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <QuoteTickedIdentifier>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-sequelize.mjs",
+    dependencies: [
+      "debug@4.4.3",
+      "dottie@2.0.7",
+      "inflection@1.13.4",
+      "lodash@4.18.1",
+      "moment@2.31.0",
+      "moment-timezone@0.5.48",
+      "ms@2.1.3",
+      "pg-connection-string@2.14.1",
+      "pg-hstore@2.3.4",
+      "retry-as-promised@7.1.1",
+      "semver@7.8.6",
+      "sequelize-pool@7.1.0",
+      "toposort-class@1.0.1",
+      "underscore@1.13.8",
+      "uuid@8.3.2",
+      "validator@13.15.35",
+      "wkx@0.5.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const QuoteTickedIdentifier = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWrongRow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { DatabaseSync } from "node:sqlite";
+
+const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+
+const database = new DatabaseSync(":memory:");
+database.exec('CREATE TABLE items (id INTEGER, plain TEXT, name TEXT, "na\`me" TEXT)');
+database.exec("INSERT INTO items VALUES (1, 'ok', 'plain', 'quoted'), (2, 'no', 'quoted', 'plain')");
+
+function idsFor(where) {
+  return database
+    .prepare(thing.buildWhereSql(where))
+    .all()
+    .map((row) => row.id);
+}
+
+const pickedIds = idsFor({ "na\`me": "plain" });
+const controlIds = idsFor({ plain: "ok" });
+
+const leaked = pickedIds.join(",") !== "2";
+const fixed = pickedIds.join(",") === "2";
+const controls = controlIds.join(",") === "1";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/dialects/db2/query-generator.js b/src/dialects/db2/query-generator.js
+index 4ac3735..917db17 100644
+--- a/src/dialects/db2/query-generator.js
++++ b/src/dialects/db2/query-generator.js
+@@ -894,3 +894,3 @@ class Db2QueryGenerator extends AbstractQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '"'), '"');
++    return \`"\${Utils.removeEnclosingTicks(identifier, '"').replace(/"/g, '""')}"\`;
+   }
+diff --git a/src/dialects/mariadb/query-generator.js b/src/dialects/mariadb/query-generator.js
+index ac427cb..8a3e7e5 100644
+--- a/src/dialects/mariadb/query-generator.js
++++ b/src/dialects/mariadb/query-generator.js
+@@ -64,3 +64,4 @@ class MariaDBQueryGenerator extends MySQLQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+diff --git a/src/dialects/mssql/query-generator.js b/src/dialects/mssql/query-generator.js
+index edc0a86..89d65ad 100644
+--- a/src/dialects/mssql/query-generator.js
++++ b/src/dialects/mssql/query-generator.js
+@@ -1044,3 +1044,5 @@ class MSSQLQueryGenerator extends AbstractQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return \`[\${identifier.replace(/[[\\]']+/g, '')}]\`;
++    const isEnclosed = identifier.length > 1 && identifier.startsWith('[') && identifier.endsWith(']');
++    const rawIdentifier = isEnclosed ? identifier.slice(1, -1) : identifier;
++    return \`[\${rawIdentifier.replace(/]/g, ']]').replace(/'/g, '')}]\`;
+   }
+diff --git a/src/dialects/mysql/query-generator.js b/src/dialects/mysql/query-generator.js
+index 13c549b..ce17c19 100644
+--- a/src/dialects/mysql/query-generator.js
++++ b/src/dialects/mysql/query-generator.js
+@@ -589,3 +589,4 @@ class MySQLQueryGenerator extends AbstractQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+diff --git a/src/dialects/oracle/query-generator.js b/src/dialects/oracle/query-generator.js
+index 5a2a564..f8f5634 100644
+--- a/src/dialects/oracle/query-generator.js
++++ b/src/dialects/oracle/query-generator.js
+@@ -1246,3 +1246,3 @@ export class OracleQueryGenerator extends AbstractQueryGenerator {
+     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
+-    const rawIdentifier = Utils.removeTicks(identifier, '"');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
+     const regExp = /^(([\\w][\\w\\d_]*))$/g;
+@@ -1262,3 +1262,3 @@ export class OracleQueryGenerator extends AbstractQueryGenerator {
+     }
+-    return Utils.addTicks(rawIdentifier, '"');
++    return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
+   }
+diff --git a/src/dialects/postgres/query-generator.js b/src/dialects/postgres/query-generator.js
+index 0cf9370..a7bd9b7 100644
+--- a/src/dialects/postgres/query-generator.js
++++ b/src/dialects/postgres/query-generator.js
+@@ -939,3 +939,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
+     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
+-    const rawIdentifier = Utils.removeTicks(identifier, '"');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
+ 
+@@ -953,3 +953,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
+       // this way. Hence, we strip quotes if we don't want case sensitivity.
+-      return Utils.addTicks(rawIdentifier, '"');
++      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
+     }
+diff --git a/src/dialects/snowflake/query-generator.js b/src/dialects/snowflake/query-generator.js
+index 6db8532..5b58170 100644
+--- a/src/dialects/snowflake/query-generator.js
++++ b/src/dialects/snowflake/query-generator.js
+@@ -667,3 +667,3 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
+     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
+-    const rawIdentifier = Utils.removeTicks(identifier, '"');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
+ 
+@@ -681,3 +681,3 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
+       // this way. Hence, we strip quotes if we don't want case sensitivity.
+-      return Utils.addTicks(rawIdentifier, '"');
++      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
+     }
+diff --git a/src/dialects/sqlite/query-generator.js b/src/dialects/sqlite/query-generator.js
+index 55bd864..db6282b 100644
+--- a/src/dialects/sqlite/query-generator.js
++++ b/src/dialects/sqlite/query-generator.js
+@@ -480,3 +480,4 @@ class SQLiteQueryGenerator extends MySqlQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+diff --git a/src/utils.d.ts b/src/utils.d.ts
+index 92220ab..cd892f8 100644
+--- a/src/utils.d.ts
++++ b/src/utils.d.ts
+@@ -73,2 +73,3 @@ export function addTicks(s: string, tickChar?: string): string;
+ export function removeTicks(s: string, tickChar?: string): string;
++export function removeEnclosingTicks(s: string, tickChar?: string): string;
+ 
+diff --git a/src/utils.js b/src/utils.js
+index 9bc4310..a8fa73e 100644
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -367,2 +367,9 @@ exports.removeTicks = removeTicks;
+ 
++function removeEnclosingTicks(s, tickChar) {
++  tickChar = tickChar || TICK_CHAR;
++  const isEnclosed = s.length > 1 && s.startsWith(tickChar) && s.endsWith(tickChar);
++  return isEnclosed ? s.slice(1, -1) : s;
++}
++exports.removeEnclosingTicks = removeEnclosingTicks;
++
+ /**
+`,
+  },
+  {
+    name: "sequelize-json-old",
+    version: "6.37.8",
+    file: "src/dialects/abstract/query-generator.js",
+    line: 1249,
+    project: "sequelize",
+    slug: "sequelize-sqlite-json-path",
+    title: "a sqlite json path segment is left unquoted so a dotted key reads another path",
+    summary:
+      "the json where clause that mysql, mariadb and sqlite share joins the path segments with dots and only mysql wraps each segment in double quotes, so on sqlite a key that contains a dot is read as two nested levels and a key that contains a bracket is read as an array index. A filter on a flattened json column therefore returns rows whose nested value happens to equal the value asked for, with no error. No CVE covers 6.37.8.",
+    example:
+      "the record stores two rows whose json column holds both a literal `a.b` key and a nested `a.b`, filters on the literal key, and runs the generated SQL in sqlite. On 6.37.8 the path is `$.a.b` and the nested value decides, returning the other row; with the record's patch the path quotes the segment, and the plain key and column filters keep their results.",
+    cause:
+      "the segments are quoted only for mysql and otherwise joined into a path that sqlite reads segment by segment, ending a label at a dot and starting an index at a bracket. The patch quotes the sqlite segments that are not plain words, leaving every existing plain path byte identical.",
+    action: "SplitJsonPath()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWrongRowJson",
+    property:
+      "the record filters a json column on a dotted key and on a plain key plus a column, and `noWrongRowJson` requires the dotted filter to return its own row while the other filters keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SplitJsonPath>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-sequelize.mjs",
+    dependencies: [
+      "debug@4.4.3",
+      "dottie@2.0.7",
+      "inflection@1.13.4",
+      "lodash@4.18.1",
+      "moment@2.31.0",
+      "moment-timezone@0.5.48",
+      "ms@2.1.3",
+      "pg-connection-string@2.14.1",
+      "pg-hstore@2.3.4",
+      "retry-as-promised@7.1.1",
+      "semver@7.8.6",
+      "sequelize-pool@7.1.0",
+      "toposort-class@1.0.1",
+      "underscore@1.13.8",
+      "uuid@8.3.2",
+      "validator@13.15.35",
+      "wkx@0.5.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SplitJsonPath = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWrongRowJson = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { DatabaseSync } from "node:sqlite";
+
+const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+
+const database = new DatabaseSync(":memory:");
+database.exec("CREATE TABLE items (id INTEGER, meta TEXT)");
+database.exec(
+  'INSERT INTO items VALUES (1, \\'{"a.b":1,"a":{"b":2},"plain":5}\\'), (2, \\'{"a.b":2,"a":{"b":1},"plain":6}\\')',
+);
+
+function idsFor(where) {
+  return database
+    .prepare(thing.buildJsonWhereSql(where))
+    .all()
+    .map((row) => row.id);
+}
+
+const pickedIds = idsFor({ meta: { "a.b": 1 } });
+const controlPlainIds = idsFor({ meta: { plain: 5 } });
+const controlColumnIds = idsFor({ id: 2 });
+
+const leaked = pickedIds.join(",") !== "1";
+const fixed = pickedIds.join(",") === "1";
+const controls = controlPlainIds.join(",") === "1" && controlColumnIds.join(",") === "2";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/dialects/abstract/query-generator.js b/src/dialects/abstract/query-generator.js
+index 56f7770..a13ef42 100644
+--- a/src/dialects/abstract/query-generator.js
++++ b/src/dialects/abstract/query-generator.js
+@@ -1256,2 +1256,10 @@ class QueryGenerator {
+ 
++        if (this.dialect === 'sqlite') {
++          paths = paths.map(subPath => {
++            return /^[\\w-]+$/.test(subPath)
++              ? subPath
++              : \`"\${subPath.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"')}"\`;
++          });
++        }
++
+         pathStr = this.escape(['$']
+`,
+  },
 ];
