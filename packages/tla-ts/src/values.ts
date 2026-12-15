@@ -159,9 +159,10 @@ export interface ValueCostModel {
   node: number;
 }
 
-export interface CostModel extends ValueCostModel {
+interface CostModel {
   charges: ChargeTable;
-  chargeConstruction: () => void;
+  node: number;
+  chargeConstruction: (charges: ChargeTable, node: number, sets: Value[]) => void;
 }
 
 export interface LazyFunctionValue {
@@ -196,7 +197,7 @@ interface MethodValue extends OperatorFields {
 
 export type OperatorValue = OpLambdaValue | MethodValue;
 
-interface CountedLazyFunctionValue extends LazyFunctionValue {
+export interface CountedLazyFunctionValue extends LazyFunctionValue {
   costModel: CostModel;
 }
 
@@ -1788,7 +1789,9 @@ const chargeConversionFromFunction = (value: FunctionValue | LazyFunctionValue) 
 export const getTupleCostModel = (value: Value | undefined) => {
   if (typeof value !== "object") return undefined;
   if (value.kind === "LazyFunction") {
-    return isCountedLazyFunction(value) && value.costModel.node >= 0 ? value.costModel : undefined;
+    return isCountedLazyFunction(value) && value.costModel.node >= 0
+      ? value.costModel.charges.costModels[value.costModel.node]
+      : undefined;
   }
   return value.kind === "Function" ? getConvertedCostModel(value) : undefined;
 };
@@ -5572,7 +5575,7 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
     elements.push(value.apply(keys[index]));
   }
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.secondary[value.costModel.node] += keys.length;
+    value.costModel.charges.secondary[value.costModel.node] += keys.length;
   }
   return elements;
 };
@@ -6200,7 +6203,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       ? getCopiedRange(value, domain)
       : domain.map((key) => value.apply(key));
     value.enumerated = createConstructedFunction(value.domain, domain, range);
-    model?.chargeConstruction();
+    model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain]);
     return value.enumerated;
   }
   throw createAttemptError(describeNonFunction, value);

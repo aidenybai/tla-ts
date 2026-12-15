@@ -165,6 +165,7 @@ import {
   updateFunction,
   valuesEqual,
   type FilteredSetValue,
+  type CountedLazyFunctionValue,
   type LazyFunctionValue,
   type ObjectValue,
   type OperatorValue,
@@ -1230,7 +1231,10 @@ const getLazyFunctionBuilder = (
     const frames = coverage && getCoverageFrames(coverage);
     const source = getLazyFunctionSource(template, bounds, domain);
     const boundTupleLengths = isDefinition ? getBoundTupleLengths(bounds) : sharedLengths;
-    const costModel = getCostModel(coverage, node, bounds, domain);
+    const costModel =
+      coverage && shouldChargeFunction(coverage, getParameterDomains(bounds, domain) ?? domain)
+        ? { node, charges: coverage, chargeConstruction: chargeFunctionConstruction }
+        : undefined;
     const isApplicationObserved = isVaryingBody || coverage !== undefined;
     const self: LazyFunctionValue = {
       kind: "LazyFunction",
@@ -1249,7 +1253,9 @@ const getLazyFunctionBuilder = (
           }
         : (argument, isKeepLazy) => compute(argument, self, isKeepLazy),
     };
-    return costModel ? Object.assign(self, { costModel }) : self;
+    return costModel
+      ? (Object.assign(self, { costModel }) satisfies CountedLazyFunctionValue)
+      : self;
   };
 };
 
@@ -1268,22 +1274,8 @@ const hasSetCosts = (coverage: Coverage, sets: Value[] | Value) => {
   return false;
 };
 
-const getCostModel = (
-  coverage: Coverage | undefined,
-  node: number,
-  bounds: Bound[],
-  domain: Value,
-) => {
-  if (!coverage) return undefined;
-  const domains = getParameterDomains(bounds, domain);
-  if (coverage.current < 0 && !hasSetCosts(coverage, domains ?? domain)) return undefined;
-  return {
-    secondary: coverage.secondary,
-    node,
-    charges: coverage,
-    chargeConstruction: () => chargeFunctionConstruction(coverage, node, domains ?? [domain]),
-  };
-};
+const shouldChargeFunction = (coverage: Coverage, domains: Value[] | Value) =>
+  coverage.current >= 0 || hasSetCosts(coverage, domains);
 
 const getRecursiveEvaluator = (
   definition: FunctionDefinition,
@@ -4071,7 +4063,7 @@ const compileFunctionConstruction = (
       const node = coverage.covered.has(expression) ? coverage.current : -1;
       const charge = (drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
-        if (coverage.current >= 0 || hasSetCosts(coverage, domains ?? domain)) {
+        if (shouldChargeFunction(coverage, domains ?? domain)) {
           chargeFunctionConstruction(coverage, node, domains ?? [domain], drawn);
         }
       };

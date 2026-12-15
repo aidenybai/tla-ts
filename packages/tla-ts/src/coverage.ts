@@ -1247,7 +1247,7 @@ export interface ChargedEnumerator {
 
 const EMPTY_ENUMERATOR: ChargedEnumerator = { next: () => false, reset: () => undefined };
 
-const createListEnumerator = (coverage: Coverage, node: number | undefined, size: number) => {
+const createListEnumerator = (coverage: ChargeTable, node: number | undefined, size: number) => {
   let position = 0;
   return {
     next: () => {
@@ -1261,7 +1261,7 @@ const createListEnumerator = (coverage: Coverage, node: number | undefined, size
 };
 
 const createProductEnumerator = (
-  coverage: Coverage,
+  coverage: ChargeTable,
   node: number | undefined,
   enumerators: ChargedEnumerator[],
 ): ChargedEnumerator => {
@@ -1329,7 +1329,11 @@ const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
   return sizes;
 };
 
-const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number | undefined) => {
+const createProductSetEnumerator = (
+  coverage: ChargeTable,
+  set: Value,
+  size: number | undefined,
+) => {
   if (typeof set !== "object") return undefined;
   if (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") {
     return undefined;
@@ -1465,7 +1469,7 @@ const hasKnownSize = (set: Value): boolean => {
 };
 
 const createUnionEnumerator = (
-  coverage: Coverage,
+  coverage: ChargeTable,
   set: SetOperationValue,
   node: number | undefined,
   size: number,
@@ -1492,7 +1496,7 @@ const createUnionEnumerator = (
 };
 
 const createUnionOfSetsEnumerator = (
-  coverage: Coverage,
+  coverage: ChargeTable,
   set: UnionValue,
   node: number | undefined,
 ): ChargedEnumerator | undefined => {
@@ -1535,7 +1539,7 @@ const createUnionOfSetsEnumerator = (
 };
 
 const createIntersectionEnumerator = (
-  coverage: Coverage,
+  coverage: ChargeTable,
   set: SetOperationValue,
 ): ChargedEnumerator | undefined => {
   if (set.cost?.charges === undefined || isReducibleSet(set.left)) return undefined;
@@ -1563,7 +1567,7 @@ const createIntersectionEnumerator = (
 };
 
 const createEnumerator = (
-  coverage: Coverage,
+  coverage: ChargeTable,
   set: Value,
   size: number,
   isNormalized: boolean,
@@ -1631,7 +1635,7 @@ export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value)
   return !hasMissing;
 };
 
-const getSetEnumerator = (coverage: Coverage, set: Value): ChargedEnumerator | undefined => {
+const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator | undefined => {
   if (
     typeof set === "object" &&
     set.kind === "SetOperation" &&
@@ -1643,7 +1647,7 @@ const getSetEnumerator = (coverage: Coverage, set: Value): ChargedEnumerator | u
   return size === undefined ? undefined : createEnumerator(coverage, set, size, false);
 };
 
-const chargeSetEnumeration = (coverage: Coverage, set: CostedSetValue) => {
+const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
   if (set.kind === "SetOperation" && drainChargedSet(coverage, set, true) !== undefined)
     return true;
   const enumerator = getSetEnumerator(coverage, set);
@@ -1689,7 +1693,7 @@ const convertCharged = (
   return converted;
 };
 
-const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
+const chargeIsEmpty = (coverage: ChargeTable, set: Value): boolean | undefined => {
   if (typeof set !== "object") return undefined;
   switch (set.kind) {
     case "Set":
@@ -1842,7 +1846,7 @@ export const chargeRandomSubset = (
   if (node !== undefined) coverage.values.set(subset, node);
 };
 
-const chargeSize = (coverage: Coverage, set: Value): void => {
+const chargeSize = (coverage: ChargeTable, set: Value): void => {
   if (typeof set !== "object") return;
   switch (set.kind) {
     case "SetOperation":
@@ -1904,7 +1908,7 @@ export const chargeRandomSetOfSubsets = (
   toSetEnumLikeTlc(set);
 };
 
-const chargeSubsetElements = (coverage: Coverage, set: SubsetValue) => {
+const chargeSubsetElements = (coverage: ChargeTable, set: SubsetValue) => {
   chargeSize(coverage, set.base);
   const base = getChargedSet(set.base);
   if (base !== undefined && getKnownSize(base) !== 0) chargeSetEnumeration(coverage, base);
@@ -2019,7 +2023,7 @@ export const chargeContexts = (coverage: Coverage, bounds: ChargedBound[]) =>
   chargeBindings(bounds.map((bound) => createBoundEnumerator(coverage, bound)));
 
 export const chargeFunctionConstruction = (
-  coverage: Coverage,
+  coverage: ChargeTable,
   node: number,
   sets: Value[],
   drawn?: number,
