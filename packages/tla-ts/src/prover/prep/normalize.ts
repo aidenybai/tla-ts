@@ -3,7 +3,6 @@ import { expandActionOperators, lambdify } from "../../obligations/action";
 import { createAnonymizer } from "../../obligations/anonymize";
 import { isEqualExpr } from "../../obligations/equality";
 import {
-  applyBuiltin,
   placeAt,
   createContextMap,
   getChildren,
@@ -248,17 +247,41 @@ export const normalizeExpand = (
     onWarning,
   );
 
-export const isTrivial = (sequent: Sequent) =>
-  (sequent.active.kind === "Internal" && sequent.active.builtin === "TRUE") ||
-  sequent.context.some((hyp, index) => {
-    if (hyp.kind === "Fact")
-      return isEqualExpr(hyp.expression, shiftExpr(index - sequent.context.length, sequent.active));
-    if (hyp.kind !== "Fresh" || !hyp.domain) return false;
-    return isEqualExpr(
-      applyBuiltin("Mem", [{ kind: "Ix", index: 1 }, shiftExpr(1, hyp.domain)], {}),
-      shiftExpr(index + 1 - sequent.context.length, sequent.active),
-    );
-  });
+export const isTrivial = (sequent: Sequent) => {
+  const active = sequent.active;
+  if (active.kind === "Internal" && active.builtin === "TRUE") return true;
+  const context = sequent.context;
+  const count = context.length;
+  const isMemActive =
+    active.kind === "Apply" &&
+    active.operator.kind === "Internal" &&
+    active.operator.builtin === "Mem" &&
+    active.args.length === 2 &&
+    active.args[0].kind === "Ix";
+  const memIx = isMemActive && active.args[0].kind === "Ix" ? active.args[0].index : -1;
+  for (let index = 0; index < count; index++) {
+    const hyp = context[index];
+    if (hyp.kind === "Fact") {
+      if (
+        hyp.expression.kind === active.kind &&
+        isEqualExpr(hyp.expression, shiftExpr(index - count, active))
+      ) {
+        return true;
+      }
+      continue;
+    }
+    if (
+      isMemActive &&
+      hyp.kind === "Fresh" &&
+      hyp.domain !== undefined &&
+      memIx === count - index &&
+      isEqualExpr(shiftExpr(1, hyp.domain), shiftExpr(index + 1 - count, active.args[1]))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const isUnbounded = (bound: Bound) => bound.domain.kind === "NoDomain";
 
@@ -303,10 +326,14 @@ const extractEqualities = (expression: Expr): [Expr[], Expr | undefined] => {
 
 export const flatten = (sequent: Sequent): Sequent => {
   const context: Hyp[] = [];
-  const substitution = sequent.context.reduce<Substitution>((current, hyp) => {
+  let current: Substitution = shift(0);
+  const hyps = sequent.context;
+  for (let hypIndex = 0; hypIndex < hyps.length; hypIndex++) {
+    const hyp = hyps[hypIndex];
     if (hyp.kind !== "Fact" || hyp.visibility !== "Visible") {
       context.push(substituteHyp(current, hyp));
-      return bumpBy(1, current);
+      current = bumpBy(1, current);
+      continue;
     }
     const extracted = extractEqualities(hyp.expression);
     const facts = [...(extracted[1] ? [extracted[1]] : []), ...extracted[0]];
@@ -314,7 +341,15 @@ export const flatten = (sequent: Sequent): Sequent => {
       const fact = facts[index];
       context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) });
     }
-    return { kind: "Compose", outer: shift(facts.length - 1), inner: bumpBy(1, current) };
-  }, shift(0));
-  return { context, active: substituteExpr(substitution, sequent.active) };
+    const delta = facts.length - 1;
+    const bumped = bumpBy(1, current);
+    if (delta === 0) {
+      current = bumped;
+    } else if (bumped.kind === "Shift") {
+      current = shift(bumped.amount + delta);
+    } else {
+      current = { kind: "Compose", outer: shift(delta), inner: bumped };
+    }
+  }
+  return { context, active: substituteExpr(current, sequent.active) };
 };

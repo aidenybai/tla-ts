@@ -16,7 +16,47 @@ import {
   type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
-import { invertBits, shiftRight } from "./community-modules";
+import {
+  addPage,
+  ATOM_BASE,
+  configureTypedTierRuntime,
+  countBits,
+  createArena,
+  createChunkExpander,
+  DEOPT,
+  fillRankByteTable,
+  FN_WIDE,
+  hashPlain,
+  hashState,
+  HELPERS,
+  holdsInvariants,
+  isInModel,
+  isSame,
+  MASK_BITS,
+  MAXIMUM_INTEGER,
+  MAXIMUM_MOVES_PER_ELEMENT,
+  mixHash,
+  REC_WIDE,
+  RecPool,
+  RESERVED_BYTES,
+  runFingerprinter,
+  runSource,
+  SPARSE,
+  UNSUPPORTED,
+  WIDE,
+  writeVarint,
+  type CodeInputs,
+  type CompiledSpec,
+  type Cursor,
+  type FingerprinterCode,
+  type KeyPosition,
+  type LiveBinding,
+  type Plain,
+  type StateTable,
+  type TypedChunk,
+  type TypedChunkResult,
+  type TypedWorkerProgram,
+} from "./typed-tier-runtime";
 import {
   getDefinitionLevel,
   isConstantLevel,
@@ -62,16 +102,20 @@ import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
 import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
 import {
+  combineExtensions,
   extendFingerprint,
   FINGERPRINT_CODE,
   getFingerprintTables,
   getExtension,
+  getFunctionHeaderExtension,
   getPairExtension,
   getQuadExtension,
   getRecordHeaderExtension,
   getRecordHeaderValueExtension,
   getRecordTwoFieldExtension,
+  getSetHeaderExtension,
   getZeroRunTable,
+  getZeroRunTableBatch,
   getZeroRunTables,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
@@ -93,7 +137,6 @@ import {
   isSetValue,
   isSettledValue,
   isUnenumeratedSet,
-  MAXIMUM_ARRAY_LENGTH,
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
@@ -103,6 +146,18 @@ import {
   type UnionValue,
   type Value,
 } from "./values";
+
+configureTypedTierRuntime({
+  getMaximumSetSize,
+  getIntervalSize,
+  getZeroRunTable,
+  getZeroRunTableBatch,
+  getExtension: (value) => getExtension(value as Value),
+  combineExtensions,
+  getSetHeaderExtension,
+});
+
+export { createChunkExpander, type TypedChunk, type TypedChunkResult, type TypedWorkerProgram };
 
 interface IntType {
   kind: "Int";
@@ -303,12 +358,6 @@ interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 
-const UNSUPPORTED = { reason: "unsupported" };
-const DEOPT = { reason: "deopt" };
-const WIDE = { reason: "wide" };
-const REC_WIDE = { reason: "rec-wide" };
-const FN_WIDE = { reason: "fn-wide" };
-const SPARSE = { reason: "sparse" };
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
 
@@ -347,22 +396,14 @@ const createMix = (): MixType => ({ kind: "Mix", target: undefined });
 const createOption = (): OptType => ({ kind: "Opt", target: undefined });
 const NULL_FIELD = "\u0000";
 const MAXIMUM_COMPARISONS = 8;
-const ATOM_BASE = 2 ** 32;
-const MAXIMUM_SUBSET_BASE = 20;
-const MAXIMUM_SELECTION_BITS = 30;
 const MAXIMUM_INSERTION_SORT = 32;
-const MAXIMUM_MOVES_PER_ELEMENT = 8;
 const MAXIMUM_SCANNED_KEYS = 16;
-const MAXIMUM_SEQUENCES = 1 << 20;
 const MAXIMUM_INLINES = 10_000;
-const MASK_BITS = 31;
-const MAXIMUM_INTEGER = 2147483647;
-const MINIMUM_INTEGER = -2147483648;
 const MAXIMUM_CONSTANT_SET = 100000;
 const MAXIMUM_TABLE = 1024;
 const MAXIMUM_OPENED_TUPLE = 1024;
 const MINIMUM_ZERO_RUN = 8;
-const MAXIMUM_ZERO_RUN = 64;
+const MAXIMUM_ZERO_RUN = 256;
 
 const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
@@ -851,8 +892,6 @@ const createFnType = (domain: Value[], range: Type, plains: Plains): FnType => {
   };
 };
 
-type Plain = number | boolean | Plain[];
-
 interface Plains {
   ids: Map<string | ModelValue, number>;
   values: (string | ModelValue)[];
@@ -867,381 +906,6 @@ interface Plains {
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
-}
-
-interface RecPoolData {
-  records: Plain[][];
-  keys: Int32Array;
-  lens: Uint8Array;
-  order: Int32Array;
-  ranks: Int32Array;
-  slots: Int32Array;
-  fpExt: Int32Array;
-  runLengths: number[];
-  runTables: Int32Array[];
-  count: number;
-  maxLen: number;
-  frozen: boolean;
-}
-
-const REC_POOL_SLOTS = 64;
-const REC_POOL_MASK = REC_POOL_SLOTS - 1;
-
-const fillRankByteTable = (
-  table: Int32Array,
-  ranks: Int32Array,
-  count: number,
-  bitOffset: number,
-) => {
-  table[0] = 0;
-  for (let mask = 1; mask < 256; mask++) {
-    const bit = 31 - Math.clz32(mask & -mask);
-    const id = bitOffset + bit;
-    table[mask] = table[mask & (mask - 1)] | (id < count ? 1 << ranks[id] : 0);
-  }
-};
-
-const toKeyInt = (value: Plain): number =>
-  value === true ? 1 : value === false ? 0 : (value as number) | 0;
-
-class RecPool {
-  records: Plain[][];
-  keys: Int32Array;
-  lens: Uint8Array;
-  order: Int32Array;
-  ranks: Int32Array;
-  slots: Int32Array;
-  fpExt: Int32Array;
-  rankTable0: Int32Array;
-  rankTable1: Int32Array;
-  rankTable2: Int32Array;
-  rankTable3: Int32Array;
-  rankFpExt: Int32Array;
-  rankFpLen: Int32Array;
-  rankRuns: (Int32Array | undefined)[];
-  runLengths: number[];
-  runTables: Int32Array[];
-  count: number;
-  maxLen: number;
-  frozen: boolean;
-  readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
-  readValue: ((plain: Plain) => Value) | undefined;
-
-  constructor(
-    maxLen: number,
-    compare?: (left: Plain[], right: Plain[]) => number,
-    data?: RecPoolData,
-  ) {
-    this.#compare = compare;
-    this.rankTable0 = new Int32Array(256);
-    this.rankTable1 = new Int32Array(256);
-    this.rankTable2 = new Int32Array(256);
-    this.rankTable3 = new Int32Array(256);
-    this.rankFpExt = new Int32Array(MASK_BITS * 2);
-    this.rankFpLen = new Int32Array(MASK_BITS);
-    this.rankRuns = Array.from({ length: MASK_BITS }, () => undefined);
-    if (data !== undefined) {
-      this.records = data.records;
-      this.keys = data.keys;
-      this.lens = data.lens;
-      this.order = data.order;
-      this.ranks = data.ranks;
-      this.slots = data.slots;
-      this.fpExt = data.fpExt;
-      this.runLengths = data.runLengths.slice();
-      this.runTables = data.runTables.slice();
-      this.count = data.count;
-      this.maxLen = data.maxLen;
-      this.frozen = data.frozen;
-      this.#rebuildRanks(false);
-    } else {
-      this.records = [];
-      this.maxLen = Math.max(1, maxLen);
-      this.keys = new Int32Array(MASK_BITS * this.maxLen);
-      this.lens = new Uint8Array(MASK_BITS);
-      this.order = new Int32Array(MASK_BITS);
-      this.ranks = new Int32Array(MASK_BITS);
-      this.slots = new Int32Array(REC_POOL_SLOTS).fill(-1);
-      this.fpExt = new Int32Array(MASK_BITS * 3);
-      this.runLengths = [];
-      this.runTables = [];
-      this.count = 0;
-      this.frozen = false;
-    }
-  }
-
-  toData(frozen: boolean): RecPoolData {
-    return {
-      records: this.records.slice(),
-      keys: this.keys.slice(),
-      lens: this.lens.slice(),
-      order: this.order.slice(),
-      ranks: this.ranks.slice(),
-      slots: this.slots.slice(),
-      fpExt: this.fpExt.slice(),
-      runLengths: this.runLengths.slice(),
-      runTables: this.runTables.slice(),
-      count: this.count,
-      maxLen: this.maxLen,
-      frozen,
-    };
-  }
-
-  #getRunTable(length: number, allowCreate: boolean): Int32Array | undefined {
-    if (length < 8) return undefined;
-    for (let index = 0; index < this.runLengths.length; index++) {
-      if (this.runLengths[index] === length) return this.runTables[index];
-    }
-    if (!allowCreate) return undefined;
-    const table = getZeroRunTable(length);
-    if (table === undefined) return undefined;
-    this.runLengths.push(length);
-    this.runTables.push(table);
-    return table;
-  }
-
-  #rebuildRanks(allowCreate: boolean) {
-    const count = this.count;
-    fillRankByteTable(this.rankTable0, this.ranks, count, 0);
-    if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
-    if (count > 16) fillRankByteTable(this.rankTable2, this.ranks, count, 16);
-    if (count > 24) fillRankByteTable(this.rankTable3, this.ranks, count, 24);
-    for (let rank = 0; rank < count; rank++) {
-      const id = this.order[rank];
-      const base = id * 3;
-      const byteLen = this.fpExt[base];
-      this.rankFpLen[rank] = byteLen;
-      this.rankFpExt[rank << 1] = this.fpExt[base + 1];
-      this.rankFpExt[(rank << 1) | 1] = this.fpExt[base + 2];
-      this.rankRuns[rank] = byteLen > 0 ? this.#getRunTable(byteLen, allowCreate) : undefined;
-    }
-  }
-
-  ensureFingerprints(
-    readValue: (plain: Plain) => Value,
-    runs: Set<number>,
-    longest: { value: number },
-  ) {
-    this.readValue = readValue;
-    for (let id = 0; id < this.count; id++) {
-      if (this.fpExt[id * 3] === 0) {
-        const ext = getExtension(readValue(this.records[id]));
-        this.fpExt[id * 3] = ext[0];
-        this.fpExt[id * 3 + 1] = ext[1];
-        this.fpExt[id * 3 + 2] = ext[2];
-      }
-      const byteLen = this.fpExt[id * 3];
-      runs.add(byteLen);
-      if (byteLen > longest.value) longest.value = byteLen;
-    }
-    this.#rebuildRanks(true);
-  }
-
-  #insert(record: Plain[], hash: number): number {
-    if (this.frozen || this.count >= MASK_BITS || this.#compare === undefined) throw REC_WIDE;
-    const id = this.count++;
-    const length = record.length;
-    this.records.push(record);
-    this.lens[id] = length;
-    const base = id * this.maxLen;
-    for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
-    let slot = hash & REC_POOL_MASK;
-    while (this.slots[slot] !== -1) slot = (slot + 1) & REC_POOL_MASK;
-    this.slots[slot] = id;
-    let position = id;
-    while (position > 0 && this.#compare(record, this.records[this.order[position - 1]]) < 0) {
-      const moved = this.order[position - 1];
-      this.order[position] = moved;
-      this.ranks[moved] = position;
-      position--;
-    }
-    this.order[position] = id;
-    this.ranks[id] = position;
-    if (this.readValue !== undefined) {
-      const ext = getExtension(this.readValue(record));
-      this.fpExt[id * 3] = ext[0];
-      this.fpExt[id * 3 + 1] = ext[1];
-      this.fpExt[id * 3 + 2] = ext[2];
-    }
-    this.#rebuildRanks(true);
-    return id;
-  }
-
-  lookup(record: Plain[]): number {
-    const length = record.length;
-    let hash = length;
-    for (let index = 0; index < length; index++) {
-      hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
-    }
-    const slots = this.slots;
-    const keys = this.keys;
-    const lens = this.lens;
-    const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
-      const id = slots[slot];
-      if (id === -1) return -1;
-      if (lens[id] !== length) continue;
-      const base = id * stride;
-      let match = true;
-      for (let index = 0; index < length; index++) {
-        if (keys[base + index] !== toKeyInt(record[index])) {
-          match = false;
-          break;
-        }
-      }
-      if (match) return id;
-    }
-  }
-
-  lookup2(first: Plain, second: Plain): number {
-    const firstKey = toKeyInt(first);
-    const secondKey = toKeyInt(second);
-    const hash = Math.imul(Math.imul(2 ^ firstKey, 0x01000193) ^ secondKey, 0x01000193);
-    const slots = this.slots;
-    const keys = this.keys;
-    const lens = this.lens;
-    const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
-      const id = slots[slot];
-      if (id === -1) return -1;
-      const base = id * stride;
-      if (lens[id] === 2 && keys[base] === firstKey && keys[base + 1] === secondKey) return id;
-    }
-  }
-
-  lookup3(first: Plain, second: Plain, third: Plain): number {
-    const firstKey = toKeyInt(first);
-    const secondKey = toKeyInt(second);
-    const thirdKey = toKeyInt(third);
-    const hash = Math.imul(
-      Math.imul(Math.imul(3 ^ firstKey, 0x01000193) ^ secondKey, 0x01000193) ^ thirdKey,
-      0x01000193,
-    );
-    const slots = this.slots;
-    const keys = this.keys;
-    const lens = this.lens;
-    const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
-      const id = slots[slot];
-      if (id === -1) return -1;
-      const base = id * stride;
-      if (
-        lens[id] === 3 &&
-        keys[base] === firstKey &&
-        keys[base + 1] === secondKey &&
-        keys[base + 2] === thirdKey
-      ) {
-        return id;
-      }
-    }
-  }
-
-  has(mask: number, record: Plain[]): boolean {
-    if (mask === 0) return false;
-    const id = this.lookup(record);
-    return id !== -1 && ((mask >>> id) & 1) !== 0;
-  }
-
-  has2(mask: number, first: Plain, second: Plain): boolean {
-    if (mask === 0) return false;
-    const id = this.lookup2(first, second);
-    return id !== -1 && ((mask >>> id) & 1) !== 0;
-  }
-
-  has3(mask: number, first: Plain, second: Plain, third: Plain): boolean {
-    if (mask === 0) return false;
-    const id = this.lookup3(first, second, third);
-    return id !== -1 && ((mask >>> id) & 1) !== 0;
-  }
-
-  maskOf(record: Plain[]): number {
-    const id = this.lookup(record);
-    return id === -1 ? 0 : 1 << id;
-  }
-
-  maskOf2(first: Plain, second: Plain): number {
-    const id = this.lookup2(first, second);
-    return id === -1 ? 0 : 1 << id;
-  }
-
-  maskOf3(first: Plain, second: Plain, third: Plain): number {
-    const id = this.lookup3(first, second, third);
-    return id === -1 ? 0 : 1 << id;
-  }
-
-  bit(record: Plain[]): number {
-    const existing = this.lookup(record);
-    if (existing !== -1) return 1 << existing;
-    const length = record.length;
-    let hash = length;
-    for (let index = 0; index < length; index++) {
-      hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
-    }
-    return 1 << this.#insert(record, hash);
-  }
-
-  bit2(first: Plain, second: Plain): number {
-    const existing = this.lookup2(first, second);
-    if (existing !== -1) return 1 << existing;
-    const hash = Math.imul(
-      Math.imul(2 ^ toKeyInt(first), 0x01000193) ^ toKeyInt(second),
-      0x01000193,
-    );
-    return 1 << this.#insert([first, second], hash);
-  }
-
-  bit3(first: Plain, second: Plain, third: Plain): number {
-    const existing = this.lookup3(first, second, third);
-    if (existing !== -1) return 1 << existing;
-    const hash = Math.imul(
-      Math.imul(Math.imul(3 ^ toKeyInt(first), 0x01000193) ^ toKeyInt(second), 0x01000193) ^
-        toKeyInt(third),
-      0x01000193,
-    );
-    return 1 << this.#insert([first, second, third], hash);
-  }
-
-  rankMask(mask: number): number {
-    return mask < 256
-      ? this.rankTable0[mask]
-      : mask < 65536
-        ? this.rankTable0[mask & 255] | this.rankTable1[mask >>> 8]
-        : this.rankTable0[mask & 255] |
-          this.rankTable1[(mask >>> 8) & 255] |
-          this.rankTable2[(mask >>> 16) & 255] |
-          this.rankTable3[mask >>> 24];
-  }
-
-  bitIds(mask: number): number[] {
-    const ranked = this.rankMask(mask);
-    const ids: number[] = [];
-    const order = this.order;
-    for (let rest = ranked; rest !== 0; rest &= rest - 1) {
-      ids.push(order[31 - Math.clz32(rest & -rest)]);
-    }
-    return ids;
-  }
-
-  elements(mask: number): Plain[] {
-    const ranked = this.rankMask(mask);
-    const items: Plain[] = [];
-    const order = this.order;
-    const records = this.records;
-    for (let rest = ranked; rest !== 0; rest &= rest - 1) {
-      items.push(records[order[31 - Math.clz32(rest & -rest)]]);
-    }
-    return items;
-  }
-
-  compareMasks(left: number, right: number): number {
-    if (left === right) return 0;
-    return HELPERS.compareMasks(this.rankMask(left), this.rankMask(right));
-  }
-
-  subsetMasks(mask: number): number[] {
-    const bits = this.bitIds(mask);
-    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
-  }
 }
 
 const createRecComparator = (
@@ -1736,12 +1400,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const runs = new Set<number>();
   let longest = MAXIMUM_ZERO_RUN;
   const isRun = (length: number) => length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
-  const inspectExtensions = (extensions: Int32Array) => {
-    let isAllRuns = extensions.length > 0;
+  const inspectExtensions = (extensions: Int32Array, start = 0) => {
+    let isAllRuns = extensions.length > start;
     let hasRuns = false;
-    let isUniformLength = extensions.length > 0;
-    const firstLength = extensions.length > 0 ? extensions[0] : 0;
-    for (let index = 0; index < extensions.length; index += 3) {
+    let isUniformLength = extensions.length > start;
+    const firstLength = extensions.length > start ? extensions[start] : 0;
+    for (let index = start; index < extensions.length; index += 3) {
       const length = extensions[index];
       if (length > longest) longest = length;
       if (length !== firstLength) isUniformLength = false;
@@ -1755,6 +1419,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     return { isAllRuns, hasRuns, isUniformLength, firstLength };
   };
   let count = 0;
+  let inlinedChars = 0;
   const code = FINGERPRINT_CODE;
   const atomInfo = inspectExtensions(atoms);
   const getExtensionCode = (
@@ -1790,6 +1455,24 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     return true;
   };
+  const isInlineableComposite = (resolved: Type): boolean => {
+    if (isInlineableRecord(resolved)) return true;
+    if (inlinedChars >= 6000) return false;
+    if (
+      resolved.kind === "Set" &&
+      (isIntMask(resolved, plains) || isStrMask(resolved, plains) || isRecMask(resolved, plains))
+    ) {
+      return true;
+    }
+    if (
+      resolved.kind === "Fn" &&
+      resolveType(resolved.range).kind === "Str" &&
+      resolved.domain.length <= 8
+    ) {
+      return true;
+    }
+    return false;
+  };
   const getCode = (type: Type, plain: string): string => {
     const resolved = resolveType(type);
     const name = `p${count++}`;
@@ -1802,9 +1485,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     if (resolved.kind === "Mix") {
       return `{ let ${name} = ${plain}; if (${name} < ${ATOM_BASE}) { ${code.integer(name)} } else { ${name} -= ${ATOM_BASE}; ${getAtomCode(name)} } }`;
     }
-    if (isInlineableRecord(resolved)) {
+    if (isInlineableComposite(resolved)) {
       const inlineBody = getCompositeCode(resolved, name);
-      if (inlineBody !== undefined) return `{ const ${name} = ${plain}; ${inlineBody} }`;
+      if (inlineBody !== undefined) {
+        inlinedChars += inlineBody.length;
+        return `{ const ${name} = ${plain}; ${inlineBody} }`;
+      }
     }
     // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
     const outer = count;
@@ -1827,6 +1513,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     if (resolved.kind === "Set" && isStrMask(resolved, plains)) {
       const atomCount = plains.values.length;
+      if (atomCount === 0) return code.set("0");
       const rankedAtoms = new Int32Array(atomCount * 3);
       for (let rank = 0; rank < atomCount; rank++) {
         const atomBase = rankOrder[rank] * 3;
@@ -1834,19 +1521,75 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         rankedAtoms[rank * 3 + 1] = atoms[atomBase + 1];
         rankedAtoms[rank * 3 + 2] = atoms[atomBase + 2];
       }
-      const rankedAtomDomain = domains.push(rankedAtoms) - 1;
-      const rankedInfo = inspectExtensions(rankedAtoms);
-      const rankedRun =
-        rankedInfo.isUniformLength && rankedInfo.hasRuns
-          ? `const z${name} = Z[${rankedInfo.firstLength}];`
-          : "";
-      const rankedEntry = getExtensionCode(
-        rankedInfo,
-        `ra${name}[o${name}]`,
-        `ra${name}[o${name} + 1]`,
-        `ra${name}[o${name} + 2]`,
-        `z${name}`,
-      );
+      if (atomCount <= 8) {
+        const size = 1 << atomCount;
+        const rankedTable = new Int32Array(size * 3);
+        const distinct = new Set<number>();
+        let maxLen = 5;
+        for (let rm = 1; rm < size; rm++) {
+          const highBit = 31 - Math.clz32(rm);
+          const prev = rm ^ (1 << highBit);
+          const elemBase = highBit * 3;
+          if (prev === 0) {
+            rankedTable[rm * 3] = rankedAtoms[elemBase];
+            rankedTable[rm * 3 + 1] = rankedAtoms[elemBase + 1];
+            rankedTable[rm * 3 + 2] = rankedAtoms[elemBase + 2];
+          } else {
+            const ext = combineExtensions(
+              rankedTable[prev * 3],
+              rankedTable[prev * 3 + 1],
+              rankedTable[prev * 3 + 2],
+              rankedAtoms[elemBase],
+              rankedAtoms[elemBase + 1],
+              rankedAtoms[elemBase + 2],
+            );
+            rankedTable[rm * 3] = ext[0];
+            rankedTable[rm * 3 + 1] = ext[1];
+            rankedTable[rm * 3 + 2] = ext[2];
+          }
+          const total = 5 + rankedTable[rm * 3];
+          distinct.add(total);
+          if (total > maxLen) maxLen = total;
+        }
+        if (distinct.size <= 32 && maxLen <= MAXIMUM_ZERO_RUN) {
+          const rankByte = new Int32Array(256);
+          fillRankByteTable(rankByte, ranks, atomCount, 0);
+          const headers = Array.from({ length: atomCount + 1 }, (_v, bits) =>
+            getSetHeaderExtension(bits),
+          );
+          const fullTable = new Int32Array(size * 3);
+          for (let raw = 0; raw < size; raw++) {
+            const header = headers[countBits(raw)];
+            const rm = rankByte[raw];
+            if (rm === 0) {
+              fullTable[raw * 3] = header[0];
+              fullTable[raw * 3 + 1] = header[1];
+              fullTable[raw * 3 + 2] = header[2];
+            } else {
+              const ext = combineExtensions(
+                header[0],
+                header[1],
+                header[2],
+                rankedTable[rm * 3],
+                rankedTable[rm * 3 + 1],
+                rankedTable[rm * 3 + 2],
+              );
+              fullTable[raw * 3] = ext[0];
+              fullTable[raw * 3 + 1] = ext[1];
+              fullTable[raw * 3 + 2] = ext[2];
+            }
+          }
+          const fullDomain = domains.push(fullTable) - 1;
+          const fullInfo = inspectExtensions(fullTable);
+          const fullEntry = getExtensionCode(
+            fullInfo,
+            `d${name}[o${name}]`,
+            `d${name}[o${name} + 1]`,
+            `d${name}[o${name} + 2]`,
+          );
+          return `const d${name} = D[${fullDomain}]; const o${name} = 3 * ${name}; ${fullEntry}`;
+        }
+      }
       const groups = Math.max(1, (atomCount + 7) >> 3);
       const rankTables = new Int32Array(groups * 256);
       for (let group = 0; group < groups; group++) {
@@ -1861,7 +1604,74 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           : groups === 2
             ? `(rt${name}[${name} & 255] | rt${name}[256 | (${name} >>> 8)])`
             : `(rt${name}[${name} & 255] | rt${name}[256 | ((${name} >>> 8) & 255)] | rt${name}[512 | ((${name} >>> 16) & 255)]${groups > 3 ? ` | rt${name}[768 | (${name} >>> 24)]` : ""})`;
-      return `const rt${name} = D[${rankTableDomain}]; const ra${name} = D[${rankedAtomDomain}]; ${rankedRun} ${code.set(`H.count(${name})`)} for (let rm${name} = ${rankMaskExpr}; rm${name} !== 0; rm${name} &= rm${name} - 1) { const o${name} = (31 - Math.clz32(rm${name} & -rm${name})) * 3; ${rankedEntry} }`;
+      const chunkCodes: string[] = [];
+      for (let bitOffset = 0, chunkIdx = 0; bitOffset < atomCount; chunkIdx++) {
+        let width = Math.min(8, atomCount - bitOffset);
+        if (width > 5) {
+          const checkDistinct = new Set<number>();
+          let checkMax = 0;
+          const limit = 1 << width;
+          const lens = new Int32Array(limit);
+          for (let mask = 1; mask < limit; mask++) {
+            const highBit = 31 - Math.clz32(mask);
+            const sum = lens[mask ^ (1 << highBit)] + rankedAtoms[(bitOffset + highBit) * 3];
+            lens[mask] = sum;
+            checkDistinct.add(sum);
+            if (sum > checkMax) checkMax = sum;
+          }
+          if (checkDistinct.size > 20 || checkMax > MAXIMUM_ZERO_RUN) {
+            width = Math.min(4, atomCount - bitOffset);
+          }
+        }
+        const limit = 1 << width;
+        const chunkTable = new Int32Array(limit * 3);
+        for (let mask = 1; mask < limit; mask++) {
+          const highBit = 31 - Math.clz32(mask);
+          const prev = mask ^ (1 << highBit);
+          const elemBase = (bitOffset + highBit) * 3;
+          if (prev === 0) {
+            chunkTable[mask * 3] = rankedAtoms[elemBase];
+            chunkTable[mask * 3 + 1] = rankedAtoms[elemBase + 1];
+            chunkTable[mask * 3 + 2] = rankedAtoms[elemBase + 2];
+          } else {
+            const ext = combineExtensions(
+              chunkTable[prev * 3],
+              chunkTable[prev * 3 + 1],
+              chunkTable[prev * 3 + 2],
+              rankedAtoms[elemBase],
+              rankedAtoms[elemBase + 1],
+              rankedAtoms[elemBase + 2],
+            );
+            chunkTable[mask * 3] = ext[0];
+            chunkTable[mask * 3 + 1] = ext[1];
+            chunkTable[mask * 3 + 2] = ext[2];
+          }
+        }
+        const chunkDomain = domains.push(chunkTable) - 1;
+        const chunkInfo = inspectExtensions(chunkTable, 3);
+        const chunkRun =
+          chunkInfo.isUniformLength && chunkInfo.hasRuns
+            ? `const z${name}_${chunkIdx} = Z[${chunkInfo.firstLength}];`
+            : "";
+        const chunkEntry = getExtensionCode(
+          chunkInfo,
+          `dc${name}_${chunkIdx}[oc${name}_${chunkIdx}]`,
+          `dc${name}_${chunkIdx}[oc${name}_${chunkIdx} + 1]`,
+          `dc${name}_${chunkIdx}[oc${name}_${chunkIdx} + 2]`,
+          `z${name}_${chunkIdx}`,
+        );
+        const maskExpr =
+          bitOffset === 0
+            ? `(rm${name} & ${limit - 1})`
+            : bitOffset + width >= atomCount
+              ? `(rm${name} >>> ${bitOffset})`
+              : `((rm${name} >>> ${bitOffset}) & ${limit - 1})`;
+        chunkCodes.push(
+          `{ const c${name}_${chunkIdx} = ${maskExpr}; if (c${name}_${chunkIdx} !== 0) { const dc${name}_${chunkIdx} = D[${chunkDomain}]; ${chunkRun} const oc${name}_${chunkIdx} = 3 * c${name}_${chunkIdx}; ${chunkEntry} } }`,
+        );
+        bitOffset += width;
+      }
+      return `const rt${name} = D[${rankTableDomain}]; ${code.set(`H.count(${name})`)} const rm${name} = ${rankMaskExpr}; ${chunkCodes.join(" ")}`;
     }
     if (resolved.kind === "Set" && isRecMask(resolved, plains)) {
       const poolIndex = getRecPoolIndex(resolved, plains);
@@ -1870,7 +1680,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const maxLenBox = { value: longest };
       pool.ensureFingerprints(readElement, runs, maxLenBox);
       longest = maxLenBox.value;
-      return `const rp${name} = RP[${poolIndex}]; const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} }`;
+      return `const rp${name} = RP[${poolIndex}]; if (rp${name}.fpDirty) rp${name}.ensureChunkTables(); if (rp${name}.fpChunkMode === 1) { const fl${name} = rp${name}.fullLen; const fe${name} = rp${name}.fullExt; const fr${name} = rp${name}.fullRuns; ${code.scalarMaybeRun(`fr${name}[${name}]`, `fl${name}[${name}]`, `fe${name}[${name} << 1]`, `fe${name}[(${name} << 1) | 1]`)} } else if (rp${name}.fpChunkMode === 2) { ${code.set(`H.count(${name})`)} const nl${name} = rp${name}.nibLen; const ne${name} = rp${name}.nibExt; const nr${name} = rp${name}.nibRuns; for (let rm${name} = rp${name}.rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${code.scalarMaybeRun(`nr${name}[nk${name}]`, `nl${name}[nk${name}]`, `ne${name}[nk${name} << 1]`, `ne${name}[(nk${name} << 1) | 1]`)} } } } else if (rp${name}.fpChunkMode === 0) { ${code.set("0")} } else { const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} } }`;
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -1908,6 +1718,162 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       if (
         rangeType.kind === "Str" &&
         plains.values.length > 0 &&
+        plains.values.length <= 16 &&
+        resolved.domain.length >= 3 &&
+        Math.floor(resolved.domain.length / 3) *
+          plains.values.length *
+          plains.values.length *
+          plains.values.length <=
+          8192
+      ) {
+        const atomCount = plains.values.length;
+        const tripleCount = Math.floor(resolved.domain.length / 3);
+        const fnHeader = getFunctionHeaderExtension(resolved.domain.length);
+        const pairExts: number[][][] = [];
+        for (let dIndex = 0; dIndex < resolved.domain.length; dIndex++) {
+          const domainKey = resolved.domain[dIndex];
+          const row: number[][] = [];
+          for (let aIndex = 0; aIndex < atomCount; aIndex++) {
+            row.push(getPairExtension(domainKey, plains.values[aIndex]));
+          }
+          pairExts.push(row);
+        }
+        const parts: string[] = [];
+        const getElemExpr = (dIndex: number) =>
+          pack !== undefined
+            ? dIndex === 0
+              ? `(${name} & ${pack.mask})`
+              : `((${name} >>> ${dIndex * pack.bits}) & ${pack.mask})`
+            : `${name}[${dIndex}]`;
+        for (let tIndex = 0; tIndex < tripleCount; tIndex++) {
+          const baseD = tIndex * 3;
+          const row0 = pairExts[baseD];
+          const row1 = pairExts[baseD + 1];
+          const row2 = pairExts[baseD + 2];
+          const table = new Int32Array(atomCount * atomCount * atomCount * 3);
+          let offset = 0;
+          for (let a0 = 0; a0 < atomCount; a0++) {
+            const p0 =
+              tIndex === 0
+                ? combineExtensions(
+                    fnHeader[0],
+                    fnHeader[1],
+                    fnHeader[2],
+                    row0[a0][0],
+                    row0[a0][1],
+                    row0[a0][2],
+                  )
+                : row0[a0];
+            for (let a1 = 0; a1 < atomCount; a1++) {
+              const p01 = combineExtensions(
+                p0[0],
+                p0[1],
+                p0[2],
+                row1[a1][0],
+                row1[a1][1],
+                row1[a1][2],
+              );
+              for (let a2 = 0; a2 < atomCount; a2++) {
+                const p012 = combineExtensions(
+                  p01[0],
+                  p01[1],
+                  p01[2],
+                  row2[a2][0],
+                  row2[a2][1],
+                  row2[a2][2],
+                );
+                table[offset] = p012[0];
+                table[offset + 1] = p012[1];
+                table[offset + 2] = p012[2];
+                offset += 3;
+              }
+            }
+          }
+          const domainIdx = domains.push(table) - 1;
+          const info = inspectExtensions(table);
+          const run =
+            info.isUniformLength && info.hasRuns
+              ? `const z${name}_${tIndex} = Z[${info.firstLength}];`
+              : "";
+          const entry = getExtensionCode(
+            info,
+            `dt${name}_${tIndex}[ot${name}_${tIndex}]`,
+            `dt${name}_${tIndex}[ot${name}_${tIndex} + 1]`,
+            `dt${name}_${tIndex}[ot${name}_${tIndex} + 2]`,
+            `z${name}_${tIndex}`,
+          );
+          const e0 = getElemExpr(baseD);
+          const e1 = getElemExpr(baseD + 1);
+          const e2 = getElemExpr(baseD + 2);
+          parts.push(
+            `{ const dt${name}_${tIndex} = D[${domainIdx}]; ${run} const ot${name}_${tIndex} = 3 * ((${e0} * ${atomCount} + ${e1}) * ${atomCount} + ${e2}); ${entry} }`,
+          );
+        }
+        const remStart = tripleCount * 3;
+        const rem = resolved.domain.length - remStart;
+        if (rem === 2) {
+          const row0 = pairExts[remStart];
+          const row1 = pairExts[remStart + 1];
+          const table = new Int32Array(atomCount * atomCount * 3);
+          let offset = 0;
+          for (let a0 = 0; a0 < atomCount; a0++) {
+            for (let a1 = 0; a1 < atomCount; a1++) {
+              const p01 = combineExtensions(
+                row0[a0][0],
+                row0[a0][1],
+                row0[a0][2],
+                row1[a1][0],
+                row1[a1][1],
+                row1[a1][2],
+              );
+              table[offset] = p01[0];
+              table[offset + 1] = p01[1];
+              table[offset + 2] = p01[2];
+              offset += 3;
+            }
+          }
+          const domainIdx = domains.push(table) - 1;
+          const info = inspectExtensions(table);
+          const run =
+            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
+          const entry = getExtensionCode(
+            info,
+            `dt${name}[ot${name}]`,
+            `dt${name}[ot${name} + 1]`,
+            `dt${name}[ot${name} + 2]`,
+            `zt${name}`,
+          );
+          parts.push(
+            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * (${getElemExpr(remStart)} * ${atomCount} + ${getElemExpr(remStart + 1)}); ${entry} }`,
+          );
+        } else if (rem === 1) {
+          const row0 = pairExts[remStart];
+          const table = new Int32Array(atomCount * 3);
+          for (let a0 = 0; a0 < atomCount; a0++) {
+            table[a0 * 3] = row0[a0][0];
+            table[a0 * 3 + 1] = row0[a0][1];
+            table[a0 * 3 + 2] = row0[a0][2];
+          }
+          const domainIdx = domains.push(table) - 1;
+          const info = inspectExtensions(table);
+          const run =
+            info.isUniformLength && info.hasRuns ? `const zt${name} = Z[${info.firstLength}];` : "";
+          const entry = getExtensionCode(
+            info,
+            `dt${name}[ot${name}]`,
+            `dt${name}[ot${name} + 1]`,
+            `dt${name}[ot${name} + 2]`,
+            `zt${name}`,
+          );
+          parts.push(
+            `{ const dt${name} = D[${domainIdx}]; ${run} const ot${name} = 3 * ${getElemExpr(remStart)}; ${entry} }`,
+          );
+        }
+        return parts.join(" ");
+      }
+      if (
+        rangeType.kind === "Str" &&
+        plains.values.length > 0 &&
         plains.values.length <= 32 &&
         resolved.domain.length >= 2 &&
         Math.floor(resolved.domain.length / 2) * plains.values.length * plains.values.length <= 4096
@@ -1915,40 +1881,105 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         const atomCount = plains.values.length;
         const pairCount = Math.floor(resolved.domain.length / 2);
         const pairStride = atomCount * atomCount * 3;
-        const paired = new Int32Array(pairCount * pairStride);
-        let offset = 0;
-        for (let pairIndex = 0; pairIndex < pairCount; pairIndex++) {
-          const firstKey = resolved.domain[pairIndex * 2];
-          const secondKey = resolved.domain[pairIndex * 2 + 1];
-          for (let firstAtom = 0; firstAtom < atomCount; firstAtom++) {
-            const firstValue = plains.values[firstAtom];
-            for (let secondAtom = 0; secondAtom < atomCount; secondAtom++) {
-              const quad = getQuadExtension(
-                firstKey,
-                firstValue,
-                secondKey,
-                plains.values[secondAtom],
-              );
-              paired[offset] = quad[0];
-              paired[offset + 1] = quad[1];
-              paired[offset + 2] = quad[2];
-              offset += 3;
-            }
+        const fnHeader = getFunctionHeaderExtension(resolved.domain.length);
+        const firstPaired = new Int32Array(pairStride);
+        let firstOffset = 0;
+        for (let firstAtom = 0; firstAtom < atomCount; firstAtom++) {
+          const firstValue = plains.values[firstAtom];
+          for (let secondAtom = 0; secondAtom < atomCount; secondAtom++) {
+            const quad = getQuadExtension(
+              resolved.domain[0],
+              firstValue,
+              resolved.domain[1],
+              plains.values[secondAtom],
+            );
+            const combined = combineExtensions(
+              fnHeader[0],
+              fnHeader[1],
+              fnHeader[2],
+              quad[0],
+              quad[1],
+              quad[2],
+            );
+            firstPaired[firstOffset] = combined[0];
+            firstPaired[firstOffset + 1] = combined[1];
+            firstPaired[firstOffset + 2] = combined[2];
+            firstOffset += 3;
           }
         }
-        const pairDomain = domains.push(paired) - 1;
-        const pairInfo = inspectExtensions(paired);
-        const pairRun =
-          pairInfo.isUniformLength && pairInfo.hasRuns
-            ? `const z${name} = Z[${pairInfo.firstLength}];`
+        const firstDomain = domains.push(firstPaired) - 1;
+        const firstInfo = inspectExtensions(firstPaired);
+        const firstRun =
+          firstInfo.isUniformLength && firstInfo.hasRuns
+            ? `const z0${name} = Z[${firstInfo.firstLength}];`
             : "";
-        const pairEntry = getExtensionCode(
-          pairInfo,
-          `d${name}[o${name}]`,
-          `d${name}[o${name} + 1]`,
-          `d${name}[o${name} + 2]`,
-          `z${name}`,
+        const firstEntry = getExtensionCode(
+          firstInfo,
+          `d0${name}[o0${name}]`,
+          `d0${name}[o0${name} + 1]`,
+          `d0${name}[o0${name} + 2]`,
+          `z0${name}`,
         );
+        const firstExpr =
+          pack !== undefined
+            ? `3 * ((${name} & ${pack.mask}) * ${atomCount} + ((${name} >>> ${pack.bits}) & ${pack.mask}))`
+            : `3 * (${name}[0] * ${atomCount} + ${name}[1])`;
+        const firstCode = `{ const d0${name} = D[${firstDomain}]; ${firstRun} const o0${name} = ${firstExpr}; ${firstEntry} }`;
+        let restCode = "";
+        if (pairCount > 1) {
+          const restCount = pairCount - 1;
+          const paired = new Int32Array(restCount * pairStride);
+          let offset = 0;
+          for (let pairIndex = 1; pairIndex < pairCount; pairIndex++) {
+            const firstKey = resolved.domain[pairIndex * 2];
+            const secondKey = resolved.domain[pairIndex * 2 + 1];
+            for (let firstAtom = 0; firstAtom < atomCount; firstAtom++) {
+              const firstValue = plains.values[firstAtom];
+              for (let secondAtom = 0; secondAtom < atomCount; secondAtom++) {
+                const quad = getQuadExtension(
+                  firstKey,
+                  firstValue,
+                  secondKey,
+                  plains.values[secondAtom],
+                );
+                paired[offset] = quad[0];
+                paired[offset + 1] = quad[1];
+                paired[offset + 2] = quad[2];
+                offset += 3;
+              }
+            }
+          }
+          const pairDomain = domains.push(paired) - 1;
+          const pairInfo = inspectExtensions(paired);
+          const pairRun =
+            pairInfo.isUniformLength && pairInfo.hasRuns
+              ? `const z${name} = Z[${pairInfo.firstLength}];`
+              : "";
+          const pairEntry = getExtensionCode(
+            pairInfo,
+            `d${name}[o${name}]`,
+            `d${name}[o${name} + 1]`,
+            `d${name}[o${name} + 2]`,
+            `z${name}`,
+          );
+          if (pack !== undefined) {
+            if (restCount <= 3) {
+              const steps: string[] = [];
+              for (let r = 0; r < restCount; r++) {
+                const shift0 = (r + 1) * 2 * pack.bits;
+                const shift1 = shift0 + pack.bits;
+                steps.push(
+                  `{ const o${name} = ${r * pairStride} + 3 * (((${name} >>> ${shift0}) & ${pack.mask}) * ${atomCount} + ((${name} >>> ${shift1}) & ${pack.mask})); ${pairEntry} }`,
+                );
+              }
+              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} ${steps.join(" ")} }`;
+            } else {
+              restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} let pv${name} = ${name} >>> ${pack.bits * 2}; for (let b${name} = 0; b${name} < ${restCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } }`;
+            }
+          } else {
+            restCode = `{ const d${name} = D[${pairDomain}]; ${pairRun} for (let i${name} = 2, b${name} = 0; i${name} < ${pairCount * 2}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } }`;
+          }
+        }
         const pairEnd = pairCount * 2;
         let tailCode = "";
         if (pairEnd < resolved.domain.length) {
@@ -1974,13 +2005,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             `zt${name}`,
           );
           const tailItem =
-            pack !== undefined ? `(pv${name} & ${pack.mask})` : `${name}[${pairEnd}]`;
+            pack !== undefined
+              ? `((${name} >>> ${pairEnd * pack.bits}) & ${pack.mask})`
+              : `${name}[${pairEnd}]`;
           tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
         }
-        if (pack !== undefined) {
-          return `const d${name} = D[${pairDomain}]; ${pairRun} ${code.function(String(resolved.domain.length))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pairCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } ${tailCode}`;
-        }
-        return `const d${name} = D[${pairDomain}]; ${pairRun} ${code.function(String(resolved.domain.length))} for (let i${name} = 0, b${name} = 0; i${name} < ${pairEnd}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } ${tailCode}`;
+        return `${firstCode} ${restCode} ${tailCode}`;
       }
       if (
         rangeType.kind === "Str" &&
@@ -2246,67 +2276,6 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   };
 };
 
-interface FingerprinterCode {
-  source: string;
-  tables: ReturnType<typeof getFingerprintTables>;
-  atoms: Int32Array;
-  domains: Int32Array[];
-  zeroRuns: Int32Array[];
-  ranks: Int32Array;
-  rankOrder: Int32Array;
-  recPools: RecPoolData[];
-}
-
-const runFingerprinter = (
-  code: FingerprinterCode,
-  fallbacks: ((plain: Plain) => void)[],
-  words: Int32Array,
-  liveRecPools?: RecPool[],
-): ((state: Plain[]) => void) =>
-  new Function(
-    "H0",
-    "H1",
-    "H2",
-    "H3",
-    "L0",
-    "L1",
-    "L2",
-    "L3",
-    "A",
-    "D",
-    "X",
-    "W",
-    "H",
-    "Z",
-    "R",
-    "RI",
-    "RP",
-    code.source,
-  )(
-    code.tables.H0,
-    code.tables.H1,
-    code.tables.H2,
-    code.tables.H3,
-    code.tables.L0,
-    code.tables.L1,
-    code.tables.L2,
-    code.tables.L3,
-    code.atoms,
-    code.domains,
-    fallbacks,
-    words,
-    HELPERS,
-    code.zeroRuns,
-    code.ranks,
-    code.rankOrder,
-    liveRecPools ?? code.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
-  );
-
-interface KeyPosition {
-  key: Plain;
-  position: number;
-}
-
 interface Program {
   environment: Environment;
   plains: Plains;
@@ -2440,17 +2409,6 @@ const once = <Built>(build: () => Built) => {
     if (built.length === 0) built.push(build());
     return built[0];
   };
-};
-
-const findMaskKey = (mask: number, key: number) =>
-  key >= 0 && key < MASK_BITS && ((mask >>> key) & 1) !== 0
-    ? countBits(mask & ((1 << key) - 1))
-    : -1;
-
-const countBits = (mask: number) => {
-  let x = mask - ((mask >>> 1) & 0x55555555);
-  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
-  return Math.imul((x + (x >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
 };
 
 const getCompareCode = (program: Program, type: Type, left: string, right: string): string => {
@@ -4924,9 +4882,23 @@ const compileMembership = (
               constMask |= 1 << value;
             }
             if (isSmallConstMask) {
-              return pack !== undefined && !pack.isBool
-                ? `H.allPackedInMask(${element.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask}, ${constMask})`
-                : `H.allInMask(${element.emit()}, ${constMask})`;
+              if (pack !== undefined && !pack.isBool) {
+                const elemCode = element.emit();
+                if (/^v\d+$/.test(elemCode) && pack.len <= 8 && pack.mask <= 30) {
+                  const checks: string[] = [];
+                  for (let slot = 0; slot < pack.len; slot++) {
+                    const shift = slot * pack.bits;
+                    const item =
+                      shift === 0
+                        ? `(${elemCode} & ${pack.mask})`
+                        : `((${elemCode} >>> ${shift}) & ${pack.mask})`;
+                    checks.push(`(((${constMask} >>> ${item}) & 1) !== 0)`);
+                  }
+                  return `(${checks.join(" && ")})`;
+                }
+                return `H.allPackedInMask(${elemCode}, ${pack.len}, ${pack.bits}, ${pack.mask}, ${constMask})`;
+              }
+              return `H.allInMask(${element.emit()}, ${constMask})`;
             }
             if (pack !== undefined) {
               if (innerCode === "true") return `((${element.emit()}), true)`;
@@ -5583,13 +5555,6 @@ const getRecordBitmap = (type: Type, plains: Plain[]) => {
   return { fields, bits };
 };
 
-const hashPlain = (plain: Plain): number => {
-  if (!Array.isArray(plain)) return plain === true ? 1 : plain === false ? 0 : plain;
-  let hash = plain.length;
-  for (const item of plain) hash = Math.imul(hash ^ hashPlain(item), 0x01000193);
-  return hash;
-};
-
 const isPrimitive = (type: Type) =>
   ["Int", "Mix", "Str", "Bool", "Opt"].includes(resolveType(type).kind);
 
@@ -5957,9 +5922,35 @@ const compileExcept = (
             !located.index.includes(source) &&
             isInfallible(update.value)
           ) {
-            return pack.isBool
-              ? `H.packSetBool(${base.emit()}, ${located.index}, ${update.value.emit()}, ${pack.len})`
-              : `H.packSet(${base.emit()}, ${located.index}, ${update.value.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
+            if (pack.isBool) {
+              return `H.packSetBool(${base.emit()}, ${located.index}, ${update.value.emit()}, ${pack.len})`;
+            }
+            const baseCode = base.emit();
+            const valCode = update.value.emit();
+            const idxCode = located.index;
+            const valNum = Number(valCode);
+            const bitShift =
+              pack.bits === 1
+                ? 0
+                : pack.bits === 2
+                  ? 1
+                  : pack.bits === 4
+                    ? 2
+                    : pack.bits === 8
+                      ? 3
+                      : -1;
+            if (
+              /^v\d+$/.test(baseCode) &&
+              /^\d+$/.test(valCode) &&
+              valNum >= 0 &&
+              valNum <= pack.mask &&
+              bitShift >= 0 &&
+              !/\bt\b/.test(idxCode)
+            ) {
+              const shiftExpr = bitShift === 0 ? "t" : `(t << ${bitShift})`;
+              return `(((t = (${idxCode})) >>> 0) < ${pack.len} ? ((${baseCode} & ~(${pack.mask} << ${shiftExpr})) | (${valNum} << ${shiftExpr})) : H.deopt())`;
+            }
+            return `H.packSet(${baseCode}, ${idxCode}, ${valCode}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
           }
           if (pack.isBool) {
             return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${source} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; return ${nextValue} ? ${source} | (1 << ${index}) : ${source} & ~(1 << ${index}); })()`;
@@ -8260,31 +8251,6 @@ const getVariables = (projection: Projection): number[] =>
 const getProjectedVariables = (program: Program, expression: Expression, scope: TierScope) =>
   getVariables(getProjection(program, expression, scope));
 
-const isSame = (left: Plain, right: Plain): boolean => {
-  if (left === right) return true;
-  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index++) {
-    const leftItem = left[index];
-    const rightItem = right[index];
-    if (leftItem !== rightItem && !isSame(leftItem, rightItem)) return false;
-  }
-  return true;
-};
-
-// TLC fails to compare a function on an interval with one of as many keys whose domain holds a model value, which sorts first, and compares functions on other domains.
-const isKeyClash = (left: number[], right: number[]) =>
-  left.length === right.length && left.length > 0 && left[0] >= ATOM_BASE !== right[0] >= ATOM_BASE;
-
-// TLC's SubSeq(s, m, n) is <<>> when m > n, and fails unless m and n are positions of s otherwise.
-const getSubSeqLength = (target: Plain[], start: number, end: number) => {
-  if (start > end) return 0;
-  if (start < 1 || start > target.length || end > target.length) throw DEOPT;
-  return end - start + 1;
-};
-
-const checkInteger = (value: number) =>
-  value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER ? HELPERS.deopt() : value;
-
 interface Words {
   data: Int32Array;
   size: number;
@@ -8307,58 +8273,8 @@ const growBytes = (bytes: Bytes) => {
   bytes.data = grown;
 };
 
-interface Arena {
-  pages: Uint8Array[];
-  ends: number[];
-  spares: Uint8Array[];
-  data: Uint8Array;
-  words: Int32Array;
-  size: number;
-  start: number;
-}
-
-const PAGE_SIZE = 1 << 24;
 const FINGERPRINT_PAGE_SIZE = 1 << 10;
 const EMPTY_PAGE = new Uint8Array(0);
-
-const createArena = (): Arena => {
-  const page = new Uint8Array(PAGE_SIZE);
-  return {
-    pages: [page],
-    ends: [],
-    spares: [],
-    data: page,
-    words: new Int32Array(page.buffer),
-    size: 0,
-    start: 0,
-  };
-};
-
-const addPage = (arena: Arena) => {
-  const length = arena.size - arena.start;
-  if (length + RESERVED_BYTES > PAGE_SIZE) throw DEOPT;
-  const page = arena.spares.pop() ?? new Uint8Array(PAGE_SIZE);
-  page.set(arena.data.subarray(arena.start, arena.size));
-  arena.ends.push(arena.start);
-  arena.pages.push(page);
-  arena.data = page;
-  arena.words = new Int32Array(page.buffer);
-  arena.start = 0;
-  arena.size = length;
-};
-
-const writeVarint = (data: Uint8Array, offset: number, value: number) => {
-  let zigzag = ((value << 1) ^ (value >> 31)) >>> 0;
-  let cursor = offset;
-  data[cursor++] = 128 | (zigzag & 127);
-  zigzag >>>= 7;
-  while (zigzag >= 128) {
-    data[cursor++] = 128 | (zigzag & 127);
-    zigzag >>>= 7;
-  }
-  data[cursor++] = zigzag;
-  return cursor;
-};
 
 const writeScalar = (bytes: Bytes, scalar: number) => {
   if (bytes.size + MAXIMUM_SCALAR_BYTES > bytes.data.length) growBytes(bytes);
@@ -8392,11 +8308,6 @@ const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
   if (value.kind === "Function") for (const inner of value.domain) writeValue(bytes, inner, plains);
   for (const inner of items) writeValue(bytes, inner, plains);
 };
-
-interface Cursor {
-  data: Uint8Array;
-  position: number;
-}
 
 const readScalar = (cursor: Cursor) => {
   const first = cursor.data[cursor.position++];
@@ -8595,9 +8506,30 @@ const getPlainReader = (
 };
 
 const pushFinds = (bits: Words, count: number) => {
-  const end = bits.size + count + 1;
+  const start = bits.size;
+  const end = start + count + 1;
   while (end > bits.data.length * 32) growWords(bits);
-  for (let bit = bits.size; bit < end - 1; bit++) bits.data[bit >> 5] |= 1 << (bit & 31);
+  if (count > 0) {
+    const data = bits.data;
+    let word = start >> 5;
+    const offset = start & 31;
+    let remaining = count;
+    if (offset !== 0) {
+      const take = 32 - offset;
+      if (remaining <= take) {
+        data[word] |= (remaining === 32 ? -1 : (1 << remaining) - 1) << offset;
+        bits.size = end;
+        return;
+      }
+      data[word++] |= -1 << offset;
+      remaining -= take;
+    }
+    while (remaining >= 32) {
+      data[word++] = -1;
+      remaining -= 32;
+    }
+    if (remaining > 0) data[word] |= (1 << remaining) - 1;
+  }
   bits.size = end;
 };
 
@@ -8606,584 +8538,6 @@ const pushWord = (words: Words, word: number) => {
   words.data[words.size++] = word;
 };
 
-const getNextSelection = (selection: number, all: number) => {
-  const rest = ~selection & all;
-  const lowest = rest & -rest;
-  const ripple = rest + lowest;
-  return ~((((ripple ^ rest) >>> 2) / lowest) | ripple) & all;
-};
-
-const getSelections = (count: number) => {
-  if (count > MAXIMUM_SUBSET_BASE || 2 ** count > getMaximumSetSize()) throw DEOPT;
-  const all = (1 << count) - 1;
-  const selections = [0];
-  for (let size = 1; size <= count; size++) {
-    const last = (1 << size) - 1;
-    let selection = last << (count - size);
-    selections.push(selection);
-    while (selection !== last) {
-      selection = getNextSelection(selection, all);
-      selections.push(selection);
-    }
-  }
-  return selections;
-};
-
-const getSubsetOf = (base: Plain[], selection: number) => {
-  const subset: Plain[] = [];
-  for (let rest = selection; rest !== 0;) {
-    const bit = 31 - Math.clz32(rest);
-    subset.push(base[base.length - 1 - bit]);
-    rest ^= 1 << bit;
-  }
-  return subset;
-};
-
-const getSubsetMask = (bits: number[], selection: number) => {
-  let subset = 0;
-  for (let rest = selection; rest !== 0; rest &= rest - 1) {
-    subset |= 1 << bits[bits.length - 1 - (31 - Math.clz32(rest & -rest))];
-  }
-  return subset;
-};
-
-const getBits = (mask: number) => {
-  const bits: number[] = [];
-  for (let bit = 0; bit < MASK_BITS; bit++) {
-    if ((mask & (1 << bit)) !== 0) bits.push(bit);
-  }
-  return bits;
-};
-
-const advanceOdometer = (positions: Int32Array, base: number) => {
-  for (let index = positions.length - 1; index >= 0; index--) {
-    positions[index]++;
-    if (positions[index] < base) return true;
-    positions[index] = 0;
-  }
-  return false;
-};
-
-const mixHash = (hash: number) => {
-  const mixed = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-  const remixed = Math.imul(mixed ^ (mixed >>> 13), 0xc2b2ae35);
-  return remixed ^ (remixed >>> 16);
-};
-
-const hashWords = (words: Int32Array, start: number, end: number, hash: Int32Array) => {
-  let first = 0x811c9dc5;
-  let second = 0x9747b28c;
-  for (let index = start; index < end; index++) {
-    const word = words[index];
-    const firstWord = Math.imul(word, 0xcc9e2d51);
-    first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
-    first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
-    const secondWord = Math.imul(word, 0x85ebca77);
-    second ^= Math.imul((secondWord << 13) | (secondWord >>> 19), 0xc2b2ae3d);
-    second = (Math.imul((second << 17) | (second >>> 15), 9) + 0x27d4eb2f) | 0;
-  }
-  hash[0] = mixHash(first ^ (end - start));
-  hash[1] = mixHash(second ^ (end - start));
-};
-
-const hashBytes = (
-  data: Uint8Array,
-  start: number,
-  end: number,
-  firstSeed: number,
-  secondSeed: number,
-  hash: Int32Array,
-) => {
-  let first = firstSeed;
-  let second = secondSeed;
-  let index = start;
-  for (; index + 4 <= end; index += 4) {
-    const word =
-      data[index] | (data[index + 1] << 8) | (data[index + 2] << 16) | (data[index + 3] << 24);
-    const firstWord = Math.imul(word, 0xcc9e2d51);
-    first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
-    first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
-    const secondWord = Math.imul(word, 0x85ebca77);
-    second ^= Math.imul((secondWord << 13) | (secondWord >>> 19), 0xc2b2ae3d);
-    second = (Math.imul((second << 17) | (second >>> 15), 9) + 0x27d4eb2f) | 0;
-  }
-  let tail = 0;
-  for (let shift = 0; index < end; index++, shift += 8) tail |= data[index] << shift;
-  const firstTail = Math.imul(tail, 0xcc9e2d51);
-  first ^= Math.imul((firstTail << 15) | (firstTail >>> 17), 0x1b873593);
-  const secondTail = Math.imul(tail, 0x85ebca77);
-  second ^= Math.imul((secondTail << 13) | (secondTail >>> 19), 0xc2b2ae3d);
-  hash[0] = mixHash(first ^ (end - start));
-  hash[1] = mixHash(second ^ (end - start));
-};
-
-const hashIntArray = (items: number[], firstSeed: number, secondSeed: number, hash: Int32Array) => {
-  let first = firstSeed;
-  let second = secondSeed;
-  const length = items.length;
-  for (let index = 0; index < length; index++) {
-    const word = items[index];
-    first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
-    second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
-  }
-  hash[0] = mixHash(first ^ length);
-  hash[1] = mixHash(second ^ length ^ (first >>> 16));
-};
-
-const hashBoolArray = (
-  items: boolean[],
-  firstSeed: number,
-  secondSeed: number,
-  hash: Int32Array,
-) => {
-  let first = firstSeed;
-  let second = secondSeed;
-  const length = items.length;
-  for (let index = 0; index < length; index++) {
-    const word = items[index] ? 1 : 0;
-    first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
-    second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
-  }
-  hash[0] = mixHash(first ^ length);
-  hash[1] = mixHash(second ^ length ^ (first >>> 16));
-};
-
-const hashIntMatrix = (
-  rows: number[][],
-  firstSeed: number,
-  secondSeed: number,
-  hash: Int32Array,
-) => {
-  let first = firstSeed;
-  let second = secondSeed;
-  const count = rows.length;
-  for (let rowIndex = 0; rowIndex < count; rowIndex++) {
-    const row = rows[rowIndex];
-    const rowLength = row.length;
-    first = Math.imul(first ^ (first >>> 15) ^ rowLength, 0x9e3779b1);
-    second = Math.imul(second ^ (second >>> 13) ^ rowLength, 0x85ebca77);
-    for (let index = 0; index < rowLength; index++) {
-      const word = row[index];
-      first = Math.imul(first ^ (first >>> 15) ^ word, 0x9e3779b1);
-      second = Math.imul(second ^ (second >>> 13) ^ word, 0x85ebca77);
-    }
-  }
-  hash[0] = mixHash(first ^ count);
-  hash[1] = mixHash(second ^ count ^ (first >>> 16));
-};
-
-const HELPERS = {
-  hashWords,
-  hashBytes,
-  hashIntArray,
-  hashBoolArray,
-  hashIntMatrix,
-  setAt: <Item>(source: Item[], index: number, value: Item) => {
-    if (index < 0 || index >= source.length) throw DEOPT;
-    if (source[index] === value) return source;
-    const copy = source.slice();
-    copy[index] = value;
-    return copy;
-  },
-  EMPTY: Object.freeze([]),
-  subsets: (base: Plain[]) =>
-    getSelections(base.length).map((selection) => getSubsetOf(base, selection)),
-  subsetOf: getSubsetOf,
-  subsetMask: getSubsetMask,
-  nextSelection: getNextSelection,
-  selectionCount: (base: unknown[]) => {
-    if (base.length > MAXIMUM_SELECTION_BITS) throw DEOPT;
-    return base.length;
-  },
-  bits: getBits,
-  findSmallestImages: (sums: Int32Array, orbits: Orbits, tied: Int32Array) => {
-    const order = orbits.order;
-    const starts = orbits.starts;
-    let isTied = true;
-    for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-      for (let index = starts[orbit]; index < starts[orbit + 1]; index++) {
-        const atom = orbits.atoms[index];
-        let position = index;
-        for (; position > starts[orbit]; position--) {
-          const previous = order[position - 1];
-          if (sums[previous] < sums[atom] || (sums[previous] === sums[atom] && previous < atom)) {
-            break;
-          }
-          order[position] = previous;
-        }
-        order[position] = atom;
-        if (sums[atom] !== sums[orbits.atoms[starts[orbit]]]) isTied = false;
-      }
-    }
-    if (isTied) {
-      for (let image = 0; image + 1 < orbits.images.length; image++) tied[image] = image;
-      orbits.first = 0;
-      return orbits.images.length - 1;
-    }
-    let ties = 0;
-    orbits.first = -1;
-    do {
-      const image = orbits.images[getArrangementRank(order, starts)];
-      if (image === 0) orbits.first = 0;
-      else tied[ties++] = image - 1;
-    } while (permuteTies(sums, order, starts));
-    if (orbits.first === -1) orbits.first = tied[0] + 1;
-    return ties;
-  },
-  compareSignatures: (sums: Int32Array, left: Int32Array, right: Int32Array) => {
-    for (let index = 0; index < left.length; index++) {
-      const difference = sums[left[index]] - sums[right[index]];
-      if (difference !== 0) return difference;
-    }
-    return 0;
-  },
-  compareBytes: (data: Uint8Array, start: number, end: number, other: Uint8Array, from: number) => {
-    for (let index = start; index < end; index++) {
-      const difference = data[index] - other[from + index - start];
-      if (difference !== 0) return difference;
-    }
-    return 0;
-  },
-  compareAtomImage: (
-    ranks: Int32Array,
-    image: Int32Array,
-    scratch: Int32Array,
-    set: number[],
-    other: number[],
-  ) => {
-    if (set.length !== other.length) return set.length - other.length;
-    let moves = 0;
-    for (let index = 0; index < set.length; index++) {
-      const rank = ranks[image[set[index]]];
-      let position = index;
-      for (; position > 0 && rank < scratch[position - 1]; position--) {
-        scratch[position] = scratch[position - 1];
-      }
-      scratch[position] = rank;
-      moves += index - position;
-      if (moves > set.length * MAXIMUM_MOVES_PER_ELEMENT) {
-        for (let rest = index + 1; rest < set.length; rest++)
-          scratch[rest] = ranks[image[set[rest]]];
-        scratch.subarray(0, set.length).sort();
-        break;
-      }
-    }
-    for (let index = 0; index < set.length; index++) {
-      const difference = scratch[index] - ranks[other[index]];
-      if (difference !== 0) return difference;
-    }
-    return 0;
-  },
-  sortSeq: (sequence: Plain[], isBefore: (left: Plain, right: Plain) => boolean) => {
-    const sorted = sequence.slice();
-    for (let index = 1; index < sorted.length; index++) {
-      const element = sorted[index];
-      let position = index;
-      for (; position > 0 && isBefore(element, sorted[position - 1]); position--) {
-        sorted[position] = sorted[position - 1];
-      }
-      sorted[position] = element;
-    }
-    return sorted;
-  },
-  subsetMasks: (mask: number) => {
-    const bits = getBits(mask);
-    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
-  },
-  rankMask: (ranks: Int32Array, mask: number) => {
-    let out = 0;
-    for (let rest = mask; rest !== 0; rest &= rest - 1) {
-      out |= 1 << ranks[31 - Math.clz32(rest & -rest)];
-    }
-    return out;
-  },
-  strBits: (ranks: Int32Array, order: Int32Array, mask: number) => {
-    const ranked = HELPERS.rankMask(ranks, mask);
-    const elements: number[] = [];
-    for (let rest = ranked; rest !== 0; rest &= rest - 1) {
-      elements.push(order[31 - Math.clz32(rest & -rest)]);
-    }
-    return elements;
-  },
-  compareStrMasks: (ranks: Int32Array, left: number, right: number) => {
-    if (left === right) return 0;
-    return HELPERS.compareMasks(HELPERS.rankMask(ranks, left), HELPERS.rankMask(ranks, right));
-  },
-  subsetStrMasks: (ranks: Int32Array, order: Int32Array, mask: number) => {
-    const bits = HELPERS.strBits(ranks, order, mask);
-    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
-  },
-  allInMask: (items: number[], mask: number) => {
-    for (let index = 0; index < items.length; index++) {
-      const item = items[index];
-      if (item < 0 || item >= MASK_BITS || ((mask >>> item) & 1) === 0) return false;
-    }
-    return true;
-  },
-  allPackedInMask: (
-    packed: number,
-    length: number,
-    bits: number,
-    fieldMask: number,
-    setMask: number,
-  ) => {
-    for (let index = 0, shift = 0; index < length; index++, shift += bits) {
-      const item = (packed >>> shift) & fieldMask;
-      if (item >= MASK_BITS || ((setMask >>> item) & 1) === 0) return false;
-    }
-    return true;
-  },
-  packGet: (packed: number, index: number, length: number, bits: number, mask: number) => {
-    if (index < 0 || index >= length) return HELPERS.deopt();
-    return (packed >>> (index * bits)) & mask;
-  },
-  packGetBool: (packed: number, index: number, length: number) => {
-    if (index < 0 || index >= length) return HELPERS.deopt();
-    return ((packed >>> index) & 1) !== 0;
-  },
-  packSet: (
-    packed: number,
-    index: number,
-    value: number,
-    length: number,
-    bits: number,
-    mask: number,
-  ) => {
-    if (index < 0 || index >= length) return HELPERS.deopt();
-    if (value < 0 || value > mask) return HELPERS.fnWide();
-    const shift = index * bits;
-    return (packed & ~(mask << shift)) | (value << shift);
-  },
-  packSetBool: (packed: number, index: number, value: boolean, length: number) => {
-    if (index < 0 || index >= length) return HELPERS.deopt();
-    return value ? packed | (1 << index) : packed & ~(1 << index);
-  },
-  packPick: (
-    elements: Plain[],
-    positions: Int32Array,
-    bits: number,
-    mask: number,
-    isBool: boolean,
-  ) => {
-    let packed = 0;
-    if (isBool) {
-      for (let index = 0; index < positions.length; index++) {
-        if (elements[positions[index]]) packed |= 1 << index;
-      }
-      return packed;
-    }
-    for (let index = 0; index < positions.length; index++) {
-      const value = Number(elements[positions[index]]);
-      if (value < 0 || value > mask) return HELPERS.fnWide();
-      packed |= value << (index * bits);
-    }
-    return packed;
-  },
-  fnWide: (): never => {
-    throw FN_WIDE;
-  },
-
-  // TLC enumerates [low..high -> S] varying the last argument fastest.
-  intervalEnd: (elements: Plain[]) => {
-    if (elements.every((element, index) => element === index + 1)) return elements.length;
-    throw SPARSE;
-  },
-  countFunctions: (elements: Plain[], low: number, high: number) =>
-    elements.length ** Math.max(0, high - low + 1),
-  odometer: (elements: Plain[], low: number, high: number) => {
-    const length = Math.max(0, high - low + 1);
-    if ((length > 0 && low !== 1) || length > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
-    if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, getMaximumSetSize())) throw DEOPT;
-    return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
-  },
-  pick: (elements: Plain[], positions: Int32Array) => {
-    // eslint-disable-next-line unicorn/no-new-array
-    const sequence = new Array<Plain>(positions.length);
-    for (let index = 0; index < positions.length; index++) {
-      sequence[index] = elements[positions[index]];
-    }
-    return sequence;
-  },
-  advance: (positions: Int32Array<ArrayBuffer>, base: number) =>
-    advanceOdometer(positions, base) ? positions : undefined,
-  sequences: (elements: Plain[], low: number, high: number) => {
-    const sequences: Plain[][] = [];
-    for (
-      let positions = HELPERS.odometer(elements, low, high);
-      positions !== undefined;
-      positions = HELPERS.advance(positions, elements.length)
-    ) {
-      sequences.push(HELPERS.pick(elements, positions));
-    }
-    return sequences;
-  },
-  same: isSame,
-  isKeyClash,
-  sameMixedKeyed: (left: [number[], Plain[]], right: [number[], Plain[]]) =>
-    isKeyClash(left[0], right[0]) ? HELPERS.deopt() : isSame(left, right),
-  sameScalars: (left: Plain[], right: Plain[]) => {
-    if (left === right) return true;
-    if (left.length !== right.length) return false;
-    for (let index = 0; index < left.length; index++) {
-      if (left[index] !== right[index]) return false;
-    }
-    return true;
-  },
-  // V8 runs the code it inlines a small helper into slower when the helper throws than when it calls deopt.
-  deopt: (): never => {
-    throw DEOPT;
-  },
-  tail: (target: Plain[]) => (target.length === 0 ? HELPERS.deopt() : target.slice(1)),
-  subSeq: (target: Plain[], start: number, end: number) =>
-    start === 1 && end === target.length
-      ? target
-      : target.slice(start - 1, start - 1 + getSubSeqLength(target, start, end)),
-  sameSubSeqs: (
-    left: Plain[],
-    leftStart: number,
-    leftEnd: number,
-    right: Plain[],
-    rightStart: number,
-    rightEnd: number,
-  ) => {
-    const length = getSubSeqLength(left, leftStart, leftEnd);
-    if (length !== getSubSeqLength(right, rightStart, rightEnd)) return false;
-    for (let index = 0; index < length; index++) {
-      if (!isSame(left[leftStart - 1 + index], right[rightStart - 1 + index])) return false;
-    }
-    return true;
-  },
-  append: (target: Plain[], element: Plain) => {
-    const copy = target.slice();
-    copy.push(element);
-    return copy;
-  },
-  bit: (element: number) => {
-    if (element >= 0 && element < MASK_BITS) return 1 << element;
-    throw WIDE;
-  },
-  range: (low: number, high: number) => {
-    if (low > high) return 0;
-    if (low >= 0 && high < MASK_BITS) return ((2 ** (high - low + 1) - 1) << low) | 0;
-    throw WIDE;
-  },
-  intervalSize: getIntervalSize,
-  getSequenceLength: (end: number) => {
-    if (end > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
-    return Math.max(0, end);
-  },
-  isInInterval: (element: number, low: number, high: number) => element >= low && element <= high,
-  isSubsetOfInterval: (elements: number[], low: number, high: number) =>
-    elements.length === 0 || (elements[0] >= low && elements[elements.length - 1] <= high),
-  interval: (low: number, high: number) => {
-    if (high - low + 1 > getMaximumSetSize()) throw DEOPT;
-    return Array.from({ length: Math.max(0, high - low + 1) }, (_value, index) => low + index);
-  },
-  index: (index: Int32Array, offset: number) =>
-    offset >= 0 && offset < index.length ? index[offset] : -1,
-  has: (mask: number, element: number) =>
-    element >= 0 && element < MASK_BITS && ((mask >>> element) & 1) !== 0,
-  count: countBits,
-  int: (value: number) => (value < ATOM_BASE ? value : HELPERS.deopt()),
-  bool: (value: Plain) => (typeof value === "boolean" ? value : HELPERS.deopt()),
-  // TLC orders a model value before any other value.
-  compareMixed: (ranks: Int32Array, left: number, right: number) => {
-    const isLeftAtom = left >= ATOM_BASE;
-    const isRightAtom = right >= ATOM_BASE;
-    if (isLeftAtom && isRightAtom) return ranks[left - ATOM_BASE] - ranks[right - ATOM_BASE];
-    if (isLeftAtom || isRightAtom) return isLeftAtom ? -1 : 1;
-    return left - right;
-  },
-  // TLC orders an untyped model value before any value that isn't a model value.
-  compareOption: (ranks: Int32Array, left: Plain, right: Plain) => {
-    if (typeof left === "number" && typeof right === "number") return ranks[left] - ranks[right];
-    if (typeof left === "number" || typeof right === "number") {
-      return typeof left === "number" ? -1 : 1;
-    }
-    return Number(left) - Number(right);
-  },
-  compareMasks: (left: number, right: number) => {
-    const sizes = countBits(left) - countBits(right);
-    const difference = left ^ right;
-    return sizes !== 0 || difference === 0
-      ? sizes
-      : (left & difference & -difference) !== 0
-        ? -1
-        : 1;
-  },
-  invertBits,
-  shiftRight,
-  add: (left: number, right: number) => checkInteger(left + right),
-  subtract: (left: number, right: number) => checkInteger(left - right),
-  multiply: (left: number, right: number) => checkInteger(left * right),
-  power: (base: number, exponent: number) => {
-    if (exponent < 0 || (base === 0 && exponent === 0)) throw DEOPT;
-    return checkInteger(base ** exponent);
-  },
-  modulo: (left: number, right: number) => {
-    if (right > 0) return ((left % right) + right) % right;
-    throw DEOPT;
-  },
-  // TLC's Naturals and Integers differ on -2147483648 \div -1.
-  divide: (left: number, right: number) => {
-    if (right !== 0) return checkInteger(Math.floor(left / right));
-    throw DEOPT;
-  },
-  findMaskKey,
-  // TLC takes a function for a sequence when its domain is 1..n.
-  toSequence: (map: Plain[][]) => {
-    if (map[0].every((key, index) => key === index + 1)) return map[1];
-    throw DEOPT;
-  },
-  toSequenceMask: (map: [number, Plain[]]) => {
-    if (map[0] === HELPERS.range(1, map[1].length)) return map[1];
-    throw DEOPT;
-  },
-  fromSequence: (values: Plain[]) => {
-    if (values.length > getMaximumSetSize()) throw DEOPT;
-    return [values.map((_value, index) => index + 1), values];
-  },
-  fromSequenceMask: (values: Plain[]) => [HELPERS.range(1, values.length), values],
-  functions: (elements: Plain[], low: number, high: number) => {
-    const keys = HELPERS.interval(low, high);
-    return HELPERS.sequences(elements, 1, keys.length).map((values) => [keys, values]);
-  },
-  functionsMask: (elements: Plain[], low: number, high: number) => {
-    const keys = HELPERS.range(low, high);
-    return HELPERS.sequences(elements, 1, high - low + 1).map((values) => [keys, values]);
-  },
-  functionsOn: (elements: Plain[], keys: number | Plain[]) =>
-    HELPERS.sequences(elements, 1, typeof keys === "number" ? countBits(keys) : keys.length).map(
-      (values) => [keys, values],
-    ),
-  lookupMask: (map: [number, Plain[]], key: number) => {
-    const index = findMaskKey(map[0], key);
-    if (index === -1) throw DEOPT;
-    return map[1][index];
-  },
-  combineMasks: (left: [number, Plain[]], right: [number, Plain[]]) => {
-    const keys = left[0] | right[0];
-    const values: Plain[] = [];
-    for (let rest = keys; rest !== 0; rest &= rest - 1) {
-      const bit = rest & -rest;
-      values.push(
-        (left[0] & bit) !== 0
-          ? left[1][countBits(left[0] & (bit - 1))]
-          : right[1][countBits(right[0] & (bit - 1))],
-      );
-    }
-    return [keys, values];
-  },
-  maximumSetSize: getMaximumSetSize,
-  position: (lookup: Map<number, KeyPosition[]>, key: Plain) =>
-    lookup.get(hashPlain(key))?.find((entry) => isSame(entry.key, key))?.position ?? -1,
-  isIn: (buckets: Map<number, Plain[]>, plain: Plain) =>
-    buckets.get(hashPlain(plain))?.some((item) => isSame(item, plain)) === true,
-  addPage,
-  varint: writeVarint,
-};
-
-const RESERVED_BYTES = 1 << 18;
 const MAXIMUM_WRITTEN_SIZE = 16;
 const INTEGER_ESCAPE = 254;
 const ATOM_ESCAPE = 255;
@@ -9989,63 +9343,6 @@ const getSignatureCode = (
   }
 };
 
-interface CompiledSpec {
-  init: ((emit: (state: Plain[]) => void) => void) | undefined;
-  next: (state: Plain[], emit: (successor: Plain[], isUnchanged: boolean) => void) => void;
-  invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
-  actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
-  liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
-  liveBindings: LiveBinding[];
-  liveStep: (state: Plain[], next: Plain[], results: Int8Array) => void;
-  liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
-  taken: Int32Array;
-  // TLC counts the states that the first action of A \cdot B reaches as generated.
-  composed: Int32Array;
-  constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
-  actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
-  encode: (state: Plain[], arena: Arena) => void;
-  hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
-  decode: (cursor: Cursor) => Plain[];
-  writeKey: (state: Plain[], arena: Arena) => void;
-  // The smallest image of a state, in the order TLC compares states in.
-  represent: (state: Plain[]) => Plain[];
-  code: SpecCode;
-}
-
-const isInModel = (compiled: CompiledSpec, state: Plain[], parent?: Plain[]) => {
-  const constraints = compiled.constraints;
-  for (let index = 0; index < constraints.length; index++) {
-    if (!constraints[index](state, parent)) return false;
-  }
-  if (parent === undefined) return true;
-  const actionConstraints = compiled.actionConstraints;
-  for (let index = 0; index < actionConstraints.length; index++) {
-    if (!actionConstraints[index](parent, state)) return false;
-  }
-  return true;
-};
-
-const holdsInvariants = (compiled: CompiledSpec, state: Plain[], parent?: Plain[]) => {
-  for (const invariant of compiled.invariants) if (!invariant(state, parent)) return false;
-  return true;
-};
-
-const hashState = (
-  compiled: CompiledSpec,
-  isEncoded: boolean,
-  state: Plain[],
-  arena: Arena,
-  hash: Int32Array,
-) => {
-  if (isEncoded) {
-    compiled.hash(state, arena, hash);
-    return;
-  }
-  compiled.writeKey(state, arena);
-  hashWords(arena.words, arena.start >> 2, arena.size >> 2, hash);
-  arena.size = arena.start;
-};
-
 const getBoundValues = (program: Program, scope: Scope | undefined) => {
   const bound = new Map<string, BoundValue>();
   for (let current = scope; current !== undefined; current = current.parent) {
@@ -10115,11 +9412,6 @@ const getAtomScope = (
 
 const getCheckScope = (program: Program, scope: Scope | undefined): TierScope =>
   getAtomScope(program, getBoundValues(program, scope), new Map());
-
-interface LiveBinding {
-  template: number;
-  bound: Plain[];
-}
 
 interface LiveParameter {
   compiled: Compiled;
@@ -10478,6 +9770,28 @@ const compileSpec = (
       ? undefined
       : `parent !== undefined${[...reads].map((index) => ` && state[${index}] === parent[${index}]`).join("")}`;
   };
+  const unwrapIife = (expression: string): string | undefined => {
+    if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
+    let depth = 0;
+    let inString: string | undefined;
+    for (let pos = 7; pos < expression.length - 3; pos++) {
+      const ch = expression[pos];
+      if (inString !== undefined) {
+        if (ch === "\\") pos++;
+        else if (ch === inString) inString = undefined;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === "`") {
+        inString = ch;
+      } else if (ch === "{") {
+        depth++;
+      } else if (ch === "}") {
+        depth--;
+        if (depth === 0) return pos === expression.length - 4 ? expression.slice(8, -4) : undefined;
+      }
+    }
+    return undefined;
+  };
   const getStatePredicate = (conjuncts: Compiled[]) => {
     const bodies = conjuncts.map((conjunct) => conjunct.emit());
     const unchanged = getUnchanged(bodies.join(" "));
@@ -10491,7 +9805,10 @@ const compileSpec = (
               return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
             })
             .join(" && ");
-    return `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
+    const unwrapped = bodies.length === 1 ? unwrapIife(body) : undefined;
+    return unwrapped !== undefined
+      ? `(state, parent) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
+      : `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
   };
   const codec: Codec = {
     plains: program.plains,
@@ -10590,62 +9907,80 @@ const compileSpec = (
     return undefined;
   };
   let isHashUsingArena = false;
-  const hashWriterCode = writers
-    .map((writer, index) => {
-      const firstSeed = mixHash(0x811c9dc5 ^ index);
-      const secondSeed = mixHash(0x9747b28c ^ index);
-      const scalar = getInlineScalar(program.variableTypes[index], `v${index}`);
-      if (scalar !== undefined) {
-        const word = getName(program, "w");
-        return `{ const ${word} = ${scalar}; t = Math.imul(${word} ^ ${firstSeed}, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); a = (a + (t ^ (t >>> 16))) | 0; t = Math.imul(${word} ^ ${secondSeed}, 0x27d4eb2d); t = Math.imul(t ^ (t >>> 15), 0x165667b1); b = (b + (t ^ (t >>> 16))) | 0; }`;
-      }
-      const resolved = resolveType(program.variableTypes[index]);
-      isStateSliceUsed = true;
-      if (
-        resolved.kind === "Rec" &&
-        resolved.shapes.length === 1 &&
-        !isRecursive(resolved) &&
-        resolved.shapes[0].length <= 16
-      ) {
-        const shape = resolved.shapes[0];
-        const fields: string[] = [];
-        let isAllScalar = true;
-        for (let fieldIndex = 0; fieldIndex < shape.length; fieldIndex++) {
-          const item = getInlineScalar(
-            getFieldType(resolved, shape[fieldIndex]),
-            `v${index}[${fieldIndex}]`,
-          );
-          if (item === undefined) {
-            isAllScalar = false;
-            break;
-          }
-          fields.push(item);
-        }
-        if (isAllScalar) {
-          const firstHash = getName(program, "h");
-          const secondHash = getName(program, "k");
+  const allInlineScalars = program.variableTypes.map((type, index) =>
+    getInlineScalar(type, `v${index}`),
+  );
+  const isAllScalarHash =
+    allInlineScalars.length > 0 &&
+    allInlineScalars.every((item): item is string => item !== undefined);
+  const hashInitCode = isAllScalarHash
+    ? "let a = -2128831035, b = -1756908916;"
+    : "let a = 0, b = 0;";
+  const hashWriterCode = isAllScalarHash
+    ? `${allInlineScalars
+        .map((scalar) => {
           const word = getName(program, "w");
-          const steps = fields
-            .map(
-              (item) =>
-                `${word} = ${item}; t = Math.imul(${word}, 0xcc9e2d51); ${firstHash} ^= Math.imul((t << 15) | (t >>> 17), 0x1b873593); ${firstHash} = (Math.imul((${firstHash} << 13) | (${firstHash} >>> 19), 5) + 0xe6546b64) | 0; t = Math.imul(${word}, 0x85ebca77); ${secondHash} ^= Math.imul((t << 13) | (t >>> 19), 0xc2b2ae3d); ${secondHash} = (Math.imul((${secondHash} << 17) | (${secondHash} >>> 15), 9) + 0x27d4eb2f) | 0;`,
-            )
-            .join(" ");
-          const mix = `let ${firstHash} = ${firstSeed}, ${secondHash} = ${secondSeed}, ${word} = 0; ${steps} ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 16), 0x85ebca6b); ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 13), 0xc2b2ae35); ${firstHash} ^= ${firstHash} >>> 16; ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 16), 0x85ebca6b); ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 13), 0xc2b2ae35); ${secondHash} ^= ${secondHash} >>> 16;`;
-          return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { ${mix} O[${2 * index}] = ${firstHash}; O[${2 * index + 1}] = ${secondHash}; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { ${mix} a = (a + ${firstHash}) | 0; b = (b + ${secondHash}) | 0; }`;
-        }
-      }
-      const directHashHelper = getDirectHashHelper(resolved);
-      if (directHashHelper !== undefined) {
-        const seeds = `${firstSeed}, ${secondSeed}`;
-        return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.${directHashHelper}(v${index}, ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { H.${directHashHelper}(v${index}, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
-      }
-      isHashUsingArena = true;
-      const start = getName(program, "s");
-      const seeds = `${firstSeed}, ${secondSeed}`;
-      return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.hashBytes(Y, X[${index}], X[${index + 1}], ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { const ${start} = n - W.start; ${writer} H.hashBytes(d, W.start + ${start}, n, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
-    })
-    .join(" ");
+          return `{ const ${word} = ${scalar}; a = Math.imul(a ^ ${word}, 0x85ebca6b); a = (a << 13) | (a >>> 19); b = Math.imul(b ^ ((${word} + 0x9e3779b9) | 0), 0x27d4eb2d); b = (b << 15) | (b >>> 17); }`;
+        })
+        .join(
+          " ",
+        )} a = Math.imul(a ^ (a >>> 16) ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ (b >>> 16) ^ a, 0x165667b1); b ^= b >>> 15;`
+    : writers
+        .map((writer, index) => {
+          const firstSeed = mixHash(0x811c9dc5 ^ index);
+          const secondSeed = mixHash(0x9747b28c ^ index);
+          const scalar = allInlineScalars[index];
+          if (scalar !== undefined) {
+            const word = getName(program, "w");
+            return `{ const ${word} = ${scalar}; t = Math.imul(${word} ^ ${firstSeed}, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); a = (a + (t ^ (t >>> 16))) | 0; t = Math.imul(${word} ^ ${secondSeed}, 0x27d4eb2d); t = Math.imul(t ^ (t >>> 15), 0x165667b1); b = (b + (t ^ (t >>> 16))) | 0; }`;
+          }
+          const resolved = resolveType(program.variableTypes[index]);
+          isStateSliceUsed = true;
+          if (
+            resolved.kind === "Rec" &&
+            resolved.shapes.length === 1 &&
+            !isRecursive(resolved) &&
+            resolved.shapes[0].length <= 16
+          ) {
+            const shape = resolved.shapes[0];
+            const fields: string[] = [];
+            let isAllScalar = true;
+            for (let fieldIndex = 0; fieldIndex < shape.length; fieldIndex++) {
+              const item = getInlineScalar(
+                getFieldType(resolved, shape[fieldIndex]),
+                `v${index}[${fieldIndex}]`,
+              );
+              if (item === undefined) {
+                isAllScalar = false;
+                break;
+              }
+              fields.push(item);
+            }
+            if (isAllScalar) {
+              const firstHash = getName(program, "h");
+              const secondHash = getName(program, "k");
+              const word = getName(program, "w");
+              const steps = fields
+                .map(
+                  (item) =>
+                    `${word} = ${item}; t = Math.imul(${word}, 0xcc9e2d51); ${firstHash} ^= Math.imul((t << 15) | (t >>> 17), 0x1b873593); ${firstHash} = (Math.imul((${firstHash} << 13) | (${firstHash} >>> 19), 5) + 0xe6546b64) | 0; t = Math.imul(${word}, 0x85ebca77); ${secondHash} ^= Math.imul((t << 13) | (t >>> 19), 0xc2b2ae3d); ${secondHash} = (Math.imul((${secondHash} << 17) | (${secondHash} >>> 15), 9) + 0x27d4eb2f) | 0;`,
+                )
+                .join(" ");
+              const mix = `let ${firstHash} = ${firstSeed}, ${secondHash} = ${secondSeed}, ${word} = 0; ${steps} ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 16), 0x85ebca6b); ${firstHash} = Math.imul(${firstHash} ^ (${firstHash} >>> 13), 0xc2b2ae35); ${firstHash} ^= ${firstHash} >>> 16; ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 16), 0x85ebca6b); ${secondHash} = Math.imul(${secondHash} ^ (${secondHash} >>> 13), 0xc2b2ae35); ${secondHash} ^= ${secondHash} >>> 16;`;
+              return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { ${mix} O[${2 * index}] = ${firstHash}; O[${2 * index + 1}] = ${secondHash}; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { ${mix} a = (a + ${firstHash}) | 0; b = (b + ${secondHash}) | 0; }`;
+            }
+          }
+          const directHashHelper = getDirectHashHelper(resolved);
+          if (directHashHelper !== undefined) {
+            const seeds = `${firstSeed}, ${secondSeed}`;
+            return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.${directHashHelper}(v${index}, ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { H.${directHashHelper}(v${index}, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
+          }
+          isHashUsingArena = true;
+          const start = getName(program, "s");
+          const seeds = `${firstSeed}, ${secondSeed}`;
+          return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.hashBytes(Y, X[${index}], X[${index + 1}], ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { const ${start} = n - W.start; ${writer} H.hashBytes(d, W.start + ${start}, n, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
+        })
+        .join(" ");
   const images = check.symmetry ?? [];
   const isSymmetricKey = images.length > 0 && !check.view;
   const getKeyCost = (index: number) =>
@@ -10817,10 +10152,11 @@ const compileSpec = (
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
   const ${liveStep} = ${liveStepCode};
+  const _invs = [${invariantCodes.join(", ")}];
   return {
     init: ${initCode === undefined ? "undefined" : `(emit) => { ${initCode} }`},
     next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
-    invariants: [${invariantCodes.join(", ")}],
+    invariants: _invs,
     actionProperties: ${actionPropertyCode},
     liveAtoms: [${liveAtomCodes.join(", ")}],
     liveStep: ${liveStep},
@@ -10847,11 +10183,78 @@ const compileSpec = (
           ? `W = arena; arena.start = arena.size; if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena); d = arena.data; n = arena.size;`
           : ""
       }
-      let a = 0, b = 0;
+      ${hashInitCode}
       ${hashWriterCode}
       ${isHashUsingArena ? "arena.size = arena.start;" : ""}
       hash[0] = a;
       hash[1] = b;
+    },
+    createFastEmit: ${
+      isHashUsingArena
+        ? "undefined"
+        : `(_ctx) => {
+      const _table = _ctx.table;
+      const _arena = _ctx.keys;
+      const _hasIdx = _ctx.hasTableIndices;
+      const _stats = _ctx.statistics;
+      const _exp = _ctx.expansion;
+      const _lvl = _ctx.level;
+      const _cur = _ctx.expanding;
+      const _viol = _ctx.violations;
+      const _grow = _ctx.growTable;
+      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
+      return (state, isUnchanged) => {
+        if (_viol.length > 0) return;
+        _exp.successors++;
+        _stats.generated++;
+        if (isUnchanged) return;
+        ${unpack(`${hashWriterCode} ${stateWriterCode}`)}
+        ${hashInitCode}
+        ${hashWriterCode}
+        let _distinct;
+        if (a === 0 && b === 0) {
+          if (_table.zeroIndex !== -1) return;
+          _distinct = _stats.distinct;
+          _table.zeroIndex = _distinct;
+          if (++_stats.distinct * 2 > _table.mask + 1) _grow(_table);
+        } else {
+          const _hashes = _table.hashes;
+          const _mask = _table.mask;
+          for (let _slot = a & _mask; ; _slot = (_slot + 1) & _mask) {
+            const _base = _slot << 1;
+            const _storedLow = _hashes[_base];
+            if (_storedLow === a && _hashes[_base + 1] === b) return;
+            if (_storedLow === 0 && _hashes[_base + 1] === 0) {
+              _distinct = _stats.distinct;
+              _hashes[_base] = a;
+              _hashes[_base + 1] = b;
+              if (_hasIdx) _table.indices[_slot] = _distinct;
+              if (++_stats.distinct * 2 > _mask + 1) _grow(_table);
+              break;
+            }
+          }
+        }
+        _exp.newStates++;
+        if (_lvl.depth + 1 > _stats.depth) _stats.depth = _lvl.depth + 1;
+        W = _arena;
+        _arena.start = _arena.size;
+        if (_arena.size + ${RESERVED_BYTES} > _arena.data.length) H.addPage(_arena);
+        d = _arena.data;
+        n = _arena.size;
+        ${stateWriterCode}
+        while ((n & 3) !== 0) d[n++] = 0;
+        _arena.size = n;
+        ${
+          invariantCodes.length === 0
+            ? ""
+            : invariantCodes.length === 1
+              ? `if (!_inv0(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
+              : invariantCodes.length === 2
+                ? `if (!_inv0(state, _cur.state) || !_inv1(state, _cur.state)) _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] });`
+                : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _cur.state)) { _viol.push({ state: state.slice(), queued: _distinct - _cur.index - 1, composed: G[0] }); break; } }`
+        }
+      };
+    }`
     },
     decode: (cursor) => {
       d = cursor.data;
@@ -10907,25 +10310,6 @@ const compileSpec = (
   return { ...runSource(code, program.level, program.plains.recPoolList), liveBindings, code };
 };
 
-interface CodeInputs {
-  constants: Plain[];
-  constantSets: Map<number, Plain[]>[];
-  bitmaps: Uint8Array[];
-  ranks: Int32Array;
-  rankOrder: Int32Array;
-  recPools: RecPoolData[];
-  indexes: Int32Array[];
-  lookups: Map<number, KeyPosition[]>[];
-  atoms: Int32Array[];
-  preimages: Int32Array[];
-  valueCount: number;
-}
-
-interface SpecCode {
-  source: string;
-  inputs: CodeInputs;
-}
-
 const getCodeInputs = (
   program: Program,
   atoms: Int32Array[],
@@ -10948,137 +10332,6 @@ const getCodeInputs = (
   };
 };
 
-const runSource = (code: SpecCode, level: { value: number }, liveRecPools?: RecPool[]) =>
-  new Function("K", "S", "B", "R", "RI", "RP", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
-    code.inputs.constants,
-    code.inputs.constantSets,
-    code.inputs.bitmaps,
-    code.inputs.ranks,
-    code.inputs.rankOrder,
-    liveRecPools ?? code.inputs.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
-    code.inputs.indexes,
-    code.inputs.lookups,
-    code.inputs.atoms,
-    code.inputs.preimages,
-    new Int32Array(code.inputs.valueCount),
-    getFullOrbits(code.inputs.preimages),
-    HELPERS,
-    level,
-  );
-
-interface Orbits {
-  atoms: Int32Array;
-  starts: Int32Array;
-  order: Int32Array;
-  images: Int32Array;
-  first: number;
-}
-
-const getArrangementRank = (arrangement: Int32Array, starts: Int32Array) => {
-  let rank = 0;
-  for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
-    const end = starts[orbit + 1];
-    for (let index = starts[orbit]; index < end; index++) {
-      let smaller = 0;
-      for (let later = index + 1; later < end; later++) {
-        if (arrangement[later] < arrangement[index]) smaller++;
-      }
-      rank = rank * (end - index) + smaller;
-    }
-  }
-  return rank;
-};
-
-const reverse = (values: Int32Array, start: number, end: number) => {
-  for (let left = start, right = end - 1; left < right; left++, right--) {
-    const value = values[left];
-    values[left] = values[right];
-    values[right] = value;
-  }
-};
-
-const permute = (order: Int32Array, start: number, end: number) => {
-  let pivot = end - 2;
-  while (pivot >= start && order[pivot] > order[pivot + 1]) pivot--;
-  if (pivot < start) {
-    reverse(order, start, end);
-    return false;
-  }
-  let successor = end - 1;
-  while (order[successor] < order[pivot]) successor--;
-  const atom = order[pivot];
-  order[pivot] = order[successor];
-  order[successor] = atom;
-  reverse(order, pivot + 1, end);
-  return true;
-};
-
-const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) => {
-  for (let orbit = starts.length - 2; orbit >= 0; orbit--) {
-    for (let end = starts[orbit + 1]; end > starts[orbit];) {
-      let start = end - 1;
-      while (start > starts[orbit] && sums[order[start - 1]] === sums[order[end - 1]]) start--;
-      if (end - start > 1 && permute(order, start, end)) return true;
-      end = start;
-    }
-  }
-  return false;
-};
-
-const MINIMUM_SORTED_IMAGES = 24;
-
-const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
-  if (preimages.length < MINIMUM_SORTED_IMAGES) return undefined;
-  const moved = preimages[0];
-  const roots = Int32Array.from({ length: Math.max(0, ...moved) + 1 }, (_value, atom) => atom);
-  const findRoot = (atom: number): number =>
-    roots[atom] === atom ? atom : (roots[atom] = findRoot(roots[atom]));
-  for (const preimage of preimages) {
-    for (let position = 0; position < preimage.length; position++) {
-      const atom = preimage[position];
-
-      roots[findRoot(atom)] = findRoot(moved[position]);
-    }
-  }
-  const orbits = [...Map.groupBy(moved.keys(), (position) => findRoot(moved[position])).values()];
-  const positions = orbits.flat();
-  const starts = new Int32Array(orbits.length + 1);
-  for (let index = 0; index < orbits.length; index++) {
-    const orbit = orbits[index];
-
-    starts[index + 1] = starts[index] + orbit.length;
-  }
-  const count = orbits.reduce(
-    (product, orbit) =>
-      orbit.reduce((factorial, _value, index) => factorial * (index + 1), product),
-    1,
-  );
-  if (count !== preimages.length) return undefined;
-  const images = new Int32Array(count).fill(-1);
-  for (let image = 0; image < preimages.length; image++) {
-    const preimage = preimages[image];
-
-    const arrangement = Int32Array.from(positions, (position) => preimage[position]);
-    images[getArrangementRank(arrangement, starts)] = image;
-  }
-  if (images.includes(-1)) return undefined;
-  const atoms = Int32Array.from(positions, (position) => moved[position]);
-  return { atoms, starts, order: new Int32Array(atoms.length), images, first: 0 };
-};
-
-interface StateTable {
-  hashes: Int32Array;
-  indices: Int32Array;
-  mask: number;
-  zeroIndex: number;
-}
-
-interface HashSetTable {
-  slots: Int32Array;
-  mask: number;
-  hasZero: boolean;
-}
-
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
@@ -11099,24 +10352,6 @@ const growTable = (table: StateTable) => {
     hashes[base] = low;
     hashes[base + 1] = high;
     if (hasIndices) indices[slot] = oldIndices[position >> 1];
-  }
-};
-
-const growHashSetTable = (table: HashSetTable) => {
-  const old = table.slots;
-  const slots = new Int32Array(old.length * 2);
-  const mask = table.mask * 2 + 1;
-  table.slots = slots;
-  table.mask = mask;
-  for (let position = 0; position < old.length; position += 2) {
-    const low = old[position];
-    const high = old[position + 1];
-    if (low === 0 && high === 0) continue;
-    let slot = low & mask;
-    while (slots[slot << 1] !== 0 || slots[(slot << 1) + 1] !== 0) slot = (slot + 1) & mask;
-    const base = slot << 1;
-    slots[base] = low;
-    slots[base + 1] = high;
   }
 };
 
@@ -11278,7 +10513,7 @@ const runConstant = (program: Program, compiled: Compiled) => {
   const V = new Int32Array(R.length);
   ${program.comparers.functions.join("\n")}
   return ${body};`;
-  return runSource(
+  return runSource<Plain>(
     { source, inputs: getCodeInputs(program, [], []) },
     program.level,
     program.plains.recPoolList,
@@ -11305,179 +10540,9 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-export interface TypedWorkerProgram {
-  code: SpecCode;
-  fingerprinter: FingerprinterCode | undefined;
-  isEncoded: boolean;
-  isImaged: boolean;
-  isDeadlockChecked: boolean;
-}
-
-export interface TypedChunk {
-  kind: "chunk";
-  first: number;
-  count: number;
-  depth: number;
-  bytes: Uint8Array<SharedArrayBuffer>;
-  byteLength: number;
-  recycledRecords?: Int32Array<SharedArrayBuffer>;
-  recycledBytes?: Uint8Array<SharedArrayBuffer>;
-}
-
-export interface TypedChunkResult {
-  first: number;
-  worker: number;
-  isFailed: boolean;
-  records: Int32Array<SharedArrayBuffer>;
-  recordLength: number;
-  bytes: Uint8Array<SharedArrayBuffer>;
-  byteLength: number;
-  inputBytes: Uint8Array<SharedArrayBuffer>;
-}
-
 const CHUNK_STATES = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
-
-const growSharedWords = (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => {
-  const grown = new Int32Array(new SharedArrayBuffer(words.data.byteLength * 2));
-  grown.set(words.data);
-  words.data = grown;
-};
-
-const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => {
-  const grown = new Uint8Array(new SharedArrayBuffer(bytes.data.byteLength * 2));
-  grown.set(bytes.data);
-  bytes.data = grown;
-};
-
-const pushSharedWord = (
-  words: { data: Int32Array<SharedArrayBuffer>; size: number },
-  word: number,
-) => {
-  if (words.size === words.data.length) growSharedWords(words);
-  words.data[words.size++] = word;
-};
-
-export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition = 0) => {
-  const level = { value: 1 };
-  const compiled: CompiledSpec = runSource(worker.code, level);
-  const words = new Int32Array(2);
-  const fingerprint = worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words);
-  const scratch = createArena();
-  const hash = new Int32Array(2);
-  const freeRecords: Int32Array<SharedArrayBuffer>[] = [];
-  const freeBytes: Uint8Array<SharedArrayBuffer>[] = [];
-  const records = { data: new Int32Array(new SharedArrayBuffer(1 << 14)), size: 0 };
-  const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 16)), size: 0 };
-  const sent: HashSetTable = {
-    slots: new Int32Array(2 << 14),
-    mask: (1 << 14) - 1,
-    hasZero: false,
-  };
-  let sentCount = 0;
-  let parent: Plain[] = [];
-  let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
-  let successors = 0;
-  let sentStates = 0;
-  let isFailed = false;
-  const isSent = (low: number, high: number) => {
-    if (low === 0 && high === 0) {
-      if (sent.hasZero) return true;
-      sent.hasZero = true;
-      return false;
-    }
-    const slots = sent.slots;
-    for (let slot = low & sent.mask; ; slot = (slot + 1) & sent.mask) {
-      const base = slot << 1;
-      const storedLow = slots[base];
-      const storedHigh = slots[base + 1];
-      if (storedLow === 0 && storedHigh === 0) {
-        slots[base] = low;
-        slots[base + 1] = high;
-        if (++sentCount * 4 > (sent.mask + 1) * 3) growHashSetTable(sent);
-        return false;
-      }
-      if (storedLow === low && storedHigh === high) return true;
-    }
-  };
-  const emit = (successor: Plain[], isUnchanged: boolean) => {
-    if (isFailed) return;
-    successors++;
-    if (holdsActionProperties !== undefined && !holdsActionProperties(successor)) {
-      isFailed = true;
-      return;
-    }
-    const isOutOfModel = !isInModel(compiled, successor, parent);
-    if (isOutOfModel || isUnchanged) {
-      if (isOutOfModel && !holdsInvariants(compiled, successor, parent)) isFailed = true;
-      return;
-    }
-    hashState(compiled, worker.isEncoded, successor, scratch, hash);
-    if (isSent(hash[0], hash[1])) return;
-    if (!holdsInvariants(compiled, successor, parent)) {
-      isFailed = true;
-      return;
-    }
-    compiled.encode(successor, scratch);
-    const length = scratch.size - scratch.start;
-    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-    const data = bytes.data;
-    const encoded = scratch.data;
-    for (let offset = 0; offset < length; offset++) {
-      data[bytes.size + offset] = encoded[scratch.start + offset];
-    }
-    bytes.size += length;
-    scratch.size = scratch.start;
-    sentStates++;
-    pushSharedWord(records, length);
-    pushSharedWord(records, hash[0]);
-    pushSharedWord(records, hash[1]);
-  };
-  return (chunk: TypedChunk): TypedChunkResult => {
-    if (chunk.recycledRecords !== undefined) freeRecords.push(chunk.recycledRecords);
-    if (chunk.recycledBytes !== undefined) freeBytes.push(chunk.recycledBytes);
-    records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 14));
-    records.size = 0;
-    bytes.data = freeBytes.pop() ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
-    bytes.size = 0;
-    isFailed = false;
-    const cursor = { data: chunk.bytes, position: 0 };
-    try {
-      for (let offset = 0; offset < chunk.count && !isFailed; offset++) {
-        const state = compiled.decode(cursor);
-        if (fingerprint) fingerprint(worker.isImaged ? compiled.represent(state) : state);
-        level.value = chunk.depth + 1;
-        parent = state;
-        holdsActionProperties = compiled.actionProperties?.(state);
-        compiled.composed[0] = 0;
-        successors = 0;
-        sentStates = 0;
-        const head = records.size;
-        pushSharedWord(records, words[0]);
-        pushSharedWord(records, words[1]);
-        pushSharedWord(records, 0);
-        pushSharedWord(records, 0);
-        compiled.next(state, emit);
-        if (successors === 0 && worker.isDeadlockChecked) isFailed = true;
-        records.data[head + 2] = compiled.composed[0] + successors;
-        records.data[head + 3] = sentStates;
-      }
-    } catch {
-      isFailed = true;
-    }
-    return {
-      first: chunk.first,
-      worker: workerPosition,
-      isFailed,
-      records: records.data,
-      recordLength: records.size,
-      bytes: bytes.data,
-      byteLength: bytes.size,
-      inputBytes: chunk.bytes,
-    };
-  };
-};
 
 const search = (
   environment: Environment,
@@ -11591,6 +10656,7 @@ const search = (
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
   const fingerprints = Array.from({ length: 256 }, () => ({
     pages: new Array<Int32Array>(),
+    current: new Int32Array(0),
     size: 0,
   }));
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
@@ -11616,7 +10682,7 @@ const search = (
       if (table.zeroIndex !== -1) return table.zeroIndex;
       if (!isAdded) return -1;
       table.zeroIndex = statistics.distinct;
-      if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
+      if (++statistics.distinct * 2 > table.mask + 1) growTable(table);
       return -1;
     }
     const hashes = table.hashes;
@@ -11632,7 +10698,7 @@ const search = (
         hashes[base] = low;
         hashes[base + 1] = high;
         if (hasTableIndices) table.indices[slot] = statistics.distinct;
-        if (++statistics.distinct * 4 > (mask + 1) * 3) growTable(table);
+        if (++statistics.distinct * 2 > mask + 1) growTable(table);
         return -1;
       }
     }
@@ -11645,9 +10711,13 @@ const search = (
   );
   const addFingerprintWords = (low: number, high: number) => {
     const bucket = fingerprints[(high >>> 24) ^ 128];
-    const offset = bucket.size % FINGERPRINT_PAGE_SIZE;
-    if (offset === 0) bucket.pages.push(new Int32Array(FINGERPRINT_PAGE_SIZE));
-    const page = bucket.pages[bucket.pages.length - 1];
+    const offset = bucket.size & (FINGERPRINT_PAGE_SIZE - 1);
+    let page = bucket.current;
+    if (offset === 0) {
+      page = new Int32Array(FINGERPRINT_PAGE_SIZE);
+      bucket.pages.push(page);
+      bucket.current = page;
+    }
     page[offset] = low;
     page[offset + 1] = high;
     bucket.size += 2;
@@ -11889,7 +10959,7 @@ const search = (
       if (table.zeroIndex !== -1) return;
       distinct = statistics.distinct;
       table.zeroIndex = distinct;
-      if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
+      if (++statistics.distinct * 2 > table.mask + 1) growTable(table);
     } else {
       const hashes = table.hashes;
       const mask = table.mask;
@@ -11902,7 +10972,7 @@ const search = (
           hashes[base] = low;
           hashes[base + 1] = high;
           if (hasTableIndices) table.indices[slot] = distinct;
-          if (++statistics.distinct * 4 > (mask + 1) * 3) growTable(table);
+          if (++statistics.distinct * 2 > mask + 1) growTable(table);
           break;
         }
       }
@@ -11924,7 +10994,21 @@ const search = (
       });
     }
   };
-  const stepEmit = useFastSuccessor ? fastOnSuccessor : onSuccessor;
+  const stepEmit = useFastSuccessor
+    ? compiled.createFastEmit !== undefined
+      ? compiled.createFastEmit({
+          table,
+          keys,
+          hasTableIndices,
+          statistics,
+          expansion,
+          level,
+          expanding,
+          violations,
+          growTable,
+        })
+      : fastOnSuccessor
+    : onSuccessor;
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
       isSame(toPlain(value, program.variableTypes[variable], program.plains), plain[variable]),
@@ -12144,85 +11228,182 @@ const search = (
     reader.position = merged < statistics.distinct ? starts.data[merged - base] : keys.size;
     return merged;
   };
-  for (let index = 0; index < statistics.distinct; index++) {
-    if (index === level.end) {
-      depthEnds.push(level.end);
-      level.depth++;
-      level.end = statistics.distinct;
-    }
-    const state = readState();
-    expanding.state = state;
-    expanding.index = index;
-    holdsActionProperties = compiled.actionProperties?.(state);
-    program.level.value = level.depth + 1;
-    expansion.successors = 0;
-    expansion.newStates = 0;
-    liveSuccessors.length = 0;
-    enabled.fill(0);
-    compiled.composed[0] = 0;
-    compiled.next(state, stepEmit);
-    const isPeriodic = check.livenessCheck === "default";
-    if (violations.length > 0) {
-      if (
-        live &&
-        ((isPeriodic && live.findViolation()) || live.addState(index, state, liveSuccessors))
-      ) {
-        throw DEOPT;
+  if (useFastSuccessor) {
+    const isDeadlockChecked = check.isDeadlockChecked;
+    const decodeState = compiled.decode;
+    const nextState = compiled.next;
+    const fpFn = stateFingerprinter.fingerprint;
+    const fpWords = stateFingerprinter.words;
+    const isFingerprinted = check.isFingerprinted;
+    for (let index = 0; index < statistics.distinct; index++) {
+      if (index === level.end) {
+        depthEnds.push(level.end);
+        level.depth++;
+        level.end = statistics.distinct;
       }
-      statistics.generated += violations[0].composed;
-      return getResult(violations[0].queued, {
-        deadlock: undefined,
-        violation: getTypedPath([
-          ...getPath(getPathIndexes(index, expanding.index)),
-          violations[0].state,
-        ]),
-        lasso: undefined,
-      });
+      if (reader.position === keys.ends[reader.page]) {
+        if (isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
+        keys.spares.push(keys.pages[reader.page]);
+        keys.pages[reader.page] = EMPTY_PAGE;
+        reader.page++;
+        reader.data = keys.pages[reader.page];
+        reader.position = 0;
+      }
+      if (
+        !isFingerprintedOnRead &&
+        isFingerprinted &&
+        isActualProbabilityShown(statistics.distinct, statistics.generated)
+      ) {
+        addFingerprints(0, reader.position);
+        isFingerprintedOnRead = true;
+      }
+      const state = decodeState(reader);
+      if (isFingerprintedOnRead) {
+        fpFn(state);
+        addFingerprintWords(fpWords[0], fpWords[1]);
+      }
+      expanding.state = state;
+      expanding.index = index;
+      program.level.value = level.depth + 1;
+      expansion.successors = 0;
+      expansion.newStates = 0;
+      compiled.composed[0] = 0;
+      nextState(state, stepEmit);
+      if (violations.length > 0) {
+        statistics.generated += violations[0].composed;
+        return getResult(violations[0].queued, {
+          deadlock: undefined,
+          violation: getTypedPath([
+            ...getPath(getPathIndexes(index, expanding.index)),
+            violations[0].state,
+          ]),
+          lasso: undefined,
+        });
+      }
+      if (expansion.successors === 0 && isDeadlockChecked) {
+        return getResult(statistics.distinct - index - 1, {
+          deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
+          violation: undefined,
+          lasso: undefined,
+        });
+      }
+      statistics.generated += compiled.composed[0];
+      outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
+      if (isPathKept) pushFinds(finds, expansion.newStates);
+      if ((index & 63) === 63) {
+        check.reportProgress?.(
+          statistics.generated,
+          statistics.distinct,
+          Math.max(statistics.distinct - index - 2, 0),
+          statistics.depth,
+        );
+        if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
+          if (!isPoolLoaded) {
+            const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
+            pool.load({
+              code: {
+                source: compiled.code.source,
+                inputs: { ...compiled.code.inputs, recPools: frozenPools },
+              },
+              fingerprinter:
+                workerFingerprinter === undefined
+                  ? undefined
+                  : { ...workerFingerprinter, recPools: frozenPools },
+              isEncoded,
+              isImaged,
+              isDeadlockChecked: check.isDeadlockChecked,
+              maximumSetSize: getMaximumSetSize(),
+            });
+            isPoolLoaded = true;
+          } else if (pool.isReady()) {
+            index = searchInWorkers(index + 1, pool) - 1;
+            pool = undefined;
+          }
+        }
+      }
     }
-    const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
-    if (!isDeadlocked) statistics.generated += compiled.composed[0];
-    if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
-    isTaken = isTakingSteps;
-    const isLiveViolated = live?.addState(index, state, liveSuccessors);
-    isTaken = false;
-    if (isLiveViolated) throw DEOPT;
-    if (isDeadlocked) {
-      return getResult(statistics.distinct - index - 1, {
-        deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
-        violation: undefined,
-        lasso: undefined,
-      });
-    }
-    outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
-    if (isPathKept) pushFinds(finds, expansion.newStates);
-    if ((index & 63) === 63) {
-      check.reportProgress?.(
-        statistics.generated,
-        statistics.distinct,
-        // TLC reports progress while its worker expands the next state, which has left the queue.
-        Math.max(statistics.distinct - index - 2, 0),
-        statistics.depth,
-      );
-      if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
-        if (!isPoolLoaded) {
-          const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
-          pool.load({
-            code: {
-              source: compiled.code.source,
-              inputs: { ...compiled.code.inputs, recPools: frozenPools },
-            },
-            fingerprinter:
-              workerFingerprinter === undefined
-                ? undefined
-                : { ...workerFingerprinter, recPools: frozenPools },
-            isEncoded,
-            isImaged,
-            isDeadlockChecked: check.isDeadlockChecked,
-          });
-          isPoolLoaded = true;
-        } else if (pool.isReady()) {
-          index = searchInWorkers(index + 1, pool) - 1;
-          pool = undefined;
+  } else {
+    for (let index = 0; index < statistics.distinct; index++) {
+      if (index === level.end) {
+        depthEnds.push(level.end);
+        level.depth++;
+        level.end = statistics.distinct;
+      }
+      const state = readState();
+      expanding.state = state;
+      expanding.index = index;
+      holdsActionProperties = compiled.actionProperties?.(state);
+      program.level.value = level.depth + 1;
+      expansion.successors = 0;
+      expansion.newStates = 0;
+      liveSuccessors.length = 0;
+      enabled.fill(0);
+      compiled.composed[0] = 0;
+      compiled.next(state, stepEmit);
+      const isPeriodic = check.livenessCheck === "default";
+      if (violations.length > 0) {
+        if (
+          live &&
+          ((isPeriodic && live.findViolation()) || live.addState(index, state, liveSuccessors))
+        ) {
+          throw DEOPT;
+        }
+        statistics.generated += violations[0].composed;
+        return getResult(violations[0].queued, {
+          deadlock: undefined,
+          violation: getTypedPath([
+            ...getPath(getPathIndexes(index, expanding.index)),
+            violations[0].state,
+          ]),
+          lasso: undefined,
+        });
+      }
+      const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
+      if (!isDeadlocked) statistics.generated += compiled.composed[0];
+      if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
+      isTaken = isTakingSteps;
+      const isLiveViolated = live?.addState(index, state, liveSuccessors);
+      isTaken = false;
+      if (isLiveViolated) throw DEOPT;
+      if (isDeadlocked) {
+        return getResult(statistics.distinct - index - 1, {
+          deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
+          violation: undefined,
+          lasso: undefined,
+        });
+      }
+      outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
+      if (isPathKept) pushFinds(finds, expansion.newStates);
+      if ((index & 63) === 63) {
+        check.reportProgress?.(
+          statistics.generated,
+          statistics.distinct,
+          // TLC reports progress while its worker expands the next state, which has left the queue.
+          Math.max(statistics.distinct - index - 2, 0),
+          statistics.depth,
+        );
+        if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
+          if (!isPoolLoaded) {
+            const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
+            pool.load({
+              code: {
+                source: compiled.code.source,
+                inputs: { ...compiled.code.inputs, recPools: frozenPools },
+              },
+              fingerprinter:
+                workerFingerprinter === undefined
+                  ? undefined
+                  : { ...workerFingerprinter, recPools: frozenPools },
+              isEncoded,
+              isImaged,
+              isDeadlockChecked: check.isDeadlockChecked,
+              maximumSetSize: getMaximumSetSize(),
+            });
+            isPoolLoaded = true;
+          } else if (pool.isReady()) {
+            index = searchInWorkers(index + 1, pool) - 1;
+            pool = undefined;
+          }
         }
       }
     }

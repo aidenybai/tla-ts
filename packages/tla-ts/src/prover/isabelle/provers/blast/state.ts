@@ -72,23 +72,24 @@ export const backtrackTo = (choices: Choices): BacktrackSignal => {
 
 export const gensym = (state: BlastState, name: string) => {
   const names = state.names;
-  if (!names.has(name)) {
-    names.set(name, undefined);
+  const last = names.get(name);
+  if (last === undefined && !names.has(name)) {
+    names.set(name, "");
     return name;
   }
-  const initial = bumpInit(name);
-  let current = initial;
-  while (names.has(current)) current = bumpString(names.get(current) ?? current);
-  if (current !== initial) names.set(initial, current);
-  names.set(current, undefined);
+  let current = last === undefined || last === "" ? bumpInit(name) : bumpString(last);
+  while (names.has(current)) current = bumpString(names.get(current) || current);
+  names.set(name, current);
+  names.set(current, "");
   return current;
 };
 
 export const clearTo = (state: BlastState, count: number) => {
-  while (state.trail.length > count) {
-    const ref = state.trail.pop();
-    if (ref !== undefined) ref.value = undefined;
+  const trail = state.trail;
+  for (let index = trail.length - 1; index >= count; index -= 1) {
+    trail[index].value = undefined;
   }
+  trail.length = count;
 };
 
 const updateVar = (
@@ -97,10 +98,12 @@ const updateVar = (
   variable: Extract<BlastTerm, { kind: "Var" }>,
   term: BlastTerm,
 ): boolean => {
+  if (variable === term || (term.kind === "Var" && variable.ref === term.ref)) return true;
   if (blastAconv(variable, term)) return true;
   if (varOccur(variable.ref, term)) return false;
-  if (vars.includes(variable.ref)) variable.ref.value = term;
-  else if (term.kind === "Var" && vars.includes(term.ref)) term.ref.value = variable;
+  if (vars.length > 0 && vars.includes(variable.ref)) variable.ref.value = term;
+  else if (term.kind === "Var" && vars.length > 0 && vars.includes(term.ref))
+    term.ref.value = variable;
   else {
     variable.ref.value = term;
     state.trail.push(variable.ref);
@@ -114,18 +117,22 @@ const unifyAux = (
   left: BlastTerm,
   right: BlastTerm,
 ): boolean => {
+  if (left === right) return true;
   const normalLeft = wkNorm(left);
   const normalRight = wkNorm(right);
+  if (normalLeft === normalRight) return true;
   if (normalLeft.kind === "Var") return updateVar(state, vars, normalLeft, normalRight);
   if (normalRight.kind === "Var") return updateVar(state, vars, normalRight, normalLeft);
-  if (normalLeft.kind === "Const" && normalRight.kind === "Const")
-    return (
-      normalLeft.name === normalRight.name &&
-      normalLeft.typargs.length === normalRight.typargs.length &&
-      normalLeft.typargs.every((arg, index) =>
-        unifyAux(state, vars, arg, normalRight.typargs[index]),
-      )
-    );
+  if (normalLeft.kind === "Const" && normalRight.kind === "Const") {
+    if (normalLeft.name !== normalRight.name) return false;
+    const leftArgs = normalLeft.typargs;
+    const rightArgs = normalRight.typargs;
+    if (leftArgs.length !== rightArgs.length) return false;
+    for (let index = 0; index < leftArgs.length; index += 1) {
+      if (!unifyAux(state, vars, leftArgs[index], rightArgs[index])) return false;
+    }
+    return true;
+  }
   if (normalLeft.kind === "Abs" && normalRight.kind === "Abs")
     return unifyAux(state, vars, normalLeft.body, normalRight.body);
   if (normalLeft.kind === "App" && normalRight.kind === "App")

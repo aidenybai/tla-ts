@@ -1,7 +1,7 @@
 import type { PreparedModule } from "./tlc/order";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
-import type { JsTlaRuntime } from "./typescript/spec/prepare";
+import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
   source: string;
@@ -25,13 +25,22 @@ export interface CompiledSpec {
 let jsTlaRuntime: JsTlaRuntime | undefined;
 
 export const getJsTlaRuntime = async () => {
+  if (jsTlaRuntime !== undefined) return jsTlaRuntime;
   const path = globalThis.process?.getBuiltinModule?.("node:path");
   if (path === undefined) {
     throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
   }
-  const prepare = await import("./typescript/spec/prepare");
   const directory = path.join(import.meta.dirname, "../ecmascript");
-  jsTlaRuntime ??=
+  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined) {
+    const fast = await import("./typescript/spec/prepare-fast");
+    const prepared = fast.tryPrepareFastRuntime(directory);
+    if (prepared !== undefined) {
+      jsTlaRuntime = prepared;
+      return jsTlaRuntime;
+    }
+  }
+  const prepare = await import("./typescript/spec/prepare");
+  jsTlaRuntime =
     globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
       ? prepare.prepareRuntime(directory)
       : prepare.prepareDifferentialRuntime(directory);

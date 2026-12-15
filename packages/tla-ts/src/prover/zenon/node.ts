@@ -1,4 +1,4 @@
-import type { Expr } from "./expr";
+import { TRUE, type Expr } from "./expr";
 import type { Rule } from "./proof";
 
 export type Priority = "prop" | "arity" | "arity_eq" | { instance: Expr };
@@ -9,7 +9,14 @@ export interface Node {
   priority: Priority;
   goalness: number;
   branches: Expr[][];
+  branchCount?: number;
+  words?: number;
+  materialize?: (node: Node) => void;
 }
+
+export const EMPTY_NODE_EXPRS: Expr[] = [];
+export const EMPTY_NODE_BRANCHES: Expr[][] = [];
+export const LAZY_GOOD_RULE: Rule = { name: "not_not", args: [TRUE] };
 
 interface Cons<Item> {
   head: Item;
@@ -152,8 +159,13 @@ const canInstantiate = (meta: Expr, expression: Expr): boolean => {
     case "tau":
     case "lam":
       return canInstantiate(meta, expression.args[1]);
-    default:
-      return expression.args.every((inner) => canInstantiate(meta, inner));
+    default: {
+      const args = expression.args;
+      for (let index = 0; index < args.length; index++) {
+        if (!canInstantiate(meta, args[index])) return false;
+      }
+      return true;
+    }
   }
 };
 
@@ -172,14 +184,14 @@ const getNodeWords = (node: Node) => {
 };
 
 export const insertNode = (previous: Queue, node: Node): Queue => {
-  const nodeWords = previous.nodeWords + getNodeWords(node);
+  const nodeWords = previous.nodeWords + (node.words ?? getNodeWords(node));
   const priority = node.priority;
   if (priority === "prop")
-    return node.branches.length < 2
+    return (node.branchCount ?? node.branches.length) < 2
       ? { ...previous, nodeWords, prop1: cons(node, previous.prop1) }
       : { ...previous, nodeWords, prop2: cons(node, previous.prop2) };
   if (priority === "arity") {
-    const count = node.branches.length;
+    const count = node.branchCount ?? node.branches.length;
     if (count === 0) return { ...previous, nodeWords, prop1: cons(node, previous.prop1) };
     if (count === 1) return { ...previous, nodeWords, unary: cons(node, previous.unary) };
     if (count === 2) return { ...previous, nodeWords, binary: cons(node, previous.binary) };
@@ -362,13 +374,13 @@ export const insertAll = (queue: Queue, nodes: Node[]): Queue => {
   let instBackLast = queue.instBackLast;
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index];
-    nodeWords += getNodeWords(node);
+    nodeWords += node.words ?? getNodeWords(node);
     const priority = node.priority;
     if (priority === "prop") {
-      if (node.branches.length < 2) prop1 = cons(node, prop1);
+      if ((node.branchCount ?? node.branches.length) < 2) prop1 = cons(node, prop1);
       else prop2 = cons(node, prop2);
     } else if (priority === "arity") {
-      const count = node.branches.length;
+      const count = node.branchCount ?? node.branches.length;
       if (count === 0) prop1 = cons(node, prop1);
       else if (count === 1) unary = cons(node, unary);
       else if (count === 2) binary = cons(node, binary);

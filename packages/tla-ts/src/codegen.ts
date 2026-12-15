@@ -1,4 +1,5 @@
 import {
+  forEachChild,
   getChildren,
   getReferencedName,
   isAssumeProve,
@@ -268,11 +269,12 @@ const addReference = (generator: Generator, value: unknown) => {
 const createLocal = (generator: Generator) => `local${generator.counter++}`;
 
 const getFreeNames = (expression: Expression, names = new Set<string>()) => {
-  const name = expression.kind === "ExceptAt" ? "@" : getReferencedName(expression);
-  if (name !== undefined) names.add(name);
-  if (expression.kind !== "Selection") {
-    for (const child of getChildren(expression)) getFreeNames(child, names);
-  }
+  const visit = (node: Expression): void => {
+    const name = node.kind === "ExceptAt" ? "@" : getReferencedName(node);
+    if (name !== undefined) names.add(name);
+    if (node.kind !== "Selection") forEachChild(node, visit);
+  };
+  visit(expression);
   return names;
 };
 

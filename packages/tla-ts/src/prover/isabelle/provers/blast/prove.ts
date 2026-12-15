@@ -29,8 +29,8 @@ import {
   type Level,
 } from "./state";
 import {
+  addPremsVarsList,
   addTermVars,
-  addTermsVars,
   isGoal,
   norm,
   sameVars,
@@ -54,10 +54,12 @@ type Step =
       readonly brs: readonly Branch[];
     };
 
+const EMPTY_BRANCHES: readonly Branch[] = [];
+const EMPTY_FORMULAS: readonly Formula[] = [];
+
 const done = (result: ProveResult): Step => ({ kind: "done", result });
 
-const addPremsVars = (prems: readonly (readonly BlastTerm[])[], vars: readonly VarRef[]) =>
-  prems.reduceRight((result, prem) => addTermsVars(prem, result), vars);
+const addPremsVars = addPremsVarsList;
 
 export const prove = (
   state: BlastState,
@@ -73,17 +75,20 @@ export const prove = (
     if (branch.lim < 0) return done(backtrackTo(choices));
     const head = branch.pairs[0];
     const md = head.safe[0].md;
-    const queued: Level = { safe: head.safe.slice(1), unsafe: head.unsafe };
-    const pairs = [queued, ...branch.pairs.slice(1)];
+    const queued: Level = {
+      safe: head.safe.length === 1 ? EMPTY_FORMULAS : head.safe.slice(1),
+      unsafe: head.unsafe,
+    };
+    const pairs = branch.pairs.length === 1 ? [queued] : [queued, ...branch.pairs.slice(1)];
     const formula = norm(head.safe[0].term);
-    const rest = brs.slice(1);
+    const rest = brs.length === 1 ? EMPTY_BRANCHES : brs.slice(1);
     const substituted = equalSubst(state, formula, { ...branch, pairs });
     if (substituted !== undefined)
       return {
         kind: "next",
         tactics: cons(context.data.hypSubstTac(context.limits), tactics),
         choices,
-        brs: [substituted, ...rest],
+        brs: rest.length === 0 ? [substituted] : [substituted, ...rest],
       };
     const token = {};
     const ntrl = state.trail.length;
@@ -173,40 +178,43 @@ export const prove = (
     };
     const closed = closeF(branch.lits) ?? closeFl(pairs) ?? deeper();
     if (closed !== undefined) return done(closed);
-    if (!hasNetRules(state, formula, unsafeList))
+    if (!hasNetRules(state, formula, unsafeList)) {
+      const nextBranch: Branch = {
+        pairs,
+        lits: addLit(state, formula, branch.lits),
+        vars: branch.vars,
+        lim: branch.lim,
+      };
       return {
         kind: "next",
         tactics,
         choices,
-        brs: [
-          { pairs, lits: addLit(state, formula, branch.lits), vars: branch.vars, lim: branch.lim },
-          ...rest,
-        ],
+        brs: rest.length === 0 ? [nextBranch] : [nextBranch, ...rest],
       };
+    }
     const deferred: Formula = { term: negOfGoal(state, formula), md };
+    const nextLevel: Level = { safe: queued.safe, unsafe: [...queued.unsafe, deferred] };
+    const nextBranch: Branch = {
+      pairs: pairs.length === 1 ? [nextLevel] : [nextLevel, ...pairs.slice(1)],
+      lits: branch.lits,
+      vars: branch.vars,
+      lim: branch.lim,
+    };
     return {
       kind: "next",
       tactics: isGoal(formula) ? cons(negOfGoalTac(state), tactics) : tactics,
       choices,
-      brs: [
-        {
-          pairs: [{ safe: queued.safe, unsafe: [...queued.unsafe, deferred] }, ...pairs.slice(1)],
-          lits: branch.lits,
-          vars: branch.vars,
-          lim: branch.lim,
-        },
-        ...rest,
-      ],
+      brs: rest.length === 0 ? [nextBranch] : [nextBranch, ...rest],
     };
   };
 
   const unsafeStep = (tactics: Tactics, choices: Choices, brs: readonly Branch[]): Step => {
     const branch = brs[0];
     if (branch.lim < 1) return done(backtrackTo(choices));
-    const rest = brs.slice(1);
+    const rest = brs.length === 1 ? EMPTY_BRANCHES : brs.slice(1);
     const queued = branch.pairs[0].unsafe;
     const md = queued[0].md;
-    const others = queued.slice(1);
+    const others = queued.length === 1 ? EMPTY_FORMULAS : queued.slice(1);
     const formula = norm(queued[0].term);
     const ntrl = state.trail.length;
     const rules = netMkRules(state, formula, branch.vars, unsafeList);

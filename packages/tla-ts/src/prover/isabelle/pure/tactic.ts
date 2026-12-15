@@ -1,20 +1,21 @@
 import { forallIntrVars, compIncr, makeElim, revcutRl } from "./drule";
 import { checkInterrupt, type Limits } from "./interrupt";
-import { stripAssumsConcl, stripAssumsHyp } from "./logic";
+import { stripAssums } from "./logic";
 import { insertTermNet, unifyTermNet, type Net } from "./net";
 import {
   assumption,
   bicompose,
   biresolution,
   conclOf,
-  eqAssumption,
   flexflexRule,
   majorPremOf,
   nprems,
   rotateRule,
+  tryEqAssumption,
   type BiresRule,
   type Thm,
 } from "./thm";
+import { emptySeq, singleSeq } from "./seq";
 import {
   allTac,
   every,
@@ -33,7 +34,10 @@ export const assumeTac =
       return assumption(limits, index, state);
     });
 
-export const eqAssumeTac: GoalTactic = (index) => primitive((state) => eqAssumption(index, state));
+export const eqAssumeTac: GoalTactic = (index) => (state) => {
+  const result = tryEqAssumption(index, state);
+  return result === undefined ? emptySeq : singleSeq(result);
+};
 
 export const composeTac =
   (limits: Limits, isElim: boolean, rule: Thm, subgoals: number): GoalTactic =>
@@ -163,8 +167,7 @@ export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
   netpair: NetPair<Tagged>,
 ): GoalTactic =>
   subgoal((goal, index) => {
-    const hyps = stripAssumsHyp(goal);
-    const concl = stripAssumsConcl(goal);
+    const [hyps, concl] = stripAssums(goal);
     const rules: Tagged[] = [];
     const introMatches = unifyTermNet(netpair.intro, concl);
     for (let position = 0; position < introMatches.length; position++) {
