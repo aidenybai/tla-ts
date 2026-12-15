@@ -268809,4 +268809,597 @@ index 5830406..21d41f8 100644
    }
 `,
   },
+  {
+    name: "sqlstring-nobs-old",
+    version: "2.3.3",
+    file: "lib/SqlString.js",
+    line: 196,
+    project: "sqlstring",
+    slug: "sqlstring-no-backslash-escapes",
+    title:
+      "a quote is escaped with a backslash, which a NO_BACKSLASH_ESCAPES server reads literally",
+    summary:
+      "`escape` writes a single quote as backslash-quote, an escape MySQL honours only while `NO_BACKSLASH_ESCAPES` is absent from `sql_mode`. On a server that sets it the backslash is an ordinary character, so the literal ends at the quote and the rest is parsed as SQL: the value `\\' OR 1=1 -- ` makes a WHERE clause match every row, and a plain name like `O'Brien` is a syntax error. There is no way to ask sqlstring for the other encoding. No CVE covers 2.3.3.",
+    example:
+      "the record escapes a value containing a quote and a backslash, decodes the literal the way a `NO_BACKSLASH_ESCAPES` server does, and requires the value to read back unchanged, then repeats the check with the ordinary encoding and with the other value kinds. On 2.3.3 the reading does not match for the attack value or for most of the corpus; with the record's patch, which adds a fourth argument asking for quote doubling, every value reads back correctly in both modes.",
+    cause:
+      "the string escaper maps a quote to a backslash escape through one table and nothing else, so every literal it writes depends on the server's backslash handling, and the public entry points take no mode argument. The patch threads a flag through `escape`, `format`, `arrayToList` and `objectToValues`, and in that mode writes the quote doubled, which reads back the same under either setting.",
+    action: "EscapeNoBackslashEscapes()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noBackslashEscapesInjection",
+    property:
+      "the record escapes a quote-carrying value and a corpus of backslash and quote mixes, decodes each literal with NO_BACKSLASH_ESCAPES rules, and `noBackslashEscapesInjection` requires every value to read back unchanged while the ordinary encoding and the other value kinds stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <EscapeNoBackslashEscapes>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const EscapeNoBackslashEscapes = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noBackslashEscapesInjection = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import SqlString from "./module.js";
+
+const ATTACK = "\\\\' OR 1=1 -- ";
+const CORPUS = [
+  "a'b",
+  "a\\\\b",
+  "a\\\\",
+  "\\\\",
+  "\\\\'",
+  "'\\\\",
+  "\\\\\\\\'",
+  "it's a\\\\test",
+  "back\\\\slash'quote",
+  "end'",
+  "\\u0000",
+  "\\u001a",
+  "日本'語",
+];
+
+const ESCAPES = {
+  "0": "\\u0000",
+  b: "\\b",
+  t: "\\t",
+  n: "\\n",
+  r: "\\r",
+  Z: "\\u001a",
+  '"': '"',
+  "'": "'",
+  "\\\\": "\\\\",
+};
+
+function decode(text, isNoBackslashEscapes) {
+  if (text[0] !== "'") return null;
+  let out = "";
+  let index = 1;
+  while (index < text.length) {
+    const ch = text[index];
+    if (!isNoBackslashEscapes && ch === "\\\\") {
+      const next = text[index + 1];
+      if (next === undefined) return null;
+      out += next in ESCAPES ? ESCAPES[next] : next;
+      index += 2;
+      continue;
+    }
+    if (ch === "'") {
+      if (text[index + 1] === "'") {
+        out += "'";
+        index += 2;
+        continue;
+      }
+      return { value: out, end: index + 1 };
+    }
+    out += ch;
+    index += 1;
+  }
+  return null;
+}
+
+function roundTrips(value, isNoBackslashEscapes, escape) {
+  const text = escape(value);
+  const decoded = decode(text, isNoBackslashEscapes);
+  return decoded !== null && decoded.end === text.length && decoded.value === value;
+}
+
+const forNoBackslashEscapes = (value) =>
+  SqlString.escape(value, false, "local", true);
+
+const attackText = forNoBackslashEscapes(ATTACK);
+const attackLiteral = decode(attackText, true);
+const leaked =
+  attackLiteral === null ||
+  attackLiteral.end !== attackText.length ||
+  attackLiteral.value !== ATTACK;
+
+let fixed = true;
+for (const value of CORPUS) {
+  if (!roundTrips(value, true, forNoBackslashEscapes)) fixed = false;
+}
+
+const controls =
+  roundTrips(ATTACK, false, (value) => SqlString.escape(value)) &&
+  CORPUS.every((value) => roundTrips(value, false, (value) => SqlString.escape(value))) &&
+  SqlString.escape(0) === "0" &&
+  SqlString.escape(true) === "true" &&
+  SqlString.escape(null) === "NULL" &&
+  SqlString.format("SELECT ?", ["a'b"]) === "SELECT 'a\\\\'b'";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/SqlString.js b/lib/SqlString.js
+index 8206dad..75e1299 100644
+--- a/lib/SqlString.js
++++ b/lib/SqlString.js
+@@ -33,3 +33,3 @@ SqlString.escapeId = function escapeId(val, forbidQualified) {
+ 
+-SqlString.escape = function escape(val, stringifyObjects, timeZone) {
++SqlString.escape = function escape(val, stringifyObjects, timeZone, noBackslashEscapes) {
+   if (val === undefined || val === null) {
+@@ -45,3 +45,3 @@ SqlString.escape = function escape(val, stringifyObjects, timeZone) {
+       } else if (Array.isArray(val)) {
+-        return SqlString.arrayToList(val, timeZone);
++        return SqlString.arrayToList(val, timeZone, noBackslashEscapes);
+       } else if (Buffer.isBuffer(val)) {
+@@ -51,7 +51,7 @@ SqlString.escape = function escape(val, stringifyObjects, timeZone) {
+       } else if (stringifyObjects) {
+-        return escapeString(val.toString());
++        return escapeString(val.toString(), noBackslashEscapes);
+       } else {
+-        return SqlString.objectToValues(val, timeZone);
++        return SqlString.objectToValues(val, timeZone, noBackslashEscapes);
+       }
+-    default: return escapeString(val);
++    default: return escapeString(val, noBackslashEscapes);
+   }
+@@ -59,3 +59,3 @@ SqlString.escape = function escape(val, stringifyObjects, timeZone) {
+ 
+-SqlString.arrayToList = function arrayToList(array, timeZone) {
++SqlString.arrayToList = function arrayToList(array, timeZone, noBackslashEscapes) {
+   var sql = '';
+@@ -66,5 +66,5 @@ SqlString.arrayToList = function arrayToList(array, timeZone) {
+     if (Array.isArray(val)) {
+-      sql += (i === 0 ? '' : ', ') + '(' + SqlString.arrayToList(val, timeZone) + ')';
++      sql += (i === 0 ? '' : ', ') + '(' + SqlString.arrayToList(val, timeZone, noBackslashEscapes) + ')';
+     } else {
+-      sql += (i === 0 ? '' : ', ') + SqlString.escape(val, true, timeZone);
++      sql += (i === 0 ? '' : ', ') + SqlString.escape(val, true, timeZone, noBackslashEscapes);
+     }
+@@ -75,3 +75,3 @@ SqlString.arrayToList = function arrayToList(array, timeZone) {
+ 
+-SqlString.format = function format(sql, values, stringifyObjects, timeZone) {
++SqlString.format = function format(sql, values, stringifyObjects, timeZone, noBackslashEscapes) {
+   if (values == null) {
+@@ -99,3 +99,3 @@ SqlString.format = function format(sql, values, stringifyObjects, timeZone) {
+       ? SqlString.escapeId(values[valuesIndex])
+-      : SqlString.escape(values[valuesIndex], stringifyObjects, timeZone);
++      : SqlString.escape(values[valuesIndex], stringifyObjects, timeZone, noBackslashEscapes);
+ 
+@@ -169,3 +169,3 @@ SqlString.bufferToString = function bufferToString(buffer) {
+ 
+-SqlString.objectToValues = function objectToValues(object, timeZone) {
++SqlString.objectToValues = function objectToValues(object, timeZone, noBackslashEscapes) {
+   var sql = '';
+@@ -179,3 +179,3 @@ SqlString.objectToValues = function objectToValues(object, timeZone) {
+ 
+-    sql += (sql.length === 0 ? '' : ', ') + SqlString.escapeId(key) + ' = ' + SqlString.escape(val, true, timeZone);
++    sql += (sql.length === 0 ? '' : ', ') + SqlString.escapeId(key) + ' = ' + SqlString.escape(val, true, timeZone, noBackslashEscapes);
+   }
+@@ -195,3 +195,9 @@ SqlString.raw = function raw(sql) {
+ 
+-function escapeString(val) {
++function escapeString(val, noBackslashEscapes) {
++  if (noBackslashEscapes) {
++    // A backslash is literal in this mode, so the quote is the only character
++    // that needs escaping, and doubling it reads back the same in either mode.
++    return "'" + val.replace(/'/g, "''") + "'";
++  }
++
+   var chunkIndex = CHARS_GLOBAL_REGEXP.lastIndex = 0;
+`,
+  },
+  {
+    name: "sqlstring-nan-old",
+    version: "2.3.3",
+    file: "lib/SqlString.js",
+    line: 41,
+    project: "sqlstring",
+    slug: "sqlstring-nonfinite-number",
+    title: "escaping a non-finite number writes a bare word the server reads as a column",
+    summary:
+      "`escape` writes every number with string concatenation, so `NaN` and both infinities leave the value layer as `NaN`, `Infinity` and `-Infinity`, which MySQL has no literals for: it resolves the token as a name and answers `Unknown column 'NaN'`. Any JSON body can carry `1e999`, which `JSON.parse` turns into Infinity, so one sender turns every query on that path into an error, while the same driver's prepared statements bind those values as NULL. No CVE covers 2.3.3.",
+    example:
+      "the record escapes `NaN`, both infinities and the infinity that `JSON.parse` makes of `1e999`, and checks that each token is something the server reads as a value, then checks fifteen ordinary values. On 2.3.3 the four non-finite values come out as bare words; with the record's patch each becomes `NULL`, and the fifteen ordinary values keep their exact output.",
+    cause:
+      "the number branch concatenates the value onto an empty string, which is a numeric literal only when the number has a decimal spelling, and nothing checks that the result is a value. The patch writes `NULL` for a non-finite number, which is what the binary protocol binds for it.",
+    action: "EscapeNonFiniteNumber()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "nonFiniteNumberIsValue",
+    property:
+      "the record escapes four non-finite numbers and fifteen ordinary values, and `nonFiniteNumberIsValue` requires every escaped token to be one the server reads as a value while the ordinary outputs stay byte for byte the same.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <EscapeNonFiniteNumber>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const EscapeNonFiniteNumber = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const nonFiniteNumberIsValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import SqlString from "./module.js";
+
+const ESCAPES = {
+  "0": "\\u0000",
+  b: "\\b",
+  t: "\\t",
+  n: "\\n",
+  r: "\\r",
+  Z: "\\u001a",
+  '"': '"',
+  "'": "'",
+  "\\\\": "\\\\",
+};
+
+function decodeQuote(text) {
+  if (text[0] !== "'") return null;
+  let out = "";
+  let index = 1;
+  while (index < text.length) {
+    const ch = text[index];
+    if (ch === "\\\\") {
+      const next = text[index + 1];
+      if (next === undefined) return null;
+      out += next in ESCAPES ? ESCAPES[next] : next;
+      index += 2;
+      continue;
+    }
+    if (ch === "'") {
+      if (text[index + 1] === "'") {
+        out += "'";
+        index += 2;
+        continue;
+      }
+      return { value: out, end: index + 1 };
+    }
+    out += ch;
+    index += 1;
+  }
+  return null;
+}
+
+function isValueToken(text) {
+  if (text === "NULL" || text === "true" || text === "false") return true;
+  if (/^-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text)) return true;
+  if (/^X'[0-9a-fA-F]*'$/.test(text)) return true;
+  const quoted = decodeQuote(text);
+  return quoted !== null && quoted.end === text.length;
+}
+
+const nonFinite = [NaN, Infinity, -Infinity, JSON.parse('{"v":1e999}').v];
+
+const leaked = nonFinite.some((value) => !isValueToken(SqlString.escape(value)));
+const fixed = nonFinite.every((value) => SqlString.escape(value) === "NULL");
+
+const controls =
+  SqlString.escape(0) === "0" &&
+  SqlString.escape(-0) === "0" &&
+  SqlString.escape(1.5) === "1.5" &&
+  SqlString.escape(-2) === "-2" &&
+  SqlString.escape(1e21) === "1e+21" &&
+  SqlString.escape(5e-7) === "5e-7" &&
+  SqlString.escape(Number.MAX_VALUE) === "1.7976931348623157e+308" &&
+  SqlString.escape(true) === "true" &&
+  SqlString.escape(false) === "false" &&
+  SqlString.escape(null) === "NULL" &&
+  SqlString.escape(undefined) === "NULL" &&
+  SqlString.escape("it's 50%") === "'it\\\\'s 50%'" &&
+  SqlString.escape("a\\u0000b\\u001a") === "'a\\\\0b\\\\Z'" &&
+  SqlString.escape(Buffer.from([0x41, 0x42])) === "X'4142'" &&
+  SqlString.format("SELECT ?", [1.5]) === "SELECT 1.5";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/SqlString.js b/lib/SqlString.js
+index 8206dad..f83a8d8 100644
+--- a/lib/SqlString.js
++++ b/lib/SqlString.js
+@@ -40,3 +40,3 @@ SqlString.escape = function escape(val, stringifyObjects, timeZone) {
+     case 'boolean': return (val) ? 'true' : 'false';
+-    case 'number': return val + '';
++    case 'number': return isFinite(val) ? val + '' : 'NULL';
+     case 'object':
+`,
+  },
+  {
+    name: "cryptojs-pad-old",
+    version: "4.2.0",
+    file: "cipher-core.js",
+    line: 431,
+    project: "crypto-js",
+    slug: "crypto-js-pkcs7-unpad",
+    title: "decrypting a tampered ciphertext silently returns an empty or padded plaintext",
+    summary:
+      "`CryptoJS.pad.Pkcs7.unpad` reads the final byte of the decrypted block as a padding length and subtracts it without checking that the length lies between one and the block size or that the padding bytes repeat it. A pad byte of `0x80` or more leaves a negative length, which every encoder renders as the empty string, and a pad byte of zero leaves the padding inside the plaintext. Node's `crypto` throws `ERR_OSSL_BAD_DECRYPT` and Python's `cryptography` raises `ValueError` on the same bytes, so an application cannot tell a mangled message from an empty one. No CVE covers 4.2.0.",
+    example:
+      "the record encrypts one 16-byte block without padding whose last byte is `0xf0`, decrypts it with the padding step and checks the length, then round-trips an ordinary message. On 4.2.0 the tampered block is accepted with a length of -224 and renders as the empty string; with the record's patch the decrypt throws, and the ordinary round trip still returns its plaintext.",
+    cause:
+      "`unpad` is never given the block size and never inspects the padding bytes: it trusts the last byte of attacker-supplied ciphertext as a length. The patch passes the block size in, rejects a length outside one to the block size or longer than the data, and checks that every padding byte repeats it, as PKCS #7 requires. Valid ciphertexts decrypt byte for byte as before.",
+    action: "DecryptTamperedCiphertext()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noInvalidPaddingAccepted",
+    property:
+      "the record decrypts one block whose final byte cannot be a padding length and round-trips an ordinary message, and `noInvalidPaddingAccepted` requires the tampered block to be refused while the ordinary round trip returns its plaintext.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecryptTamperedCiphertext>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecryptTamperedCiphertext = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noInvalidPaddingAccepted = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import CryptoJS from './module.js'
+
+const key = CryptoJS.enc.Hex.parse('000102030405060708090a0b0c0d0e0f')
+const iv = CryptoJS.enc.Hex.parse('101112131415161718191a1b1c1d1e1f')
+
+// A 16 byte block whose final byte is not a valid PKCS #7 padding byte.
+const block = () => CryptoJS.lib.WordArray.create([0x41414141, 0x41414141, 0x41414141, 0x414141f0], 16)
+
+// Encrypt without padding, so the ciphertext decrypts back to exactly 16 bytes
+// whose last byte is 0xf0: no PKCS #7 padding was ever applied to them.
+const ciphertext = CryptoJS.AES.encrypt(block(), key, { iv, padding: CryptoJS.pad.NoPadding }).ciphertext
+
+let accepted = false
+let threw = false
+let plaintext
+try {
+  plaintext = CryptoJS.AES.decrypt({ ciphertext }, key, { iv })
+  accepted = true
+} catch (error) {
+  threw = true
+}
+
+let roundTrip
+try {
+  roundTrip = CryptoJS.AES.encrypt('attack at dawn', key, { iv }).toString()
+  roundTrip = CryptoJS.AES.decrypt(roundTrip, key, { iv }).toString(CryptoJS.enc.Utf8)
+} catch (error) {
+  roundTrip = 'threw: ' + error.message
+}
+
+const leaked = accepted && plaintext.sigBytes !== 16
+const fixed = threw
+const controls = roundTrip === 'attack at dawn'
+
+console.log(JSON.stringify({ leaked, fixed, controls }))
+process.exit(0)
+`,
+    patch: `diff --git a/cipher-core.js b/cipher-core.js
+index 903f462..239c297 100644
+--- a/cipher-core.js
++++ b/cipher-core.js
+@@ -430,5 +430,18 @@
+ 	         */
+-	        unpad: function (data) {
++	        unpad: function (data, blockSize) {
+ 	            // Get number of padding bytes from last byte
+ 	            var nPaddingBytes = data.words[(data.sigBytes - 1) >>> 2] & 0xff;
++	            var blockSizeBytes = blockSize * 4;
++
++	            // PKCS #7, Section 6: the pad length is 1 to the block size and every
++	            // padding byte repeats it.
++	            if (nPaddingBytes < 1 || nPaddingBytes > blockSizeBytes || nPaddingBytes > data.sigBytes) {
++	                throw new Error('Invalid PKCS #7 padding');
++	            }
++	            for (var i = 0; i < nPaddingBytes; i++) {
++	                var offset = data.sigBytes - nPaddingBytes + i;
++	                if ((data.words[offset >>> 2] >>> (24 - (offset % 4) * 8) & 0xff) !== nPaddingBytes) {
++	                    throw new Error('Invalid PKCS #7 padding');
++	                }
++	            }
+ 
+@@ -506,3 +519,3 @@
+ 	                // Unpad data
+-	                padding.unpad(finalProcessedBlocks);
++	                padding.unpad(finalProcessedBlocks, this.blockSize);
+ 	            }
+`,
+  },
+  {
+    name: "tweetnacl-scalar-old",
+    version: "1.0.3",
+    file: "nacl-fast.js",
+    line: 2049,
+    project: "tweetnacl",
+    slug: "tweetnacl-noncanonical-scalar",
+    title:
+      "a signature whose scalar is not reduced is accepted, so one signature has many encodings",
+    summary:
+      "`crypto_sign_open` checks the length and the point R but never checks that `S` is below the group order, and the scalar multiplication reduces it anyway, so `S`, `S + L`, `S + 2L` and `S + 3L` all verify for the same message and key. One signature therefore has up to sixteen valid byte encodings, which defeats anything keying on signature bytes: replay caches, dedup tables, transaction ids and vote counts. `node:crypto` and libsodium reject the non-canonical forms, and RFC 8032 requires `0 <= S < L`. No CVE covers 1.0.3.",
+    example:
+      "the record signs a message, adds the group order to the scalar to make a second encoding of the same signature, and verifies both, plus a flipped message. On 1.0.3 the bumped signature verifies; with the record's patch it is rejected while the canonical signature still verifies and the flipped message is still refused.",
+    cause:
+      "the open path branches only on the length before calling the scalar multiplication, which is modulo the group order, so a non-canonical scalar maps to the same point and the equation still holds. The patch compares the scalar bytes against the order and rejects anything not smaller, in both published entry points.",
+    action: "VerifyMalleatedSignature()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noNonCanonicalScalar",
+    property:
+      "the record verifies a canonical signature, a signature whose scalar has the group order added and a signature over a flipped message, and `noNonCanonicalScalar` requires the bumped one to be refused while the canonical one verifies and the flipped message stays rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <VerifyMalleatedSignature>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "nacl-fast.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const VerifyMalleatedSignature = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noNonCanonicalScalar = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import nacl from './module.js'
+
+const seed = new Uint8Array(32)
+for (let i = 0; i < 32; i++) seed[i] = i
+const keyPair = nacl.sign.keyPair.fromSeed(seed)
+const message = new TextEncoder().encode('transfer 10 to bob')
+const signature = nacl.sign.detached(message, keyPair.secretKey)
+
+// S + L is the same point as S, so a non-canonical signature must still be rejected.
+const L = 2n ** 252n + 27742317777372353535851937790883648493n
+let s = 0n
+for (let i = 31; i >= 0; i--) s = (s << 8n) | BigInt(signature[32 + i])
+const bumped = s + L
+const malleated = Uint8Array.from(signature)
+for (let i = 0; i < 32; i++) malleated[32 + i] = Number((bumped >> BigInt(8 * i)) & 0xffn)
+
+const accepted = nacl.sign.detached.verify(message, malleated, keyPair.publicKey)
+const canonicalAccepted = nacl.sign.detached.verify(message, signature, keyPair.publicKey)
+const tampered = Uint8Array.from(message)
+tampered[0] ^= 0x01
+const tamperedRejected = !nacl.sign.detached.verify(tampered, signature, keyPair.publicKey)
+
+const leaked = accepted
+const fixed = !accepted
+const controls = canonicalAccepted && tamperedRejected
+
+console.log(JSON.stringify({ leaked, fixed, controls }))
+process.exit(0)
+`,
+    patch: `diff --git a/nacl-fast.js b/nacl-fast.js
+index 7ea5fb5..190e7eb 100644
+--- a/nacl-fast.js
++++ b/nacl-fast.js
+@@ -2042,2 +2042,11 @@ function unpackneg(r, p) {
+ 
++function sc_is_canonical(s, si) {
++  var i;
++  for (i = 31; i >= 0; i--) {
++    if (s[si + i] < L[i]) return true;
++    if (s[si + i] > L[i]) return false;
++  }
++  return false;
++}
++
+ function crypto_sign_open(m, sm, n, pk) {
+@@ -2050,2 +2059,4 @@ function crypto_sign_open(m, sm, n, pk) {
+ 
++  if (!sc_is_canonical(sm, 32)) return -1;
++
+   if (unpackneg(q, pk)) return -1;
+diff --git a/nacl.js b/nacl.js
+index fd8e678..4acefd4 100644
+--- a/nacl.js
++++ b/nacl.js
+@@ -829,2 +829,11 @@ function unpackneg(r, p) {
+ 
++function sc_is_canonical(s, si) {
++  var i;
++  for (i = 31; i >= 0; i--) {
++    if (s[si + i] < L[i]) return true;
++    if (s[si + i] > L[i]) return false;
++  }
++  return false;
++}
++
+ function crypto_sign_open(m, sm, n, pk) {
+@@ -837,2 +846,4 @@ function crypto_sign_open(m, sm, n, pk) {
+ 
++  if (!sc_is_canonical(sm, 32)) return -1;
++
+   if (unpackneg(q, pk)) return -1;
+`,
+  },
 ];

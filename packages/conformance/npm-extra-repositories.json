@@ -933,5 +933,25 @@
     "name": "tar-symlink-old",
     "repository": "https://github.com/isaacs/node-tar.git",
     "commit": "15b8357d818a02909026351858626844dc22ee33"
+  },
+  {
+    "name": "sqlstring-nobs-old",
+    "repository": "https://github.com/mysqljs/sqlstring.git",
+    "commit": "5aa85a7ae8ee1c1ace84e4b5d099836712f54275"
+  },
+  {
+    "name": "sqlstring-nan-old",
+    "repository": "https://github.com/mysqljs/sqlstring.git",
+    "commit": "5aa85a7ae8ee1c1ace84e4b5d099836712f54275"
+  },
+  {
+    "name": "cryptojs-pad-old",
+    "repository": "https://github.com/brix/crypto-js.git",
+    "commit": "808f499ec789fcd68416328a40b8735a5c962116"
+  },
+  {
+    "name": "tweetnacl-scalar-old",
+    "repository": "https://github.com/dchest/tweetnacl-js.git",
+    "commit": "5bf1ff5fa15e89ae249401b0d5aa54c5c5955041"
   }
 ]
