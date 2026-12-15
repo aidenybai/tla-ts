@@ -259868,4 +259868,109 @@ index 89afd7e..768f8ca 100644
  
 `,
   },
+  {
+    name: "serve-static-old",
+    version: "1.15.0",
+    file: "index.js",
+    line: 198,
+    project: "serve-static",
+    slug: "serve-static-redirect-html-anchor",
+    title: "the directory redirect built an HTML link from the request path",
+    summary:
+      'a request for a directory without its trailing slash answered with a page that put the request path inside `<a href="…">`, so the path was markup rather than text (CVE-2024-43800).',
+    example:
+      'the redirect document was `Redirecting to <a href="PATH">PATH</a>`, where the path is escaped but still becomes an element. Every consumer of the 301 body renders HTML, and a proxy or a client that treats the body as text sees angle brackets; the fix answers `Redirecting to PATH` inside the document\'s `<pre>`, which upstream 1.16.0 ships with the changelog line `Remove link renderization in html while redirecting`.',
+    cause:
+      "the body was assembled from markup plus the path. The fix keeps the escaped location and drops the anchor, so the redirect stays 301 and the index file is still served.",
+    action: "serveDirectory()",
+    observation: "anchor",
+    actual: true,
+    expected: false,
+    invariant: "answersWithText",
+    property:
+      "the record serves a directory over HTTP, asks for it without a trailing slash and for its index file, and `answersWithText` requires the redirect body to contain no anchor while the status is 301 and the file is still served.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE
+
+State 2: <serveDirectory>
+/\ tested = TRUE
+/\ anchor = TRUE
+/\ redirects = TRUE
+/\ serves = TRUE`,
+    states: 2,
+    dependencies: ["encodeurl@1.0.2", "escape-html@1.0.3", "parseurl@1.3.3", "send@0.18.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let anchor = true;
+let redirects = true;
+let serves = true;
+
+export const serveDirectory = () => {
+  tested = true;
+  anchor = outputs.anchor === true;
+  redirects = outputs.redirects === true;
+  serves = outputs.serves === true;
+};
+
+export const answersWithText = () => !tested || (!anchor && redirects && serves);`,
+    record: `import http from "node:http";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const serveStatic = require("./package/index.js");
+
+const root = join(process.cwd(), "public");
+mkdirSync(join(root, "dir"), { recursive: true });
+writeFileSync(join(root, "dir", "index.html"), "hi");
+
+const request = (path) =>
+  new Promise((resolve) => {
+    const serve = serveStatic(root);
+    const server = http.createServer((incoming, outgoing) => {
+      serve(incoming, outgoing, () => {
+        outgoing.statusCode = 404;
+        outgoing.end("not found");
+      });
+    });
+    server.listen(0, "127.0.0.1", () => {
+      http.get({ port: server.address().port, path }, (response) => {
+        let body = "";
+        response.on("data", (chunk) => (body += chunk));
+        response.on("end", () => {
+          server.close();
+          resolve({ status: response.statusCode, body });
+        });
+      });
+    });
+  });
+
+const directory = await request("/dir");
+const file = await request("/dir/");
+
+console.log(
+  JSON.stringify({
+    anchor: directory.body.includes("<a href"),
+    redirects: directory.status === 301,
+    serves: file.status === 200 && file.body === "hi",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index b7d3984..3f3e64e 100644
+--- a/index.js
++++ b/index.js
+@@ -197,4 +197,3 @@ function createRedirectDirectoryListener () {
+     var loc = encodeUrl(url.format(originalUrl))
+-    var doc = createHtmlDocument('Redirecting', 'Redirecting to <a href="' + escapeHtml(loc) + '">' +
+-      escapeHtml(loc) + '</a>')
++    var doc = createHtmlDocument('Redirecting', 'Redirecting to ' + escapeHtml(loc))
+ 
+`,
+  },
 ];

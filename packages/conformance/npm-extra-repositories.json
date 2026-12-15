@@ -438,5 +438,10 @@
     "name": "send-old",
     "repository": "https://github.com/pillarjs/send.git",
     "commit": "b69cbb3dc4c09c37917d08a4c13fcd1bac97ade5"
+  },
+  {
+    "name": "serve-static-old",
+    "repository": "https://github.com/expressjs/serve-static.git",
+    "commit": "9b5a12a76f4d70530d2d2a8c7742e9158ed3c0a4"
   }
 ]
