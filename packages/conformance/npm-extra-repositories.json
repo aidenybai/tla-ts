@@ -728,5 +728,10 @@
     "name": "cd-path-old",
     "repository": "https://github.com/jshttp/content-disposition.git",
     "commit": "01734c246fd5988db939e0a41083b17987126655"
+  },
+  {
+    "name": "sax-attr-old",
+    "repository": "https://github.com/isaacs/sax-js.git",
+    "commit": "961ceeefcc5186005466f2085aeb36f31b161e37"
   }
 ]

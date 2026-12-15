@@ -264646,4 +264646,109 @@ index 2315ba1..7f76e79 100644
    return { type, parameters };
 `,
   },
+  {
+    name: "sax-attr-old",
+    version: "1.6.1",
+    file: "lib/sax.js",
+    line: 758,
+    project: "sax",
+    slug: "sax-proto-attribute",
+    title: "an attribute named __proto__ disappears from the parsed element",
+    summary:
+      'the attribute table is a plain object assigned with `attributes[name] = value`, so an XML attribute named `__proto__` hits the prototype accessor instead of creating a key: `<r __proto__="1" other="2"/>` parses to `{ other: "2" }`. The attribute is legal XML and its value is silently lost. No CVE covers the current release.',
+    example:
+      'the record parses an element carrying `__proto__` and `other` and a plain two-attribute element. In 1.6.1 the first yields only `other`; with the record\'s patch it yields both, with `__proto__` readable as `"1"` and an own key present, and the plain element is unchanged.',
+    cause:
+      "`parser.tag.attributes` is created as `{}` and each value is assigned with bracket syntax, which routes `__proto__` through the inherited accessor; the duplicate check uses `hasOwnProperty` and so also never sees it. The patch defines each attribute with `Object.defineProperty`, which creates an own data property for any name, at all three assignment sites.",
+    action: "parseElement()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsAttribute",
+    property:
+      "the record parses an element with a `__proto__` attribute and one with ordinary attributes, and `keepsAttribute` requires the own key and its value to survive while ordinary attributes stay intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ restored = FALSE
+/\ controls = TRUE
+
+State 2: <parseElement>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ restored = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let restored = false;
+let controls = true;
+
+export const parseElement = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  restored = outputs.restored === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsAttribute = () => !tested || (!leaked && restored && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const sax = require("./package/lib/sax.js");
+
+const parse = (xml) =>
+  new Promise((resolve) => {
+    const parser = sax.parser(true);
+    parser.onopentag = (node) => resolve(node.attributes);
+    parser.write(xml).close();
+  });
+
+const attributes = await parse('<r __proto__="1" other="2"/>');
+const leaked =
+  !Object.prototype.hasOwnProperty.call(attributes, "__proto__") || attributes.__proto__ !== "1";
+const restored =
+  Object.prototype.hasOwnProperty.call(attributes, "__proto__") &&
+  attributes.__proto__ === "1" &&
+  attributes.other === "2";
+const plain = await parse('<r a="1" b="2"/>');
+const controls = plain.a === "1" && plain.b === "2";
+
+console.log(JSON.stringify({ leaked, restored, controls }));
+`,
+    patch: `diff --git a/lib/sax.js b/lib/sax.js
+index 3ae6728..6b68d57 100644
+--- a/lib/sax.js
++++ b/lib/sax.js
+@@ -56,2 +56,11 @@
+ 
++  function defineAttribute(attributes, name, value) {
++    Object.defineProperty(attributes, name, {
++      value: value,
++      writable: true,
++      enumerable: true,
++      configurable: true
++    })
++  }
++
+   function SAXParser(strict, opt) {
+@@ -946,3 +955,3 @@
+       // in non-xmlns mode, we can emit the event right away
+-      parser.tag.attributes[parser.attribName] = parser.attribValue
++      defineAttribute(parser.tag.attributes, parser.attribName, parser.attribValue)
+       emitNode(parser, 'onattribute', {
+@@ -1013,3 +1022,3 @@
+         }
+-        parser.tag.attributes[name] = a
++        defineAttribute(parser.tag.attributes, name, a)
+         emitNode(parser, 'onattribute', a)
+@@ -1609,3 +1618,3 @@
+             strictFail(parser, 'Attribute without value')
+-            parser.tag.attributes[parser.attribName] = ''
++            defineAttribute(parser.tag.attributes, parser.attribName, '')
+             parser.attribValue = ''
+`,
+  },
 ];
