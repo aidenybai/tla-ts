@@ -252103,4 +252103,182 @@ index 2877810..c842395 100644
      } else if(e.name === 'subjectKeyIdentifier') {
 `,
   },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-crl-distribution-points-unparsed",
+    title: "a CRL Distribution Points extension was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the CRL Distribution Points extension and kept its critical flag but not the URI it carries, so the address of a certificate's revocation list stayed in the raw DER.",
+    example:
+      "The extension names where the issuing CA publishes the list a verifier must check before trusting a certificate. The parser decodes key usage, basic constraints, alternative names and key identifiers; for distribution points it kept `{id, critical, value, name}`, so a caller could not fetch the list without decoding the extension again.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix walks the distribution point, its `[0]` wrapper and the `fullName` general names, and records each URI under `distributionPoints`.",
+    action: "readDistributionPoints()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsDistributionPoints",
+    property:
+      "The record parses an embedded certificate whose distribution point is `http://example.com/crl.pem` and reads the extension. `readsDistributionPoints` requires that URI to be returned for the single distribution point.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readDistributionPoints>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readDistributionPoints = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsDistributionPoints = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURWVENDQWoyZ0F3SUJBZ0lVZG8rNGZJYXlaSmJpcHlIUVRvUWs0TmNaN1Q0d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZqRVVNQklHQTFVRUF3d0xZMlJ3TG1WNFlXMXdiR1V3SGhjTk1qWXhNakUxTURJek5EVTBXaGNOTXpZeApNakV5TURJek5EVTBXakFXTVJRd0VnWURWUVFEREF0alpIQXVaWGhoYlhCc1pUQ0NBU0l3RFFZSktvWklodmNOCkFRRUJCUUFEZ2dFUEFEQ0NBUW9DZ2dFQkFMZTEvVU00MHR6MmRtdXA4OVJIM1dhTDJSc3VTQ3B5TTUvWDZEYXAKWkN5bC9HeTdIZy9MWGF1c0JOT00rWGxRSWorR1FlZGFHRVR0Vkt0L0VmQzN2NUtWSm45N2xXdEg3d1oyS2hZNQpSdlp0NG1HOXE1TnlUa0FVbEZ3MUxKNm5mSlpIalVyVUM4OHBQRHFic3dSanA4N3Vyb0x4OHNwRmszMEh4TXRYCkdvNUh1empBOVlOcEsyako2ZnhmblpwMzIrYytOaEZWVUJWRkQ0OGlnWlNVNk5kU3NqbjVYTWc3a0hraUpaSEMKaW9uSitMMUhpb2VKdzYxUy9tNjdPYTJDb09JMXZhZUNFOWdtKzd0TFc2bGpqbmx6T1ZrdGRkMUxDdXBtRjhocQpQNDlWUHZPQUZWeFltUHpod2VCeU10RmJUdlJnQXE4UzBjdUpUOGE5WUxmUWFoOENBd0VBQWFPQm1qQ0JsekFNCkJnTlZIUk1CQWY4RUFqQUFNQ3NHQTFVZEh3UWtNQ0l3SUtBZW9CeUdHbWgwZEhBNkx5OWxlR0Z0Y0d4bExtTnYKYlM5amNtd3VjR1Z0TUZvR0NDc0dBUVVGQndFQkJFNHdUREFqQmdnckJnRUZCUWN3QVlZWGFIUjBjRG92TDI5agpjM0F1WlhoaGJYQnNaUzVqYjIwd0pRWUlLd1lCQlFVSE1BS0dHV2gwZEhBNkx5OWxlR0Z0Y0d4bExtTnZiUzlqCllTNWpaWEl3RFFZSktvWklodmNOQVFFTEJRQURnZ0VCQUhpbnZZTk4zMWFYMU5LcGIxSFlXaFJJUVBvRmxQcDMKSE1yMXFFRDRLSnlkcC90RUQ4SGQ4YUhEVWNiSTV5YS9ScWd4UGtxOFFDMXhERW1ZbVhrRUMvc3FETFFVeEVhRwpjK0xzZDdJU1crcG11a2liVzE2K0lEblREWGx5S2o5eXpqOEFiRlpsVi9LYkxrRkoyZkZGRWhwOWZmQ2o4cjA0ClcySHRxMDArLzQzYWhHYkdtSnIrdHBpWDFvYytxK1JMUFlmT0JVK0xXVDZHaU5QV0xYVmQwTTQxeFp4NUpaY1UKRUpvWkdBTkJJK3p5dEVZZlYyZ3I3a2FOQnEzSTAwUnVNUTZzMlAyb3pZV21wMmd5aGo1MDRYZkEraVhvMDk0MApoODUrVGJ2TzAvQXBIVHZudTcyVlBuSnk5Nm5QeUFsVXp6VXl3V21YaUthWjRoT3d5cG9yNlYwPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("cRLDistributionPoints");
+
+const parsed =
+  extension !== undefined &&
+  Array.isArray(extension.distributionPoints) &&
+  extension.distributionPoints.length === 1 &&
+  Array.isArray(extension.distributionPoints[0].uris) &&
+  extension.distributionPoints[0].uris[0] === "http://example.com/crl.pem";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..e90b722 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,23 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'cRLDistributionPoints') {
++      // handle cRLDistributionPoints
++      e.distributionPoints = [];
++      var ev = asn1.fromDer(e.value);
++      for(var di = 0; di < ev.value.length; ++di) {
++        var point = ev.value[di];
++        var uris = [];
++        for(var pi = 0; pi < point.value.length; ++pi) {
++          var distributionPoint = point.value[pi];
++          if(distributionPoint.type !== 0) { continue; }
++          for(var fi = 0; fi < distributionPoint.value.length; ++fi) {
++            var fullName = distributionPoint.value[fi];
++            if(fullName.type !== 0) { continue; }
++            for(var gi = 0; gi < fullName.value.length; ++gi) {
++              var general = fullName.value[gi];
++              if(general.type === 6) { uris.push(general.value); }
++            }
++          }
++        }
++        e.distributionPoints.push({uris: uris});
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-authority-info-access-unparsed",
+    title: "an Authority Information Access extension was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the Authority Information Access extension but not the access descriptions inside it, so the OCSP responder and CA issuer addresses could not be read from the parsed view.",
+    example:
+      "The extension tells a verifier where to ask whether a certificate was revoked and where to fetch the issuer's certificate. The parser decodes key usage, basic constraints, alternative names and key identifiers; for authority information access it kept `{id, critical, value, name}`, so both addresses stayed in the raw DER.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix reads each access description's method identifier and general name and records them under `accessDescriptions`.",
+    action: "readAccessDescriptions()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsAccessDescriptions",
+    property:
+      "The record parses an embedded certificate that names an OCSP responder and a CA issuer and reads the extension. `readsAccessDescriptions` requires both method identifiers and both URIs to be returned.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readAccessDescriptions>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readAccessDescriptions = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsAccessDescriptions = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURWVENDQWoyZ0F3SUJBZ0lVZG8rNGZJYXlaSmJpcHlIUVRvUWs0TmNaN1Q0d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZqRVVNQklHQTFVRUF3d0xZMlJ3TG1WNFlXMXdiR1V3SGhjTk1qWXhNakUxTURJek5EVTBXaGNOTXpZeApNakV5TURJek5EVTBXakFXTVJRd0VnWURWUVFEREF0alpIQXVaWGhoYlhCc1pUQ0NBU0l3RFFZSktvWklodmNOCkFRRUJCUUFEZ2dFUEFEQ0NBUW9DZ2dFQkFMZTEvVU00MHR6MmRtdXA4OVJIM1dhTDJSc3VTQ3B5TTUvWDZEYXAKWkN5bC9HeTdIZy9MWGF1c0JOT00rWGxRSWorR1FlZGFHRVR0Vkt0L0VmQzN2NUtWSm45N2xXdEg3d1oyS2hZNQpSdlp0NG1HOXE1TnlUa0FVbEZ3MUxKNm5mSlpIalVyVUM4OHBQRHFic3dSanA4N3Vyb0x4OHNwRmszMEh4TXRYCkdvNUh1empBOVlOcEsyako2ZnhmblpwMzIrYytOaEZWVUJWRkQ0OGlnWlNVNk5kU3NqbjVYTWc3a0hraUpaSEMKaW9uSitMMUhpb2VKdzYxUy9tNjdPYTJDb09JMXZhZUNFOWdtKzd0TFc2bGpqbmx6T1ZrdGRkMUxDdXBtRjhocQpQNDlWUHZPQUZWeFltUHpod2VCeU10RmJUdlJnQXE4UzBjdUpUOGE5WUxmUWFoOENBd0VBQWFPQm1qQ0JsekFNCkJnTlZIUk1CQWY4RUFqQUFNQ3NHQTFVZEh3UWtNQ0l3SUtBZW9CeUdHbWgwZEhBNkx5OWxlR0Z0Y0d4bExtTnYKYlM5amNtd3VjR1Z0TUZvR0NDc0dBUVVGQndFQkJFNHdUREFqQmdnckJnRUZCUWN3QVlZWGFIUjBjRG92TDI5agpjM0F1WlhoaGJYQnNaUzVqYjIwd0pRWUlLd1lCQlFVSE1BS0dHV2gwZEhBNkx5OWxlR0Z0Y0d4bExtTnZiUzlqCllTNWpaWEl3RFFZSktvWklodmNOQVFFTEJRQURnZ0VCQUhpbnZZTk4zMWFYMU5LcGIxSFlXaFJJUVBvRmxQcDMKSE1yMXFFRDRLSnlkcC90RUQ4SGQ4YUhEVWNiSTV5YS9ScWd4UGtxOFFDMXhERW1ZbVhrRUMvc3FETFFVeEVhRwpjK0xzZDdJU1crcG11a2liVzE2K0lEblREWGx5S2o5eXpqOEFiRlpsVi9LYkxrRkoyZkZGRWhwOWZmQ2o4cjA0ClcySHRxMDArLzQzYWhHYkdtSnIrdHBpWDFvYytxK1JMUFlmT0JVK0xXVDZHaU5QV0xYVmQwTTQxeFp4NUpaY1UKRUpvWkdBTkJJK3p5dEVZZlYyZ3I3a2FOQnEzSTAwUnVNUTZzMlAyb3pZV21wMmd5aGo1MDRYZkEraVhvMDk0MApoODUrVGJ2TzAvQXBIVHZudTcyVlBuSnk5Nm5QeUFsVXp6VXl3V21YaUthWjRoT3d5cG9yNlYwPQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("authorityInfoAccess");
+
+const descriptions = extension === undefined ? [] : (extension.accessDescriptions ?? []);
+const method = (entry, oid) => entry !== undefined && entry.method === oid;
+
+const parsed =
+  descriptions.length === 2 &&
+  method(descriptions[0], "1.3.6.1.5.5.7.48.1") &&
+  descriptions[0].location.value === "http://ocsp.example.com" &&
+  method(descriptions[1], "1.3.6.1.5.5.7.48.2") &&
+  descriptions[1].location.value === "http://example.com/ca.cer";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..579b157 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,16 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'authorityInfoAccess') {
++      // handle authorityInfoAccess
++      e.accessDescriptions = [];
++      var ev = asn1.fromDer(e.value);
++      for(var ai = 0; ai < ev.value.length; ++ai) {
++        var description = ev.value[ai];
++        e.accessDescriptions.push({
++          method: asn1.derToOid(description.value[0].value),
++          location: {
++            type: description.value[1].type,
++            value: description.value[1].value
++          }
++        });
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
 ];
