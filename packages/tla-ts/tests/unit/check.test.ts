@@ -7125,6 +7125,42 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]).toEqual(["invariant-violation", "Positive", ["1"]]);
   });
 
+  it("checks every binding of a quantified invariant under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSafe == \\A i \\in 0..2 : [](x <= i)\n====",
+      config: "INIT Init\nNEXT Next\nPROPERTY Safe",
+      coverage: 1,
+    });
+    expect([result.status, result.violation?.trace.map((step) => step.state.x)]).toEqual([
+      "invariant-violation",
+      [0, 1],
+    ]);
+    expect(
+      result.coverage?.relations
+        .filter((relation) => relation.kind === "invariant")
+        .map((relation) => relation.expressions[0].count),
+    ).toEqual([2, 1, 1]);
+  });
+
+  it.each([undefined, 1])(
+    "reports both names of a substituted invariant in order with -continue and coverage %s",
+    async (coverage) => {
+      const names: string[] = [];
+      await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == x > 0\nBad == x = 2\n====",
+        config: "INIT Init\nNEXT Next\nCONSTANT Bad <- Inv\nINVARIANT Inv Bad",
+        isContinued: true,
+        coverage,
+        onProgress: (progress) => {
+          if (progress.kind === "violation") names.push(progress.violation.name);
+        },
+      });
+      expect(names).toEqual(["Inv", "Bad"]);
+    },
+  );
+
   it("counts the coverage of each invariant it checks in an initial state under -continue", async () => {
     const result = await check({
       source:

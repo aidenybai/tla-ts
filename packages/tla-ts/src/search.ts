@@ -236,9 +236,13 @@ interface CoveredCheck {
 type InvariantParent = Value[] | "unchecked" | undefined;
 
 interface StateCheck extends NamedExpression {
+  conjuncts: StateConjunct[];
+}
+
+interface StateConjunct {
+  expression: Expression;
   variables: number[] | undefined;
   membership: Membership | undefined;
-  predicate: Expression;
 }
 
 interface Membership {
@@ -866,28 +870,25 @@ const getPredicate = (expression: Expression, environment: Environment) => {
 };
 
 const getStateChecks = (named: NamedExpression[], environment: Environment): StateCheck[] =>
-  named.flatMap((item) => {
+  named.map((item) => {
     const predicate = getPredicate(item.expression, environment);
     const isInnerImpure =
       item.scope === undefined && getReadVariables(predicate, environment) === undefined;
     // TLC evaluates an invariant whole, so one that prints isn't split into conjuncts.
-    return (isInnerImpure ? [predicate] : getConjuncts(item.expression, environment)).map(
-      (expression) => {
-        const variables =
-          item.scope === undefined ? getReadVariables(expression, environment) : undefined;
-        return {
-          name: item.name,
-          expression,
-          scope: item.scope,
-          variables,
-          membership: getMembership(expression, variables, environment),
-          predicate,
-        };
-      },
-    );
+    const expressions = isInnerImpure ? [predicate] : getConjuncts(item.expression, environment);
+    const conjuncts = expressions.map((expression) => {
+      const variables =
+        item.scope === undefined ? getReadVariables(expression, environment) : undefined;
+      return {
+        expression,
+        variables,
+        membership: getMembership(expression, variables, environment),
+      };
+    });
+    return { name: item.name, expression: predicate, scope: item.scope, conjuncts };
   });
 
-const isUnchangedFor = (stateCheck: StateCheck, state: State, parent: Value[] | undefined) => {
+const isUnchangedFor = (stateCheck: StateConjunct, state: State, parent: Value[] | undefined) => {
   const variables = stateCheck.variables;
   if (!parent || !variables) return false;
   for (let index = 0; index < variables.length; index++) {
@@ -1051,9 +1052,9 @@ const getExpectedValue = (kind: string, expression: Expression, environment: Env
 const getExpectedBoolean = (expression: Expression, environment: Environment) =>
   getExpectedValue("boolean", expression, environment);
 
-const holdsAsConjunct = (check: StateCheck, context: Context) =>
-  holdsLikeTlc(check.expression, context, (expression, environment) => {
-    if (check.predicate !== check.expression) holdsLikeTlc(check.predicate, context);
+const holdsAsConjunct = (conjunct: StateConjunct, predicate: Expression, context: Context) =>
+  holdsLikeTlc(conjunct.expression, context, (expression, environment) => {
+    if (predicate !== expression) holdsLikeTlc(predicate, context);
     return getExpectedBoolean(expression, environment);
   });
 
@@ -1476,9 +1477,6 @@ export const createSearch = (
     environment,
   );
   const invariants = [...checkedInvariants, ...runtimeChecks];
-  const invariantPredicates = [
-    ...new Map(invariants.map((invariant) => [invariant.predicate, invariant])).values(),
-  ];
   // Deviation from TLC: a constraint whose literal body has a [Mod] value, or that a substituted name reaches, throws a ClassCastException.
   const namedConstraints = getNamedExpressions(
     "constraint",
@@ -1518,21 +1516,9 @@ export const createSearch = (
     ...getCoveredChecks("invariant", configInvariants),
     ...getCoveredChecks("invariant", properties.invariants, false),
   ];
-  const coveredInvariantChecks = new Map(
-    [...configInvariants, ...properties.invariants].map((item, index) => [
-      getPredicate(item.expression, environment),
-      coveredInvariants[index],
-    ]),
-  );
   // Deviation from TLC: CostModelCreator casts the Action it stored on an action constraint to an OpDefNode, so naming one operator as both kinds of constraint crashes TLC under -coverage.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
-  const coveredConstraintChecks = new Map(
-    coveredConstraints.map((check) => [check.expression, check]),
-  );
-  const constraintPredicates = [
-    ...new Map(constraints.map((constraint) => [constraint.predicate, constraint])).values(),
-  ];
   const coveredInitialPredicates = getCoveredChecks("implied", properties.initialPredicates, false);
   const coveredActionProperties = getCoveredChecks(
     "implied",
@@ -1566,10 +1552,10 @@ export const createSearch = (
     return isHeld;
   };
   const isInReplayedModel = (state: Value[], next: State, tracing: Environment) => {
-    const isStateInModel = constraintPredicates.every((constraint) =>
+    const isStateInModel = constraints.every((constraint, index) =>
       holdsConstraint(
-        coveredConstraintChecks.get(constraint.predicate),
-        constraint.predicate,
+        coveredConstraints[index],
+        constraint.expression,
         getContext(tracing, next, undefined, constraint.scope),
       ),
     );
@@ -1677,39 +1663,34 @@ export const createSearch = (
           `Evaluating invariant ${name} failed.`,
         )
       : error;
-  const isViolated = (invariant: StateCheck, state: Value[], parent: InvariantParent) => {
+  const isViolated = (index: number, state: Value[], parent: InvariantParent) => {
+    const invariant = invariants[index];
     const checkedParent = parent === "unchecked" ? undefined : parent;
-    if (isUnchangedFor(invariant, state, checkedParent)) return false;
     try {
-      const context = getContext(environment, state, undefined, invariant.scope);
-      const membership = invariant.membership;
-      return checkedParent && membership
-        ? !isUpdatedElementOf(
-            state[membership.variable],
-            checkedParent[membership.variable],
-            evaluate(membership.set, context),
-          )
-        : !holdsAsConjunct(invariant, context);
+      const covered = coveredInvariants[index];
+      if (coverage && covered) {
+        const value = evaluateCovered(coverage, covered, state, undefined);
+        if (typeof value === "boolean") return !value;
+      }
+      for (let position = 0; position < invariant.conjuncts.length; position++) {
+        const conjunct = invariant.conjuncts[position];
+        if (isUnchangedFor(conjunct, state, checkedParent)) continue;
+        const context = getContext(environment, state, undefined, invariant.scope);
+        const membership = conjunct.membership;
+        const isHeld =
+          checkedParent && membership
+            ? isUpdatedElementOf(
+                state[membership.variable],
+                checkedParent[membership.variable],
+                evaluate(membership.set, context),
+              )
+            : holdsAsConjunct(conjunct, invariant.expression, context);
+        if (!isHeld) return true;
+      }
+      return false;
     } catch (error) {
       throw getInvariantError(error, invariant.name, parent);
     }
-  };
-  const isPredicateViolated = (predicate: StateCheck, state: Value[], parent: InvariantParent) => {
-    const covered = coveredInvariantChecks.get(predicate.predicate);
-    if (coverage && covered) {
-      try {
-        const value = evaluateCovered(coverage, covered, state, undefined);
-        if (typeof value === "boolean") return !value;
-      } catch (error) {
-        throw getInvariantError(error, predicate.name, parent);
-      }
-    }
-    for (let index = 0; index < invariants.length; index++) {
-      const invariant = invariants[index];
-      if (invariant.predicate === predicate.predicate && isViolated(invariant, state, parent))
-        return true;
-    }
-    return false;
   };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
   runtime.getFingerprint = getTlcStateFingerprint;
@@ -1866,8 +1847,8 @@ export const createSearch = (
               [
                 ...(spec.init ? [spec.init] : []),
                 ...(spec.next ? [spec.next] : []),
-                ...invariantPredicates.map((invariant) => invariant.predicate),
-                ...constraintPredicates.map((constraint) => constraint.predicate),
+                ...invariants.map((invariant) => invariant.expression),
+                ...constraints.map((constraint) => constraint.expression),
                 ...actionConstraints.map((constraint) => constraint.expression),
                 ...properties.initialPredicates.map((predicate) => predicate.expression),
                 ...properties.actionProperties.flatMap((property) => [
@@ -1894,10 +1875,8 @@ export const createSearch = (
         ) ||
         (properties.liveness.length > 0 && (liveness === undefined || view !== undefined));
       if (isInterpreted || spec.init === undefined || spec.next === undefined) return undefined;
-      const invariantExpressions = invariantPredicates.map((invariant) => invariant.predicate);
-      const constraintExpressions = [
-        ...new Set(constraints.map((constraint) => constraint.predicate)),
-      ];
+      const invariantExpressions = invariants.map((invariant) => invariant.expression);
+      const constraintExpressions = constraints.map((constraint) => constraint.expression);
       const actionConstraintExpressions = actionConstraints.map(
         (constraint) => constraint.expression,
       );
@@ -1968,22 +1947,14 @@ export const createSearch = (
         ? BigInt(String(fingerprintState[0]))
         : getViewFingerprint(fingerprintState),
     findViolatedInvariant: (state, parent) => {
-      const checks = coverage === undefined ? invariants : invariantPredicates;
-      for (let index = 0; index < checks.length; index++) {
-        const check = checks[index];
-        if (
-          coverage === undefined
-            ? isViolated(check, state, parent)
-            : isPredicateViolated(check, state, parent)
-        )
-          return check;
+      for (let index = 0; index < invariants.length; index++) {
+        if (isViolated(index, state, parent)) return invariants[index];
       }
       return undefined;
     },
     forEachViolatedInvariant: (state, onViolated) => {
-      for (const predicate of invariantPredicates) {
-        if (!isPredicateViolated(predicate, state, undefined)) continue;
-        onViolated(predicate);
+      for (let index = 0; index < invariants.length; index++) {
+        if (isViolated(index, state, undefined)) onViolated(invariants[index]);
       }
     },
     checkReplayedInitialState: (state, tracing, addFingerprint, onViolated) => {
@@ -1992,10 +1963,10 @@ export const createSearch = (
         expression: Expression,
         scope: Scope | undefined,
       ) => holdsReplayed(covered, expression, getContext(tracing, state, undefined, scope));
-      const isInModel = constraintPredicates.every((constraint) =>
+      const isInModel = constraints.every((constraint, index) =>
         holdsConstraint(
-          coveredConstraintChecks.get(constraint.predicate),
-          constraint.predicate,
+          coveredConstraints[index],
+          constraint.expression,
           getContext(tracing, state, undefined, constraint.scope),
         ),
       );
@@ -2003,9 +1974,9 @@ export const createSearch = (
         trackPossible(statePossible, runtime, getContext(tracing, state, undefined));
         addFingerprint();
       }
-      for (const invariant of invariantPredicates) {
-        const covered = coveredInvariantChecks.get(invariant.predicate);
-        if (holdsIn(covered, invariant.predicate, invariant.scope)) continue;
+      for (let index = 0; index < invariants.length; index++) {
+        const invariant = invariants[index];
+        if (holdsIn(coveredInvariants[index], invariant.expression, invariant.scope)) continue;
         onViolated({ status: "invariant-violation", name: invariant.name });
       }
       const predicate = properties.initialPredicates.find(
@@ -2019,11 +1990,11 @@ export const createSearch = (
       // TLC checks the invariants of a successor it has not seen, even outside the model.
       const isUnseen = isInModel ? addFingerprint() : true;
       const invariant = isUnseen
-        ? invariantPredicates.find(
-            (predicate) =>
+        ? invariants.find(
+            (predicate, index) =>
               !holdsReplayed(
-                coveredInvariantChecks.get(predicate.predicate),
-                predicate.predicate,
+                coveredInvariants[index],
+                predicate.expression,
                 getContext(tracing, next, undefined, predicate.scope),
               ),
           )
@@ -2041,13 +2012,26 @@ export const createSearch = (
       );
       return !property || isGoingOnAfter({ status: "liveness-violation", name: property.name });
     },
-    satisfiesConstraints: (state, parent) =>
-      satisfiesCovered(coveredConstraints, state) ??
-      constraints.every(
-        (constraint) =>
-          isUnchangedFor(constraint, state, parent) ||
-          holdsAsConjunct(constraint, getContext(environment, state, undefined)),
-      ),
+    satisfiesConstraints: (state, parent) => {
+      const covered = satisfiesCovered(coveredConstraints, state);
+      if (covered !== undefined) return covered;
+      for (let index = 0; index < constraints.length; index++) {
+        const constraint = constraints[index];
+        for (let position = 0; position < constraint.conjuncts.length; position++) {
+          const conjunct = constraint.conjuncts[position];
+          if (isUnchangedFor(conjunct, state, parent)) continue;
+          if (
+            !holdsAsConjunct(
+              conjunct,
+              constraint.expression,
+              getContext(environment, state, undefined),
+            )
+          )
+            return false;
+        }
+      }
+      return true;
+    },
     findFailedInitialPredicate,
     findViolatedActionProperty: (state, next) =>
       properties.actionProperties.find((property, index) => {
@@ -2081,11 +2065,11 @@ export const createSearch = (
       actionConstraints.every((constraint) => holdsActionConstraint(constraint, state, next)),
     getExcludingConstraints: (state, next) =>
       [
-        ...namedConstraints.filter(
+        ...constraints.filter(
           (constraint, index) =>
             !holdsConstraint(
               coveredConstraints[index],
-              getPredicate(constraint.expression, environment),
+              constraint.expression,
               getContext(environment, next, undefined),
             ),
         ),
