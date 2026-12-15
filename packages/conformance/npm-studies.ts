@@ -292918,4 +292918,424 @@ index 02a4261..48866ac 100644
          }
 `,
   },
+  {
+    name: "knex-raw-old",
+    version: "3.3.0",
+    file: "lib/formatter/rawFormatter.js",
+    line: 13,
+    project: "knex",
+    slug: "knex-raw-placeholder",
+    title: "a question mark inside quoted sql text counts as a binding",
+    summary:
+      "both the raw formatter and the postgres binding pass scan a fragment with a pattern, so a question mark inside a string literal or a comment consumes a value. A raw fragment that mentions one throws a binding count error before it reaches the server, and the text cannot be written without a phantom binding, so the query that names the literal character is impossible to express. No CVE covers 3.3.0.",
+    example:
+      "the record compiles a raw fragment whose string literal holds a question mark, then an identifier binding, the backslash escape and a plain query. On 3.3.0 the fragment throws a binding count error or loses its literal; with the record's patch it compiles with one binding and a correct postgres placeholder, and the three controls keep their sql.",
+    cause:
+      "the scan has no notion of quoting, so every question mark in the text is a placeholder. The patch maps only the code between quotes and comments, and both passes use it.",
+    action: "recordRawPlaceholder()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "countsOnlyPlaceholders",
+    property:
+      "the record compiles four fragments, and `countsOnlyPlaceholders` requires the quoted question mark to stay literal while the identifier, escape and plain controls keep their sql and bindings.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <recordRawPlaceholder>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-knex.mjs",
+    dependencies: [
+      "colorette@2.0.19",
+      "commander@10.0.1",
+      "debug@4.3.4",
+      "escalade@3.2.0",
+      "esm@3.2.25",
+      "get-package-type@0.1.0",
+      "getopts@2.3.0",
+      "interpret@2.2.0",
+      "lodash@4.18.1",
+      "pg-connection-string@2.9.1",
+      "rechoir@0.8.0",
+      "resolve-from@5.0.0",
+      "tarn@3.1.2",
+      "tildify@2.0.0",
+      "pg@8.23.1",
+      "mysql@2.18.1",
+      "mysql2@3.27.0",
+      "mariadb@3.5.5",
+      "tedious@20.4.4",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const recordRawPlaceholder = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const countsOnlyPlaceholders = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const knex = loaded.knex;
+
+const pg = knex({ client: "pg" });
+
+let isThrown = false;
+let querySql = null;
+let queryBindings = null;
+
+try {
+  const compiled = pg("t").whereRaw("kind in ('?', ?)", ["a"]);
+  const query = compiled.toSQL();
+  querySql = query.sql;
+  queryBindings = query.bindings;
+} catch (error) {
+  isThrown = true;
+}
+
+const expectedSql = "select * from \\"t\\" where kind in ('?', ?)";
+const expectedPgSql = "select * from \\"t\\" where kind in ('?', $1)";
+const expectedBindings = JSON.stringify(["a"]);
+const isFixedSql =
+  !isThrown && querySql === expectedSql && JSON.stringify(queryBindings) === expectedBindings;
+const isFixedPgSql = isFixedSql && pg.client.positionBindings(querySql) === expectedPgSql;
+
+const identifierControl = pg("t").whereRaw("?? = ?", ["a.b", 1]).toSQL();
+const escapeControl = pg("t").whereRaw("a = \\\\? and b = ?", [1]).toSQL();
+const normalControl = pg("t").select("b").where("a", 1).toSQL();
+
+const controls =
+  identifierControl.sql === 'select * from "t" where "a"."b" = ?' &&
+  JSON.stringify(identifierControl.bindings) === JSON.stringify([1]) &&
+  pg.client.positionBindings(identifierControl.sql) === 'select * from "t" where "a"."b" = $1' &&
+  pg.client.positionBindings(escapeControl.sql) === 'select * from "t" where a = ? and b = $1' &&
+  JSON.stringify(escapeControl.bindings) === JSON.stringify([1]) &&
+  normalControl.sql === 'select "b" from "t" where "a" = ?' &&
+  JSON.stringify(normalControl.bindings) === JSON.stringify([1]);
+
+const leaked = !isFixedSql || !isFixedPgSql;
+const fixed = isFixedSql && isFixedPgSql;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/dialects/postgres/index.js b/lib/dialects/postgres/index.js
+index 49886764..4b8a3f65 100644
+--- a/lib/dialects/postgres/index.js
++++ b/lib/dialects/postgres/index.js
+@@ -17,2 +17,3 @@ const SchemaCompiler = require('./schema/pg-compiler');
+ const { makeEscape } = require('../../util/string');
++const { mapCode } = require('../../formatter/sqlText');
+ const { isString } = require('../../util/is');
+@@ -177,9 +178,11 @@ class Client_PG extends Client {
+     let questionCount = 0;
+-    return sql.replace(/(\\\\*)(\\?)/g, function (match, escapes) {
+-      if (escapes.length % 2) {
+-        return '?';
+-      } else {
+-        questionCount++;
+-        return \`$\${questionCount}\`;
+-      }
++    return mapCode(sql, function (codeSql) {
++      return codeSql.replace(/(\\\\*)(\\?)/g, function (match, escapes) {
++        if (escapes.length % 2) {
++          return '?';
++        } else {
++          questionCount++;
++          return \`$\${questionCount}\`;
++        }
++      });
+     });
+diff --git a/lib/formatter/rawFormatter.js b/lib/formatter/rawFormatter.js
+index 800fcbfc..65aac2de 100644
+--- a/lib/formatter/rawFormatter.js
++++ b/lib/formatter/rawFormatter.js
+@@ -1 +1,2 @@
++const { mapCode } = require('./sqlText');
+ const { columnize } = require('./wrappingFormatter');
+@@ -12,13 +13,15 @@ function replaceRawArrBindings(raw, client) {
+ 
+-  const sql = raw.sql.replace(/\\\\?\\?\\??/g, function (match) {
+-    if (match === '\\\\?') {
+-      return match;
+-    }
++  const sql = mapCode(raw.sql, function (codeSql) {
++    return codeSql.replace(/\\\\?\\?\\??/g, function (match) {
++      if (match === '\\\\?') {
++        return match;
++      }
+ 
+-    const value = values[index++];
++      const value = values[index++];
+ 
+-    if (match === '??') {
+-      return columnize(value, builder, client, bindingsHolder);
+-    }
+-    return client.parameter(value, builder, bindingsHolder);
++      if (match === '??') {
++        return columnize(value, builder, client, bindingsHolder);
++      }
++      return client.parameter(value, builder, bindingsHolder);
++    });
+   });
+diff --git a/lib/formatter/sqlText.js b/lib/formatter/sqlText.js
+new file mode 100644
+index 00000000..a344a2a6
+--- /dev/null
++++ b/lib/formatter/sqlText.js
+@@ -0,0 +1,66 @@
++const QUOTE_CHARS = ["'", '"', '\`'];
++
++function findLiteralEnd(sql, start) {
++  const char = sql[start];
++  const afterDashes = sql[start + 2];
++  const isDashComment =
++    char === '-' &&
++    sql[start + 1] === '-' &&
++    (afterDashes === undefined || /\\s/.test(afterDashes));
++  const isHashComment =
++    char === '#' && (start === 0 || /\\s/.test(sql[start - 1]));
++
++  if (isDashComment || isHashComment) {
++    const lineEnd = sql.indexOf('\\n', start);
++
++    return lineEnd === -1 ? sql.length : lineEnd + 1;
++  }
++
++  if (char === '/' && sql[start + 1] === '*') {
++    const commentEnd = sql.indexOf('*/', start + 2);
++
++    return commentEnd === -1 ? sql.length : commentEnd + 2;
++  }
++
++  if (!QUOTE_CHARS.includes(char)) {
++    return -1;
++  }
++
++  let index = start + 1;
++
++  while (index < sql.length) {
++    if (sql[index] === '\\\\' && char !== '\`') {
++      index += 2;
++    } else if (sql[index] !== char) {
++      index++;
++    } else if (sql[index + 1] === char) {
++      index += 2;
++    } else {
++      return index + 1;
++    }
++  }
++
++  return sql.length;
++}
++
++function mapCode(sql, map) {
++  let result = '';
++  let codeStart = 0;
++  let index = 0;
++
++  while (index < sql.length) {
++    const literalEnd = findLiteralEnd(sql, index);
++
++    if (literalEnd === -1) {
++      index++;
++    } else {
++      result += map(sql.slice(codeStart, index)) + sql.slice(index, literalEnd);
++      index = literalEnd;
++      codeStart = literalEnd;
++    }
++  }
++
++  return result + map(sql.slice(codeStart));
++}
++
++module.exports = { mapCode };
+`,
+  },
+  {
+    name: "sequelize-quote-old",
+    version: "6.37.8",
+    file: "src/dialects/postgres/query-generator.js",
+    line: 940,
+    project: "sequelize",
+    slug: "sequelize-identifier-quote",
+    title: "an identifier loses the quote character it contains",
+    summary:
+      "the identifier quoter removes every copy of the dialect quote character before wrapping the name once, so a column whose name contains that character is quoted as a different name. A query then reads or writes another column when the shortened name exists, and fails otherwise, so a model attribute that holds the quote character points at the wrong data in three dialects. No CVE covers 6.37.8.",
+    example:
+      "the record quotes a name containing the dialect quote character and builds a select through it in the postgres, mysql and sqlite dialects, then checks a plain name, a dotted name, the star and an already wrapped name. On 6.37.8 the hostile name loses its quote; with the record's patch it is doubled, and the four controls keep their quoted forms.",
+    cause:
+      "a global replace deletes the quote character instead of doubling it. The patch removes one wrapping layer when the name is already wrapped and doubles the characters that remain.",
+    action: "recordIdentifier()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "quotesIdentifierOnce",
+    property:
+      "the record quotes names in three dialects and runs four controls in each, and `quotesIdentifierOnce` requires every hostile name to keep its doubled quote while the plain, dotted, star and wrapped forms keep their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <recordIdentifier>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: [
+      "debug@4.4.3",
+      "dottie@2.0.7",
+      "inflection@1.13.4",
+      "lodash@4.18.1",
+      "moment@2.31.0",
+      "moment-timezone@0.5.48",
+      "pg-connection-string@2.14.1",
+      "retry-as-promised@7.1.1",
+      "semver@7.8.6",
+      "sequelize-pool@7.1.0",
+      "toposort-class@1.0.1",
+      "uuid@8.3.2",
+      "validator@13.15.35",
+      "mysql2@3.27.0",
+      "wkx@0.5.0",
+      "pg@8.23.1",
+      "pg-hstore@2.3.4",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const recordIdentifier = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const quotesIdentifierOnce = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Sequelize = loaded.Sequelize ?? loaded.default ?? loaded;
+
+const tick = String.fromCharCode(96);
+const quoteChars = { postgres: '"', mysql: tick, sqlite: tick };
+const dialects = Object.keys(quoteChars);
+
+const check = (dialect) => {
+  const sequelize = new Sequelize("db", "user", "pass", { dialect, logging: false });
+  const generator = sequelize.getQueryInterface().queryGenerator;
+  const quoteChar = quoteChars[dialect];
+  const hostile = "a" + quoteChar + "b";
+  const quotedHostile = quoteChar + "a" + quoteChar + quoteChar + "b" + quoteChar;
+  const quotedPlain = quoteChar + "a" + quoteChar;
+  const quotedTable = quoteChar + "items" + quoteChar;
+
+  return {
+    single: generator.quoteIdentifier(hostile),
+    select: generator.selectQuery("items", { where: { [hostile]: 1 }, limit: 1 }),
+    expectedWhere: "WHERE " + quotedTable + "." + quotedHostile,
+    expectedSingle: quotedHostile,
+    plain: generator.quoteIdentifier("a"),
+    dotted: generator.quoteIdentifiers("a.b"),
+    star: generator.quoteIdentifier("*"),
+    wrapped: generator.quoteIdentifier(quotedPlain),
+    quotedPlain,
+    quotedDotted: quoteChar + "a" + quoteChar + "." + quoteChar + "b" + quoteChar,
+  };
+};
+
+const results = dialects.map(check);
+
+const leaked = results.some(
+  (result) => result.single !== result.expectedSingle || !result.select.includes(result.expectedWhere),
+);
+
+const fixed = results.every(
+  (result) => result.single === result.expectedSingle && result.select.includes(result.expectedWhere),
+);
+
+const controls = results.every(
+  (result) =>
+    result.plain === result.quotedPlain &&
+    result.dotted === result.quotedDotted &&
+    result.star === "*" &&
+    result.wrapped === result.quotedPlain,
+);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/dialects/mysql/query-generator.js b/src/dialects/mysql/query-generator.js
+index 13c549b5d..5fc95dd80 100644
+--- a/src/dialects/mysql/query-generator.js
++++ b/src/dialects/mysql/query-generator.js
+@@ -589,3 +589,9 @@ class MySQLQueryGenerator extends AbstractQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const isWrapped =
++      identifier.length > 1 &&
++      identifier.startsWith('\`') &&
++      identifier.endsWith('\`');
++    const rawIdentifier = isWrapped ? identifier.slice(1, -1) : identifier;
++
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+diff --git a/src/dialects/postgres/query-generator.js b/src/dialects/postgres/query-generator.js
+index 0cf9370ac..3455c9735 100644
+--- a/src/dialects/postgres/query-generator.js
++++ b/src/dialects/postgres/query-generator.js
+@@ -939,3 +939,7 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
+     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
+-    const rawIdentifier = Utils.removeTicks(identifier, '"');
++    const isWrapped =
++      identifier.length > 1 &&
++      identifier.startsWith('"') &&
++      identifier.endsWith('"');
++    const rawIdentifier = isWrapped ? identifier.slice(1, -1) : identifier;
+ 
+@@ -953,3 +957,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
+       // this way. Hence, we strip quotes if we don't want case sensitivity.
+-      return Utils.addTicks(rawIdentifier, '"');
++      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
+     }
+diff --git a/src/dialects/sqlite/query-generator.js b/src/dialects/sqlite/query-generator.js
+index 55bd86445..852cc41c3 100644
+--- a/src/dialects/sqlite/query-generator.js
++++ b/src/dialects/sqlite/query-generator.js
+@@ -480,3 +480,9 @@ class SQLiteQueryGenerator extends MySqlQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const isWrapped =
++      identifier.length > 1 &&
++      identifier.startsWith('\`') &&
++      identifier.endsWith('\`');
++    const rawIdentifier = isWrapped ? identifier.slice(1, -1) : identifier;
++
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+`,
+  },
 ];
