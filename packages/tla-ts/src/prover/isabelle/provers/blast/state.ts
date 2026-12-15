@@ -72,15 +72,15 @@ export const backtrackTo = (choices: Choices): BacktrackSignal => {
 
 export const gensym = (state: BlastState, name: string) => {
   const names = state.names;
-  if (!names.has(name)) {
-    names.set(name, undefined);
+  const last = names.get(name);
+  if (last === undefined && !names.has(name)) {
+    names.set(name, "");
     return name;
   }
-  const initial = bumpInit(name);
-  let current = initial;
-  while (names.has(current)) current = bumpString(names.get(current) ?? current);
-  if (current !== initial) names.set(initial, current);
-  names.set(current, undefined);
+  let current = last === undefined || last === "" ? bumpInit(name) : bumpString(last);
+  while (names.has(current)) current = bumpString(names.get(current) || current);
+  names.set(name, current);
+  names.set(current, "");
   return current;
 };
 

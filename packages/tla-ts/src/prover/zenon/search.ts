@@ -349,23 +349,61 @@ export const search = (
       const popped = removed[0];
       if (popped.materialize !== undefined) popped.materialize(popped);
       const branches = popped.branches;
-      const reduced: Expr[][] = [];
-      let isDead = false;
-      for (let branchIndex = 0; branchIndex < branches.length; branchIndex++) {
-        const reducedBranch = reduceBranch(context, branches[branchIndex]);
-        if (reducedBranch.length === 0) {
-          isDead = true;
-          break;
-        }
-        reduced.push(reducedBranch);
+      const branchCount = branches.length;
+      let reduced: Expr[][];
+      let states: BranchState[];
+      if (branchCount === 0) {
+        statistics.proofNodes++;
+        const leafProof: Proof = {
+          conclusions: popped.conclusions,
+          rule: popped.rule,
+          uses: popped.conclusions,
+          subproofs: [],
+        };
+        if (isGoodLemma(popped.rule)) index.addLemma(leafProof);
+        const closed = unwind(leafProof);
+        if (closed !== undefined) return closed;
+        const frame = stack[stack.length - 1];
+        stack.pop();
+        const result = advance(frame.node, frame.queue, frame.states);
+        if (result !== undefined) return result;
+        break;
       }
-      if (isDead) continue;
-      const searchNode = { ...popped, branches: reduced };
-      const result = advance(
-        searchNode,
-        queue,
-        reduced.map((): BranchState => "open"),
-      );
+      if (branchCount === 1) {
+        const reducedBranch = reduceBranch(context, branches[0]);
+        if (reducedBranch.length === 0) continue;
+        reduced = [reducedBranch];
+        states = ["open"];
+      } else if (branchCount === 2) {
+        const b0 = reduceBranch(context, branches[0]);
+        if (b0.length === 0) continue;
+        const b1 = reduceBranch(context, branches[1]);
+        if (b1.length === 0) continue;
+        reduced = [b0, b1];
+        states = ["open", "open"];
+      } else {
+        reduced = [];
+        states = [];
+        let isDead = false;
+        for (let branchIndex = 0; branchIndex < branchCount; branchIndex++) {
+          const reducedBranch = reduceBranch(context, branches[branchIndex]);
+          if (reducedBranch.length === 0) {
+            isDead = true;
+            break;
+          }
+          reduced.push(reducedBranch);
+          states.push("open");
+        }
+        if (isDead) continue;
+      }
+      const searchNode: Node = {
+        conclusions: popped.conclusions,
+        rule: popped.rule,
+        priority: popped.priority,
+        goalness: popped.goalness,
+        branches: reduced,
+      };
+      const result = advance(searchNode, queue, states);
       if (result !== undefined) return result;
       break;
     }

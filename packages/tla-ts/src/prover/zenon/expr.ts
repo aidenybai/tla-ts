@@ -528,13 +528,13 @@ export const createExpressions = () => {
   const symbolIds = new Map<string, number>();
   let appMask = 1023;
   let appKeys = new Int32Array(1024);
-  let appValues: (AppExpr | undefined)[] = Array.from({ length: 1024 });
+  let appValues: (AppExpr | undefined)[] = [];
+  appValues.length = 1024;
   let appCount = 0;
   let binMask = 4095;
-  let binSym = new Int32Array(4096);
-  let binA = new Int32Array(4096);
-  let binB = new Int32Array(4096);
-  let binVal: (AppExpr | undefined)[] = Array.from({ length: 4096 });
+  let binTriples = new Int32Array(4096 * 4);
+  let binVal: (AppExpr | undefined)[] = [];
+  binVal.length = 4096;
   let binCount = 0;
   let nextId = FALSE.id + 1;
   let createdCount = 0;
@@ -562,7 +562,8 @@ export const createExpressions = () => {
     const nextSize = oldKeys.length * 2;
     const mask = nextSize - 1;
     const nextKeys = new Int32Array(nextSize);
-    const nextValues: (AppExpr | undefined)[] = Array.from({ length: nextSize });
+    const nextValues: (AppExpr | undefined)[] = [];
+    nextValues.length = nextSize;
     for (let index = 0; index < oldValues.length; index++) {
       const value = oldValues[index];
       if (value === undefined) continue;
@@ -578,32 +579,30 @@ export const createExpressions = () => {
   };
 
   const growBinApps = () => {
-    const oldSym = binSym;
-    const oldA = binA;
-    const oldB = binB;
+    const oldTriples = binTriples;
     const oldVal = binVal;
-    const nextSize = oldSym.length * 2;
+    const oldSize = oldVal.length;
+    const nextSize = oldSize * 2;
     const mask = nextSize - 1;
-    const nextSym = new Int32Array(nextSize);
-    const nextA = new Int32Array(nextSize);
-    const nextB = new Int32Array(nextSize);
-    const nextVal: (AppExpr | undefined)[] = Array.from({ length: nextSize });
-    for (let index = 0; index < oldSym.length; index++) {
-      const sym = oldSym[index];
+    const nextTriples = new Int32Array(nextSize * 4);
+    const nextVal: (AppExpr | undefined)[] = [];
+    nextVal.length = nextSize;
+    for (let index = 0; index < oldSize; index++) {
+      const oldBase = index << 2;
+      const sym = oldTriples[oldBase];
       if (sym === 0) continue;
-      const a = oldA[index];
-      const b = oldB[index];
+      const a = oldTriples[oldBase + 1];
+      const b = oldTriples[oldBase + 2];
       let slot = (Math.imul(Math.imul(sym, FNV_PRIME) ^ a, FNV_PRIME) ^ b) & mask;
-      while (nextSym[slot] !== 0) slot = (slot + 1) & mask;
-      nextSym[slot] = sym;
-      nextA[slot] = a;
-      nextB[slot] = b;
+      while (nextTriples[slot << 2] !== 0) slot = (slot + 1) & mask;
+      const nextBase = slot << 2;
+      nextTriples[nextBase] = sym;
+      nextTriples[nextBase + 1] = a;
+      nextTriples[nextBase + 2] = b;
       nextVal[slot] = oldVal[index];
     }
     binMask = mask;
-    binSym = nextSym;
-    binA = nextA;
-    binB = nextB;
+    binTriples = nextTriples;
     binVal = nextVal;
   };
 
@@ -821,17 +820,17 @@ export const createExpressions = () => {
     const firstId = first.id;
     const secondId = second.id;
     const mask = binMask;
-    const syms = binSym;
-    const as = binA;
-    const bs = binB;
+    const triples = binTriples;
     let slot = (Math.imul(Math.imul(symbolId, FNV_PRIME) ^ firstId, FNV_PRIME) ^ secondId) & mask;
+    let base = slot << 2;
     for (;;) {
-      const storedSym = syms[slot];
+      const storedSym = triples[base];
       if (storedSym === 0) break;
-      if (storedSym === symbolId && as[slot] === firstId && bs[slot] === secondId) {
+      if (storedSym === symbolId && triples[base + 1] === firstId && triples[base + 2] === secondId) {
         return binVal[slot] as AppExpr;
       }
       slot = (slot + 1) & mask;
+      base = slot << 2;
     }
     const freeVars =
       first.freeVars.length === 0
@@ -861,9 +860,9 @@ export const createExpressions = () => {
       metas,
       negation: undefined,
     };
-    syms[slot] = symbolId;
-    as[slot] = firstId;
-    bs[slot] = secondId;
+    triples[base] = symbolId;
+    triples[base + 1] = firstId;
+    triples[base + 2] = secondId;
     binVal[slot] = result;
     if (++binCount * 2 > mask) growBinApps();
     createdCount++;
