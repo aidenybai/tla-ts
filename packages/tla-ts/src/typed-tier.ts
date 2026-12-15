@@ -67,8 +67,11 @@ import {
   getFingerprintTables,
   getExtension,
   getPairExtension,
+  getQuadExtension,
   getRecordHeaderExtension,
   getRecordHeaderValueExtension,
+  getRecordTwoFieldExtension,
+  getZeroRunTable,
   getZeroRunTables,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
@@ -208,6 +211,7 @@ interface Compiled {
   emit: () => string;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
+  recordParts?: () => { prefix: number[]; items: string[] } | undefined;
 }
 
 const isInfallible = (compiled: Compiled) => compiled.isInfallible?.() === true;
@@ -302,6 +306,8 @@ interface TypedLasso extends Lasso {
 const UNSUPPORTED = { reason: "unsupported" };
 const DEOPT = { reason: "deopt" };
 const WIDE = { reason: "wide" };
+const REC_WIDE = { reason: "rec-wide" };
+const FN_WIDE = { reason: "fn-wide" };
 const SPARSE = { reason: "sparse" };
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
@@ -850,12 +856,464 @@ interface Plains {
   ids: Map<string | ModelValue, number>;
   values: (string | ModelValue)[];
   isMaskUsed: boolean;
+  isStrMaskUsed: boolean;
+  isRecMaskUsed: boolean;
+  isPackedFnUsed: boolean;
+  recPools: Map<RecType, RecPool>;
+  recPoolList: RecPool[];
   isSparse: boolean;
   isTupled: boolean;
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
 }
+
+interface RecPoolData {
+  records: Plain[][];
+  keys: Int32Array;
+  lens: Uint8Array;
+  order: Int32Array;
+  ranks: Int32Array;
+  slots: Int32Array;
+  fpExt: Int32Array;
+  runLengths: number[];
+  runTables: Int32Array[];
+  count: number;
+  maxLen: number;
+  frozen: boolean;
+}
+
+const REC_POOL_SLOTS = 64;
+const REC_POOL_MASK = REC_POOL_SLOTS - 1;
+
+const fillRankByteTable = (
+  table: Int32Array,
+  ranks: Int32Array,
+  count: number,
+  bitOffset: number,
+) => {
+  table[0] = 0;
+  for (let mask = 1; mask < 256; mask++) {
+    const bit = 31 - Math.clz32(mask & -mask);
+    const id = bitOffset + bit;
+    table[mask] = table[mask & (mask - 1)] | (id < count ? 1 << ranks[id] : 0);
+  }
+};
+
+const toKeyInt = (value: Plain): number =>
+  value === true ? 1 : value === false ? 0 : (value as number) | 0;
+
+class RecPool {
+  records: Plain[][];
+  keys: Int32Array;
+  lens: Uint8Array;
+  order: Int32Array;
+  ranks: Int32Array;
+  slots: Int32Array;
+  fpExt: Int32Array;
+  rankTable0: Int32Array;
+  rankTable1: Int32Array;
+  rankTable2: Int32Array;
+  rankTable3: Int32Array;
+  rankFpExt: Int32Array;
+  rankFpLen: Int32Array;
+  rankRuns: (Int32Array | undefined)[];
+  runLengths: number[];
+  runTables: Int32Array[];
+  count: number;
+  maxLen: number;
+  frozen: boolean;
+  readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
+  readValue: ((plain: Plain) => Value) | undefined;
+
+  constructor(
+    maxLen: number,
+    compare?: (left: Plain[], right: Plain[]) => number,
+    data?: RecPoolData,
+  ) {
+    this.#compare = compare;
+    this.rankTable0 = new Int32Array(256);
+    this.rankTable1 = new Int32Array(256);
+    this.rankTable2 = new Int32Array(256);
+    this.rankTable3 = new Int32Array(256);
+    this.rankFpExt = new Int32Array(MASK_BITS * 2);
+    this.rankFpLen = new Int32Array(MASK_BITS);
+    this.rankRuns = Array.from({ length: MASK_BITS }, () => undefined);
+    if (data !== undefined) {
+      this.records = data.records;
+      this.keys = data.keys;
+      this.lens = data.lens;
+      this.order = data.order;
+      this.ranks = data.ranks;
+      this.slots = data.slots;
+      this.fpExt = data.fpExt;
+      this.runLengths = data.runLengths.slice();
+      this.runTables = data.runTables.slice();
+      this.count = data.count;
+      this.maxLen = data.maxLen;
+      this.frozen = data.frozen;
+      this.#rebuildRanks(false);
+    } else {
+      this.records = [];
+      this.maxLen = Math.max(1, maxLen);
+      this.keys = new Int32Array(MASK_BITS * this.maxLen);
+      this.lens = new Uint8Array(MASK_BITS);
+      this.order = new Int32Array(MASK_BITS);
+      this.ranks = new Int32Array(MASK_BITS);
+      this.slots = new Int32Array(REC_POOL_SLOTS).fill(-1);
+      this.fpExt = new Int32Array(MASK_BITS * 3);
+      this.runLengths = [];
+      this.runTables = [];
+      this.count = 0;
+      this.frozen = false;
+    }
+  }
+
+  toData(frozen: boolean): RecPoolData {
+    return {
+      records: this.records.slice(),
+      keys: this.keys.slice(),
+      lens: this.lens.slice(),
+      order: this.order.slice(),
+      ranks: this.ranks.slice(),
+      slots: this.slots.slice(),
+      fpExt: this.fpExt.slice(),
+      runLengths: this.runLengths.slice(),
+      runTables: this.runTables.slice(),
+      count: this.count,
+      maxLen: this.maxLen,
+      frozen,
+    };
+  }
+
+  #getRunTable(length: number, allowCreate: boolean): Int32Array | undefined {
+    if (length < 8) return undefined;
+    for (let index = 0; index < this.runLengths.length; index++) {
+      if (this.runLengths[index] === length) return this.runTables[index];
+    }
+    if (!allowCreate) return undefined;
+    const table = getZeroRunTable(length);
+    if (table === undefined) return undefined;
+    this.runLengths.push(length);
+    this.runTables.push(table);
+    return table;
+  }
+
+  #rebuildRanks(allowCreate: boolean) {
+    const count = this.count;
+    fillRankByteTable(this.rankTable0, this.ranks, count, 0);
+    if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
+    if (count > 16) fillRankByteTable(this.rankTable2, this.ranks, count, 16);
+    if (count > 24) fillRankByteTable(this.rankTable3, this.ranks, count, 24);
+    for (let rank = 0; rank < count; rank++) {
+      const id = this.order[rank];
+      const base = id * 3;
+      const byteLen = this.fpExt[base];
+      this.rankFpLen[rank] = byteLen;
+      this.rankFpExt[rank << 1] = this.fpExt[base + 1];
+      this.rankFpExt[(rank << 1) | 1] = this.fpExt[base + 2];
+      this.rankRuns[rank] = byteLen > 0 ? this.#getRunTable(byteLen, allowCreate) : undefined;
+    }
+  }
+
+  ensureFingerprints(
+    readValue: (plain: Plain) => Value,
+    runs: Set<number>,
+    longest: { value: number },
+  ) {
+    this.readValue = readValue;
+    for (let id = 0; id < this.count; id++) {
+      if (this.fpExt[id * 3] === 0) {
+        const ext = getExtension(readValue(this.records[id]));
+        this.fpExt[id * 3] = ext[0];
+        this.fpExt[id * 3 + 1] = ext[1];
+        this.fpExt[id * 3 + 2] = ext[2];
+      }
+      const byteLen = this.fpExt[id * 3];
+      runs.add(byteLen);
+      if (byteLen > longest.value) longest.value = byteLen;
+    }
+    this.#rebuildRanks(true);
+  }
+
+  #insert(record: Plain[], hash: number): number {
+    if (this.frozen || this.count >= MASK_BITS || this.#compare === undefined) throw REC_WIDE;
+    const id = this.count++;
+    const length = record.length;
+    this.records.push(record);
+    this.lens[id] = length;
+    const base = id * this.maxLen;
+    for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
+    let slot = hash & REC_POOL_MASK;
+    while (this.slots[slot] !== -1) slot = (slot + 1) & REC_POOL_MASK;
+    this.slots[slot] = id;
+    let position = id;
+    while (position > 0 && this.#compare(record, this.records[this.order[position - 1]]) < 0) {
+      const moved = this.order[position - 1];
+      this.order[position] = moved;
+      this.ranks[moved] = position;
+      position--;
+    }
+    this.order[position] = id;
+    this.ranks[id] = position;
+    if (this.readValue !== undefined) {
+      const ext = getExtension(this.readValue(record));
+      this.fpExt[id * 3] = ext[0];
+      this.fpExt[id * 3 + 1] = ext[1];
+      this.fpExt[id * 3 + 2] = ext[2];
+    }
+    this.#rebuildRanks(true);
+    return id;
+  }
+
+  lookup(record: Plain[]): number {
+    const length = record.length;
+    let hash = length;
+    for (let index = 0; index < length; index++) {
+      hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
+    }
+    const slots = this.slots;
+    const keys = this.keys;
+    const lens = this.lens;
+    const stride = this.maxLen;
+    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+      const id = slots[slot];
+      if (id === -1) return -1;
+      if (lens[id] !== length) continue;
+      const base = id * stride;
+      let match = true;
+      for (let index = 0; index < length; index++) {
+        if (keys[base + index] !== toKeyInt(record[index])) {
+          match = false;
+          break;
+        }
+      }
+      if (match) return id;
+    }
+  }
+
+  lookup2(first: Plain, second: Plain): number {
+    const firstKey = toKeyInt(first);
+    const secondKey = toKeyInt(second);
+    const hash = Math.imul(Math.imul(2 ^ firstKey, 0x01000193) ^ secondKey, 0x01000193);
+    const slots = this.slots;
+    const keys = this.keys;
+    const lens = this.lens;
+    const stride = this.maxLen;
+    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+      const id = slots[slot];
+      if (id === -1) return -1;
+      const base = id * stride;
+      if (lens[id] === 2 && keys[base] === firstKey && keys[base + 1] === secondKey) return id;
+    }
+  }
+
+  lookup3(first: Plain, second: Plain, third: Plain): number {
+    const firstKey = toKeyInt(first);
+    const secondKey = toKeyInt(second);
+    const thirdKey = toKeyInt(third);
+    const hash = Math.imul(
+      Math.imul(Math.imul(3 ^ firstKey, 0x01000193) ^ secondKey, 0x01000193) ^ thirdKey,
+      0x01000193,
+    );
+    const slots = this.slots;
+    const keys = this.keys;
+    const lens = this.lens;
+    const stride = this.maxLen;
+    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+      const id = slots[slot];
+      if (id === -1) return -1;
+      const base = id * stride;
+      if (
+        lens[id] === 3 &&
+        keys[base] === firstKey &&
+        keys[base + 1] === secondKey &&
+        keys[base + 2] === thirdKey
+      ) {
+        return id;
+      }
+    }
+  }
+
+  has(mask: number, record: Plain[]): boolean {
+    if (mask === 0) return false;
+    const id = this.lookup(record);
+    return id !== -1 && ((mask >>> id) & 1) !== 0;
+  }
+
+  has2(mask: number, first: Plain, second: Plain): boolean {
+    if (mask === 0) return false;
+    const id = this.lookup2(first, second);
+    return id !== -1 && ((mask >>> id) & 1) !== 0;
+  }
+
+  has3(mask: number, first: Plain, second: Plain, third: Plain): boolean {
+    if (mask === 0) return false;
+    const id = this.lookup3(first, second, third);
+    return id !== -1 && ((mask >>> id) & 1) !== 0;
+  }
+
+  maskOf(record: Plain[]): number {
+    const id = this.lookup(record);
+    return id === -1 ? 0 : 1 << id;
+  }
+
+  maskOf2(first: Plain, second: Plain): number {
+    const id = this.lookup2(first, second);
+    return id === -1 ? 0 : 1 << id;
+  }
+
+  maskOf3(first: Plain, second: Plain, third: Plain): number {
+    const id = this.lookup3(first, second, third);
+    return id === -1 ? 0 : 1 << id;
+  }
+
+  bit(record: Plain[]): number {
+    const existing = this.lookup(record);
+    if (existing !== -1) return 1 << existing;
+    const length = record.length;
+    let hash = length;
+    for (let index = 0; index < length; index++) {
+      hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
+    }
+    return 1 << this.#insert(record, hash);
+  }
+
+  bit2(first: Plain, second: Plain): number {
+    const existing = this.lookup2(first, second);
+    if (existing !== -1) return 1 << existing;
+    const hash = Math.imul(
+      Math.imul(2 ^ toKeyInt(first), 0x01000193) ^ toKeyInt(second),
+      0x01000193,
+    );
+    return 1 << this.#insert([first, second], hash);
+  }
+
+  bit3(first: Plain, second: Plain, third: Plain): number {
+    const existing = this.lookup3(first, second, third);
+    if (existing !== -1) return 1 << existing;
+    const hash = Math.imul(
+      Math.imul(Math.imul(3 ^ toKeyInt(first), 0x01000193) ^ toKeyInt(second), 0x01000193) ^
+        toKeyInt(third),
+      0x01000193,
+    );
+    return 1 << this.#insert([first, second, third], hash);
+  }
+
+  rankMask(mask: number): number {
+    return mask < 256
+      ? this.rankTable0[mask]
+      : mask < 65536
+        ? this.rankTable0[mask & 255] | this.rankTable1[mask >>> 8]
+        : this.rankTable0[mask & 255] |
+          this.rankTable1[(mask >>> 8) & 255] |
+          this.rankTable2[(mask >>> 16) & 255] |
+          this.rankTable3[mask >>> 24];
+  }
+
+  bitIds(mask: number): number[] {
+    const ranked = this.rankMask(mask);
+    const ids: number[] = [];
+    const order = this.order;
+    for (let rest = ranked; rest !== 0; rest &= rest - 1) {
+      ids.push(order[31 - Math.clz32(rest & -rest)]);
+    }
+    return ids;
+  }
+
+  elements(mask: number): Plain[] {
+    const ranked = this.rankMask(mask);
+    const items: Plain[] = [];
+    const order = this.order;
+    const records = this.records;
+    for (let rest = ranked; rest !== 0; rest &= rest - 1) {
+      items.push(records[order[31 - Math.clz32(rest & -rest)]]);
+    }
+    return items;
+  }
+
+  compareMasks(left: number, right: number): number {
+    if (left === right) return 0;
+    return HELPERS.compareMasks(this.rankMask(left), this.rankMask(right));
+  }
+
+  subsetMasks(mask: number): number[] {
+    const bits = this.bitIds(mask);
+    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
+  }
+}
+
+const createRecComparator = (
+  type: RecType,
+  values: (string | ModelValue)[],
+): ((left: Plain[], right: Plain[]) => number) => {
+  const offset = type.shapes.length === 1 ? 0 : 1;
+  const orders = type.shapes.map((shape) =>
+    shape.toSorted((left, right) => compareValues(left, right)),
+  );
+  const shapeCount = orders.length;
+  const shapeOrder = orders.flatMap((left) => orders.map((right) => compareShapes(left, right)));
+  const fieldPositions = type.shapes.map((shape, tag) =>
+    orders[tag].map((field) => offset + shape.indexOf(field)),
+  );
+  const fieldIsStr = type.shapes.map((_shape, tag) =>
+    orders[tag].map((field) => closeType(getFieldType(type, field)).kind === "Str"),
+  );
+  return (left, right) => {
+    if (left === right) return 0;
+    let tag = 0;
+    if (offset === 1) {
+      const leftTag = Number(left[0]);
+      const rightTag = Number(right[0]);
+      if (leftTag !== rightTag) return shapeOrder[leftTag * shapeCount + rightTag];
+      tag = leftTag;
+    }
+    const positions = fieldPositions[tag];
+    const isStrs = fieldIsStr[tag];
+    for (let index = 0; index < positions.length; index++) {
+      const position = positions[index];
+      const cmp = isStrs[index]
+        ? compareAtoms(values[Number(left[position])], values[Number(right[position])])
+        : Number(left[position]) - Number(right[position]);
+      if (cmp !== 0) return cmp;
+    }
+    return 0;
+  };
+};
+
+const isScalarRecType = (type: RecType) =>
+  !isRecursive(type) &&
+  type.shapes.length > 0 &&
+  getShapeIndex(type, [NULL_FIELD]) === -1 &&
+  type.shapes.every((shape) =>
+    shape.every((field) => {
+      const kind = closeType(getFieldType(type, field)).kind;
+      return kind === "Int" || kind === "Str" || kind === "Bool";
+    }),
+  );
+
+const getRecPool = (type: Type, plains: Plains): RecPool => {
+  const resolved = resolveType(type);
+  const element = resolved.kind === "Set" ? closeType(resolved.element) : closeType(resolved);
+  if (element.kind !== "Rec") throw UNSUPPORTED;
+  const existing = plains.recPools.get(element);
+  if (existing !== undefined) return existing;
+  const offset = element.shapes.length === 1 ? 0 : 1;
+  let maxLen = offset;
+  for (let index = 0; index < element.shapes.length; index++) {
+    const len = offset + element.shapes[index].length;
+    if (len > maxLen) maxLen = len;
+  }
+  const pool = new RecPool(maxLen, createRecComparator(element, plains.values));
+  plains.recPools.set(element, pool);
+  plains.recPoolList.push(pool);
+  return pool;
+};
+
+const getRecPoolIndex = (type: Type, plains: Plains): number => {
+  const pool = getRecPool(type, plains);
+  return plains.recPoolList.indexOf(pool);
+};
 
 const getAtom = (plains: Plains, value: Value) => {
   if (typeof value !== "string" && (typeof value !== "object" || value.kind !== "ModelValue")) {
@@ -892,10 +1350,116 @@ const getMixedAtom = (plains: Plains, value: Value) => {
   throw UNSUPPORTED;
 };
 
-const isMask = (type: Type, plains: Plains) => {
+const isIntMask = (type: Type, plains: Plains) => {
   const resolved = resolveType(type);
   if (resolved.kind !== "Set") throw UNSUPPORTED;
   return closeType(resolved.element).kind === "Int" && plains.isMaskUsed;
+};
+
+const isStrMask = (type: Type, plains: Plains) => {
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Set") throw UNSUPPORTED;
+  return closeType(resolved.element).kind === "Str" && plains.isStrMaskUsed;
+};
+
+const isRecMask = (type: Type, plains: Plains) => {
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Set") throw UNSUPPORTED;
+  if (!plains.isRecMaskUsed) return false;
+  const element = closeType(resolved.element);
+  return element.kind === "Rec" && isScalarRecType(element);
+};
+
+const isMask = (type: Type, plains: Plains) =>
+  isIntMask(type, plains) || isStrMask(type, plains) || isRecMask(type, plains);
+
+interface FnPack {
+  len: number;
+  bits: number;
+  mask: number;
+  isBool: boolean;
+}
+
+const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
+  if (!plains.isPackedFnUsed) return undefined;
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Fn") return undefined;
+  const len = resolved.domain.length;
+  if (len < 2) return undefined;
+  const range = closeType(resolved.range);
+  if (range.kind === "Bool") {
+    if (len > MASK_BITS) return undefined;
+    return { len, bits: 1, mask: 1, isBool: true };
+  }
+  if (range.kind === "Int" || range.kind === "Str") {
+    if (len > 15) return undefined;
+    const bits = Math.min(8, Math.floor(MASK_BITS / len));
+    if (bits < 2) return undefined;
+    return { len, bits, mask: (1 << bits) - 1, isBool: false };
+  }
+  return undefined;
+};
+
+const isMapKeyMask = (type: Type, plains: Plains) => {
+  if (isStrMask(type, plains)) throw WIDE;
+  if (isRecMask(type, plains)) throw REC_WIDE;
+  return isIntMask(type, plains);
+};
+
+const getMaskBitIdsCode = (type: Type, plains: Plains, code: string) =>
+  isRecMask(type, plains)
+    ? `RP[${getRecPoolIndex(type, plains)}].bitIds(${code})`
+    : isStrMask(type, plains)
+      ? `H.strBits(R, RI, ${code})`
+      : `H.bits(${code})`;
+
+const getMaskElementsCode = (type: Type, plains: Plains, code: string) =>
+  isRecMask(type, plains)
+    ? `RP[${getRecPoolIndex(type, plains)}].elements(${code})`
+    : isStrMask(type, plains)
+      ? `H.strBits(R, RI, ${code})`
+      : `H.bits(${code})`;
+
+const getMaskBitExpr = (program: Program, setType: Type, item: Compiled): string => {
+  if (!isRecMask(setType, program.plains)) return `H.bit(${item.emit()})`;
+  const poolIndex = getRecPoolIndex(setType, program.plains);
+  const parts = item.recordParts?.();
+  if (parts !== undefined) {
+    const all = [...parts.prefix.map(String), ...parts.items];
+    if (all.length === 2) return `RP[${poolIndex}].bit2(${all[0]}, ${all[1]})`;
+    if (all.length === 3) return `RP[${poolIndex}].bit3(${all[0]}, ${all[1]}, ${all[2]})`;
+  }
+  return `RP[${poolIndex}].bit(${item.emit()})`;
+};
+
+const getMaskExcludeExpr = (program: Program, setType: Type, item: Compiled): string => {
+  if (!isRecMask(setType, program.plains)) return `H.bit(${item.emit()})`;
+  const poolIndex = getRecPoolIndex(setType, program.plains);
+  const parts = item.recordParts?.();
+  if (parts !== undefined) {
+    const all = [...parts.prefix.map(String), ...parts.items];
+    if (all.length === 2) return `RP[${poolIndex}].maskOf2(${all[0]}, ${all[1]})`;
+    if (all.length === 3) return `RP[${poolIndex}].maskOf3(${all[0]}, ${all[1]}, ${all[2]})`;
+  }
+  return `RP[${poolIndex}].maskOf(${item.emit()})`;
+};
+
+const getMaskHasExpr = (
+  program: Program,
+  setType: Type,
+  setCode: string,
+  item: Compiled,
+): string => {
+  if (!isRecMask(setType, program.plains)) return `H.has(${setCode}, ${item.emit()})`;
+  const poolIndex = getRecPoolIndex(setType, program.plains);
+  const parts = item.recordParts?.();
+  if (parts !== undefined) {
+    const all = [...parts.prefix.map(String), ...parts.items];
+    if (all.length === 2) return `RP[${poolIndex}].has2(${setCode}, ${all[0]}, ${all[1]})`;
+    if (all.length === 3)
+      return `RP[${poolIndex}].has3(${setCode}, ${all[0]}, ${all[1]}, ${all[2]})`;
+  }
+  return `RP[${poolIndex}].has(${setCode}, ${item.emit()})`;
 };
 
 const getElements = (value: Value) => {
@@ -932,7 +1496,7 @@ const getConstantElements = (value: Value) => {
 const getEmptyRecordCode = (program: Program, record: RecType) =>
   record.shapes.length === 1 ? "H.EMPTY" : addConstant(program, [getShapeIndex(record, [])]);
 
-const getEmptyMap = (map: MapType, plains: Plains) => [isMask(map.keys, plains) ? 0 : [], []];
+const getEmptyMap = (map: MapType, plains: Plains) => [isMapKeyMask(map.keys, plains) ? 0 : [], []];
 
 const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
   if (typeof value === "object" && value.kind === "LazyFunction") {
@@ -955,6 +1519,23 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
   if (resolved.kind === "Set") {
     if (!isMask(resolved, plains)) {
       return getElements(value).map((inner) => toPlain(inner, resolved.element, plains));
+    }
+    if (isRecMask(resolved, plains)) {
+      const pool = getRecPool(resolved, plains);
+      return getElements(value).reduce<number>((mask, element) => {
+        const plainRec = toPlain(element, resolved.element, plains);
+        if (!Array.isArray(plainRec)) throw UNSUPPORTED;
+        return mask | pool.bit(plainRec);
+      }, 0);
+    }
+    if (isStrMask(resolved, plains)) {
+      const elementType = closeType(resolved.element);
+      if (elementType.kind !== "Str") throw UNSUPPORTED;
+      return getElements(value).reduce<number>((mask, element) => {
+        const atom = addAtom(elementType, plains, element);
+        if (atom >= 0 && atom < MASK_BITS) return mask | (1 << atom);
+        throw WIDE;
+      }, 0);
     }
     return getElements(value).reduce<number>((mask, element) => {
       if (typeof element === "number" && element >= 0 && element < MASK_BITS) {
@@ -1004,6 +1585,21 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
   }
   if (resolved.kind === "Fn") {
     unify(resolved, createFnType(value.domain, resolved.range, plains));
+    const pack = getFnPack(resolved, plains);
+    if (pack !== undefined) {
+      let packed = 0;
+      for (let index = 0; index < value.range.length; index++) {
+        const item = toPlain(value.range[index], resolved.range, plains);
+        if (pack.isBool) {
+          if (item) packed |= 1 << index;
+        } else {
+          const scalar = Number(item);
+          if (scalar < 0 || scalar > pack.mask) throw FN_WIDE;
+          packed |= scalar << (index * pack.bits);
+        }
+      }
+      return packed;
+    }
     return value.range.map((inner) => toPlain(inner, resolved.range, plains));
   }
   throw UNSUPPORTED;
@@ -1035,7 +1631,18 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
     };
   }
   if (resolved.kind === "Set") {
-    if (isMask(resolved, plains)) return (plain) => createSortedSet(getMaskElements(Number(plain)));
+    if (isIntMask(resolved, plains))
+      return (plain) => createSortedSet(getMaskElements(Number(plain)));
+    if (isStrMask(resolved, plains)) {
+      return (plain) =>
+        createSet(getMaskElements(Number(plain)).map((atom) => plains.values[atom]));
+    }
+    if (isRecMask(resolved, plains)) {
+      const pool = getRecPool(resolved, plains);
+      const readElement = createValueReader(resolved.element, plains);
+      return (plain) =>
+        createSet(getMaskElements(Number(plain)).map((id) => readElement(pool.records[id])));
+    }
     const readElement = createValueReader(resolved.element, plains);
     return (plain) => createSet(getItems(plain).map(readElement));
   }
@@ -1052,12 +1659,28 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
   }
   if (resolved.kind === "Fn") {
     const readRange = createValueReader(resolved.range, plains);
+    const pack = getFnPack(resolved, plains);
+    if (pack !== undefined) {
+      return (plain) => {
+        const packed = Number(plain);
+        // eslint-disable-next-line unicorn/no-new-array
+        const range = new Array<Value>(pack.len);
+        for (let index = 0; index < pack.len; index++) {
+          range[index] = readRange(
+            pack.isBool
+              ? ((packed >>> index) & 1) !== 0
+              : (packed >>> (index * pack.bits)) & pack.mask,
+          );
+        }
+        return createSortedFunction(resolved.domain, range);
+      };
+    }
     return (plain) => createSortedFunction(resolved.domain, getItems(plain).map(readRange));
   }
   if (resolved.kind === "Map") {
     const readKey = createValueReader(resolved.keys.element, plains);
     const readValue = createValueReader(resolved.values.element, plains);
-    const isMasked = isMask(resolved.keys, plains);
+    const isMasked = isMapKeyMask(resolved.keys, plains);
     return (plain) => {
       const [keys, values] = getItems(plain);
       const domain = isMasked ? getMaskElements(Number(keys)) : getItems(keys).map(readKey);
@@ -1101,6 +1724,9 @@ const getRecordShapes = (resolved: RecType) =>
   });
 
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
+  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+  const ranks = getRanks(plains.values);
+  const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
   const domains: Int32Array[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
@@ -1147,6 +1773,22 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   };
   const getAtomCode = (atom: string) =>
     `${atom} *= 3; ${getExtensionCode(atomInfo, `A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
+  const isInlineableRecord = (resolved: Type): resolved is RecType => {
+    if (resolved.kind !== "Rec" || isRecursive(resolved) || resolved.shapes.length > 4) {
+      return false;
+    }
+    for (let shapeIndex = 0; shapeIndex < resolved.shapes.length; shapeIndex++) {
+      const shape = resolved.shapes[shapeIndex];
+      if (shape.length > 4) return false;
+      for (let fieldIndex = 0; fieldIndex < shape.length; fieldIndex++) {
+        const fieldName = shape[fieldIndex];
+        if (fieldName === NULL_FIELD) continue;
+        const kind = resolveType(getFieldType(resolved, fieldName)).kind;
+        if (kind !== "Str" && kind !== "Bool" && kind !== "Int") return false;
+      }
+    }
+    return true;
+  };
   const getCode = (type: Type, plain: string): string => {
     const resolved = resolveType(type);
     const name = `p${count++}`;
@@ -1158,6 +1800,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     if (resolved.kind === "Mix") {
       return `{ let ${name} = ${plain}; if (${name} < ${ATOM_BASE}) { ${code.integer(name)} } else { ${name} -= ${ATOM_BASE}; ${getAtomCode(name)} } }`;
+    }
+    if (isInlineableRecord(resolved)) {
+      const inlineBody = getCompositeCode(resolved, name);
+      if (inlineBody !== undefined) return `{ const ${name} = ${plain}; ${inlineBody} }`;
     }
     // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
     const outer = count;
@@ -1174,9 +1820,56 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
   };
   const getCompositeCode = (resolved: Type, name: string): string | undefined => {
-    // A mask's bits are its elements, in TLC's order.
-    if (resolved.kind === "Set" && isMask(resolved, plains)) {
+    // A mask's bits are its elements, in TLC's order for Int and rank-remapped for Str.
+    if (resolved.kind === "Set" && isIntMask(resolved, plains)) {
       return `${code.set(`H.count(${name})`)} for (let r${name} = ${name}; r${name} !== 0; r${name} &= r${name} - 1) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} }`;
+    }
+    if (resolved.kind === "Set" && isStrMask(resolved, plains)) {
+      const atomCount = plains.values.length;
+      const rankedAtoms = new Int32Array(atomCount * 3);
+      for (let rank = 0; rank < atomCount; rank++) {
+        const atomBase = rankOrder[rank] * 3;
+        rankedAtoms[rank * 3] = atoms[atomBase];
+        rankedAtoms[rank * 3 + 1] = atoms[atomBase + 1];
+        rankedAtoms[rank * 3 + 2] = atoms[atomBase + 2];
+      }
+      const rankedAtomDomain = domains.push(rankedAtoms) - 1;
+      const rankedInfo = inspectExtensions(rankedAtoms);
+      const rankedRun =
+        rankedInfo.isUniformLength && rankedInfo.hasRuns
+          ? `const z${name} = Z[${rankedInfo.firstLength}];`
+          : "";
+      const rankedEntry = getExtensionCode(
+        rankedInfo,
+        `ra${name}[o${name}]`,
+        `ra${name}[o${name} + 1]`,
+        `ra${name}[o${name} + 2]`,
+        `z${name}`,
+      );
+      const groups = Math.max(1, (atomCount + 7) >> 3);
+      const rankTables = new Int32Array(groups * 256);
+      for (let group = 0; group < groups; group++) {
+        const slice = new Int32Array(256);
+        fillRankByteTable(slice, ranks, atomCount, group * 8);
+        rankTables.set(slice, group * 256);
+      }
+      const rankTableDomain = domains.push(rankTables) - 1;
+      const rankMaskExpr =
+        groups === 1
+          ? `rt${name}[${name} & 255]`
+          : groups === 2
+            ? `(rt${name}[${name} & 255] | rt${name}[256 | (${name} >>> 8)])`
+            : `(rt${name}[${name} & 255] | rt${name}[256 | ((${name} >>> 8) & 255)] | rt${name}[512 | ((${name} >>> 16) & 255)]${groups > 3 ? ` | rt${name}[768 | (${name} >>> 24)]` : ""})`;
+      return `const rt${name} = D[${rankTableDomain}]; const ra${name} = D[${rankedAtomDomain}]; ${rankedRun} ${code.set(`H.count(${name})`)} for (let rm${name} = ${rankMaskExpr}; rm${name} !== 0; rm${name} &= rm${name} - 1) { const o${name} = (31 - Math.clz32(rm${name} & -rm${name})) * 3; ${rankedEntry} }`;
+    }
+    if (resolved.kind === "Set" && isRecMask(resolved, plains)) {
+      const poolIndex = getRecPoolIndex(resolved, plains);
+      const pool = plains.recPoolList[poolIndex];
+      const readElement = createValueReader(resolved.element, plains);
+      const maxLenBox = { value: longest };
+      pool.ensureFingerprints(readElement, runs, maxLenBox);
+      longest = maxLenBox.value;
+      return `const rp${name} = RP[${poolIndex}]; const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} }`;
     }
     if (resolved.kind === "Seq") {
       return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
@@ -1185,7 +1878,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     if (resolved.kind === "Set") {
       return `${code.set(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${getCode(resolved.element, `${name}[i${name}]`)} }`;
     }
-    if (resolved.kind === "Map" && isMask(resolved.keys, plains)) {
+    if (resolved.kind === "Map" && isMapKeyMask(resolved.keys, plains)) {
       return `const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`H.count(k${name})`)} for (let r${name} = k${name}, i${name} = 0; r${name} !== 0; r${name} &= r${name} - 1, i${name}++) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Map") {
@@ -1210,6 +1903,84 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     if (resolved.kind === "Fn") {
       const rangeType = resolveType(resolved.range);
+      const pack = getFnPack(resolved, plains);
+      if (
+        rangeType.kind === "Str" &&
+        plains.values.length > 0 &&
+        plains.values.length <= 32 &&
+        resolved.domain.length >= 2 &&
+        Math.floor(resolved.domain.length / 2) * plains.values.length * plains.values.length <= 4096
+      ) {
+        const atomCount = plains.values.length;
+        const pairCount = Math.floor(resolved.domain.length / 2);
+        const pairStride = atomCount * atomCount * 3;
+        const paired = new Int32Array(pairCount * pairStride);
+        let offset = 0;
+        for (let pairIndex = 0; pairIndex < pairCount; pairIndex++) {
+          const firstKey = resolved.domain[pairIndex * 2];
+          const secondKey = resolved.domain[pairIndex * 2 + 1];
+          for (let firstAtom = 0; firstAtom < atomCount; firstAtom++) {
+            const firstValue = plains.values[firstAtom];
+            for (let secondAtom = 0; secondAtom < atomCount; secondAtom++) {
+              const quad = getQuadExtension(
+                firstKey,
+                firstValue,
+                secondKey,
+                plains.values[secondAtom],
+              );
+              paired[offset] = quad[0];
+              paired[offset + 1] = quad[1];
+              paired[offset + 2] = quad[2];
+              offset += 3;
+            }
+          }
+        }
+        const pairDomain = domains.push(paired) - 1;
+        const pairInfo = inspectExtensions(paired);
+        const pairRun =
+          pairInfo.isUniformLength && pairInfo.hasRuns
+            ? `const z${name} = Z[${pairInfo.firstLength}];`
+            : "";
+        const pairEntry = getExtensionCode(
+          pairInfo,
+          `d${name}[o${name}]`,
+          `d${name}[o${name} + 1]`,
+          `d${name}[o${name} + 2]`,
+          `z${name}`,
+        );
+        const pairEnd = pairCount * 2;
+        let tailCode = "";
+        if (pairEnd < resolved.domain.length) {
+          const lastKey = resolved.domain[pairEnd];
+          const lastTable = new Int32Array(atomCount * 3);
+          for (let atomIndex = 0; atomIndex < atomCount; atomIndex++) {
+            const pair = getPairExtension(lastKey, plains.values[atomIndex]);
+            lastTable[atomIndex * 3] = pair[0];
+            lastTable[atomIndex * 3 + 1] = pair[1];
+            lastTable[atomIndex * 3 + 2] = pair[2];
+          }
+          const lastDomain = domains.push(lastTable) - 1;
+          const lastInfo = inspectExtensions(lastTable);
+          const lastRun =
+            lastInfo.isUniformLength && lastInfo.hasRuns
+              ? `const zt${name} = Z[${lastInfo.firstLength}];`
+              : "";
+          const lastEntry = getExtensionCode(
+            lastInfo,
+            `dt${name}[ot${name}]`,
+            `dt${name}[ot${name} + 1]`,
+            `dt${name}[ot${name} + 2]`,
+            `zt${name}`,
+          );
+          const tailItem =
+            pack !== undefined ? `(pv${name} & ${pack.mask})` : `${name}[${pairEnd}]`;
+          tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
+        }
+        if (pack !== undefined) {
+          return `const d${name} = D[${pairDomain}]; ${pairRun} ${code.function(String(resolved.domain.length))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pairCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } ${tailCode}`;
+        }
+        return `const d${name} = D[${pairDomain}]; ${pairRun} ${code.function(String(resolved.domain.length))} for (let i${name} = 0, b${name} = 0; i${name} < ${pairEnd}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } ${tailCode}`;
+      }
       if (
         rangeType.kind === "Str" &&
         plains.values.length > 0 &&
@@ -1240,6 +2011,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `d${name}[o${name} + 2]`,
           `z${name}`,
         );
+        if (pack !== undefined) {
+          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
+        }
         return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
       }
       if (
@@ -1272,6 +2046,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `d${name}[o${name} + 2]`,
           `z${name}`,
         );
+        if (pack !== undefined) {
+          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
+        }
         return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
       }
       const extensions = Int32Array.from(resolved.domain.flatMap(getExtension));
@@ -1287,6 +2064,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         `d${name}[${index} + 2]`,
         `z${name}`,
       );
+      if (pack !== undefined) {
+        const item = pack.isBool ? `((pv${name} & 1) !== 0)` : `(pv${name} & ${pack.mask})`;
+        return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
+      }
       return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
@@ -1295,6 +2076,85 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         if (shape.isNull)
           return `{ let n${name} = ${name}[${offset}]; ${getAtomCode(`n${name}`)} }`;
         if (shape.order.length === 0) return code.function("0");
+        if (shape.order.length === 2) {
+          const firstType = resolveType(shape.types[0]);
+          const secondType = resolveType(shape.types[1]);
+          const firstValueCode = `${name}[${shape.order[0] + offset}]`;
+          const secondValueCode = `${name}[${shape.order[1] + offset}]`;
+          if (
+            firstType.kind === "Str" &&
+            secondType.kind === "Str" &&
+            plains.values.length > 0 &&
+            plains.values.length <= 64
+          ) {
+            const atomCount = plains.values.length;
+            const combined = new Int32Array(atomCount * atomCount * 3);
+            let tableOffset = 0;
+            for (let firstAtom = 0; firstAtom < atomCount; firstAtom++) {
+              const firstValue = plains.values[firstAtom];
+              for (let secondAtom = 0; secondAtom < atomCount; secondAtom++) {
+                const pair = getRecordTwoFieldExtension(
+                  2,
+                  shape.names[0],
+                  firstValue,
+                  shape.names[1],
+                  plains.values[secondAtom],
+                );
+                combined[tableOffset] = pair[0];
+                combined[tableOffset + 1] = pair[1];
+                combined[tableOffset + 2] = pair[2];
+                tableOffset += 3;
+              }
+            }
+            const table = domains.push(combined) - 1;
+            const info = inspectExtensions(combined);
+            const entry = getExtensionCode(
+              info,
+              `t${name}[o${name}]`,
+              `t${name}[o${name} + 1]`,
+              `t${name}[o${name} + 2]`,
+            );
+            return `{ const t${name} = D[${table}]; const o${name} = 3 * (${firstValueCode} * ${atomCount} + ${secondValueCode}); ${entry} }`;
+          }
+          if (
+            ((firstType.kind === "Str" && secondType.kind === "Bool") ||
+              (firstType.kind === "Bool" && secondType.kind === "Str")) &&
+            plains.values.length > 0 &&
+            plains.values.length <= 512
+          ) {
+            const isFirstStr = firstType.kind === "Str";
+            const atomCount = plains.values.length;
+            const combined = new Int32Array(atomCount * 6);
+            let tableOffset = 0;
+            for (let atomIndex = 0; atomIndex < atomCount; atomIndex++) {
+              const atomValue = plains.values[atomIndex];
+              const falsePair = isFirstStr
+                ? getRecordTwoFieldExtension(2, shape.names[0], atomValue, shape.names[1], false)
+                : getRecordTwoFieldExtension(2, shape.names[0], false, shape.names[1], atomValue);
+              const truePair = isFirstStr
+                ? getRecordTwoFieldExtension(2, shape.names[0], atomValue, shape.names[1], true)
+                : getRecordTwoFieldExtension(2, shape.names[0], true, shape.names[1], atomValue);
+              combined[tableOffset] = falsePair[0];
+              combined[tableOffset + 1] = falsePair[1];
+              combined[tableOffset + 2] = falsePair[2];
+              combined[tableOffset + 3] = truePair[0];
+              combined[tableOffset + 4] = truePair[1];
+              combined[tableOffset + 5] = truePair[2];
+              tableOffset += 6;
+            }
+            const table = domains.push(combined) - 1;
+            const info = inspectExtensions(combined);
+            const entry = getExtensionCode(
+              info,
+              `t${name}[o${name}]`,
+              `t${name}[o${name} + 1]`,
+              `t${name}[o${name} + 2]`,
+            );
+            const strCode = isFirstStr ? firstValueCode : secondValueCode;
+            const boolCode = isFirstStr ? secondValueCode : firstValueCode;
+            return `{ const t${name} = D[${table}]; const o${name} = 6 * ${strCode} + (${boolCode} ? 3 : 0); ${entry} }`;
+          }
+        }
         const fields = shape.order.map((field, index) => {
           const fieldType = resolveType(shape.types[index]);
           const valueCode = `${name}[${field + offset}]`;
@@ -1368,15 +2228,18 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       : `${code.function(String(projection.length))} ${projection.map((item, index) => `${code.integer(String(index + 1))} ${getProjectionCode(item)}`).join(" ")}`;
   const body = order.map(getProjectionCode).join("\n");
   const tables = getFingerprintTables();
-  const fingerprinterCode = {
+  const fingerprinterCode: FingerprinterCode = {
     source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
     tables,
     atoms,
     domains,
     zeroRuns: getZeroRunTables(runs, longest),
+    ranks,
+    rankOrder,
+    recPools: plains.recPoolList.map((pool) => pool.toData(true)),
   };
   return {
-    fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words),
+    fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,
   };
@@ -1388,12 +2251,16 @@ interface FingerprinterCode {
   atoms: Int32Array;
   domains: Int32Array[];
   zeroRuns: Int32Array[];
+  ranks: Int32Array;
+  rankOrder: Int32Array;
+  recPools: RecPoolData[];
 }
 
 const runFingerprinter = (
   code: FingerprinterCode,
   fallbacks: ((plain: Plain) => void)[],
   words: Int32Array,
+  liveRecPools?: RecPool[],
 ): ((state: Plain[]) => void) =>
   new Function(
     "H0",
@@ -1410,6 +2277,9 @@ const runFingerprinter = (
     "W",
     "H",
     "Z",
+    "R",
+    "RI",
+    "RP",
     code.source,
   )(
     code.tables.H0,
@@ -1426,6 +2296,9 @@ const runFingerprinter = (
     words,
     HELPERS,
     code.zeroRuns,
+    code.ranks,
+    code.rankOrder,
+    liveRecPools ?? code.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
   );
 
 interface KeyPosition {
@@ -1541,9 +2414,17 @@ const compileConstant = (program: Program, value: Value): Compiled => {
   }
   if (type.kind === "Set" && hasStreamedDuplicates(value)) throw UNSUPPORTED;
   if (type.kind === "Set" && getElements(value).length === 0) {
-    return { type, emit: () => (isMask(type, program.plains) ? "0" : "H.EMPTY") };
+    return {
+      type,
+      emit: () => (isMask(type, program.plains) ? "0" : "H.EMPTY"),
+      isInfallible: () => true,
+    };
   }
-  return { type, emit: once(() => getPlainCode(program, toPlain(value, type, program.plains))) };
+  return {
+    type,
+    emit: once(() => getPlainCode(program, toPlain(value, type, program.plains))),
+    isInfallible: () => true,
+  };
 };
 
 const getPlainCode = (program: Program, plain: Plain) =>
@@ -1566,9 +2447,9 @@ const findMaskKey = (mask: number, key: number) =>
     : -1;
 
 const countBits = (mask: number) => {
-  let count = 0;
-  for (let rest = mask; rest !== 0; rest &= rest - 1) count++;
-  return count;
+  let x = mask - ((mask >>> 1) & 0x55555555);
+  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  return Math.imul((x + (x >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
 };
 
 const getCompareCode = (program: Program, type: Type, left: string, right: string): string => {
@@ -1577,8 +2458,14 @@ const getCompareCode = (program: Program, type: Type, left: string, right: strin
   if (resolved.kind === "Str") return `R[${left}] - R[${right}]`;
   if (resolved.kind === "Mix") return `H.compareMixed(R, ${left}, ${right})`;
   if (resolved.kind === "Opt") return `H.compareOption(R, ${left}, ${right})`;
-  if (resolved.kind === "Set" && isMask(resolved, program.plains)) {
+  if (resolved.kind === "Set" && isIntMask(resolved, program.plains)) {
     return `H.compareMasks(${left}, ${right})`;
+  }
+  if (resolved.kind === "Set" && isStrMask(resolved, program.plains)) {
+    return `H.compareStrMasks(R, ${left}, ${right})`;
+  }
+  if (resolved.kind === "Set" && isRecMask(resolved, program.plains)) {
+    return `RP[${getRecPoolIndex(resolved, program.plains)}].compareMasks(${left}, ${right})`;
   }
   return `${getComparerCode(program, resolved)}(${left}, ${right})`;
 };
@@ -1658,7 +2545,8 @@ const isScalarType = (type: Type, plains: Plains) =>
   type.kind === "Str" ||
   type.kind === "Mix" ||
   type.kind === "Opt" ||
-  (type.kind === "Set" && isMask(type, plains));
+  (type.kind === "Set" && isMask(type, plains)) ||
+  getFnPack(type, plains) !== undefined;
 
 // TLC orders records of different fields by their number of fields, then by their names.
 const compareShapes = (left: string[], right: string[]) => {
@@ -1669,7 +2557,49 @@ const compareShapes = (left: string[], right: string[]) => {
 
 const getComparerCode = (program: Program, type: Type): string => {
   const resolved = closeType(type);
-  if (resolved.kind === "Set" && isMask(resolved, program.plains)) return "H.compareMasks";
+  if (resolved.kind === "Set" && isIntMask(resolved, program.plains)) return "H.compareMasks";
+  if (resolved.kind === "Set" && isStrMask(resolved, program.plains)) {
+    const known = program.comparers.names.get(resolved);
+    if (known) return known;
+    const name = `c${program.comparers.names.size}`;
+    program.comparers.names.set(resolved, name);
+    program.comparers.functions.push(`const ${name} = (l, r) => H.compareStrMasks(R, l, r);`);
+    return name;
+  }
+  if (resolved.kind === "Set" && isRecMask(resolved, program.plains)) {
+    const known = program.comparers.names.get(resolved);
+    if (known) return known;
+    const name = `c${program.comparers.names.size}`;
+    program.comparers.names.set(resolved, name);
+    const poolIndex = getRecPoolIndex(resolved, program.plains);
+    program.comparers.functions.push(
+      `const ${name} = (l, r) => RP[${poolIndex}].compareMasks(l, r);`,
+    );
+    return name;
+  }
+  if (resolved.kind === "Fn") {
+    const pack = getFnPack(resolved, program.plains);
+    if (pack !== undefined) {
+      const known = program.comparers.names.get(resolved);
+      if (known) return known;
+      const name = `c${program.comparers.names.size}`;
+      program.comparers.names.set(resolved, name);
+      const leftItem = pack.isBool
+        ? "((l >>> i) & 1)"
+        : `((l >>> (i * ${pack.bits})) & ${pack.mask})`;
+      const rightItem = pack.isBool
+        ? "((r >>> i) & 1)"
+        : `((r >>> (i * ${pack.bits})) & ${pack.mask})`;
+      const compare =
+        closeType(resolved.range).kind === "Str"
+          ? `R[${leftItem}] - R[${rightItem}]`
+          : `${leftItem} - ${rightItem}`;
+      program.comparers.functions.push(
+        `const ${name} = (l, r) => { if (l === r) return 0; for (let i = 0; i < ${pack.len}; i++) { const c = ${compare}; if (c !== 0) return c; } return 0; };`,
+      );
+      return name;
+    }
+  }
   const known = program.comparers.names.get(resolved);
   if (known) return known;
   const name = `c${program.comparers.names.size}`;
@@ -2139,17 +3069,26 @@ const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
 interface LazyDefinition {
   name: string;
   value: Compiled;
+  isInline?: boolean;
 }
 
 const getDeclarations = (definitions: LazyDefinition[]) =>
   definitions
-    .map((item) => `let ${item.name}; const ${item.name}f = () => ${item.value.emit()};`)
+    .map((item) =>
+      item.isInline
+        ? `let ${item.name};`
+        : `let ${item.name}; const ${item.name}f = () => ${item.value.emit()};`,
+    )
     .join(" ");
 
 const getDeclarationHeader = (program: Program, definitions: LazyDefinition[]) => {
   if (definitions.length === 0) return "";
   const pass = getName(program, "o");
-  return `for (let ${definitions.map((item) => `${item.name}, ${item.name}f = () => ${item.value.emit()}`).join(", ")}, ${pass} = true; ${pass}; ${pass} = false) `;
+  return `for (let ${definitions
+    .map((item) =>
+      item.isInline ? item.name : `${item.name}, ${item.name}f = () => ${item.value.emit()}`,
+    )
+    .join(", ")}, ${pass} = true; ${pass}; ${pass} = false) `;
 };
 
 const isBuiltin = (program: Program, frame: Frame, operator: string, name: string) =>
@@ -2773,7 +3712,11 @@ const getConstantBound = (program: Program, elements: Value[], isBounded = true)
 
 // TLC's SubsetValue#elements enumerates the subsets in normalized order.
 const getSubsetsCode = (program: Program, base: Compiled) =>
-  `H.${isMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`;
+  isRecMask(base.type, program.plains)
+    ? `RP[${getRecPoolIndex(base.type, program.plains)}].subsetMasks(${base.emit()})`
+    : isStrMask(base.type, program.plains)
+      ? `H.subsetStrMasks(R, RI, ${base.emit()})`
+      : `H.${isIntMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`;
 
 const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
   getSetElement(base);
@@ -2787,7 +3730,7 @@ const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
       const size = getName(program, "k");
       const selection = getName(program, "s");
       const last = getName(program, "l");
-      return `for (let ${items} = ${isMasked ? `H.bits(${base.emit()})` : base.emit()}, ${count} = H.selectionCount(${items}), ${all} = (1 << ${count}) - 1, ${size} = 0, ${selection} = 0, ${last} = 0, ${name}; ${size} <= ${count} && ((${name} = H.${isMasked ? "subsetMask" : "subsetOf"}(${items}, ${selection})), true); ${selection} === ${last} ? (${size}++, ${last} = (1 << ${size}) - 1, ${selection} = ${last} << (${count} - ${size})) : (${selection} = H.nextSelection(${selection}, ${all})))`;
+      return `for (let ${items} = ${isMasked ? getMaskBitIdsCode(base.type, program.plains, base.emit()) : base.emit()}, ${count} = H.selectionCount(${items}), ${all} = (1 << ${count}) - 1, ${size} = 0, ${selection} = 0, ${last} = 0, ${name}; ${size} <= ${count} && ((${name} = H.${isMasked ? "subsetMask" : "subsetOf"}(${items}, ${selection})), true); ${selection} === ${last} ? (${size}++, ${last} = (1 << ${size}) - 1, ${selection} = ${last} << (${count} - ${size})) : (${selection} = H.nextSelection(${selection}, ${all})))`;
     },
     isBounded: false,
   };
@@ -2931,15 +3874,25 @@ const getFunctionSetBound = (
   getLimits: () => string,
 ): SetLoop => {
   const getRangeCode = () =>
-    isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
+    isMask(range.type, program.plains)
+      ? getMaskElementsCode(range.type, program.plains, range.emit())
+      : range.emit();
   return {
     element: type,
     header: (name: string) => {
       const elements = getRangeCode();
       const map = getMap(type);
       if (map && type.kind === "Fn") throw UNSUPPORTED;
-      if (!map) return getSequenceLoop(program, name, elements, getLimits());
-      const functions = isMask(map.keys, program.plains) ? "functionsMask" : "functions";
+      if (!map) {
+        const pack = getFnPack(type, program.plains);
+        if (pack !== undefined) {
+          const items = getName(program, "a");
+          const positions = getName(program, "p");
+          return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${getLimits()}), ${name}; ${positions} !== undefined && ((${name} = H.packPick(${items}, ${positions}, ${pack.bits}, ${pack.mask}, ${pack.isBool})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
+        }
+        return getSequenceLoop(program, name, elements, getLimits());
+      }
+      const functions = isMapKeyMask(map.keys, program.plains) ? "functionsMask" : "functions";
       return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
     },
     isBounded: true,
@@ -3078,8 +4031,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     return {
       element: map,
       header: (name) => {
+        isMapKeyMask(map.keys, program.plains);
         const elements = isMask(range.type, program.plains)
-          ? `H.bits(${range.emit()})`
+          ? getMaskElementsCode(range.type, program.plains, range.emit())
           : range.emit();
         return getIndexedLoop(program, name, `H.functionsOn(${elements}, ${keys.emit()})`);
       },
@@ -3304,6 +4258,13 @@ const getBoundedPush = (result: string, element: string) =>
 const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
+  if (isRecMask(set.type, program.plains)) {
+    const poolIndex = getRecPoolIndex(set.type, program.plains);
+    return `for (let ${mask} = RP[${poolIndex}].rankMask(${set.emit()}), ${name}; ${mask} !== 0 && ((${name} = RP[${poolIndex}].records[RP[${poolIndex}].order[31 - Math.clz32(${mask} & -${mask})]]), true); ${mask} &= ${mask} - 1)`;
+  }
+  if (isStrMask(set.type, program.plains)) {
+    return `for (let ${mask} = H.rankMask(R, ${set.emit()}), ${name}; ${mask} !== 0 && ((${name} = RI[31 - Math.clz32(${mask} & -${mask})]), true); ${mask} &= ${mask} - 1)`;
+  }
   return `for (let ${mask} = ${set.emit()}, ${name} = 0; ${mask} !== 0; ${mask} >>>= 1, ${name}++) if ((${mask} & 1) !== 0)`;
 };
 
@@ -3494,14 +4455,103 @@ const bindPattern = (
     scope,
   );
 
+const hasNonEmptyConstantBounds = (program: Program, bounds: readonly Bound[], scope: TierScope) =>
+  bounds.every((bound) => {
+    if (!isConstantExpression(program, bound.set, scope)) return false;
+    try {
+      return getSize(evaluateConstant(program, bound.set, scope)) > 0;
+    } catch {
+      return false;
+    }
+  });
+
 const compileQuantifier = (
   program: Program,
   expression: Expression & { kind: "Forall" | "Exists" },
   frame: Frame,
 ): Compiled => {
+  const isForall = expression.kind === "Forall";
+  if (
+    expression.bounds.length >= 2 &&
+    hasNonEmptyConstantBounds(program, expression.bounds.slice(1), frame.scope)
+  ) {
+    const firstBounds = compileBounds(program, [expression.bounds[0]], frame);
+    const restBounds = compileBounds(program, expression.bounds.slice(1), firstBounds.frame);
+    const innerLoop = restBounds.frame.loop;
+    const isOuterOnly = (candidate: Expression) =>
+      innerLoop !== undefined &&
+      isLoopInvariant(program, candidate, restBounds.frame.scope, innerLoop, new Set());
+    const bodyExpr = expression.body;
+    let hoisted:
+      | { guard: Expression; isNegatedGuard: boolean; rest: Expression; isNegatedRest: boolean }
+      | undefined;
+    if (isForall) {
+      if (
+        bodyExpr.kind === "Apply" &&
+        bodyExpr.args.length === 1 &&
+        (isBuiltin(program, restBounds.frame, bodyExpr.operator, "~") ||
+          isBuiltin(program, restBounds.frame, bodyExpr.operator, "\\lnot") ||
+          isBuiltin(program, restBounds.frame, bodyExpr.operator, "\\neg")) &&
+        bodyExpr.args[0].kind === "And" &&
+        bodyExpr.args[0].operands.length === 2 &&
+        isOuterOnly(bodyExpr.args[0].operands[0])
+      ) {
+        hoisted = {
+          guard: bodyExpr.args[0].operands[0],
+          isNegatedGuard: false,
+          rest: bodyExpr.args[0].operands[1],
+          isNegatedRest: true,
+        };
+      } else if (
+        bodyExpr.kind === "Apply" &&
+        bodyExpr.args.length === 2 &&
+        isBuiltin(program, restBounds.frame, bodyExpr.operator, "=>") &&
+        isOuterOnly(bodyExpr.args[0])
+      ) {
+        hoisted = {
+          guard: bodyExpr.args[0],
+          isNegatedGuard: false,
+          rest: bodyExpr.args[1],
+          isNegatedRest: false,
+        };
+      } else if (
+        bodyExpr.kind === "Or" &&
+        bodyExpr.operands.length === 2 &&
+        isOuterOnly(bodyExpr.operands[0])
+      ) {
+        hoisted = {
+          guard: bodyExpr.operands[0],
+          isNegatedGuard: true,
+          rest: bodyExpr.operands[1],
+          isNegatedRest: false,
+        };
+      }
+    } else if (
+      bodyExpr.kind === "And" &&
+      bodyExpr.operands.length === 2 &&
+      isOuterOnly(bodyExpr.operands[0])
+    ) {
+      hoisted = {
+        guard: bodyExpr.operands[0],
+        isNegatedGuard: false,
+        rest: bodyExpr.operands[1],
+        isNegatedRest: false,
+      };
+    }
+    if (hoisted !== undefined) {
+      const guard = expectBool(compileValue(program, hoisted.guard, firstBounds.frame));
+      const rest = expectBool(compileValue(program, hoisted.rest, restBounds.frame));
+      const isNegatedGuard = hoisted.isNegatedGuard;
+      const isCheckFailNegated = isForall ? !hoisted.isNegatedRest : hoisted.isNegatedRest;
+      return {
+        type: createBool(),
+        emit: () =>
+          `(() => { ${firstBounds.getHeaders()} { if (${isNegatedGuard ? "!" : ""}(${guard.emit()})) { ${restBounds.getHeaders()} { if (${isCheckFailNegated ? "!" : ""}(${rest.emit()})) return ${!isForall}; } } } return ${isForall}; })()`,
+      };
+    }
+  }
   const bounds = compileBounds(program, expression.bounds, frame);
   const body = expectBool(compileValue(program, expression.body, bounds.frame));
-  const isForall = expression.kind === "Forall";
   return {
     type: createBool(),
     emit: () =>
@@ -3800,7 +4850,7 @@ const compileMembership = (
         emit: () => {
           const map = getMap(element.type);
           if (map) {
-            const keys = isMask(map.keys, program.plains) ? "range" : "interval";
+            const keys = isMapKeyMask(map.keys, program.plains) ? "range" : "interval";
             return `((${sequence}, ${first}, ${last}) => H.same(${sequence}[0], H.${keys}(${first}, ${last})) && ${sequence}[1].every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
           }
           return `((${sequence}, ${first}, ${last}) => (${last} < ${first} ? ${sequence}.length === 0 : ${first} === 1 && ${sequence}.length === ${last}) && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
@@ -3832,7 +4882,61 @@ const compileMembership = (
             const sequence = getName(program, "s");
             return `((${sequence}) => ${sequence}.length === ${domain.length} && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()})`;
           }
-          if (!map) return `${element.emit()}.every((${name}) => ${inner.emit()})`;
+          if (!map) {
+            const innerCode = inner.emit();
+            const pack = getFnPack(element.type, program.plains);
+            const hasPrefix = "H.has(";
+            const hasSuffix = `, ${name})`;
+            if (innerCode.startsWith(hasPrefix) && innerCode.endsWith(hasSuffix)) {
+              const maskExpr = innerCode.slice(hasPrefix.length, -hasSuffix.length);
+              if (!maskExpr.includes(name)) {
+                return pack !== undefined && !pack.isBool
+                  ? `H.allPackedInMask(${element.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask}, ${maskExpr})`
+                  : `H.allInMask(${element.emit()}, ${maskExpr})`;
+              }
+            }
+            const stripped =
+              innerCode.startsWith("(") && innerCode.endsWith(")")
+                ? innerCode.slice(1, -1)
+                : innerCode;
+            const eqPrefix = `${name} === `;
+            const clauses = stripped.split(" || ");
+            let constMask = 0;
+            let isSmallConstMask = clauses.length > 0;
+            for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
+              const clause = clauses[clauseIndex];
+              if (!clause.startsWith(eqPrefix)) {
+                isSmallConstMask = false;
+                break;
+              }
+              const literal = clause.slice(eqPrefix.length);
+              if (!/^\d+$/.test(literal)) {
+                isSmallConstMask = false;
+                break;
+              }
+              const value = Number(literal);
+              if (value < 0 || value >= MASK_BITS) {
+                isSmallConstMask = false;
+                break;
+              }
+              constMask |= 1 << value;
+            }
+            if (isSmallConstMask) {
+              return pack !== undefined && !pack.isBool
+                ? `H.allPackedInMask(${element.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask}, ${constMask})`
+                : `H.allInMask(${element.emit()}, ${constMask})`;
+            }
+            if (pack !== undefined) {
+              if (innerCode === "true") return `((${element.emit()}), true)`;
+              const packedVar = getName(program, "p");
+              const index = getName(program, "i");
+              const read = pack.isBool
+                ? `(((${packedVar} >>> ${index}) & 1) !== 0)`
+                : `((${packedVar} >>> (${index} * ${pack.bits})) & ${pack.mask})`;
+              return `((${packedVar}) => { for (let ${index} = 0; ${index} < ${pack.len}; ${index}++) { const ${name} = ${read}; if (!(${innerCode})) return false; } return true; })(${element.emit()})`;
+            }
+            return `${element.emit()}.every((${name}) => ${innerCode})`;
+          }
           const pair = getName(program, "p");
           return `((${pair}) => H.same(${pair}[0], ${getDomainCode(program, map, domain)}) && ${pair}[1].every((${name}) => ${inner.emit()}))(${element.emit()})`;
         },
@@ -4391,14 +5495,40 @@ const compileMemberships = (
   };
 };
 
+const SIMPLE_EXPR = /^(?:[A-Za-z_$][A-Za-z0-9_$]*|-?\d+|true|false)$/;
+
 const compileSetMembership = (program: Program, element: Compiled, set: Compiled): Compiled => {
   unify(set.type, { kind: "Set", element: element.type });
   return {
     type: createBool(),
-    emit: () =>
-      isMask(set.type, program.plains)
-        ? `H.has(${set.emit()}, ${element.emit()})`
-        : `${getComparerHelperCode(program, element.type, "member")}(${set.emit()}, ${element.emit()})`,
+    emit: () => {
+      if (isMask(set.type, program.plains)) {
+        return getMaskHasExpr(program, set.type, set.emit(), element);
+      }
+      const memberFn = getComparerHelperCode(program, element.type, "member");
+      const setCode = set.emit();
+      const parts =
+        element.recordParts && SIMPLE_EXPR.test(setCode) ? element.recordParts() : undefined;
+      if (parts !== undefined && parts.items.every((item) => SIMPLE_EXPR.test(item))) {
+        const init: string[] = parts.prefix.map(String);
+        const updates: string[] = [];
+        const scratch = getName(program, "m");
+        for (let index = 0; index < parts.items.length; index++) {
+          const item = parts.items[index];
+          if (item === "true" || item === "false" || /^-?\d+$/.test(item)) {
+            init.push(item);
+          } else {
+            init.push("0");
+            updates.push(`${scratch}[${parts.prefix.length + index}] = ${item}`);
+          }
+        }
+        if (updates.length > 0) {
+          program.comparers.functions.push(`const ${scratch} = [${init.join(", ")}];`);
+          return `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`;
+        }
+      }
+      return `${memberFn}(${setCode}, ${element.emit()})`;
+    },
     isInfallible: () => isInfallible(element) && isInfallible(set),
   };
 };
@@ -4462,7 +5592,7 @@ const isPrimitive = (type: Type) =>
   ["Int", "Mix", "Str", "Bool", "Opt"].includes(resolveType(type).kind);
 
 const getLookupCode = (program: Program, map: MapType, code: string, key: string) => {
-  if (isMask(map.keys, program.plains)) return `H.lookupMask(${code}, ${key})`;
+  if (isMapKeyMask(map.keys, program.plains)) return `H.lookupMask(${code}, ${key})`;
   const helper = isPrimitive(map.keys.element) ? "lookupScanned" : "lookup";
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${code}, ${key})`;
 };
@@ -4470,17 +5600,17 @@ const getLookupCode = (program: Program, map: MapType, code: string, key: string
 const readSequence = (program: Program, type: Type, code: string) => {
   const map = getMap(type);
   if (!map) return code;
-  return `H.toSequence${isMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
+  return `H.toSequence${isMapKeyMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
 };
 
 const writeSequence = (program: Program, type: Type, code: string) => {
   const map = getMap(type);
   if (!map) return code;
-  return `H.fromSequence${isMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
+  return `H.fromSequence${isMapKeyMask(map.keys, program.plains) ? "Mask" : ""}(${code})`;
 };
 
 const getFindCode = (program: Program, map: MapType, keys: string, key: string) => {
-  if (isMask(map.keys, program.plains)) return `H.findMaskKey(${keys}, ${key})`;
+  if (isMapKeyMask(map.keys, program.plains)) return `H.findMaskKey(${keys}, ${key})`;
   const helper = isPrimitive(map.keys.element) ? "findScannedKey" : "findKey";
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${keys}, ${key})`;
 };
@@ -4539,9 +5669,31 @@ const compileApplication = (
       type: type.range,
       emit: () => {
         const map = getMap(type);
-        return map
-          ? getLookupCode(program, map, functionCode.emit(), argument.emit())
-          : `((${functionCode.emit()})[${getIndexCode(program, type, argument.emit())}] ?? H.deopt())`;
+        if (map) return getLookupCode(program, map, functionCode.emit(), argument.emit());
+        const pack = getFnPack(type, program.plains);
+        if (pack !== undefined) {
+          const idxCode = getIndexCode(program, type, argument.emit());
+          if (/^[A-Za-z0-9_$[\]()+\- ]+$/.test(idxCode)) {
+            const shift =
+              pack.bits === 1
+                ? `(${idxCode})`
+                : pack.bits === 2
+                  ? `((${idxCode}) << 1)`
+                  : pack.bits === 4
+                    ? `((${idxCode}) << 2)`
+                    : pack.bits === 8
+                      ? `((${idxCode}) << 3)`
+                      : `((${idxCode}) * ${pack.bits})`;
+            const read = pack.isBool
+              ? `(((${functionCode.emit()} >>> (${idxCode})) & 1) !== 0)`
+              : `((${functionCode.emit()} >>> ${shift}) & ${pack.mask})`;
+            return `((((${idxCode}) >>> 0) < ${pack.len}) ? ${read} : H.deopt())`;
+          }
+          return pack.isBool
+            ? `H.packGetBool(${functionCode.emit()}, ${idxCode}, ${pack.len})`
+            : `H.packGet(${functionCode.emit()}, ${idxCode}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
+        }
+        return `((${functionCode.emit()})[${getIndexCode(program, type, argument.emit())}] ?? H.deopt())`;
       },
     };
   }
@@ -4685,7 +5837,18 @@ const getArgument = (args: Expression[], location: SourceLocation): Expression =
 interface Step {
   index: string;
   isSparse: boolean;
+  pack: FnPack | undefined;
 }
+
+const usesExceptAt = (expression: Expression): boolean => {
+  if (expression.kind === "ExceptAt") return true;
+  if (expression.kind === "Except") return usesExceptAt(expression.function);
+  const children = getChildren(expression);
+  for (let index = 0; index < children.length; index++) {
+    if (usesExceptAt(children[index])) return true;
+  }
+  return false;
+};
 
 const compileExcept = (
   program: Program,
@@ -4703,6 +5866,7 @@ const compileExcept = (
         steps.push((container) => ({
           index: getFieldIndexCode(program, type, field, container),
           isSparse: false,
+          pack: undefined,
         }));
         return getFieldType(record, field);
       }
@@ -4718,10 +5882,15 @@ const compileExcept = (
             return {
               index: getFindCode(program, map, `${container}[0]`, argument.emit()),
               isSparse: true,
+              pack: undefined,
             };
           }
           if (known.kind === "Fn")
-            return { index: getIndexCode(program, known, argument.emit()), isSparse: false };
+            return {
+              index: getIndexCode(program, known, argument.emit()),
+              isSparse: false,
+              pack: getFnPack(known, program.plains),
+            };
           throw UNSUPPORTED;
         });
         return known.kind === "Fn" ? known.range : known.values.element;
@@ -4734,8 +5903,9 @@ const compileExcept = (
             ? {
                 index: getFindCode(program, map, `${container}[0]`, argument.emit()),
                 isSparse: true,
+                pack: undefined,
               }
-            : { index: `(${argument.emit()}) - 1`, isSparse: false };
+            : { index: `(${argument.emit()}) - 1`, isSparse: false, pack: undefined };
         });
         return known.element;
       }
@@ -4778,35 +5948,100 @@ const compileExcept = (
         const index = getName(program, "i");
         const nextValue = getName(program, "e");
         const result = getName(program, "x");
+        if (!located.isSparse && located.pack !== undefined) {
+          const pack = located.pack;
+          if (
+            !usesExceptAt(expression.updates[0].value) &&
+            !located.index.includes(source) &&
+            isInfallible(update.value)
+          ) {
+            return pack.isBool
+              ? `H.packSetBool(${base.emit()}, ${located.index}, ${update.value.emit()}, ${pack.len})`
+              : `H.packSet(${base.emit()}, ${located.index}, ${update.value.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
+          }
+          if (pack.isBool) {
+            return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${source} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; return ${nextValue} ? ${source} | (1 << ${index}) : ${source} & ~(1 << ${index}); })()`;
+          }
+          const shift = getName(program, "k");
+          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${source} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); return (${source} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); })()`;
+        }
         if (!located.isSparse) {
+          if (
+            !usesExceptAt(expression.updates[0].value) &&
+            !located.index.includes(source) &&
+            isInfallible(update.value)
+          ) {
+            return `H.setAt(${base.emit()}, ${located.index}, ${update.value.emit()})`;
+          }
           return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}.length) H.deopt(); const ${update.old} = ${source}[${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); ${result}[${index}] = ${nextValue}; return ${result}; })()`;
         }
         const values = getName(program, "y");
         return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}[1].length) H.deopt(); const ${update.old} = ${source}[1][${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); const ${values} = ${result}[1].slice(); ${result}[1] = ${values}; ${values}[${index}] = ${nextValue}; return ${result}; })()`;
       }
+      const rootPack = getFnPack(base.type, program.plains);
+      if (rootPack !== undefined) {
+        const result = getName(program, "x");
+        const statements = updates.map((update) => {
+          if (update.steps.length !== 1) throw UNSUPPORTED;
+          const located = update.steps[0](result);
+          const index = getName(program, "i");
+          const nextValue = getName(program, "e");
+          if (rootPack.isBool) {
+            return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${update.old} = ((${result} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${result} = ${nextValue} ? ${result} | (1 << ${index}) : ${result} & ~(1 << ${index}); }`;
+          }
+          const shift = getName(program, "k");
+          return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${shift} = ${index} * ${rootPack.bits}; const ${update.old} = (${result} >>> ${shift}) & ${rootPack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${rootPack.mask}) H.fnWide(); ${result} = (${result} & ~(${rootPack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+        });
+        return `(() => { let ${result} = (${base.emit()}); ${statements.join(" ")} return ${result}; })()`;
+      }
       const result = getName(program, "x");
       const statements = updates.map((update) => {
-        const path = update.steps.reduce<{ code: string; target: string | undefined }>(
-          (current, step) => {
-            const container = current.target === undefined ? result : getName(program, "z");
-            const copy =
-              current.target === undefined
-                ? ""
-                : `const ${container} = ${current.target}.slice(); ${current.target} = ${container}; `;
-            const located = step(container);
-            const values = located.isSparse ? getName(program, "y") : container;
-            const copyValues = located.isSparse
-              ? `const ${values} = ${container}[1].slice(); ${container}[1] = ${values}; `
-              : "";
-            const index = getName(program, "i");
-            return {
-              code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
-              target: `${values}[${index}]`,
-            };
-          },
-          { code: "", target: undefined },
-        );
-        return `{ ${path.code}const ${update.old} = ${path.target}; ${path.target} = ${update.value.emit()}; }`;
+        const prefix = update.steps
+          .slice(0, -1)
+          .reduce<{ code: string; target: string | undefined }>(
+            (current, step) => {
+              const container = current.target === undefined ? result : getName(program, "z");
+              const copy =
+                current.target === undefined
+                  ? ""
+                  : `const ${container} = ${current.target}.slice(); ${current.target} = ${container}; `;
+              const located = step(container);
+              const values = located.isSparse ? getName(program, "y") : container;
+              const copyValues = located.isSparse
+                ? `const ${values} = ${container}[1].slice(); ${container}[1] = ${values}; `
+                : "";
+              const index = getName(program, "i");
+              return {
+                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
+                target: `${values}[${index}]`,
+              };
+            },
+            { code: "", target: undefined },
+          );
+        const lastStep = update.steps[update.steps.length - 1];
+        const container = prefix.target === undefined ? result : getName(program, "z");
+        const located = lastStep(container);
+        if (!located.isSparse && located.pack !== undefined && prefix.target !== undefined) {
+          const pack = located.pack;
+          const index = getName(program, "i");
+          const nextValue = getName(program, "e");
+          if (pack.isBool) {
+            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
+          }
+          const shift = getName(program, "k");
+          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+        }
+        const copy =
+          prefix.target === undefined
+            ? ""
+            : `const ${container} = ${prefix.target}.slice(); ${prefix.target} = ${container}; `;
+        const values = located.isSparse ? getName(program, "y") : container;
+        const copyValues = located.isSparse
+          ? `const ${values} = ${container}[1].slice(); ${container}[1] = ${values}; `
+          : "";
+        const index = getName(program, "i");
+        const target = `${values}[${index}]`;
+        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
       });
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;
     },
@@ -4816,7 +6051,8 @@ const compileExcept = (
         updates.length !== 1 ||
         updates[0].steps.length !== 1 ||
         (resolved.kind !== "Fn" && resolved.kind !== "Seq") ||
-        getMap(resolved)
+        getMap(resolved) ||
+        getFnPack(resolved, program.plains) !== undefined
       )
         return undefined;
       rejectMixedKeys(resolved);
@@ -4916,7 +6152,7 @@ const compileBuiltin = (
         if (resolved.kind === "Seq") return `(${code}).length`;
         if (resolved.kind === "Fn") return `(${code}, ${resolved.domain.length})`;
         if (resolved.kind === "Map") {
-          return isMask(resolved.keys, program.plains)
+          return isMapKeyMask(resolved.keys, program.plains)
             ? `H.count((${code})[0])`
             : `(${code})[0].length`;
         }
@@ -4962,7 +6198,7 @@ const compileBuiltin = (
     return {
       type,
       emit: () =>
-        `[${isMask(type.keys, program.plains) ? `H.bit(${key.emit()})` : `[${key.emit()}]`}, [${value.emit()}]]`,
+        `[${isMapKeyMask(type.keys, program.plains) ? `H.bit(${key.emit()})` : `[${key.emit()}]`}, [${value.emit()}]]`,
     };
   }
   // TLC's f @@ g takes the value of f where both are defined.
@@ -5011,7 +6247,7 @@ const compileBuiltin = (
     return {
       type,
       emit: () =>
-        isMask(type.keys, program.plains)
+        isMapKeyMask(type.keys, program.plains)
           ? `H.combineMasks(${left.emit()}, ${right.emit()})`
           : `${getComparerHelperCode(program, type.keys.element, "combine")}(${left.emit()}, ${right.emit()})`,
     };
@@ -5126,10 +6362,10 @@ const compileBuiltin = (
     const left = compileValue(program, set, frame);
     const element = getSetElement(left);
     const right = expectType(compileValue(program, singleton.elements[0], frame), element);
-    return binary(left, right, left.type, (leftCode, rightCode) =>
+    return binary(left, right, left.type, (leftCode) =>
       isMask(left.type, program.plains)
-        ? `((${leftCode}) & ~H.bit(${rightCode}))`
-        : `${getComparerHelperCode(program, element, "exclude")}(${leftCode}, ${rightCode})`,
+        ? `((${leftCode}) & ~${getMaskExcludeExpr(program, left.type, right)})`
+        : `${getComparerHelperCode(program, element, "exclude")}(${leftCode}, ${right.emit()})`,
     );
   }
   if (operator === "\\cup" || operator === "\\union") {
@@ -5137,20 +6373,20 @@ const compileBuiltin = (
       const left = compileValue(program, set, frame);
       const element = getSetElement(left);
       const item = expectType(compileValue(program, singleton.elements[0], frame), element);
-      return binary(left, item, left.type, (leftCode, itemCode) =>
+      return binary(left, item, left.type, (leftCode) =>
         isMask(left.type, program.plains)
-          ? `((${leftCode}) | H.bit(${itemCode}))`
-          : `${getComparerHelperCode(program, element, "union")}Add(${leftCode}, ${itemCode})`,
+          ? `((${leftCode}) | ${getMaskBitExpr(program, left.type, item)})`
+          : `${getComparerHelperCode(program, element, "union")}Add(${leftCode}, ${item.emit()})`,
       );
     }
     if (set?.kind === "SetEnumeration" && set.elements.length === 1 && singleton) {
       const right = compileValue(program, singleton, frame);
       const element = getSetElement(right);
       const item = expectType(compileValue(program, set.elements[0], frame), element);
-      return binary(item, right, right.type, (itemCode, rightCode) =>
+      return binary(item, right, right.type, (_itemCode, rightCode) =>
         isMask(right.type, program.plains)
-          ? `(H.bit(${itemCode}) | (${rightCode}))`
-          : `${getComparerHelperCode(program, element, "union")}Add(${rightCode}, ${itemCode})`,
+          ? `(${getMaskBitExpr(program, right.type, item)} | (${rightCode}))`
+          : `${getComparerHelperCode(program, element, "union")}Add(${rightCode}, ${item.emit()})`,
       );
     }
   }
@@ -5465,8 +6701,13 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     case "Selection":
       return compileValue(program, expression.expression, frame);
     case "Number":
-      if (expression.value <= MAXIMUM_INTEGER)
-        return { type: createInt(), emit: () => String(expression.value) };
+      if (expression.value <= MAXIMUM_INTEGER) {
+        return {
+          type: createInt(),
+          emit: () => String(expression.value),
+          isInfallible: () => true,
+        };
+      }
       throw UNSUPPORTED;
     case "String":
       return compileConstant(program, expression.value);
@@ -5622,7 +6863,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           if (isMask(type, program.plains)) {
             return elements.length === 0
               ? "0"
-              : `(${elements.map((inner) => `H.bit(${inner.emit()})`).join(" | ")})`;
+              : `(${elements.map((inner) => getMaskBitExpr(program, type, inner)).join(" | ")})`;
           }
           const items = elements.map((inner) => inner.emit()).join(", ");
           if (elements.length < 2) return `[${items}]`;
@@ -5649,7 +6890,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         type,
         emit: () =>
           isMask(type, program.plains)
-            ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= H.bit(${loop.name});${stop} } return ${result}; })()`
+            ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`};${stop} } return ${result}; })()`
             : `(() => { const ${result} = []; ${bounds.getHeaders()} { if (${predicate.emit()}) ${loop.isBounded ? `${result}.push(${loop.name})` : getBoundedPush(result, loop.name)};${stop} } return ${result}; })()`,
       };
     }
@@ -5665,11 +6906,12 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           if (!isMask(type, program.plains)) {
             return `(() => { const ${result} = []; ${bounds.getHeaders()} { ${isBounded ? `${result}.push(${element.emit()})` : getBoundedPush(result, element.emit())}; } return ${getComparerHelperCode(program, element.type, "normalize")}(${result}); })()`;
           }
+          const bitCode = getMaskBitExpr(program, type, element);
           if (isBounded) {
-            return `(() => { let ${result} = 0; ${bounds.getHeaders()} { ${result} |= H.bit(${element.emit()}); } return ${result}; })()`;
+            return `(() => { let ${result} = 0; ${bounds.getHeaders()} { ${result} |= ${bitCode}; } return ${result}; })()`;
           }
           const count = getName(program, "j");
-          return `(() => { let ${result} = 0, ${count} = 0; ${bounds.getHeaders()} { if (${count}++ === ${getMaximumSetSize()}) H.deopt(); ${result} |= H.bit(${element.emit()}); } return ${result}; })()`;
+          return `(() => { let ${result} = 0, ${count} = 0; ${bounds.getHeaders()} { if (${count}++ === ${getMaximumSetSize()}) H.deopt(); ${result} |= ${bitCode}; } return ${result}; })()`;
         },
       };
     }
@@ -5764,6 +7006,15 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           if (constant !== undefined) return addConstant(program, constant);
           if (!isTagged) return `[${items.join(", ")}]`;
           return `[${[...prefix, ...items].join(", ")}]`;
+        },
+        isInfallible: () => values.every(isInfallible),
+        recordParts: () => {
+          const record = resolveType(type);
+          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          return {
+            prefix: isTagged ? [getShapeIndex(record, names)] : [],
+            items: values.map((value) => value.emit()),
+          };
         },
       };
     }
@@ -5891,8 +7142,20 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return {
         type,
         emit: () => {
-          const values = `${addConstant(program, getKeys(program, type))}.map((${name}) => ${body.emit()})`;
           const map = getMap(type);
+          const pack = map ? undefined : getFnPack(type, program.plains);
+          if (pack !== undefined) {
+            const keysConst = addConstant(program, getKeys(program, type));
+            const result = getName(program, "r");
+            const keys = getName(program, "k");
+            const index = getName(program, "i");
+            if (pack.isBool) {
+              return `(() => { let ${result} = 0; const ${keys} = ${keysConst}; for (let ${index} = 0; ${index} < ${pack.len}; ${index}++) { const ${name} = ${keys}[${index}]; if (${body.emit()}) ${result} |= 1 << ${index}; } return ${result}; })()`;
+            }
+            const value = getName(program, "e");
+            return `(() => { let ${result} = 0; const ${keys} = ${keysConst}; for (let ${index} = 0; ${index} < ${pack.len}; ${index}++) { const ${name} = ${keys}[${index}]; const ${value} = ${body.emit()}; if (${value} < 0 || ${value} > ${pack.mask}) H.fnWide(); ${result} |= ${value} << (${index} * ${pack.bits}); } return ${result}; })()`;
+          }
+          const values = `${addConstant(program, getKeys(program, type))}.map((${name}) => ${body.emit()})`;
           return map ? `[${getDomainCode(program, map, domain)}, ${values}]` : values;
         },
       };
@@ -5970,7 +7233,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         type,
         emit: () =>
           isMask(type, program.plains)
-            ? `(() => { let ${result} = 0; ${loop.header(element)} { ${result} |= H.bit(${element}); } return ${result}; })()`
+            ? `(() => { let ${result} = 0; ${loop.header(element)} { ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${element})` : `H.bit(${element})`}; } return ${result}; })()`
             : `(() => { const ${result} = []; ${loop.header(element)} { ${loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element)}; } return ${getComparerHelperCode(program, loop.element, "normalize")}(${result}); })()`,
       };
     }
@@ -6245,7 +7508,7 @@ const compileMapConstruction = (
   return {
     type,
     emit: () =>
-      isMask(type.keys, program.plains)
+      isMapKeyMask(type.keys, program.plains)
         ? `((${keys}) => { const ${values} = []; for (let ${mask} = ${keys}, ${key} = 0; ${mask} !== 0; ${mask} >>>= 1, ${key}++) if ((${mask} & 1) !== 0) ${values}.push(${body.emit()}); return [${keys}, ${values}]; })(${set.emit()})`
         : `((${keys}) => [${keys}, ${keys}.map((${key}) => ${body.emit()})])(${set.emit()})`,
   };
@@ -6472,15 +7735,21 @@ const compileStep = (
 ): (() => string) => {
   const isEnabled = mode === "Enabled";
   const getEmitCode = (codes: (string | undefined)[]) => {
-    const successor = `[${codes.map((code) => code ?? "undefined").join(", ")}]`;
-    if (isEnabled) return `if (emit(${successor})) break enabled;`;
-    if (mode === "Init") return `emit(${successor});`;
+    if (isEnabled) {
+      const successor = `[${codes.map((code) => code ?? "undefined").join(", ")}]`;
+      return `if (emit(${successor})) break enabled;`;
+    }
+    if (mode === "Init") {
+      const successor = `[${codes.map((code) => code ?? "undefined").join(", ")}]`;
+      return `emit(${successor});`;
+    }
     const isUnchanged = codes.flatMap((code, index) =>
       code === `v${index}`
         ? []
         : [code !== undefined && /^\w+$/.test(code) ? `${code} === v${index}` : "false"],
     );
-    return `emit(${successor}, ${isUnchanged.length === 0 ? "true" : isUnchanged.join(" && ")});`;
+    const assigns = codes.map((code, index) => `S0[${index}] = ${code ?? "undefined"};`).join(" ");
+    return `${assigns} emit(S0, ${isUnchanged.length === 0 ? "true" : isUnchanged.join(" && ")});`;
   };
   if (pending.length === 0) {
     // TLC fails on a step that leaves a variable unassigned only where it reaches the step.
@@ -6714,7 +7983,7 @@ const compileStep = (
         );
         const reads = variables.map((name, index) => `${name} = ${intermediate}[${index}]`);
         return () =>
-          `{ const ${intermediates} = []; { const emit = (successor) => { ${intermediates}.push(successor); }; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+          `{ const ${intermediates} = []; { const emit = (successor) => { ${intermediates}.push(successor.slice()); }; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
       }
       // TLC runs the right side of A => B as an action where A holds.
       if (
@@ -6814,8 +8083,8 @@ const compileStep = (
           }),
         );
         const name = getName(program, "l");
-        guardTarget.names.push({ name, value });
-        return { type: value.type, emit: () => getLazyCode(name) };
+        guardTarget.names.push({ name, value, isInline: true });
+        return { type: value.type, emit: () => `(${name} ??= (${value.emit()}))` };
       })()
     : expectBool(compileValue(program, expression, frame));
   const tail = compileStep(program, rest, primed, mode);
@@ -7197,7 +8466,7 @@ const getPlainReader = (
     case "Map": {
       const readKey = getPlainReader(resolved.keys.element, plains, readers);
       const readValue = getPlainReader(resolved.values.element, plains, readers);
-      const isKeyMask = isMask(resolved.keys, plains);
+      const isKeyMask = isMapKeyMask(resolved.keys, plains);
       return (cursor) => {
         const length = readSize(cursor);
         const keys = readPlains(cursor, length, readKey);
@@ -7238,6 +8507,19 @@ const getPlainReader = (
       if (!isMask(resolved, plains)) {
         return (cursor) => readPlains(cursor, readSize(cursor), readElement);
       }
+      if (isRecMask(resolved, plains)) {
+        const pool = getRecPool(resolved, plains);
+        return (cursor) => {
+          const length = readSize(cursor);
+          let mask = 0;
+          for (let index = 0; index < length; index++) {
+            const plainRec = readElement(cursor);
+            if (!Array.isArray(plainRec)) throw UNSUPPORTED;
+            mask |= pool.bit(plainRec);
+          }
+          return mask;
+        };
+      }
       return (cursor) => {
         const length = readSize(cursor);
         let mask = 0;
@@ -7250,6 +8532,25 @@ const getPlainReader = (
     case "Fn": {
       const readKey = getPlainReader(resolved.key, plains, readers);
       const readRange = getPlainReader(resolved.range, plains, readers);
+      const pack = getFnPack(resolved, plains);
+      if (pack !== undefined) {
+        return (cursor) => {
+          const length = readSize(cursor);
+          readScalars(cursor, length, readKey);
+          let packed = 0;
+          for (let index = 0; index < length; index++) {
+            const item = readRange(cursor);
+            if (pack.isBool) {
+              if (item) packed |= 1 << index;
+            } else {
+              const scalar = Number(item);
+              if (scalar < 0 || scalar > pack.mask) throw FN_WIDE;
+              packed |= scalar << (index * pack.bits);
+            }
+          }
+          return packed;
+        };
+      }
       return (cursor) => {
         const length = readSize(cursor);
         readScalars(cursor, length, readKey);
@@ -7473,6 +8774,13 @@ const HELPERS = {
   hashIntArray,
   hashBoolArray,
   hashIntMatrix,
+  setAt: <Item>(source: Item[], index: number, value: Item) => {
+    if (index < 0 || index >= source.length) throw DEOPT;
+    if (source[index] === value) return source;
+    const copy = source.slice();
+    copy[index] = value;
+    return copy;
+  },
   EMPTY: Object.freeze([]),
   subsets: (base: Plain[]) =>
     getSelections(base.length).map((selection) => getSubsetOf(base, selection)),
@@ -7577,6 +8885,98 @@ const HELPERS = {
   subsetMasks: (mask: number) => {
     const bits = getBits(mask);
     return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
+  },
+  rankMask: (ranks: Int32Array, mask: number) => {
+    let out = 0;
+    for (let rest = mask; rest !== 0; rest &= rest - 1) {
+      out |= 1 << ranks[31 - Math.clz32(rest & -rest)];
+    }
+    return out;
+  },
+  strBits: (ranks: Int32Array, order: Int32Array, mask: number) => {
+    const ranked = HELPERS.rankMask(ranks, mask);
+    const elements: number[] = [];
+    for (let rest = ranked; rest !== 0; rest &= rest - 1) {
+      elements.push(order[31 - Math.clz32(rest & -rest)]);
+    }
+    return elements;
+  },
+  compareStrMasks: (ranks: Int32Array, left: number, right: number) => {
+    if (left === right) return 0;
+    return HELPERS.compareMasks(HELPERS.rankMask(ranks, left), HELPERS.rankMask(ranks, right));
+  },
+  subsetStrMasks: (ranks: Int32Array, order: Int32Array, mask: number) => {
+    const bits = HELPERS.strBits(ranks, order, mask);
+    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
+  },
+  allInMask: (items: number[], mask: number) => {
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      if (item < 0 || item >= MASK_BITS || ((mask >>> item) & 1) === 0) return false;
+    }
+    return true;
+  },
+  allPackedInMask: (
+    packed: number,
+    length: number,
+    bits: number,
+    fieldMask: number,
+    setMask: number,
+  ) => {
+    for (let index = 0, shift = 0; index < length; index++, shift += bits) {
+      const item = (packed >>> shift) & fieldMask;
+      if (item >= MASK_BITS || ((setMask >>> item) & 1) === 0) return false;
+    }
+    return true;
+  },
+  packGet: (packed: number, index: number, length: number, bits: number, mask: number) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    return (packed >>> (index * bits)) & mask;
+  },
+  packGetBool: (packed: number, index: number, length: number) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    return ((packed >>> index) & 1) !== 0;
+  },
+  packSet: (
+    packed: number,
+    index: number,
+    value: number,
+    length: number,
+    bits: number,
+    mask: number,
+  ) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    if (value < 0 || value > mask) return HELPERS.fnWide();
+    const shift = index * bits;
+    return (packed & ~(mask << shift)) | (value << shift);
+  },
+  packSetBool: (packed: number, index: number, value: boolean, length: number) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    return value ? packed | (1 << index) : packed & ~(1 << index);
+  },
+  packPick: (
+    elements: Plain[],
+    positions: Int32Array,
+    bits: number,
+    mask: number,
+    isBool: boolean,
+  ) => {
+    let packed = 0;
+    if (isBool) {
+      for (let index = 0; index < positions.length; index++) {
+        if (elements[positions[index]]) packed |= 1 << index;
+      }
+      return packed;
+    }
+    for (let index = 0; index < positions.length; index++) {
+      const value = Number(elements[positions[index]]);
+      if (value < 0 || value > mask) return HELPERS.fnWide();
+      packed |= value << (index * bits);
+    }
+    return packed;
+  },
+  fnWide: (): never => {
+    throw FN_WIDE;
   },
 
   // TLC enumerates [low..high -> S] varying the last argument fastest.
@@ -7856,6 +9256,14 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
   if (resolved.kind === "Opt") {
     return `t = ${code}; t = t === false ? 0 : t === true ? 1 : t + 2; if (t < 128) d[n++] = t; else n = H.varint(d, n, t);`;
   }
+  const fnPack = getFnPack(resolved, codec.plains);
+  if (fnPack !== undefined) {
+    const byteCount = (fnPack.len * fnPack.bits + 7) >> 3;
+    if (byteCount === 1) return `d[n++] = ${code};`;
+    if (byteCount === 2) return `t = ${code}; d[n++] = t; d[n++] = t >>> 8;`;
+    if (byteCount === 3) return `t = ${code}; d[n++] = t; d[n++] = t >>> 8; d[n++] = t >>> 16;`;
+    return `t = ${code}; d[n++] = t; d[n++] = t >>> 8; d[n++] = t >>> 16; d[n++] = t >>> 24;`;
+  }
   if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved)) {
     return `t = ${code}; if (t >= 0 && t < 128) d[n++] = t; else n = H.varint(d, n, t);`;
   }
@@ -7890,6 +9298,7 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
 };
 
 const isMaskType = (codec: Codec, type: Type) => type.kind === "Set" && isMask(type, codec.plains);
+const isPackedFnType = (codec: Codec, type: Type) => getFnPack(type, codec.plains) !== undefined;
 
 const getSequenceWriter = (codec: Codec, type: SeqType | SetType) => {
   const known = codec.writers.get(type);
@@ -7908,6 +9317,14 @@ const getReader = (codec: Codec, type: Type): string => {
   if (resolved.kind === "Bool") return "(d[i++] !== 0)";
   if (resolved.kind === "Opt")
     return "((t = (t = d[i++]) < 128 ? t : rv(t)) < 2 ? t === 1 : t - 2)";
+  const fnPack = getFnPack(resolved, codec.plains);
+  if (fnPack !== undefined) {
+    const byteCount = (fnPack.len * fnPack.bits + 7) >> 3;
+    if (byteCount === 1) return "d[i++]";
+    if (byteCount === 2) return "(d[i++] | (d[i++] << 8))";
+    if (byteCount === 3) return "(d[i++] | (d[i++] << 8) | (d[i++] << 16))";
+    return "(d[i++] | (d[i++] << 8) | (d[i++] << 16) | (d[i++] << 24))";
+  }
   if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved))
     return "((t = d[i++]) < 128 ? t : rv(t))";
   if (resolved.kind === "Mix") {
@@ -9082,10 +10499,17 @@ const compileSpec = (
   };
   const writers = program.variableTypes.map((type, index) => getWriter(codec, type, `v${index}`));
   const readers = program.variableTypes.map((type) => getReader(codec, type));
+  let isStateSliceUsed = false;
   const stateWriterCode = program.variableTypes
     .map((type, index) => {
       const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
-      if (isSmall || isMaskType(codec, resolveType(type))) return writers[index];
+      if (
+        isSmall ||
+        isMaskType(codec, resolveType(type)) ||
+        isPackedFnType(codec, resolveType(type))
+      )
+        return writers[index];
+      isStateSliceUsed = true;
       const from = `X[${index}]`;
       const target = `X[${index + 1}]`;
       return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
@@ -9095,16 +10519,28 @@ const compileSpec = (
     const resolved = resolveType(type);
     if (resolved.kind === "Bool") return `(${value} ? 1 : 0)`;
     if (resolved.kind === "Opt") return `((t = ${value}) === false ? 0 : t === true ? 1 : t + 2)`;
-    if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved))
+    if (
+      resolved.kind === "Int" ||
+      resolved.kind === "Str" ||
+      isMaskType(codec, resolved) ||
+      isPackedFnType(codec, resolved)
+    )
       return value;
     return undefined;
   };
   const isIntLikeType = (type: Type) => {
     const resolved = resolveType(type);
-    return resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved);
+    return (
+      resolved.kind === "Int" ||
+      resolved.kind === "Str" ||
+      isMaskType(codec, resolved) ||
+      isPackedFnType(codec, resolved)
+    );
   };
   const isIntArrayType = (resolved: Type): boolean => {
-    if (resolved.kind === "Fn") return isIntLikeType(resolved.range);
+    if (resolved.kind === "Fn" && !isPackedFnType(codec, resolved)) {
+      return isIntLikeType(resolved.range);
+    }
     if (resolved.kind === "Seq") return isIntLikeType(resolved.element);
     if (resolved.kind === "Set" && !isMaskType(codec, resolved)) {
       return isIntLikeType(resolved.element);
@@ -9120,7 +10556,11 @@ const compileSpec = (
     return false;
   };
   const getDirectHashHelper = (resolved: Type): string | undefined => {
-    if (resolved.kind === "Fn" && resolveType(resolved.range).kind === "Bool") {
+    if (
+      resolved.kind === "Fn" &&
+      !isPackedFnType(codec, resolved) &&
+      resolveType(resolved.range).kind === "Bool"
+    ) {
       return "hashBoolArray";
     }
     if (
@@ -9136,7 +10576,11 @@ const compileSpec = (
     ) {
       return "hashIntMatrix";
     }
-    if (resolved.kind === "Fn" && isIntArrayType(resolveType(resolved.range))) {
+    if (
+      resolved.kind === "Fn" &&
+      !isPackedFnType(codec, resolved) &&
+      isIntArrayType(resolveType(resolved.range))
+    ) {
       return "hashIntMatrix";
     }
     return undefined;
@@ -9152,6 +10596,7 @@ const compileSpec = (
         return `{ const ${word} = ${scalar}; t = Math.imul(${word} ^ ${firstSeed}, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); a = (a + (t ^ (t >>> 16))) | 0; t = Math.imul(${word} ^ ${secondSeed}, 0x27d4eb2d); t = Math.imul(t ^ (t >>> 15), 0x165667b1); b = (b + (t ^ (t >>> 16))) | 0; }`;
       }
       const resolved = resolveType(program.variableTypes[index]);
+      isStateSliceUsed = true;
       if (
         resolved.kind === "Rec" &&
         resolved.shapes.length === 1 &&
@@ -9352,7 +10797,9 @@ const compileSpec = (
           `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
         );
   const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
-  const source = `let d, n, i, t, W, Y, E = [], e = 0;
+  const isDecodeInPlace = check.liveness === undefined;
+  const source = `let d, n, i, t, W, Y, E = new Array(${program.variableTypes.length}), e = 0;
+  const S0 = new Array(${program.variableTypes.length});
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
   const N = new Int32Array(${program.variableTypes.length});
@@ -9405,13 +10852,17 @@ const compileSpec = (
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
-      Y = d;
-      e++;
-      X[0] = i;
-      ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")}
-      cursor.position = (i + 3) & ~3;
-      E = [${readers.map((_value, index) => `value${index}`).join(", ")}];
-      return E;
+      ${
+        isStateSliceUsed
+          ? `Y = d; e++; X[0] = i; ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")} cursor.position = (i + 3) & ~3; ${
+              isDecodeInPlace
+                ? `${readers.map((_value, index) => `E[${index}] = value${index};`).join(" ")} return E;`
+                : `E = [${readers.map((_value, index) => `value${index}`).join(", ")}]; return E;`
+            }`
+          : isDecodeInPlace
+            ? `${readers.map((reader, index) => `E[${index}] = ${reader};`).join(" ")} cursor.position = (i + 3) & ~3; return E;`
+            : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`
+      }
     },
     writeKey: (state, arena) => {
       ${unpack(keyCode)}
@@ -9449,7 +10900,7 @@ const compileSpec = (
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
   const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
-  return { ...runSource(code, program.level), liveBindings, code };
+  return { ...runSource(code, program.level, program.plains.recPoolList), liveBindings, code };
 };
 
 interface CodeInputs {
@@ -9457,6 +10908,8 @@ interface CodeInputs {
   constantSets: Map<number, Plain[]>[];
   bitmaps: Uint8Array[];
   ranks: Int32Array;
+  rankOrder: Int32Array;
+  recPools: RecPoolData[];
   indexes: Int32Array[];
   lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
@@ -9473,24 +10926,32 @@ const getCodeInputs = (
   program: Program,
   atoms: Int32Array[],
   preimages: Int32Array[],
-): CodeInputs => ({
-  constants: program.constants,
-  constantSets: program.constantSets,
-  bitmaps: program.bitmaps,
-  ranks: getRanks(program.plains.values),
-  indexes: program.indexes,
-  lookups: program.lookups,
-  atoms,
-  preimages,
-  valueCount: program.plains.values.length,
-});
+): CodeInputs => {
+  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw WIDE;
+  const ranks = getRanks(program.plains.values);
+  return {
+    constants: program.constants,
+    constantSets: program.constantSets,
+    bitmaps: program.bitmaps,
+    ranks,
+    rankOrder: getRankOrder(ranks),
+    recPools: program.plains.recPoolList.map((pool) => pool.toData(true)),
+    indexes: program.indexes,
+    lookups: program.lookups,
+    atoms,
+    preimages,
+    valueCount: program.plains.values.length,
+  };
+};
 
-const runSource = (code: SpecCode, level: { value: number }) =>
-  new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
+const runSource = (code: SpecCode, level: { value: number }, liveRecPools?: RecPool[]) =>
+  new Function("K", "S", "B", "R", "RI", "RP", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
     code.inputs.ranks,
+    code.inputs.rankOrder,
+    liveRecPools ?? code.inputs.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
     code.inputs.indexes,
     code.inputs.lookups,
     code.inputs.atoms,
@@ -9697,6 +11158,12 @@ const getRanks = (values: (string | ModelValue)[]) => {
   return ranks;
 };
 
+const getRankOrder = (ranks: Int32Array) => {
+  const order = new Int32Array(ranks.length);
+  for (let id = 0; id < ranks.length; id++) order[ranks[id]] = id;
+  return order;
+};
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
@@ -9709,8 +11176,19 @@ const runPasses = <Result>(
       return pass(plains);
     } catch (error) {
       const retry = (flags: Partial<Plains>) =>
-        run({ ...plains, ids: new Map(), values: [], isInitCompiled: false, ...flags });
+        run({
+          ...plains,
+          ids: new Map(),
+          values: [],
+          recPools: new Map(),
+          recPoolList: [],
+          isInitCompiled: false,
+          ...flags,
+        });
       if (error === INIT) return retry({});
+      if (error === FN_WIDE && plains.isPackedFnUsed) return retry({ isPackedFnUsed: false });
+      if (error === REC_WIDE && plains.isRecMaskUsed) return retry({ isRecMaskUsed: false });
+      if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
@@ -9724,6 +11202,11 @@ const runPasses = <Result>(
       ids: new Map(),
       values: [],
       isMaskUsed: true,
+      isStrMaskUsed: true,
+      isRecMaskUsed: true,
+      isPackedFnUsed: true,
+      recPools: new Map(),
+      recPoolList: [],
       isSparse: false,
       isTupled: false,
       isVaried: false,
@@ -9791,7 +11274,11 @@ const runConstant = (program: Program, compiled: Compiled) => {
   const V = new Int32Array(R.length);
   ${program.comparers.functions.join("\n")}
   return ${body};`;
-  return runSource({ source, inputs: getCodeInputs(program, [], []) }, program.level);
+  return runSource(
+    { source, inputs: getCodeInputs(program, [], []) },
+    program.level,
+    program.plains.recPoolList,
+  );
 };
 
 export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
@@ -9995,6 +11482,9 @@ const search = (
   workers: TypedWorkers | undefined,
   lazyFunctions: LazyFunctionValue[],
 ): TypedResult | TlaError => {
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
   const program = createProgram(
     environment,
     plains,
@@ -10242,7 +11732,7 @@ const search = (
       states((state) => {
         if (found.length > 0 || !isInModel(compiled, state, parent)) return;
         hashState(compiled, isEncoded, state, keys, keyHash);
-        if (findState(false) === target) found.push(state);
+        if (findState(false) === target) found.push(state.slice());
       });
       return found[0];
     };
@@ -10284,7 +11774,7 @@ const search = (
             hashState(compiled, isEncoded, successor, keys, keyHash);
             const innerIndex = findState(false);
             if (innerIndex === -1) throw DEOPT;
-            successors.push({ index: innerIndex, state: successor });
+            successors.push({ index: innerIndex, state: successor.slice() });
           });
           onSuccessors(successors);
         },
@@ -10366,13 +11856,71 @@ const search = (
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
     if (isViolated) {
       violations.push({
-        state: successor,
+        state: successor.slice(),
         queued: distinct - expanding.index - 1,
         composed: compiled.composed[0],
       });
     }
-    if (live && index !== -1) liveSuccessors.push({ index, state: successor });
+    if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
   };
+  const useFastSuccessor =
+    isEncoded &&
+    !isTakingSteps &&
+    live === undefined &&
+    compiled.constraints.length === 0 &&
+    compiled.actionConstraints.length === 0 &&
+    compiled.actionProperties === undefined;
+  const invariantCount = compiled.invariants.length;
+  const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
+  const fastOnSuccessor = (successor: Plain[], isUnchanged: boolean) => {
+    if (violations.length > 0) return;
+    expansion.successors++;
+    statistics.generated++;
+    if (isUnchanged) return;
+    compiled.hash(successor, keys, keyHash);
+    const low = keyHash[0];
+    const high = keyHash[1];
+    let distinct: number;
+    if (low === 0 && high === 0) {
+      if (table.zeroIndex !== -1) return;
+      distinct = statistics.distinct;
+      table.zeroIndex = distinct;
+      if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
+    } else {
+      const hashes = table.hashes;
+      const mask = table.mask;
+      for (let slot = low & mask; ; slot = (slot + 1) & mask) {
+        const base = slot << 1;
+        const storedLow = hashes[base];
+        if (storedLow === low && hashes[base + 1] === high) return;
+        if (storedLow === 0 && hashes[base + 1] === 0) {
+          distinct = statistics.distinct;
+          hashes[base] = low;
+          hashes[base + 1] = high;
+          if (hasTableIndices) table.indices[slot] = distinct;
+          if (++statistics.distinct * 4 > (mask + 1) * 3) growTable(table);
+          break;
+        }
+      }
+    }
+    expansion.newStates++;
+    if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
+    compiled.encode(successor, keys);
+    const isOk =
+      invariantCount === 0
+        ? true
+        : firstInvariant !== undefined
+          ? firstInvariant(successor, expanding.state)
+          : holdsInvariants(compiled, successor, expanding.state);
+    if (!isOk) {
+      violations.push({
+        state: successor.slice(),
+        queued: distinct - expanding.index - 1,
+        composed: compiled.composed[0],
+      });
+    }
+  };
+  const stepEmit = useFastSuccessor ? fastOnSuccessor : onSuccessor;
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
       isSame(toPlain(value, program.variableTypes[variable], program.plains), plain[variable]),
@@ -10608,7 +12156,7 @@ const search = (
     liveSuccessors.length = 0;
     enabled.fill(0);
     compiled.composed[0] = 0;
-    compiled.next(state, onSuccessor);
+    compiled.next(state, stepEmit);
     const isPeriodic = check.livenessCheck === "default";
     if (violations.length > 0) {
       if (
@@ -10653,9 +12201,16 @@ const search = (
       );
       if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
         if (!isPoolLoaded) {
+          const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
           pool.load({
-            code: compiled.code,
-            fingerprinter: workerFingerprinter,
+            code: {
+              source: compiled.code.source,
+              inputs: { ...compiled.code.inputs, recPools: frozenPools },
+            },
+            fingerprinter:
+              workerFingerprinter === undefined
+                ? undefined
+                : { ...workerFingerprinter, recPools: frozenPools },
             isEncoded,
             isImaged,
             isDeadlockChecked: check.isDeadlockChecked,

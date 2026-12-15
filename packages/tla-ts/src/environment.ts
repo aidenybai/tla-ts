@@ -409,7 +409,7 @@ export const createEnvironment = (
   const definitions = new Map<string, Definition>();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
   const preparedLevels = new Map<string, OperatorLevels>();
-  const preparedTexts: string[] = [];
+  const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
   const letOwners = new Set<LetOwners>();
@@ -2210,7 +2210,7 @@ export const createEnvironment = (
     scope.errors.push(...resolved.errors);
     const accepted = isAccepted ? order.getPreparedModule(parsed.name) : undefined;
     const acceptedLevels = accepted?.levels ?? plainLevels;
-    if (accepted) preparedTexts.push(accepted.text);
+    if (accepted) preparedTextModules.push(accepted);
     if (accepted?.values) preparedValues.push(accepted.values);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = accepted?.facts;
@@ -2568,7 +2568,11 @@ export const createEnvironment = (
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
   const isPreparedLevelsLinked =
-    runtimeVariables.length === 0 || preparedTexts.every((text) => !runtimeVariableName.test(text));
+    runtimeVariables.length === 0 ||
+    preparedTextModules.every(
+      (prepared) =>
+        prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
+    );
   const getPreparedLevels = (name: string) =>
     isPreparedLevelsLinked ? preparedLevels.get(name) : undefined;
   const analyzer = createLevelAnalyzer({
@@ -2653,9 +2657,11 @@ export const createEnvironment = (
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
   }
   for (const values of preparedValues) {
-    for (const [definition, value] of values) {
+    for (const definition of values.keys()) {
       const id = facts.ids.get(definition);
-      if (id !== undefined) environment.startupValues[id] = value;
+      if (id === undefined) continue;
+      const value = values.get(definition);
+      if (value !== undefined) environment.startupValues[id] = value;
     }
   }
   const getSubstitute = (key: string) => {

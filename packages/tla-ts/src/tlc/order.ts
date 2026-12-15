@@ -84,6 +84,8 @@ export interface PreparedModule {
   letOwners?: LetOwners;
   /** @internal Whether a LET of the module instantiates a module, as the build found. */
   hasLetInstances?: boolean;
+  /** @internal Whether the module's source mentions any TLC runtime variable name. */
+  hasRuntimeVariables?: boolean;
   /** @internal The module's definitions whose literals are all TLC's integers, as a compile found. */
   checkedLiterals?: ReadonlySet<Definition>;
   /** @internal The tables of the module's views, which the build records. */
@@ -117,28 +119,42 @@ const CANONICAL_OPERATORS = new Map(
 const getCanonicalName = (name: string) => CANONICAL_OPERATORS.get(name) ?? name;
 
 const createSymbolTable = (): SymbolTable => {
-  let buckets = Array.from({ length: 11 }, (): SymbolEntry[] => []);
+  let capacity = 11;
+  let heads = new Int32Array(capacity).fill(-1);
+  let next = new Int32Array(16);
   let threshold = 8;
   const keys = new Set<string>();
   const inserted: SymbolEntry[] = [];
-  const forEachEntry = (visit: (entry: SymbolEntry) => void) => {
-    for (let index = buckets.length - 1; index >= 0; index--) {
-      const bucket = buckets[index];
-      for (let position = bucket.length - 1; position >= 0; position--) visit(bucket[position]);
-    }
-  };
   const rehash = () => {
-    const capacity = buckets.length * 2 + 1;
-    const rehashed: SymbolEntry[][] = Array.from({ length: capacity }, () => []);
-    forEachEntry((entry) => rehashed[entry.hash % capacity].push(entry));
-    buckets = rehashed;
+    const newCapacity = capacity * 2 + 1;
+    const newHeads = new Int32Array(newCapacity).fill(-1);
+    for (let bucket = capacity - 1; bucket >= 0; bucket--) {
+      let current = heads[bucket];
+      while (current !== -1) {
+        const after = next[current];
+        const target = inserted[current].hash % newCapacity;
+        next[current] = newHeads[target];
+        newHeads[target] = current;
+        current = after;
+      }
+    }
+    capacity = newCapacity;
+    heads = newHeads;
     threshold = Math.floor(capacity * 0.75);
   };
   const table: SymbolTable = {
     put: (entry) => {
       if (keys.has(entry.key)) return;
-      if (inserted.length >= threshold) rehash();
-      buckets[entry.hash % buckets.length].push(entry);
+      const index = inserted.length;
+      if (index >= threshold) rehash();
+      if (index >= next.length) {
+        const grown = new Int32Array(next.length * 2);
+        grown.set(next);
+        next = grown;
+      }
+      const bucket = entry.hash % capacity;
+      next[index] = heads[bucket];
+      heads[bucket] = index;
       keys.add(entry.key);
       inserted.push(entry);
     },
@@ -146,7 +162,11 @@ const createSymbolTable = (): SymbolTable => {
     ownStart: 0,
     enumerate: () => {
       const entries: SymbolEntry[] = [];
-      forEachEntry((entry) => entries.push(entry));
+      for (let bucket = capacity - 1; bucket >= 0; bucket--) {
+        for (let current = heads[bucket]; current !== -1; current = next[current]) {
+          entries.push(inserted[current]);
+        }
+      }
       return entries;
     },
   };
@@ -160,6 +180,10 @@ const createEntry = (name: string, kind: SymbolKind, isLocal: boolean): SymbolEn
   kind,
   isLocal,
 });
+
+const BUILTIN_ENTRIES = SANY_BUILTINS.toReversed().map((builtin) =>
+  createEntry(builtin, "builtin", false),
+);
 
 const TOKEN_KINDS: Token["kind"][] = [
   "Identifier",
@@ -738,11 +762,14 @@ const createContexts = (getParsed: ModuleSet) => {
   // SANY copies the builtins into a file module's context, but not into an inner module's.
   const putStart = (table: SymbolTable, unit: ParsedModule, extended: readonly string[]) => {
     if (!unit.isNested) {
-      for (const builtin of SANY_BUILTINS.toReversed())
-        table.put(createEntry(builtin, "builtin", false));
+      for (let index = 0; index < BUILTIN_ENTRIES.length; index++) {
+        table.put(BUILTIN_ENTRIES[index]);
+      }
     }
     for (const name of extended) {
-      for (const entry of getContext(name).inserted) {
+      const entries = getContext(name).inserted;
+      for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index];
         if (!entry.isLocal) table.put(entry);
       }
     }

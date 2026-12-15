@@ -30,18 +30,21 @@ export interface SearchContext {
   exprs: Expressions;
 }
 
-export type RuleResult = [Queue, boolean];
+export interface RuleState {
+  queue: Queue;
+}
 
 export type SearchRule = (
   context: SearchContext,
-  queue: Queue,
+  state: RuleState,
   formula: Expr,
   goalness: number,
-) => RuleResult;
+) => boolean;
 
-const addExtensions: SearchRule = (context, queue, formula, goalness) => {
+const addExtensions: SearchRule = (context, state, formula, goalness) => {
   const result = getExtensionNodes(context, formula, goalness);
-  return [insertAll(queue, result.nodes), result.isStopped];
+  if (result.nodes.length > 0) state.queue = insertAll(state.queue, result.nodes);
+  return result.isStopped;
 };
 
 const RULES: SearchRule[] = [
@@ -65,11 +68,9 @@ const RULES: SearchRule[] = [
 ];
 
 export const addNodes = (context: SearchContext, queue: Queue, formula: Expr, goalness: number) => {
-  let current = queue;
-  for (const rule of RULES) {
-    const result = rule(context, current, formula, goalness);
-    current = result[0];
-    if (result[1]) break;
+  const state: RuleState = { queue };
+  for (let index = 0; index < RULES.length; index++) {
+    if (RULES[index](context, state, formula, goalness)) break;
   }
-  return current;
+  return state.queue;
 };

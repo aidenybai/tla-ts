@@ -1,6 +1,11 @@
-import type { List } from "./list";
 import { boundName } from "./name";
-import { emptyFastStringTable, foldTable, lookupTable, updateTable, type Table } from "./table";
+import {
+  collectTableValuesDesc,
+  emptyFastStringTable,
+  lookupTable,
+  updateTable,
+  type Table,
+} from "./table";
 import { headOf, type Term } from "./term";
 
 type NetKey =
@@ -88,63 +93,89 @@ export const insertNet = <Item>(
 export const insertTermNet = <Item>(term: Term, item: Item, net: Net<Item>) =>
   insertNet(() => false, keyOfTerm(term), item, net) ?? net;
 
-type Nets<Item> = List<Net<Item>> | undefined;
-
-const toArray = <Item>(nets: Nets<Item>) => {
-  const array: Net<Item>[] = [];
-  for (let current = nets; current !== undefined; current = current.tail) array.push(current.head);
-  return array;
-};
-
-const netSkip = <Item>(net: Net<Item>, nets: Nets<Item>): Nets<Item> => {
-  if (net.kind === "Leaf") return nets;
-  const children = toArray(netSkip(net.comb, undefined));
-  let result = foldTable<string, Net<Item>, Nets<Item>>(
-    (_name, child, tail) => ({ head: child, tail }),
-    net.atoms,
-    { head: net.var, tail: nets },
-  );
-  for (let index = children.length - 1; index >= 0; index -= 1)
-    result = netSkip(children[index], result);
-  return result;
-};
-
-const look1 = <Item>(atoms: Table<string, Net<Item>>, name: string, nets: Nets<Item>) => {
-  const net = lookupTable(atoms, name);
-  return net === undefined ? nets : { head: net, tail: nets };
-};
-
-const rands = <Item>(isUnif: boolean, term: Term, net: Net<Item>, nets: Nets<Item>): Nets<Item> => {
-  if (net.kind === "Leaf") return nets;
-  if (term.kind === "App") {
-    const children = toArray(rands(isUnif, term.fun, net.comb, undefined));
-    let result = nets;
-    for (let index = children.length - 1; index >= 0; index -= 1)
-      result = matching(isUnif, term.arg, children[index], result);
-    return result;
+const collectSkip = <Item>(net: Net<Item>, out: Net<Item>[], work: Net<Item>[]): void => {
+  if (net.kind === "Leaf") return;
+  if (net.comb !== emptyNet) {
+    const start = work.length;
+    collectSkip(net.comb, work, out);
+    const end = work.length;
+    for (let index = start; index < end; index += 1) collectSkip(work[index], out, work);
+    work.length = start;
   }
-  if (term.kind === "Const" || term.kind === "Free") return look1(net.atoms, term.name, nets);
-  if (term.kind === "Bound") return look1(net.atoms, boundName(term.index), nets);
-  return nets;
+  collectTableValuesDesc(net.atoms, out);
+  if (net.var !== emptyNet) out.push(net.var);
 };
 
-const matching = <Item>(isUnif: boolean, term: Term, net: Net<Item>, nets: Nets<Item>) => {
-  if (net.kind === "Leaf") return nets;
+const collectRands = <Item>(
+  isUnif: boolean,
+  term: Term,
+  net: Net<Item>,
+  out: Net<Item>[],
+  work: Net<Item>[],
+): void => {
+  if (net.kind === "Leaf") return;
+  if (term.kind === "App") {
+    if (net.comb === emptyNet) return;
+    const start = work.length;
+    collectRands(isUnif, term.fun, net.comb, work, out);
+    const end = work.length;
+    for (let index = start; index < end; index += 1) {
+      collectMatching(isUnif, term.arg, work[index], out, work);
+    }
+    work.length = start;
+    return;
+  }
+  if (term.kind === "Const" || term.kind === "Free") {
+    const child = lookupTable(net.atoms, term.name);
+    if (child !== undefined) out.push(child);
+    return;
+  }
+  if (term.kind === "Bound") {
+    const child = lookupTable(net.atoms, boundName(term.index));
+    if (child !== undefined) out.push(child);
+  }
+};
+
+const collectMatching = <Item>(
+  isUnif: boolean,
+  term: Term,
+  net: Net<Item>,
+  out: Net<Item>[],
+  work: Net<Item>[],
+): void => {
+  if (net.kind === "Leaf") return;
   const head = headOf(term);
-  if (head.kind === "Var" || head.kind === "Abs")
-    return isUnif ? netSkip(net, nets) : { head: net.var, tail: nets };
-  return rands(isUnif, term, net, { head: net.var, tail: nets });
+  if (head.kind === "Var" || head.kind === "Abs") {
+    if (isUnif) collectSkip(net, out, work);
+    else if (net.var !== emptyNet) out.push(net.var);
+    return;
+  }
+  collectRands(isUnif, term, net, out, work);
+  if (net.var !== emptyNet) out.push(net.var);
 };
 
-const extractLeaves = <Item>(nets: Nets<Item>) => {
+const extractLeafItems = <Item>(nets: readonly Net<Item>[]): Item[] => {
   const items: Item[] = [];
-  for (let current = nets; current !== undefined; current = current.tail)
-    if (current.head.kind === "Leaf") for (const item of current.head.items) items.push(item);
+  for (let index = 0; index < nets.length; index += 1) {
+    const net = nets[index];
+    if (net.kind === "Leaf") {
+      const leafItems = net.items;
+      for (let itemIndex = 0; itemIndex < leafItems.length; itemIndex += 1) {
+        items.push(leafItems[itemIndex]);
+      }
+    }
+  }
   return items;
 };
 
-export const matchTermNet = <Item>(net: Net<Item>, term: Term) =>
-  extractLeaves(matching(false, term, net, undefined));
+export const matchTermNet = <Item>(net: Net<Item>, term: Term) => {
+  const matched: Net<Item>[] = [];
+  collectMatching(false, term, net, matched, []);
+  return extractLeafItems(matched);
+};
 
-export const unifyTermNet = <Item>(net: Net<Item>, term: Term) =>
-  extractLeaves(matching(true, term, net, undefined));
+export const unifyTermNet = <Item>(net: Net<Item>, term: Term) => {
+  const matched: Net<Item>[] = [];
+  collectMatching(true, term, net, matched, []);
+  return extractLeafItems(matched);
+};

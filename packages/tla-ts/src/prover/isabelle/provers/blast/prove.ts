@@ -15,12 +15,13 @@ import {
   prune,
   tryClose,
 } from "./branch";
-import { negOfGoalTac, netMkRules, type TableauRule } from "./rules";
+import { hasNetRules, negOfGoalTac, netMkRules, type TableauRule } from "./rules";
 import {
-  Backtrack,
+  BACKTRACK,
+  backtrackTo,
   clearTo,
-  isBacktrackTo,
   unify,
+  type BacktrackSignal,
   type BlastState,
   type Branch,
   type Choices,
@@ -40,10 +41,12 @@ import {
 
 type Tactics = List<GoalTactic> | undefined;
 
-export type Continuation = (tactics: Tactics, choices: Choices) => Seq<Thm>;
+export type ProveResult = Seq<Thm> | BacktrackSignal;
+
+export type Continuation = (tactics: Tactics, choices: Choices) => ProveResult;
 
 type Step =
-  | { readonly kind: "done"; readonly result: Seq<Thm> }
+  | { readonly kind: "done"; readonly result: ProveResult }
   | {
       readonly kind: "next";
       readonly tactics: Tactics;
@@ -51,7 +54,7 @@ type Step =
       readonly brs: readonly Branch[];
     };
 
-const done = (result: Seq<Thm>): Step => ({ kind: "done", result });
+const done = (result: ProveResult): Step => ({ kind: "done", result });
 
 const addPremsVars = (prems: readonly (readonly BlastTerm[])[], vars: readonly VarRef[]) =>
   prems.reduceRight((result, prem) => addTermsVars(prem, result), vars);
@@ -60,87 +63,20 @@ export const prove = (
   state: BlastState,
   initial: readonly Branch[],
   cont: Continuation,
-): Seq<Thm> => {
+): ProveResult => {
   const context = state.context;
   const safeList = [context.claset.safe0, context.claset.safep];
   const unsafeList = [context.claset.unsafe];
 
   const safeStep = (tactics: Tactics, choices: Choices, brs: readonly Branch[]): Step => {
-    const token = {};
     const branch = brs[0];
-    const rest = brs.slice(1);
+    if (branch.lim < 0) return done(backtrackTo(choices));
     const head = branch.pairs[0];
     const md = head.safe[0].md;
     const queued: Level = { safe: head.safe.slice(1), unsafe: head.unsafe };
     const pairs = [queued, ...branch.pairs.slice(1)];
-    const ntrl = state.trail.length;
-    const nbrs = brs.length;
-    const nxtVars = nextVars(rest);
     const formula = norm(head.safe[0].term);
-    const rules = netMkRules(state, formula, branch.vars, safeList);
-    const newBr = (vars: readonly VarRef[], lim: number, prems: TableauRule["prems"]): Branch[] => [
-      ...prems.map((prem): Branch => {
-        const level = { safe: joinMd(md, prem), unsafe: [] };
-        return prem.some(isGoal)
-          ? {
-              pairs: [level, ...negOfGoals(state, pairs)],
-              lits: branch.lits.map((lit) => negOfGoal(state, lit)),
-              vars,
-              lim,
-            }
-          : { pairs: [level, ...pairs], lits: branch.lits, vars, lim };
-      }),
-      ...rest,
-    ];
-    const deeper = (): Seq<Thm> | undefined => {
-      for (let position = 0; position < rules.length; position += 1) {
-        const rule = rules[position];
-        if (!unify(state, addTermVars(rule.major, []), rule.major, formula)) continue;
-        const isUpdated = ntrl < state.trail.length;
-        const lim = isUpdated ? branch.lim - (1 + log4(rules.length)) : branch.lim;
-        const vars = addPremsVars(rule.prems, varsInVars(branch.vars));
-        const nextChoices = cons({ ntrl, nbrs, token }, choices);
-        const nextTactics = cons(rule.tactic(isUpdated, false, true), tactics);
-        try {
-          if (rule.prems.length === 0)
-            return prv(nextTactics, prune(state, nbrs, nxtVars, nextChoices), rest);
-          if (lim < 0) {
-            clearTo(state, ntrl);
-            return undefined;
-          }
-          return prv(nextTactics, nextChoices, newBr(vars, lim, rule.prems));
-        } catch (error) {
-          if (!isBacktrackTo(error, token)) throw error;
-          if (!isUpdated) throw new Backtrack(choices);
-          clearTo(state, ntrl);
-        }
-      }
-      return undefined;
-    };
-    const closeF = (literals: readonly BlastTerm[]): Seq<Thm> | undefined => {
-      for (const literal of literals) {
-        const tactic = tryClose(state, formula, literal);
-        if (tactic === undefined) continue;
-        const nextChoices = prune(state, nbrs, nxtVars, cons({ ntrl, nbrs, token }, choices));
-        try {
-          return prv(cons(tactic, tactics), nextChoices, rest);
-        } catch (error) {
-          if (!isBacktrackTo(error, token)) throw error;
-          clearTo(state, ntrl);
-        }
-      }
-      return undefined;
-    };
-    const closeFl = (levels: readonly Level[]): Seq<Thm> | undefined => {
-      for (const level of levels) {
-        const closed =
-          closeF(level.safe.map((queuedFormula) => queuedFormula.term)) ??
-          closeF(level.unsafe.map((queuedFormula) => queuedFormula.term));
-        if (closed !== undefined) return closed;
-      }
-      return undefined;
-    };
-    if (branch.lim < 0) throw new Backtrack(choices);
+    const rest = brs.slice(1);
     const substituted = equalSubst(state, formula, { ...branch, pairs });
     if (substituted !== undefined)
       return {
@@ -149,9 +85,95 @@ export const prove = (
         choices,
         brs: [substituted, ...rest],
       };
+    const token = {};
+    const ntrl = state.trail.length;
+    const nbrs = brs.length;
+    let cachedNextVars: readonly BlastTerm[] | undefined;
+    const getNextVars = (): readonly BlastTerm[] => {
+      if (cachedNextVars === undefined) cachedNextVars = nextVars(rest);
+      return cachedNextVars;
+    };
+    const newBr = (vars: readonly VarRef[], lim: number, prems: TableauRule["prems"]): Branch[] => {
+      const next: Branch[] = [];
+      for (let index = 0; index < prems.length; index++) {
+        const prem = prems[index];
+        const level = { safe: joinMd(md, prem), unsafe: [] };
+        next.push(
+          prem.some(isGoal)
+            ? {
+                pairs: [level, ...negOfGoals(state, pairs)],
+                lits: branch.lits.map((lit) => negOfGoal(state, lit)),
+                vars,
+                lim,
+              }
+            : { pairs: [level, ...pairs], lits: branch.lits, vars, lim },
+        );
+      }
+      for (let index = 0; index < rest.length; index++) next.push(rest[index]);
+      return next;
+    };
+    const tryLiteral = (literal: BlastTerm): ProveResult | undefined => {
+      const tactic = tryClose(state, formula, literal);
+      if (tactic === undefined) return undefined;
+      const nextChoices = prune(state, nbrs, getNextVars(), cons({ ntrl, nbrs, token }, choices));
+      const outcome = prv(cons(tactic, tactics), nextChoices, rest);
+      if (outcome !== BACKTRACK) return outcome;
+      if (BACKTRACK.token !== token) return BACKTRACK;
+      clearTo(state, ntrl);
+      return undefined;
+    };
+    const closeF = (literals: readonly BlastTerm[]): ProveResult | undefined => {
+      for (let index = 0; index < literals.length; index++) {
+        const outcome = tryLiteral(literals[index]);
+        if (outcome !== undefined) return outcome;
+      }
+      return undefined;
+    };
+    const closeFl = (levels: readonly Level[]): ProveResult | undefined => {
+      for (let levelIndex = 0; levelIndex < levels.length; levelIndex++) {
+        const level = levels[levelIndex];
+        const safe = level.safe;
+        for (let index = 0; index < safe.length; index++) {
+          const outcome = tryLiteral(safe[index].term);
+          if (outcome !== undefined) return outcome;
+        }
+        const unsafe = level.unsafe;
+        for (let index = 0; index < unsafe.length; index++) {
+          const outcome = tryLiteral(unsafe[index].term);
+          if (outcome !== undefined) return outcome;
+        }
+      }
+      return undefined;
+    };
+    const deeper = (): ProveResult | undefined => {
+      const rules = netMkRules(state, formula, branch.vars, safeList);
+      for (let position = 0; position < rules.length; position += 1) {
+        const rule = rules[position];
+        if (!unify(state, addTermVars(rule.major, []), rule.major, formula)) continue;
+        const isUpdated = ntrl < state.trail.length;
+        const lim = isUpdated ? branch.lim - (1 + log4(rules.length)) : branch.lim;
+        const vars = addPremsVars(rule.prems, varsInVars(branch.vars));
+        const nextChoices = cons({ ntrl, nbrs, token }, choices);
+        const nextTactics = cons(rule.tactic(isUpdated, false, true), tactics);
+        let outcome: ProveResult;
+        if (rule.prems.length === 0) {
+          outcome = prv(nextTactics, prune(state, nbrs, getNextVars(), nextChoices), rest);
+        } else if (lim < 0) {
+          clearTo(state, ntrl);
+          return undefined;
+        } else {
+          outcome = prv(nextTactics, nextChoices, newBr(vars, lim, rule.prems));
+        }
+        if (outcome !== BACKTRACK) return outcome;
+        if (BACKTRACK.token !== token) return BACKTRACK;
+        if (!isUpdated) return backtrackTo(choices);
+        clearTo(state, ntrl);
+      }
+      return undefined;
+    };
     const closed = closeF(branch.lits) ?? closeFl(pairs) ?? deeper();
     if (closed !== undefined) return done(closed);
-    if (netMkRules(state, formula, branch.vars, unsafeList).length === 0)
+    if (!hasNetRules(state, formula, unsafeList))
       return {
         kind: "next",
         tactics,
@@ -179,8 +201,8 @@ export const prove = (
   };
 
   const unsafeStep = (tactics: Tactics, choices: Choices, brs: readonly Branch[]): Step => {
-    const token = {};
     const branch = brs[0];
+    if (branch.lim < 1) return done(backtrackTo(choices));
     const rest = brs.slice(1);
     const queued = branch.pairs[0].unsafe;
     const md = queued[0].md;
@@ -188,6 +210,7 @@ export const prove = (
     const formula = norm(queued[0].term);
     const ntrl = state.trail.length;
     const rules = netMkRules(state, formula, branch.vars, unsafeList);
+    const token = {};
     const newPrem = (
       vars: readonly VarRef[],
       pattern: BlastTerm,
@@ -209,7 +232,7 @@ export const prove = (
         lim,
       };
     };
-    const deeper = (): Seq<Thm> | undefined => {
+    const deeper = (): ProveResult | undefined => {
       for (let position = 0; position < rules.length; position += 1) {
         const rule = rules[position];
         if (!unify(state, addTermVars(rule.major, []), rule.major, formula)) continue;
@@ -224,20 +247,25 @@ export const prove = (
           clearTo(state, ntrl);
           return undefined;
         }
-        try {
-          return prv(cons(tactic, tactics), cons({ ntrl, nbrs: brs.length, token }, choices), [
-            ...rule.prems.map((prem) => newPrem(newVars, rule.major, isDup, lim, prem)),
-            ...rest,
-          ]);
-        } catch (error) {
-          if (!isBacktrackTo(error, token)) throw error;
-          if (!mayUndo) throw new Backtrack(choices);
-          clearTo(state, ntrl);
+        const nextBranches: Branch[] = [];
+        for (let premIndex = 0; premIndex < rule.prems.length; premIndex++) {
+          nextBranches.push(newPrem(newVars, rule.major, isDup, lim, rule.prems[premIndex]));
         }
+        for (let restIndex = 0; restIndex < rest.length; restIndex++) {
+          nextBranches.push(rest[restIndex]);
+        }
+        const outcome = prv(
+          cons(tactic, tactics),
+          cons({ ntrl, nbrs: brs.length, token }, choices),
+          nextBranches,
+        );
+        if (outcome !== BACKTRACK) return outcome;
+        if (BACKTRACK.token !== token) return BACKTRACK;
+        if (!mayUndo) return backtrackTo(choices);
+        clearTo(state, ntrl);
       }
       return undefined;
     };
-    if (branch.lim < 1) throw new Backtrack(choices);
     const closed = deeper();
     if (closed !== undefined) return done(closed);
     return {
@@ -260,7 +288,7 @@ export const prove = (
     initialTactics: Tactics,
     initialChoices: Choices,
     branches: readonly Branch[],
-  ): Seq<Thm> => {
+  ): ProveResult => {
     let tactics = initialTactics;
     let choices = initialChoices;
     let brs = branches;
@@ -269,7 +297,7 @@ export const prove = (
       if (brs.length === 0) return cont(tactics, choices);
       const branch = brs[0];
       const head = branch.pairs[0];
-      if (head === undefined) throw new Backtrack(choices);
+      if (head === undefined) return backtrackTo(choices);
       const step =
         head.safe.length > 0
           ? safeStep(tactics, choices, brs)
@@ -299,7 +327,7 @@ export const prove = (
         ];
         continue;
       }
-      throw new Backtrack(choices);
+      return backtrackTo(choices);
     }
   };
 
