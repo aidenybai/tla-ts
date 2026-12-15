@@ -8,7 +8,7 @@ import {
 } from "./ast";
 import type { Token } from "./lexer";
 import { parseModule } from "./parser";
-import { getParsedTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
+import { getUnitTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
 import type { Value } from "./values";
 
 const STAND_IN_BODY = parseModule(
@@ -216,20 +216,12 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
     unitTokenStarts[position + 1] = tokenIndex;
   }
   const values = prepared.values ?? new Map();
-  // The texts each unit adds to TLC's order of strings, each once in the order it first comes.
-  // When values and precomputed texts are both present, views always use allTexts directly.
   const unitTextsInOrder =
     values.size > 0 && prepared.texts !== undefined
       ? undefined
-      : unitNames.map((_names, unit) => {
-          const tokens = prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1]);
-          return {
-            parsed: [...new Set(getParsedTexts(tokens))],
-            strings: [
-              ...new Set(tokens.flatMap((token) => (token.kind === "String" ? [token.text] : []))),
-            ],
-          };
-        });
+      : unitNames.map((_names, unit) =>
+          getUnitTexts(prepared.tokens.slice(unitTokenStarts[unit], unitTokenStarts[unit + 1])),
+        );
   const definitions = new Map(
     prepared.module.definitions.map((definition) => [definition.name, definition]),
   );

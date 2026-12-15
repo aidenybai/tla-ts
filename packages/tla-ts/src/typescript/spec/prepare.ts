@@ -8,7 +8,7 @@ import type { OperatorLevels } from "../../levels";
 import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
-import { getParsedTexts, type PreparedModule } from "../../tlc/order";
+import { getUnitTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
 import {
   getPreparedFacts,
@@ -342,12 +342,7 @@ const prepare = (name: string, text: string): PreparedModule => {
     tokens,
     module: parse(text, "tlc", tokens),
     levels: undefined,
-    texts: {
-      parsed: [...new Set(getParsedTexts(tokens))],
-      strings: [
-        ...new Set(tokens.flatMap((token) => (token.kind === "String" ? [token.text] : []))),
-      ],
-    },
+    texts: getUnitTexts(tokens),
   };
 };
 
