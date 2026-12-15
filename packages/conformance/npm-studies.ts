@@ -266283,4 +266283,215 @@ index 3d93d4e9..d9792e2d 100644
    }
 `,
   },
+  {
+    name: "cheerio-xml-old",
+    version: "1.2.0",
+    file: "src/load-parse.ts",
+    line: 37,
+    project: "cheerio",
+    slug: "cheerio-deep-xml",
+    title: "serialising a deeply nested document as XML overflows the stack",
+    summary:
+      "`load('<a>'.repeat(5000) + 'x', { xmlMode: true }).xml()` throws `RangeError: Maximum call stack size exceeded`. The XML path renders with `dom-serializer`, which recurses through children, so the same document that parses and queries fails to serialise, at a depth set by the caller's remaining stack. The HTML path was a separate recursion in `parse5`; this one survives it. No CVE covers 1.2.0.",
+    example:
+      "the record serialises a 5,000-level document in XML mode, a CDATA section, an attribute containing a quote, an empty element with `selfClosingTags: false`, and a document with an emoji. On 1.2.0 the deep document throws `RangeError`; with the record's patch it returns all 5,000 elements, and the four ordinary documents return exactly the strings they returned before.",
+    cause:
+      "`load` hands XML rendering to `dom-serializer`, whose `renderTag` calls `render` for the children. The patch adds an iterative renderer for XML mode that keeps the same rules: attributes encoded with `encodeXML`, empty elements self-closed unless `selfClosingTags` is false, CDATA and comments verbatim, and `encodeEntities: false` leaving text and quotes alone.",
+    action: "renderXml()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rendersDeepXml",
+    property:
+      "the record serialises a 5,000-level XML document and four ordinary documents, and `rendersDeepXml` requires every element to come back while the ordinary documents keep their exact previous output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <renderXml>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: [
+      "cheerio-select@2.1.0",
+      "dom-serializer@2.0.0",
+      "domhandler@5.0.3",
+      "domutils@3.2.2",
+      "encoding-sniffer@0.2.1",
+      "entities@6.0.0",
+      "htmlparser2@10.1.0",
+      "parse5@7.3.0",
+      "parse5-htmlparser2-tree-adapter@7.1.0",
+      "parse5-parser-stream@7.1.2",
+      "undici@7.19.0",
+      "whatwg-mimetype@4.0.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const renderXml = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rendersDeepXml = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { load } from "./module.js";
+
+const errorFor = (fn) => {
+  try {
+    return fn();
+  } catch (error) {
+    return error.name;
+  }
+};
+
+const deep = errorFor(() =>
+  load("<a>".repeat(5000) + "x", { xmlMode: true }).xml(),
+);
+const cdata = load("<a><![CDATA[x < y]]></a>", { xmlMode: true }).xml();
+const quoted = load("<a b=\\'q\\"uote\\'/>", { xmlMode: true }).xml();
+const noSelfClose = load("<a b=\\"x\\"/>", {
+  xmlMode: true,
+  selfClosingTags: false,
+}).xml();
+const unicode = load("<a>emoji 😀 é</a>", { xmlMode: true }).xml();
+
+const leaked = deep === "RangeError";
+const fixed =
+  deep === "<a>".repeat(5000) + "x" + "</a>".repeat(5000);
+const controls =
+  cdata === "<a><![CDATA[x < y]]></a>" &&
+  quoted === "<a b=\\"q&quot;uote\\"/>" &&
+  noSelfClose === "<a b=\\"x\\"></a>" &&
+  unicode === "<a>emoji &#x1f600; &#xe9;</a>";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/package.json b/package.json
+index 5225195c..423c5439 100644
+--- a/package.json
++++ b/package.json
+@@ -126,2 +126,3 @@
+     "encoding-sniffer": "^0.2.1",
++    "entities": "^6.0.0",
+     "htmlparser2": "^10.1.0",
+diff --git a/src/load-parse.ts b/src/load-parse.ts
+index f169a4a0..df51b3f1 100644
+--- a/src/load-parse.ts
++++ b/src/load-parse.ts
+@@ -3,2 +3,3 @@ import { getParse } from './parse.js';
+ import { renderWithParse5, parseWithParse5 } from './parsers/parse5-adapter.js';
++import { renderXml } from './parsers/xml-serializer.js';
+ import type { CheerioOptions } from './options.js';
+@@ -36,3 +37,5 @@ export const load: (
+   options._useHtmlParser2
+-    ? renderWithHtmlparser2(dom, options)
++    ? options.xmlMode
++      ? renderXml(dom, options)
++      : renderWithHtmlparser2(dom, options)
+     : renderWithParse5(dom),
+diff --git a/src/parsers/xml-serializer.ts b/src/parsers/xml-serializer.ts
+new file mode 100644
+index 00000000..f5124433
+--- /dev/null
++++ b/src/parsers/xml-serializer.ts
+@@ -0,0 +1,84 @@
++import type { AnyNode } from 'domhandler';
++import { encodeXML } from 'entities';
++
++interface Frame {
++  nodes: ArrayLike<AnyNode>;
++  index: number;
++  endTag: string;
++}
++
++/**
++ * Serialize a tree as XML with an explicit stack.
++ *
++ * \`dom-serializer\` renders children by calling itself, so a deeply nested
++ * document overflows the stack. This walks the same tree iteratively and keeps
++ * \`dom-serializer\`'s rules for self-closing tags, attribute encoding and text
++ * encoding.
++ *
++ * @param dom - The tree to render.
++ * @param options - The options the loader was created with.
++ * @returns The serialized document.
++ */
++export function renderXml(
++  dom: AnyNode | ArrayLike<AnyNode>,
++  options: { encodeEntities?: boolean | 'utf8'; decodeEntities?: boolean; selfClosingTags?: boolean },
++): string {
++  const encode = options.encodeEntities ?? options.decodeEntities;
++  const encodeText = (data: string): string =>
++    encode === false ? data : encodeXML(data);
++  const encodeAttribute = (data: string): string =>
++    encode === false ? data.replace(/"/g, '&quot;') : encodeXML(data);
++  const selfClosing = options.selfClosingTags !== false;
++
++  let output = '';
++  let level: ArrayLike<AnyNode> = 'length' in dom ? dom : [dom];
++  let index = 0;
++  const stack: Frame[] = [];
++
++  for (;;) {
++    if (index < level.length) {
++      const node = level[index];
++      index += 1;
++
++      if (node.type === 'root') {
++        stack.push({ nodes: level, index, endTag: '' });
++        level = node.children;
++        index = 0;
++      } else if (
++        node.type === 'tag' ||
++        node.type === 'script' ||
++        node.type === 'style'
++      ) {
++        let tag = \`<\${node.name}\`;
++        const attributes: string[] = [];
++        for (const key of Object.keys(node.attribs)) {
++          attributes.push(\`\${key}="\${encodeAttribute(node.attribs[key] ?? '')}"\`);
++        }
++        if (attributes.length > 0) tag += \` \${attributes.join(' ')}\`;
++
++        if (node.children.length === 0 && selfClosing) {
++          output += \`\${tag}/>\`;
++        } else {
++          output += \`\${tag}>\`;
++          stack.push({ nodes: level, index, endTag: \`</\${node.name}>\` });
++          level = node.children;
++          index = 0;
++        }
++      } else if (node.type === 'text') {
++        output += encodeText(node.data || '');
++      } else if (node.type === 'comment') {
++        output += \`<!--\${node.data}-->\`;
++      } else if (node.type === 'cdata') {
++        output += \`<![CDATA[\${node.children[0]?.data ?? ''}]]>\`;
++      } else if (node.type === 'directive' || node.type === 'doctype') {
++        output += \`<\${(node as { data: string }).data}>\`;
++      }
++    } else {
++      const frame = stack.pop();
++      if (!frame) return output;
++      output += frame.endTag;
++      level = frame.nodes;
++      index = frame.index;
++    }
++  }
++}
+`,
+  },
 ];

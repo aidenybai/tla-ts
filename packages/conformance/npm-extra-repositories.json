@@ -838,5 +838,10 @@
     "name": "cheerio-text-old",
     "repository": "https://github.com/cheeriojs/cheerio.git",
     "commit": "e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc"
+  },
+  {
+    "name": "cheerio-xml-old",
+    "repository": "https://github.com/cheeriojs/cheerio.git",
+    "commit": "e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc"
   }
 ]
