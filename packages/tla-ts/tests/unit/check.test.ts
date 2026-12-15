@@ -18821,6 +18821,21 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
   );
 
   it.each([
+    ["TRUE", "(x < 2 /\\ x' = x + 1) \\/ (Reset /\\ x' = x)", ["success", 6, 3]],
+    ["FALSE", "(x < 2 /\\ x' = x + 1) \\/ (Reset /\\ x' = x)", ["deadlock", 3, 3]],
+    ["TRUE", "x < 2 /\\ Reset", ["error", 2, 1]],
+  ])(
+    "evaluates an action the configuration assigns %s as that value in Next == %s, as TLC's defns holds it",
+    async (value, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nReset == x' = 0\nInit == x = 0\nNext == ${next}\n====`,
+        config: `INIT Init\nNEXT Next\nCONSTANT Reset = ${value}`,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual(expected);
+    },
+  );
+
+  it.each([
     ["Reset(1)", "7, col 16 to line 7, col 23", "7 16 7 23"],
     ["\\E n \\in 1..2 : Reset(n)", "7, col 32 to line 7, col 39", "7 32 7 39"],
   ])(

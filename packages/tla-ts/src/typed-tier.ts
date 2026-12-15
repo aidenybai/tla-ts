@@ -3514,6 +3514,7 @@ const getOperatorArgument = (
 };
 
 const resolveDefinition = (program: Program, name: string) => {
+  if (program.environment.constants.has(name)) return undefined;
   const definition = getDefinition(name, program.environment);
   return definition?.kind === "Operator" ? definition : undefined;
 };
