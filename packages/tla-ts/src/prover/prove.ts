@@ -115,14 +115,9 @@ interface MethodFailure {
   isDecided: boolean;
 }
 
-interface ObligationTask {
-  report: Promise<ProofReport>;
-  done: Promise<void>;
-  session: { initial: number; current: EncodingSession } | undefined;
-}
-
 interface ProveRun {
-  tasks: ObligationTask[];
+  running: Map<number, Promise<void>>;
+  session: EncodingSession;
   results: Map<string, Map<string, ProofAttempt>>;
   isFingerprinted: (obligation: PrintedObligation) => boolean;
   isProving: boolean;
@@ -352,18 +347,15 @@ export const encodeForBackend = (
 };
 
 const getSession = async (run: ProveRun, index: number) => {
-  const task = run.tasks[index];
-  if (task.session) return task.session.current;
-  const earlier = run.tasks.slice(0, index);
-  await Promise.all(earlier.map((innerTask) => innerTask.done));
-  const initial = earlier.reduce(
-    (total, innerTask) =>
-      total +
-      (innerTask.session ? innerTask.session.current.caseErrors - innerTask.session.initial : 0),
-    0,
-  );
-  task.session = { initial, current: { caseErrors: initial } };
-  return task.session.current;
+  const earlier: Promise<void>[] = [];
+  for (const [position, done] of run.running) {
+    if (position >= index) break;
+    earlier.push(done);
+  }
+  // V8 resumes Promise.all([]) a microtask earlier, before the preceding proof report.
+  if (index > 0 && earlier.length === 0) earlier.push(Promise.resolve());
+  await Promise.all(earlier);
+  return run.session;
 };
 
 const proveWithBackends = async (
@@ -386,7 +378,7 @@ const proveWithBackends = async (
   const fingerprint = getFingerprint(obligation.sequent);
   const earlier = run.lastByFingerprint.get(fingerprint);
   run.lastByFingerprint.set(fingerprint, index);
-  await (earlier === undefined ? undefined : run.tasks[earlier].done);
+  await (earlier === undefined ? undefined : run.running.get(earlier));
   const attempts: ProofAttempt[] = [];
   const failures: MethodFailure[] = [];
   const getProvedReport = (prover: string): ProofResult => ({
@@ -469,6 +461,7 @@ const proveWithBackends = async (
     run.results.set(fingerprint, run.results.get(fingerprint) ?? new Map());
     return { obligation: { ...getObligationBase(obligation), status: "trivial" }, attempts };
   }
+  let numberedSession: Promise<EncodingSession> | undefined;
   let shipped: Sequent | undefined;
   const getShipped = () => {
     if (shipped === undefined) shipped = shipFirstOrder(sequent, run.settings);
@@ -566,7 +559,9 @@ const proveWithBackends = async (
         encoder.isCaseNumbered &&
         (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
           hasIncompleteCase(sequent.active));
-      const session = isCaseNumbered ? await getSession(run, index) : { caseErrors: 0 };
+      const session = isCaseNumbered
+        ? await (numberedSession ??= getSession(run, index))
+        : { caseErrors: 0 };
       const name = getTemporaryName();
       const file = `${name}${encoder.suffix}`;
       const chunks: string[] = [];
@@ -692,7 +687,8 @@ export const proveObligations = async (
   const onAbort = () => pool?.terminate(options.signal?.reason);
   if (pool) options.signal?.addEventListener("abort", onAbort);
   const run: ProveRun = {
-    tasks: [],
+    running: new Map(),
+    session: { caseErrors: 0 },
     results: options.results ?? new Map(),
     isFingerprinted: options.isFingerprinted ?? (() => true),
     isProving,
@@ -713,12 +709,12 @@ export const proveObligations = async (
     },
   };
   const limit = isParallel ? workerCount * 4 : 1;
-  const running = new Set<Promise<void>>();
+  const tasks: Promise<ProofReport>[] = [];
   let lastYield = Date.now();
   const reportSettled = async () => {
-    while (reports.length < run.tasks.length && !running.has(run.tasks[reports.length].done)) {
+    while (reports.length < tasks.length && !run.running.has(reports.length)) {
       options.signal?.throwIfAborted();
-      const report = await run.tasks[reports.length].report;
+      const report = await tasks[reports.length];
       reports.push(report);
       options.onReport?.(report, obligations[reports.length - 1]);
       if (options.signal !== undefined && !isParallel && Date.now() - lastYield >= 16) {
@@ -737,19 +733,14 @@ export const proveObligations = async (
         .catch((error: unknown) => getErrorReport(obligation, error, onWarning))
         .then((result): ProofReport => ({ ...result, warnings }));
       const settle = () => {
-        running.delete(task.done);
+        run.running.delete(index);
       };
-      const task: ObligationTask = {
-        report,
-        done: report.then(settle, settle),
-        session: undefined,
-      };
-      run.tasks.push(task);
-      running.add(task.done);
-      if (running.size >= limit) await Promise.race(running);
+      tasks.push(report);
+      run.running.set(index, report.then(settle, settle));
+      if (run.running.size >= limit) await Promise.race(run.running.values());
       await reportSettled();
     }
-    await Promise.all(running);
+    await Promise.all(run.running.values());
     await reportSettled();
   } finally {
     if (pool) {

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { prove, type ProofObligation, type ProveOptions } from "../../src";
 import { getObligations } from "../../src/obligations";
-import { encodeForBackend } from "../../src/prover/prove";
+import { encodeForBackend, proveObligations } from "../../src/prover/prove";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getModuleLoader } from "./check-harness";
 
@@ -38,6 +38,38 @@ const encodeFixture = (name: string, obligationId: number) => {
 };
 
 describe("prove follows tlapm's default method", () => {
+  it("numbers the defaults of incomplete CASE expressions across obligations", async () => {
+    const source = String.raw`---- MODULE G ----
+EXTENDS Naturals, TLAPS
+CONSTANT x
+THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) > 0
+  BY Z3
+THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
+  BY Z3
+====`;
+    const modules = getObligations([{ file: "./G.tla", source }], (name) => {
+      const loaded = TLAPM_LIBRARY.get(name);
+      return loaded === undefined ? undefined : { file: `${name}.tla`, source: loaded };
+    });
+    const inputs: string[] = [];
+    await proveObligations(
+      modules.flatMap((module) => module.obligations),
+      {
+        onInput: (_file, text) => inputs.push(text),
+      },
+    );
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]).toContain(
+      "(declare-fun smt__TLA____Anon__incomplete__case__error__1 () Idv)",
+    );
+    expect(inputs[0]).toContain(
+      "(declare-fun smt__TLA____Anon__incomplete__case__error__2 () Idv)",
+    );
+    expect(inputs[1]).toContain(
+      "(declare-fun smt__TLA____Anon__incomplete__case__error__3 () Idv)",
+    );
+  });
+
   it("proves what tlapm proves, with the prover tlapm used", async () => {
     const result = await proveFixture("HourClock_proof");
     expect(
