@@ -267882,4 +267882,164 @@ index 3fa5fad..4b134a4 100644
  }
 `,
   },
+  {
+    name: "pug-attr-old",
+    version: "3.0.1",
+    file: "packages/pug-runtime/index.js",
+    line: 152,
+    project: "pug-runtime",
+    slug: "pug-attr-quote-splice",
+    title: "a double quote in an attribute value breaks out of the attribute",
+    summary:
+      '`pug.attrs` writes every string attribute value inside double quotes and leaves the value untouched, so a value containing a double quote closes the attribute early and the rest parses as markup: a title of `"><script>alert(1)</script>` adds a script element to the page. This is the unescaped path that `&attributes(attrs)` compiles to, so any value interpolated into it can inject. No CVE covers 3.0.1.',
+    example:
+      "the record renders one title through the unescaped `attrs` path, the same value through the escaped path and a plain value through `attrs`. On 3.0.1 the unescaped render leaves the quote raw; with the record's patch it returns the value inside single quotes with the whole string held, and the escaped path and the plain value are unchanged.",
+    cause:
+      "the quote guard sits inside the `typeof val !== 'string'` branch, so it only runs for values that reach `JSON.stringify`; a string skips it and is interpolated with no escaping. The patch moves the guard out of that branch, so every unescaped value containing a double quote is wrapped in single quotes with its own single quotes encoded. Output changes only for unescaped strings containing a double quote, which leaves every other render byte-identical.",
+    action: "RenderAttributes()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "escapesQuotes",
+    property:
+      "the record renders one title through the unescaped path, the escaped path and a plain value, and `escapesQuotes` requires the quote-carrying value to stay inside one attribute while the other two renders keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderAttributes>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/pug-runtime/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderAttributes = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const escapesQuotes = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import * as pugRuntime from "./module.js";
+
+const value = '"><script>alert(1)</script>';
+const attrsOutput = pugRuntime.attrs({ title: value }, false);
+const escapedOutput = pugRuntime.attr("title", value, true, false);
+const plainOutput = pugRuntime.attrs({ title: "a<b>&c" }, false);
+
+const open = ' title="';
+const leaked =
+  attrsOutput.startsWith(open) &&
+  attrsOutput.indexOf('"', open.length) < attrsOutput.length - 1;
+const fixed = attrsOutput === " title='\\"><script>alert(1)</script>'";
+const controls =
+  escapedOutput ===
+    ' title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"' &&
+  plainOutput === ' title="a<b>&c"';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/packages/pug-runtime/index.js b/packages/pug-runtime/index.js
+index 648af65..390fa33 100644
+--- a/packages/pug-runtime/index.js
++++ b/packages/pug-runtime/index.js
+@@ -151,5 +151,5 @@ function pug_attr(key, val, escaped, terse) {
+     val = JSON.stringify(val);
+-    if (!escaped && val.indexOf('"') !== -1) {
+-      return ' ' + key + "='" + val.replace(/'/g, '&#39;') + "'";
+-    }
++  }
++  if (!escaped && val.indexOf('"') !== -1) {
++    return ' ' + key + "='" + val.replace(/'/g, '&#39;') + "'";
+   }
+`,
+  },
+  {
+    name: "hent-surrogate-old",
+    version: "2.6.0",
+    file: "src/index.ts",
+    line: 128,
+    project: "html-entities",
+    slug: "html-entities-surrogate-reference",
+    title: "a surrogate reference decodes into an unpaired surrogate",
+    summary:
+      "`decode('&#xD800;')` returns a lone UTF-16 surrogate, where the HTML standard, browsers, `he` and `entities` all produce U+FFFD. The result is not valid text: `encodeURIComponent` on it throws `URIError: URI malformed`, so a single entity in input can break anything that re-encodes the decoded string. The same branch also turns the highest legal code point `&#x10FFFF;` into U+FFFD. No CVE covers 2.6.0.",
+    example:
+      "the record decodes a surrogate reference, the highest code point and four references that already work. On 2.6.0 the surrogate yields an unpaired code unit and the top code point yields U+FFFD; with the record's patch both match what a browser produces, and the four controls keep their values.",
+    cause:
+      "the range check compares the reference against `0x10ffff` with `>=`, so the largest legal code point counts as out of range, and it never tests the surrogate range, so `fromCharCode` emits an unpaired code unit. The patch uses `>` for the bound and maps `0xD800` to `0xDFFF` to U+FFFD, exactly the standard's numeric character reference end state.",
+    action: "DecodeReference()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "matchesBrowser",
+    property:
+      "the record decodes a surrogate reference, the highest code point and four ordinary references, and `matchesBrowser` requires the first two to match a browser while the four controls keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeReference>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeReference = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const matchesBrowser = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { decode } from "./module.js";
+
+const surrogate = decode("&#xD800;");
+const maxCodePoint = decode("&#x10FFFF;");
+
+const leaked = !/^(?:[^\\uD800-\\uDFFF]|[\\uD800-\\uDBFF][\\uDC00-\\uDFFF])*$/.test(surrogate);
+const fixed = surrogate === "\\uFFFD" && maxCodePoint === "\\u{10FFFF}";
+const controls =
+  decode("&#x80;") === "\\u20AC" &&
+  decode("&#0;") === "\\uFFFD" &&
+  decode("&#x1F600;") === "\\u{1F600}" &&
+  decode("&amp;") === "&";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 197413e..f84b20d 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -127,3 +127,3 @@ function getDecodedEntity(
+             decodeResult =
+-                decodeCode >= 0x10ffff
++                decodeCode > 0x10ffff || (decodeCode >= 0xd800 && decodeCode <= 0xdfff)
+                     ? outOfBoundsChar
+`,
+  },
 ];

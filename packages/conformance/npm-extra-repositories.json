@@ -898,5 +898,15 @@
     "name": "clone-nested-old",
     "repository": "https://github.com/pvorb/node-clone.git",
     "commit": "765941803d27761a6008cb1aa32b199f0c42deb2"
+  },
+  {
+    "name": "pug-attr-old",
+    "repository": "https://github.com/pugjs/pug.git",
+    "commit": "d4b7f602ba38212c2a5ad9431479ce959c466c4b"
+  },
+  {
+    "name": "hent-surrogate-old",
+    "repository": "https://github.com/mdevils/html-entities.git",
+    "commit": "58d1635d40d858efd5b6540f7b62c3a382a35bf1"
   }
 ]
