@@ -1153,5 +1153,15 @@
     "name": "asn1js-int-old",
     "repository": "https://github.com/indutny/asn1.js.git",
     "commit": "a26f54f42df8d084b81748a6c5a97023e83b0e90"
+  },
+  {
+    "name": "hpj-chunk-old",
+    "repository": "https://github.com/creationix/http-parser-js.git",
+    "commit": "ed2a08c59f221e6d1d0fec664df28e8adac5e0bd"
+  },
+  {
+    "name": "hpj-header-old",
+    "repository": "https://github.com/creationix/http-parser-js.git",
+    "commit": "ed2a08c59f221e6d1d0fec664df28e8adac5e0bd"
   }
 ]

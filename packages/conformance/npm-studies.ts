@@ -274522,4 +274522,254 @@ index c5b0515..d5cc850 100644
  
 `,
   },
+  {
+    name: "hpj-chunk-old",
+    version: "0.5.10",
+    file: "http-parser.js",
+    line: 388,
+    project: "http-parser-js",
+    slug: "http-parser-chunk-size",
+    title: "a chunk size line is not validated, so an invalid one silently ends the body",
+    summary:
+      "the chunked body parser reads the size line with `parseInt` and treats any line that does not yield a truthy number as the end of the body, so a request whose chunk size is `zz` is reported as a complete message with an empty body and `5 junk` or `5 ` is read as five bytes. llhttp, nginx and undici reject the same bytes, so a lenient front end frames a request that its strict origin either rejects or reads differently. No CVE covers 0.5.10.",
+    example:
+      "the record feeds three malformed chunk size lines and seven well formed chunked or length delimited messages to the parser. On 0.5.10 each malformed line is accepted as a complete message; with the record's patch each is reported as an invalid chunk size, and the well formed messages keep their bodies.",
+    cause:
+      "the size line is parsed with `parseInt`, which returns `NaN` for `zz` and stops at the space in `5 junk`, and both `NaN` and zero take the trailer branch, so nothing ever compares the line with a hexadecimal token. The patch rejects a line that is not a hexadecimal size with an optional extension.",
+    action: "RejectInvalidChunkSize()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsInvalidChunkSize",
+    property:
+      "the record parses three malformed chunk size lines and seven well formed messages, and `rejectsInvalidChunkSize` requires the malformed ones to be reported while the well formed ones keep their bodies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RejectInvalidChunkSize>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "http-parser.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RejectInvalidChunkSize = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsInvalidChunkSize = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const HTTPParser = thing.HTTPParser;
+
+function parse(raw) {
+  const parser = new HTTPParser(HTTPParser.REQUEST);
+  const out = { error: null, messages: 0, bodies: [] };
+  parser[2] = () => 0;
+  parser[3] = (chunk) => {
+    out.bodies.push(chunk.toString("latin1"));
+  };
+  parser[4] = () => {
+    out.messages++;
+  };
+  try {
+    const ret = parser.execute(Buffer.from(raw, "latin1"));
+    if (ret instanceof Error) out.error = ret.code;
+  } catch (err) {
+    out.error = err.code === undefined ? err.message : err.code;
+  }
+  return out;
+}
+
+function chunked(size, body) {
+  return (
+    "POST / HTTP/1.1\\r\\nHost: a\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n" +
+    size +
+    "\\r\\n" +
+    body +
+    "\\r\\n0\\r\\n\\r\\n"
+  );
+}
+
+function isBody(raw, expected) {
+  const result = parse(raw);
+  return (
+    result.error === null &&
+    result.messages === 1 &&
+    result.bodies.join("") === expected
+  );
+}
+
+const invalidSizes = ["zz", "5 junk", "5 "];
+const invalidResults = invalidSizes.map((size) => parse(chunked(size, "hello")));
+
+const leaked = invalidResults.every(
+  (result) => result.error === null && result.messages === 1,
+);
+const fixed = invalidResults.every(
+  (result) => result.error === "HPE_INVALID_CHUNK_SIZE",
+);
+
+const controls =
+  isBody(chunked("5", "hello"), "hello") &&
+  isBody(chunked("5;ext=1", "hello"), "hello") &&
+  isBody(chunked("10", "0123456789abcdef"), "0123456789abcdef") &&
+  isBody(chunked("a", "0123456789"), "0123456789") &&
+  isBody(chunked("005", "hello"), "hello") &&
+  isBody("POST / HTTP/1.1\\r\\nHost: a\\r\\nContent-Length: 5\\r\\n\\r\\nhello", "hello") &&
+  isBody("GET / HTTP/1.1\\r\\nHost: a\\r\\n\\r\\n", "");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/http-parser.js b/http-parser.js
+index 3e98ab9..c49ceff 100644
+--- a/http-parser.js
++++ b/http-parser.js
+@@ -387,2 +387,5 @@ HTTPParser.prototype.BODY_CHUNKHEAD = function () {
+   }
++  if (!/^[0-9a-fA-F]+(?:;.*)?$/.test(line)) {
++    throw parseErrorCode('HPE_INVALID_CHUNK_SIZE');
++  }
+   this.body_bytes = parseInt(line, 16);
+`,
+  },
+  {
+    name: "hpj-header-old",
+    version: "0.5.10",
+    file: "http-parser.js",
+    line: 211,
+    project: "http-parser-js",
+    slug: "http-parser-header-control",
+    title: "header values keep c0 control bytes because only a carriage return is checked",
+    summary:
+      "the header parser rejects a line only when it still contains a carriage return, so nul, `0x01` to `0x08`, `0x0b`, `0x0c` and `0x0e` to `0x1f` are copied into the header value untouched. llhttp and undici reject the same message, so a value such as `X-Api-Key: secre\\u0000t` is accepted here and split or truncated by whatever consumes it next, which is the classic control byte confusion at an application or proxy boundary. No CVE covers 0.5.10.",
+    example:
+      "the record sends four header values that hold a control byte and five that hold a tab, a delete byte, an obs-text byte or ordinary text. On 0.5.10 all four control values are accepted; with the record's patch they are reported as an invalid header token while the five legal values are kept, including the obs-text byte as the ascii decode delivers it.",
+    cause:
+      "the only test on the header line looks for a carriage return, and the value capture matches any character, so control bytes reach the parsed headers. The patch rejects any byte outside tab and the printable ascii range, which is the set the HTTP grammar allows in a field value.",
+    action: "RejectControlCharHeaderValue()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsControlCharHeaderValue",
+    property:
+      "the record parses four header values with a control byte and five legal values, and `rejectsControlCharHeaderValue` requires the control values to be reported while the legal ones are kept.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RejectControlCharHeaderValue>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "http-parser.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RejectControlCharHeaderValue = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsControlCharHeaderValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const HTTPParser = thing.HTTPParser;
+
+function parse(raw) {
+  const parser = new HTTPParser(HTTPParser.REQUEST);
+  const out = { error: null, messages: 0, values: [] };
+  parser[2] = (info) => {
+    for (let i = 0; i < info.headers.length; i += 2) {
+      if (info.headers[i].toLowerCase() === "x-api-key") {
+        out.values.push(info.headers[i + 1]);
+      }
+    }
+    return 0;
+  };
+  parser[3] = () => {};
+  parser[4] = () => {
+    out.messages++;
+  };
+  try {
+    const ret = parser.execute(Buffer.from(raw, "latin1"));
+    if (ret instanceof Error) out.error = ret.code;
+  } catch (err) {
+    out.error = err.code === undefined ? err.message : err.code;
+  }
+  return out;
+}
+
+function withValue(value) {
+  return "GET / HTTP/1.1\\r\\nHost: a\\r\\nX-Api-Key: " + value + "\\r\\n\\r\\n";
+}
+
+function isKept(value, expected) {
+  const result = parse(withValue(value));
+  return (
+    result.error === null &&
+    result.messages === 1 &&
+    result.values.length === 1 &&
+    result.values[0] === expected
+  );
+}
+
+const invalidValues = ["secre\\u0000t", "secre\\u0001t", "secre\\u001ft", "secre\\u000bt"];
+const invalidResults = invalidValues.map((value) => parse(withValue(value)));
+
+const leaked = invalidResults.every((result) => result.error === null);
+const fixed = invalidResults.every(
+  (result) => result.error === "HPE_INVALID_HEADER_TOKEN",
+);
+
+const controls =
+  isKept("secre\\u0009t", "secre\\u0009t") &&
+  isKept("secre\\u007ft", "secre\\u007ft") &&
+  isKept("secre\\u00fft", "secre\\u007ft") &&
+  isKept("secret", "secret") &&
+  isKept("a b c", "a b c");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/http-parser.js b/http-parser.js
+index 3e98ab9..305d372 100644
+--- a/http-parser.js
++++ b/http-parser.js
+@@ -214,2 +214,5 @@ HTTPParser.prototype.parseHeader = function (line, headers) {
+   }
++  if (/[^\\t\\x20-\\x7f]/.test(line)) {
++    throw parseErrorCode('HPE_INVALID_HEADER_TOKEN');
++  }
+ 
+`,
+  },
 ];
