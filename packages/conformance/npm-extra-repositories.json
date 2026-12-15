@@ -1208,5 +1208,15 @@
     "name": "express-subdomain-old",
     "repository": "https://github.com/expressjs/express.git",
     "commit": "cf6722bf89a86905281d9160b6482e08166b5ef0"
+  },
+  {
+    "name": "nf-chained-old",
+    "repository": "https://github.com/node-fetch/node-fetch.git",
+    "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f"
+  },
+  {
+    "name": "nf-request-redirect-old",
+    "repository": "https://github.com/node-fetch/node-fetch.git",
+    "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f"
   }
 ]

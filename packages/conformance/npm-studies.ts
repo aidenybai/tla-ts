@@ -276030,4 +276030,339 @@ index c0506334..641f39ff 100644
      ? hostname.split('.').reverse()
 `,
   },
+  {
+    name: "nf-chained-old",
+    version: "3.3.2",
+    file: "src/index.js",
+    line: 275,
+    project: "node-fetch",
+    slug: "node-fetch-chained-coding",
+    title: "a response with a chained content coding is handed back still compressed",
+    summary:
+      "the header is a list of codings, and the client compares the whole joined value against single tokens, so any list of two or more codings is never undone: a response that repeats the header, or sends `gzip, identity`, makes the text and json readers hand the caller the still gzipped bytes, so a json parse throws and text comes back as mojibake. The same response from a current browser fetch decodes correctly. No CVE covers 3.3.2.",
+    example:
+      "the record serves five responses, a single gzip body, a repeated header, a gzip then deflate chain, an identity body and a plain body, and reads each as text. On 3.3.2 the repeated header and the chain arrive encoded; with the record's patch both arrive as the original text, and the single, identity and plain bodies keep their values.",
+    cause:
+      "the joined header value is compared with equality against `gzip`, `deflate` and `br`, so a list matches no branch and falls through to the path that returns the response as it arrived. The patch splits the list, drops `identity`, and undoes a chain in reverse order.",
+    action: "DecodeChainedContentEncoding()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "decodesChainedCoding",
+    property:
+      "the record reads five responses as text, and `decodesChainedCoding` requires the repeated header and the chain to decode while the single, identity and plain bodies keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeChainedContentEncoding>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: [
+      "data-uri-to-buffer@4.0.1",
+      "fetch-blob@3.2.0",
+      "formdata-polyfill@4.0.10",
+      "node-domexception@1.0.0",
+      "web-streams-polyfill@3.3.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeChainedContentEncoding = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const decodesChainedCoding = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+import zlib from "node:zlib";
+
+const loaded = await import("./module.js");
+const fetch = loaded.default ?? loaded;
+
+const text = "hello world";
+const gzipped = zlib.gzipSync(Buffer.from(text));
+
+const server = http.createServer((request, response) => {
+  const path = new URL(request.url, "http://x").pathname;
+
+  if (path === "/single") {
+    response.writeHead(200, { "content-encoding": "gzip" });
+    response.end(gzipped);
+    return;
+  }
+
+  if (path === "/duplicate") {
+    response.setHeader("Content-Encoding", ["gzip", "identity"]);
+    response.writeHead(200);
+    response.end(gzipped);
+    return;
+  }
+
+  if (path === "/chained") {
+    response.writeHead(200, { "content-encoding": "gzip, deflate" });
+    response.end(zlib.deflateSync(gzipped));
+    return;
+  }
+
+  if (path === "/identity") {
+    response.writeHead(200, { "content-encoding": "identity" });
+    response.end(text);
+    return;
+  }
+
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end(text);
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = "http://127.0.0.1:" + server.address().port;
+
+const readText = async (path) => {
+  const response = await fetch(base + path);
+  return response.text();
+};
+
+const duplicateText = await readText("/duplicate");
+const chainedText = await readText("/chained");
+const singleText = await readText("/single");
+const identityText = await readText("/identity");
+const plainText = await readText("/plain");
+
+const leaked = duplicateText !== text;
+const fixed = chainedText === text;
+const controls = singleText === text && identityText === text && plainText === text;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+
+server.close();
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 7c4aee8..af23780 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -274,3 +274,8 @@ export default async function fetch(url, options_) {
+ 			// HTTP-network fetch step 12.1.1.3
+-			const codings = headers.get('Content-Encoding');
++			// \`Content-Encoding\` is a list of codings in application order, and a server that
++			// repeats the header produces the same list. \`identity\` adds no decoder.
++			const codings = (headers.get('Content-Encoding') ?? '')
++				.split(',')
++				.map(coding => coding.trim().toLowerCase())
++				.filter(coding => coding.length > 0 && coding !== 'identity');
+ 
+@@ -281,6 +286,6 @@ export default async function fetch(url, options_) {
+ 			// 2. HEAD request
+-			// 3. no Content-Encoding header
++			// 3. no content coding to undo (no header, an empty list, or only \`identity\`)
+ 			// 4. no content response (204)
+ 			// 5. content not modified response (304)
+-			if (!request.compress || request.method === 'HEAD' || codings === null || response_.statusCode === 204 || response_.statusCode === 304) {
++			if (!request.compress || request.method === 'HEAD' || codings.length === 0 || response_.statusCode === 204 || response_.statusCode === 304) {
+ 				response = new Response(body, responseOptions);
+@@ -301,3 +306,3 @@ export default async function fetch(url, options_) {
+ 			// For gzip
+-			if (codings === 'gzip' || codings === 'x-gzip') {
++			if (codings.length === 1 && (codings[0] === 'gzip' || codings[0] === 'x-gzip')) {
+ 				body = pump(body, zlib.createGunzip(zlibOptions), error => {
+@@ -313,3 +318,3 @@ export default async function fetch(url, options_) {
+ 			// For deflate
+-			if (codings === 'deflate' || codings === 'x-deflate') {
++			if (codings.length === 1 && (codings[0] === 'deflate' || codings[0] === 'x-deflate')) {
+ 				// Handle the infamous raw deflate response from old servers
+@@ -352,3 +357,3 @@ export default async function fetch(url, options_) {
+ 			// For br
+-			if (codings === 'br') {
++			if (codings.length === 1 && codings[0] === 'br') {
+ 				body = pump(body, zlib.createBrotliDecompress(), error => {
+@@ -363,2 +368,34 @@ export default async function fetch(url, options_) {
+ 
++			// For a chain of codings, undo each one in reverse application order
++			if (codings.length > 1) {
++				const decoders = [];
++
++				for (let index = codings.length - 1; index >= 0; index--) {
++					const coding = codings[index];
++
++					if (coding === 'gzip' || coding === 'x-gzip') {
++						decoders.push(zlib.createGunzip(zlibOptions));
++					} else if (coding === 'deflate' || coding === 'x-deflate') {
++						decoders.push(zlib.createInflate());
++					} else if (coding === 'br') {
++						decoders.push(zlib.createBrotliDecompress());
++					} else {
++						// An unsupported coding leaves the bytes encoded, as before.
++						decoders.length = 0;
++						break;
++					}
++				}
++
++				if (decoders.length > 0) {
++					body = pump([body, ...decoders], error => {
++						if (error) {
++							reject(error);
++						}
++					});
++					response = new Response(body, responseOptions);
++					resolve(response);
++					return;
++				}
++			}
++
+ 			// Otherwise, use response as-is
+`,
+  },
+  {
+    name: "nf-request-redirect-old",
+    version: "3.3.2",
+    file: "src/index.js",
+    line: 216,
+    project: "node-fetch",
+    slug: "node-fetch-request-redirect",
+    title:
+      "a request object that is redirected throws out of the response handler and never settles",
+    summary:
+      "when the client is called with a request object instead of a url and an init, the redirect branch reads a field of the absent init, which throws inside the response listener: the error never reaches the returned promise, so without an uncaught exception handler the process dies and with one the caller awaits forever. The same call with an empty init object follows the redirect normally, which shows the missing argument is the cause rather than the body. No CVE covers 3.3.2.",
+    example:
+      "the record asks a server to redirect a post with a body, once through a request object and once through a url and init, then posts directly through a request object. On 3.3.2 the request object case neither resolves nor rejects and an uncaught type error is recorded; with the record's patch it resolves to the target's reply, and the url and direct cases keep their replies.",
+    cause:
+      "the guard for a streaming body dereferences the init argument, which is undefined when a request object is passed, and the throw happens while the response event is being unwound. The patch treats a missing init as no stream body supplied.",
+    action: "FollowRedirectForRequestBody()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "followsRedirectWithBody",
+    property:
+      "the record follows a redirect through a request object and through a url with an init, then posts directly through a request object, and `followsRedirectWithBody` requires the request object case to settle while the other two keep their replies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <FollowRedirectForRequestBody>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: [
+      "data-uri-to-buffer@4.0.1",
+      "fetch-blob@3.2.0",
+      "formdata-polyfill@4.0.10",
+      "node-domexception@1.0.0",
+      "web-streams-polyfill@3.3.3",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const FollowRedirectForRequestBody = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const followsRedirectWithBody = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import http from "node:http";
+
+const loaded = await import("./module.js");
+const fetch = loaded.default ?? loaded;
+const { Request } = loaded;
+
+const server = http.createServer(async (request, response) => {
+  const path = new URL(request.url, "http://x").pathname;
+
+  const chunks = [];
+  for await (const chunk of request) {
+    chunks.push(chunk);
+  }
+
+  if (path === "/start") {
+    response.writeHead(307, { location: "/target" });
+    response.end();
+    return;
+  }
+
+  if (path === "/target") {
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.end("target " + request.method + " " + Buffer.concat(chunks).toString());
+    return;
+  }
+
+  response.writeHead(200, { "content-type": "text/plain" });
+  response.end("direct " + request.method + " " + Buffer.concat(chunks).toString());
+});
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = "http://127.0.0.1:" + server.address().port;
+
+const crashMessages = [];
+process.on("uncaughtException", (error) => {
+  crashMessages.push(error.message);
+});
+
+const settle = (promise) =>
+  Promise.race([
+    promise.then(
+      (value) => ({ kind: "ok", value }),
+      (error) => ({ kind: "error", value: error }),
+    ),
+    new Promise((resolve) => {
+      setTimeout(() => resolve({ kind: "hung" }), 500);
+    }),
+  ]);
+
+const requestRedirect = await settle(fetch(new Request(base + "/start", { method: "POST", body: "payload" })));
+const urlRedirect = await settle(fetch(base + "/start", { method: "POST", body: "payload" }));
+const requestDirect = await settle(fetch(new Request(base + "/plain", { method: "POST", body: "payload" })));
+
+const requestRedirectText = requestRedirect.kind === "ok" ? await requestRedirect.value.text() : null;
+const urlRedirectText = urlRedirect.kind === "ok" ? await urlRedirect.value.text() : null;
+const requestDirectText = requestDirect.kind === "ok" ? await requestDirect.value.text() : null;
+
+const leaked = requestRedirect.kind !== "ok" || crashMessages.length > 0;
+const fixed = requestRedirectText === "target POST payload";
+const controls =
+  urlRedirectText === "target POST payload" && requestDirectText === "direct POST payload";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+
+server.close();
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 7c4aee8..6c0a4cf 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -215,3 +215,4 @@ export default async function fetch(url, options_) {
+ 						// HTTP-redirect fetch step 9
+-						if (response_.statusCode !== 303 && request.body && options_.body instanceof Stream.Readable) {
++						// \`options_\` is undefined when the input is a Request, which would throw here.
++						if (response_.statusCode !== 303 && request.body && (options_ ?? {}).body instanceof Stream.Readable) {
+ 							reject(new FetchError('Cannot follow redirect with body being a readable stream', 'unsupported-redirect'));
+`,
+  },
 ];
