@@ -4929,17 +4929,18 @@ const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
       return;
     }
     case "FunctionSet": {
-      if (value.enumerated || isEmptySet(value)) return;
+      if (value.enumerated || (!isVersion174 && isEmptySet(value))) return;
       const domain = value.domain;
       openOperandStream(domain, true);
       if (isOverriddenSet(domain)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "domain D", domain);
       }
       if (typeof domain === "object" && isLazySet(domain)) toFiniteSet(domain);
-      if (isEmptySet(domain)) return;
-      if (isOverriddenSet(value.range)) {
+      const isEmpty = isEmptySet(domain);
+      if ((!isEmpty || isVersion174) && isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
       }
+      if (isEmpty) return;
       // TLC allocates per element of an interval domain that its enumerator never lists.
       if (typeof domain === "object" && domain.kind === "Interval") getEnumeratedDomainSize(value);
       openOperandStream(value.range, true);
@@ -4947,10 +4948,12 @@ const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
     }
     case "RecordSet":
     case "ProductSet": {
-      if (value.enumerated || isEmptySet(value)) return;
+      if (value.enumerated || (!isVersion174 && isEmptySet(value))) return;
       const sets = value.kind === "RecordSet" ? value.sets : value.factors;
       for (let index = 0; index < sets.length; index++) {
-        openOperandStream(getProductComponent(value, index), true);
+        const component = getProductComponent(value, index);
+        openOperandStream(component, true);
+        if (isVersion174 && isEmptySet(component)) return;
       }
     }
   }

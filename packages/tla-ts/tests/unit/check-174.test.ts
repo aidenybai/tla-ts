@@ -24,6 +24,28 @@ describe("check matches TLC 1.7.4", () => {
     expect([result.status, result.distinctStates]).toEqual(["success", 4]);
   });
 
+  it.each([
+    ["[Nat -> {}]", ["FunctionSet"]],
+    ["[{} -> Nat]", ["FunctionSet"]],
+    ["[a : Nat, b : {}]", ["RecordSet"]],
+    ["Nat \\X {}", ["Product"]],
+    ["[a : [Nat -> {}], b : {}]", ["RecordSet", "FunctionSet"]],
+  ])(
+    "reports the set that failed to open in %s before reaching an empty component",
+    async (set, sources) => {
+      const result = await check174(`Init == x = 0\nNext == (\\A f \\in ${set} : TRUE) /\\ x' = x`);
+      expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(sources);
+    },
+  );
+
+  it.each(["{} \\X Nat", "[a : {}, b : [Nat -> {}]]", "[{} -> [Nat -> {}]]"])(
+    "leaves the unused set in %s unopened",
+    async (set) => {
+      const result = await check174(`Init == x = 0\nNext == (\\A f \\in ${set} : TRUE) /\\ x' = x`);
+      expect(result.status).toBe("success");
+    },
+  );
+
   it("keeps the outdegree of the states it expanded before a violation, a deadlocked state among them", async () => {
     const invariant = await check174(
       "Init == x = 0\nNext == x' = x + 1\nInv == x < 2",
