@@ -306,6 +306,7 @@ const UNSUPPORTED = { reason: "unsupported" };
 const DEOPT = { reason: "deopt" };
 const WIDE = { reason: "wide" };
 const REC_WIDE = { reason: "rec-wide" };
+const FN_WIDE = { reason: "fn-wide" };
 const SPARSE = { reason: "sparse" };
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
@@ -856,6 +857,7 @@ interface Plains {
   isMaskUsed: boolean;
   isStrMaskUsed: boolean;
   isRecMaskUsed: boolean;
+  isPackedFnUsed: boolean;
   recPools: Map<RecType, RecPool>;
   recPoolList: RecPool[];
   isSparse: boolean;
@@ -1297,6 +1299,33 @@ const isRecMask = (type: Type, plains: Plains) => {
 const isMask = (type: Type, plains: Plains) =>
   isIntMask(type, plains) || isStrMask(type, plains) || isRecMask(type, plains);
 
+interface FnPack {
+  len: number;
+  bits: number;
+  mask: number;
+  isBool: boolean;
+}
+
+const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
+  if (!plains.isPackedFnUsed) return undefined;
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Fn") return undefined;
+  const len = resolved.domain.length;
+  if (len < 2) return undefined;
+  const range = closeType(resolved.range);
+  if (range.kind === "Bool") {
+    if (len > MASK_BITS) return undefined;
+    return { len, bits: 1, mask: 1, isBool: true };
+  }
+  if (range.kind === "Int" || range.kind === "Str") {
+    if (len > 15) return undefined;
+    const bits = Math.min(8, Math.floor(MASK_BITS / len));
+    if (bits < 2) return undefined;
+    return { len, bits, mask: (1 << bits) - 1, isBool: false };
+  }
+  return undefined;
+};
+
 const isMapKeyMask = (type: Type, plains: Plains) => {
   if (isStrMask(type, plains)) throw WIDE;
   if (isRecMask(type, plains)) throw REC_WIDE;
@@ -1484,6 +1513,21 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
   }
   if (resolved.kind === "Fn") {
     unify(resolved, createFnType(value.domain, resolved.range, plains));
+    const pack = getFnPack(resolved, plains);
+    if (pack !== undefined) {
+      let packed = 0;
+      for (let index = 0; index < value.range.length; index++) {
+        const item = toPlain(value.range[index], resolved.range, plains);
+        if (pack.isBool) {
+          if (item) packed |= 1 << index;
+        } else {
+          const scalar = Number(item);
+          if (scalar < 0 || scalar > pack.mask) throw FN_WIDE;
+          packed |= scalar << (index * pack.bits);
+        }
+      }
+      return packed;
+    }
     return value.range.map((inner) => toPlain(inner, resolved.range, plains));
   }
   throw UNSUPPORTED;
@@ -1542,6 +1586,22 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
   }
   if (resolved.kind === "Fn") {
     const readRange = createValueReader(resolved.range, plains);
+    const pack = getFnPack(resolved, plains);
+    if (pack !== undefined) {
+      return (plain) => {
+        const packed = Number(plain);
+        // eslint-disable-next-line unicorn/no-new-array
+        const range = new Array<Value>(pack.len);
+        for (let index = 0; index < pack.len; index++) {
+          range[index] = readRange(
+            pack.isBool
+              ? ((packed >>> index) & 1) !== 0
+              : (packed >>> (index * pack.bits)) & pack.mask,
+          );
+        }
+        return createSortedFunction(resolved.domain, range);
+      };
+    }
     return (plain) => createSortedFunction(resolved.domain, getItems(plain).map(readRange));
   }
   if (resolved.kind === "Map") {
@@ -1732,6 +1792,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     }
     if (resolved.kind === "Fn") {
       const rangeType = resolveType(resolved.range);
+      const pack = getFnPack(resolved, plains);
       if (
         rangeType.kind === "Str" &&
         plains.values.length > 0 &&
@@ -1800,7 +1861,11 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             `dt${name}[ot${name} + 2]`,
             `zt${name}`,
           );
-          tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${name}[${pairEnd}]; ${lastEntry} }`;
+          const tailItem = pack !== undefined ? `(pv${name} & ${pack.mask})` : `${name}[${pairEnd}]`;
+          tailCode = `{ const dt${name} = D[${lastDomain}]; ${lastRun} const ot${name} = 3 * ${tailItem}; ${lastEntry} }`;
+        }
+        if (pack !== undefined) {
+          return `const d${name} = D[${pairDomain}]; ${pairRun} ${code.function(String(resolved.domain.length))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pairCount * pairStride}; b${name} += ${pairStride}) { const o${name} = b${name} + 3 * ((pv${name} & ${pack.mask}) * ${atomCount} + ((pv${name} >>> ${pack.bits}) & ${pack.mask})); pv${name} >>>= ${pack.bits * 2}; ${pairEntry} } ${tailCode}`;
         }
         return `const d${name} = D[${pairDomain}]; ${pairRun} ${code.function(String(resolved.domain.length))} for (let i${name} = 0, b${name} = 0; i${name} < ${pairEnd}; i${name} += 2, b${name} += ${pairStride}) { const o${name} = b${name} + 3 * (${name}[i${name}] * ${atomCount} + ${name}[i${name} + 1]); ${pairEntry} } ${tailCode}`;
       }
@@ -1834,6 +1899,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `d${name}[o${name} + 2]`,
           `z${name}`,
         );
+        if (pack !== undefined) {
+          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * stride}; b${name} += ${stride}, pv${name} >>>= ${pack.bits}) { const o${name} = b${name} + 3 * (pv${name} & ${pack.mask}); ${entry} }`;
+        }
         return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += ${stride}) { const o${name} = b${name} + 3 * ${name}[i${name}]; ${entry} }`;
       }
       if (
@@ -1866,6 +1934,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
           `d${name}[o${name} + 2]`,
           `z${name}`,
         );
+        if (pack !== undefined) {
+          return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let b${name} = 0; b${name} < ${pack.len * 6}; b${name} += 6, pv${name} >>>= 1) { const o${name} = b${name} + ((pv${name} & 1) !== 0 ? 3 : 0); ${entry} }`;
+        }
         return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0, b${name} = 0; i${name} < ${name}.length; i${name}++, b${name} += 6) { const o${name} = b${name} + (${name}[i${name}] ? 3 : 0); ${entry} }`;
       }
       const extensions = Int32Array.from(resolved.domain.flatMap(getExtension));
@@ -1881,6 +1952,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         `d${name}[${index} + 2]`,
         `z${name}`,
       );
+      if (pack !== undefined) {
+        const item = pack.isBool ? `((pv${name} & 1) !== 0)` : `(pv${name} & ${pack.mask})`;
+        return `const d${name} = D[${domain}]; ${run} ${code.function(String(pack.len))} let pv${name} = ${name}; for (let i${name} = 0; i${name} < ${pack.len}; i${name}++, pv${name} >>>= ${pack.bits}) { ${key} ${getCode(resolved.range, item)} }`;
+      }
       return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
@@ -2361,7 +2436,8 @@ const isScalarType = (type: Type, plains: Plains) =>
   type.kind === "Str" ||
   type.kind === "Mix" ||
   type.kind === "Opt" ||
-  (type.kind === "Set" && isMask(type, plains));
+  (type.kind === "Set" && isMask(type, plains)) ||
+  getFnPack(type, plains) !== undefined;
 
 // TLC orders records of different fields by their number of fields, then by their names.
 const compareShapes = (left: string[], right: string[]) => {
@@ -2391,6 +2467,29 @@ const getComparerCode = (program: Program, type: Type): string => {
       `const ${name} = (l, r) => RP[${poolIndex}].compareMasks(l, r);`,
     );
     return name;
+  }
+  if (resolved.kind === "Fn") {
+    const pack = getFnPack(resolved, program.plains);
+    if (pack !== undefined) {
+      const known = program.comparers.names.get(resolved);
+      if (known) return known;
+      const name = `c${program.comparers.names.size}`;
+      program.comparers.names.set(resolved, name);
+      const leftItem = pack.isBool
+        ? "((l >>> i) & 1)"
+        : `((l >>> (i * ${pack.bits})) & ${pack.mask})`;
+      const rightItem = pack.isBool
+        ? "((r >>> i) & 1)"
+        : `((r >>> (i * ${pack.bits})) & ${pack.mask})`;
+      const compare =
+        closeType(resolved.range).kind === "Str"
+          ? `R[${leftItem}] - R[${rightItem}]`
+          : `${leftItem} - ${rightItem}`;
+      program.comparers.functions.push(
+        `const ${name} = (l, r) => { if (l === r) return 0; for (let i = 0; i < ${pack.len}; i++) { const c = ${compare}; if (c !== 0) return c; } return 0; };`,
+      );
+      return name;
+    }
   }
   const known = program.comparers.names.get(resolved);
   if (known) return known;
@@ -3675,7 +3774,15 @@ const getFunctionSetBound = (
       const elements = getRangeCode();
       const map = getMap(type);
       if (map && type.kind === "Fn") throw UNSUPPORTED;
-      if (!map) return getSequenceLoop(program, name, elements, getLimits());
+      if (!map) {
+        const pack = getFnPack(type, program.plains);
+        if (pack !== undefined) {
+          const items = getName(program, "a");
+          const positions = getName(program, "p");
+          return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${getLimits()}), ${name}; ${positions} !== undefined && ((${name} = H.packPick(${items}, ${positions}, ${pack.bits}, ${pack.mask}, ${pack.isBool})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
+        }
+        return getSequenceLoop(program, name, elements, getLimits());
+      }
       const functions = isMapKeyMask(map.keys, program.plains) ? "functionsMask" : "functions";
       return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
     },
@@ -4672,12 +4779,15 @@ const compileMembership = (
           }
           if (!map) {
             const innerCode = inner.emit();
+            const pack = getFnPack(element.type, program.plains);
             const hasPrefix = "H.has(";
             const hasSuffix = `, ${name})`;
             if (innerCode.startsWith(hasPrefix) && innerCode.endsWith(hasSuffix)) {
               const maskExpr = innerCode.slice(hasPrefix.length, -hasSuffix.length);
               if (!maskExpr.includes(name)) {
-                return `H.allInMask(${element.emit()}, ${maskExpr})`;
+                return pack !== undefined && !pack.isBool
+                  ? `H.allPackedInMask(${element.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask}, ${maskExpr})`
+                  : `H.allInMask(${element.emit()}, ${maskExpr})`;
               }
             }
             const stripped =
@@ -4706,7 +4816,20 @@ const compileMembership = (
               }
               constMask |= 1 << value;
             }
-            if (isSmallConstMask) return `H.allInMask(${element.emit()}, ${constMask})`;
+            if (isSmallConstMask) {
+              return pack !== undefined && !pack.isBool
+                ? `H.allPackedInMask(${element.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask}, ${constMask})`
+                : `H.allInMask(${element.emit()}, ${constMask})`;
+            }
+            if (pack !== undefined) {
+              if (innerCode === "true") return `((${element.emit()}), true)`;
+              const packedVar = getName(program, "p");
+              const index = getName(program, "i");
+              const read = pack.isBool
+                ? `(((${packedVar} >>> ${index}) & 1) !== 0)`
+                : `((${packedVar} >>> (${index} * ${pack.bits})) & ${pack.mask})`;
+              return `((${packedVar}) => { for (let ${index} = 0; ${index} < ${pack.len}; ${index}++) { const ${name} = ${read}; if (!(${innerCode})) return false; } return true; })(${element.emit()})`;
+            }
             return `${element.emit()}.every((${name}) => ${innerCode})`;
           }
           const pair = getName(program, "p");
@@ -5441,9 +5564,15 @@ const compileApplication = (
       type: type.range,
       emit: () => {
         const map = getMap(type);
-        return map
-          ? getLookupCode(program, map, functionCode.emit(), argument.emit())
-          : `((${functionCode.emit()})[${getIndexCode(program, type, argument.emit())}] ?? H.deopt())`;
+        if (map) return getLookupCode(program, map, functionCode.emit(), argument.emit());
+        const pack = getFnPack(type, program.plains);
+        if (pack !== undefined) {
+          const index = getIndexCode(program, type, argument.emit());
+          return pack.isBool
+            ? `H.packGetBool(${functionCode.emit()}, ${index}, ${pack.len})`
+            : `H.packGet(${functionCode.emit()}, ${index}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
+        }
+        return `((${functionCode.emit()})[${getIndexCode(program, type, argument.emit())}] ?? H.deopt())`;
       },
     };
   }
@@ -5587,6 +5716,7 @@ const getArgument = (args: Expression[], location: SourceLocation): Expression =
 interface Step {
   index: string;
   isSparse: boolean;
+  pack: FnPack | undefined;
 }
 
 const usesExceptAt = (expression: Expression): boolean => {
@@ -5615,6 +5745,7 @@ const compileExcept = (
         steps.push((container) => ({
           index: getFieldIndexCode(program, type, field, container),
           isSparse: false,
+          pack: undefined,
         }));
         return getFieldType(record, field);
       }
@@ -5630,10 +5761,15 @@ const compileExcept = (
             return {
               index: getFindCode(program, map, `${container}[0]`, argument.emit()),
               isSparse: true,
+              pack: undefined,
             };
           }
           if (known.kind === "Fn")
-            return { index: getIndexCode(program, known, argument.emit()), isSparse: false };
+            return {
+              index: getIndexCode(program, known, argument.emit()),
+              isSparse: false,
+              pack: getFnPack(known, program.plains),
+            };
           throw UNSUPPORTED;
         });
         return known.kind === "Fn" ? known.range : known.values.element;
@@ -5646,8 +5782,9 @@ const compileExcept = (
             ? {
                 index: getFindCode(program, map, `${container}[0]`, argument.emit()),
                 isSparse: true,
+                pack: undefined,
               }
-            : { index: `(${argument.emit()}) - 1`, isSparse: false };
+            : { index: `(${argument.emit()}) - 1`, isSparse: false, pack: undefined };
         });
         return known.element;
       }
@@ -5690,6 +5827,23 @@ const compileExcept = (
         const index = getName(program, "i");
         const nextValue = getName(program, "e");
         const result = getName(program, "x");
+        if (!located.isSparse && located.pack !== undefined) {
+          const pack = located.pack;
+          if (
+            !usesExceptAt(expression.updates[0].value) &&
+            !located.index.includes(source) &&
+            isInfallible(update.value)
+          ) {
+            return pack.isBool
+              ? `H.packSetBool(${base.emit()}, ${located.index}, ${update.value.emit()}, ${pack.len})`
+              : `H.packSet(${base.emit()}, ${located.index}, ${update.value.emit()}, ${pack.len}, ${pack.bits}, ${pack.mask})`;
+          }
+          if (pack.isBool) {
+            return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${source} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; return ${nextValue} ? ${source} | (1 << ${index}) : ${source} & ~(1 << ${index}); })()`;
+          }
+          const shift = getName(program, "k");
+          return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${source} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); return (${source} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); })()`;
+        }
         if (!located.isSparse) {
           if (
             !usesExceptAt(expression.updates[0].value) &&
@@ -5703,9 +5857,25 @@ const compileExcept = (
         const values = getName(program, "y");
         return `(() => { const ${source} = (${base.emit()}); const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${source}[1].length) H.deopt(); const ${update.old} = ${source}[1][${index}]; const ${nextValue} = ${update.value.emit()}; if (${update.old} === ${nextValue}) return ${source}; const ${result} = ${source}.slice(); const ${values} = ${result}[1].slice(); ${result}[1] = ${values}; ${values}[${index}] = ${nextValue}; return ${result}; })()`;
       }
+      const rootPack = getFnPack(base.type, program.plains);
+      if (rootPack !== undefined) {
+        const result = getName(program, "x");
+        const statements = updates.map((update) => {
+          if (update.steps.length !== 1) throw UNSUPPORTED;
+          const located = update.steps[0](result);
+          const index = getName(program, "i");
+          const nextValue = getName(program, "e");
+          if (rootPack.isBool) {
+            return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${update.old} = ((${result} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${result} = ${nextValue} ? ${result} | (1 << ${index}) : ${result} & ~(1 << ${index}); }`;
+          }
+          const shift = getName(program, "k");
+          return `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${rootPack.len}) H.deopt(); const ${shift} = ${index} * ${rootPack.bits}; const ${update.old} = (${result} >>> ${shift}) & ${rootPack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${rootPack.mask}) H.fnWide(); ${result} = (${result} & ~(${rootPack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+        });
+        return `(() => { let ${result} = (${base.emit()}); ${statements.join(" ")} return ${result}; })()`;
+      }
       const result = getName(program, "x");
       const statements = updates.map((update) => {
-        const path = update.steps.reduce<{ code: string; target: string | undefined }>(
+        const prefix = update.steps.slice(0, -1).reduce<{ code: string; target: string | undefined }>(
           (current, step) => {
             const container = current.target === undefined ? result : getName(program, "z");
             const copy =
@@ -5725,7 +5895,30 @@ const compileExcept = (
           },
           { code: "", target: undefined },
         );
-        return `{ ${path.code}const ${update.old} = ${path.target}; ${path.target} = ${update.value.emit()}; }`;
+        const lastStep = update.steps[update.steps.length - 1];
+        const container = prefix.target === undefined ? result : getName(program, "z");
+        const located = lastStep(container);
+        if (!located.isSparse && located.pack !== undefined && prefix.target !== undefined) {
+          const pack = located.pack;
+          const index = getName(program, "i");
+          const nextValue = getName(program, "e");
+          if (pack.isBool) {
+            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
+          }
+          const shift = getName(program, "k");
+          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+        }
+        const copy =
+          prefix.target === undefined
+            ? ""
+            : `const ${container} = ${prefix.target}.slice(); ${prefix.target} = ${container}; `;
+        const values = located.isSparse ? getName(program, "y") : container;
+        const copyValues = located.isSparse
+          ? `const ${values} = ${container}[1].slice(); ${container}[1] = ${values}; `
+          : "";
+        const index = getName(program, "i");
+        const target = `${values}[${index}]`;
+        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
       });
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;
     },
@@ -5735,7 +5928,8 @@ const compileExcept = (
         updates.length !== 1 ||
         updates[0].steps.length !== 1 ||
         (resolved.kind !== "Fn" && resolved.kind !== "Seq") ||
-        getMap(resolved)
+        getMap(resolved) ||
+        getFnPack(resolved, program.plains) !== undefined
       )
         return undefined;
       rejectMixedKeys(resolved);
@@ -6821,8 +7015,20 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return {
         type,
         emit: () => {
-          const values = `${addConstant(program, getKeys(program, type))}.map((${name}) => ${body.emit()})`;
           const map = getMap(type);
+          const pack = map ? undefined : getFnPack(type, program.plains);
+          if (pack !== undefined) {
+            const keysConst = addConstant(program, getKeys(program, type));
+            const result = getName(program, "r");
+            const keys = getName(program, "k");
+            const index = getName(program, "i");
+            if (pack.isBool) {
+              return `(() => { let ${result} = 0; const ${keys} = ${keysConst}; for (let ${index} = 0; ${index} < ${pack.len}; ${index}++) { const ${name} = ${keys}[${index}]; if (${body.emit()}) ${result} |= 1 << ${index}; } return ${result}; })()`;
+            }
+            const value = getName(program, "e");
+            return `(() => { let ${result} = 0; const ${keys} = ${keysConst}; for (let ${index} = 0; ${index} < ${pack.len}; ${index}++) { const ${name} = ${keys}[${index}]; const ${value} = ${body.emit()}; if (${value} < 0 || ${value} > ${pack.mask}) H.fnWide(); ${result} |= ${value} << (${index} * ${pack.bits}); } return ${result}; })()`;
+          }
+          const values = `${addConstant(program, getKeys(program, type))}.map((${name}) => ${body.emit()})`;
           return map ? `[${getDomainCode(program, map, domain)}, ${values}]` : values;
         },
       };
@@ -8193,6 +8399,25 @@ const getPlainReader = (
     case "Fn": {
       const readKey = getPlainReader(resolved.key, plains, readers);
       const readRange = getPlainReader(resolved.range, plains, readers);
+      const pack = getFnPack(resolved, plains);
+      if (pack !== undefined) {
+        return (cursor) => {
+          const length = readSize(cursor);
+          readScalars(cursor, length, readKey);
+          let packed = 0;
+          for (let index = 0; index < length; index++) {
+            const item = readRange(cursor);
+            if (pack.isBool) {
+              if (item) packed |= 1 << index;
+            } else {
+              const scalar = Number(item);
+              if (scalar < 0 || scalar > pack.mask) throw FN_WIDE;
+              packed |= scalar << (index * pack.bits);
+            }
+          }
+          return packed;
+        };
+      }
       return (cursor) => {
         const length = readSize(cursor);
         readScalars(cursor, length, readKey);
@@ -8558,6 +8783,68 @@ const HELPERS = {
     }
     return true;
   },
+  allPackedInMask: (
+    packed: number,
+    length: number,
+    bits: number,
+    fieldMask: number,
+    setMask: number,
+  ) => {
+    for (let index = 0, shift = 0; index < length; index++, shift += bits) {
+      const item = (packed >>> shift) & fieldMask;
+      if (item >= MASK_BITS || ((setMask >>> item) & 1) === 0) return false;
+    }
+    return true;
+  },
+  packGet: (packed: number, index: number, length: number, bits: number, mask: number) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    return (packed >>> (index * bits)) & mask;
+  },
+  packGetBool: (packed: number, index: number, length: number) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    return ((packed >>> index) & 1) !== 0;
+  },
+  packSet: (
+    packed: number,
+    index: number,
+    value: number,
+    length: number,
+    bits: number,
+    mask: number,
+  ) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    if (value < 0 || value > mask) return HELPERS.fnWide();
+    const shift = index * bits;
+    return (packed & ~(mask << shift)) | (value << shift);
+  },
+  packSetBool: (packed: number, index: number, value: boolean, length: number) => {
+    if (index < 0 || index >= length) return HELPERS.deopt();
+    return value ? packed | (1 << index) : packed & ~(1 << index);
+  },
+  packPick: (
+    elements: Plain[],
+    positions: Int32Array,
+    bits: number,
+    mask: number,
+    isBool: boolean,
+  ) => {
+    let packed = 0;
+    if (isBool) {
+      for (let index = 0; index < positions.length; index++) {
+        if (elements[positions[index]]) packed |= 1 << index;
+      }
+      return packed;
+    }
+    for (let index = 0; index < positions.length; index++) {
+      const value = Number(elements[positions[index]]);
+      if (value < 0 || value > mask) return HELPERS.fnWide();
+      packed |= value << (index * bits);
+    }
+    return packed;
+  },
+  fnWide: (): never => {
+    throw FN_WIDE;
+  },
 
   // TLC enumerates [low..high -> S] varying the last argument fastest.
   intervalEnd: (elements: Plain[]) => {
@@ -8836,7 +9123,12 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
   if (resolved.kind === "Opt") {
     return `t = ${code}; t = t === false ? 0 : t === true ? 1 : t + 2; if (t < 128) d[n++] = t; else n = H.varint(d, n, t);`;
   }
-  if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved)) {
+  if (
+    resolved.kind === "Int" ||
+    resolved.kind === "Str" ||
+    isMaskType(codec, resolved) ||
+    isPackedFnType(codec, resolved)
+  ) {
     return `t = ${code}; if (t >= 0 && t < 128) d[n++] = t; else n = H.varint(d, n, t);`;
   }
   if (resolved.kind === "Mix") {
@@ -8870,6 +9162,7 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
 };
 
 const isMaskType = (codec: Codec, type: Type) => type.kind === "Set" && isMask(type, codec.plains);
+const isPackedFnType = (codec: Codec, type: Type) => getFnPack(type, codec.plains) !== undefined;
 
 const getSequenceWriter = (codec: Codec, type: SeqType | SetType) => {
   const known = codec.writers.get(type);
@@ -8888,7 +9181,12 @@ const getReader = (codec: Codec, type: Type): string => {
   if (resolved.kind === "Bool") return "(d[i++] !== 0)";
   if (resolved.kind === "Opt")
     return "((t = (t = d[i++]) < 128 ? t : rv(t)) < 2 ? t === 1 : t - 2)";
-  if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved))
+  if (
+    resolved.kind === "Int" ||
+    resolved.kind === "Str" ||
+    isMaskType(codec, resolved) ||
+    isPackedFnType(codec, resolved)
+  )
     return "((t = d[i++]) < 128 ? t : rv(t))";
   if (resolved.kind === "Mix") {
     return `((t = d[i++]) < 64 ? t : t < 128 ? t + ${ATOM_BASE - 64} : t === ${ATOM_ESCAPE} ? ${ATOM_BASE} + ((t = d[i++]) < 128 ? t : rv(t)) : ((t = d[i++]) < 128 ? t : rv(t)))`;
@@ -10065,7 +10363,12 @@ const compileSpec = (
   const stateWriterCode = program.variableTypes
     .map((type, index) => {
       const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
-      if (isSmall || isMaskType(codec, resolveType(type))) return writers[index];
+      if (
+        isSmall ||
+        isMaskType(codec, resolveType(type)) ||
+        isPackedFnType(codec, resolveType(type))
+      )
+        return writers[index];
       const from = `X[${index}]`;
       const target = `X[${index + 1}]`;
       return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
@@ -10075,16 +10378,28 @@ const compileSpec = (
     const resolved = resolveType(type);
     if (resolved.kind === "Bool") return `(${value} ? 1 : 0)`;
     if (resolved.kind === "Opt") return `((t = ${value}) === false ? 0 : t === true ? 1 : t + 2)`;
-    if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved))
+    if (
+      resolved.kind === "Int" ||
+      resolved.kind === "Str" ||
+      isMaskType(codec, resolved) ||
+      isPackedFnType(codec, resolved)
+    )
       return value;
     return undefined;
   };
   const isIntLikeType = (type: Type) => {
     const resolved = resolveType(type);
-    return resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved);
+    return (
+      resolved.kind === "Int" ||
+      resolved.kind === "Str" ||
+      isMaskType(codec, resolved) ||
+      isPackedFnType(codec, resolved)
+    );
   };
   const isIntArrayType = (resolved: Type): boolean => {
-    if (resolved.kind === "Fn") return isIntLikeType(resolved.range);
+    if (resolved.kind === "Fn" && !isPackedFnType(codec, resolved)) {
+      return isIntLikeType(resolved.range);
+    }
     if (resolved.kind === "Seq") return isIntLikeType(resolved.element);
     if (resolved.kind === "Set" && !isMaskType(codec, resolved)) {
       return isIntLikeType(resolved.element);
@@ -10100,7 +10415,11 @@ const compileSpec = (
     return false;
   };
   const getDirectHashHelper = (resolved: Type): string | undefined => {
-    if (resolved.kind === "Fn" && resolveType(resolved.range).kind === "Bool") {
+    if (
+      resolved.kind === "Fn" &&
+      !isPackedFnType(codec, resolved) &&
+      resolveType(resolved.range).kind === "Bool"
+    ) {
       return "hashBoolArray";
     }
     if (
@@ -10116,7 +10435,11 @@ const compileSpec = (
     ) {
       return "hashIntMatrix";
     }
-    if (resolved.kind === "Fn" && isIntArrayType(resolveType(resolved.range))) {
+    if (
+      resolved.kind === "Fn" &&
+      !isPackedFnType(codec, resolved) &&
+      isIntArrayType(resolveType(resolved.range))
+    ) {
       return "hashIntMatrix";
     }
     return undefined;
@@ -10715,6 +11038,7 @@ const runPasses = <Result>(
           ...flags,
         });
       if (error === INIT) return retry({});
+      if (error === FN_WIDE && plains.isPackedFnUsed) return retry({ isPackedFnUsed: false });
       if (error === REC_WIDE && plains.isRecMaskUsed) return retry({ isRecMaskUsed: false });
       if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
@@ -10732,6 +11056,7 @@ const runPasses = <Result>(
       isMaskUsed: true,
       isStrMaskUsed: true,
       isRecMaskUsed: true,
+      isPackedFnUsed: true,
       recPools: new Map(),
       recPoolList: [],
       isSparse: false,
@@ -11009,6 +11334,7 @@ const search = (
   workers: TypedWorkers | undefined,
   lazyFunctions: LazyFunctionValue[],
 ): TypedResult | TlaError => {
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
   const program = createProgram(
