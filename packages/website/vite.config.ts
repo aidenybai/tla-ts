@@ -292,15 +292,16 @@ const FEATURED_BUGS = [
   { slug: "ink", project: "Ink" },
   { slug: "typescript", project: "TypeScript", file: "packages/typescript/src/api/path.ts" },
 ];
-const listedFiles = new Set(
+const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
 );
-const LISTED_NPM_BUGS = [...NPM_BUGS].filter((entry) => {
-  const key = `${entry[1].project}:${entry[1].file}`;
-  if (listedFiles.has(key)) return false;
-  listedFiles.add(key);
-  return true;
-});
+const LISTED_NPM_BUGS = [
+  ...Map.groupBy(NPM_BUGS, (entry) => `${entry[1].project}:${entry[1].file}`),
+].flatMap((group) =>
+  FEATURED_FILES.has(group[0])
+    ? []
+    : [group[1].find((entry) => BUG_CATEGORIES.has(entry[0])) ?? group[1][0]],
+);
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
 const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
 
