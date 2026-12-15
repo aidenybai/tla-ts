@@ -658,5 +658,10 @@
     "name": "picomatch-star-old",
     "repository": "https://github.com/micromatch/picomatch.git",
     "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "pathtoregexp-decode-old",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "c4f5b3fc10782a5de2bee55c3e40e5af890c9cad"
   }
 ]

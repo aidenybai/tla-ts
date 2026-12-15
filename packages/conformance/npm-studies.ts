@@ -263398,4 +263398,98 @@ index 9c2bfd5..073f359 100644
      return new RegExp(source, opts.flags || (opts.nocase ? 'i' : ''));
 `,
   },
+  {
+    name: "pathtoregexp-decode-old",
+    version: "9.0.1",
+    file: "src/index.ts",
+    line: 414,
+    project: "path-to-regexp",
+    slug: "pathtoregexp-malformed-escape",
+    title: "a malformed percent escape makes route matching throw",
+    summary:
+      "`match('/:x')('/%E0%A4%A')` throws `URIError: URI malformed` in the current release, because the default parameter decoder is `decodeURIComponent` and the error is not handled; any router built on the matcher turns one bad request URL into an exception rather than a route miss. No CVE covers it.",
+    example:
+      "the record matches a parameterised route against `/abc`, `/%E0%A4%A`, `/%`, `/%2F` and a wildcard path. In 9.0.1 the two malformed escapes throw; with the record's patch the same inputs match with the raw text as the parameter, `%2F` still decodes to `/`, ordinary text is unchanged, and wildcard splitting still works.",
+    cause:
+      "the decoder assigned to each key is `decodeURIComponent`, applied without protection, so a truncated or invalid escape raises instead of being left as text. The patch supplies a decoder that falls back to the raw segment when decoding fails, while keeping the caller's explicit `decode` option and the wildcard map.",
+    action: "matchPath()",
+    observation: "threw",
+    actual: true,
+    expected: false,
+    invariant: "decodesSafely",
+    property:
+      "the record matches malformed and valid escapes plus a wildcard, and `decodesSafely` requires no throw, the malformed segment kept verbatim, normal decoding preserved and wildcard splitting unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ threw = TRUE
+/\ literal = FALSE
+/\ decoded = TRUE
+/\ wildcard = TRUE
+
+State 2: <matchPath>
+/\ tested = TRUE
+/\ threw = TRUE
+/\ literal = FALSE
+/\ decoded = TRUE
+/\ wildcard = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let threw = true;
+let literal = false;
+let decoded = true;
+let wildcard = true;
+
+export const matchPath = () => {
+  tested = true;
+  threw = outputs.threw === true;
+  literal = outputs.literal === true;
+  decoded = outputs.decoded === true;
+  wildcard = outputs.wildcard === true;
+};
+
+export const decodesSafely = () => !tested || (!threw && literal && decoded && wildcard);`,
+    record: `const { match } = await import("./module.js");
+
+let threw = false;
+try {
+  match("/:x")("/%E0%A4%A");
+} catch (error) {
+  threw = true;
+}
+
+const literal = (() => {
+  try {
+    return match("/:x")("/%E0%A4%A").params.x === "%E0%A4%A";
+  } catch (error) {
+    return false;
+  }
+})();
+const decoded = match("/:x")("/%2F").params.x === "/" && match("/:x")("/abc").params.x === "abc";
+const wildcard = JSON.stringify(match("/*rest")("/a/%2F/b").params.rest) === '["a","/","b"]';
+
+console.log(JSON.stringify({ threw, literal, decoded, wildcard }));
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index dce454a..7ba4986 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -414,4 +414,10 @@ export function match<P extends ParamData>(
+ ): MatchFunction<P> {
+-  const { decode = decodeURIComponent, delimiter = DEFAULT_DELIMITER } =
+-    options;
++  const decodeSafe = (value: string): string => {
++    try {
++      return decodeURIComponent(value);
++    } catch {
++      return value;
++    }
++  };
++  const { decode = decodeSafe, delimiter = DEFAULT_DELIMITER } = options;
+   const { regexp, keys } = pathToRegexp(path, options);
+`,
+  },
 ];
