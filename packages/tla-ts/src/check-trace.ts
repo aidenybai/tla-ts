@@ -4,7 +4,7 @@ import type { ModelConfig } from "./config";
 import { TlaEvaluationError } from "./errors";
 import { isImpure, type Environment, type State } from "./evaluate";
 import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
-import type { LiveSource } from "./liveness-checker";
+import { isSkippedComparison, type LiveSource } from "./liveness-checker";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
@@ -89,7 +89,7 @@ const isEqualOnRebuild = (value: Value, other: Value) => {
   try {
     return isEqualLikeTlc(value, other);
   } catch (error) {
-    if (!(error instanceof TlaEvaluationError) || isEvalException(error)) throw error;
+    if (!isSkippedComparison(error)) throw error;
     return false;
   }
 };
