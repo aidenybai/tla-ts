@@ -1480,10 +1480,13 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
       ? getIntervalSize(right.low, right.high) === 0
       : left.low === right.low && left.high === right.high;
   }
+  // TLC's IntervalValue#equals converts the interval and calls SetEnumValue#equals, which sorts the set even when the sizes differ.
   if (left.kind === "Interval" && right.kind === "Set") {
+    if (literalSort !== "building") markSorted(right);
     if (getCardinality(left) !== right.elements.length) return false;
   }
   if (left.kind === "Set" && right.kind === "Interval") {
+    if (literalSort !== "building") markSorted(left);
     if (left.elements.length !== getCardinality(right)) return false;
   }
   if (isModelValue(left) || isModelValue(right)) {
@@ -1532,9 +1535,8 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (isInfiniteComparison) {
     if (!isOverriddenSet(left)) {
-      const elements = toFiniteSet(left);
-      cacheSet(left);
-      if (!isOverriddenSet(right)) return compareSets(elements, toFiniteSet(right)) === 0;
+      const elements = convertAndCacheSet(left);
+      if (!isOverriddenSet(right)) return compareSets(elements, toChargedFiniteSet(right)) === 0;
     }
     return compareValues(left, right) === 0;
   }
@@ -1963,6 +1965,8 @@ export const toSetEnumLikeTlc = (value: Value) => {
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
+  markSortedSet(left);
+  markSortedSet(other);
   return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
 };
 
@@ -5999,6 +6003,8 @@ const isElementOfAnySet = (element: Value, set: Value): boolean => {
       if (typeof element === "object" && element.kind === "Interval") {
         return isIntervalSubset(element, set.base, isElementOf);
       }
+      // TLC's SubsetValue#member enumerates the candidate, which sorts it in place.
+      markSortedSet(element);
       return isReducibleSet(element)
         ? toFiniteSet(element).elements.every((item) => isElementOf(item, set.base))
         : isStreamedSubsetMember(element, set, isElementOf);
@@ -6063,6 +6069,7 @@ const isElementOfComponents = (
       if (typeof element === "object" && element.kind === "Interval") {
         return isIntervalSubset(element, set.base, isMember);
       }
+      markSortedSet(element);
       return isReducibleSet(element)
         ? toFiniteSet(element).elements.every((item) => isMember(item, set.base))
         : isStreamedSubsetMember(element, set, isMember);

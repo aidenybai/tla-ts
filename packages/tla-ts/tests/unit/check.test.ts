@@ -3582,6 +3582,70 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "x = [a : {1, 2}, b : Nat]",
+      [
+        "line 6, col 8 to line 6, col 32 of module G: 2",
+        "|line 6, col 8 to line 6, col 8 of module G: 2",
+        "|line 6, col 12 to line 6, col 32 of module G: 2",
+        "||line 6, col 13 to line 6, col 22 of module G: 2:2",
+        "||line 6, col 25 to line 6, col 31 of module G: 2",
+      ],
+    ],
+    [
+      "{1, 2} \\X Nat = x",
+      [
+        "line 6, col 8 to line 6, col 24 of module G: 2",
+        "|line 6, col 8 to line 6, col 20 of module G: 2",
+        "||line 6, col 8 to line 6, col 13 of module G: 2:2",
+        "||line 6, col 18 to line 6, col 20 of module G: 2",
+        "|line 6, col 24 to line 6, col 24 of module G: 2",
+      ],
+    ],
+    [
+      "[a : {1, 2}, b : [c : {1, 2}, d : Nat]] = x",
+      [
+        "line 6, col 8 to line 6, col 50 of module G: 2",
+        "|line 6, col 8 to line 6, col 46 of module G: 2",
+        "||line 6, col 9 to line 6, col 18 of module G: 2:2",
+        "||line 6, col 25 to line 6, col 45 of module G: 2",
+        "|||line 6, col 26 to line 6, col 35 of module G: 2:2",
+        "|||line 6, col 38 to line 6, col 44 of module G: 2",
+        "|line 6, col 50 to line 6, col 50 of module G: 2",
+      ],
+    ],
+    [
+      "\\A r \\in [a : {1, 2}, b : Nat] : TRUE",
+      [
+        "line 6, col 8 to line 6, col 44 of module G: 2",
+        "|line 6, col 17 to line 6, col 37 of module G: 2",
+        "||line 6, col 18 to line 6, col 27 of module G: 2:2",
+        "||line 6, col 30 to line 6, col 36 of module G: 2",
+      ],
+    ],
+    [
+      "{r \\in {1, 2} \\X Nat : TRUE} = x",
+      [
+        "line 6, col 8 to line 6, col 39 of module G: 2",
+        "|line 6, col 8 to line 6, col 35 of module G: 2",
+        "||line 6, col 15 to line 6, col 27 of module G: 2",
+        "|||line 6, col 15 to line 6, col 20 of module G: 2:2",
+        "|||line 6, col 25 to line 6, col 27 of module G: 2",
+        "|line 6, col 39 to line 6, col 39 of module G: 2",
+      ],
+    ],
+  ])(
+    "charges the first element of each component that %s draws before Nat, as TLC's SetOfRcdsValue and SetOfTuplesValue enumerators do",
+    async (conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {}\nNext == UNCHANGED x\nInv == ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
