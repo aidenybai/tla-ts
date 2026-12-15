@@ -280804,4 +280804,270 @@ index 9aeea9b..cc52ccb 100644
        return inverse(this);
 `,
   },
+  {
+    name: "cronparser-dst-old",
+    version: "5.10.7",
+    file: "src/CronDate.ts",
+    line: 145,
+    project: "cron-parser",
+    slug: "cron-parser-subhour-fallback-loop",
+    title: "a sub hour fall back makes the next run throw the loop limit error",
+    summary:
+      "in zones whose fall back shifts the clock by less than an hour, the next run of an ordinary hourly schedule throws a loop limit error instead of returning the following hour, because the hour step floors an ambiguous wall clock to the earlier offset and the walk cycles over the same few minutes. A scheduler that calls next on every tick then never computes another run: the job dies with an exception while the process keeps running. No CVE covers 5.10.7.",
+    example:
+      "the record asks for the next run of an hourly schedule in a zone with a thirty minute fall back, then five ordinary schedules in other zones. On 5.10.7 the first call throws and the five controls return their times; with the record's patch it returns the following hour, and the controls keep their times.",
+    cause:
+      "the hour step advances an hour and then floors to the start of the hour, which resolves an ambiguous wall clock to the earlier offset and can move the cursor back before where it started, while the roll over paths set the minute and second the same way. The patch keeps the later of the two instants and sets the time of the hour only when it moves forward.",
+    action: "RecordLeak()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLoopLimit",
+    property:
+      "the record asks for one sub hour fall back next run and five ordinary next runs, and `noLoopLimit` requires the fall back to return instead of throwing while the other five keep their times.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordLeak>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["luxon@3.7.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordLeak = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLoopLimit = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { CronExpressionParser } = loaded;
+
+function getNext(expression, tz, from) {
+  try {
+    return CronExpressionParser.parse(expression, { currentDate: new Date(from), tz })
+      .next()
+      .toISOString();
+  } catch (error) {
+    return "error: " + error.message;
+  }
+}
+
+const expected = "2026-04-04T15:30:00.000Z";
+const actual = getNext("0 * * * *", "Australia/Lord_Howe", "2026-04-04T14:00:00.000Z");
+const leaked = actual !== expected;
+const fixed = actual === expected;
+
+const controls =
+  getNext("0 * * * *", "UTC", "2026-04-04T13:00:00.000Z") === "2026-04-04T14:00:00.000Z" &&
+  getNext("0 * * * *", "Australia/Lord_Howe", "2026-04-03T13:00:00.000Z") ===
+    "2026-04-03T14:00:00.000Z" &&
+  getNext("0 * * * *", "America/New_York", "2026-11-01T05:00:00.000Z") ===
+    "2026-11-01T06:00:00.000Z" &&
+  getNext("0 0 12 * * *", "Asia/Tokyo", "2026-04-04T00:00:00.000Z") ===
+    "2026-04-04T03:00:00.000Z" &&
+  getNext("0 0 0 29 2 *", "UTC", "2026-01-01T00:00:00.000Z") === "2028-02-29T00:00:00.000Z" &&
+  getNext("*/0 * * * *", "UTC", "2026-01-01T00:00:00.000Z") ===
+    "error: Constraint error, cannot repeat at every 0 time.";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/CronDate.ts b/src/CronDate.ts
+index e0cdb7d..56b0230 100644
+--- a/src/CronDate.ts
++++ b/src/CronDate.ts
+@@ -144,3 +144,5 @@ export class CronDate {
+   addHour(): void {
+-    this.#date = this.#date.plus({ hours: 1 }).startOf('hour');
++    const current = this.#date;
++    const next = current.plus({ hours: 1 }).startOf('hour');
++    this.#date = next.valueOf() > current.valueOf() ? next : current.plus({ hours: 1 });
+   }
+@@ -208,2 +210,17 @@ export class CronDate {
+ 
++  /**
++   * Sets the local minute and second of the current hour, moving to the next hour instead when a
++   * backward offset change has already repeated that time of day, so the date never moves back
++   * before \`notBefore\`.
++   */
++  setTimeOfHour(minute: number, second: number, notBefore: number): void {
++    const candidate = this.#date.set({ minute, second, millisecond: 0 });
++    if (candidate.valueOf() > notBefore) {
++      this.#date = candidate;
++      return;
++    }
++    const elapsed = this.#date.minute * 60 + this.#date.second;
++    this.#date = this.#date.plus({ seconds: (minute * 60 + second - elapsed + 3600) % 3600 || 3600 });
++  }
++
+   /**
+diff --git a/src/CronExpression.ts b/src/CronExpression.ts
+index 7805c5c..8daeedc 100644
+--- a/src/CronExpression.ts
++++ b/src/CronExpression.ts
+@@ -198,5 +198,10 @@ export class CronExpression {
+     // Roll over to the next/previous hour and start from the min/max allowed minute/second.
++    const beforeRoll = currentDate.getTime();
+     currentDate.applyDateOperation(dateMathVerb, TimeUnit.Hour, this.#fields.hour.values.length);
+-    currentDate.setMinutes(this.#getMinOrMax(minutes, reverse));
+-    currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
++    if (reverse) {
++      currentDate.setMinutes(this.#getMinOrMax(minutes, reverse));
++      currentDate.setSeconds(this.#getMinOrMax(seconds, reverse));
++      return;
++    }
++    currentDate.setTimeOfHour(this.#getMinOrMax(minutes, false), this.#getMinOrMax(seconds, false), beforeRoll);
+   }
+@@ -447,2 +452,3 @@ export class CronExpression {
+     const currentHour = currentDate.getHours();
++    const beforeHourStep = currentDate.getTime();
+     const isMatch = CronExpression.#matchSchedule(currentHour, hourValues);
+@@ -496,2 +502,10 @@ export class CronExpression {
+     }
++    if (!reverse) {
++      currentDate.setTimeOfHour(
++        this.#getMinOrMax(this.#fields.minute.values as number[], false),
++        this.#getMinOrMax(this.#fields.second.values as number[], false),
++        beforeHourStep,
++      );
++      return false;
++    }
+     currentDate.setMinutes(this.#getMinOrMax(this.#fields.minute.values as number[], reverse));
+`,
+  },
+  {
+    name: "nodecron-dst-old",
+    version: "4.6.0",
+    file: "src/time/localized-time.ts",
+    line: 87,
+    project: "node-cron",
+    slug: "node-cron-repeated-hour-occurrence",
+    title: "a repeated hour fires on its second occurrence east of utc",
+    summary:
+      "for a wall clock time inside a fall back overlap, the scheduler returns the later occurrence in zones at or east of utc, so a job fires an hour late and the first occurrence never runs, while the project's own documentation promises the first occurrence fires and the second is ignored. Sub hourly expressions lose the whole first pass of the repeated hour, and the promise only holds west of utc. No CVE covers 4.6.0.",
+    example:
+      "the record asks for the next run of a schedule inside the repeated hour in London, then four ordinary schedules in other zones and seasons. On 4.6.0 the London run lands on the second occurrence; with the record's patch it lands on the first, and the other four keep their times.",
+    cause:
+      "the instant is guessed by reading the wall clock as if it were utc and then asking the zone for the offset at that guess, which already lies after the backward change, so the earlier offset is never tried and the later candidate is returned. The patch probes the offsets around the guess and takes the earliest instant that reads back to the requested wall clock.",
+    action: "RecordLeak()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "firesFirstOccurrence",
+    property:
+      "the record asks for one repeated hour next run and four ordinary next runs, and `firesFirstOccurrence` requires the repeated hour to fire on its first occurrence while the other four keep their times.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordLeak>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/time/time-matcher.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordLeak = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const firesFirstOccurrence = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { TimeMatcher } = loaded;
+
+function getNext(expression, tz, from) {
+  try {
+    return new TimeMatcher(expression, tz).getNextMatch(new Date(from)).toISOString();
+  } catch (error) {
+    return "error: " + error.message;
+  }
+}
+
+const expected = "2025-10-26T00:30:00.000Z";
+const actual = getNext("30 1 * * *", "Europe/London", "2025-10-26T00:00:00.000Z");
+const leaked = actual !== expected;
+const fixed = actual === expected;
+
+const controls =
+  getNext("30 1 * * *", "America/New_York", "2025-11-02T05:00:00.000Z") ===
+    "2025-11-02T05:30:00.000Z" &&
+  getNext("30 1 * * *", "Europe/London", "2025-10-25T00:00:00.000Z") ===
+    "2025-10-25T00:30:00.000Z" &&
+  getNext("30 1 * * *", "Asia/Tokyo", "2025-10-25T16:00:00.000Z") ===
+    "2025-10-25T16:30:00.000Z" &&
+  getNext("0 2 * * *", "America/New_York", "2026-03-08T00:00:00.000Z") ===
+    "2026-03-09T06:00:00.000Z" &&
+  getNext("45 2 * * *", "Pacific/Chatham", "2026-09-26T00:00:00.000Z") ===
+    "2026-09-27T13:00:00.000Z";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/time/localized-time.ts b/src/time/localized-time.ts
+index 36456f8..4035477 100644
+--- a/src/time/localized-time.ts
++++ b/src/time/localized-time.ts
+@@ -86,18 +86,18 @@ export function localTimeToTimestamp(parts: WallClock, timezone?: string): numbe
+ 
+-  const firstOffset = getOffsetMinutes(new Date(guess), timezone);
+-  const candidate1 = guess - firstOffset * 60000;
++  const offsets = new Set<number>();
++  for (const probe of [guess - 86_400_000, guess, guess + 86_400_000]) {
++    offsets.add(getOffsetMinutes(new Date(probe), timezone));
++  }
+ 
+-  const secondOffset = getOffsetMinutes(new Date(candidate1), timezone);
+-  if (secondOffset === firstOffset) {
+-    return candidate1;
++  const candidates: number[] = [];
++  for (const offset of offsets) {
++    const candidate = guess - offset * 60_000;
++    if (readsBackTo(candidate, parts, timezone)) candidates.push(candidate);
+   }
+ 
+-  const candidate2 = guess - secondOffset * 60000;
+-  /* v8 ignore next */
+-  if (readsBackTo(candidate1, parts, timezone)) return candidate1;
+-  /* v8 ignore next */
+-  if (readsBackTo(candidate2, parts, timezone)) return candidate2;
++  // A repeated local time (a backward offset change): take the first occurrence.
++  if (candidates.length > 0) return Math.min(...candidates);
+ 
+   // Non-existent local time (spring-forward gap): resolve forward.
+-  return Math.max(candidate1, candidate2);
++  return guess - Math.min(...offsets) * 60_000;
+ }
+`,
+  },
 ];

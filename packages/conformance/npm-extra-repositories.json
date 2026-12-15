@@ -1398,5 +1398,15 @@
     "name": "handlebars-empty-old",
     "repository": "https://github.com/handlebars-lang/handlebars.js.git",
     "commit": "45ce15255e0f430ac6d19742b18e316b7539264e"
+  },
+  {
+    "name": "cronparser-dst-old",
+    "repository": "https://github.com/harrisiirak/cron-parser.git",
+    "commit": "b22f565d80a80486bf39c7718d90f580e2ca0019"
+  },
+  {
+    "name": "nodecron-dst-old",
+    "repository": "https://github.com/node-cron/node-cron.git",
+    "commit": "0be2ca03ffebc79fa823081b8a44bff6f731a583"
   }
 ]
