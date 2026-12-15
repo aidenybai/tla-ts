@@ -17,6 +17,7 @@ import {
   isCast,
   isObjectType,
   isPlain,
+  isScript,
   isTypeReference,
   skipCasts,
 } from "../context";
@@ -39,16 +40,23 @@ export interface ExportCounts {
   calledOnLiterals: number;
 }
 
-interface CountedModel {
+export interface JsTlaScript {
+  isScript: true;
+  notes: string[];
   exportCounts: ExportCounts | undefined;
 }
 
-export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel | undefined) =>
-  model === undefined
-    ? hasExports(sourceFile)
+export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefined => {
+  const commonJs = getCommonJsExports(sourceFile);
+  if (!isScript(sourceFile, commonJs)) return undefined;
+  return {
+    isScript: true,
+    notes: [],
+    exportCounts: hasExports(sourceFile, commonJs)
       ? { called: 0, functions: 0, calledOnLiterals: 0 }
-      : undefined
-    : model.exportCounts;
+      : undefined,
+  };
+};
 
 export const SKIPPED_EXPORT = "tla-ts calls no ";
 

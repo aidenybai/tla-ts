@@ -19,6 +19,7 @@ import {
   frameModel,
   getDomainKey,
   type ExportCounts,
+  type JsTlaScript,
   SKIPPED_EXPORT,
   UNKNOWN_VALUES,
 } from "./frame";
@@ -44,12 +45,6 @@ interface JsTlaModel extends JsTlaSpec {
 const ENDLESS_STEPS = 20;
 
 const MOST_EVENTS = 10;
-
-interface JsTlaScript {
-  isScript: true;
-  notes: string[];
-  exportCounts: ExportCounts | undefined;
-}
 
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]

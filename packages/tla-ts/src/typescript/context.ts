@@ -227,7 +227,7 @@ export const getBoundNames = (name: ts.BindingName): ts.Identifier[] =>
         ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
       );
 
-export const hasExports = (sourceFile: ts.SourceFile, commonJs = getCommonJsExports(sourceFile)) =>
+export const hasExports = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =>
   hasCommonJsExports(commonJs) ||
   sourceFile.statements.some(
     (statement) =>
@@ -262,8 +262,8 @@ const isFunctionExportedByDefault = (sourceFile: ts.SourceFile, statement: ts.Ex
     : getFunction(statement)?.body !== undefined;
 };
 
-export const isScript = (sourceFile: ts.SourceFile) =>
-  !hasCommonJsExports(getCommonJsExports(sourceFile)) &&
+export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =>
+  !hasCommonJsExports(commonJs) &&
   sourceFile.statements.every(
     (statement) =>
       !(ts.isExportAssignment(statement) && isFunctionExportedByDefault(sourceFile, statement)) &&

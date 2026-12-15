@@ -513,8 +513,7 @@ interface EntryOptions {
 const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
-  const { isScript } = await import("../typescript/context");
-  const { getExportCounts } = await import("../typescript/spec/frame");
+  const { getScriptEntry } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const system = (await import("../typescript/system")).getHostSystem();
   const { getCompiledText, parseFile } = await import("../typescript/program");
@@ -607,31 +606,29 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
-  const isEntryScript = isScript(sourceFile);
-  if (!isEntryScript) rejectModuleEntry(source, path, system);
-  const model = isEntryScript
-    ? undefined
-    : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
-        ...options,
+  const script = getScriptEntry(sourceFile);
+  if (script === undefined) rejectModuleEntry(source, path, system);
+  const model =
+    script ??
+    (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
+      ...options,
+      system,
+    });
+  const spec = model.isScript
+    ? compileToJsTla(source, path, runtime, {
+        isModule: true,
+        model: {
+          steps: (files, fileIds) =>
+            getJsTlaScriptSteps(
+              files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
+              unsettledText,
+              files.some((file) => (file.missingRequires?.size ?? 0) > 0),
+            ),
+          entries: [],
+        },
         system,
-      });
-  const isScriptFile = model === undefined || model.isScript;
-  const spec =
-    model !== undefined && !model.isScript
-      ? model
-      : compileToJsTla(source, path, runtime, {
-          isModule: true,
-          model: {
-            steps: (files, fileIds) =>
-              getJsTlaScriptSteps(
-                files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
-                unsettledText,
-                files.some((file) => (file.missingRequires?.size ?? 0) > 0),
-              ),
-            entries: [],
-          },
-          system,
-        });
+      })
+    : model;
   const getLearned = (learned: JsTlaSpec): LearnedInput => ({
     source: learned.source,
     config: learned.config,
@@ -644,14 +641,14 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
     ...getLearned(spec),
-    isScript: isScriptFile,
-    notes: model?.notes ?? [],
+    isScript: model.isScript,
+    notes: model.notes,
     warnings: await getTypelessWarnings(path, text, spec.typelessModules, system),
-    exportCounts: getExportCounts(sourceFile, model),
-    frame: model?.isScript === false ? model.frame : undefined,
-    exportTables: model?.isScript === false ? model.exportTables : undefined,
-    shownNames: model?.isScript === false ? model.shownNames : undefined,
-    isLowered: model?.isScript === false && model.isLowered,
+    exportCounts: model.exportCounts,
+    frame: model.isScript ? undefined : model.frame,
+    exportTables: model.isScript ? undefined : model.exportTables,
+    shownNames: model.isScript ? undefined : model.shownNames,
+    isLowered: !model.isScript && model.isLowered,
   };
 };
 
