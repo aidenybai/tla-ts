@@ -653,5 +653,10 @@
     "name": "ip-equality-old",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "picomatch-star-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
   }
 ]

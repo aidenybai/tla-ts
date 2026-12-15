@@ -263316,4 +263316,86 @@ index 9022443..6129662 100644
    a = ip.toBuffer(a);
 `,
   },
+  {
+    name: "picomatch-star-old",
+    version: "4.0.7",
+    file: "lib/picomatch.js",
+    line: 344,
+    project: "picomatch",
+    slug: "picomatch-star-backtracking",
+    title: "matching a path against several star-literal groups explores every split",
+    summary:
+      "`*` compiles to `[^/]*?`, so a pattern with several star-literal groups asks the engine to try every way of splitting the path among them: `*a*a*a*a*a*a b` against a hundred `a`s takes about five seconds in 4.0.7, and the count grows combinatorially in the number of groups. The path is normally the attacker-controlled half. No CVE covers the current release.",
+    example:
+      "the record compiles `*a` repeated six times plus `b` and matches a hundred `a`s, which must fail after trying every split. In 4.0.7 the match takes roughly 5,000 ms (four groups at 150: 9 ms, five at 100: 300 ms, six at 100: 4,976 ms); with the record's patch it takes under a millisecond, and the same matcher still accepts six `a`s before `b` and rejects five, with `*.js` unchanged.",
+    cause:
+      "each lazy `[^/]*?` can stop at any position, so k groups mean choosing k positions among the path's characters. The patch rewrites a lazy scan followed by a single literal into `(?:(?!literal)[^/])*literal`, which stops at the first occurrence of that literal and cannot scan past it, making the walk linear while keeping the boolean answer.",
+    action: "matchPath()",
+    observation: "fast",
+    actual: false,
+    expected: true,
+    invariant: "matchesQuickly",
+    property:
+      "the record times a six-group star match against a hundred characters and checks accepting, rejecting and extension behaviour; `matchesQuickly` requires the match under 100 ms with those answers intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ fast = FALSE
+/\ missed = TRUE
+/\ controls = TRUE
+
+State 2: <matchPath>
+/\ tested = TRUE
+/\ fast = FALSE
+/\ missed = TRUE
+/\ controls = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let fast = false;
+let missed = true;
+let controls = true;
+
+export const matchPath = () => {
+  tested = true;
+  fast = outputs.fast === true;
+  missed = outputs.missed === true;
+  controls = outputs.controls === true;
+};
+
+export const matchesQuickly = () => !tested || (fast && missed && controls);`,
+    record: `import { createRequire } from "node:module";
+import { performance } from "node:perf_hooks";
+
+const require = createRequire(import.meta.url);
+const picomatch = require("./package/index.js");
+
+const matcher = picomatch("*a".repeat(6) + "b");
+const start = performance.now();
+const missed = matcher("a".repeat(100)) === false;
+const elapsed = performance.now() - start;
+
+const controls =
+  matcher("a".repeat(6) + "b") === true &&
+  matcher("a".repeat(5) + "b") === false &&
+  picomatch("*.js")("file.js") === true &&
+  picomatch("*.js")("dir/file.js") === false;
+
+console.log(JSON.stringify({ fast: elapsed < 100, elapsed: Math.round(elapsed), missed, controls }));
+`,
+    patch: `diff --git a/lib/picomatch.js b/lib/picomatch.js
+index 9c2bfd5..073f359 100644
+--- a/lib/picomatch.js
++++ b/lib/picomatch.js
+@@ -339,2 +339,4 @@ picomatch.makeRe = (input, options = {}, returnOutput = false, returnState = fal
+ 
++const LAZY_LITERAL = /\\[\\^\\/\\]\\*\\?([A-Za-z0-9._-])/g;
++
+ picomatch.toRegex = (source, options) => {
+@@ -342,2 +344,3 @@ picomatch.toRegex = (source, options) => {
+     const opts = options || {};
++    source = source.replace(LAZY_LITERAL, (match, literal) => \`(?:(?!\${literal})[^/])*\${literal}\`);
+     return new RegExp(source, opts.flags || (opts.nocase ? 'i' : ''));
+`,
+  },
 ];
