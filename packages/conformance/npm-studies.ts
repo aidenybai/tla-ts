@@ -288919,4 +288919,774 @@ index b72b601..1cdd9b4 100644
  					).exec(entry);
 `,
   },
+  {
+    name: "libmime-latin9-old",
+    version: "5.6.5",
+    file: "src/charset.ts",
+    line: 139,
+    project: "libmime",
+    slug: "libmime-latin9-wrong-charset",
+    title: "latin7 through latin10 are decoded with the wrong single byte character set",
+    summary:
+      "the charset normaliser rewrites a latin label into an iso-8859 label with the same number, so latin7 to latin10 name the Greek, Hebrew, Turkish and Latin-6 tables instead of Latin-7 to Latin-10. Every body, subject, filename and encoded word that declares one of the four labels is decoded with an unrelated table, so a euro sign arrives as a currency sign and no error is raised anywhere. No CVE covers 5.6.5.",
+    example:
+      "the record decodes a euro sign from an encoded word and from a body declared as latin9, then the same byte from an iso-8859-15 word, an iso-8859-15 body and a latin5 word. On 5.6.5 the two latin9 forms return a currency sign; with the record's patch they return a euro sign, and the three controls keep their characters.",
+    cause:
+      "the alias table has no entry for the four upper latin labels, so each falls through to the generic rewrite and takes its number as an iso-8859 part number. The patch maps latin7 to latin10 onto iso-8859-13 to iso-8859-16 before that rewrite.",
+    action: "ParseLatin9()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "decodesLatin9",
+    property:
+      "the record decodes five labels, and `decodesLatin9` requires the two latin9 forms to return a euro sign while the iso-8859-15 and latin5 controls keep their characters.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseLatin9>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/libmime.ts",
+    dependencies: ["iconv-lite@0.7.3", "encoding-japanese@2.5.0", "libbase64@1.4.1", "libqp@3.0.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseLatin9 = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const decodesLatin9 = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { Libmime } = loaded;
+
+const mime = new Libmime();
+
+const decodeBody = (charset, bytes) =>
+  new Promise((resolve) => {
+    const stream = mime.createDecodeStream(charset);
+    const chunks = [];
+    stream.on("data", (chunk) => chunks.push(chunk));
+    stream.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    stream.end(Buffer.from(bytes));
+  });
+
+const euro = [0xa4];
+const word = mime.decodeWords("=?latin9?Q?=A4?=");
+const body = await decodeBody("latin9", euro);
+const leaked = word !== "\\u20ac" || body !== "\\u20ac";
+
+const fixed = word === "\\u20ac" && body === "\\u20ac";
+
+const controlWord = mime.decodeWords("=?iso-8859-15?Q?=A4?=");
+const controlBody = await decodeBody("iso-8859-15", euro);
+const controlLatin5 = mime.decodeWords("=?latin5?Q?=A4?=");
+const controls = controlWord === "\\u20ac" && controlBody === "\\u20ac" && controlLatin5 === "\\u00a4";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/charset.ts b/src/charset.ts
+index d925e18..80c5067 100644
+--- a/src/charset.ts
++++ b/src/charset.ts
+@@ -135,2 +135,5 @@ export function normalizeCharset(charset?: unknown): string {
+     name = name
++        // Latin-7 to Latin-10 are ISO-8859-13 to ISO-8859-16, while the numbering below would read
++        // latin9 as ISO-8859-9, turning a euro sign into a currency sign
++        .replace(/^l(?:atin)?[-_]?(7|8|9|10)$/, (_match, nr: string) => 'iso-8859-' + (Number(nr) + 6))
+         .replace(/^utf[-_]?(\\d+)/, 'utf-$1')
+`,
+  },
+  {
+    name: "mqtt-utf8-old",
+    version: "10.0.0",
+    file: "parser.js",
+    line: 594,
+    project: "mqtt-packet",
+    slug: "mqtt-packet-invalid-utf8-topic",
+    title: "an ill formed utf-8 topic name is accepted and decodes to the name of another topic",
+    summary:
+      "every string field is turned into a JavaScript string with a decoder that replaces an ill formed sequence with the replacement character instead of failing, so two different topic names on the wire become the same string. A broker keyed by the parsed topic then delivers a publication to a subscriber of a different topic, and answers a subscribe with a filter the client never wrote, where the specification asks the receiver to close the connection. No CVE covers 10.0.0.",
+    example:
+      "the record publishes to an ill formed two byte sequence, an overlong form and an encoded surrogate, then to the valid encoding of the replacement character and to three valid names. On 10.0.0 the three ill formed names are accepted; with the record's patch they are rejected as malformed, and the valid names and a wildcard subscribe keep their output.",
+    cause:
+      "the string reader keeps whatever the decoder returns, so a replaced byte is invisible to every caller. The patch checks the bytes against the utf-8 grammar before decoding and reports a malformed packet, and stops the caller from emitting a second error.",
+    action: "ParseTopicString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noCollapsedTopic",
+    property:
+      "the record parses seven publications and two subscribes, and `noCollapsedTopic` requires the three ill formed names to be rejected while the valid names, payloads and wildcard filter keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseTopicString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "mqtt.js",
+    dependencies: [
+      "@platformatic/dynamic-buffer@0.6.0",
+      "buffer@6.0.3",
+      "debug@4.4.3",
+      "events@3.3.0",
+      "process-nextick-args@2.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseTopicString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noCollapsedTopic = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { parser } = loaded;
+
+const publish = (topicBytes, payload) => {
+  const body = Buffer.concat([Buffer.from(topicBytes), Buffer.from(payload)]);
+  const header = Buffer.alloc(2);
+  header[0] = 0x30;
+  header[1] = body.length + 2;
+  const topicLength = Buffer.alloc(2);
+  topicLength.writeUInt16BE(topicBytes.length, 0);
+  return Buffer.concat([header, topicLength, body]);
+};
+
+const subscribe = (filterBytes) => {
+  const body = Buffer.concat([
+    Buffer.from([0x00, 0x01]),
+    Buffer.from([filterBytes.length >> 8, filterBytes.length & 0xff]),
+    Buffer.from(filterBytes),
+    Buffer.from([0x00]),
+  ]);
+  return Buffer.concat([Buffer.from([0x82, body.length]), body]);
+};
+
+const parse = (packet, version) => {
+  const result = { topics: [], payloads: [], errors: [] };
+  const instance = parser({ protocolVersion: version });
+  instance.on("packet", (parsed) => {
+    result.topics.push(parsed.topic === undefined ? null : parsed.topic);
+    result.payloads.push(Buffer.isBuffer(parsed.payload) ? parsed.payload.toString("utf8") : null);
+  });
+  instance.on("error", (error) => result.errors.push(error.message));
+  try {
+    instance.parse(packet);
+  } catch (error) {
+    result.errors.push("threw " + error.message);
+  }
+  return result;
+};
+
+const illFormed = [
+  parse(publish([0x61, 0xc3, 0x28], "hi"), 4),
+  parse(publish([0x61, 0xc0, 0xaf], "hi"), 4),
+  parse(publish([0x61, 0xed, 0xa0, 0x80], "hi"), 4),
+];
+
+const replacement = parse(publish([0x61, 0xef, 0xbf, 0xbd, 0x28], "hi"), 4);
+const ascii = parse(publish([0x61, 0x2f, 0x62], "hi"), 4);
+const twoByte = parse(publish([0x77, 0x2f, 0xc5, 0xa6], "hi"), 4);
+const fourByte = parse(publish([0x77, 0x2f, 0xf0, 0x9f, 0x9c, 0x84], "hi"), 4);
+const filter = parse(subscribe([0x61, 0x2f, 0x2b]), 4);
+const filterControl = parse(subscribe([0x77, 0x2f, 0xf0, 0x9f, 0x9c, 0x84]), 4);
+
+const accepted = illFormed.filter((entry) => entry.topics.length === 1);
+const rejected = illFormed.filter((entry) => entry.topics.length === 0 && entry.errors.length > 0);
+const leaked = accepted.length > 0;
+const fixed =
+  rejected.length === illFormed.length &&
+  replacement.topics[0] === "a\\ufffd(" &&
+  ascii.topics[0] === "a/b" &&
+  twoByte.topics[0] === "w/\\u0166" &&
+  fourByte.topics[0] === "w/\\ud83d\\udf04";
+const controls =
+  ascii.topics[0] === "a/b" &&
+  ascii.payloads[0] === "hi" &&
+  ascii.errors.length === 0 &&
+  twoByte.topics[0] === "w/\\u0166" &&
+  twoByte.payloads[0] === "hi" &&
+  twoByte.errors.length === 0 &&
+  fourByte.topics[0] === "w/\\ud83d\\udf04" &&
+  fourByte.payloads[0] === "hi" &&
+  fourByte.errors.length === 0 &&
+  filter.errors.length === 0 &&
+  filter.topics[0] === null &&
+  filterControl.errors.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/parser.js b/parser.js
+index 71ed3a7..f0043a9 100644
+--- a/parser.js
++++ b/parser.js
+@@ -9,2 +9,48 @@ const debug = debugFactory('mqtt-packet:parser')
+ 
++// RFC 3629: rejects an overlong form, a surrogate and a code point above U+10FFFF.
++function isValidUtf8 (bytes) {
++  let index = 0
++  while (index < bytes.length) {
++    const byte = bytes[index]
++    let size = 0
++    let nextMin = 0x80
++    let nextMax = 0xbf
++    if (byte < 0x80) {
++      index++
++      continue
++    } else if (byte >= 0xc2 && byte <= 0xdf) {
++      size = 2
++    } else if (byte === 0xe0) {
++      size = 3
++      nextMin = 0xa0
++    } else if (byte >= 0xe1 && byte <= 0xec) {
++      size = 3
++    } else if (byte === 0xed) {
++      size = 3
++      nextMax = 0x9f
++    } else if (byte >= 0xee && byte <= 0xef) {
++      size = 3
++    } else if (byte === 0xf0) {
++      size = 4
++      nextMin = 0x90
++    } else if (byte >= 0xf1 && byte <= 0xf3) {
++      size = 4
++    } else if (byte === 0xf4) {
++      size = 4
++      nextMax = 0x8f
++    } else {
++      return false
++    }
++    if (index + size > bytes.length) return false
++    const first = bytes[index + 1]
++    if (first < nextMin || first > nextMax) return false
++    for (let following = 2; following < size; following++) {
++      const continuation = bytes[index + following]
++      if (continuation < 0x80 || continuation > 0xbf) return false
++    }
++    index += size
++  }
++  return true
++}
++
+ class Parser extends EventEmitter {
+@@ -593,4 +639,10 @@ class Parser extends EventEmitter {
+     const end = this._pos + length
+-    const result = this._list.toString('utf8', this._pos, end)
++    const bytes = this._list.slice(this._pos, end)
+     this._pos += length
++    // MQTT-1.5.4-1: an ill-formed UTF-8 Encoded String is Malformed.
++    if (!isValidUtf8(bytes)) {
++      this._malformed('invalid UTF-8 string')
++      return null
++    }
++    const result = bytes.toString('utf8')
+     debug('_parseString: result: %s', result)
+@@ -803,2 +855,4 @@ class Parser extends EventEmitter {
+   _emitError (err, code = constants.parserErrorCodes.MALFORMED_PACKET) {
++    // A reader that fails on its own has already reported; never emit twice.
++    if (this.error) return
+     err.code = code
+`,
+  },
+  {
+    name: "mqtt-will-old",
+    version: "10.0.0",
+    file: "parser.js",
+    line: 217,
+    project: "mqtt-packet",
+    slug: "mqtt-packet-will-qos",
+    title: "a connect whose will qos is 3 is accepted and its will cannot be encoded",
+    summary:
+      "the connect reader takes the two will qos bits and checks them only when no will is present, so a client can send the value 3, which the specification forbids, and the parser passes it on. That value reaches a publisher that knows only qos 0, 1 and 2, so publishing the will throws, and a broker hands it to a subscriber that asked for qos 0 while a subscriber that asked for qos 1 or 2 never receives it. No CVE covers 10.0.0.",
+    example:
+      "the record sends a connect with will qos 3, one each with will qos 0, 1 and 2, and one without a will, and publishes each will. On 10.0.0 the qos 3 packet is accepted and publishing its will throws; with the record's patch it is rejected, and the three ordinary wills and the will-less connect keep their results.",
+    cause:
+      "the qos bits are validated in the branch taken when no will is present, not in the branch that builds the will. The patch adds the missing comparison next to the retain check in that branch.",
+    action: "ParseConnectWill()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noInvalidWillQos",
+    property:
+      "the record sends five connects and publishes four wills, and `noInvalidWillQos` requires the qos 3 packet to be rejected while the qos 0, 1 and 2 wills parse and encode as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseConnectWill>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "mqtt.js",
+    dependencies: [
+      "@platformatic/dynamic-buffer@0.6.0",
+      "buffer@6.0.3",
+      "debug@4.4.3",
+      "events@3.3.0",
+      "process-nextick-args@2.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseConnectWill = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noInvalidWillQos = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { parser, generate } = loaded;
+
+const connect = (willQos, hasWill) => {
+  const string = (value) => {
+    const bytes = Buffer.from(value, "utf8");
+    const prefix = Buffer.alloc(2);
+    prefix.writeUInt16BE(bytes.length, 0);
+    return Buffer.concat([prefix, bytes]);
+  };
+  const parts = [string("MQTT"), Buffer.from([0x04, 0x02, 0x00, 0x3c]), string("c")];
+  if (hasWill) parts.push(string("w/t"), string("bye"));
+  const body = Buffer.concat(parts);
+  body[7] = hasWill ? 0x04 | 0x02 | (willQos << 3) : 0x02;
+  return Buffer.concat([Buffer.from([0x10, body.length]), body]);
+};
+
+const parse = (packet) => {
+  const result = { packets: [], errors: [] };
+  const instance = parser({ protocolVersion: 4 });
+  instance.on("packet", (parsed) => result.packets.push(parsed));
+  instance.on("error", (error) => result.errors.push(error.message));
+  try {
+    instance.parse(packet);
+  } catch (error) {
+    result.errors.push("threw " + error.message);
+  }
+  return result;
+};
+
+const publishWill = (will) => {
+  try {
+    const bytes = generate(
+      { cmd: "publish", topic: will.topic, payload: will.payload, qos: will.qos, messageId: 1 },
+      { protocolVersion: 4 },
+    );
+    return { ok: true, qos: (bytes[0] >> 1) & 0x03, topic: bytes.subarray(4, 7).toString("utf8") };
+  } catch (error) {
+    return { ok: false };
+  }
+};
+
+const hostile = parse(connect(3, true));
+const accepted = hostile.packets.length === 1;
+const hostileQos = accepted ? hostile.packets[0].will.qos : null;
+const hostilePublish = accepted ? publishWill(hostile.packets[0].will) : { ok: false };
+const leaked = accepted && hostileQos === 3 && hostilePublish.ok === false;
+
+const ordinary = [0, 1, 2].map((qos) => {
+  const parsed = parse(connect(qos, true));
+  if (parsed.packets.length !== 1) return { qos, matched: false, encoded: false };
+  const will = parsed.packets[0].will;
+  const publish = publishWill(will);
+  return {
+    qos,
+    matched:
+      parsed.errors.length === 0 &&
+      will.qos === qos &&
+      will.topic === "w/t" &&
+      will.payload.toString("utf8") === "bye",
+    encoded: publish.ok === true && publish.qos === qos && publish.topic === "w/t",
+  };
+});
+
+const withoutWill = parse(connect(0, false));
+
+const fixed =
+  accepted === false &&
+  hostile.errors.length > 0 &&
+  ordinary.every((entry) => entry.matched && entry.encoded) &&
+  withoutWill.packets.length === 1 &&
+  withoutWill.packets[0].will === undefined;
+
+const controls =
+  ordinary.every((entry) => entry.matched && entry.encoded) &&
+  withoutWill.errors.length === 0 &&
+  withoutWill.packets.length === 1 &&
+  withoutWill.packets[0].clientId === "c";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/parser.js b/parser.js
+index 71ed3a7..20a81b4 100644
+--- a/parser.js
++++ b/parser.js
+@@ -217,2 +217,6 @@ class Parser extends EventEmitter {
+     if (flags.will) {
++      // The Will QoS field has two bits, but only 0, 1 and 2 are valid [MQTT-3.1.2-14].
++      if (willQos > 2) {
++        return this._emitError(new Error('Will QoS must be 0, 1 or 2'))
++      }
+       packet.will = {}
+`,
+  },
+  {
+    name: "xmlcrypto-c14n-old",
+    version: "6.4.0",
+    file: "src/c14n-canonicalization.ts",
+    line: 47,
+    project: "xml-crypto",
+    slug: "xml-crypto-canonical-order",
+    title: "canonicalization sorts namespaces and attributes by locale rather than by code point",
+    summary:
+      "namespace prefixes are sorted with a locale comparison, so a lowercase prefix is written before an uppercase one that the specification orders first, and attributes are compared as one joined string, so a longer namespace can outrank a shorter one whose local name sorts earlier. The digest this library signs and checks therefore covers octets that no other signature implementation computes, so each rejects the other signature. No CVE covers 6.4.0.",
+    example:
+      "the record signs a document whose two namespace prefixes differ in case, computes the digest the specification defines for those bytes, and then does the same for two lowercase prefixes. On 6.4.0 the mixed case digest differs from the expected one; with the record's patch it matches, and the lowercase control keeps matching.",
+    cause:
+      "a locale comparison orders by collation weight rather than by code point, and the attribute comparison runs over a concatenation of namespace and local name. The patch compares namespace and local name separately, code point by code point.",
+    action: "C14nOrderCheck()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "standardCanonicalForm",
+    property:
+      "the record signs two documents, and `standardCanonicalForm` requires the mixed case document to match the specified octets while the lowercase control keeps matching.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <C14nOrderCheck>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["@xmldom/is-dom-node@1.0.1", "@xmldom/xmldom@0.8.15", "xpath@0.0.33"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const C14nOrderCheck = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const standardCanonicalForm = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { createHash, generateKeyPairSync } from "node:crypto";
+const loaded = await import("./module.js");
+const { SignedXml } = loaded;
+
+const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+const DIGEST = "http://www.w3.org/2001/04/xmlenc#sha256";
+const SIGNATURE = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
+
+const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const privateKey = keys.privateKey.export({ type: "pkcs1", format: "pem" });
+
+function signedDigest(xml) {
+  const signer = new SignedXml({ privateKey: privateKey });
+  signer.canonicalizationAlgorithm = C14N;
+  signer.signatureAlgorithm = SIGNATURE;
+  signer.addReference({
+    xpath: "//*[local-name()='Payload']",
+    transforms: [C14N],
+    digestAlgorithm: DIGEST,
+  });
+  signer.computeSignature(xml, { prefix: "ds" });
+  return signer.getSignedXml().match(/<ds:DigestValue>([^<]*)<\\/ds:DigestValue>/)[1];
+}
+
+function sha256(text) {
+  return createHash("sha256").update(text, "utf8").digest("base64");
+}
+
+const hostile = signedDigest('<Root><Payload Id="p1" xmlns:B="urn:b" xmlns:a="urn:a"></Payload></Root>');
+const control = signedDigest('<Root><Payload Id="p1" xmlns:ds="urn:d" xmlns:p="urn:p"></Payload></Root>');
+
+const hostileReference = sha256('<Payload xmlns:B="urn:b" xmlns:a="urn:a" Id="p1"></Payload>');
+const controlReference = sha256('<Payload xmlns:ds="urn:d" xmlns:p="urn:p" Id="p1"></Payload>');
+
+const leaked = hostile !== hostileReference;
+const fixed = hostile === hostileReference;
+const controls = control === controlReference;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/c14n-canonicalization.ts b/src/c14n-canonicalization.ts
+index abbe283..cc38d2f 100644
+--- a/src/c14n-canonicalization.ts
++++ b/src/c14n-canonicalization.ts
+@@ -21,19 +21,7 @@ export class C14nCanonicalization implements CanonicalizationOrTransformationAlg
+   attrCompare(a, b) {
+-    if (!a.namespaceURI && b.namespaceURI) {
+-      return -1;
+-    }
+-    if (!b.namespaceURI && a.namespaceURI) {
+-      return 1;
+-    }
+-
+-    const left = a.namespaceURI + a.localName;
+-    const right = b.namespaceURI + b.localName;
+-
+-    if (left === right) {
+-      return 0;
+-    } else if (left < right) {
+-      return -1;
+-    } else {
+-      return 1;
++    const byNamespace = utils.compareCodePoints(a.namespaceURI ?? "", b.namespaceURI ?? "");
++    if (byNamespace !== 0) {
++      return byNamespace;
+     }
++    return utils.compareCodePoints(a.localName ?? "", b.localName ?? "");
+   }
+@@ -41,8 +29,3 @@ export class C14nCanonicalization implements CanonicalizationOrTransformationAlg
+   nsCompare(a, b) {
+-    const attr1 = a.prefix;
+-    const attr2 = b.prefix;
+-    if (attr1 === attr2) {
+-      return 0;
+-    }
+-    return attr1.localeCompare(attr2);
++    return utils.compareCodePoints(a.prefix, b.prefix);
+   }
+diff --git a/src/exclusive-canonicalization.ts b/src/exclusive-canonicalization.ts
+index 251bff9..1bc854c 100644
+--- a/src/exclusive-canonicalization.ts
++++ b/src/exclusive-canonicalization.ts
+@@ -30,19 +30,7 @@ export class ExclusiveCanonicalization implements CanonicalizationOrTransformati
+   attrCompare(a, b) {
+-    if (!a.namespaceURI && b.namespaceURI) {
+-      return -1;
+-    }
+-    if (!b.namespaceURI && a.namespaceURI) {
+-      return 1;
+-    }
+-
+-    const left = a.namespaceURI + a.localName;
+-    const right = b.namespaceURI + b.localName;
+-
+-    if (left === right) {
+-      return 0;
+-    } else if (left < right) {
+-      return -1;
+-    } else {
+-      return 1;
++    const byNamespace = utils.compareCodePoints(a.namespaceURI ?? "", b.namespaceURI ?? "");
++    if (byNamespace !== 0) {
++      return byNamespace;
+     }
++    return utils.compareCodePoints(a.localName ?? "", b.localName ?? "");
+   }
+@@ -50,8 +38,3 @@ export class ExclusiveCanonicalization implements CanonicalizationOrTransformati
+   nsCompare(a, b) {
+-    const attr1 = a.prefix;
+-    const attr2 = b.prefix;
+-    if (attr1 === attr2) {
+-      return 0;
+-    }
+-    return attr1.localeCompare(attr2);
++    return utils.compareCodePoints(a.prefix, b.prefix);
+   }
+diff --git a/src/utils.ts b/src/utils.ts
+index b8bfeb6..b52c723 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -636,2 +636,21 @@ export function findAncestorNs(
+ 
++// Canonical XML orders namespace declarations by prefix and attributes by namespace URI then
++// local name, comparing code point by code point:
++// https://www.w3.org/TR/2001/REC-xml-c14n-20010315#DocumentOrder
++export function compareCodePoints(left: string, right: string): number {
++  let index = 0;
++  while (index < left.length && index < right.length) {
++    const leftCodePoint = left.codePointAt(index) ?? 0;
++    const rightCodePoint = right.codePointAt(index) ?? 0;
++    if (leftCodePoint !== rightCodePoint) {
++      return leftCodePoint < rightCodePoint ? -1 : 1;
++    }
++    index += leftCodePoint > 0xffff ? 2 : 1;
++  }
++  if (left.length === right.length) {
++    return 0;
++  }
++  return left.length < right.length ? -1 : 1;
++}
++
+ export function isPrefixInScope(
+`,
+  },
+  {
+    name: "xmlcrypto-id-old",
+    version: "6.4.0",
+    file: "src/signed-xml.ts",
+    line: 1768,
+    project: "xml-crypto",
+    slug: "xml-crypto-id-collision",
+    title: "signing mints an id that can already name another element",
+    summary:
+      "an element with no id is given the next value of a counter that starts at zero and never reads the document, so a document that already carries that id ends up with two elements sharing it. The generated reference then dereferences to either of them, the library refuses the signature it just produced, and a verifier that takes the first match digests the wrong element. No CVE covers 6.4.0.",
+    example:
+      "the record signs a document whose root already carries the id the counter will mint, and then one whose target carries an explicit id. On 6.4.0 the first signature fails its own verification; with the record's patch it mints an unused id and verifies, and the explicit id control keeps verifying.",
+    cause:
+      "the minted value is whatever the instance counter reached rather than a value the document lacks, and the reference resolver refuses a fragment that names more than one element. The patch advances the counter until the candidate names no element.",
+    action: "IdCollisionCheck()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "uniqueReferenceId",
+    property:
+      "the record signs and verifies two documents, and `uniqueReferenceId` requires the collision document to verify while the explicit id control keeps verifying.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <IdCollisionCheck>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["@xmldom/is-dom-node@1.0.1", "@xmldom/xmldom@0.8.15", "xpath@0.0.33"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const IdCollisionCheck = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const uniqueReferenceId = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { generateKeyPairSync } from "node:crypto";
+const loaded = await import("./module.js");
+const { SignedXml } = loaded;
+
+const EXCL = "http://www.w3.org/2001/10/xml-exc-c14n#";
+const DIGEST = "http://www.w3.org/2001/04/xmlenc#sha256";
+const SIGNATURE = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
+
+const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const privateKey = keys.privateKey.export({ type: "pkcs1", format: "pem" });
+const publicCert = keys.publicKey.export({ type: "spki", format: "pem" });
+
+function signsAndVerifies(xml) {
+  const signer = new SignedXml({ privateKey: privateKey });
+  signer.canonicalizationAlgorithm = EXCL;
+  signer.signatureAlgorithm = SIGNATURE;
+  signer.addReference({
+    xpath: "//*[local-name()='Data']",
+    transforms: [EXCL],
+    digestAlgorithm: DIGEST,
+  });
+  signer.computeSignature(xml, { prefix: "ds" });
+  const signed = signer.getSignedXml();
+  const signature = signed.match(/<ds:Signature[\\s\\S]*<\\/ds:Signature>/)[0];
+  const verifier = new SignedXml({ publicCert: publicCert });
+  verifier.loadSignature(signature);
+  try {
+    return verifier.checkSignature(signed);
+  } catch (error) {
+    return false;
+  }
+}
+
+const hostile = signsAndVerifies('<Root Id="_0"><Data>hi</Data></Root>');
+const control = signsAndVerifies('<Root Id="_0"><Data Id="d1">hi</Data></Root>');
+
+const leaked = hostile === false;
+const fixed = hostile === true;
+const controls = control === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/signed-xml.ts b/src/signed-xml.ts
+index a673508..4f72eec 100644
+--- a/src/signed-xml.ts
++++ b/src/signed-xml.ts
+@@ -1766,4 +1766,15 @@ export class SignedXml {
+ 
+-    //add the attribute
+-    const id = \`_\${this.id++}\`;
++    let id = \`_\${this.id++}\`;
++    while (
++      this.idAttributes.some((idAttribute) =>
++        utils.isArrayHasLength(
++          xpath.select(
++            \`//*[@*[local-name(.)='\${idAttribute}']='\${id}']\`,
++            node.ownerDocument ?? node,
++          ),
++        ),
++      )
++    ) {
++      id = \`_\${this.id++}\`;
++    }
+ 
+`,
+  },
 ];

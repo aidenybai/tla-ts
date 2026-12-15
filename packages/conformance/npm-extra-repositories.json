@@ -1733,5 +1733,30 @@
     "name": "resolveexports-key-old",
     "repository": "https://github.com/lukeed/resolve.exports.git",
     "commit": "415bd6ab2fcf05a35df031c19d78bc12b9eb9042"
+  },
+  {
+    "name": "libmime-latin9-old",
+    "repository": "https://github.com/nodemailer/libmime.git",
+    "commit": "a6cd6802fa74faa2a98b08d73ee950c276de6215"
+  },
+  {
+    "name": "mqtt-utf8-old",
+    "repository": "https://github.com/mqttjs/mqtt-packet.git",
+    "commit": "550c2c177409e5d9e667feadb816e1bca67d4c9d"
+  },
+  {
+    "name": "mqtt-will-old",
+    "repository": "https://github.com/mqttjs/mqtt-packet.git",
+    "commit": "550c2c177409e5d9e667feadb816e1bca67d4c9d"
+  },
+  {
+    "name": "xmlcrypto-c14n-old",
+    "repository": "https://github.com/node-saml/xml-crypto.git",
+    "commit": "97ee5e4c9ddfb11362190e80c357d093ea30a47f"
+  },
+  {
+    "name": "xmlcrypto-id-old",
+    "repository": "https://github.com/node-saml/xml-crypto.git",
+    "commit": "97ee5e4c9ddfb11362190e80c357d093ea30a47f"
   }
 ]
