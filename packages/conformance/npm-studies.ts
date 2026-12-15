@@ -258926,4 +258926,78 @@ index 773ad95..2a49129 100644
  	},
 `,
   },
+  {
+    name: "jws",
+    version: "3.2.2",
+    file: "lib/verify-stream.js",
+    line: 51,
+    project: "jws",
+    slug: "jws-extra-segment-accepted",
+    title: "a token with a segment after the signature was accepted",
+    summary:
+      "`jws.verify` ignored everything after the third segment, so `header.payload.signature.junk` verified as if the junk were not there.",
+    example:
+      "the verifier split the token and read the third part as the signature, then checked it against the first two. A fourth segment was never examined, so a token could carry trailing data and still pass, while `jws.decode` would reject the same string because its shape check requires exactly three parts.",
+    cause:
+      "the grammar was not checked before verification. The fix returns false for any token that does not split into exactly three segments, which is what the JWS serialization allows.",
+    action: "verifyToken()",
+    observation: "extra",
+    actual: true,
+    expected: false,
+    invariant: "requiresThreeParts",
+    property:
+      "the record verifies a valid token and the same token with `.junk` appended. `requiresThreeParts` requires the padded token to be refused while the valid one still verifies.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ extra = TRUE
+/\ valid = TRUE
+
+State 2: <verifyToken>
+/\ tested = TRUE
+/\ extra = TRUE
+/\ valid = TRUE`,
+    states: 2,
+    dependencies: ["jwa@1.4.2", "safe-buffer@5.2.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let extra = true;
+let valid = true;
+
+export const verifyToken = () => {
+  tested = true;
+  extra = outputs.extra === true;
+  valid = outputs.valid === true;
+};
+
+export const requiresThreeParts = () => !tested || (!extra && valid);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const jws = require("./package/index.js");
+
+const secret = "secret";
+const token = jws.sign({ header: { alg: "HS256" }, payload: "hello", secret });
+const accepted = (input) => {
+  try {
+    return jws.verify(input, "HS256", secret);
+  } catch {
+    return false;
+  }
+};
+
+console.log(JSON.stringify({ extra: accepted(token + ".junk"), valid: accepted(token) }));
+`,
+    patch: `diff --git a/lib/verify-stream.js b/lib/verify-stream.js
+index 39f7c73..94eebea 100644
+--- a/lib/verify-stream.js
++++ b/lib/verify-stream.js
+@@ -50,2 +50,5 @@ function jwsVerify(jwsSig, algorithm, secretOrKey) {
+   jwsSig = toString(jwsSig);
++  if(jwsSig.split('.').length !== 3) {
++    return false;
++  }
+   var signature = signatureFromJWS(jwsSig);
+`,
+  },
 ];
