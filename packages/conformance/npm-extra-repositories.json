@@ -1983,5 +1983,20 @@
     "name": "rxjs-buffer-zero-old",
     "repository": "https://github.com/ReactiveX/rxjs.git",
     "commit": "e5351d02e225e275ac0e497c7b66eaa5f0c88791"
+  },
+  {
+    "name": "redux-observable-old",
+    "repository": "https://github.com/reduxjs/redux.git",
+    "commit": "50b010210df25c470386f7e39a9389a4a77b3842"
+  },
+  {
+    "name": "moment-offset-old",
+    "repository": "https://github.com/moment/moment.git",
+    "commit": "15b45d48a176312e8f34143c5a800090abf4787f"
+  },
+  {
+    "name": "luxon-hour12-old",
+    "repository": "https://github.com/moment/luxon.git",
+    "commit": "4262a38ded7762e22608a9feb9f117b40d338ced"
   }
 ]

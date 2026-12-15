@@ -295139,4 +295139,323 @@ index 1d82d2c21..25583cfa0 100644
    // If no \`startBufferEvery\` value was supplied, then we're
 `,
   },
+  {
+    name: "redux-observable-old",
+    version: "5.0.1",
+    file: "src/createStore.ts",
+    line: 372,
+    project: "redux",
+    slug: "redux-observable-missed-dispatch",
+    title: "the observable interop notifies before it registers its listener",
+    summary:
+      "the observable interop point emits the current state and only then registers that emission with the store subscription, so a dispatch made from inside the first notification updates the store while no listener is attached and the observer never receives that state. An observer that reacts to the first state by dispatching is a normal pattern, and such a stream stays at the initial value until some later action arrives. No CVE covers 5.0.1.",
+    example:
+      "the record subscribes an observer that dispatches on the first state, then checks a second store that dispatches outside the observer and a subscription with no observer. On 5.0.1 the first observer sees only the initial state; with the record's patch it sees both states, and the second store and the missing observer check keep their results.",
+    cause:
+      "the emission runs before the listener is registered, so the dispatch reaches nobody because the store notifies only the listeners present when it snapshots them. The patch registers first, unsubscribing again when the initial notification throws.",
+    action: "ProbeObservable()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsObservableUpdates",
+    property:
+      "the record runs three observable subscriptions, and `keepsObservableUpdates` requires the observer that dispatches to receive both states while the plain store and the missing observer check keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ProbeObservable>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ProbeObservable = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsObservableUpdates = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { createStore } = loaded;
+
+const observableKey = typeof Symbol === "function" && Symbol.observable ? Symbol.observable : "@@observable";
+const reducer = (state = 0, action) => (action.type === "inc" ? state + 1 : state);
+
+const store = createStore(reducer);
+const seen = [];
+const subscription = store[observableKey]().subscribe({
+  next(state) {
+    seen.push(state);
+    if (state === 0) store.dispatch({ type: "inc" });
+  },
+});
+
+const leaked = seen.length === 1 && seen[0] === 0 && store.getState() === 1;
+const fixed = seen.length === 2 && seen[0] === 0 && seen[1] === 1 && store.getState() === 1;
+subscription.unsubscribe();
+
+const plainStore = createStore(reducer);
+const plainSeen = [];
+const plainSubscription = plainStore[observableKey]().subscribe({ next(state) { plainSeen.push(state); } });
+plainStore.dispatch({ type: "inc" });
+plainSubscription.unsubscribe();
+plainStore.dispatch({ type: "inc" });
+
+let threw = false;
+try {
+  plainStore[observableKey]().subscribe(null);
+} catch (error) {
+  threw = error instanceof TypeError;
+}
+
+const controls = plainSeen.length === 2 && plainSeen[0] === 0 && plainSeen[1] === 1 && plainStore.getState() === 2 && threw === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/createStore.ts b/src/createStore.ts
+index e5f3b6d7..a0c83738 100644
+--- a/src/createStore.ts
++++ b/src/createStore.ts
+@@ -371,4 +371,11 @@ export function createStore<
+ 
+-        observeState()
+         const unsubscribe = outerSubscribe(observeState)
++
++        try {
++          observeState()
++        } catch (error) {
++          unsubscribe()
++          throw error
++        }
++
+         return { unsubscribe }
+`,
+  },
+  {
+    name: "luxon-hour12-old",
+    version: "3.7.2",
+    file: "src/impl/tokenParser.js",
+    line: 375,
+    project: "luxon",
+    slug: "luxon-hour12-range",
+    title: "a twelve hour token accepts hours above twelve and can move the date",
+    summary:
+      "the twelve hour hour token takes any one or two digits, so a pattern that expects a twelve hour clock accepts thirteen through twenty-three and reports them unchanged, and twenty four rolls the date forward a day while the value still reports as valid. A caller that validates user input with a format stores a time no twelve hour clock can show, or the wrong day. No CVE covers 3.7.2.",
+    example:
+      "the record parses four times whose hour is above twelve on a twelve hour pattern and seven valid ones. On 3.7.2 the four are accepted, with twenty four moving the date; with the record's patch they are rejected, and the seven keep their instants.",
+    cause:
+      "the hour token reads its digits without a range, and the half day adjustment only shifts a value below twelve, so larger values reach the date builder. The patch rejects an hour above twelve before that adjustment.",
+    action: "recordHour()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsHoursAboveTwelve",
+    property:
+      "the record parses eleven times, and `rejectsHoursAboveTwelve` requires the four out of range times to be rejected while the seven valid times keep their instants.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <recordHour>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/luxon.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const recordHour = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsHoursAboveTwelve = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const DateTime = loaded.DateTime;
+
+const instantOf = (text, format) => {
+  const parsed = DateTime.fromFormat(text, format, { zone: "utc" });
+  return parsed.isValid ? parsed.toISO() : null;
+};
+
+const hostile = [
+  ["2020-01-01 13:00", "yyyy-MM-dd hh:mm"],
+  ["2020-01-01 15:00", "yyyy-MM-dd hh:mm"],
+  ["2020-01-01 13:00 PM", "yyyy-MM-dd hh:mm a"],
+  ["2020-01-01 24:00", "yyyy-MM-dd hh:mm"],
+];
+const accepted = hostile.filter(([text, format]) => instantOf(text, format) !== null);
+
+const expected = [
+  ["2020-01-01 12:00 AM", "yyyy-MM-dd hh:mm a", "2020-01-01T00:00:00.000Z"],
+  ["2020-01-01 12:00 PM", "yyyy-MM-dd hh:mm a", "2020-01-01T12:00:00.000Z"],
+  ["2020-01-01 01:30 PM", "yyyy-MM-dd hh:mm a", "2020-01-01T13:30:00.000Z"],
+  ["2020-01-01 11:59 PM", "yyyy-MM-dd hh:mm a", "2020-01-01T23:59:00.000Z"],
+  ["2020-01-01 23:00", "yyyy-MM-dd HH:mm", "2020-01-01T23:00:00.000Z"],
+  ["2020-01-01 00:30", "yyyy-MM-dd HH:mm", "2020-01-01T00:30:00.000Z"],
+  ["2020-01-01 12:00", "yyyy-MM-dd hh:mm", "2020-01-01T12:00:00.000Z"],
+];
+const controls = expected.every(([text, format, want]) => instantOf(text, format) === want);
+const leaked = accepted.length > 0;
+const fixed = accepted.length === 0 && controls;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/impl/tokenParser.js b/src/impl/tokenParser.js
+index 48a7595e..69120383 100644
+--- a/src/impl/tokenParser.js
++++ b/src/impl/tokenParser.js
+@@ -374,2 +374,6 @@ function dateTimeFromMatches(matches) {
+   if (!isUndefined(matches.h)) {
++    if (matches.h > 12) {
++      return [null, null];
++    }
++
+     if (matches.h < 12 && matches.a === 1) {
+`,
+  },
+  {
+    name: "moment-offset-old",
+    version: "2.31.0",
+    file: "src/lib/units/offset.js",
+    line: 76,
+    project: "moment",
+    slug: "moment-offset-range",
+    title: "a timestamp whose offset is past fourteen hours is dropped as invalid",
+    summary:
+      "the offset reader treats any magnitude above fourteen hours positive or twelve hours negative as invalid, so a timestamp the standard allows parses as an invalid date and its instant becomes not a number, and the offset setter returns the value at its old offset without an error. A record that passed validation is dropped, or the time it holds is stored as utc. No CVE covers 2.31.0.",
+    example:
+      "the record parses four offsets past the old limit, sets one offset from a string, and parses seven offsets inside the limit. On 2.31.0 the four parse as invalid and the setter does nothing; with the record's patch they parse at the instants they name, the setter applies, and the seven keep their instants.",
+    cause:
+      "the reader accepts at most fourteen hours positive and twelve negative, though a numeric offset hour runs zero through twenty-three, and the setter returns unchanged when the string gives nothing. The patch allows any magnitude up to twenty-three hours fifty nine minutes.",
+    action: "recordOffset()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "parsesOnlyValidOffsets",
+    property:
+      "the record parses eleven timestamps and sets two offsets, and `parsesOnlyValidOffsets` requires the four past limit offsets to parse while the seven inside the limit keep their instants.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <recordOffset>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "moment.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const recordOffset = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const parsesOnlyValidOffsets = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const moment = loaded.default ?? loaded;
+
+const instantOf = (text) => {
+  const parsed = moment.utc(text);
+  return parsed.isValid() ? parsed.toISOString() : null;
+};
+
+const hostile = [
+  "2020-01-01T00:00:00+15:00",
+  "2020-01-01T00:00:00-13:00",
+  "2020-01-01T00:00:00+23:00",
+  "2020-01-01T00:00:00-23:59",
+];
+const rejected = hostile.filter((text) => instantOf(text) === null);
+const setter = moment.utc("2020-01-01").utcOffset("+15:00").format("Z");
+
+const expected = [
+  ["2020-01-01T00:00:00Z", "2020-01-01T00:00:00.000Z"],
+  ["2020-01-01T00:00:00+00:00", "2020-01-01T00:00:00.000Z"],
+  ["2020-01-01T00:00:00+05:30", "2019-12-31T18:30:00.000Z"],
+  ["2020-01-01T00:00:00+0530", "2019-12-31T18:30:00.000Z"],
+  ["2020-01-01T00:00:00-05:00", "2020-01-01T05:00:00.000Z"],
+  ["2020-01-01T00:00:00+14:00", "2019-12-31T10:00:00.000Z"],
+  ["2020-01-01T00:00:00-12:00", "2020-01-01T12:00:00.000Z"],
+];
+const parsedRight = expected.every(([text, want]) => instantOf(text) === want);
+const setterRight =
+  moment.utc("2020-01-01").utcOffset("+05:30").format("Z") === "+05:30" &&
+  moment.utc("2020-01-01").utcOffset(-300).format("Z") === "-05:00";
+const controls = parsedRight && setterRight;
+
+const leaked = rejected.length > 0 || setter !== "+15:00";
+const fixed = rejected.length === 0 && setter === "+15:00" && controls;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/moment.js b/moment.js
+index 6b922fc0..c96ea755 100644
+--- a/moment.js
++++ b/moment.js
+@@ -3553,6 +3553,3 @@
+ 
+-        if (
+-            toInt(parts[2]) > 59 ||
+-            (parts[0] === '+' ? minutes > 14 * 60 : minutes > 12 * 60)
+-        ) {
++        if (toInt(parts[2]) > 59 || minutes > 23 * 60 + 59) {
+             return null;
+diff --git a/src/lib/units/offset.js b/src/lib/units/offset.js
+index c1049e26..be29d4bb 100644
+--- a/src/lib/units/offset.js
++++ b/src/lib/units/offset.js
+@@ -73,6 +73,3 @@ function offsetFromString(matcher, string) {
+ 
+-    if (
+-        toInt(parts[2]) > 59 ||
+-        (parts[0] === '+' ? minutes > 14 * 60 : minutes > 12 * 60)
+-    ) {
++    if (toInt(parts[2]) > 59 || minutes > 23 * 60 + 59) {
+         return null;
+`,
+  },
 ];
