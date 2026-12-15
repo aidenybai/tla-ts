@@ -11320,26 +11320,6 @@ const CHUNK_STATES = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
-const growSharedWords = (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => {
-  const grown = new Int32Array(new SharedArrayBuffer(words.data.byteLength * 2));
-  grown.set(words.data);
-  words.data = grown;
-};
-
-const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => {
-  const grown = new Uint8Array(new SharedArrayBuffer(bytes.data.byteLength * 2));
-  grown.set(bytes.data);
-  bytes.data = grown;
-};
-
-const pushSharedWord = (
-  words: { data: Int32Array<SharedArrayBuffer>; size: number },
-  word: number,
-) => {
-  if (words.size === words.data.length) growSharedWords(words);
-  words.data[words.size++] = word;
-};
-
 export const createChunkExpander = (worker: TypedWorkerProgram) => {
   const level = { value: 1 };
   const recPools: RecPool[] = [];
@@ -11349,8 +11329,10 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools);
   const scratch = createArena();
   const hash = new Int32Array(2);
-  const records = { data: new Int32Array(new SharedArrayBuffer(1 << 14)), size: 0 };
-  const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 16)), size: 0 };
+  let records: Int32Array<SharedArrayBuffer>;
+  let bytes: Uint8Array<SharedArrayBuffer>;
+  let recordSize = 0;
+  let byteSize = 0;
   const sent: HashSetTable = {
     slots: new Int32Array(2 << 14),
     mask: (1 << 14) - 1,
@@ -11360,8 +11342,17 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
   let parent: Plain[] = [];
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   let successors = 0;
-  let sentStates = 0;
   let isFailed = false;
+  const reserveWords = (length: 3 | 4) => {
+    const start = recordSize;
+    recordSize += length;
+    if (recordSize > records.length) {
+      const grown = new Int32Array(new SharedArrayBuffer(records.byteLength * 2));
+      grown.set(records);
+      records = grown;
+    }
+    return start;
+  };
   const isSent = (low: number, high: number) => {
     if (low === 0 && high === 0) {
       if (sent.hasZero) return true;
@@ -11402,24 +11393,27 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     }
     compiled.encode(successor, scratch);
     const length = scratch.size - scratch.start;
-    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-    const data = bytes.data;
+    while (byteSize + length > bytes.length) {
+      const grown = new Uint8Array(new SharedArrayBuffer(bytes.byteLength * 2));
+      grown.set(bytes);
+      bytes = grown;
+    }
     const encoded = scratch.data;
     for (let offset = 0; offset < length; offset++) {
-      data[bytes.size + offset] = encoded[scratch.start + offset];
+      bytes[byteSize + offset] = encoded[scratch.start + offset];
     }
-    bytes.size += length;
+    byteSize += length;
     scratch.size = scratch.start;
-    sentStates++;
-    pushSharedWord(records, length);
-    pushSharedWord(records, hash[0]);
-    pushSharedWord(records, hash[1]);
+    const start = reserveWords(3);
+    records[start] = length;
+    records[start + 1] = hash[0];
+    records[start + 2] = hash[1];
   };
   const expand = (chunk: TypedChunk): TypedChunkResult => {
-    records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 14));
-    records.size = 0;
-    bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
-    bytes.size = 0;
+    records = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 14));
+    recordSize = 0;
+    bytes = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
+    byteSize = 0;
     isFailed = false;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
@@ -11431,16 +11425,13 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
         holdsActionProperties = compiled.actionProperties?.(state);
         compiled.composed[0] = 0;
         successors = 0;
-        sentStates = 0;
-        const head = records.size;
-        pushSharedWord(records, words[0]);
-        pushSharedWord(records, words[1]);
-        pushSharedWord(records, 0);
-        pushSharedWord(records, 0);
+        const head = reserveWords(4);
+        records[head] = words[0];
+        records[head + 1] = words[1];
         compiled.next(state, emit);
         if (successors === 0 && worker.isDeadlockChecked) isFailed = true;
-        records.data[head + 2] = compiled.composed[0] + successors;
-        records.data[head + 3] = sentStates;
+        records[head + 2] = compiled.composed[0] + successors;
+        records[head + 3] = (recordSize - head - 4) / 3;
       }
     } catch {
       isFailed = true;
@@ -11448,8 +11439,8 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     return {
       first: chunk.first,
       isFailed,
-      records: records.data,
-      bytes: bytes.data,
+      records,
+      bytes,
       inputBytes: chunk.bytes,
     };
   };
