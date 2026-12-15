@@ -68,10 +68,14 @@ const getStarted = (node: CallNode, next: CallNode) => {
 
 const getHistoryLines = (path: Linearization[]) => {
   const last = path[path.length - 1];
-  const start = path.findLastIndex((at, index) => index < path.length - 1 && at.node.isIdle);
+  const start = path.findLastIndex(
+    (linearization, index) => index < path.length - 1 && linearization.node.isIdle,
+  );
   const results = path
     .slice(start + 1)
-    .flatMap((at) => at.node.returned.map((returned) => `${returned.call} ${returned.result}`));
+    .flatMap((linearization) =>
+      linearization.node.returned.map((returned) => `${returned.call} ${returned.result}`),
+    );
   return last.node.isIdle
     ? [
         `No order of the calls after state ${start + 1}, run one at a time, gives these results and ends in state ${path.length}:`,
@@ -127,29 +131,34 @@ export const createCallGraph = (variables: ServiceVariables) => {
     },
   };
   const getAloneOutcomes = (start: CallNode) => {
-    const outcomes = new Map<string, Outcome>();
-    const seen = new Set<string>();
+    const heapsByResult = new Map<string, Set<number>>();
+    const seen = new Map<CallNode, Set<string | undefined>>();
     let frontier = [{ node: start, result: start.returned[0]?.result }];
     while (frontier.length > 0) {
       const next: typeof frontier = [];
-      for (const at of frontier) {
-        const key = `${at.node.state.fingerprint} ${at.result}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (at.node.isIdle) {
-          if (at.result !== undefined) {
-            outcomes.set(`${at.node.heap} ${at.result}`, { heap: at.node.heap, result: at.result });
+      for (const reached of frontier) {
+        const results = seen.get(reached.node) ?? new Set();
+        if (results.has(reached.result)) continue;
+        seen.set(reached.node, results.add(reached.result));
+        if (reached.node.isIdle) {
+          if (reached.result !== undefined) {
+            heapsByResult.set(
+              reached.result,
+              (heapsByResult.get(reached.result) ?? new Set()).add(reached.node.heap),
+            );
           }
           continue;
         }
-        for (const step of at.node.steps) {
-          if (getStarted(at.node, step.node).length > 0) continue;
-          next.push({ node: step.node, result: at.result ?? step.node.returned[0]?.result });
+        for (const step of reached.node.steps) {
+          if (getStarted(reached.node, step.node).length > 0) continue;
+          next.push({ node: step.node, result: reached.result ?? step.node.returned[0]?.result });
         }
       }
       frontier = next;
     }
-    return [...outcomes.values()];
+    return [...heapsByResult].flatMap(([result, heaps]) =>
+      [...heaps].map((heap): Outcome => ({ heap, result })),
+    );
   };
   const getSequentialOutcomes = () => {
     const sequential = new Map<number, Map<string, Outcome[]>>();
@@ -175,9 +184,9 @@ export const createCallGraph = (variables: ServiceVariables) => {
       while (frontier.length > 0) {
         const next: Shadow[] = [];
         for (const shadow of frontier) {
-          const at = shadow.linearized.indexOf(entry);
-          if (at !== -1) {
-            const kept = { ...shadow, linearized: shadow.linearized.toSpliced(at, 1) };
+          const position = shadow.linearized.indexOf(entry);
+          if (position !== -1) {
+            const kept = { ...shadow, linearized: shadow.linearized.toSpliced(position, 1) };
             found.set(getShadowKey(kept), kept);
             continue;
           }
@@ -226,17 +235,17 @@ export const createCallGraph = (variables: ServiceVariables) => {
       const next: Linearization[] = [];
       for (const from of frontier) {
         for (const step of from.node.steps) {
-          const to = {
+          const reached = {
             node: step.node,
             shadows: getShadows(from, step),
             previous: from,
             action: step.action,
           };
-          if (to.shadows?.length === 0) return to;
-          const key = getLinearizationKey(to);
+          if (reached.shadows?.length === 0) return reached;
+          const key = getLinearizationKey(reached);
           if (seen.has(key)) continue;
           seen.add(key);
-          next.push(to);
+          next.push(reached);
         }
       }
       frontier = next;
@@ -250,8 +259,12 @@ export const createCallGraph = (variables: ServiceVariables) => {
       const violation = findViolation();
       if (violation === undefined) return result;
       const path: Linearization[] = [];
-      for (let at: Linearization | undefined = violation; at !== undefined; at = at.previous) {
-        path.unshift(at);
+      for (
+        let linearization: Linearization | undefined = violation;
+        linearization !== undefined;
+        linearization = linearization.previous
+      ) {
+        path.unshift(linearization);
       }
       return {
         ...result,
@@ -260,10 +273,10 @@ export const createCallGraph = (variables: ServiceVariables) => {
         fingerprintDistance: undefined,
         violation: {
           name: "Linearizable",
-          trace: path.map((at) => ({
-            action: at.action?.name,
-            label: at.action?.label,
-            state: at.node.state.getAlias() ?? at.node.state.getRecord(),
+          trace: path.map((linearization) => ({
+            action: linearization.action?.name,
+            label: linearization.action?.label,
+            state: linearization.node.state.getAlias() ?? linearization.node.state.getRecord(),
           })),
           traceOutput: getHistoryLines(path),
           loopStart: undefined,
