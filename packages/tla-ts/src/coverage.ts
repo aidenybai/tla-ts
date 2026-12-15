@@ -19,6 +19,7 @@ import {
   syntheticIdentifiers,
   type Substitution,
 } from "./instances";
+import { getHashMapBucket, getHashMapCapacity } from "./java-hash";
 import {
   getBoundNames,
   getBoundSets,
@@ -2086,15 +2087,10 @@ interface Pair {
   secondary: number;
 }
 
-const getPairHash = (pair: Pair) => {
-  const hash = (Math.imul(31, 31 + pair.primary) + pair.secondary) | 0;
-  return hash ^ (hash >>> 16);
-};
-
 const getFirstPair = (pairs: Pair[]) => {
-  let capacity = 16;
-  while (pairs.length > capacity * 0.75) capacity *= 2;
-  const getBucket = (pair: Pair) => getPairHash(pair) & (capacity - 1);
+  const capacity = getHashMapCapacity(pairs.length);
+  const getBucket = (pair: Pair) =>
+    getHashMapBucket((Math.imul(31, 31 + pair.primary) + pair.secondary) | 0, capacity);
   return pairs.reduce((first, pair) => (getBucket(pair) < getBucket(first) ? pair : first));
 };
 
