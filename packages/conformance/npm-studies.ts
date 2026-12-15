@@ -262432,4 +262432,80 @@ index 9022443..2c91646 100644
    // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
 `,
   },
+  {
+    name: "ip-unspec-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 345,
+    project: "ip",
+    slug: "ip-unspecified-address",
+    title: "the current release reports 0.0.0.0 as public while treating :: as loopback",
+    summary:
+      "`isPrivate('0.0.0.0')`, and the inet_aton spellings `0` and `0x0` that mean the same address, come back public, even though the library treats the IPv6 unspecified address `::` as loopback and every host routes 0.0.0.0 to itself. An SSRF guard built on `isPrivate` lets `http://0.0.0.0:6379/` through. No CVE covers it.",
+    example:
+      "the record asks the latest release about the v4 unspecified address in its three accepted spellings and about `::`. In 2.0.1 the v4 forms are public while `::` is private and loopback; with the record's patch all four are private and loopback, `127.0.0.1` is unchanged, and `8.8.8.8` stays public.",
+    cause:
+      "the loopback expression lists the IPv6 unspecified form (`^::$`) but never the IPv4 one, and the v4 unspecified address is not in any private range. The patch treats `0.0.0.0`, after the existing long-integer normalization, as loopback.",
+    action: "isPrivate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "seesUnspecified",
+    property:
+      "the record checks `0.0.0.0`, `0`, `0x0`, `::`, a loopback and a public address; `seesUnspecified` requires all unspecified spellings and `::` to be private while the loopback and public controls stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ unspecifiedV6 = TRUE
+/\ loopback = TRUE
+/\ publicAddress = TRUE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ unspecifiedV6 = TRUE
+/\ loopback = TRUE
+/\ publicAddress = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let unspecifiedV6 = true;
+let loopback = true;
+let publicAddress = true;
+
+export const isPrivate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  unspecifiedV6 = outputs.unspecifiedV6 === true;
+  loopback = outputs.loopback === true;
+  publicAddress = outputs.publicAddress === true;
+};
+
+export const seesUnspecified = () => !tested || (!leaked && unspecifiedV6 && loopback && publicAddress);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+const leaked = ip.isPrivate("0.0.0.0") !== true || ip.isPrivate("0") !== true || ip.isPrivate("0x0") !== true;
+const unspecifiedV6 = ip.isPrivate("::") === true;
+const loopback = ip.isPrivate("127.0.0.1") === true;
+const publicAddress = ip.isPrivate("8.8.8.8") === false;
+
+console.log(JSON.stringify({ leaked, unspecifiedV6, loopback, publicAddress }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..faa97e1 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -345,3 +345,4 @@ ip.isLoopback = function (addr) {
+ 
+-  return /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})/
++  return addr === "0.0.0.0"
++    || /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})/
+     .test(addr)
+`,
+  },
 ];
