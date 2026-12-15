@@ -1251,6 +1251,10 @@ export const RUNTIME_DEFINITIONS: GeneratedDefinition[] = [
   ...JSON_ERROR_DEFINITIONS,
   `RxSetPrefix(env, m, e, limit) == RxSetRun(env, m, e, 0, limit)`,
   `StringUnits(t) == [i \\in 1..Len(t) |-> CharacterUnits[SubSeq(t, i, i)]]`,
+  `HexUnits(text) ==
+  LET units == StringUnits(text) IN
+  [i \\in 1..(Len(text) \\div 4) |->
+     LET start == 4 * i - 3 IN ParseHexOctet(units, start) * 256 + ParseHexOctet(units, start + 2)]`,
   `CodeUnitsOfRuns(starts, ends) ==
   [k \\in 1..ends[Len(ends)] |->
      LET i == RunOfUnit(ends, k, 1, Len(ends))
