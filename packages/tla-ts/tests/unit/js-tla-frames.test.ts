@@ -83,8 +83,21 @@ describe("the types of a compiled call's captures", () => {
     expect(getCaptureKinds("IF IsAbrupt(q1) THEN q1 ELSE Val(q1)")).toEqual(["state"]);
   });
 
-  it("keeps a state where the result isn't a statement's, whose value may hold a reference or a callee", () => {
-    expect(getCaptureKinds("Val(q1)", "ResolveBinding(s, ctx, Units1, TRUE)")).toEqual(["state"]);
+  it("types a resolved binding that the resumed code reads only through Val and IsAbrupt as a binding", () => {
+    const resolved = "ResolveBinding(s, ctx, Units1, TRUE)";
+    expect(getCaptureKinds("Val(q1)", resolved)).toEqual(["binding"]);
+    expect(getCaptureKinds("IF IsAbrupt(q1) THEN Empty ELSE Val(q1)", resolved)).toEqual([
+      "binding",
+    ]);
+  });
+
+  it("keeps a state where the resumed code reads a resolved binding another way", () => {
+    const resolved = "ResolveBinding(s, ctx, Units1, TRUE)";
+    expect(getCaptureKinds("q1", resolved)).toEqual(["state"]);
+    expect(getCaptureKinds("q1.s", resolved)).toEqual(["state"]);
+  });
+
+  it("keeps a state where the result is a callee's, whose value is a record of a function and its this", () => {
     expect(getCaptureKinds("Val(q1).f", "CalleeThen(Member1(s, ctx))")).toEqual(["state"]);
   });
 });

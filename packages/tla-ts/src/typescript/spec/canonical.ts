@@ -44,6 +44,7 @@ ArgRefs(kind, a, r) ==
     [] kind = ${kind("resources")} -> ConcatMap(a, LAMBDA x : MaybeRef(x.value, r) \o MaybeRef(x.method, r))
     [] kind = ${kind("class")} -> ModelStop("a suspended class definition")
     [] kind = ${kind("result")} -> MaybeRef(a.c.value, r)
+    [] kind = ${kind("binding")} -> ReferenceRefs(a.c.value, r)
     [] OTHER -> <<>>
 FrameArgKinds ==
   [${[...FRAME_ARGS].map((entry) => `${entry[0]} |-> <<${entry[1].map(kind).join(", ")}>>`).join(", ")}]
@@ -248,6 +249,7 @@ RenameArg(kind, a, number, r) ==
     [] kind = ${kind("resources")} ->
          [i \in DOMAIN a |-> [a[i] EXCEPT !.value = RenameMaybe(@, number, r), !.method = RenameMaybe(@, number, r)]]
     [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
+    [] kind = ${kind("binding")} -> [a EXCEPT !.s = Empty, !.c.value = RenameReference(@, number, r)]
     [] OTHER -> a
 RenameFrames(frames, number, r) ==
   [j \in DOMAIN frames |->

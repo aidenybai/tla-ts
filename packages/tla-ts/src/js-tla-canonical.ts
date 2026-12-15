@@ -864,6 +864,8 @@ const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], pat
       return tupleRefs(value, realm, refs, path, resourceRefs);
     case "result":
       return fieldRefs(value, FIELDS.c, realm, refs, path, completionRefs);
+    case "binding":
+      return fieldRefs(value, FIELDS.c, realm, refs, path, resolvedBindingRefs);
     case "plain":
     case "node":
       return;
@@ -895,6 +897,9 @@ const reactionListRefs = (list: Value, realm: Realm, refs: number[], path: Path)
 
 const completionRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
   fieldRefs(completion, FIELDS.value, realm, refs, path, maybeRef);
+
+const resolvedBindingRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
+  fieldRefs(completion, FIELDS.value, realm, refs, path, referenceRefs);
 
 const requestRefs = (request: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(request, FIELDS.completion, realm, refs, path, completionRefs);
@@ -1320,6 +1325,15 @@ const createSuspendedChanges = (
     s: () => empty,
     c: (completion: Value) => except(completion, valueChanges),
   };
+  const renameReference = (reference: Value) =>
+    isModelValue(reference, "Empty") || getString(reference, FIELDS.type) !== "reference"
+      ? renameMaybe(reference)
+      : except(reference, referenceChanges);
+  const referenceValueChanges = { value: renameReference };
+  const bindingChanges = {
+    s: () => empty,
+    c: (completion: Value) => except(completion, referenceValueChanges),
+  };
   const renameArg = (kind: FrameArg, value: Value) => {
     switch (kind) {
       case "value":
@@ -1331,9 +1345,7 @@ const createSuspendedChanges = (
       case "context":
         return except(value, contextChanges);
       case "reference":
-        return isModelValue(value, "Empty") || getString(value, FIELDS.type) !== "reference"
-          ? renameMaybe(value)
-          : except(value, referenceChanges);
+        return renameReference(value);
       case "completion":
         return except(value, valueChanges);
       case "iterator":
@@ -1346,6 +1358,8 @@ const createSuspendedChanges = (
         return mapTuple(value, (resource) => except(resource, resourceChanges));
       case "result":
         return except(value, resultChanges);
+      case "binding":
+        return except(value, bindingChanges);
       case "state":
       case "class":
       case "plain":
