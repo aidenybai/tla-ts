@@ -261024,4 +261024,66 @@ diff --git a/test/validators.test.js b/test/validators.test.js
          locale: 'en-GH',
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 51,
+    project: "validator.js",
+    slug: "validator-mobile-jm-country-code",
+    title: "a Jamaican number with its North American code was rejected",
+    summary:
+      "`isMobilePhone` expected `+876` for Jamaica, which is the area code without the leading `1` that the North American plan requires, so `+18762101234` was rejected.",
+    example:
+      "The pattern opened with `(?:\\+?876)?`, so a number written the way it is dialled internationally contains one digit more than the pattern allows at that position and cannot match. The fix allows the `1` before the area code.",
+    cause:
+      "The locale pattern treated the Jamaican area code as a country code. The fix accepts the area code with or without the leading `1`, which leaves the four fixtures that use `+876` working and keeps `+886…` rejected.",
+    action: "checkJamaicanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsJamaicanNumber",
+    property:
+      "`checkJamaicanNumber` checks the number and records the answer. `keepsJamaicanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkJamaicanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkJamaicanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsJamaicanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("+18762101234", "en-JM");
+
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -48,7 +48,7 @@
+   'en-MO': /^(\\+?853[-\\s]?)?[6]\\d{3}[-\\s]?\\d{4}$/,
+   'en-IE': /^(\\+?353|0)8[356789]\\d{7}$/,
+   'en-IN': /^(\\+?91|0)?[6789]\\d{9}$/,
+-  'en-JM': /^(\\+?876)?\\d{7}$/,
++  'en-JM': /^(?:\\+?1?876)?\\d{7}$/,
+   'en-KE': /^(\\+?254|0)(7|1)\\d{8}$/,
+   'fr-CF': /^(\\+?236| ?)(70|75|77|72|21|22)\\d{6}$/,
+   'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
+`,
+  },
 ];
