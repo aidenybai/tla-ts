@@ -280417,4 +280417,391 @@ index 77594bc..a5b4825 100644
  /**
 `,
   },
+  {
+    name: "memfs-rm-old",
+    version: "4.80.1",
+    file: "packages/fs-core/src/Superblock.ts",
+    line: 849,
+    project: "memfs",
+    slug: "memfs-rm-symlink-target",
+    title: "removing a symlink deletes the tree it points at and leaves the link behind",
+    summary:
+      "the remove helper resolves the path through its symlinks, so removing a symlink deletes the tree the link points at and leaves a dangling link in its place. A caller that hands the volume a symlinked output directory loses files it never named, and removing a symlink to a directory without the recursive option also fails where node succeeds and keeps the target. No CVE covers 4.80.1.",
+    example:
+      "the record removes a symlink to a populated directory with and without the recursive option, then removes a real tree, a missing path and a plain file. On 4.80.1 the target is gone and the link remains; with the record's patch the link is removed and the target kept, and the other removals keep their results.",
+    cause:
+      "the remove path uses the lookup that walks to the final target, so the delete is applied to the target in its own parent and the link itself survives, while the unlink path next to it uses a lookup that stops at the last component. The patch uses the same lookup as unlink, keeping the syscall label for the message.",
+    action: "RemoveSymlink()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsSymlinkTarget",
+    property:
+      "the record removes a symlink and five ordinary paths, and `keepsSymlinkTarget` requires the target to survive and the link to go while the other removals keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RemoveSymlink>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "_entry.ts",
+    dependencies: [
+      "@jsonjoy.com/buffers@17.65.0",
+      "@jsonjoy.com/json-pack@1.21.0",
+      "@jsonjoy.com/util@1.9.0",
+      "glob-to-regex.js@1.3.1",
+      "thingies@2.6.1",
+      "tree-dump@1.1.0",
+      "tslib@2.9.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RemoveSymlink = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsSymlinkTarget = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { Volume } = loaded;
+
+function getErrorCode(run) {
+  try {
+    run();
+    return "ok";
+  } catch (error) {
+    return error && error.code ? String(error.code) : "throw";
+  }
+}
+
+function isSymbolicLink(volume, path) {
+  try {
+    return volume.lstatSync(path).isSymbolicLink();
+  } catch (error) {
+    return false;
+  }
+}
+
+function createVolume() {
+  const volume = Volume.fromJSON({ "/out/index.html": "html", "/out/css/app.css": "css" });
+  volume.symlinkSync("/out", "/public");
+  return volume;
+}
+
+let leaked = false;
+let fixed = false;
+let controls = true;
+
+const nonRecursive = createVolume();
+const nonRecursiveCode = getErrorCode(() => nonRecursive.rmSync("/public"));
+
+const recursive = createVolume();
+getErrorCode(() => recursive.rmSync("/public", { recursive: true }));
+
+if (
+  !recursive.existsSync("/out/index.html") &&
+  isSymbolicLink(recursive, "/public") &&
+  nonRecursiveCode === "ERR_FS_EISDIR"
+) {
+  leaked = true;
+}
+
+const kept = createVolume();
+getErrorCode(() => kept.rmSync("/public", { recursive: true }));
+
+if (
+  kept.existsSync("/out/index.html") &&
+  kept.readFileSync("/out/css/app.css", "utf8") === "css" &&
+  !kept.existsSync("/public") &&
+  nonRecursiveCode === "ok"
+) {
+  fixed = true;
+}
+
+const tree = Volume.fromJSON({ "/tree/a.txt": "a", "/tree/sub/b.txt": "b", "/single.txt": "s" });
+tree.rmSync("/tree", { recursive: true });
+if (tree.existsSync("/tree") || !tree.existsSync("/single.txt")) controls = false;
+tree.rmSync("/single.txt");
+if (tree.existsSync("/single.txt")) controls = false;
+
+const missing = Volume.fromJSON({ "/keep.txt": "k" });
+if (getErrorCode(() => missing.rmSync("/gone")) !== "ENOENT") controls = false;
+if (getErrorCode(() => missing.rmSync("/gone", { force: true })) !== "ok") controls = false;
+if (getErrorCode(() => missing.rmSync("/keep.txt", { recursive: true })) !== "ok") controls = false;
+if (missing.existsSync("/keep.txt")) controls = false;
+
+const directory = Volume.fromJSON({ "/d/x.txt": "x" });
+if (getErrorCode(() => directory.rmSync("/d")) !== "ERR_FS_EISDIR") controls = false;
+if (!directory.existsSync("/d/x.txt")) controls = false;
+
+const alias = Volume.fromJSON({ "/real/deep/f.txt": "f" });
+alias.symlinkSync("/real", "/alias");
+if (alias.readFileSync("/alias/deep/f.txt", "utf8") !== "f") controls = false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/fs-core/src/Superblock.ts b/packages/fs-core/src/Superblock.ts
+index 2650ef6..951a10a 100644
+--- a/packages/fs-core/src/Superblock.ts
++++ b/packages/fs-core/src/Superblock.ts
+@@ -848,3 +848,3 @@ export class Superblock {
+     try {
+-      link = this.getResolvedLinkOrThrow(filename, 'lstat');
++      link = this.getLinkOrThrow(filename, 'lstat');
+     } catch (err) {
+`,
+  },
+  {
+    name: "memfs-rename-old",
+    version: "4.80.1",
+    file: "packages/fs-core/src/Superblock.ts",
+    line: 751,
+    project: "memfs",
+    slug: "memfs-rename-own-subtree",
+    title: "a directory can be renamed into its own subtree and becomes unreachable",
+    summary:
+      "the rename helper resolves the parent of the new path and moves the link without checking that the parent is not the old path or inside it, so renaming a directory into its own subtree reports success while the whole tree becomes unreachable from the root. Node rejects the same call and keeps the tree, so code that moves a directory to a path built from itself loses it. No CVE covers 4.80.1.",
+    example:
+      "the record renames a directory into its own subtree, then renames within a level, upward, to the root and onto a missing parent. On 4.80.1 the subtree rename succeeds and the tree is gone; with the record's patch it is rejected and the tree kept, and the four ordinary renames keep their results.",
+    cause:
+      "only the presence of the old link's parent is checked, and nothing compares the destination parent with the old path, so the old link is detached before its steps are rewritten to a destination inside the now detached tree. The patch compares the two step lists before detaching and rejects a destination inside the old path.",
+    action: "RenameIntoOwnSubtree()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsTreeOnSubtreeRename",
+    property:
+      "the record renames into its own subtree and performs four ordinary renames, and `keepsTreeOnSubtreeRename` requires the subtree rename to be rejected with the tree intact while the others keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenameIntoOwnSubtree>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "_entry.ts",
+    dependencies: [
+      "@jsonjoy.com/buffers@17.65.0",
+      "@jsonjoy.com/json-pack@1.21.0",
+      "@jsonjoy.com/util@1.9.0",
+      "glob-to-regex.js@1.3.1",
+      "thingies@2.6.1",
+      "tree-dump@1.1.0",
+      "tslib@2.9.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenameIntoOwnSubtree = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsTreeOnSubtreeRename = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { Volume } = loaded;
+
+function getErrorCode(run) {
+  try {
+    run();
+    return "ok";
+  } catch (error) {
+    return error && error.code ? String(error.code) : "throw";
+  }
+}
+
+function createVolume() {
+  return Volume.fromJSON({ "/a/b/file": "1", "/a/b/deep/f.txt": "f" });
+}
+
+let leaked = false;
+let fixed = false;
+let controls = true;
+
+const moved = createVolume();
+const movedCode = getErrorCode(() => moved.renameSync("/a", "/a/b/c"));
+
+if (movedCode === "ok" && !moved.existsSync("/a/b/file") && moved.readdirSync("/").length === 0) {
+  leaked = true;
+}
+
+const kept = createVolume();
+const keptCode = getErrorCode(() => kept.renameSync("/a", "/a/b/c"));
+
+if (keptCode === "EINVAL" && kept.readFileSync("/a/b/file", "utf8") === "1" && kept.existsSync("/a/b/deep/f.txt")) {
+  fixed = true;
+}
+
+const sibling = createVolume();
+if (getErrorCode(() => sibling.renameSync("/a/b/deep", "/a/b/deep2")) !== "ok") controls = false;
+if (sibling.readFileSync("/a/b/deep2/f.txt", "utf8") !== "f") controls = false;
+
+const upward = createVolume();
+if (getErrorCode(() => upward.renameSync("/a/b/file", "/a/file")) !== "ok") controls = false;
+if (upward.readFileSync("/a/file", "utf8") !== "1") controls = false;
+if (upward.existsSync("/a/b/file")) controls = false;
+
+const top = createVolume();
+if (getErrorCode(() => top.renameSync("/a", "/z")) !== "ok") controls = false;
+if (top.readFileSync("/z/b/file", "utf8") !== "1") controls = false;
+if (top.existsSync("/a")) controls = false;
+
+const absent = createVolume();
+if (getErrorCode(() => absent.renameSync("/nope", "/target")) !== "ENOENT") controls = false;
+if (getErrorCode(() => absent.renameSync("/a", "/nope/c")) !== "ENOENT") controls = false;
+if (absent.readFileSync("/a/b/file", "utf8") !== "1") controls = false;
+
+const ontoFile = createVolume();
+if (getErrorCode(() => ontoFile.renameSync("/a/b/file", "/a/b/file2")) !== "ok") controls = false;
+if (ontoFile.readFileSync("/a/b/file2", "utf8") !== "1") controls = false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/fs-core/src/Superblock.ts b/packages/fs-core/src/Superblock.ts
+index 2650ef6..6cd41ed 100644
+--- a/packages/fs-core/src/Superblock.ts
++++ b/packages/fs-core/src/Superblock.ts
+@@ -760,2 +760,9 @@ export class Superblock {
+ 
++    // Node.js: the new path may not be the old path itself or lie inside it
++    const oldSteps = link.steps;
++    const newPathSteps = newPathDirLink.steps;
++    const isIntoOwnSubtree =
++      newPathSteps.length >= oldSteps.length && oldSteps.every((step, index) => newPathSteps[index] === step);
++    if (isIntoOwnSubtree) throw createError(ERROR_CODE.EINVAL, 'rename', oldPathFilename, newPathFilename);
++
+     // Remove hard link from old folder.
+@@ -780,3 +787,2 @@ export class Superblock {
+     const name = basename(newPathFilename);
+-    const oldSteps = link.steps;
+     link.name = name;
+`,
+  },
+  {
+    name: "handlebars-empty-old",
+    version: "4.7.10",
+    file: "lib/handlebars/helpers/block-helper-missing.js",
+    line: 10,
+    project: "handlebars",
+    slug: "handlebars-empty-section-truthy",
+    title: "a block section renders for an empty string",
+    summary:
+      "a block section whose value is the empty string renders its body, so gated output appears with nothing to gate: an attribute written inside a section over an empty url is emitted as an empty attribute, and an inverse section that should provide a fallback stays hidden. The if helper in the same package treats the empty string as empty, so the two forms disagree on the same value. No CVE covers 4.7.10.",
+    example:
+      "the record renders a section and an inverse section over an empty string, an attribute guard, and seven ordinary values. On 4.7.10 the empty string renders the body and hides the fallback; with the record's patch both are empty, and the true flag, the populated string, the false flag, the zero, the object, the escaped text and the list keep their output.",
+    cause:
+      "the missing block helper decides section truthiness itself and returns the inverse only for false, null, undefined and an empty list, so the empty string reaches the body branch, while the if helper uses an emptiness test that reports the empty string. The patch treats the empty string as empty there too and leaves zero alone, as the package documents.",
+    action: "TestEmptySection()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsEmptySectionEmpty",
+    property:
+      "the record renders a section and an inverse section over an empty string plus seven ordinary values, and `keepsEmptySectionEmpty` requires the empty string to render nothing on both sides while the other values keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestEmptySection>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/handlebars.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestEmptySection = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsEmptySectionEmpty = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Handlebars = loaded.default ?? loaded;
+
+function render(template, data) {
+  return Handlebars.compile(template)(data);
+}
+
+const inverse = render("{{^id}}none{{/id}}", { id: "" });
+const positive = render("{{#flag}}yes{{/flag}}", { flag: "" });
+const attribute = render("<input{{#required}} required{{/required}}>", { required: "" });
+
+const truthy = render("<input{{#required}} required{{/required}}>", { required: true });
+const inverseValue = render("{{^id}}none{{/id}}", { id: "x" });
+const inverseFalse = render("{{^id}}none{{/id}}", { id: false });
+const zero = render("{{#n}}[{{n}}]{{/n}}", { n: 0 });
+const object = render("{{#user}}{{name}}{{/user}}", { user: { name: "Ada" } });
+const escaped = render("{{x}}", { x: "<b>" });
+const list = render("{{#xs}}{{this}}{{/xs}}", { xs: ["a", "b"] });
+
+const leaked = inverse === "" && positive === "yes" && attribute === "<input required>";
+
+const fixed = inverse === "none" && positive === "" && attribute === "<input>";
+
+const controls =
+  truthy === "<input required>" &&
+  inverseValue === "" &&
+  inverseFalse === "none" &&
+  zero === "[]" &&
+  object === "Ada" &&
+  escaped === "&lt;b&gt;" &&
+  list === "ab";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/handlebars/helpers/block-helper-missing.js b/lib/handlebars/helpers/block-helper-missing.js
+index 9aeea9b..cc52ccb 100644
+--- a/lib/handlebars/helpers/block-helper-missing.js
++++ b/lib/handlebars/helpers/block-helper-missing.js
+@@ -9,3 +9,3 @@ export default function(instance) {
+       return fn(this);
+-    } else if (context === false || context == null) {
++    } else if (context === false || context == null || context === '') {
+       return inverse(this);
+`,
+  },
 ];

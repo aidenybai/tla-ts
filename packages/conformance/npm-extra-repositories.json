@@ -1383,5 +1383,20 @@
     "name": "mariadb-date-old",
     "repository": "https://github.com/mariadb-corporation/mariadb-connector-nodejs.git",
     "commit": "a9bf77d18c5fa398181169418102fda153e23dcf"
+  },
+  {
+    "name": "memfs-rm-old",
+    "repository": "https://github.com/streamich/memfs.git",
+    "commit": "2a74f83e90b870fe8ded86b37907c20950cd7090"
+  },
+  {
+    "name": "memfs-rename-old",
+    "repository": "https://github.com/streamich/memfs.git",
+    "commit": "2a74f83e90b870fe8ded86b37907c20950cd7090"
+  },
+  {
+    "name": "handlebars-empty-old",
+    "repository": "https://github.com/handlebars-lang/handlebars.js.git",
+    "commit": "45ce15255e0f430ac6d19742b18e316b7539264e"
   }
 ]
