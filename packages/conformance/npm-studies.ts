@@ -251860,4 +251860,247 @@ index 2877810..fc05094 100644
        // if the OID is known, get its name and short name
 `,
   },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-name-constraints-unparsed",
+    title: "a Name Constraints extension was named but never decoded",
+    summary:
+      "`certificateFromPem` gave the Name Constraints extension its name and critical flag but no permitted or excluded subtrees, so the names a CA is restricted to stayed locked in the raw DER.",
+    example:
+      "The certificate is a CA that may only certify names under `.example.com` and must not certify names under `.bad.example`. The extension parser decodes key usage, basic constraints, extended key usage, alternative names and subject key identifiers; for name constraints it kept `{id, critical, value, name}` and nothing else, so a caller checking a certificate against the CA's permitted names had to parse the extension again.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix decodes the sequence, reads the `[0]` and `[1]` subtree lists and records each base name as `{type, value}`, the shape the alternative name extension already uses for its DNS entries.",
+    action: "readConstraints()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsConstraints",
+    property:
+      "The record parses an embedded CA certificate with one permitted and one excluded DNS subtree and reads the extension. `readsConstraints` requires the critical flag to stay set and both subtrees to carry the right type and name.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readConstraints>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readConstraints = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsConstraints = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSURIRENDQWdTZ0F3SUJBZ0lVWk9vQnhCajRzNTNKYWZMVWJURE5QeFREcUFJd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0ZURVRNQkVHQTFVRUF3d0tibU11WlhoaGJYQnNaVEFlRncweU5qRXlNVFV3TWpNeU16QmFGdzB6TmpFeQpNVEl3TWpNeU16QmFNQlV4RXpBUkJnTlZCQU1NQ201akxtVjRZVzF3YkdVd2dnRWlNQTBHQ1NxR1NJYjNEUUVCCkFRVUFBNElCRHdBd2dnRUtBb0lCQVFEWit0ZjlRdXVvV1V6RlRYeWw0WGJnWlpuQTNlemdMZFU5cmdrOGFYYUcKYTdXaUxDcVM0b1FuaElaTWpTeW5JejdGakR5TC8rYitucDRpMU1kQk9QSHRuQS8zMlFON1poOW9jWi9RM2plTApQd29TTUZuWmV2TGN0UFhuRDNVZjVEUXZPS2p6Z2lsOUNrekhRYmMzSzdMSFlTY2xkYWdEYktvay9teExjSE45ClZEZlpGVDZpWkRpdXFZQisvb1ZTOUg3WXJWaXZQbDNkZjQ4YWpieTJUOVNyU0J4SVJBbEEydjZ6V3BqTWhqNTUKQ1Y0OUpkaDJMSnU4MTNCK3M1SUJ3Y2EzejZBTmdtaHJiWkVlSDcvMXp0bUJlTU5NOU5HV0xZLythNW1MRmFGbApxY2hWQkxXclF5L3Y0VC9kZnVWSXFLL0pRbzJXNW5vdVJjWmlSWENXS0t2ekFnTUJBQUdqWkRCaU1CMEdBMVVkCkRnUVdCQlJwam9mcTVKV1NrMm9raEFiclVMdC9VUFh3QURBUEJnTlZIUk1CQWY4RUJUQURBUUgvTURBR0ExVWQKSGdFQi93UW1NQ1NnRURBT2dnd3VaWGhoYlhCc1pTNWpiMjJoRURBT2dnd3VZbUZrTG1WNFlXMXdiR1V3RFFZSgpLb1pJaHZjTkFRRUxCUUFEZ2dFQkFMb0pDNlpZeU5DOVg5WVl4bFMxQXZ5cVplUHl4SnFXSE9xcko5TCtvbmc2CjVMZUhMZ1dnVjExRjR3SllERkJ2cnMzN2dLQWFVM0JjWFNUNWV5S3F2d00xSTc2T2FQNXJFRHdBdEVZQjNmQUMKZmpmVXpKQUFCOW40MG45NVVGRGU0bWpURW5lc281cW1lVXlJT0dKUUxCZGE3VDhQeEErQ25MQU9SWlpqdU9OSwpJM0Y0empJWkVpazcrNWs5MWEwRXJHY0dpMlgzRCtmakU0SXFyRkhkUGVDY3FtRSs4TzkvRzU5ZVliSFJyUUFPCllOZWZ6QzJuaGhqcFl3VGFjc2h6dFFiTTY1M0FUUW1WYmJIc0ZmM1ZCb3lhdy9mOEVHRVdCK29CRDdaY3pJanYKS0lHR3F0bWw3K0JPQmFXNG1pMkJ3dHBoZjN5NFBrY0NEYVNSV0dtK2NKZz0KLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("nameConstraints");
+
+const dns = (entry) => entry !== undefined && entry.type === 2 && entry.value === ".example.com";
+const excludedDns = (entry) => entry !== undefined && entry.type === 2 && entry.value === ".bad.example";
+const parsed =
+  extension !== undefined &&
+  extension.critical === true &&
+  Array.isArray(extension.permitted) &&
+  extension.permitted.length === 1 &&
+  dns(extension.permitted[0]) &&
+  Array.isArray(extension.excluded) &&
+  extension.excluded.length === 1 &&
+  excludedDns(extension.excluded[0]);
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..eb5c490 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,16 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'nameConstraints') {
++      // handle nameConstraints
++      e.permitted = [];
++      e.excluded = [];
++      var ev = asn1.fromDer(e.value);
++      for(var nci = 0; nci < ev.value.length; ++nci) {
++        var subtree = ev.value[nci];
++        var list = subtree.type === 0 ? e.permitted : e.excluded;
++        for(var si = 0; si < subtree.value.length; ++si) {
++          // each GeneralSubtree starts with its base GeneralName
++          var base = subtree.value[si].value[0];
++          list.push({type: base.type, value: base.value});
++        }
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-authority-key-identifier-unparsed",
+    title: "an Authority Key Identifier was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the Authority Key Identifier extension and kept its critical flag but not the key identifier inside it, so the key that issued a certificate was only present as raw DER.",
+    example:
+      "The extension records the identifier of the key that signed the certificate, which chain building and revocation lookups compare against a candidate issuer's subject key identifier. The parser decodes the subject key identifier into hexadecimal but left the authority key identifier at `{id, critical, value, name}`, so the two identifiers could not be compared through the parsed view.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix decodes the sequence and reads the `[0]` field into `keyIdentifier` as hexadecimal, the form the subject key identifier already uses.",
+    action: "readKeyIdentifier()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsKeyIdentifier",
+    property:
+      "The record parses an embedded self-signed certificate and reads its authority key identifier. `readsKeyIdentifier` requires the parsed value to equal the identifier the certificate carries.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readKeyIdentifier>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readKeyIdentifier = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsKeyIdentifier = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVZakNDQTBxZ0F3SUJBZ0lDQVA4d0RRWUpLb1pJaHZjTkFRRUxCUUF3Y3pFZk1CMEdBMVVFQXd3V1ZWUkcKT0RwQ3c0UEN2R05vWlhJdVpYaGhiWEJzWlRFWk1CY0dBMVVFQ2d3UVZWUkdPRHBVdzRQQ3EzTjBJRTl5WnpFVApNQkVHQTFVRUN3d0tVR3hoYVc0Z1ZXNXBkREVnTUI0R0NTcUdTSWIzRFFFSkFSWVJZV1J0YVc1QVpYaGhiWEJzClpTNWpiMjB3SGhjTk1qWXhNakUxTURJek1ETTJXaGNOTXpZeE1qRTBNREl6TURNMldqQnpNUjh3SFFZRFZRUUQKREJaVlZFWTRPa0xEZzhLOFkyaGxjaTVsZUdGdGNHeGxNUmt3RndZRFZRUUtEQkJWVkVZNE9sVERnOEtyYzNRZwpUM0puTVJNd0VRWURWUVFMREFwUWJHRnBiaUJWYm1sME1TQXdIZ1lKS29aSWh2Y05BUWtCRmhGaFpHMXBia0JsCmVHRnRjR3hsTG1OdmJUQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQUtTTUJlSmUKL1RGTVprRW53RTVYSE1aTXFCYmxGWmoyZ20wUWs4NzUzaUtIaVI0WE5OUm5Rcm9vR0JOMTBLOFlGTGtON21XdgpLVHZJaW9KQ1RZSzdyaWU4c0JzOWdWMVJtOTduMFRyNGJrd0ErQzBFdE01ZU5aWUVianlQa200ZTBsOFB1ekY0CkFuTFZiN3VhWUc1N2YyV3dmM2pmY3RkSnE4OUtXVGZNVXJHT3dsM0FYakFnK0NiTUtKZlV2ZWdqbUk5M0ZQUVUKRTNFTUxXV1ZjOGF0U3ZTRUJObk9JeVR3MTI2UjhHMXZUWkhpVHFjRkV2QitZaVlSamRySXMyMkRkZ0J3OVNXcAp4OHJGeEd3YlBWZkdXQkwybVBCNTZJREo5b2ZCdk1USU5VM0hiNkVJZTV6R096R0VhWHpvWTVpdzVrS2gxS0pJCnd6SUxNUVFPeEhQVGJXRUNBd0VBQWFPQi96Q0IvREJyQmdOVkhSRUVaREJpZ2cwcUxtVjRZVzF3YkdVdVkyOXQKZ2c5aXc3eGphR1Z5TG1WNFlXMXdiR1dIQk1BQUFnZUhFQ0FCRGJnQUFBQUFBQUFBQUFBQUFBR0JFV0ZrYldsdQpRR1Y0WVcxd2JHVXVZMjl0aGhWb2RIUndjem92TDJWNFlXMXdiR1V1WTI5dEwzZ3dEZ1lEVlIwUEFRSC9CQVFECkFnV2dNQjBHQTFVZEpRUVdNQlFHQ0NzR0FRVUZCd01CQmdnckJnRUZCUWNEQWpBTUJnTlZIUk1CQWY4RUFqQUEKTUJBR0ExVWRJQVFKTUFjd0JRWURLZ01FTUIwR0ExVWREZ1FXQkJRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrLwpxekFmQmdOVkhTTUVHREFXZ0JRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrL3F6QU5CZ2txaGtpRzl3MEJBUXNGCkFBT0NBUUVBbk03aVNsUG1nc0RjVnNhVHNjME1UVUFldmIrTy9DcmdhZWprQk5jZzZJaFM0VElsZ3VXVzJpSUIKZTJVMlF5Mk1mR05CRVh3RFNSbk1LRDRsL1QvOEVwOWdwR1R1MXNPdE04dkxReFFhVS9kV3hpSy85Z1VuYUpKdQpwd01ZQnMrV3ZScG1hRENwQlZLOG15MXU1YUxkSkduQVo2MlQwTDR0T1dpby9aY2drb3pBYUdZRGhLY0U3S3lhCkhsSWtVM2NpU2ZZeTIxdHdOaWRwdnpjUUNqUUJROExrdlJqTGNOVnVsaVgrU1lXNUVCbURiZFFJMHpLNklxMzcKRjVoZTMyMDR6RXRCU09JTnlhdUpTajZkdk9IZ1V5akl1bm5BZ1BBajJQTEQybkhuQTBTMEFtSnREUTU4a1hidwpxREVnSktxSStxa0Jza2xCNkhFUExLTXNxMWtKSlE9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("authorityKeyIdentifier");
+
+const parsed =
+  extension !== undefined &&
+  extension.keyIdentifier === "0f42a776a9dfe54b93877831f18707500da93fab";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..a535d5a 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,12 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'authorityKeyIdentifier') {
++      // handle authorityKeyIdentifier
++      var ev = asn1.fromDer(e.value);
++      for(var aki = 0; aki < ev.value.length; ++aki) {
++        var field = ev.value[aki];
++        // keyIdentifier is the only field this parser reads
++        if(field.type === 0) {
++          e.keyIdentifier = forge.util.bytesToHex(field.value);
++        }
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
+  {
+    name: "node-forge",
+    version: "1.2.1",
+    file: "lib/x509.js",
+    line: 1631,
+    project: "node-forge",
+    slug: "node-forge-certificate-policies-unparsed",
+    title: "a Certificate Policies extension was named but never decoded",
+    summary:
+      "`certificateFromPem` recognised the Certificate Policies extension and kept its critical flag but not the policy identifiers it carries, so the policies a certificate asserts were only present as raw DER.",
+    example:
+      "The extension lists the policy identifiers under which a certificate was issued, and a verifier compares them with the policies it accepts before trusting a chain. The parser decodes key usage, basic constraints, alternative names and key identifiers; for certificate policies it kept `{id, critical, value, name}`, so the identifiers could not be read through the parsed view.",
+    cause:
+      "`certificateExtensionFromAsn1` had no branch for the extension. The fix decodes the sequence, takes the identifier from each policy information entry and records it as `policyIdentifier`, leaving the qualifiers in the raw value.",
+    action: "readPolicies()",
+    observation: "parsed",
+    actual: false,
+    expected: true,
+    invariant: "readsPolicies",
+    property:
+      "The record parses an embedded certificate that asserts the policy `1.2.3.4` and reads the extension. `readsPolicies` requires exactly that policy identifier to be returned.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parsed = FALSE
+
+State 2: <readPolicies>
+/\ tested = TRUE
+/\ parsed = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parsed = false;
+
+export const readPolicies = () => {
+  tested = true;
+  parsed = outputs.parsed === true;
+};
+
+export const readsPolicies = () => !tested || parsed;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const forge = require("./package/lib/index.js");
+
+const pem = Buffer.from(
+  "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVZakNDQTBxZ0F3SUJBZ0lDQVA4d0RRWUpLb1pJaHZjTkFRRUxCUUF3Y3pFZk1CMEdBMVVFQXd3V1ZWUkcKT0RwQ3c0UEN2R05vWlhJdVpYaGhiWEJzWlRFWk1CY0dBMVVFQ2d3UVZWUkdPRHBVdzRQQ3EzTjBJRTl5WnpFVApNQkVHQTFVRUN3d0tVR3hoYVc0Z1ZXNXBkREVnTUI0R0NTcUdTSWIzRFFFSkFSWVJZV1J0YVc1QVpYaGhiWEJzClpTNWpiMjB3SGhjTk1qWXhNakUxTURJek1ETTJXaGNOTXpZeE1qRTBNREl6TURNMldqQnpNUjh3SFFZRFZRUUQKREJaVlZFWTRPa0xEZzhLOFkyaGxjaTVsZUdGdGNHeGxNUmt3RndZRFZRUUtEQkJWVkVZNE9sVERnOEtyYzNRZwpUM0puTVJNd0VRWURWUVFMREFwUWJHRnBiaUJWYm1sME1TQXdIZ1lKS29aSWh2Y05BUWtCRmhGaFpHMXBia0JsCmVHRnRjR3hsTG1OdmJUQ0NBU0l3RFFZSktvWklodmNOQVFFQkJRQURnZ0VQQURDQ0FRb0NnZ0VCQUtTTUJlSmUKL1RGTVprRW53RTVYSE1aTXFCYmxGWmoyZ20wUWs4NzUzaUtIaVI0WE5OUm5Rcm9vR0JOMTBLOFlGTGtON21XdgpLVHZJaW9KQ1RZSzdyaWU4c0JzOWdWMVJtOTduMFRyNGJrd0ErQzBFdE01ZU5aWUVianlQa200ZTBsOFB1ekY0CkFuTFZiN3VhWUc1N2YyV3dmM2pmY3RkSnE4OUtXVGZNVXJHT3dsM0FYakFnK0NiTUtKZlV2ZWdqbUk5M0ZQUVUKRTNFTUxXV1ZjOGF0U3ZTRUJObk9JeVR3MTI2UjhHMXZUWkhpVHFjRkV2QitZaVlSamRySXMyMkRkZ0J3OVNXcAp4OHJGeEd3YlBWZkdXQkwybVBCNTZJREo5b2ZCdk1USU5VM0hiNkVJZTV6R096R0VhWHpvWTVpdzVrS2gxS0pJCnd6SUxNUVFPeEhQVGJXRUNBd0VBQWFPQi96Q0IvREJyQmdOVkhSRUVaREJpZ2cwcUxtVjRZVzF3YkdVdVkyOXQKZ2c5aXc3eGphR1Z5TG1WNFlXMXdiR1dIQk1BQUFnZUhFQ0FCRGJnQUFBQUFBQUFBQUFBQUFBR0JFV0ZrYldsdQpRR1Y0WVcxd2JHVXVZMjl0aGhWb2RIUndjem92TDJWNFlXMXdiR1V1WTI5dEwzZ3dEZ1lEVlIwUEFRSC9CQVFECkFnV2dNQjBHQTFVZEpRUVdNQlFHQ0NzR0FRVUZCd01CQmdnckJnRUZCUWNEQWpBTUJnTlZIUk1CQWY4RUFqQUEKTUJBR0ExVWRJQVFKTUFjd0JRWURLZ01FTUIwR0ExVWREZ1FXQkJRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrLwpxekFmQmdOVkhTTUVHREFXZ0JRUFFxZDJxZC9sUzVPSGVESHhod2RRRGFrL3F6QU5CZ2txaGtpRzl3MEJBUXNGCkFBT0NBUUVBbk03aVNsUG1nc0RjVnNhVHNjME1UVUFldmIrTy9DcmdhZWprQk5jZzZJaFM0VElsZ3VXVzJpSUIKZTJVMlF5Mk1mR05CRVh3RFNSbk1LRDRsL1QvOEVwOWdwR1R1MXNPdE04dkxReFFhVS9kV3hpSy85Z1VuYUpKdQpwd01ZQnMrV3ZScG1hRENwQlZLOG15MXU1YUxkSkduQVo2MlQwTDR0T1dpby9aY2drb3pBYUdZRGhLY0U3S3lhCkhsSWtVM2NpU2ZZeTIxdHdOaWRwdnpjUUNqUUJROExrdlJqTGNOVnVsaVgrU1lXNUVCbURiZFFJMHpLNklxMzcKRjVoZTMyMDR6RXRCU09JTnlhdUpTajZkdk9IZ1V5akl1bm5BZ1BBajJQTEQybkhuQTBTMEFtSnREUTU4a1hidwpxREVnSktxSStxa0Jza2xCNkhFUExLTXNxMWtKSlE9PQotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==",
+  "base64",
+).toString();
+const cert = forge.pki.certificateFromPem(pem);
+const extension = cert.getExtension("certificatePolicies");
+
+const parsed =
+  extension !== undefined &&
+  Array.isArray(extension.policies) &&
+  extension.policies.length === 1 &&
+  extension.policies[0].policyIdentifier === "1.2.3.4";
+
+console.log(JSON.stringify({ parsed }));
+`,
+    patch: `diff --git a/lib/x509.js b/lib/x509.js
+index 2877810..c842395 100644
+--- a/lib/x509.js
++++ b/lib/x509.js
+@@ -1629,2 +1629,10 @@ pki.certificateExtensionFromAsn1 = function(ext) {
+       }
++    } else if(e.name === 'certificatePolicies') {
++      // handle certificatePolicies
++      e.policies = [];
++      var ev = asn1.fromDer(e.value);
++      for(var pi = 0; pi < ev.value.length; ++pi) {
++        var information = ev.value[pi].value[0];
++        e.policies.push({policyIdentifier: asn1.derToOid(information.value)});
++      }
+     } else if(e.name === 'subjectKeyIdentifier') {
+`,
+  },
 ];
