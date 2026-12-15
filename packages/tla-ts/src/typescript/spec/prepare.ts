@@ -10,7 +10,12 @@ import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
-import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
+import {
+  getPreparedFacts,
+  noteLetOwners,
+  type LetOwners,
+  type PreparedFacts,
+} from "../../dependencies";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
@@ -454,6 +459,7 @@ const prepareModules = (
       facts: getFacts(definitions),
       letOwners,
       hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
+      hasRuntimeVariables: /\b(?:TLCGet|Trace|CounterExample)\b/.test(valued.text),
       viewTables: isRuntime ? getViewTables(valued) : undefined,
     };
   });
@@ -467,10 +473,15 @@ interface ValueHolder<Plain> {
   value: Plain;
 }
 
+interface FactsHolder {
+  facts: PreparedFacts;
+}
+
 interface PreparedGraph<Plain = Value> {
-  modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "letOwners"> & {
+  modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "facts" | "letOwners"> & {
     levels: LevelsHolder[] | undefined;
     values: Map<Definition, ValueHolder<Plain>>;
+    facts: Map<string, FactsHolder> | undefined;
   })[];
 }
 
@@ -493,8 +504,12 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       values: new Map(
         entries[index].map((entry) => [entry[0], hold({ value: plain[position++] })]),
       ),
-      facts: prepared.facts,
+      facts:
+        prepared.facts === undefined
+          ? undefined
+          : new Map([...prepared.facts].map(([name, facts]) => [name, hold({ facts })])),
       hasLetInstances: prepared.hasLetInstances,
+      hasRuntimeVariables: prepared.hasRuntimeVariables,
       viewTables: prepared.viewTables,
     })),
   };
@@ -503,9 +518,58 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
     graph,
     (holder, key) =>
       (key === "body" && definitions.has(holder)) ||
-      ((key === "levels" || key === "value") && holders.has(holder)),
+      ((key === "levels" || key === "value" || key === "facts") && holders.has(holder)),
   );
 };
+
+class DecodedFacts extends Map<string, PreparedFacts> {
+  readonly #holders: ReadonlyMap<string, FactsHolder>;
+
+  constructor(holders: ReadonlyMap<string, FactsHolder>) {
+    super();
+    this.#holders = holders;
+  }
+
+  override get size() {
+    return this.#holders.size;
+  }
+
+  override has(name: string) {
+    return this.#holders.has(name);
+  }
+
+  override get(name: string) {
+    return this.#holders.get(name)?.facts;
+  }
+
+  #getAll() {
+    const all = new Map<string, PreparedFacts>();
+    for (const [name, holder] of this.#holders) all.set(name, holder.facts);
+    return all;
+  }
+
+  override forEach(
+    callback: (value: PreparedFacts, key: string, map: Map<string, PreparedFacts>) => void,
+  ) {
+    for (const [name, facts] of this.#getAll()) callback(facts, name, this);
+  }
+
+  override entries() {
+    return this.#getAll().entries();
+  }
+
+  override keys() {
+    return this.#holders.keys();
+  }
+
+  override values() {
+    return this.#getAll().values();
+  }
+
+  override [Symbol.iterator]() {
+    return this.entries();
+  }
+}
 
 class DecodedValues extends Map<Definition, Value> {
   readonly #holders: ReadonlyMap<Definition, ValueHolder<Value>>;
@@ -608,15 +672,8 @@ const readPreparedModules = (encoded: EncodedGraph): PreparedModule[] => {
         ),
       );
     const values = new DecodedValues(prepared.values);
-    return prepared.viewTables === undefined
-      ? {
-          ...prepared,
-          letOwners,
-          tokens: tokenize(prepared.text),
-          levels,
-          values: new Map(values),
-        }
-      : { ...prepared, letOwners, tokens: [], levels, values };
+    const facts = prepared.facts === undefined ? undefined : new DecodedFacts(prepared.facts);
+    return { ...prepared, letOwners, tokens: [], levels, values, facts };
   });
 };
 
@@ -723,7 +780,11 @@ const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime
   const getView = createModuleView(parts.modules[parts.modules.length - 1]);
   return {
     modules: parts.modules.slice(0, -1),
-    getView: (names, leaves) => ({ ...getView(names, leaves), view: { names, leaves } }),
+    getView: (names, leaves) => {
+      const viewed = getView(names, leaves);
+      viewed.view = { names, leaves };
+      return viewed;
+    },
     names: new Set(
       parts.modules.flatMap((prepared) =>
         [

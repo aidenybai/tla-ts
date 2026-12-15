@@ -84,6 +84,8 @@ export interface PreparedModule {
   letOwners?: LetOwners;
   /** @internal Whether a LET of the module instantiates a module, as the build found. */
   hasLetInstances?: boolean;
+  /** @internal Whether the module's source mentions any TLC runtime variable name. */
+  hasRuntimeVariables?: boolean;
   /** @internal The module's definitions whose literals are all TLC's integers, as a compile found. */
   checkedLiterals?: ReadonlySet<Definition>;
   /** @internal The tables of the module's views, which the build records. */
