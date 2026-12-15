@@ -1223,6 +1223,16 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("binds each record of a set whose loop adds a record that sorts before the others", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE net\nInit == net = {[k |-> 2], [k |-> 3]}\nNext == \\E m \\in net : m.k >= 2 /\\ net' = (net \\ {m}) \\cup {[k |-> m.k - 2]}\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [5, 4, 3] });
+  });
+
   it("compiles application, EXCEPT and @@ on functions of tuples and of more than 16 integers past a mask", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "KeyedFunctions"))).toEqual({
       isTierDeclined: false,

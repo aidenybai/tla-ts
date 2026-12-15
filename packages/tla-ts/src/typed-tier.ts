@@ -1212,6 +1212,11 @@ class RecPool {
           this.rankTable3[mask >>> 24];
   }
 
+  getFirstId(mask: number): number {
+    const ranked = this.rankMask(mask);
+    return this.order[31 - Math.clz32(ranked & -ranked)];
+  }
+
   bitIds(mask: number): number[] {
     const ranked = this.rankMask(mask);
     const ids: number[] = [];
@@ -4261,8 +4266,9 @@ const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
   if (isRecMask(set.type, program.plains)) {
-    const poolIndex = getRecPoolIndex(set.type, program.plains);
-    return `for (let ${mask} = RP[${poolIndex}].rankMask(${set.emit()}), ${name}; ${mask} !== 0 && ((${name} = RP[${poolIndex}].records[RP[${poolIndex}].order[31 - Math.clz32(${mask} & -${mask})]]), true); ${mask} &= ${mask} - 1)`;
+    const pool = `RP[${getRecPoolIndex(set.type, program.plains)}]`;
+    const id = getName(program, "j");
+    return `for (let ${mask} = ${set.emit()}, ${id}, ${name}; ${mask} !== 0 && ((${id} = ${pool}.getFirstId(${mask})), (${name} = ${pool}.records[${id}]), true); ${mask} ^= 1 << ${id})`;
   }
   if (isStrMask(set.type, program.plains)) {
     return `for (let ${mask} = H.rankMask(R, ${set.emit()}), ${name}; ${mask} !== 0 && ((${name} = RI[31 - Math.clz32(${mask} & -${mask})]), true); ${mask} &= ${mask} - 1)`;
