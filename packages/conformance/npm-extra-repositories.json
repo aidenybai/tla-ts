@@ -1963,5 +1963,25 @@
     "name": "pathregexp-match-old",
     "repository": "https://github.com/pillarjs/path-to-regexp.git",
     "commit": "fa86f5718a587553ac87bf293ef553fc41b8c7c5"
+  },
+  {
+    "name": "nunjucks-urlize-old",
+    "repository": "https://github.com/mozilla/nunjucks.git",
+    "commit": "86a77f49da4779d55414d8337e1a4d7ec7582da5"
+  },
+  {
+    "name": "nunjucks-loader-old",
+    "repository": "https://github.com/mozilla/nunjucks.git",
+    "commit": "86a77f49da4779d55414d8337e1a4d7ec7582da5"
+  },
+  {
+    "name": "rxjs-merge-zero-old",
+    "repository": "https://github.com/ReactiveX/rxjs.git",
+    "commit": "e5351d02e225e275ac0e497c7b66eaa5f0c88791"
+  },
+  {
+    "name": "rxjs-buffer-zero-old",
+    "repository": "https://github.com/ReactiveX/rxjs.git",
+    "commit": "e5351d02e225e275ac0e497c7b66eaa5f0c88791"
   }
 ]

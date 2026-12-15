@@ -294734,4 +294734,306 @@ index dce454a..1a3da09 100644
          } else {
 `,
   },
+  {
+    name: "nunjucks-urlize-old",
+    version: "3.2.4",
+    file: "nunjucks/src/filters.js",
+    line: 594,
+    project: "nunjucks",
+    slug: "nunjucks-urlize-escape",
+    title: "a quote in a url passed to the url filter breaks out of the link attribute",
+    summary:
+      "the url filter builds its anchor from the raw value, putting the text into the attribute and into the link body with no escaping, and it returns a plain string, so a caller that wants a usable link under autoescaping marks the result safe and a quote in the value then closes the attribute. A url that carries a quote and a script element puts that element into the page as markup. No CVE covers 3.2.4.",
+    example:
+      "the record renders one hostile url whose value holds a quote and a script element, then five ordinary values including a plain link, an email address, a truncated link and markup in ordinary text. On 3.2.4 the hostile value closes the attribute; with the record's patch it stays inside, and the five ordinary renders keep their output.",
+    cause:
+      "the four branches interpolate the raw url and the raw short text into the tag. The patch escapes both halves before interpolation, so only values carrying an ampersand, quote, apostrophe or angle bracket change.",
+    action: "EscapesUrl()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "escapesUrl",
+    property:
+      "the record renders six values through the url filter, and `escapesUrl` requires the hostile value to stay inside the attribute while the plain, link, email, truncated and markup renders keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <EscapesUrl>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "nunjucks/index.js",
+    dependencies: ["a-sync-waterfall@1.0.1", "asap@2.0.6", "chokidar@4.0.3"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const EscapesUrl = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const escapesUrl = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const nunjucks = loaded.default ?? loaded;
+
+const env = new nunjucks.Environment(null, { autoescape: true });
+const render = (template, value) => env.renderString(template, { v: value });
+
+const hostile = 'http://example.test/a"><script>alert(1)</script>';
+const hostileOutput = render("{{ v | urlize | safe }}", hostile);
+
+const isLeaked = hostileOutput.includes("<script>");
+const isFixed =
+  hostileOutput.includes("<script>") === false &&
+  hostileOutput.includes('href="http://example.test/a&quot;&gt;');
+
+const isPlain = render("{{ v | urlize | safe }}", "hello world") === "hello world";
+const isLink =
+  render("{{ v | urlize | safe }}", "http://example.test/ok") ===
+  '<a href="http://example.test/ok">http://example.test/ok</a>';
+const isMail =
+  render("{{ v | urlize | safe }}", "ada@example.test") ===
+  '<a href="mailto:ada@example.test">ada@example.test</a>';
+const isTruncated =
+  render("{{ v | urlize(4) | safe }}", "http://example.test/ok") ===
+  '<a href="http://example.test/ok">http</a>';
+const isMarkup = render("{{ v | urlize | safe }}", "<b>what up</b>") === "<b>what up</b>";
+
+const controls = isPlain && isLink && isMail && isTruncated && isMarkup;
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/nunjucks/src/filters.js b/nunjucks/src/filters.js
+index c7e3146..f6fb0cf 100644
+--- a/nunjucks/src/filters.js
++++ b/nunjucks/src/filters.js
+@@ -590,2 +590,4 @@ function urlize(str, length, nofollow) {
+     var shortUrl = possibleUrl.substr(0, length);
++    var href = lib.escape(possibleUrl);
++    var shortText = lib.escape(shortUrl);
+ 
+@@ -593,3 +595,3 @@ function urlize(str, length, nofollow) {
+     if (httpHttpsRe.test(possibleUrl)) {
+-      return \`<a href="\${possibleUrl}"\${noFollowAttr}>\${shortUrl}</a>\`;
++      return \`<a href="\${href}"\${noFollowAttr}>\${shortText}</a>\`;
+     }
+@@ -598,3 +600,3 @@ function urlize(str, length, nofollow) {
+     if (wwwRe.test(possibleUrl)) {
+-      return \`<a href="http://\${possibleUrl}"\${noFollowAttr}>\${shortUrl}</a>\`;
++      return \`<a href="http://\${href}"\${noFollowAttr}>\${shortText}</a>\`;
+     }
+@@ -603,3 +605,3 @@ function urlize(str, length, nofollow) {
+     if (emailRe.test(possibleUrl)) {
+-      return \`<a href="mailto:\${possibleUrl}">\${possibleUrl}</a>\`;
++      return \`<a href="mailto:\${href}">\${href}</a>\`;
+     }
+@@ -608,3 +610,3 @@ function urlize(str, length, nofollow) {
+     if (tldRe.test(possibleUrl)) {
+-      return \`<a href="http://\${possibleUrl}"\${noFollowAttr}>\${shortUrl}</a>\`;
++      return \`<a href="http://\${href}"\${noFollowAttr}>\${shortText}</a>\`;
+     }
+`,
+  },
+  {
+    name: "rxjs-merge-zero-old",
+    version: "7.8.2",
+    file: "src/internal/operators/mergeInternals.ts",
+    line: 53,
+    project: "rxjs",
+    slug: "rxjs-merge-concurrency-zero",
+    title: "a concurrency of zero leaves every merge operator open forever",
+    summary:
+      "the merge operators accept a concurrency of zero, then buffer every source value without ever starting an inner subscription, so the stream emits nothing and never completes. A promise waiting for the first value never settles and the subscription stays open, and a limit computed as zero silently empties the pipeline. No CVE covers 7.8.2.",
+    example:
+      "the record runs the merge, flatten, scan and expand operators with a concurrency of zero and waits for completion, then runs four controls with ordinary limits. On 7.8.2 every zero case stays pending; with the record's patch they emit their values and complete, and the four controls keep their counts.",
+    cause:
+      "an inner subscription starts only while the active count is below the limit, and at zero nothing drains the buffer. The patch treats a limit below one as unbounded, as the expand operator already does.",
+    action: "runPipeline()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "completesAtZero",
+    property:
+      "the record runs eight pipelines, and `completesAtZero` requires every zero case to emit and complete while the four ordinary limits keep their counts.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <runPipeline>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const runPipeline = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const completesAtZero = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { expand, mergeAll, mergeMap, mergeScan, of } = loaded;
+
+const run = (build) => {
+  let count = 0;
+  let didComplete = false;
+  build().subscribe({ next: () => { count++; }, complete: () => { didComplete = true; } });
+  return didComplete ? "completed " + count : "pending " + count;
+};
+
+const zero = [
+  run(() => of(1, 2).pipe(mergeMap((value) => of(value), 0))),
+  run(() => of(of(1), of(2)).pipe(mergeAll(0))),
+  run(() => of(1, 2).pipe(mergeScan((total, value) => of(total + value), 0, 0))),
+  run(() => of(1).pipe(expand((value) => (value < 3 ? of(value + 1) : of()), 0))),
+];
+
+const controls = [
+  run(() => of(1, 2).pipe(mergeMap((value) => of(value), 1))),
+  run(() => of(of(1), of(2)).pipe(mergeAll())),
+  run(() => of(1, 2).pipe(mergeScan((total, value) => of(total + value), 0))),
+  run(() => of(1).pipe(mergeMap((value) => of(value)))),
+];
+
+const leaked = zero.some((result) => result.startsWith("pending"));
+const fixed = zero[0] === "completed 2" && zero[1] === "completed 2" && zero[2] === "completed 2" && zero[3] === "completed 3";
+const isControlOk = controls[0] === "completed 2" && controls[1] === "completed 2" && controls[2] === "completed 2" && controls[3] === "completed 1";
+
+console.log(JSON.stringify({ leaked, fixed, controls: isControlOk }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/internal/operators/mergeInternals.ts b/src/internal/operators/mergeInternals.ts
+index dab3a2b4d..44b0e9ef5 100644
+--- a/src/internal/operators/mergeInternals.ts
++++ b/src/internal/operators/mergeInternals.ts
+@@ -30,2 +30,4 @@ export function mergeInternals<T, R>(
+ ) {
++  concurrent = concurrent > 0 ? concurrent : Infinity;
++
+   // Buffered values, in the event of going over our concurrency limit
+`,
+  },
+  {
+    name: "rxjs-buffer-zero-old",
+    version: "7.8.2",
+    file: "src/internal/operators/bufferCount.ts",
+    line: 60,
+    project: "rxjs",
+    slug: "rxjs-buffer-count-zero",
+    title: "a buffer size or start interval of zero discards the whole stream",
+    summary:
+      "a buffer size of zero and a start interval of zero subscribe to the source, open no buffer, emit nothing and complete, so every value is discarded with no error. A batch size computed as zero therefore empties the pipeline without a signal, while a negative size is just as silently accepted. No CVE covers 7.8.2.",
+    example:
+      "the record buffers three values with a zero size, a zero start interval and a negative size, then with three ordinary shapes. On 7.8.2 the zero forms emit nothing; with the record's patch they raise the out of range error, and the ordinary shapes keep their batches.",
+    cause:
+      "a buffer opens when the count remainder of the start interval is zero, and a zero start makes that remainder not a number, so no buffer ever opens. The patch rejects a size or start interval that is not positive.",
+    action: "bufferBatch()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "handlesZeroCount",
+    property:
+      "the record buffers six streams, and `handlesZeroCount` requires the zero and negative forms to raise the out of range error while the three ordinary shapes keep their batches.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <bufferBatch>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const bufferBatch = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const handlesZeroCount = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { bufferCount, of } = loaded;
+
+const run = (build) => {
+  const buffers = [];
+  let didComplete = false;
+  try {
+    build().subscribe({ next: (buffer) => { buffers.push(buffer); }, complete: () => { didComplete = true; } });
+  } catch (error) {
+    return error.name;
+  }
+  return didComplete ? JSON.stringify(buffers) : "pending";
+};
+
+const zeroSize = run(() => of(1, 2, 3).pipe(bufferCount(0)));
+const zeroEvery = run(() => of(1, 2, 3).pipe(bufferCount(2, 0)));
+const negativeSize = run(() => of(1, 2, 3).pipe(bufferCount(-1)));
+const plain = run(() => of(1, 2, 3).pipe(bufferCount(2)));
+const overlap = run(() => of(1, 2, 3).pipe(bufferCount(2, 1)));
+const spaced = run(() => of(1, 2, 3).pipe(bufferCount(3, 2)));
+
+const leaked = zeroSize === "[]" && zeroEvery === "[]";
+const fixed = zeroSize === "ArgumentOutOfRangeError" && zeroEvery === "ArgumentOutOfRangeError" && negativeSize === "ArgumentOutOfRangeError";
+const controls = plain === "[[1,2],[3]]" && overlap === "[[1,2],[2,3],[3]]" && spaced === "[[1,2,3],[3]]";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/internal/operators/bufferCount.ts b/src/internal/operators/bufferCount.ts
+index 1d82d2c21..25583cfa0 100644
+--- a/src/internal/operators/bufferCount.ts
++++ b/src/internal/operators/bufferCount.ts
+@@ -4,2 +4,3 @@ import { createOperatorSubscriber } from './OperatorSubscriber';
+ import { arrRemove } from '../util/arrRemove';
++import { ArgumentOutOfRangeError } from '../util/ArgumentOutOfRangeError';
+ 
+@@ -57,2 +58,6 @@ import { arrRemove } from '../util/arrRemove';
+ export function bufferCount<T>(bufferSize: number, startBufferEvery: number | null = null): OperatorFunction<T, T[]> {
++  if (!(bufferSize > 0) || (startBufferEvery !== null && !(startBufferEvery > 0))) {
++    throw new ArgumentOutOfRangeError();
++  }
++
+   // If no \`startBufferEvery\` value was supplied, then we're
+`,
+  },
 ];
