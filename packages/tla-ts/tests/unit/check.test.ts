@@ -3532,6 +3532,56 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "RandomElement",
+      "RandomElement(SUBSET (1..5)) # 7",
+      [
+        "line 6, col 8 to line 6, col 48 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 48 of module G: 2",
+        "||line 6, col 17 to line 6, col 44 of module G: 2",
+        "|||line 6, col 31 to line 6, col 43 of module G: 2:64",
+        "||||line 6, col 39 to line 6, col 42 of module G: 2",
+      ],
+    ],
+    [
+      "Permutations",
+      "Permutations(SUBSET {1}) # {}",
+      [
+        "line 6, col 8 to line 6, col 45 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 45 of module G: 2",
+        "||line 6, col 17 to line 6, col 40 of module G: 2",
+        "|||line 6, col 30 to line 6, col 39 of module G: 2:4",
+        "||||line 6, col 37 to line 6, col 39 of module G: 2",
+        "||line 6, col 44 to line 6, col 45 of module G: 2",
+      ],
+    ],
+    [
+      "SetToBag",
+      "SetToBag(SUBSET {1, 2}) # <<>>",
+      [
+        "line 6, col 8 to line 6, col 46 of module G: 2",
+        "|line 6, col 8 to line 6, col 12 of module G: 2",
+        "|line 6, col 17 to line 6, col 46 of module G: 2",
+        "||line 6, col 17 to line 6, col 39 of module G: 2",
+        "|||line 6, col 26 to line 6, col 38 of module G: 2:8",
+        "||||line 6, col 33 to line 6, col 38 of module G: 2",
+        "||line 6, col 43 to line 6, col 46 of module G: 2",
+      ],
+    ],
+  ])(
+    "charges the SUBSET that %s converts as TLC's toSetEnum does",
+    async (_name, conjunct, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE G ----\nEXTENDS TLC, Naturals, Bags\nVARIABLE v\nInit == v \\in 1..2\nNext == v' = 3 - v\nInv == v > 0 /\\ ${conjunct}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
@@ -5539,6 +5589,37 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       ).rejects.toThrow(
         new TlaConfigError(
           `The operator ${conjunct}, which equals ${signature === "" ? "Nat" : `<Java Method: ${signature}>`},\ncannot be used as a spec`,
+        ),
+      );
+    },
+  );
+
+  it.each([
+    [
+      "Trace",
+      "spec",
+      "Spec == x = 0 /\\ Trace /\\ [][x' = x]_x",
+      "SPECIFICATION Spec",
+      "public static tlc2.value.impl.TupleValue tlc2.module.TLCExt.getTrace(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+    [
+      "CounterExample",
+      "property",
+      "Spec == x = 0 /\\ [][x' = x]_x\nProp == []TRUE /\\ CounterExample",
+      "SPECIFICATION Spec\nPROPERTY Prop",
+      "public static tlc2.value.impl.Value tlc2.module.TLCExt.error(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel) throws java.io.IOException",
+    ],
+  ])(
+    "names the Java method a %s conjunct of a %s equals, though the operator reads the behavior",
+    async (conjunct, usage, definitions, config, signature) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals, TLCExt\nVARIABLE x\n${definitions}\n====`,
+          config,
+        }),
+      ).rejects.toThrow(
+        new TlaConfigError(
+          `The operator ${conjunct}, which equals <Java Method: ${signature}>,\ncannot be used as a ${usage}`,
         ),
       );
     },

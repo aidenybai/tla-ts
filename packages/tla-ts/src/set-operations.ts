@@ -22,6 +22,7 @@ import {
   isMixedSet,
   isNormalizedSet,
   isReducibleSet,
+  markSortedSet,
   markStreamedSet,
   setNormalized,
   toFiniteSet,
@@ -59,6 +60,7 @@ const combineReducible = (
   }
   const union: Value[] = [];
   forEachElement(elements, (element) => addBoundedElement(union, element));
+  markSortedSet(other);
   forEachElement(other.kind === "Interval" ? other : toFiniteSet(other).elements, (element) => {
     onDraw?.();
     if (!isElementOf(element, set)) addBoundedElement(union, element);
@@ -109,6 +111,8 @@ export const combineSets = (
         const rightSet = toFiniteSet(finiteRight);
         const merged = merge(leftSet, rightSet);
         if (operator === "\\cup") {
+          // TLC's SetEnumValue#cup and IntervalValue#cup enumerate the right operand, which sorts it in place.
+          markSortedSet(finiteRight);
           const written = getWrittenElements(leftSet);
           const added = getSortedDifference(rightSet, leftSet).elements;
           const isSorted =

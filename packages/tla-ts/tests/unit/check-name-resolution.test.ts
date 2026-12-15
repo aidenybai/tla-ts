@@ -6901,6 +6901,27 @@ describe("name resolution matches SANY", () => {
     );
   });
 
+  it("reports an operator symbol used as a BY or USE fact like SANY", async () => {
+    await expect(
+      checkNames("EXTENDS Naturals\nTHEOREM TRUE\nBY \\cup, \\o\nUSE \\in"),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 4, col 4 to line 4, col 7 of module M",
+          message: "The operator \\union requires 2 arguments.",
+        },
+        {
+          location: "line 4, col 10 to line 4, col 11 of module M",
+          message: "Unknown operator: `\\o'.",
+        },
+        {
+          location: "line 5, col 5 to line 5, col 7 of module M",
+          message: "The operator \\in requires 2 arguments.",
+        },
+      ]),
+    );
+  });
+
   it("reports HIDE facts that name no theorem, assumption or step like SANY", async () => {
     const message =
       "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.";
