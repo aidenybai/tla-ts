@@ -3690,10 +3690,10 @@ const getSubsetsCode = (program: Program, base: Compiled) =>
 
 const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
   getSetElement(base);
-  const isMasked = isMask(base.type, program.plains);
   return {
     element: base.type,
     header: (name) => {
+      const isMasked = isMask(base.type, program.plains);
       const items = getName(program, "a");
       const count = getName(program, "u");
       const all = getName(program, "m");

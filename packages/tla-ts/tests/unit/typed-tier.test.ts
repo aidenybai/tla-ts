@@ -1343,6 +1343,16 @@ describe("typed tier matches TLC", () => {
     ).toEqual({ isTierDeclined: true, counts: [2, 2, 2], message: undefined });
   });
 
+  it("enumerates the SUBSET of a set whose element type a later disjunct widens to model values", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE WidenedSubset ----\nEXTENDS Naturals\nCONSTANTS N\nVARIABLES c, v\nInit == c = {} /\\ v = {}\nNext ==\n  \\/ \\E S \\in SUBSET ({1, 2} \\ c) : c' = v \\cup S /\\ UNCHANGED v\n  \\/ v' = N /\\ UNCHANGED c\n====",
+        config: "CONSTANTS N = {n1}\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [40, 12, 3], message: undefined });
+  });
+
   it("declines a state that holds a SUBSET past -maxSetSize, which TLC stores in a ValueVec of its size", async () => {
     expect(
       await checkOnTier({
