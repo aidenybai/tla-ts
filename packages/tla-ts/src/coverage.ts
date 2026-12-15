@@ -200,15 +200,6 @@ const STANDARD_MODULES = new Set([
 const REGISTER_BITS = 10;
 const REGISTERS = 1 << REGISTER_BITS;
 
-const COMPOSITE_SET_KINDS = new Set<string>([
-  "FunctionSet",
-  "RecordSet",
-  "ProductSet",
-  "FilteredSet",
-  "SetOperation",
-  "SequenceSet",
-]);
-
 export const getCoverageEnvironment = (
   environment: Environment,
   interval: number | undefined,
@@ -219,11 +210,8 @@ export const getCoverageEnvironment = (
     if (typeof set !== "object") return isElementOf(element, set);
     if (set.kind === "Set" && isCostedSet(coverage, element))
       return isElementOfSetLikeTlc(element, set);
-    if (set.kind !== "Subset" && set.kind !== "Union") {
-      return COMPOSITE_SET_KINDS.has(set.kind)
-        ? isElementOfWith(element, set, isMember)
-        : isElementOf(element, set);
-    }
+    if (set.kind !== "Subset" && set.kind !== "Union")
+      return isElementOfWith(element, set, isMember);
     const isDrawnMember = isChargedMember(coverage, element, set);
     if (isDrawnMember !== undefined) return isDrawnMember;
     const isSubset = set.kind === "Subset";

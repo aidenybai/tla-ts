@@ -5680,11 +5680,18 @@ export const isFingerprintedSince = (depth: number) =>
     .slice(depth)
     .some((set) => typeof set === "object" && setTrace.callStack?.sources.has(set) === true);
 
-export const isElementOf = (element: Value, set: Value): boolean => {
+export const isElementOf = (element: Value, set: Value): boolean =>
+  isElementOfWith(element, set, isElementOf);
+
+export const isElementOfWith = (
+  element: Value,
+  set: Value,
+  isMember: typeof isElementOf,
+): boolean => {
   const sets = setTrace.sets;
-  if (sets === undefined) return isElementOfSet(element, set);
+  if (sets === undefined) return isElementOfSet(element, set, isMember);
   sets.push(set);
-  const isElement = isElementOfSet(element, set);
+  const isElement = isElementOfSet(element, set, isMember);
   sets.pop();
   return isElement;
 };
@@ -5703,19 +5710,6 @@ export const getElementIndexLikeTlc = (element: Value, set: SetValue) => {
   const result = searchLikeTlc(element, set.elements);
   sets?.pop();
   return result.isFound ? result.index : -1;
-};
-
-export const isElementOfWith = (
-  element: Value,
-  set: Value,
-  isMember: typeof isElementOf,
-): boolean => {
-  const sets = setTrace.sets;
-  if (sets === undefined) return isElementOfComponents(element, set, isMember);
-  sets.push(set);
-  const isElement = isElementOfComponents(element, set, isMember);
-  sets.pop();
-  return isElement;
 };
 
 const isIntegerInSortedSet = (element: number, set: SetValue) => {
@@ -5761,13 +5755,13 @@ const isModelValueMember = (modelValue: ModelValue, set: Value): false => {
 };
 
 // The common cases stay small enough for V8 to inline.
-const isElementOfSet = (element: Value, set: Value): boolean => {
+const isElementOfSet = (element: Value, set: Value, isMember: typeof isElementOf): boolean => {
   if (typeof element === "number" && typeof set === "object") {
     if (set.kind === "Set" && !isTypedModelValueCreated)
-      return isIntegerInSortedSet(element, set) ?? isElementOfAnySet(element, set);
+      return isIntegerInSortedSet(element, set) ?? isElementOfAnySet(element, set, isMember);
     if (set.kind === "Interval") return element >= set.low && element <= set.high;
   }
-  return isElementOfAnySet(element, set);
+  return isElementOfAnySet(element, set, isMember);
 };
 
 const describeUnenumerableSubsetMember = (element: Value, set: SubsetValue) =>
@@ -5928,8 +5922,15 @@ const describeIntervalMember = (element: Value, set: IntervalValue) =>
 const describeInfiniteSetMember = (element: Value, set: InfiniteSetValue) =>
   `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of ${set.name}.`;
 
-const isElementOfAnySet = (element: Value, set: Value): boolean => {
-  if (!isSetValue(set)) throw createAttemptError(describeNonSetMembership, element, set);
+const areElementsOf = (elements: Value[], set: Value, isMember: typeof isElementOf) => {
+  for (let index = 0; index < elements.length; index++) {
+    if (!isMember(elements[index], set)) return false;
+  }
+  return true;
+};
+
+const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElementOf): boolean => {
+  if (typeof set !== "object") throw createAttemptError(describeNonSetMembership, element, set);
   switch (set.kind) {
     case "Set":
       // TLC's ValueVec#search makes the element the receiver of a sorted set's comparisons, and each member the receiver of an unsorted one's.
@@ -5958,78 +5959,24 @@ const isElementOfAnySet = (element: Value, set: Value): boolean => {
     }
     case "Subset":
       if (typeof element === "object" && element.kind === "Interval") {
-        return isIntervalSubset(element, set.base, isElementOf);
-      }
-      return isReducibleSet(element)
-        ? toFiniteSet(element).elements.every((item) => isElementOf(item, set.base))
-        : isStreamedSubsetMember(element, set, isElementOf);
-    case "FunctionSet": {
-      const range = getFunctionSetMemberRange(element, set);
-      return range !== false && range.every((item) => isElementOf(item, set.range));
-    }
-    case "RecordSet":
-      return isRecordSetMember(element, set, isElementOf);
-    case "ProductSet": {
-      const elements = getProductSetMemberElements(element, set);
-      return (
-        elements !== false && elements.every((item, index) => isElementOf(item, set.factors[index]))
-      );
-    }
-    case "FilteredSet": {
-      if (set.isCached) return isElementOf(element, toFiniteSet(set));
-      const depth = setTrace.sets?.length ?? 0;
-      try {
-        return isElementOf(element, set.base) && set.test(element, true);
-      } catch (error) {
-        if (!isCaughtFilterError(error, depth)) throw error;
-        throw createAttemptError(describeUndecidedFilterMember, element, set);
-      }
-    }
-    case "Union":
-      return isReducibleSet(set.base)
-        ? getUnionMemberSets(set.base).some((inner) => isElementOf(element, inner))
-        : isStreamedUnionMember(element, set, isElementOf);
-    case "SetOperation":
-      if (set.operator === "\\cup")
-        return isElementOf(element, set.left) || isElementOf(element, set.right);
-      return (
-        isElementOf(element, set.left) &&
-        isElementOf(element, set.right) === (set.operator === "\\cap")
-      );
-    case "SequenceSet": {
-      const elements = getSequenceSetMemberElements(element, set);
-      return elements !== false && elements.every((item) => isElementOf(item, set.base));
-    }
-    default:
-      throw createAttemptError(describeNonSetMembership, element, set);
-  }
-};
-
-const isElementOfComponents = (
-  element: Value,
-  set: Value,
-  isMember: typeof isElementOf,
-): boolean => {
-  if (typeof set !== "object") return isElementOfAnySet(element, set);
-  switch (set.kind) {
-    case "Subset":
-      if (typeof element === "object" && element.kind === "Interval") {
         return isIntervalSubset(element, set.base, isMember);
       }
       return isReducibleSet(element)
-        ? toFiniteSet(element).elements.every((item) => isMember(item, set.base))
+        ? areElementsOf(toFiniteSet(element).elements, set.base, isMember)
         : isStreamedSubsetMember(element, set, isMember);
     case "FunctionSet": {
       const range = getFunctionSetMemberRange(element, set);
-      return range !== false && range.every((item) => isMember(item, set.range));
+      return range !== false && areElementsOf(range, set.range, isMember);
     }
     case "RecordSet":
       return isRecordSetMember(element, set, isMember);
     case "ProductSet": {
       const elements = getProductSetMemberElements(element, set);
-      return (
-        elements !== false && elements.every((item, index) => isMember(item, set.factors[index]))
-      );
+      if (elements === false) return false;
+      for (let index = 0; index < elements.length; index++) {
+        if (!isMember(elements[index], set.factors[index])) return false;
+      }
+      return true;
     }
     case "FilteredSet": {
       if (set.isCached) return isMember(element, toFiniteSet(set));
@@ -6041,10 +5988,14 @@ const isElementOfComponents = (
         throw createAttemptError(describeUndecidedFilterMember, element, set);
       }
     }
-    case "Union":
-      return isReducibleSet(set.base)
-        ? getUnionMemberSets(set.base).some((inner) => isMember(element, inner))
-        : isStreamedUnionMember(element, set, isMember);
+    case "Union": {
+      if (!isReducibleSet(set.base)) return isStreamedUnionMember(element, set, isMember);
+      const sets = getUnionMemberSets(set.base);
+      for (let index = 0; index < sets.length; index++) {
+        if (isMember(element, sets[index])) return true;
+      }
+      return false;
+    }
     case "SetOperation":
       if (set.operator === "\\cup")
         return isMember(element, set.left) || isMember(element, set.right);
@@ -6053,10 +6004,10 @@ const isElementOfComponents = (
       );
     case "SequenceSet": {
       const elements = getSequenceSetMemberElements(element, set);
-      return elements !== false && elements.every((item) => isMember(item, set.base));
+      return elements !== false && areElementsOf(elements, set.base, isMember);
     }
     default:
-      return isElementOfAnySet(element, set);
+      throw createAttemptError(describeNonSetMembership, element, set);
   }
 };
 
