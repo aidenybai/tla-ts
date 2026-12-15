@@ -24,11 +24,7 @@ interface ZenonRun {
   formulasCreated: number;
 }
 
-const runZenonParsed = (
-  exprs: Expressions,
-  parsed: Phrase[],
-  options: DecideOptions,
-): ZenonRun => {
+const runZenonParsed = (exprs: Expressions, parsed: Phrase[], options: DecideOptions): ZenonRun => {
   const limits = { deadline: Date.now() + options.timeLimitMs, signal: options.signal };
   const phrases = [...getBuiltInDefinitions(exprs), ...parsed];
   const separated = separate(PREDEFINED_SYMBOLS, phrases);

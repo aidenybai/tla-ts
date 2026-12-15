@@ -303,7 +303,10 @@ const unfold = (
   const body = definition.body;
   const add = (unfolded: Expr): boolean => {
     const rule: Rule = { name: "definition", definition, args: [formula, unfolded] };
-    state.queue = insertNode(state.queue, makeNode([formula], rule, "prop", goalness, [[unfolded]]));
+    state.queue = insertNode(
+      state.queue,
+      makeNode([formula], rule, "prop", goalness, [[unfolded]]),
+    );
     return true;
   };
   if (params.length === 0 && args !== undefined && body.kind === "var")

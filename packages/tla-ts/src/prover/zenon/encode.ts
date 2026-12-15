@@ -3,14 +3,7 @@ import { createContext, getBoundName, popNames, pushName } from "../../obligatio
 import type { Bound, Builtin, Expr, Hyp, Sequent } from "../../obligations/expression";
 import { format, formatDelimited, renderDoc, text, type Doc } from "../../obligations/format";
 import { getUnprintableError, pickle, printFact, splitFirstBound } from "../first-order";
-import {
-  FALSE,
-  GOAL_NAME,
-  TRUE,
-  UNIVERSE,
-  type Expr as ZenonExpr,
-  type Expressions,
-} from "./expr";
+import { FALSE, GOAL_NAME, TRUE, UNIVERSE, type Expr as ZenonExpr, type Expressions } from "./expr";
 import type { Phrase } from "./parse";
 
 const SPACE = format("@ ");
@@ -644,10 +637,7 @@ export const encodeZenonPhrases = (exprs: Expressions, sequent: Sequent): Phrase
           const bound = adjoin(expression.name);
           const body = buildExpr(expression.body);
           popNames(context, 1);
-          return exprs.eapp("TLA.bChoice", [
-            domain,
-            exprs.elam(exprs.evar(bound), UNIVERSE, body),
-          ]);
+          return exprs.eapp("TLA.bChoice", [domain, exprs.elam(exprs.evar(bound), UNIVERSE, body)]);
         }
         const bound = adjoin(expression.name);
         const body = buildExpr(expression.body);

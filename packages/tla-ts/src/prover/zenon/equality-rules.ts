@@ -186,13 +186,9 @@ export const addReflexivity: SearchRule = (context, state, formula, goalness) =>
     if (!context.relations.isReflexive(atom.symbol)) return false;
     state.queue = insertNode(
       state.queue,
-      makeNode(
-        [formula],
-        makeRelationRule("refl", atom.symbol, [left, right]),
-        "arity",
-        goalness,
-        [[exprs.eneq(left, right)]],
-      ),
+      makeNode([formula], makeRelationRule("refl", atom.symbol, [left, right]), "arity", goalness, [
+        [exprs.eneq(left, right)],
+      ]),
     );
     return false;
   }
@@ -206,7 +202,8 @@ export const addReflexivity: SearchRule = (context, state, formula, goalness) =>
     );
     return false;
   }
-  if (left.kind === "meta") state.queue = makeInstance(exprs, state.queue, left.args[0], right, goalness);
+  if (left.kind === "meta")
+    state.queue = makeInstance(exprs, state.queue, left.args[0], right, goalness);
   else if (right.kind === "meta")
     state.queue = makeInstance(exprs, state.queue, right.args[0], left, goalness);
   return false;
@@ -247,8 +244,7 @@ export const addCongruence: SearchRule = (context, state, formula, goalness) => 
   const rightString = getStringValue(right);
   if (leftString !== undefined && rightString !== undefined && leftString !== rightString)
     return false;
-  if (left.kind !== "app" || right.kind !== "app" || left.symbolId !== right.symbolId)
-    return false;
+  if (left.kind !== "app" || right.kind !== "app" || left.symbolId !== right.symbolId) return false;
   if (left.args.length !== right.args.length) return false;
   state.queue = insertNode(
     state.queue,

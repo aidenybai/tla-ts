@@ -373,12 +373,7 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
         }
         return getInfo(3, 2);
       }
-      return applyOperatorExprs(
-        scope,
-        getLevelInfo(scope, operator),
-        expression.args,
-        expression,
-      );
+      return applyOperatorExprs(scope, getLevelInfo(scope, operator), expression.args, expression);
     }
     case "Sequent": {
       const context = getContextLevel(scope, expression.sequent.context);
