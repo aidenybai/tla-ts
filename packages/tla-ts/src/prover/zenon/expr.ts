@@ -497,14 +497,39 @@ export const createExpressions = () => {
   const metaExprs: (MetaExpr | undefined)[] = [];
   const binaryInterned = new Map<number, BinaryExpr[]>();
   const symbolIds = new Map<string, number>();
-  let appMask = 4095;
-  let appKeys = new Int32Array(4096);
-  let appValues: (AppExpr | undefined)[] = Array.from({ length: 4096 });
+  let appMask = 1023;
+  let appKeys = new Int32Array(1024);
+  let appValues: (AppExpr | undefined)[] = Array.from({ length: 1024 });
   let appCount = 0;
+  let binMask = 4095;
+  let binSym = new Int32Array(4096);
+  let binA = new Int32Array(4096);
+  let binB = new Int32Array(4096);
+  let binVal: (AppExpr | undefined)[] = Array.from({ length: 4096 });
+  let binCount = 0;
   let nextId = FALSE.id + 1;
   let createdCount = 0;
   // Zenon's Ext_focal takes the first five fresh names at startup, so the first name Zenon gives out is zenon_Vf.
   let nameIndex = 5;
+
+  const EQ_ID = 16;
+  const IN_ID = 17;
+  const FAPPLY_ID = 18;
+  const STRING_ID = 19;
+  const DOMAIN_ID = 20;
+  const SUBSETEQ_ID = 21;
+  const CUP_ID = 22;
+  const CAP_ID = 23;
+  const SETMINUS_ID = 24;
+  symbolIds.set("=", EQ_ID);
+  symbolIds.set("TLA.in", IN_ID);
+  symbolIds.set("TLA.fapply", FAPPLY_ID);
+  symbolIds.set("$string", STRING_ID);
+  symbolIds.set("TLA.DOMAIN", DOMAIN_ID);
+  symbolIds.set("TLA.subseteq", SUBSETEQ_ID);
+  symbolIds.set("TLA.cup", CUP_ID);
+  symbolIds.set("TLA.cap", CAP_ID);
+  symbolIds.set("TLA.setminus", SETMINUS_ID);
 
   const growApps = () => {
     const oldKeys = appKeys;
@@ -527,7 +552,41 @@ export const createExpressions = () => {
     appValues = nextValues;
   };
 
+  const growBinApps = () => {
+    const oldSym = binSym;
+    const oldA = binA;
+    const oldB = binB;
+    const oldVal = binVal;
+    const nextSize = oldSym.length * 2;
+    const mask = nextSize - 1;
+    const nextSym = new Int32Array(nextSize);
+    const nextA = new Int32Array(nextSize);
+    const nextB = new Int32Array(nextSize);
+    const nextVal: (AppExpr | undefined)[] = Array.from({ length: nextSize });
+    for (let index = 0; index < oldSym.length; index++) {
+      const sym = oldSym[index];
+      if (sym === 0) continue;
+      const a = oldA[index];
+      const b = oldB[index];
+      let slot = (Math.imul(Math.imul(sym, FNV_PRIME) ^ a, FNV_PRIME) ^ b) & mask;
+      while (nextSym[slot] !== 0) slot = (slot + 1) & mask;
+      nextSym[slot] = sym;
+      nextA[slot] = a;
+      nextB[slot] = b;
+      nextVal[slot] = oldVal[index];
+    }
+    binMask = mask;
+    binSym = nextSym;
+    binA = nextA;
+    binB = nextB;
+    binVal = nextVal;
+  };
+
   const getSymbolId = (symbol: string) => {
+    if (symbol === "=") return EQ_ID;
+    if (symbol === "TLA.in") return IN_ID;
+    if (symbol === "TLA.fapply") return FAPPLY_ID;
+    if (symbol === "$string") return STRING_ID;
     const known = symbolIds.get(symbol);
     if (known !== undefined) return known;
     const created = symbolIds.size + 16;
@@ -725,22 +784,20 @@ export const createExpressions = () => {
     return result;
   };
 
-  const eapp2 = (symbol: string, first: Expr, second: Expr): AppExpr => {
-    const symbolId = getSymbolId(symbol);
-    const key = Math.imul(Math.imul(symbolId, FNV_PRIME) ^ first.id, FNV_PRIME) ^ second.id;
-    const mask = appMask;
-    let slot = key & mask;
+  const eapp2ById = (symbol: string, symbolId: number, first: Expr, second: Expr): AppExpr => {
+    const firstId = first.id;
+    const secondId = second.id;
+    const mask = binMask;
+    const syms = binSym;
+    const as = binA;
+    const bs = binB;
+    let slot = (Math.imul(Math.imul(symbolId, FNV_PRIME) ^ firstId, FNV_PRIME) ^ secondId) & mask;
     for (;;) {
-      const inner = appValues[slot];
-      if (inner === undefined) break;
-      if (
-        appKeys[slot] === key &&
-        inner.symbolId === symbolId &&
-        inner.args.length === 2 &&
-        inner.args[0] === first &&
-        inner.args[1] === second
-      ) {
-        return inner;
+      const storedSym = syms[slot];
+      if (storedSym === 0) break;
+      if (storedSym === symbolId && as[slot] === firstId && bs[slot] === secondId) {
+        const found = binVal[slot];
+        if (found !== undefined) return found;
       }
       slot = (slot + 1) & mask;
     }
@@ -771,25 +828,26 @@ export const createExpressions = () => {
       taus: first.taus > second.taus ? first.taus : second.taus,
       metas,
     };
-    appKeys[slot] = key;
-    appValues[slot] = result;
-    if (++appCount * 2 > mask) growApps();
+    syms[slot] = symbolId;
+    as[slot] = firstId;
+    bs[slot] = secondId;
+    binVal[slot] = result;
+    if (++binCount * 2 > mask) growBinApps();
     createdCount++;
     return result;
   };
 
+  const eapp2 = (symbol: string, first: Expr, second: Expr): AppExpr =>
+    eapp2ById(symbol, getSymbolId(symbol), first, second);
+
   const eapp = (symbol: string, args: Expr[]): AppExpr => {
-    const symbolId = getSymbolId(symbol);
     const length = args.length;
+    if (length === 2) return eapp2ById(symbol, getSymbolId(symbol), args[0], args[1]);
+    if (length === 1) return eapp1(symbol, args[0]);
+    const symbolId = getSymbolId(symbol);
     let key = symbolId;
-    if (length === 2) {
-      key = Math.imul(Math.imul(key, FNV_PRIME) ^ args[0].id, FNV_PRIME) ^ args[1].id;
-    } else if (length === 1) {
-      key = Math.imul(key, FNV_PRIME) ^ args[0].id;
-    } else {
-      for (let index = 0; index < length; index++) {
-        key = Math.imul(key, FNV_PRIME) ^ args[index].id;
-      }
+    for (let index = 0; index < length; index++) {
+      key = Math.imul(key, FNV_PRIME) ^ args[index].id;
     }
     const mask = appMask;
     let slot = key & mask;
@@ -797,22 +855,17 @@ export const createExpressions = () => {
       const inner = appValues[slot];
       if (inner === undefined) break;
       if (appKeys[slot] === key && inner.symbolId === symbolId && inner.args.length === length) {
-        if (length === 2) {
-          if (inner.args[0] === args[0] && inner.args[1] === args[1]) return inner;
-        } else if (length === 1) {
-          if (inner.args[0] === args[0]) return inner;
-        } else if (length === 0) {
+        if (length === 0) {
           return inner;
-        } else {
-          let isSame = true;
-          for (let argIndex = 0; argIndex < length; argIndex++) {
-            if (inner.args[argIndex] !== args[argIndex]) {
-              isSame = false;
-              break;
-            }
-          }
-          if (isSame) return inner;
         }
+        let isSame = true;
+        for (let argIndex = 0; argIndex < length; argIndex++) {
+          if (inner.args[argIndex] !== args[argIndex]) {
+            isSame = false;
+            break;
+          }
+        }
+        if (isSame) return inner;
       }
       slot = (slot + 1) & mask;
     }
@@ -976,7 +1029,7 @@ export const createExpressions = () => {
             const second = visit(args[1]);
             return first === args[0] && second === args[1]
               ? current
-              : eapp2(current.symbol, first, second);
+              : eapp2ById(current.symbol, current.symbolId, first, second);
           }
           if (args.length === 1) {
             const first = visit(args[0]);
