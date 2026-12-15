@@ -277350,4 +277350,1216 @@ index 7607919..b82e35f 100644
    }
 `,
   },
+  {
+    name: "jszip-zip64-old",
+    version: "3.10.2",
+    file: "lib/zipEntries.js",
+    line: 90,
+    project: "jszip",
+    slug: "jszip-zip64-extensible-data",
+    title: "a valid zip64 archive with an extensible data sector is rejected as corrupt",
+    summary:
+      "the zip64 end record parser loops over the record's extensible data sector but never advances its cursor, so it keeps reading fields past the record into the following locator and end record and then aborts with a corrupt zip error. Any zip64 archive that populates the extensible data sector is unreadable, and a crafted archive can force the rejection at will. No CVE covers 3.10.2.",
+    example:
+      "the record loads a plain archive and the same archive rewritten with a zip64 end record that carries seven bytes of extensible data. On 3.10.2 the plain archive yields its text and the zip64 archive throws; with the record's patch both load and yield the text. The record's patch also reads the field length as two bytes and checks it against the record.",
+    cause:
+      "the loop cursor starts at zero and is never incremented, so the loop condition never changes and the reader walks past the record until the data runs out, and the four byte length it reads is trusted over the buffer. The patch advances the cursor, reads the two byte length the format uses, and stops when a field would overrun the record.",
+    action: "LoadZip64Archive()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noRejectedArchive",
+    property:
+      "the record loads a plain archive and a zip64 archive with an extensible data sector, and `noRejectedArchive` requires both to load and yield their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <LoadZip64Archive>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-jszip.js",
+    dependencies: [
+      "pako@1.0.5",
+      "lie@3.3.0",
+      "readable-stream@2.3.6",
+      "immediate@3.0.6",
+      "core-util-is@1.0.2",
+      "inherits@2.0.3",
+      "isarray@1.0.0",
+      "safe-buffer@5.1.1",
+      "util-deprecate@1.0.2",
+      "setimmediate@1.0.5",
+      "process-nextick-args@2.0.0",
+      "string_decoder@1.1.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const LoadZip64Archive = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noRejectedArchive = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const JSZip = loaded.default ?? loaded;
+
+const buildPlain = async () => {
+  const zip = new JSZip();
+  zip.file("hello.txt", "hello world");
+  return Buffer.from(await zip.generateAsync({ type: "nodebuffer", compression: "STORE" }));
+};
+
+const buildZip64 = async () => {
+  const base = await buildPlain();
+  const endOffset = base.length - 22;
+  const directorySize = base.readUInt32LE(endOffset + 12);
+  const directoryOffset = base.readUInt32LE(endOffset + 16);
+  const records = base.readUInt16LE(endOffset + 10);
+  const directory = base.subarray(directoryOffset, directoryOffset + directorySize);
+
+  const extensible = Buffer.from([0x99, 0x99, 0x03, 0x00, 0x61, 0x62, 0x63]);
+  const zip64End = Buffer.alloc(56 + extensible.length);
+  zip64End.writeUInt32LE(0x06064b50, 0);
+  zip64End.writeBigUInt64LE(BigInt(44 + extensible.length), 4);
+  zip64End.writeUInt16LE(45, 12);
+  zip64End.writeUInt16LE(45, 14);
+  zip64End.writeBigUInt64LE(BigInt(records), 24);
+  zip64End.writeBigUInt64LE(BigInt(records), 32);
+  zip64End.writeBigUInt64LE(BigInt(directorySize), 40);
+  zip64End.writeBigUInt64LE(BigInt(directoryOffset), 48);
+  extensible.copy(zip64End, 56);
+
+  const locator = Buffer.alloc(20);
+  locator.writeUInt32LE(0x07064b50, 0);
+  locator.writeBigUInt64LE(BigInt(endOffset), 8);
+  locator.writeUInt32LE(1, 16);
+
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0xffff, 10);
+  end.writeUInt32LE(0xffffffff, 12);
+  end.writeUInt32LE(0xffffffff, 16);
+
+  return Buffer.concat([base.subarray(0, directoryOffset), directory, zip64End, locator, end]);
+};
+
+const readEntry = async (archive) => {
+  const zip = await JSZip.loadAsync(archive);
+  return zip.file("hello.txt").async("string");
+};
+
+let controlText = null;
+try {
+  controlText = await readEntry(await buildPlain());
+} catch (error) {
+  controlText = null;
+}
+
+let zip64Text = null;
+try {
+  zip64Text = await readEntry(await buildZip64());
+} catch (error) {
+  zip64Text = null;
+}
+
+const controls = controlText === "hello world";
+const fixed = zip64Text === "hello world";
+console.log(JSON.stringify({ leaked: !fixed, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/zipEntries.js b/lib/zipEntries.js
+index 13cb477..727cd24 100644
+--- a/lib/zipEntries.js
++++ b/lib/zipEntries.js
+@@ -89,5 +89,8 @@ ZipEntries.prototype = {
+             extraFieldValue;
+-        while (index < extraDataSize) {
++        while (index + 4 <= extraDataSize) {
+             extraFieldId = this.reader.readInt(2);
+-            extraFieldLength = this.reader.readInt(4);
++            extraFieldLength = this.reader.readInt(2);
++            if (index + 4 + extraFieldLength > extraDataSize) {
++                break;
++            }
+             extraFieldValue = this.reader.readData(extraFieldLength);
+@@ -98,2 +101,3 @@ ZipEntries.prototype = {
+             };
++            index += 4 + extraFieldLength;
+         }
+`,
+  },
+  {
+    name: "exceljs-string-old",
+    version: "4.4.0",
+    file: "lib/xlsx/xform/sheet/cell-xform.js",
+    line: 444,
+    project: "exceljs",
+    slug: "exceljs-shared-string-index",
+    title: "a cell that indexes past the shared string table aborts the whole import",
+    summary:
+      "a cell of shared string type carries only an index into the workbook's shared string table, and the reader looks the index up with no bounds check and then dereferences the result, so a single dangling index aborts the whole import with an uncaught type error. One bad cell anywhere in a worksheet discards every other cell in the file, and a crafted or truncated workbook can trigger it deliberately. No CVE covers 4.4.0.",
+    example:
+      "the record writes a one cell workbook, rewrites its sheet so the cell indexes past the one entry table, loads both versions and reads the cell. On 4.4.0 the in range cell reads its text and the out of range cell throws; with the record's patch the out of range cell reads as an empty cell and the in range cell keeps its text.",
+    cause:
+      "the shared string lookup returns undefined for an index past the table, and the reconcile step reads a field of the result without checking that the lookup succeeded, while the parse and render copies of the same step do guard it. The patch treats an undefined value as an empty cell.",
+    action: "ReadSharedStringCell()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noRejectedCell",
+    property:
+      "the record loads a workbook whose shared string index is in range and one whose index is past the table, and `noRejectedCell` requires the second to read as an empty cell while the first keeps its text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadSharedStringCell>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-exceljs.js",
+    dependencies: [
+      "jszip@3.10.2",
+      "saxes@5.0.1",
+      "fast-csv@4.3.6",
+      "dayjs@1.11.13",
+      "archiver@5.3.2",
+      "unzipper@0.10.14",
+      "tmp@0.2.3",
+      "uuid@8.3.2",
+      "readable-stream@3.6.2",
+    ],
+
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadSharedStringCell = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noRejectedCell = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+const ExcelJS = thing.ExcelJS;
+const JSZip = thing.JSZip;
+
+const buildWorkbook = async (sharedStringIndex) => {
+  const workbook = new ExcelJS.Workbook();
+  workbook.addWorksheet("s").getCell("A1").value = "hello";
+  const archive = await JSZip.loadAsync(Buffer.from(await workbook.xlsx.writeBuffer()));
+  const sheetName = Object.keys(archive.files).find((name) => name.includes("worksheets/sheet"));
+  const sheetXml = await archive.file(sheetName).async("string");
+  archive.file(sheetName, sheetXml.replace("<v>0</v>", "<v>" + sharedStringIndex + "</v>"));
+  return Buffer.from(await archive.generateAsync({ type: "nodebuffer" }));
+};
+
+const readCell = async (sharedStringIndex) => {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await buildWorkbook(sharedStringIndex));
+  return workbook.getWorksheet("s").getCell("A1").value;
+};
+
+let controlValue = null;
+try {
+  controlValue = await readCell(0);
+} catch (error) {
+  controlValue = null;
+}
+
+let didThrow = false;
+let badValue;
+try {
+  badValue = await readCell(99);
+} catch (error) {
+  didThrow = true;
+}
+
+const controls = controlValue === "hello";
+const fixed = !didThrow && badValue === null;
+console.log(JSON.stringify({ leaked: didThrow, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/xlsx/xform/sheet/cell-xform.js b/lib/xlsx/xform/sheet/cell-xform.js
+index 4171569..abb57cf 100644
+--- a/lib/xlsx/xform/sheet/cell-xform.js
++++ b/lib/xlsx/xform/sheet/cell-xform.js
+@@ -443,3 +443,5 @@ class CellXform extends BaseXform {
+         }
+-        if (model.value.richText) {
++        if (model.value === undefined) {
++          model.type = Enums.ValueType.Null;
++        } else if (model.value.richText) {
+           model.type = Enums.ValueType.RichText;
+`,
+  },
+  {
+    name: "sequelize-ident-old",
+    version: "6.37.8",
+    file: "src/utils.js",
+    line: 364,
+    project: "sequelize",
+    slug: "sequelize-quoted-identifier",
+    title: "the quote character inside an identifier is deleted instead of doubled",
+    summary:
+      "each dialect builds a quoted identifier by stripping every occurrence of that dialect's quote character and wrapping the remains in one pair of quotes, so a column whose name contains a backtick, a double quote or a bracket reaches the database under a different name. When the mangled name matches another column that exists, the query silently reads the wrong column and returns the wrong rows instead of failing. No CVE covers 6.37.8.",
+    example:
+      "the record creates a table with both `na`me` and `name`, asks for the row where the ticked column holds a value, and runs the generated SQL in sqlite. On 6.37.8 the clause names `name` and returns the other row; with the record's patch the clause doubles the tick and returns the right row, and a filter on an ordinary column keeps its result.",
+    cause:
+      "the identifier is passed through a helper that removes every occurrence of the quote character, and sql escapes the quote inside an identifier by doubling it, so the same characters must be doubled rather than deleted. The patch strips at most one enclosing pair and doubles what remains, which leaves pre-quoted input unchanged.",
+    action: "QuoteTickedIdentifier()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWrongRow",
+    property:
+      "the record filters on a column whose name holds the quote character and on an ordinary column, and `noWrongRow` requires the ticked filter to return its own row while the ordinary filter keeps its result.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <QuoteTickedIdentifier>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-sequelize.mjs",
+    dependencies: [
+      "debug@4.4.3",
+      "dottie@2.0.7",
+      "inflection@1.13.4",
+      "lodash@4.18.1",
+      "moment@2.31.0",
+      "moment-timezone@0.5.48",
+      "ms@2.1.3",
+      "pg-connection-string@2.14.1",
+      "pg-hstore@2.3.4",
+      "retry-as-promised@7.1.1",
+      "semver@7.8.6",
+      "sequelize-pool@7.1.0",
+      "toposort-class@1.0.1",
+      "underscore@1.13.8",
+      "uuid@8.3.2",
+      "validator@13.15.35",
+      "wkx@0.5.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const QuoteTickedIdentifier = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWrongRow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { DatabaseSync } from "node:sqlite";
+
+const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+
+const database = new DatabaseSync(":memory:");
+database.exec('CREATE TABLE items (id INTEGER, plain TEXT, name TEXT, "na\`me" TEXT)');
+database.exec("INSERT INTO items VALUES (1, 'ok', 'plain', 'quoted'), (2, 'no', 'quoted', 'plain')");
+
+function idsFor(where) {
+  return database
+    .prepare(thing.buildWhereSql(where))
+    .all()
+    .map((row) => row.id);
+}
+
+const pickedIds = idsFor({ "na\`me": "plain" });
+const controlIds = idsFor({ plain: "ok" });
+
+const leaked = pickedIds.join(",") !== "2";
+const fixed = pickedIds.join(",") === "2";
+const controls = controlIds.join(",") === "1";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/dialects/db2/query-generator.js b/src/dialects/db2/query-generator.js
+index 4ac3735..917db17 100644
+--- a/src/dialects/db2/query-generator.js
++++ b/src/dialects/db2/query-generator.js
+@@ -894,3 +894,3 @@ class Db2QueryGenerator extends AbstractQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '"'), '"');
++    return \`"\${Utils.removeEnclosingTicks(identifier, '"').replace(/"/g, '""')}"\`;
+   }
+diff --git a/src/dialects/mariadb/query-generator.js b/src/dialects/mariadb/query-generator.js
+index ac427cb..8a3e7e5 100644
+--- a/src/dialects/mariadb/query-generator.js
++++ b/src/dialects/mariadb/query-generator.js
+@@ -64,3 +64,4 @@ class MariaDBQueryGenerator extends MySQLQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+diff --git a/src/dialects/mssql/query-generator.js b/src/dialects/mssql/query-generator.js
+index edc0a86..89d65ad 100644
+--- a/src/dialects/mssql/query-generator.js
++++ b/src/dialects/mssql/query-generator.js
+@@ -1044,3 +1044,5 @@ class MSSQLQueryGenerator extends AbstractQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return \`[\${identifier.replace(/[[\\]']+/g, '')}]\`;
++    const isEnclosed = identifier.length > 1 && identifier.startsWith('[') && identifier.endsWith(']');
++    const rawIdentifier = isEnclosed ? identifier.slice(1, -1) : identifier;
++    return \`[\${rawIdentifier.replace(/]/g, ']]').replace(/'/g, '')}]\`;
+   }
+diff --git a/src/dialects/mysql/query-generator.js b/src/dialects/mysql/query-generator.js
+index 13c549b..ce17c19 100644
+--- a/src/dialects/mysql/query-generator.js
++++ b/src/dialects/mysql/query-generator.js
+@@ -589,3 +589,4 @@ class MySQLQueryGenerator extends AbstractQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+diff --git a/src/dialects/oracle/query-generator.js b/src/dialects/oracle/query-generator.js
+index 5a2a564..f8f5634 100644
+--- a/src/dialects/oracle/query-generator.js
++++ b/src/dialects/oracle/query-generator.js
+@@ -1246,3 +1246,3 @@ export class OracleQueryGenerator extends AbstractQueryGenerator {
+     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
+-    const rawIdentifier = Utils.removeTicks(identifier, '"');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
+     const regExp = /^(([\\w][\\w\\d_]*))$/g;
+@@ -1262,3 +1262,3 @@ export class OracleQueryGenerator extends AbstractQueryGenerator {
+     }
+-    return Utils.addTicks(rawIdentifier, '"');
++    return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
+   }
+diff --git a/src/dialects/postgres/query-generator.js b/src/dialects/postgres/query-generator.js
+index 0cf9370..a7bd9b7 100644
+--- a/src/dialects/postgres/query-generator.js
++++ b/src/dialects/postgres/query-generator.js
+@@ -939,3 +939,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
+     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
+-    const rawIdentifier = Utils.removeTicks(identifier, '"');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
+ 
+@@ -953,3 +953,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
+       // this way. Hence, we strip quotes if we don't want case sensitivity.
+-      return Utils.addTicks(rawIdentifier, '"');
++      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
+     }
+diff --git a/src/dialects/snowflake/query-generator.js b/src/dialects/snowflake/query-generator.js
+index 6db8532..5b58170 100644
+--- a/src/dialects/snowflake/query-generator.js
++++ b/src/dialects/snowflake/query-generator.js
+@@ -667,3 +667,3 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
+     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
+-    const rawIdentifier = Utils.removeTicks(identifier, '"');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
+ 
+@@ -681,3 +681,3 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
+       // this way. Hence, we strip quotes if we don't want case sensitivity.
+-      return Utils.addTicks(rawIdentifier, '"');
++      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
+     }
+diff --git a/src/dialects/sqlite/query-generator.js b/src/dialects/sqlite/query-generator.js
+index 55bd864..db6282b 100644
+--- a/src/dialects/sqlite/query-generator.js
++++ b/src/dialects/sqlite/query-generator.js
+@@ -480,3 +480,4 @@ class SQLiteQueryGenerator extends MySqlQueryGenerator {
+   quoteIdentifier(identifier, force) {
+-    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
++    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
++    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
+   }
+diff --git a/src/utils.d.ts b/src/utils.d.ts
+index 92220ab..cd892f8 100644
+--- a/src/utils.d.ts
++++ b/src/utils.d.ts
+@@ -73,2 +73,3 @@ export function addTicks(s: string, tickChar?: string): string;
+ export function removeTicks(s: string, tickChar?: string): string;
++export function removeEnclosingTicks(s: string, tickChar?: string): string;
+ 
+diff --git a/src/utils.js b/src/utils.js
+index 9bc4310..a8fa73e 100644
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -367,2 +367,9 @@ exports.removeTicks = removeTicks;
+ 
++function removeEnclosingTicks(s, tickChar) {
++  tickChar = tickChar || TICK_CHAR;
++  const isEnclosed = s.length > 1 && s.startsWith(tickChar) && s.endsWith(tickChar);
++  return isEnclosed ? s.slice(1, -1) : s;
++}
++exports.removeEnclosingTicks = removeEnclosingTicks;
++
+ /**
+`,
+  },
+  {
+    name: "sequelize-json-old",
+    version: "6.37.8",
+    file: "src/dialects/abstract/query-generator.js",
+    line: 1249,
+    project: "sequelize",
+    slug: "sequelize-sqlite-json-path",
+    title: "a sqlite json path segment is left unquoted so a dotted key reads another path",
+    summary:
+      "the json where clause that mysql, mariadb and sqlite share joins the path segments with dots and only mysql wraps each segment in double quotes, so on sqlite a key that contains a dot is read as two nested levels and a key that contains a bracket is read as an array index. A filter on a flattened json column therefore returns rows whose nested value happens to equal the value asked for, with no error. No CVE covers 6.37.8.",
+    example:
+      "the record stores two rows whose json column holds both a literal `a.b` key and a nested `a.b`, filters on the literal key, and runs the generated SQL in sqlite. On 6.37.8 the path is `$.a.b` and the nested value decides, returning the other row; with the record's patch the path quotes the segment, and the plain key and column filters keep their results.",
+    cause:
+      "the segments are quoted only for mysql and otherwise joined into a path that sqlite reads segment by segment, ending a label at a dot and starting an index at a bracket. The patch quotes the sqlite segments that are not plain words, leaving every existing plain path byte identical.",
+    action: "SplitJsonPath()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWrongRowJson",
+    property:
+      "the record filters a json column on a dotted key and on a plain key plus a column, and `noWrongRowJson` requires the dotted filter to return its own row while the other filters keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SplitJsonPath>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-sequelize.mjs",
+    dependencies: [
+      "debug@4.4.3",
+      "dottie@2.0.7",
+      "inflection@1.13.4",
+      "lodash@4.18.1",
+      "moment@2.31.0",
+      "moment-timezone@0.5.48",
+      "ms@2.1.3",
+      "pg-connection-string@2.14.1",
+      "pg-hstore@2.3.4",
+      "retry-as-promised@7.1.1",
+      "semver@7.8.6",
+      "sequelize-pool@7.1.0",
+      "toposort-class@1.0.1",
+      "underscore@1.13.8",
+      "uuid@8.3.2",
+      "validator@13.15.35",
+      "wkx@0.5.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SplitJsonPath = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWrongRowJson = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { DatabaseSync } from "node:sqlite";
+
+const loaded = await import("./module.js");
+const thing = loaded.default ?? loaded;
+
+const database = new DatabaseSync(":memory:");
+database.exec("CREATE TABLE items (id INTEGER, meta TEXT)");
+database.exec(
+  'INSERT INTO items VALUES (1, \\'{"a.b":1,"a":{"b":2},"plain":5}\\'), (2, \\'{"a.b":2,"a":{"b":1},"plain":6}\\')',
+);
+
+function idsFor(where) {
+  return database
+    .prepare(thing.buildJsonWhereSql(where))
+    .all()
+    .map((row) => row.id);
+}
+
+const pickedIds = idsFor({ meta: { "a.b": 1 } });
+const controlPlainIds = idsFor({ meta: { plain: 5 } });
+const controlColumnIds = idsFor({ id: 2 });
+
+const leaked = pickedIds.join(",") !== "1";
+const fixed = pickedIds.join(",") === "1";
+const controls = controlPlainIds.join(",") === "1" && controlColumnIds.join(",") === "2";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/dialects/abstract/query-generator.js b/src/dialects/abstract/query-generator.js
+index 56f7770..a13ef42 100644
+--- a/src/dialects/abstract/query-generator.js
++++ b/src/dialects/abstract/query-generator.js
+@@ -1256,2 +1256,10 @@ class QueryGenerator {
+ 
++        if (this.dialect === 'sqlite') {
++          paths = paths.map(subPath => {
++            return /^[\\w-]+$/.test(subPath)
++              ? subPath
++              : \`"\${subPath.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"')}"\`;
++          });
++        }
++
+         pathStr = this.escape(['$']
+`,
+  },
+  {
+    name: "xlsx-sst-old",
+    version: "0.18.5",
+    file: "xlsx.js",
+    line: 14938,
+    project: "xlsx",
+    slug: "xlsx-shared-string-index",
+    title: "an out of range shared string index silently drops the whole worksheet",
+    summary:
+      "the reader takes the value of a shared string cell as an offset into the shared string table and dereferences it without checking that the entry exists, so one bad index throws inside the sheet parser. The per sheet catch that wraps the parser swallows the throw unless a debug flag is set, so the sheet name stays in the workbook while the sheet itself is gone and reading it returns an empty array with no error. Every cell in the file is lost instead of the one that pointed outside the table. No CVE covers 0.18.5.",
+    example:
+      "the record writes a two row book, reads it back, then rewrites one string index to a value inside the table and one past its end. On 0.18.5 the clean and in range books read their rows and the out of range book loses its sheet; with the record's patch the bad cell reads as blank and the rest of the sheet keeps its rows.",
+    cause:
+      "the value of a shared string cell is parsed as an index and the table is dereferenced with no bounds check, and the throw it raises is discarded by the per sheet catch, which leaves the sheet name behind without its cells. The patch treats a missing entry as a blank cell, or as a stub when the caller asked for stubs.",
+    action: "ReadSharedStringIndex()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSilentSheetLoss",
+    property:
+      "the record reads a clean book, one whose index stays inside the table and one whose index points past it, and `noSilentSheetLoss` requires the bad book to keep its sheet and its other cells while the two good books keep their rows.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadSharedStringIndex>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "xlsx.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadSharedStringIndex = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSilentSheetLoss = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const XLSX = loaded.default ?? loaded;
+
+const makeBook = () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ["hello", "world", "last"],
+      [1, 2, 3],
+    ]),
+    "S",
+  );
+  return Buffer.from(
+    XLSX.write(wb, { type: "buffer", bookType: "xlsx", bookSST: true, compression: false }),
+  );
+};
+const tamper = (bin, from, to) => Buffer.from(bin.toString("latin1").replace(from, to), "latin1");
+const readRows = (bin) => {
+  const sheet = XLSX.read(bin, { type: "buffer" }).Sheets["S"];
+  return sheet === undefined ? null : XLSX.utils.sheet_to_json(sheet, { header: 1 });
+};
+
+const clean = readRows(makeBook());
+const inRange = readRows(tamper(makeBook(), "<v>1</v>", "<v>2</v>"));
+const outOfRange = readRows(tamper(makeBook(), "<v>1</v>", "<v>9</v>"));
+
+const controls =
+  JSON.stringify(clean) === JSON.stringify([["hello", "world", "last"], [1, 2, 3]]) &&
+  JSON.stringify(inRange) === JSON.stringify([["hello", "last", "last"], [1, 2, 3]]);
+const leaked = outOfRange === null;
+const fixed = JSON.stringify(outOfRange) === JSON.stringify([["hello", null, "last"], [1, 2, 3]]);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/xlsx.js b/xlsx.js
+index e61c7cc..5129b8d 100644
+--- a/xlsx.js
++++ b/xlsx.js
+@@ -14938,2 +14938,3 @@ return function parse_ws_xml_data(sdata, s, opts, guess, themes, styles) {
+ 						sstr = strs[parseInt(p.v, 10)];
++						if(sstr == null) { if(!sheetStubs) continue; p.t = 'z'; break; }
+ 						p.v = sstr.t;
+`,
+  },
+  {
+    name: "xlsx-header-old",
+    version: "0.18.5",
+    file: "xlsx.js",
+    line: 23994,
+    project: "xlsx",
+    slug: "xlsx-json-header-key-collision",
+    title: "a header named after a built in object property is renamed with a nan suffix",
+    summary:
+      "the row to json helper keeps its table of seen headers in a plain object and tests membership by truthiness, so a column titled `constructor`, `toString`, `valueOf` or `hasOwnProperty` is mistaken for an inherited property and its key becomes `constructor_NaN`, because the repeat counter it reads is a function. A column titled `__proto__` is worse: it reaches the prototype setter of the row object, so the cell value vanishes. A hostile or careless header row therefore makes a column unreadable by its own name. No CVE covers 0.18.5.",
+    example:
+      "the record reads a csv whose first row is the five hostile names, one with two ordinary names and one with a repeated name. On 0.18.5 every hostile key is suffixed and the prototype cell is missing; with the record's patch each key keeps its spelling and its value, and the ordinary and repeated headers keep their keys.",
+    cause:
+      "the table of seen headers is a plain object, so inherited members answer the membership test and the counter it reads is a function that stringifies as not a number, while a key named `__proto__` goes through the prototype setter instead of defining an own property. The patch creates the table without a prototype and defines that one key as an own property.",
+    action: "ReadHeaderRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noHeaderKeyCollision",
+    property:
+      "the record reads a header row of five built in names plus two ordinary and repeated headers, and `noHeaderKeyCollision` requires each hostile header to keep its spelling and value while the ordinary and repeated headers keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadHeaderRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "xlsx.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadHeaderRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noHeaderKeyCollision = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const XLSX = loaded.default ?? loaded;
+
+const readRows = (csv) =>
+  XLSX.utils.sheet_to_json(XLSX.read(csv, { type: "string" }).Sheets.Sheet1);
+const keysOf = (rows) => Object.keys(rows[0]).sort();
+const valuesOf = (rows) => keysOf(rows).map((key) => rows[0][key]);
+
+const hostile = readRows("constructor,toString,__proto__,valueOf,plain\\n1,2,3,4,5");
+const plain = readRows("id,name\\n1,2");
+const repeated = readRows("x,x\\n1,2");
+
+const controls =
+  JSON.stringify(plain) === JSON.stringify([{ id: 1, name: 2 }]) &&
+  JSON.stringify(keysOf(repeated)) === JSON.stringify(["x", "x_1"]) &&
+  JSON.stringify(valuesOf(repeated)) === JSON.stringify([1, 2]);
+const leaked =
+  JSON.stringify(keysOf(hostile)) !==
+  JSON.stringify(["__proto__", "constructor", "plain", "toString", "valueOf"]);
+const fixed = !leaked && JSON.stringify(valuesOf(hostile)) === JSON.stringify([3, 1, 5, 2, 4]);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/xlsx.js b/xlsx.js
+index e61c7cc..1a5a70a 100644
+--- a/xlsx.js
++++ b/xlsx.js
+@@ -23932,2 +23932,7 @@ function writeFileAsync(filename, wb, opts, cb) {
+ }
++function set_row_prop(row, key, value) {
++	if(key !== "__proto__") { row[key] = value; return; }
++	Object.defineProperty(row, key, { value: value, enumerable: true, writable: true, configurable: true });
++}
++
+ function make_json_row(sheet, r, R, cols, header, hdr, dense, o) {
+@@ -23945,3 +23950,3 @@ function make_json_row(sheet, r, R, cols, header, hdr, dense, o) {
+ 			if(defval === undefined) continue;
+-			if(hdr[C] != null) { row[hdr[C]] = defval; }
++			if(hdr[C] != null) { set_row_prop(row, hdr[C], defval); }
+ 			continue;
+@@ -23957,8 +23962,8 @@ function make_json_row(sheet, r, R, cols, header, hdr, dense, o) {
+ 			if(v == null) {
+-				if(val.t == "e" && v === null) row[hdr[C]] = null;
+-				else if(defval !== undefined) row[hdr[C]] = defval;
+-				else if(raw && v === null) row[hdr[C]] = null;
++				if(val.t == "e" && v === null) set_row_prop(row, hdr[C], null);
++				else if(defval !== undefined) set_row_prop(row, hdr[C], defval);
++				else if(raw && v === null) set_row_prop(row, hdr[C], null);
+ 				else continue;
+ 			} else {
+-				row[hdr[C]] = raw && (val.t !== "n" || (val.t === "n" && o.rawNumbers !== false)) ? v : format_cell(val,v,o);
++				set_row_prop(row, hdr[C], raw && (val.t !== "n" || (val.t === "n" && o.rawNumbers !== false)) ? v : format_cell(val,v,o));
+ 			}
+@@ -23993,3 +23998,3 @@ function sheet_to_json(sheet, opts) {
+ 	var R = r.s.r, C = 0;
+-	var header_cnt = {};
++	var header_cnt = Object.create(null);
+ 	if(dense && !sheet[R]) sheet[R] = [];
+@@ -24413,3 +24418,3 @@ function write_json_stream(sheet, opts) {
+ 	var R = r.s.r, C = 0;
+-	var header_cnt = {};
++	var header_cnt = Object.create(null);
+ 	if(dense && !sheet[R]) sheet[R] = [];
+`,
+  },
+  {
+    name: "litssr-raw-old",
+    version: "4.1.0",
+    file: "packages/labs/ssr/src/lib/render-value.ts",
+    line: 784,
+    project: "@lit-labs/ssr",
+    slug: "lit-ssr-script-rawtext-escape",
+    title: "a value written into a script element is entity escaped",
+    summary:
+      "the server renderer writes every child value through the markup escaper, including a value bound inside a non executable script element, whose text the html parser reads as raw text and never decodes entities in. A serialized json data block therefore comes out with quoted and ampersanded text, so no client can parse it and the documented data script use case silently loses its data. No CVE covers 4.1.0.",
+    example:
+      "the record renders a json data block into a script, then the same value into a div, an attribute, a textarea and a title. On 4.1.0 the script text is escaped and fails to parse; with the record's patch it parses back to the value and carries no closing tag, while the four ordinary contexts keep their escapes.",
+    cause:
+      "the child part opcode carries no record of being inside a raw text element, so the renderer escapes every primitive as markup, which is right for markup and for the two rcdata elements but wrong where the parser decodes nothing. The patch marks the script child part and escapes only its closing tag, which is valid inside a javascript or json string.",
+    action: "RenderRawTextScript()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLeak",
+    property:
+      "the record renders one value into a script and into four ordinary contexts, and `noLeak` requires the script text to parse back to the value while the four contexts keep their escapes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderRawTextScript>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-litssr.ts",
+    dependencies: [
+      "lit@3.3.3",
+      "lit-html@3.3.3",
+      "lit-element@4.2.2",
+      "@lit/reactive-element@2.1.2",
+      "@lit-labs/ssr-client@1.1.8",
+      "@lit-labs/ssr-dom-shim@1.6.0",
+      "parse5@7.3.0",
+      "@parse5/tools@0.3.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderRawTextScript = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLeak = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const mod = loaded.default ?? loaded;
+
+const tagged = (parts) => {
+  const strings = parts.slice();
+  strings.raw = parts.slice();
+  return strings;
+};
+
+const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeForCheck = (s) => s.replace(/[&<>"']/g, (c) => ENTITIES[c]);
+
+const payload = { msg: 'Tom & Jerry <3 "quoted" \\'single\\'', tail: "</script>" };
+const json = JSON.stringify(payload);
+
+const renderTo = async (template, values) =>
+  await mod.collectResult(mod.render(mod.html(tagged(template), ...values)));
+
+const scriptMarkup = await renderTo(
+  ['<script type="application/json" id="data">', "</script>"],
+  [json],
+);
+const textStart = scriptMarkup.indexOf(">") + 1;
+const scriptText = scriptMarkup.slice(textStart, scriptMarkup.lastIndexOf("</script>"));
+let roundTrips = false;
+try {
+  roundTrips = JSON.stringify(JSON.parse(scriptText)) === json;
+} catch (error) {
+  roundTrips = false;
+}
+const isClosedOnce = scriptMarkup.split("</script>").length === 2;
+const isTextUnbroken = !scriptText.includes("</script");
+
+const leaked = !roundTrips;
+const fixed = roundTrips && isClosedOnce && isTextUnbroken;
+
+const textMarkup = await renderTo(["<div>", "</div>"], [json]);
+const attrMarkup = await renderTo(['<div title="', '"></div>'], [json]);
+const textareaMarkup = await renderTo(["<textarea>", "</textarea>"], [json]);
+const titleMarkup = await renderTo(["<title>", "</title>"], [json]);
+const escaped = escapeForCheck(json);
+const controls =
+  textMarkup === "<div>" + escaped + "</div>" &&
+  attrMarkup === '<div title="' + escaped + '"></div>' &&
+  textareaMarkup === "<textarea>" + escaped + "</textarea>" &&
+  titleMarkup === "<title>" + escaped + "</title>";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/labs/ssr/src/lib/render-value.ts b/packages/labs/ssr/src/lib/render-value.ts
+index 36484e3d..a8b75e24 100644
+--- a/packages/labs/ssr/src/lib/render-value.ts
++++ b/packages/labs/ssr/src/lib/render-value.ts
+@@ -47,3 +47,6 @@ import {
+ 
+-import {escapeHtml} from './util/escape-html.js';
++import {
++  escapeHtml,
++  escapeRawTextScript,
++} from './util/escape-html.js';
+ 
+@@ -126,2 +129,7 @@ type ChildPartOp = {
+   useCustomElementInstance?: boolean;
++  /**
++   * Set when the part is inside a raw text element, whose text the HTML parser
++   * does not decode character references in.
++   */
++  rawText?: boolean;
+ };
+@@ -618,2 +626,3 @@ const getTemplateOpcodes = (result: TemplateResult) => {
+                 useCustomElementInstance: false,
++                rawText: node.tagName === 'script',
+               });
+@@ -712,3 +721,4 @@ export function renderValue(
+   renderInfo: RenderInfo,
+-  hydratable = true
++  hydratable = true,
++  rawText = false
+ ): ThunkedRenderResult {
+@@ -779,8 +789,7 @@ export function renderValue(
+       for (const item of value) {
+-        result.push(() => renderValue(item, renderInfo, hydratable));
++        result.push(() => renderValue(item, renderInfo, hydratable, rawText));
+       }
+     } else {
+-      result.push(
+-        escapeHtml(typeof value === 'string' ? value : String(value))
+-      );
++      const text = typeof value === 'string' ? value : String(value);
++      result.push(rawText ? escapeRawTextScript(text) : escapeHtml(text));
+     }
+@@ -842,3 +851,8 @@ And the inner template was:
+           }
+-          return renderValue(value, renderInfo, isValueHydratable);
++          return renderValue(
++            value,
++            renderInfo,
++            isValueHydratable,
++            op.rawText
++          );
+         });
+diff --git a/packages/labs/ssr/src/lib/util/escape-html.ts b/packages/labs/ssr/src/lib/util/escape-html.ts
+index c9469f22..085b9ca4 100644
+--- a/packages/labs/ssr/src/lib/util/escape-html.ts
++++ b/packages/labs/ssr/src/lib/util/escape-html.ts
+@@ -24 +24,10 @@ const replacer = (char: string) =>
+ export const escapeHtml = (str: string) => str.replace(/[&<>"']/g, replacer);
++
++/**
++ * Escapes a value for the text of a raw text element (\`<script>\`), which the
++ * HTML parser does not decode character references in. Only the closing tag
++ * can end the element early, so the "s" of "</script" is written as its
++ * Unicode escape, which decodes back inside a JavaScript or JSON string.
++ */
++export const escapeRawTextScript = (str: string) =>
++  str.replace(/(<\\/)script/gi, '$1\\\\u0073cript');
+`,
+  },
+  {
+    name: "solidssr-script-old",
+    version: "2.0.5",
+    file: "packages/babel-plugin/src/ssr/element.ts",
+    line: 199,
+    project: "solid-js",
+    slug: "solid-ssr-script-rawtext-breakout",
+    title:
+      "a script element's dynamic child is written raw, so a closing tag in the value ends the element",
+    summary:
+      "the ssr compiler marks script and style children as raw text and emits the value with no escaping at all, so a value that contains the element's own closing tag ends it early and everything after is parsed as markup. A single attacker controlled string inside a script, such as a json ld block or an inline bootstrap object, can inject elements the page never wrote. No CVE covers 2.0.5.",
+    example:
+      "the record compiles three components, one with a script child, one with a text child and one with an attribute, renders a value whose body holds a closing script tag, and counts the closing tags in the output. On 2.0.5 the script closes early; with the record's patch the closing tag is escaped to a slash sequence that decodes back, while the benign script body and the two escaping contexts keep their output.",
+    cause:
+      "the element transform marks a raw text element so its children are not entity escaped, which is right, but the child value is spliced in verbatim and can therefore contain the closing tag; the head path already neutralized the sequence while the body path did not. The patch routes the body, inner html and spread children paths through a helper that escapes the closing tag.",
+    action: "RenderScriptChild()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noScriptBreakout",
+    property:
+      "the record renders an attacker value, a benign value and two ordinary contexts, and `noScriptBreakout` requires the script to contain no early closing tag while the benign body and the text and attribute contexts keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderScriptChild>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-solidssr.ts",
+    dependencies: [
+      "@babel/core@7.29.20",
+      "@babel/types@7.29.20",
+      "@babel/plugin-syntax-jsx@7.29.17",
+      "@babel/helper-module-imports@7.18.6",
+      "solid-js@2.0.5",
+      "@solidjs/signals@2.0.5",
+      "seroval@1.9.4",
+      "seroval-plugins@1.9.1",
+      "html-entities@2.3.3",
+      "parse5@7.3.0",
+      "@tsrx/core@0.1.63",
+      "csstype@3.2.4",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderScriptChild = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noScriptBreakout = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const fs = await import("node:fs/promises");
+const loaded = await import("./module.js");
+const mod = loaded.default ?? loaded;
+
+const TEMP = "./record-tmp-app.mjs";
+
+const compile = async () => {
+  const source =
+    "export function WithScript(props) { return <div><script>{props.code}</script></div>; }" +
+    "export function WithText(props) { return <div>{props.code}</div>; }" +
+    "export function WithAttr(props) { return <div title={props.code}></div>; }";
+  const output = mod.transform(source, { generate: "ssr" });
+  await fs.writeFile(TEMP, output.replace(/"@solidjs\\/web"/g, '"./module.js"'));
+  return await import(TEMP);
+};
+
+const app = await compile();
+const renderTo = async (component, value) =>
+  await mod.renderToString(() => component({ code: value }));
+
+const scriptTextOf = (html) => {
+  const openAt = html.indexOf("<script>") + "<script>".length;
+  return { text: html.slice(openAt, html.indexOf("</script>", openAt)), html };
+};
+
+const SOURCE = 'var s = "</script><img src=x onerror=alert(1)>";';
+
+const scripted = await renderTo(app.WithScript, SOURCE);
+const body = scriptTextOf(scripted);
+const isClosedEarly = scripted.indexOf("</script>", scripted.indexOf("</script>") + 1) !== -1;
+
+const leaked = isClosedEarly;
+const fixed = !isClosedEarly && body.text.replace(/<\\\\\\//g, "</") === SOURCE;
+
+const BENIGN = 'var s = "a & b < 3";';
+const benign = await renderTo(app.WithScript, BENIGN);
+const benignBody = scriptTextOf(benign);
+const textOut = await renderTo(app.WithText, SOURCE);
+const attrOut = await renderTo(app.WithAttr, SOURCE);
+const contentEscaped = SOURCE.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const attrEscaped = SOURCE.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+const controls =
+  benignBody.text === BENIGN &&
+  benign === "<div><script>" + BENIGN + "</script></div>" &&
+  textOut === "<div>" + contentEscaped + "</div>" &&
+  attrOut === '<div title="' + attrEscaped + '"></div>';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+await fs.unlink(TEMP);
+process.exit(0);
+`,
+    patch: `diff --git a/packages/babel-plugin/src/ssr/element.ts b/packages/babel-plugin/src/ssr/element.ts
+index 8b2283180..52ca57abb 100644
+--- a/packages/babel-plugin/src/ssr/element.ts
++++ b/packages/babel-plugin/src/ssr/element.ts
+@@ -198,4 +198,6 @@ export function transformElement(
+     !(path.node as { _foreignContent?: boolean })._foreignContent
+-  )
++  ) {
+     path.doNotEscape = true;
++    path.rawTextTag = true;
++  }
+ 
+@@ -1164,2 +1166,3 @@ function transformChildren(
+   const doNotEscape = path.doNotEscape;
++  const rawTextTag = path.rawTextTag;
+   const tagName = getTagName(path.node);
+@@ -1193,3 +1196,8 @@ function transformChildren(
+     if (child.exprs.length) {
+-      if (!doNotEscape && !child.spreadElement)
++      if (rawTextTag && !child.spreadElement)
++        child.exprs[0] = t.callExpression(
++          registerImportMethod(path, "escapeRawText"),
++          [child.exprs[0] as babelTypes.Expression]
++        );
++      else if (!doNotEscape && !child.spreadElement)
+         child.exprs[0] = escapeExpression(path, child.exprs[0] as babelTypes.Expression)!;
+@@ -1254,3 +1262,4 @@ function createElement(
+     attributes = normalizeAttributes(path),
+-    doNotEscape = path.doNotEscape;
++    doNotEscape = path.doNotEscape,
++    rawTextTag = path.rawTextTag;
+ 
+@@ -1275,3 +1284,8 @@ function createElement(
+           memo.push(t.stringLiteral("<!--$-->"));
+-        if (child.exprs.length && !doNotEscape && !child.spreadElement)
++        if (child.exprs.length && rawTextTag && !child.spreadElement)
++          child.exprs[0] = t.callExpression(
++            registerImportMethod(path, "escapeRawText"),
++            [child.exprs[0] as babelTypes.Expression]
++          );
++        else if (child.exprs.length && !doNotEscape && !child.spreadElement)
+           child.exprs[0] = escapeExpression(path, child.exprs[0] as babelTypes.Expression)!;
+diff --git a/packages/babel-plugin/src/types.ts b/packages/babel-plugin/src/types.ts
+index 948b11ae7..cfb7d795e 100644
+--- a/packages/babel-plugin/src/types.ts
++++ b/packages/babel-plugin/src/types.ts
+@@ -194,2 +194,3 @@ export interface TransformInfo {
+   doNotEscape?: boolean;
++  rawTextTag?: boolean;
+   /** Child of a universal-rendered element: text feeds the host's
+diff --git a/packages/web/src/server.ts b/packages/web/src/server.ts
+index 05f08644d..19330adf3 100644
+--- a/packages/web/src/server.ts
++++ b/packages/web/src/server.ts
+@@ -1608,4 +1608,3 @@ function renderHeadTagMarkup(tag, props, identity, nonce) {
+   if (headBodyHook) body = headBodyHook(tag, props, body);
+-  if (tag === "script") body = body.replace(/<\\/(script)/gi, "<\\\\/$1");
+-  else if (tag === "style") body = escapeStyleContent(body);
++  if (tag === "script" || tag === "style") body = escapeRawText(body);
+   else body = escape(body);
+@@ -5548,3 +5547,4 @@ export function ssrElement(tag, props, children, needsId, skip, attrs) {
+           if (prop === "children") childOwner = props;
+-          else children = info.raw || prop === "innerHTML" ? props[prop] : escape(props[prop]);
++          else if (info.raw) children = escapeRawText(props[prop]);
++          else children = prop === "innerHTML" ? props[prop] : escape(props[prop]);
+         }
+@@ -5662,3 +5662,4 @@ export function ssrElement(tag, props, children, needsId, skip, attrs) {
+ function spreadChildren(info, childOwner, children) {
+-  if (childOwner !== null) children = info.raw ? childOwner.children : escape(childOwner.children);
++  if (childOwner !== null)
++    children = info.raw ? escapeRawText(childOwner.children) : escape(childOwner.children);
+   return typeof children === "function" ? children() : children;
+@@ -5948,2 +5949,14 @@ function escapeLate(fn) {
+ 
++/**
++ * Neutralizes a raw text element's closing tag in a value written into it.
++ * The parser decodes no character references in \`script\`/\`style\` content, so
++ * entity escaping is not available there; the slash escape is valid in both a
++ * JavaScript (or JSON) string and a CSS string, and decodes back to \`/\`.
++ */
++export function escapeRawText(value: any): any {
++  if (typeof value === "function") return () => escapeRawText(value());
++  if (Array.isArray(value)) return value.map(escapeRawText);
++  return value == null ? "" : String(value).replace(/<\\/(script|style)/gi, "<\\\\/$1");
++}
++
+ const ESCAPE_CONTENT = /[&<]/;
+@@ -6370,8 +6383,2 @@ function collectStreamStyles(key, tracking, headStyles) {
+ 
+-// \`</style\` inside content would close the tag early; escaping the slash is
+-// valid CSS and neutralizes the sequence.
+-function escapeStyleContent(content) {
+-  return content.replace(/<\\/(style)/gi, "<\\\\/$1");
+-}
+-
+ function renderInlineStyle(entry, nonce) {
+@@ -6386,3 +6393,3 @@ function renderInlineStyle(entry, nonce) {
+   const nonceHtml = hasNonce ? "" : nonceAttr(nonce, "style");
+-  return \`<style\${nonceHtml} data-asset="\${escape(entry.id, true)}"\${attrs}>\${escapeStyleContent(
++  return \`<style\${nonceHtml} data-asset="\${escape(entry.id, true)}"\${attrs}>\${escapeRawText(
+     entry.content
+`,
+  },
 ];

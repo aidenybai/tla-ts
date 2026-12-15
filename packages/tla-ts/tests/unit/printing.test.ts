@@ -568,6 +568,66 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("leaves a record in written order when \\ or \\cap keeps the tuple holding it, as TLC's SetEnumValue#diff and #cap ask only the right operand", async () => {
+    const body = [
+      "yy == 0",
+      "zz == 0",
+      "ASSUME LET t == <<2, [zz |-> 0, yy |-> 1]>> IN PrintT(<<3, 0>> \\in {t, <<1, 0>>} \\ {<<1, 0>>}) /\\ PrintT(ToString(t))",
+      "ASSUME LET t == <<2, [zz |-> 0, yy |-> 1]>> IN PrintT(<<3, 0>> \\in {t, <<1, 0>>} \\cap {<<3, 0>>, t}) /\\ PrintT(ToString(t))",
+      "ASSUME LET t == <<2, [zz |-> 0, yy |-> 1]>> IN PrintT(<<3, 0>> \\in {t, <<1, 0>>} \\ {}) /\\ PrintT(ToString(t))",
+    ].join("\n");
+    expect((await checkPrinting(body)).printed).toEqual([
+      "FALSE",
+      '"<<2, [zz |-> 0, yy |-> 1]>>"',
+      "FALSE",
+      '"<<2, [yy |-> 1, zz |-> 0]>>"',
+      "FALSE",
+      '"<<2, [zz |-> 0, yy |-> 1]>>"',
+    ]);
+  });
+
+  it("sorts a record in a function's domain when two copies of the domain are compared, as TLC's SetEnumValue#equals and #compareTo compare every element", async () => {
+    const body = [
+      "yy == 0",
+      "zz == 0",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT(f \\in [DOMAIN f -> {0, 1}]) /\\ PrintT(ToString(K))",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT(DOMAIN f = DOMAIN f) /\\ PrintT(ToString(K))",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT({DOMAIN f, DOMAIN f} = {}) /\\ PrintT(ToString(K))",
+      "ASSUME LET K == [yy |-> [zz |-> 0, yy |-> 2]] f == [k \\in {K} |-> 0] IN PrintT(f) /\\ PrintT(ToString(K))",
+    ].join("\n");
+    expect((await checkPrinting(body)).printed).toEqual([
+      "TRUE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "TRUE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "FALSE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "([yy |-> [zz |-> 0, yy |-> 2]] :> 0)",
+      '"[yy |-> [zz |-> 0, yy |-> 2]]"',
+    ]);
+  });
+
+  it("sorts a record in a function's range when TLCEval's copy of the function is compared with it, as TLC compares every value", async () => {
+    const body = [
+      "yy == 0",
+      "zz == 0",
+      "ASSUME LET r == [yy |-> [zz |-> 0, yy |-> 2]] IN PrintT(TLCEval(r) = r) /\\ PrintT(ToString(r))",
+      "ASSUME LET r == <<[zz |-> 0, yy |-> 2]>> IN PrintT(TLCEval(r) = r) /\\ PrintT(ToString(r))",
+      "ASSUME LET r == <<[zz |-> 0, yy |-> 2]>> IN PrintT({TLCEval(r), r} = {}) /\\ PrintT(ToString(r))",
+      "ASSUME LET r == <<[zz |-> 0, yy |-> 2]>> IN PrintT(TLCEval(r)) /\\ PrintT(ToString(r))",
+    ].join("\n");
+    expect((await checkPrinting(body)).printed).toEqual([
+      "TRUE",
+      '"[yy |-> [yy |-> 2, zz |-> 0]]"',
+      "TRUE",
+      '"<<[yy |-> 2, zz |-> 0]>>"',
+      "FALSE",
+      '"<<[yy |-> 2, zz |-> 0]>>"',
+      "<<[yy |-> 2, zz |-> 0]>>",
+      '"<<[zz |-> 0, yy |-> 2]>>"',
+    ]);
+  });
+
   it("searches a set literal by halves once ToString prints it, as TLC's SetEnumValue#toString sorts the set in place", async () => {
     const output = await checkPrinting(
       "ASSUME LET S == {1, 1} IN PrintT(ToString(<<S>>)) /\\ PrintT([za |-> 1] \\in S)",
@@ -575,6 +635,16 @@ describe("printing matches TLC", () => {
     expect([output.printed, output.result.violation?.message]).toEqual([
       ['"<<{1}>>"'],
       "Attempted to compare record:\n[za |-> 1]\nwith non-record\n1",
+    ]);
+  });
+
+  it("searches a set literal by halves once a function on it is built, as TLC's FcnLambdaValue#toFcnRcd sorts its domain in place", async () => {
+    const output = await checkPrinting(
+      "ASSUME LET S == {{1, 1}, {1, 2}} H == (2 :> 1 @@ 1 :> 1) IN PrintT([m \\in S |-> 0]) /\\ PrintT(H \\in S)",
+    );
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      ["({1} :> 0 @@ {1, 2} :> 0)"],
+      "Attempted to compare the function <<1, 1>> with the value:\n{1, 2}",
     ]);
   });
 

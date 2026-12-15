@@ -419,25 +419,28 @@ const getChildValue = (callStack: CallStack, child: Expression) => {
   return undefined;
 };
 
-const getReceiver = (expression: Expression, callStack: CallStack) => {
+const getReceiver = (expression: Expression, callStack: CallStack, scope: Scope | undefined) => {
   if (expression.kind === "FunctionApplication") {
     const applied = getChildValue(callStack, expression.function);
     return applied !== undefined && isFunctionValue(applied) ? expression.function : undefined;
   }
   if (expression.kind === "Except") return expression.function;
   if (expression.kind !== "Apply" || expression.args.length !== 2) return undefined;
-  if (["=", "#", "\\"].includes(expression.operator)) return expression.args[0];
-  if (expression.operator === "\\subseteq") {
+  const binding = lookupScope(scope, expression.operator);
+  const operator =
+    binding?.kind === "Operator" && binding.operator.kind === "Builtin"
+      ? binding.operator.name
+      : expression.operator;
+  if (["=", "#", "\\"].includes(operator)) return expression.args[0];
+  if (operator === "\\subseteq") {
     const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isTlcEnumerable(left) ? expression.args[0] : undefined;
   }
-  if (expression.operator === "\\cap" || expression.operator === "\\cup") {
+  if (operator === "\\cap" || operator === "\\cup") {
     const left = getChildValue(callStack, expression.args[0]);
     return left !== undefined && isReducibleSet(left) ? expression.args[0] : expression.args[1];
   }
-  return expression.operator === "\\in" || expression.operator === "\\notin"
-    ? expression.args[1]
-    : undefined;
+  return operator === "\\in" || operator === "\\notin" ? expression.args[1] : undefined;
 };
 
 export interface Context {
@@ -2832,7 +2835,9 @@ const traceEvaluator =
       const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
       if (error instanceof Error) callStack.failures.set(error, expression);
       const receiver =
-        error instanceof TlaWarningAsError ? undefined : getReceiver(expression, callStack);
+        error instanceof TlaWarningAsError
+          ? undefined
+          : getReceiver(expression, callStack, context.scope);
       const isChildFailure =
         getChildren(expression).some((child) => child === failed) ||
         (expression.kind === "FunctionApplication" &&
@@ -3994,9 +3999,10 @@ export const getFunctionBuilder = (
       const name = bound.pattern.name;
       const evaluateAt = (key: Value) =>
         body(withScope(context, bindValue(context.scope, name, key)));
-      // TLC sizes the domain and evaluates the body at each element of a domain too large to hold.
+      // TLC's FcnLambdaValue#toFcnRcd sizes its domain first, which sorts a set literal in place.
+      getCardinality(domain);
+      // TLC evaluates the body at each element of a domain too large to hold.
       if (isBeyondSetBound(domain)) {
-        getCardinality(domain);
         forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
