@@ -292,15 +292,19 @@ const FEATURED_BUGS = [
   { slug: "ink", project: "Ink" },
   { slug: "typescript", project: "TypeScript", file: "packages/typescript/src/api/path.ts" },
 ];
-const listedFiles = new Set(
+const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
 );
-const LISTED_NPM_BUGS = [...NPM_BUGS].filter((entry) => {
-  const key = `${entry[1].project}:${entry[1].file}`;
-  if (listedFiles.has(key)) return false;
-  listedFiles.add(key);
-  return true;
-});
+const LISTED_NPM_BUGS = [
+  ...Map.groupBy(
+    [...NPM_BUGS].filter((entry) => !entry[1].isFixed),
+    (entry) => (entry[1].proof ? entry[0] : `${entry[1].project}:${entry[1].file}`),
+  ),
+].flatMap((group) =>
+  FEATURED_FILES.has(group[0])
+    ? []
+    : [group[1].find((entry) => BUG_CATEGORIES.has(entry[0])) ?? group[1][0]],
+);
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
 const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
 
@@ -323,7 +327,9 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: BUG_CATEGORIES.get(bug.slug) ?? "correctness",
+    category: NPM_BUGS.get(bug.slug)?.proof
+      ? "performance"
+      : (BUG_CATEGORIES.get(bug.slug) ?? "correctness"),
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,
@@ -391,7 +397,7 @@ const getBugSections = (slug: string, highlight: Awaited<ReturnType<typeof creat
     .find((section) => section.title === "What TLA-ts found")
     ?.blocks.find((block) => block.kind === "code");
   if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
-  const replay = getBugReplay(slug, log.source.code);
+  const replay = getBugReplay(slug, log.source.code, NPM_BUGS.get(slug)?.proof);
   blocks[blocks.indexOf(model)] = {
     kind: "model",
     typescript: model.source,

@@ -7,6 +7,7 @@ import {
   funTs,
   incrBoundvars,
   mapAtyps,
+  maxidxOfTyp,
   mkAbs,
   mkApp,
   mkBound,
@@ -35,12 +36,14 @@ export interface Binder {
 
 export const allConst = (type: Typ) => mkConst("Pure.all", funT(funT(type, propT), propT));
 
-export const listAll = (vars: readonly Binder[], body: Term): Term =>
-  vars.reduceRight<Term>(
-    (result, variable) =>
-      mkApp(allConst(variable.type), mkAbs(variable.name, variable.type, result)),
-    body,
-  );
+export const listAll = (vars: readonly Binder[], body: Term): Term => {
+  let result = body;
+  for (let index = vars.length - 1; index >= 0; index--) {
+    const variable = vars[index];
+    result = mkApp(allConst(variable.type), mkAbs(variable.name, variable.type, result));
+  }
+  return result;
+};
 
 export const mkEquals = (left: Term, right: Term) => {
   const type = fastypeOf(left);
@@ -76,8 +79,13 @@ export const destImplies = (term: Term): [Term, Term] => {
   return [term.fun.arg, term.arg];
 };
 
-export const listImplies = (premises: readonly Term[], conclusion: Term) =>
-  premises.reduceRight((result, premise) => mkImplies(premise, result), conclusion);
+export const listImplies = (premises: readonly Term[], conclusion: Term): Term => {
+  let result = conclusion;
+  for (let index = premises.length - 1; index >= 0; index--) {
+    result = mkImplies(premises[index], result);
+  }
+  return result;
+};
 
 export const stripImpPrems = (term: Term): Term[] => {
   const premises: Term[] = [];
@@ -140,7 +148,7 @@ export const rlistAbs = (binders: readonly Binder[], body: Term) =>
   binders.reduce((result, binder) => mkAbs(binder.name, binder.type, result), body);
 
 const incrTVar = (increment: number, type: Typ) =>
-  increment === 0
+  increment === 0 || maxidxOfTyp(type) < 0
     ? type
     : mapAtyps(
         (atom) =>
@@ -155,9 +163,11 @@ const incrIndexesFixed = (
   level: number,
   term: Term,
 ): Term => {
-  if (fixed.length === 0 && types.length === 0 && increment === 0) return term;
+  const hasFixed = fixed.length > 0;
+  if (!hasFixed && ((types.length === 0 && increment === 0) || term.maxidx < 0)) return term;
   const count = types.length;
   const incr = (depth: number, current: Term): Term => {
+    if (!hasFixed && current.maxidx < 0) return current;
     switch (current.kind) {
       case "Var":
         return combound(
@@ -169,24 +179,35 @@ const incrIndexesFixed = (
           depth,
           count,
         );
-      case "Free":
-        return fixed.includes(current.name)
-          ? combound(
-              mkFree(current.name, funTs(types, incrTVar(increment, current.type))),
-              depth,
-              count,
-            )
-          : mkFree(current.name, incrTVar(increment, current.type));
-      case "Abs":
-        return mkAbs(
-          current.name,
-          incrTVar(increment, current.type),
-          incr(depth + 1, current.body),
-        );
-      case "App":
-        return mkApp(incr(depth, current.fun), incr(depth, current.arg));
-      case "Const":
-        return mkConst(current.name, incrTVar(increment, current.type));
+      case "Free": {
+        if (hasFixed && fixed.includes(current.name)) {
+          return combound(
+            mkFree(current.name, funTs(types, incrTVar(increment, current.type))),
+            depth,
+            count,
+          );
+        }
+        const nextType = incrTVar(increment, current.type);
+        return nextType === current.type ? current : mkFree(current.name, nextType);
+      }
+      case "Abs": {
+        const nextType = incrTVar(increment, current.type);
+        const nextBody = incr(depth + 1, current.body);
+        return nextType === current.type && nextBody === current.body
+          ? current
+          : mkAbs(current.name, nextType, nextBody);
+      }
+      case "App": {
+        const nextFun = incr(depth, current.fun);
+        const nextArg = incr(depth, current.arg);
+        return nextFun === current.fun && nextArg === current.arg
+          ? current
+          : mkApp(nextFun, nextArg);
+      }
+      case "Const": {
+        const nextType = incrTVar(increment, current.type);
+        return nextType === current.type ? current : mkConst(current.name, nextType);
+      }
       case "Bound":
         return current;
     }
@@ -207,7 +228,12 @@ export const isAllAbs = (
   term.fun.name === "Pure.all" &&
   term.arg.kind === "Abs";
 
+const EMPTY_TYPS: readonly Typ[] = [];
+
 export const liftAbs = (increment: number, goal: Term, term: Term): Term => {
+  if (!isConstApp2(goal, "Pure.imp") && !isAllAbs(goal)) {
+    return incrIndexes(EMPTY_TYPS, increment, term);
+  }
   const types: Typ[] = [];
   const lift = (current: Term): Term => {
     if (isConstApp2(current, "Pure.imp")) return lift(current.arg);
@@ -223,6 +249,9 @@ export const liftAbs = (increment: number, goal: Term, term: Term): Term => {
 };
 
 export const liftAll = (increment: number, goal: Term, term: Term): Term => {
+  if (!isConstApp2(goal, "Pure.imp") && !isAllAbs(goal)) {
+    return incrIndexes(EMPTY_TYPS, increment, term);
+  }
   const types: Typ[] = [];
   const lift = (current: Term): Term => {
     if (isConstApp2(current, "Pure.imp"))
@@ -236,6 +265,20 @@ export const liftAll = (increment: number, goal: Term, term: Term): Term => {
     return incrIndexes(types, increment, term);
   };
   return lift(goal);
+};
+
+export const stripAssums = (term: Term): [Term[], Term] => {
+  const hyps: Term[] = [];
+  let current = term;
+  for (;;) {
+    if (isConstApp2(current, "Pure.imp")) {
+      hyps.push(current.fun.arg);
+      current = current.arg;
+    } else if (isAllAbs(current)) {
+      for (let index = 0; index < hyps.length; index++) hyps[index] = incrBoundvars(1, hyps[index]);
+      current = current.arg.body;
+    } else return [hyps, current];
+  }
 };
 
 export const stripAssumsHyp = (term: Term): Term[] => {
@@ -295,14 +338,38 @@ const removeParams = (count: number, index: number, term: Term): Term => {
   return term;
 };
 
-export const flattenParams = (index: number, term: Term) => {
-  const params = stripParams(term);
-  const names = variantList(
-    [],
-    params.map((param) => param.name),
-  );
-  const vars = params.map((param, position) => ({ name: names[position], type: param.type }));
-  return listAll(vars, removeParams(vars.length, index, term));
+export const flattenParams = (index: number, term: Term): Term => {
+  let params: Binder[] | undefined;
+  let current = term;
+  for (;;) {
+    if (isConstApp2(current, "Pure.imp")) {
+      current = current.arg;
+    } else if (isAllAbs(current)) {
+      if (params === undefined) params = [];
+      params.push({ name: current.arg.name, type: current.arg.type });
+      current = current.arg.body;
+    } else {
+      break;
+    }
+  }
+  if (params === undefined) {
+    return index <= 0 ? term : removeParams(0, index, term);
+  }
+  const count = params.length;
+  const body = removeParams(count, index, term);
+  if (count === 1) {
+    const param = params[0];
+    return mkApp(allConst(param.type), mkAbs(param.name, param.type, body));
+  }
+  const rawNames: string[] = [];
+  for (let pos = 0; pos < count; pos++) rawNames.push(params[pos].name);
+  const names = variantList([], rawNames);
+  let result = body;
+  for (let pos = count - 1; pos >= 0; pos--) {
+    const type = params[pos].type;
+    result = mkApp(allConst(type), mkAbs(names[pos], type, result));
+  }
+  return result;
 };
 
 interface AssumProblems {

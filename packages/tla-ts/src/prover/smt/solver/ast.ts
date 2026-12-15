@@ -663,8 +663,8 @@ export class AstManager {
   private numNodes = 0;
   kinds = new Uint8Array(1024);
   decls = new Int32Array(1024);
-  private argPool = new Int32Array(1024);
-  private argStarts = new Int32Array(1024);
+  argPool = new Int32Array(1024);
+  argStarts = new Int32Array(1024);
   sorts = new Int32Array(1024);
   values = new Int32Array(1024);
   private numeralValues: Rational[] = [];

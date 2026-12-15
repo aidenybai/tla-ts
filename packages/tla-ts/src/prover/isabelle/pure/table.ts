@@ -46,7 +46,18 @@ const balance = <Key, Value>(
   left: Node<Key, Value>,
   right: Node<Key, Value>,
 ): Node<Key, Value> => {
-  const difference = getHeight(left) - getHeight(right);
+  const leftHeight = left !== undefined ? left.height : 0;
+  const rightHeight = right !== undefined ? right.height : 0;
+  const difference = leftHeight - rightHeight;
+  if (difference >= -1 && difference <= 1) {
+    return {
+      key,
+      value,
+      left,
+      right,
+      height: (leftHeight > rightHeight ? leftHeight : rightHeight) + 1,
+    };
+  }
   if (difference > 1 && left) {
     if (getHeight(left.left) >= getHeight(left.right))
       return makeNode(left.key, left.value, left.left, makeNode(key, value, left.right, right));
@@ -176,6 +187,11 @@ const INDEXNAME_OPS: TableOps<IndexKey> = {
   has: hasIndexname,
   insert: insertIndexname,
 };
+
+export const lookupFastStringTable = <Value>(
+  table: Table<string, Value>,
+  key: string,
+): Value | undefined => (table.root === undefined ? undefined : lookupFastString(table.root, key));
 
 const lookupFastString = <Value>(root: Node<string, Value>, key: string): Value | undefined => {
   let node = root;
@@ -379,6 +395,16 @@ export const foldTable = <Key, Value, State>(
   table: Table<Key, Value>,
   state: State,
 ) => foldNode(visit, table.root, state);
+
+const pushValuesDesc = <Key, Value>(node: Node<Key, Value>, out: Value[]): void => {
+  if (!node) return;
+  pushValuesDesc(node.right, out);
+  out.push(node.value);
+  pushValuesDesc(node.left, out);
+};
+
+export const collectTableValuesDesc = <Key, Value>(table: Table<Key, Value>, out: Value[]): void =>
+  pushValuesDesc(table.root, out);
 
 export const tableEntries = <Key, Value>(table: Table<Key, Value>) =>
   foldTable<Key, Value, [Key, Value][]>(

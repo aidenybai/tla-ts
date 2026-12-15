@@ -1,5 +1,10 @@
+import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames";
+
+const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
+
 export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
+CodeArgs == <<>>
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
 \* beyond its r.environments, as negative numbers.
 ObjectRef(v, r) == IF v.type = "object" /\ v.id > r.objects THEN <<v.id>> ELSE <<>>
@@ -14,6 +19,44 @@ ElementRefs(e, r) ==
       ELSE IF e.decorators # <<>> \/ e.extra # Empty THEN ModelStop("a decorated class element")
       ELSE MaybeRef(e.init, r) \o ConcatMap(e.initializers, LAMBDA x : MaybeRef(x, r)))
 ValueRefs(seq, r) == ConcatMap(seq, LAMBDA x : MaybeRef(x, r))
+CapabilityRefs(cap, r) ==
+  IF cap = Empty THEN <<>> ELSE ObjectRef(cap.promise, r) \o MaybeRef(cap.resolve, r) \o MaybeRef(cap.reject, r)
+ContextRefs(ctx, r) ==
+  EnvironmentRef(ctx.lex, r) \o EnvironmentRef(ctx.var, r) \o MaybeRef(ctx.fn, r) \o MaybeRef(ctx.gen, r)
+IteratorRefs(it, r) ==
+  CASE it = Empty -> <<>>
+    [] it.kind = "js" -> MaybeRef(it.iterator, r) \o MaybeRef(it.next, r)
+    [] OTHER -> ValueRefs(it.list, r)
+ReferenceRefs(ref, r) ==
+  IF ref = Empty \/ ref.type # "reference" THEN MaybeRef(ref, r)
+  ELSE (IF ref.base.type = "env" THEN EnvironmentRef(ref.base.env, r) ELSE MaybeRef(ref.base, r)) \o MaybeRef(ref.this, r)
+ArgRefs(kind, a, r) ==
+  CASE kind = ${kind("state")} -> ModelStop("a suspended call that holds a state")
+    [] kind = ${kind("value")} -> MaybeRef(a, r)
+    [] kind = ${kind("values")} -> ValueRefs(a, r)
+    [] kind = ${kind("environment")} -> EnvironmentRef(a, r)
+    [] kind = ${kind("context")} -> ContextRefs(a, r)
+    [] kind = ${kind("reference")} -> ReferenceRefs(a, r)
+    [] kind = ${kind("completion")} -> MaybeRef(a.value, r)
+    [] kind = ${kind("iterator")} -> IteratorRefs(a, r)
+    [] kind = ${kind("loop")} -> IF "it" \in DOMAIN a THEN IteratorRefs(a.it, r) ELSE <<>>
+    [] kind = ${kind("switch")} -> MaybeRef(a.input, r)
+    [] kind = ${kind("resources")} -> ConcatMap(a, LAMBDA x : MaybeRef(x.value, r) \o MaybeRef(x.method, r))
+    [] kind = ${kind("class")} -> ModelStop("a suspended class definition")
+    [] kind = ${kind("result")} -> MaybeRef(a.c.value, r)
+    [] OTHER -> <<>>
+FrameArgKinds ==
+  [${[...FRAME_ARGS].map((entry) => `${entry[0]} |-> <<${entry[1].map(kind).join(", ")}>>`).join(", ")}]
+FrameKinds(f) ==
+  CASE f.step = "Code" -> <<${kind("plain")}>> \o CodeArgs[f.args[1]]
+    [] f.step \in DOMAIN FrameArgKinds -> FrameArgKinds[f.step]
+    [] OTHER -> ModelStop("a call that test262's agent suspended")
+FrameRefs(f, r) ==
+  LET kinds == FrameKinds(f) IN ConcatMap([i \in DOMAIN f.args |-> i], LAMBDA i : ArgRefs(kinds[i], f.args[i], r))
+FramesRefs(frames, r) == ConcatMap(frames, LAMBDA f : FrameRefs(f, r))
+ReactionsRefs(reactions, r) == ConcatMap(reactions, LAMBDA x : CapabilityRefs(x.capability, r) \o MaybeRef(x.handler, r))
+AwaitBuiltins == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}
+OwnerRefs(owner, r) == IF owner.kind = "async" THEN CapabilityRefs(owner.capability, r) ELSE ObjectRef(owner.generator, r)
 \* The classes whose slots hold no object or environment, but an ordinary object's initializers. A
 \* RegExp's hold its source, its flags, and its compiled pattern, and an ArrayBuffer's its bytes.
 PlainClasses == {"ordinary", "array", "error", "boolean", "number", "string", "date", "bigint", "symbol", "namespace", "regexp", "arrayBuffer"}
@@ -76,13 +119,18 @@ SlotRefs(o, r) ==
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
     [] o.class = "proxy" -> MaybeRef(o.slots.target, r) \o MaybeRef(o.slots.handler, r)
     [] o.class = "promise" ->
-         IF o.slots.state = "pending" THEN ModelStop("a pending promise") ELSE MaybeRef(o.slots.result, r)
+         MaybeRef(o.slots.result, r) \o ReactionsRefs(o.slots.fulfillReactions, r) \o ReactionsRefs(o.slots.rejectReactions, r)
+    [] o.class \in {"generator", "asyncGenerator"} ->
+         ContextRefs(o.slots.ctx, r) \o FramesRefs(o.slots.frames, r)
+         \o ConcatMap(o.slots.queue, LAMBDA q : MaybeRef(q.completion.value, r) \o CapabilityRefs(q.capability, r))
     [] o.class = "cell" /\ DOMAIN o.slots = {"promise"} -> MaybeRef(o.slots.promise, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"resolve", "reject"} -> MaybeRef(o.slots.resolve, r) \o MaybeRef(o.slots.reject, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"value"} -> MaybeRef(o.slots.value, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in ObjectDataBuiltins -> ObjectRef(o.slots.data, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id = AsyncResourceBuiltin ->
          ObjectRef(o.slots.data.run, r) \o ObjectRef(o.slots.data.destroy, r)
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in AwaitBuiltins ->
+         OwnerRefs(o.slots.data.owner, r) \o FramesRefs(o.slots.data.frames, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ (o.slots.data = Empty \/ o.slots.id \in NamedBuiltins) -> <<>>
     [] o.class = "builtin" /\ DOMAIN o.slots = DefaultConstructorSlots /\ o.slots.id = <<"Class", "default">> ->
          ConcatMap(o.slots.fields, LAMBDA e : ElementRefs(e, r))
@@ -110,8 +158,7 @@ ModuleRefs(m, r) ==
   (IF m.env = 0 THEN <<>> ELSE EnvironmentRef(m.env, r))
   \o MaybeRef(m.namespace, r) \o MaybeRef(m.deferredNamespace, r) \o MaybeRef(m.meta, r)
   \o MaybeRef(m.value, r) \o MaybeRef(m.moduleSource, r) \o MaybeRef(m.error, r)
-  \o (IF m.capability = Empty THEN <<>>
-      ELSE ObjectRef(m.capability.promise, r) \o MaybeRef(m.capability.resolve, r) \o MaybeRef(m.capability.reject, r))
+  \o CapabilityRefs(m.capability, r)
 NodeRefs(s, n, r) == IF n > 0 THEN ObjectRefs(HeapGet(s.objs, n), r) ELSE EnvironmentRefs(HeapGet(s.envs, -n), r)
 \* The realm's objects that differ from the realm's start, by id, which a page equal to its start
 \* holds none of.
@@ -173,6 +220,43 @@ RenameElement(e, number, r) ==
      THEN [renamed EXCEPT !.init = RenameMaybe(@, number, r), !.initializers = RenameValues(@, number, r)]
      ELSE renamed
 RenameElements(seq, number, r) == [i \in DOMAIN seq |-> RenameElement(seq[i], number, r)]
+RenameCapability(cap, number, r) ==
+  IF cap = Empty THEN cap
+  ELSE [promise |-> RenameValue(cap.promise, number, r), resolve |-> RenameMaybe(cap.resolve, number, r),
+        reject |-> RenameMaybe(cap.reject, number, r)]
+RenameContext(ctx, number, r) ==
+  [ctx EXCEPT !.lex = RenameEnvironment(@, number, r), !.var = RenameEnvironment(@, number, r),
+              !.fn = RenameMaybe(@, number, r), !.gen = RenameMaybe(@, number, r)]
+RenameIterator(it, number, r) ==
+  CASE it = Empty -> it
+    [] it.kind = "js" -> [it EXCEPT !.iterator = RenameMaybe(@, number, r), !.next = RenameMaybe(@, number, r)]
+    [] OTHER -> [it EXCEPT !.list = RenameValues(@, number, r)]
+RenameReference(ref, number, r) ==
+  IF ref = Empty \/ ref.type # "reference" THEN RenameMaybe(ref, number, r)
+  ELSE [ref EXCEPT !.base = IF @.type = "env" THEN EnvBase(RenameEnvironment(@.env, number, r)) ELSE RenameMaybe(@, number, r),
+                   !.this = RenameMaybe(@, number, r)]
+RenameArg(kind, a, number, r) ==
+  CASE kind = ${kind("value")} -> RenameMaybe(a, number, r)
+    [] kind = ${kind("values")} -> RenameValues(a, number, r)
+    [] kind = ${kind("environment")} -> RenameEnvironment(a, number, r)
+    [] kind = ${kind("context")} -> RenameContext(a, number, r)
+    [] kind = ${kind("reference")} -> RenameReference(a, number, r)
+    [] kind = ${kind("completion")} -> [a EXCEPT !.value = RenameMaybe(@, number, r)]
+    [] kind = ${kind("iterator")} -> RenameIterator(a, number, r)
+    [] kind = ${kind("loop")} -> IF "it" \in DOMAIN a THEN [a EXCEPT !.it = RenameIterator(@, number, r)] ELSE a
+    [] kind = ${kind("switch")} -> [a EXCEPT !.input = RenameMaybe(@, number, r)]
+    [] kind = ${kind("resources")} ->
+         [i \in DOMAIN a |-> [a[i] EXCEPT !.value = RenameMaybe(@, number, r), !.method = RenameMaybe(@, number, r)]]
+    [] kind = ${kind("result")} -> [a EXCEPT !.s = Empty, !.c.value = RenameMaybe(@, number, r)]
+    [] OTHER -> a
+RenameFrames(frames, number, r) ==
+  [j \in DOMAIN frames |->
+     LET f == frames[j]
+         kinds == FrameKinds(f)
+     IN [f EXCEPT !.args = [i \in DOMAIN @ |-> RenameArg(kinds[i], @[i], number, r)]]]
+RenameReactions(reactions, number, r) ==
+  [i \in DOMAIN reactions |->
+     [reactions[i] EXCEPT !.capability = RenameCapability(@, number, r), !.handler = RenameMaybe(@, number, r)]]
 \* An error's captured stack holds the calls that made it, which a model's state keeps none of: its
 \* stack can't be read once the step that made it ends.
 RenameSlots(o, number, r) ==
@@ -208,7 +292,14 @@ RenameSlots(o, number, r) ==
          [o.slots EXCEPT !.weakSetData =
             {RenameValue(x, number, r) : x \in {k \in @ : IsWeakKeyReached(k, number, r)}}]
     [] o.class = "proxy" -> [o.slots EXCEPT !.target = RenameMaybe(@, number, r), !.handler = RenameMaybe(@, number, r)]
-    [] o.class = "promise" -> [o.slots EXCEPT !.result = RenameMaybe(@, number, r)]
+    [] o.class = "promise" ->
+         [o.slots EXCEPT !.result = RenameMaybe(@, number, r), !.fulfillReactions = RenameReactions(@, number, r),
+                         !.rejectReactions = RenameReactions(@, number, r)]
+    [] o.class \in {"generator", "asyncGenerator"} ->
+         [o.slots EXCEPT !.ctx = RenameContext(@, number, r), !.frames = RenameFrames(@, number, r),
+                         !.queue = [i \in DOMAIN @ |->
+                                      [@[i] EXCEPT !.completion.value = RenameMaybe(@, number, r),
+                                                   !.capability = RenameCapability(@, number, r)]]]
     [] o.class = "cell" ->
          CASE DOMAIN o.slots = {"promise"} -> [o.slots EXCEPT !.promise = RenameMaybe(@, number, r)]
            [] DOMAIN o.slots = {"value"} -> [o.slots EXCEPT !.value = RenameMaybe(@, number, r)]
@@ -220,6 +311,10 @@ RenameSlots(o, number, r) ==
          CASE o.slots.id \in ObjectDataBuiltins -> [o.slots EXCEPT !.data = RenameValue(@, number, r)]
            [] o.slots.id = AsyncResourceBuiltin ->
                 [o.slots EXCEPT !.data.run = RenameValue(@, number, r), !.data.destroy = RenameValue(@, number, r)]
+           [] o.slots.id \in AwaitBuiltins ->
+                [o.slots EXCEPT !.data.owner = IF @.kind = "async" THEN [@ EXCEPT !.capability = RenameCapability(@, number, r)]
+                                               ELSE [@ EXCEPT !.generator = RenameValue(@, number, r)],
+                                !.data.frames = RenameFrames(@, number, r)]
            [] OTHER -> o.slots
 RenameObject(o, number, r) ==
   [o EXCEPT !.proto = RenameMaybe(@, number, r),
@@ -240,9 +335,7 @@ RenameModule(m, number, r) ==
             !.namespace = RenameMaybe(@, number, r), !.deferredNamespace = RenameMaybe(@, number, r),
             !.meta = RenameMaybe(@, number, r), !.value = RenameMaybe(@, number, r),
             !.moduleSource = RenameMaybe(@, number, r), !.error = RenameMaybe(@, number, r),
-            !.capability = IF @ = Empty THEN @
-                           ELSE [promise |-> RenameValue(@.promise, number, r), resolve |-> RenameMaybe(@.resolve, number, r),
-                                 reject |-> RenameMaybe(@.reject, number, r)]]
+            !.capability = RenameCapability(@, number, r)]
 RECURSIVE RenameObjectsIn(_, _, _, _)
 RenameObjectsIn(h, ids, number, r) ==
   IF ids = <<>> THEN h ELSE RenameObjectsIn(HeapSet(h, Head(ids), RenameObject(HeapGet(h, Head(ids)), number, r)), Tail(ids), number, r)

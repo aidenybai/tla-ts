@@ -82,6 +82,41 @@ it("shows the same currency.js counterexample in TLA+ and the statechart", async
   ]);
 });
 
+it("publishes the checked models for all 100 performance studies", () => {
+  const studies = [...NPM_BUGS.values()].filter((study) => study.proof);
+  expect(studies).toHaveLength(100);
+  for (const study of studies) expect(study.proof).toContain("THEOREM LessWork");
+});
+
+it("shows Zod's measured enum reads in the TLA+ model and statechart", async () => {
+  const slug = "zod-enum-reverse-lookup";
+  const study = NPM_BUGS.get(slug);
+  const log = study?.body.split("```text\n")[1].split("\n```")[0];
+  const replay = getBugReplay(slug, log ?? "", study?.proof);
+  const config = replay.tla.split("---- CONFIG Work ----\n")[1].split("====")[0];
+  const result = await check({ source: replay.tla, config });
+  expect(result.status).toBe("invariant-violation");
+  expect(result.violation?.name).toBe("WithinBudget");
+  const readings = [0, 5, 11, 18, 26];
+  expect(result.violation?.trace.map((step) => step.state)).toEqual(
+    readings.map((original, item) => ({ proposed: 0, original, size: 4, item })),
+  );
+  const chart = getTraceSearch(replay.trace, () => undefined);
+  expect(chart.edges).toEqual(
+    readings.slice(1).map((_value, index) => ({
+      fromId: String(index),
+      toId: String(index + 1),
+      calls: ["CheckEnumPair"],
+    })),
+  );
+  expect(chart.states.map((state) => [state.text, state.isFailing])).toEqual(
+    readings.map((original, item) => [
+      `proposed = 0, original = ${original}, size = 4, item = ${item}`,
+      item === readings.length - 1,
+    ]),
+  );
+});
+
 it("rejects a bug trace that skips a state", () => {
   const log = [
     "Error: Invariant runsOnce is violated.",

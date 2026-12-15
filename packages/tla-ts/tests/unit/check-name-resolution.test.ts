@@ -2023,6 +2023,25 @@ describe("name resolution matches SANY", () => {
     },
   );
 
+  it("reports @ as an unknown operator where an operator argument is required, as SANY's selectorToNode does", async () => {
+    await expect(
+      checkNames(
+        "G(a, b) == a\nOp0(P0(_, _), a1) == P0(a1, a1)\nf == [[i \\in {1} |-> i] EXCEPT ![1] = Op0(@, 1)]",
+      ),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 4, col 43 to line 4, col 43 of module M",
+          message: "Unknown operator: `@'.",
+        },
+        {
+          location: "line 4, col 39 to line 4, col 47 of module M",
+          message: "Argument number 1 to operator 'Op0' \nshould be a 2-parameter operator.",
+        },
+      ]),
+    );
+  });
+
   const INSTANCED_THEOREMS = [
     "EXTENDS Naturals",
     "F(a) == {a}",

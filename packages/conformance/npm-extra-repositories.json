@@ -225,6 +225,51 @@
     "commit": "154dd7df4daa690649b0b0b1465c6b7087d1d23a"
   },
   {
+    "name": "fp-ts",
+    "repository": "https://github.com/gcanti/fp-ts.git",
+    "commit": "c0a6472121c67a2b083e62fcff13e7d022e39d8f"
+  },
+  {
+    "name": "simple-statistics",
+    "repository": "https://github.com/simple-statistics/simple-statistics.git",
+    "commit": "cc130a5adac67d13fe775d98739b6692aaee379a"
+  },
+  {
+    "name": "d3-hierarchy",
+    "repository": "https://github.com/d3/d3-hierarchy.git",
+    "commit": "41f11f82647566c90150272210c50188dec4071b"
+  },
+  {
+    "name": "d3-shape",
+    "repository": "https://github.com/d3/d3-shape.git",
+    "commit": "48978638595cf677f6e6c0bdf195e132568fca58"
+  },
+  {
+    "name": "ml-matrix",
+    "repository": "https://github.com/mljs/matrix.git",
+    "commit": "da8f1f605ba315613f53de179cdb960b1bef5747"
+  },
+  {
+    "name": "three",
+    "repository": "https://github.com/mrdoob/three.js.git",
+    "commit": "ede1556b8c9f2f5332fa8ccf9be2254db3b54d93"
+  },
+  {
+    "name": "chart.js",
+    "repository": "https://github.com/chartjs/Chart.js.git",
+    "commit": "027cc91d6ef936d545bb4eb630aecf298240c02a"
+  },
+  {
+    "name": "@tanstack/virtual-core",
+    "repository": "https://github.com/TanStack/virtual.git",
+    "commit": "9019fbfea5c32d3e678b596d133b6d8e37ea0b2f"
+  },
+  {
+    "name": "mathjs",
+    "repository": "https://github.com/josdejong/mathjs.git",
+    "commit": "0f5c9095c38db71180a175990c73407db4a0db70"
+  },
+  {
     "name": "ip",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
@@ -303,5 +348,590 @@
     "name": "tr46",
     "repository": "https://github.com/jsdom/tr46.git",
     "commit": "bd303c13dc7ebc716c232f03cb80c79071e7a7f7"
+  },
+  {
+    "name": "unflatten",
+    "repository": "https://github.com/vigour-io/unflatten.git",
+    "commit": "90ff41bc6542eb2147d0bc7cac08eda004f8a0c2"
+  },
+  {
+    "name": "minimist",
+    "repository": "https://github.com/minimistjs/minimist.git",
+    "commit": "dc624482fcfec5bc669c68cdb861f00573ed4e64"
+  },
+  {
+    "name": "ini",
+    "repository": "https://github.com/npm/ini.git",
+    "commit": "738eca59d77d8cfdddf5c477c17a0d8f8fbfe0fd"
+  },
+  {
+    "name": "set-value",
+    "repository": "https://github.com/jonschlinkert/set-value.git",
+    "commit": "ede8cbe0aab4877518e60edc80ca5401768e9f74"
+  },
+  {
+    "name": "node-forge",
+    "repository": "https://github.com/digitalbazaar/forge.git",
+    "commit": "2162bfca12ef16de04a99d8bfa208eabcdf177be"
+  },
+  {
+    "name": "passport",
+    "repository": "https://github.com/jaredhanson/passport.git",
+    "commit": "5e6d92f1ef2adf21b54492cc86a7c066ef3f1e98"
+  },
+  {
+    "name": "flat-unflatten",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "38239cce29330b715d3e31aa96115641bfcc22bd"
+  },
+  {
+    "name": "jws",
+    "repository": "https://github.com/brianloveswords/node-jws.git",
+    "commit": "7d4a0717a74edc59c3154a8f11d701af376060f6"
+  },
+  {
+    "name": "ejs",
+    "repository": "https://github.com/mde/ejs.git",
+    "commit": "80bf3d7dcc20dffa38686a58b4e0ba70d5cac8a1"
+  },
+  {
+    "name": "express",
+    "repository": "https://github.com/expressjs/express.git",
+    "commit": "8368dc178af16b91b576c4c1d135f701a0007e5d"
+  },
+  {
+    "name": "dot-prop",
+    "repository": "https://github.com/sindresorhus/dot-prop.git",
+    "commit": "3de4456a52fa1bb4b6a06c74e8053e4c40ac0f34"
+  },
+  {
+    "name": "deep-extend",
+    "repository": "https://github.com/unclechu/node-deep-extend.git",
+    "commit": "adb9c495d1dccbff3e87cdae157dc856f3a05c65"
+  },
+  {
+    "name": "cookie-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "38323bad3aa04bce840103ff6075bc05cc0bf884"
+  },
+  {
+    "name": "node-fetch-old",
+    "repository": "https://github.com/node-fetch/node-fetch.git",
+    "commit": "f56b0c66d3dd2ef185436de1f2fd40f66bfea8f4"
+  },
+  {
+    "name": "axios-old",
+    "repository": "https://github.com/axios/axios.git",
+    "commit": "6365751ba6725cc283f7364b9ee6ca9917e9737c"
+  },
+  {
+    "name": "lodash-old",
+    "repository": "https://github.com/lodash/lodash.git",
+    "commit": "912d6b04a1f6b732508a6da72a95ec4f96bda154"
+  },
+  {
+    "name": "assign-deep",
+    "repository": "https://github.com/jonschlinkert/assign-deep.git",
+    "commit": "edab79f1fe37bb8f78f4d7a4fe205c66885acee3"
+  },
+  {
+    "name": "jquery-old",
+    "repository": "https://github.com/jquery/jquery.git",
+    "commit": "75f7e963708b60f37a42b777f35825d33c4f8e7a"
+  },
+  {
+    "name": "ws-old",
+    "repository": "https://github.com/websockets/ws.git",
+    "commit": "b73b11828d166e9692a9bffe9c01a7e93bab04a8"
+  },
+  {
+    "name": "body-parser",
+    "repository": "https://github.com/expressjs/body-parser.git",
+    "commit": "ee91374eae1555af679550b1d2fb5697d9924109"
+  },
+  {
+    "name": "dompurify-old",
+    "repository": "https://github.com/cure53/DOMPurify.git",
+    "commit": "5b2e3171e403535656270e3aa1842ff030f136e4"
+  },
+  {
+    "name": "minimatch-old",
+    "repository": "https://github.com/isaacs/minimatch.git",
+    "commit": "e46989a323d5f0aa4781eff5e2e6e7aafa223321"
+  },
+  {
+    "name": "glob-parent",
+    "repository": "https://github.com/gulpjs/glob-parent.git",
+    "commit": "9b6e8747ddf664c9b1a36fbd2a23e43a35b8a52f"
+  },
+  {
+    "name": "semver-old",
+    "repository": "https://github.com/npm/node-semver.git",
+    "commit": "aa016a67162c195938f7873ea29a73dac47ff9ba"
+  },
+  {
+    "name": "moment-old",
+    "repository": "https://github.com/moment/moment.git",
+    "commit": "57c90622e402c929504cc6d6f3de4ebe2a9ffc73"
+  },
+  {
+    "name": "ua-parser-js-old",
+    "repository": "https://github.com/faisalman/ua-parser-js.git",
+    "commit": "a2b2e805fa7cbde4aaf9ed2dd7cdc79bfa7e4d40"
+  },
+  {
+    "name": "send-old",
+    "repository": "https://github.com/pillarjs/send.git",
+    "commit": "b69cbb3dc4c09c37917d08a4c13fcd1bac97ade5"
+  },
+  {
+    "name": "serve-static-old",
+    "repository": "https://github.com/expressjs/serve-static.git",
+    "commit": "9b5a12a76f4d70530d2d2a8c7742e9158ed3c0a4"
+  },
+  {
+    "name": "json5-old",
+    "repository": "https://github.com/json5/json5.git",
+    "commit": "502da86f8e8e2168e301dc5157919935082d0f7b"
+  },
+  {
+    "name": "ip-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "5dc3b2f3f4b4690fa9a918fa5085b6fca9979fca"
+  },
+  {
+    "name": "tough-cookie-old",
+    "repository": "https://github.com/salesforce/tough-cookie.git",
+    "commit": "b1a8898ee3f8af52c6c1c355555d9f50ebe626ce"
+  },
+  {
+    "name": "follow-redirects-old",
+    "repository": "https://github.com/follow-redirects/follow-redirects.git",
+    "commit": "6f5029ae1a0fdab4dc25f6379a5ee303c2319070"
+  },
+  {
+    "name": "xml2js-old",
+    "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+    "commit": "aefc64af9e9badbd0aade00814548f2ea33c9b4e"
+  },
+  {
+    "name": "loader-utils-old",
+    "repository": "https://github.com/webpack/loader-utils.git",
+    "commit": "d95b8b53f0ad547133b47ac8226f735c479f76de"
+  },
+  {
+    "name": "path-to-regexp-old",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "79a5dcf5f2a79a99fbaaccae20cd922a745e0f83"
+  },
+  {
+    "name": "tar-old",
+    "repository": "https://github.com/isaacs/node-tar.git",
+    "commit": "1e33534e1e96ca6385b3a4749876aea2cda61cea"
+  },
+  {
+    "name": "posthog-js-old",
+    "repository": "https://github.com/PostHog/posthog-js.git",
+    "commit": "2bd489fb20c975c48f97ae98f0a1eb514807d76f"
+  },
+  {
+    "name": "jsonwebtoken-old",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "7f1f8b4b842ca3168018ab1ef53001105a1a2948"
+  },
+  {
+    "name": "react-dom-old",
+    "repository": "https://github.com/facebook/react.git",
+    "commit": "9725065eb4054be5a223b16d28de0aeda91f4464"
+  },
+  {
+    "name": "socket.io-parser-old",
+    "repository": "https://github.com/socketio/socket.io-parser.git",
+    "commit": "c7514b5aa638d8b779c72a1172a2a694e97b15b7"
+  },
+  {
+    "name": "multer-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "2e2af08157c66cbbc76539ccbd8869097a0c8feb"
+  },
+  {
+    "name": "next-old",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "f4552826e1ed15fbeb951be552d67c5a08ad0672"
+  },
+  {
+    "name": "vm2-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "7e3954ea718be8d41e4ffb452d50e7468e9542ed"
+  },
+  {
+    "name": "multer-fd-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "2e2af08157c66cbbc76539ccbd8869097a0c8feb"
+  },
+  {
+    "name": "multer-late-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "35979e5afbb814bdb4b750ce028b125eb84c53af"
+  },
+  {
+    "name": "multer-orphan-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "4e8edf50dbb5ddec213b6253642cbc08ce0225a7"
+  },
+  {
+    "name": "next-svg-old",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "195cd6a714086ee0e442cb551da376ad71f37035"
+  },
+  {
+    "name": "vm2-proto-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "0c5b63a228c0af88d4a0d364ab0b90df278d710e"
+  },
+  {
+    "name": "next-headers-old",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "195cd6a714086ee0e442cb551da376ad71f37035"
+  },
+  {
+    "name": "vm2-resolver-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "45e32a69f09717990e83848a313b817bb758f170"
+  },
+  {
+    "name": "vm2-deny-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "aa146a77f859325e079f3bfbfe6d8309af483daa"
+  },
+  {
+    "name": "vm2-subpath-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "b0f50662dd499ff33544bb42387958c64711af1e"
+  },
+  {
+    "name": "vm2-test-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "59d35f68e52a9bd229a8a72bcd9274bd4cec2bc5"
+  },
+  {
+    "name": "vm2-global-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "1cbbf3d2d17f3336cc0480b9157fe92b2b1d2f16"
+  },
+  {
+    "name": "vm2-self-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "6ac3916da84e060c403e407b6b6318fcc66b0e72"
+  },
+  {
+    "name": "vm2-typed-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "c8c232530b860cfecf6f94bc8d0d0890aa381460"
+  },
+  {
+    "name": "vm2-callsites-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "1d1aa437a5a39b00b3de0deb3e31f751d4884f5f"
+  },
+  {
+    "name": "vm2-pool-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "6e487df9518e455e5e60faec3df3a0e2e27f9940"
+  },
+  {
+    "name": "ip-short-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ip-mapped-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ip-unspec-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ip-hostname-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "netmask-host-old",
+    "repository": "https://github.com/rs/node-netmask.git",
+    "commit": "7e78e072ba3c40f12c39f211875df4df2c30afc3"
+  },
+  {
+    "name": "proxyaddr-invalid-old",
+    "repository": "https://github.com/jshttp/proxy-addr.git",
+    "commit": "a11ad82545698af5c33e59f3ed0b52eab79bf610"
+  },
+  {
+    "name": "ip-cidr-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ip-octet-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ip-spelling-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "minimatch-bracket-old",
+    "repository": "https://github.com/isaacs/minimatch.git",
+    "commit": "7bfca998227b6ccbc696d89b551777978741b72b"
+  },
+  {
+    "name": "ip-hex-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ip-equality-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "picomatch-star-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "pathtoregexp-decode-old",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "c4f5b3fc10782a5de2bee55c3e40e5af890c9cad"
+  },
+  {
+    "name": "ip-zone-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ip-prefix-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "ipaddr-mapped-old",
+    "repository": "https://github.com/whitequark/ipaddr.js.git",
+    "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
+  },
+  {
+    "name": "cookie-samesite-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "a437ef03993af559900010f62c294647589c29db"
+  },
+  {
+    "name": "cookie-prefix-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "a437ef03993af559900010f62c294647589c29db"
+  },
+  {
+    "name": "cookie-partitioned-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "a437ef03993af559900010f62c294647589c29db"
+  },
+  {
+    "name": "cookie-partlax-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "a437ef03993af559900010f62c294647589c29db"
+  },
+  {
+    "name": "ip-expanded-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
+  },
+  {
+    "name": "isabs-old",
+    "repository": "https://github.com/sindresorhus/is-absolute-url.git",
+    "commit": "76c6aff8bd56c55977f37ec71a5d9562bd55ea64"
+  },
+  {
+    "name": "followredir-sub-old",
+    "repository": "https://github.com/follow-redirects/follow-redirects.git",
+    "commit": "0130c9ab9296132408319cf53b5e6bd47c055510"
+  },
+  {
+    "name": "psl-ip-old",
+    "repository": "https://github.com/lupomontero/psl.git",
+    "commit": "22b64785690b9bacb4066c849b32d956fa55360e"
+  },
+  {
+    "name": "tc-dot-old",
+    "repository": "https://github.com/salesforce/tough-cookie.git",
+    "commit": "a74b218ee5b1374f32c7cd9310a6fb44b5441643"
+  },
+  {
+    "name": "cd-path-old",
+    "repository": "https://github.com/jshttp/content-disposition.git",
+    "commit": "01734c246fd5988db939e0a41083b17987126655"
+  },
+  {
+    "name": "sax-attr-old",
+    "repository": "https://github.com/isaacs/sax-js.git",
+    "commit": "961ceeefcc5186005466f2085aeb36f31b161e37"
+  },
+  {
+    "name": "xml2js-ctor-old",
+    "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+    "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
+  },
+  {
+    "name": "htmlparser2-old",
+    "repository": "https://github.com/fb55/htmlparser2.git",
+    "commit": "c73fec0c0586647cd1269d2598e2ba4203d0207f"
+  },
+  {
+    "name": "yaml-quadratic-old",
+    "repository": "https://github.com/eemeli/yaml.git",
+    "commit": "1440ecd3d1bff41e4ac399f8f6839e810328bd16"
+  },
+  {
+    "name": "ajv-unique-old",
+    "repository": "https://github.com/ajv-validator/ajv.git",
+    "commit": "0fba0b8e649909613cfce0999b149cd08f4a4987"
+  },
+  {
+    "name": "fxp-name-old",
+    "repository": "https://github.com/NaturalIntelligence/fast-xml-parser.git",
+    "commit": "88b816b30d8d41fd276c35afa267e84f2bf4ffb5"
+  },
+  {
+    "name": "jsy-dump-old",
+    "repository": "https://github.com/nodeca/js-yaml.git",
+    "commit": "e8e7def5547bd8d8bb5bdcb4dca6356f9affec55"
+  },
+  {
+    "name": "bb-name-old",
+    "repository": "https://github.com/mscdex/busboy.git",
+    "commit": "9aadb7afbcb8c70c81c93b1018313c1b1835afb0"
+  },
+  {
+    "name": "marked-nest-old",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "26199fe769c96a33b4c0fc4c9a490b87a7c20220"
+  },
+  {
+    "name": "xml2js-charkey-old",
+    "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+    "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
+  },
+  {
+    "name": "xml2js-text-old",
+    "repository": "https://github.com/Leonidas-from-XIV/node-xml2js.git",
+    "commit": "cf3e061e22e98152b88068c2345bc02581f4d6c7"
+  },
+  {
+    "name": "cheerio-deep-old",
+    "repository": "https://github.com/cheeriojs/cheerio.git",
+    "commit": "e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc"
+  },
+  {
+    "name": "cheerio-text-old",
+    "repository": "https://github.com/cheeriojs/cheerio.git",
+    "commit": "e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc"
+  },
+  {
+    "name": "cheerio-xml-old",
+    "repository": "https://github.com/cheeriojs/cheerio.git",
+    "commit": "e3c7aaf9ed64fe3cb9a181e58a41c0fdd6dbfbfc"
+  },
+  {
+    "name": "css-select-deep-old",
+    "repository": "https://github.com/fb55/css-select.git",
+    "commit": "6c73b05efdf0a75a158e157183b5d7c6d560e21d"
+  },
+  {
+    "name": "bb-orphan-old",
+    "repository": "https://github.com/mscdex/busboy.git",
+    "commit": "9aadb7afbcb8c70c81c93b1018313c1b1835afb0"
+  },
+  {
+    "name": "forwarded-tab-old",
+    "repository": "https://github.com/jshttp/forwarded.git",
+    "commit": "93d2f4c185edd14cb023632c0b216a9f08646ff1"
+  },
+  {
+    "name": "ipaddr-compat-old",
+    "repository": "https://github.com/whitequark/ipaddr.js.git",
+    "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
+  },
+  {
+    "name": "scp-domain-old",
+    "repository": "https://github.com/nfriedly/set-cookie-parser.git",
+    "commit": "5c133839fe837d1743d18e5314e38049d1c7d1f4"
+  },
+  {
+    "name": "picomatch-bang-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "papaparse-proto-old",
+    "repository": "https://github.com/mholt/PapaParse.git",
+    "commit": "c257ef2b0474e04df8d05392183cd883199e574f"
+  },
+  {
+    "name": "bp-gzip-abort-old",
+    "repository": "https://github.com/expressjs/body-parser.git",
+    "commit": "b4744d739e1e2e5257f2ddac31eed191aa5152a4"
+  },
+  {
+    "name": "send-ifmatch-old",
+    "repository": "https://github.com/pillarjs/send.git",
+    "commit": "096a6148bea0b82ca974fe0016e6eac280869249"
+  },
+  {
+    "name": "deepmerge-nested-old",
+    "repository": "https://github.com/TehShrike/deepmerge.git",
+    "commit": "5b87756a5671635679001cbac72aa42f23472c81"
+  },
+  {
+    "name": "clone-nested-old",
+    "repository": "https://github.com/pvorb/node-clone.git",
+    "commit": "765941803d27761a6008cb1aa32b199f0c42deb2"
+  },
+  {
+    "name": "pug-attr-old",
+    "repository": "https://github.com/pugjs/pug.git",
+    "commit": "d4b7f602ba38212c2a5ad9431479ce959c466c4b"
+  },
+  {
+    "name": "hent-surrogate-old",
+    "repository": "https://github.com/mdevils/html-entities.git",
+    "commit": "58d1635d40d858efd5b6540f7b62c3a382a35bf1"
+  },
+  {
+    "name": "jszip-backslash-old",
+    "repository": "https://github.com/Stuk/jszip.git",
+    "commit": "020fa3384c994f923123141bbeebae0c3a44dd0d"
+  },
+  {
+    "name": "unzipper-dotdot-old",
+    "repository": "https://github.com/ZJONSSON/node-unzipper.git",
+    "commit": "83bd089188b2f0088b9ed599eab463dbf427575e"
+  },
+  {
+    "name": "minimist-proto-old",
+    "repository": "https://github.com/minimistjs/minimist.git",
+    "commit": "6901ee286bc4c16da6830b48b46ce1574703cea1"
+  },
+  {
+    "name": "datefns-offset-old",
+    "repository": "https://github.com/date-fns/date-fns.git",
+    "commit": "cd53d2538cfa318404eff7ade6449b49bf34562e"
+  },
+  {
+    "name": "tar-symlink-old",
+    "repository": "https://github.com/isaacs/node-tar.git",
+    "commit": "15b8357d818a02909026351858626844dc22ee33"
   }
 ]

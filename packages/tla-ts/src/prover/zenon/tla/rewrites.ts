@@ -1,13 +1,16 @@
 import { TlaZenonError } from "../../../errors";
 import {
   FALSE,
+  IN_ID,
   isApp,
-  isRelation,
-  TRUE,
+  type AppFrameStep,
   type BinderExpr,
   type Expr,
   type Expressions,
   type FrameStep,
+  type PathLambdaHandle,
+  type PathTrieNode,
+  TRUE,
 } from "../expr";
 import type { Index } from "../index-table";
 import type { Node } from "../node";
@@ -65,7 +68,7 @@ const getCaseBranches = (
 
 type MakeRewrite = (rule: Rule, added: Expr[], branches: Expr[][]) => Item[];
 
-const SET_HEADS = [
+const SET_HEADS: ReadonlySet<string> = new Set([
   "TLA.emptyset",
   "TLA.upair",
   "TLA.addElt",
@@ -79,7 +82,17 @@ const SET_HEADS = [
   "TLA.setOfAll",
   "TLA.FuncSet",
   "TLA.Product",
-];
+]);
+const DOMAIN_HEADS: ReadonlySet<string> = new Set(["TLA.Fcn", "TLA.except", "TLA.record"]);
+const TUPLE_HEADS: ReadonlySet<string> = new Set(["TLA.tuple"]);
+const FCN_HEADS: ReadonlySet<string> = new Set([
+  "TLA.Fcn",
+  "TLA.except",
+  "TLA.oneArg",
+  "TLA.extend",
+  "TLA.record",
+]);
+const EMPTY_ITEMS: Item[] = [];
 
 const fillPath = (exprs: Expressions, steps: readonly FrameStep[], inner: Expr): Expr => {
   let current = inner;
@@ -87,13 +100,14 @@ const fillPath = (exprs: Expressions, steps: readonly FrameStep[], inner: Expr):
     const step = steps[index];
     if (step.kind === "not") current = exprs.enot(current);
     else if (step.args.length === 2) {
-      current = exprs.eapp2(
+      current = exprs.eapp2ById(
         step.symbol,
+        step.symbolId,
         step.position === 0 ? current : step.args[0],
         step.position === 1 ? current : step.args[1],
       );
     } else if (step.args.length === 1) {
-      current = exprs.eapp1(step.symbol, current);
+      current = exprs.eapp1ById(step.symbol, step.symbolId, current);
     } else {
       const args = step.args.slice();
       args[step.position] = current;
@@ -103,14 +117,17 @@ const fillPath = (exprs: Expressions, steps: readonly FrameStep[], inner: Expr):
   return current;
 };
 
-const filterGoodHeads = (raw: readonly Expr[] | undefined, heads: string[]) => {
+const filterGoodHeads = (
+  raw: readonly Expr[] | undefined,
+  heads: ReadonlySet<string> | undefined,
+) => {
   if (raw === undefined || raw.length === 0) return undefined;
   let matches: Expr[] | undefined;
   for (let index = raw.length - 1; index >= 0; index--) {
     const other = raw[index];
     if (
       (other.kind === "app" || other.kind === "var") &&
-      (heads.length === 0 || heads.includes(other.symbol))
+      (heads === undefined || heads.has(other.symbol))
     ) {
       if (matches === undefined) matches = [other];
       else matches.push(other);
@@ -119,315 +136,508 @@ const filterGoodHeads = (raw: readonly Expr[] | undefined, heads: string[]) => {
   return matches;
 };
 
+const makeBoolCase = (
+  exprs: Expressions,
+  formula: Expr,
+  steps: readonly FrameStep[],
+  lambdaHandle: PathLambdaHandle,
+  term: Expr,
+  make: MakeRewrite,
+  getRule: (prefix: [Expr, Expr, Expr, Expr, Expr, Expr]) => Rule,
+): Item[] => {
+  const trueEquality = equal(exprs, term, TRUE);
+  const whenTrue = fillPath(exprs, steps, TRUE);
+  const falseEquality = equal(exprs, term, FALSE);
+  const whenFalse = fillPath(exprs, steps, FALSE);
+  return make(
+    getRule([
+      formula,
+      trueEquality,
+      whenTrue,
+      falseEquality,
+      whenFalse,
+      exprs.materializeLambda(lambdaHandle),
+    ]),
+    [],
+    [
+      [trueEquality, whenTrue],
+      [falseEquality, whenFalse],
+    ],
+  );
+};
+
+const makeHoleRewrites = (
+  exprs: Expressions,
+  index: Index,
+  steps: FrameStep[],
+  trieNode: PathTrieNode | undefined,
+  make: MakeRewrite,
+  symbol: string,
+  symbolId: number,
+  heads: ReadonlySet<string> | undefined,
+  subterm: Expr,
+  other?: Expr,
+): Item[] => {
+  const innerIndex = exprs.reserveVar();
+  const step: AppFrameStep =
+    other === undefined
+      ? { kind: "app", symbol, symbolId, args: [subterm], position: 0 }
+      : { kind: "app", symbol, symbolId, args: [other, subterm], position: 1 };
+  steps.push(step);
+  const childTrie = exprs.stepPathApp(trieNode, step, steps, innerIndex);
+  const wrappedHandle = childTrie?.handle ?? exprs.registerPathLambda(steps, innerIndex);
+  steps.pop();
+  const rights = filterGoodHeads(index.getEqualRightRaw(subterm), heads);
+  const lefts = filterGoodHeads(index.getEqualLeftRaw(subterm), heads);
+  if (rights === undefined && lefts === undefined) return EMPTY_ITEMS;
+  const wrapped = exprs.materializeLambda(wrappedHandle);
+  const items: Item[] = [];
+  if (rights !== undefined) {
+    for (let position = 0; position < rights.length; position++) {
+      const candidate = rights[position];
+      const generated = make(
+        makeRule("congruence_lr", [wrapped, subterm, candidate]),
+        [equal(exprs, subterm, candidate)],
+        [[exprs.apply(wrapped, candidate)]],
+      );
+      for (let itemIndex = 0; itemIndex < generated.length; itemIndex++) {
+        items.push(generated[itemIndex]);
+      }
+    }
+  }
+  if (lefts !== undefined) {
+    for (let position = 0; position < lefts.length; position++) {
+      const candidate = lefts[position];
+      const generated = make(
+        makeRule("congruence_rl", [wrapped, subterm, candidate]),
+        [equal(exprs, candidate, subterm)],
+        [[exprs.apply(wrapped, candidate)]],
+      );
+      for (let itemIndex = 0; itemIndex < generated.length; itemIndex++) {
+        items.push(generated[itemIndex]);
+      }
+    }
+  }
+  return items;
+};
+
 const getRewrites = (
   context: TlaContext,
   isInTerm: boolean,
   formula: Expr,
   steps: FrameStep[],
+  trieNode: PathTrieNode | undefined,
   holeIndex: number,
   term: Expr,
   make: MakeRewrite,
 ): Item[] => {
   const exprs = context.exprs;
   const index = context.index;
-  const lambdaHandle = exprs.registerPathLambda(steps, holeIndex);
-  const getLambda = () => exprs.materializeLambda(lambdaHandle);
-  const fill = (inner: Expr) => fillPath(exprs, steps, inner);
-  const makeBoolCase = (getRule: (prefix: [Expr, Expr, Expr, Expr, Expr, Expr]) => Rule) => {
-    const trueEquality = equal(exprs, term, TRUE);
-    const whenTrue = fill(TRUE);
-    const falseEquality = equal(exprs, term, FALSE);
-    const whenFalse = fill(FALSE);
-    return make(
-      getRule([formula, trueEquality, whenTrue, falseEquality, whenFalse, getLambda()]),
-      [],
-      [
-        [trueEquality, whenTrue],
-        [falseEquality, whenFalse],
-      ],
-    );
-  };
-  const makeHoleRewrites = (symbol: string, heads: string[], subterm: Expr, other?: Expr) => {
-    const innerIndex = exprs.reserveVar();
-    const symbolId = exprs.getSymbolId(symbol);
-    steps.push(
-      other === undefined
-        ? { kind: "app", symbol, symbolId, args: [subterm], position: 0 }
-        : { kind: "app", symbol, symbolId, args: [other, subterm], position: 1 },
-    );
-    const wrappedHandle = exprs.registerPathLambda(steps, innerIndex);
-    steps.pop();
-    const rights = filterGoodHeads(index.getEqualRightRaw(subterm), heads);
-    const lefts = filterGoodHeads(index.getEqualLeftRaw(subterm), heads);
-    if (rights === undefined && lefts === undefined) return [];
-    const wrapped = exprs.materializeLambda(wrappedHandle);
-    const items: Item[] = [];
-    if (rights !== undefined) {
-      for (let position = 0; position < rights.length; position++) {
-        const candidate = rights[position];
-        for (const item of make(
-          makeRule("congruence_lr", [wrapped, subterm, candidate]),
-          [equal(exprs, subterm, candidate)],
-          [[exprs.apply(wrapped, candidate)]],
-        )) {
-          items.push(item);
-        }
-      }
-    }
-    if (lefts !== undefined) {
-      for (let position = 0; position < lefts.length; position++) {
-        const candidate = lefts[position];
-        for (const item of make(
-          makeRule("congruence_rl", [wrapped, subterm, candidate]),
-          [equal(exprs, candidate, subterm)],
-          [[exprs.apply(wrapped, candidate)]],
-        )) {
-          items.push(item);
-        }
-      }
-    }
-    return items;
-  };
+  const lambdaHandle = trieNode?.handle ?? exprs.registerPathLambda(steps, holeIndex);
 
   if (isInTerm && index.isMember(term)) {
-    const replaced = fill(TRUE);
+    const replaced = fillPath(exprs, steps, TRUE);
     return make(
-      makeRule("trueistrue", [formula, term, replaced, getLambda(), term]),
+      makeRule("trueistrue", [
+        formula,
+        term,
+        replaced,
+        exprs.materializeLambda(lambdaHandle),
+        term,
+      ]),
       [term],
       [[replaced]],
     );
   }
-  if (isApp(term, "$notequiv", 2)) return [];
-  if (isInTerm && (term.kind === "var" || term.kind === "app")) {
-    const definition = index.getDefinition(term.symbol);
-    if (definition !== undefined) {
-      if (term.kind === "var") {
-        if (definition.params.length !== 0) return [];
-        const unfolded = fill(definition.body);
-        return make(
-          { name: "definition", definition, args: [formula, unfolded] },
-          [],
-          [[unfolded]],
+  switch (term.kind) {
+    case "var": {
+      if (isInTerm) {
+        const definition = index.getDefinitionById(term.symbolId);
+        if (definition !== undefined) {
+          if (definition.params.length !== 0) return EMPTY_ITEMS;
+          const unfolded = fillPath(exprs, steps, definition.body);
+          return make(
+            { name: "definition", definition, args: [formula, unfolded] },
+            [],
+            [[unfolded]],
+          );
+        }
+      }
+      return EMPTY_ITEMS;
+    }
+    case "app": {
+      if (term.symbol === "$notequiv" && term.args.length === 2) return EMPTY_ITEMS;
+      if (isInTerm) {
+        const definition = index.getDefinitionById(term.symbolId);
+        if (definition !== undefined) {
+          if (definition.params.length !== term.args.length) return EMPTY_ITEMS;
+          const body = exprs.substituteSecondOrder(
+            definition.params.map((param, position) => [param, term.args[position]]),
+            definition.body,
+          );
+          if (body === undefined) throw new TlaZenonError("Zenon: higher-order definition");
+          const unfolded = fillPath(exprs, steps, body);
+          return make(
+            { name: "definition", definition, args: [formula, unfolded] },
+            [],
+            [[unfolded]],
+          );
+        }
+      }
+      switch (term.symbol) {
+        case "TLA.fapply": {
+          if (term.args.length !== 2) return EMPTY_ITEMS;
+          const fcn = term.args[0];
+          const argument = term.args[1];
+          if (isApp(fcn, "TLA.Fcn", 2) && fcn.args[1].kind === "lam") {
+            const body = fcn.args[1];
+            const outside = exprs.enot(member(exprs, argument, fcn.args[0]));
+            const applied = fillPath(
+              exprs,
+              steps,
+              exprs.substituteOne(body.args[0], argument, body.args[1]),
+            );
+            return make(
+              makeRule("fapplyfcn", [
+                formula,
+                outside,
+                applied,
+                exprs.materializeLambda(lambdaHandle),
+                fcn.args[0],
+                body,
+                argument,
+              ]),
+              [],
+              [[outside], [applied]],
+            );
+          }
+          if (isApp(fcn, "TLA.except", 3)) {
+            const base = fcn.args[0];
+            const point = fcn.args[1];
+            const value = fcn.args[2];
+            const inDomain = member(exprs, argument, domain(exprs, base));
+            const pointEquality = equal(exprs, point, argument);
+            const changed = fillPath(exprs, steps, value);
+            const pointInequality = exprs.enot(equal(exprs, point, argument));
+            const unchanged = fillPath(exprs, steps, fapply(exprs, base, argument));
+            const outside = exprs.enot(inDomain);
+            return make(
+              makeRule("fapplyexcept", [
+                formula,
+                inDomain,
+                pointEquality,
+                changed,
+                inDomain,
+                pointInequality,
+                unchanged,
+                outside,
+                exprs.materializeLambda(lambdaHandle),
+                base,
+                point,
+                value,
+                argument,
+              ]),
+              [],
+              [
+                [inDomain, pointEquality, changed],
+                [inDomain, pointInequality, unchanged],
+                [outside],
+              ],
+            );
+          }
+          if (isApp(fcn, "TLA.tuple") && isInOneTo(argument, fcn.args.length)) {
+            const component = fcn.args[(getNaturalConstant(argument) ?? 0) - 1];
+            const replaced = fillPath(exprs, steps, component);
+            return make(
+              makeRule("tuple_access", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                term,
+                component,
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          if (isApp(fcn, "TLA.record")) {
+            const field = getPairs(fcn.args).find((pair) => pair[0] === argument);
+            if (field === undefined) return EMPTY_ITEMS;
+            const replaced = fillPath(exprs, steps, field[1]);
+            return make(
+              makeRule("record_access", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                term,
+                field[1],
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          return EMPTY_ITEMS;
+        }
+        case "TLA.DOMAIN": {
+          if (term.args.length !== 1) return EMPTY_ITEMS;
+          const fcn = term.args[0];
+          if (isApp(fcn, "TLA.Fcn", 2)) {
+            const replaced = fillPath(exprs, steps, fcn.args[0]);
+            return make(
+              makeRule("domain_fcn", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                fcn.args[0],
+                fcn.args[1],
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          if (isApp(fcn, "TLA.except", 3)) {
+            const replaced = fillPath(exprs, steps, domain(exprs, fcn.args[0]));
+            return make(
+              makeRule("domain_except", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                fcn.args[0],
+                fcn.args[1],
+                fcn.args[2],
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          if (isApp(fcn, "TLA.record")) {
+            const labels = exprs.eapp(
+              "TLA.set",
+              getPairs(fcn.args).map((pair) => pair[0]),
+            );
+            const replaced = fillPath(exprs, steps, labels);
+            return make(
+              makeRule("record_domain", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                term,
+                labels,
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          return makeHoleRewrites(
+            exprs,
+            index,
+            steps,
+            trieNode,
+            make,
+            "TLA.DOMAIN",
+            term.symbolId,
+            DOMAIN_HEADS,
+            fcn,
+          );
+        }
+        case "=": {
+          if (isInTerm && term.args.length === 2) {
+            return makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+              makeRule("boolcase_equal", [...prefix, term.args[0], term.args[1]]),
+            );
+          }
+          return EMPTY_ITEMS;
+        }
+        case "TLA.cond": {
+          if (term.args.length !== 3) return EMPTY_ITEMS;
+          const condition = term.args[0];
+          const whenTrue = term.args[1];
+          const whenFalse = term.args[2];
+          if (condition.kind === "true") {
+            const replaced = fillPath(exprs, steps, whenTrue);
+            return make(
+              makeRule("iftrue", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                whenTrue,
+                whenFalse,
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          if (condition.kind === "false") {
+            const replaced = fillPath(exprs, steps, whenFalse);
+            return make(
+              makeRule("iffalse", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                whenTrue,
+                whenFalse,
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          const thenBranch = fillPath(exprs, steps, whenTrue);
+          const negated = exprs.enot(condition);
+          const elseBranch = fillPath(exprs, steps, whenFalse);
+          return make(
+            makeRule("ifthenelse", [
+              formula,
+              condition,
+              thenBranch,
+              negated,
+              elseBranch,
+              exprs.materializeLambda(lambdaHandle),
+              condition,
+              whenTrue,
+              whenFalse,
+            ]),
+            [],
+            [
+              [condition, thenBranch],
+              [negated, elseBranch],
+            ],
+          );
+        }
+        case "TLA.CASE": {
+          const fill = (inner: Expr) => fillPath(exprs, steps, inner);
+          const branches = getCaseBranches(exprs, fill, term.args, TRUE);
+          return make(
+            makeRule("case", [formula, exprs.materializeLambda(lambdaHandle), ...branches.flat()]),
+            [formula],
+            branches,
+          );
+        }
+        case "TLA.Len": {
+          if (term.args.length !== 1) return EMPTY_ITEMS;
+          const sequence = term.args[0];
+          if (isApp(sequence, "TLA.tuple")) {
+            const length = makeNatural(exprs, sequence.args.length);
+            const replaced = fillPath(exprs, steps, length);
+            return make(
+              makeRule("tuple_len", [
+                formula,
+                replaced,
+                exprs.materializeLambda(lambdaHandle),
+                term,
+                length,
+              ]),
+              [],
+              [[replaced]],
+            );
+          }
+          return makeHoleRewrites(
+            exprs,
+            index,
+            steps,
+            trieNode,
+            make,
+            "TLA.Len",
+            term.symbolId,
+            TUPLE_HEADS,
+            sequence,
+          );
+        }
+        case "TLA.isASeq":
+          return term.args.length === 1
+            ? makeHoleRewrites(
+                exprs,
+                index,
+                steps,
+                trieNode,
+                make,
+                "TLA.isASeq",
+                term.symbolId,
+                TUPLE_HEADS,
+                term.args[0],
+              )
+            : EMPTY_ITEMS;
+        case "TLA.in": {
+          if (term.args.length !== 2) return EMPTY_ITEMS;
+          const set = term.args[1];
+          return makeHoleRewrites(
+            exprs,
+            index,
+            steps,
+            trieNode,
+            make,
+            "TLA.in",
+            IN_ID,
+            set.kind === "var" ? undefined : SET_HEADS,
+            set,
+            term.args[0],
+          );
+        }
+        case "TLA.isAFcn":
+          return term.args.length === 1
+            ? makeHoleRewrites(
+                exprs,
+                index,
+                steps,
+                trieNode,
+                make,
+                "TLA.isAFcn",
+                term.symbolId,
+                FCN_HEADS,
+                term.args[0],
+              )
+            : EMPTY_ITEMS;
+        default:
+          return EMPTY_ITEMS;
+      }
+    }
+    case "not":
+      return isInTerm
+        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+            makeRule("boolcase_not", [...prefix, term.args[0]]),
+          )
+        : EMPTY_ITEMS;
+    case "and":
+      return isInTerm
+        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+            makeRule("boolcase_and", [...prefix, ...term.args]),
+          )
+        : EMPTY_ITEMS;
+    case "or":
+      return isInTerm
+        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+            makeRule("boolcase_or", [...prefix, ...term.args]),
+          )
+        : EMPTY_ITEMS;
+    case "imply":
+      return isInTerm
+        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+            makeRule("boolcase_imply", [...prefix, ...term.args]),
+          )
+        : EMPTY_ITEMS;
+    case "equiv":
+      return isInTerm
+        ? makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+            makeRule("boolcase_equiv", [...prefix, ...term.args]),
+          )
+        : EMPTY_ITEMS;
+    case "all":
+    case "ex":
+      if (isInTerm) {
+        const predicate = exprs.elam(term.args[0], term.symbol, term.args[1]);
+        return makeBoolCase(exprs, formula, steps, lambdaHandle, term, make, (prefix) =>
+          makeRule(term.kind === "all" ? "boolcase_all" : "boolcase_ex", [...prefix, predicate]),
         );
       }
-      if (definition.params.length !== term.args.length) return [];
-      const body = exprs.substituteSecondOrder(
-        definition.params.map((param, position) => [param, term.args[position]]),
-        definition.body,
-      );
-      if (body === undefined) throw new TlaZenonError("Zenon: higher-order definition");
-      const unfolded = fill(body);
-      return make({ name: "definition", definition, args: [formula, unfolded] }, [], [[unfolded]]);
-    }
+      return EMPTY_ITEMS;
+    case "tau":
+      if (!hasExistential(exprs, index, term)) {
+        const exists = exprs.eex(term.args[0], term.symbol, term.args[1]);
+        return make(makeRule("cut", [exists]), [], [[exists], [exprs.enot(exists)]]);
+      }
+      return EMPTY_ITEMS;
+    default:
+      return EMPTY_ITEMS;
   }
-  if (isApp(term, "TLA.fapply", 2)) {
-    const fcn = term.args[0];
-    const argument = term.args[1];
-    if (isApp(fcn, "TLA.Fcn", 2) && fcn.args[1].kind === "lam") {
-      const body = fcn.args[1];
-      const outside = exprs.enot(member(exprs, argument, fcn.args[0]));
-      const applied = fill(exprs.substitute([[body.args[0], argument]], body.args[1]));
-      return make(
-        makeRule("fapplyfcn", [
-          formula,
-          outside,
-          applied,
-          getLambda(),
-          fcn.args[0],
-          body,
-          argument,
-        ]),
-        [],
-        [[outside], [applied]],
-      );
-    }
-    if (isApp(fcn, "TLA.except", 3)) {
-      const base = fcn.args[0];
-      const point = fcn.args[1];
-      const value = fcn.args[2];
-      const inDomain = member(exprs, argument, domain(exprs, base));
-      const pointEquality = equal(exprs, point, argument);
-      const changed = fill(value);
-      const pointInequality = exprs.enot(equal(exprs, point, argument));
-      const unchanged = fill(fapply(exprs, base, argument));
-      const outside = exprs.enot(inDomain);
-      return make(
-        makeRule("fapplyexcept", [
-          formula,
-          inDomain,
-          pointEquality,
-          changed,
-          inDomain,
-          pointInequality,
-          unchanged,
-          outside,
-          getLambda(),
-          base,
-          point,
-          value,
-          argument,
-        ]),
-        [],
-        [[inDomain, pointEquality, changed], [inDomain, pointInequality, unchanged], [outside]],
-      );
-    }
-    if (isApp(fcn, "TLA.tuple") && isInOneTo(argument, fcn.args.length)) {
-      const component = fcn.args[(getNaturalConstant(argument) ?? 0) - 1];
-      const replaced = fill(component);
-      return make(
-        makeRule("tuple_access", [formula, replaced, getLambda(), term, component]),
-        [],
-        [[replaced]],
-      );
-    }
-    if (isApp(fcn, "TLA.record")) {
-      const field = getPairs(fcn.args).find((pair) => pair[0] === argument);
-      if (field === undefined) return [];
-      const replaced = fill(field[1]);
-      return make(
-        makeRule("record_access", [formula, replaced, getLambda(), term, field[1]]),
-        [],
-        [[replaced]],
-      );
-    }
-  }
-  if (isApp(term, "TLA.DOMAIN", 1)) {
-    const fcn = term.args[0];
-    if (isApp(fcn, "TLA.Fcn", 2)) {
-      const replaced = fill(fcn.args[0]);
-      return make(
-        makeRule("domain_fcn", [formula, replaced, getLambda(), fcn.args[0], fcn.args[1]]),
-        [],
-        [[replaced]],
-      );
-    }
-    if (isApp(fcn, "TLA.except", 3)) {
-      const replaced = fill(domain(exprs, fcn.args[0]));
-      return make(
-        makeRule("domain_except", [
-          formula,
-          replaced,
-          getLambda(),
-          fcn.args[0],
-          fcn.args[1],
-          fcn.args[2],
-        ]),
-        [],
-        [[replaced]],
-      );
-    }
-    if (isApp(fcn, "TLA.record")) {
-      const labels = exprs.eapp(
-        "TLA.set",
-        getPairs(fcn.args).map((pair) => pair[0]),
-      );
-      const replaced = fill(labels);
-      return make(
-        makeRule("record_domain", [formula, replaced, getLambda(), term, labels]),
-        [],
-        [[replaced]],
-      );
-    }
-    return makeHoleRewrites("TLA.DOMAIN", ["TLA.Fcn", "TLA.except", "TLA.record"], fcn);
-  }
-  if (isInTerm) {
-    if (term.kind === "not")
-      return makeBoolCase((prefix) => makeRule("boolcase_not", [...prefix, term.args[0]]));
-    if (term.kind === "and")
-      return makeBoolCase((prefix) => makeRule("boolcase_and", [...prefix, ...term.args]));
-    if (term.kind === "or")
-      return makeBoolCase((prefix) => makeRule("boolcase_or", [...prefix, ...term.args]));
-    if (term.kind === "imply")
-      return makeBoolCase((prefix) => makeRule("boolcase_imply", [...prefix, ...term.args]));
-    if (term.kind === "equiv")
-      return makeBoolCase((prefix) => makeRule("boolcase_equiv", [...prefix, ...term.args]));
-    if (isRelation(term) && term.symbol === "=")
-      return makeBoolCase((prefix) =>
-        makeRule("boolcase_equal", [...prefix, term.args[0], term.args[1]]),
-      );
-    if (term.kind === "all" || term.kind === "ex") {
-      const predicate = exprs.elam(term.args[0], term.symbol, term.args[1]);
-      return makeBoolCase((prefix) =>
-        makeRule(term.kind === "all" ? "boolcase_all" : "boolcase_ex", [...prefix, predicate]),
-      );
-    }
-  }
-  if (isApp(term, "TLA.cond", 3)) {
-    const condition = term.args[0];
-    const whenTrue = term.args[1];
-    const whenFalse = term.args[2];
-    if (condition.kind === "true") {
-      const replaced = fill(whenTrue);
-      return make(
-        makeRule("iftrue", [formula, replaced, getLambda(), whenTrue, whenFalse]),
-        [],
-        [[replaced]],
-      );
-    }
-    if (condition.kind === "false") {
-      const replaced = fill(whenFalse);
-      return make(
-        makeRule("iffalse", [formula, replaced, getLambda(), whenTrue, whenFalse]),
-        [],
-        [[replaced]],
-      );
-    }
-    const thenBranch = fill(whenTrue);
-    const negated = exprs.enot(condition);
-    const elseBranch = fill(whenFalse);
-    return make(
-      makeRule("ifthenelse", [
-        formula,
-        condition,
-        thenBranch,
-        negated,
-        elseBranch,
-        getLambda(),
-        condition,
-        whenTrue,
-        whenFalse,
-      ]),
-      [],
-      [
-        [condition, thenBranch],
-        [negated, elseBranch],
-      ],
-    );
-  }
-  if (isApp(term, "TLA.CASE")) {
-    const branches = getCaseBranches(exprs, fill, term.args, TRUE);
-    return make(makeRule("case", [formula, getLambda(), ...branches.flat()]), [formula], branches);
-  }
-  if (term.kind === "tau" && !hasExistential(exprs, index, term)) {
-    const exists = exprs.eex(term.args[0], term.symbol, term.args[1]);
-    return make(makeRule("cut", [exists]), [], [[exists], [exprs.enot(exists)]]);
-  }
-  if (isApp(term, "TLA.Len", 1)) {
-    const sequence = term.args[0];
-    if (isApp(sequence, "TLA.tuple")) {
-      const length = makeNatural(exprs, sequence.args.length);
-      const replaced = fill(length);
-      return make(
-        makeRule("tuple_len", [formula, replaced, getLambda(), term, length]),
-        [],
-        [[replaced]],
-      );
-    }
-    return makeHoleRewrites("TLA.Len", ["TLA.tuple"], sequence);
-  }
-  if (isApp(term, "TLA.isASeq", 1))
-    return makeHoleRewrites("TLA.isASeq", ["TLA.tuple"], term.args[0]);
-  if (isApp(term, "TLA.in", 2)) {
-    const set = term.args[1];
-    return makeHoleRewrites("TLA.in", set.kind === "var" ? [] : SET_HEADS, set, term.args[0]);
-  }
-  if (isApp(term, "TLA.isAFcn", 1))
-    return makeHoleRewrites(
-      "TLA.isAFcn",
-      ["TLA.Fcn", "TLA.except", "TLA.oneArg", "TLA.extend", "TLA.record"],
-      term.args[0],
-    );
-  return [];
 };
 
 const hasExistential = (exprs: Expressions, index: Index, choice: BinderExpr) => {
@@ -440,48 +650,67 @@ const hasExistential = (exprs: Expressions, index: Index, choice: BinderExpr) =>
   return index.isMember(exprs.eex(choice.args[0], choice.symbol, body));
 };
 
+const NOT_STEP: FrameStep = { kind: "not" };
+
 const findRewrites = (
   context: TlaContext,
   isInTerm: boolean,
   formula: Expr,
   steps: FrameStep[],
+  trieNode: PathTrieNode | undefined,
   holeIndex: number,
   term: Expr,
   make: MakeRewrite,
 ): Item[] => {
-  const local = getRewrites(context, isInTerm, formula, steps, holeIndex, term, make);
+  const local = getRewrites(context, isInTerm, formula, steps, trieNode, holeIndex, term, make);
   if (local.length > 0) return local;
-  if (isApp(term, "$notequiv", 2)) return [];
   if (term.kind === "app") {
-    for (let position = 0; position < term.args.length; position++) {
-      steps.push({
+    if (term.symbol === "$notequiv" && term.args.length === 2) return EMPTY_ITEMS;
+    const exprs = context.exprs;
+    const args = term.args;
+    const length = args.length;
+    for (let position = 0; position < length; position++) {
+      const step: AppFrameStep = {
         kind: "app",
         symbol: term.symbol,
         symbolId: term.symbolId,
-        args: term.args,
+        args,
         position,
-      });
+      };
+      steps.push(step);
+      const childTrie = exprs.stepPathApp(trieNode, step, steps, holeIndex);
       const found = findRewrites(
         context,
         true,
         formula,
         steps,
+        childTrie,
         holeIndex,
-        term.args[position],
+        args[position],
         make,
       );
       steps.pop();
       if (found.length > 0) return found;
     }
-    return [];
+    return EMPTY_ITEMS;
   }
   if (term.kind === "not") {
-    steps.push({ kind: "not" });
-    const found = findRewrites(context, false, formula, steps, holeIndex, term.args[0], make);
+    steps.push(NOT_STEP);
+    const childTrie = context.exprs.stepPathNot(trieNode, steps, holeIndex);
+    const found = findRewrites(
+      context,
+      false,
+      formula,
+      steps,
+      childTrie,
+      holeIndex,
+      term.args[0],
+      make,
+    );
     steps.pop();
     return found;
   }
-  return [];
+  return EMPTY_ITEMS;
 };
 
 export const getRewriteNodes = (context: TlaContext, formula: Expr, goalness: number): Item[] => {
@@ -497,5 +726,6 @@ export const getRewriteNodes = (context: TlaContext, formula: Expr, goalness: nu
     return rule.name === "ifthenelse" ? [node, "stop"] : [node];
   };
   const holeIndex = exprs.reserveVar();
-  return findRewrites(context, false, formula, [], holeIndex, formula, make);
+  const rootTrie = exprs.getRootPathTrie(holeIndex);
+  return findRewrites(context, false, formula, [], rootTrie, holeIndex, formula, make);
 };

@@ -161,6 +161,104 @@ describe("evaluation errors match TLC", () => {
     expect(result.violation?.message).toBe(message);
   });
 
+  it.each([
+    ["=>", "40, 2", "P => Q when P"],
+    ["/\\", "TRUE, 40", "P /\\ Q when Q"],
+    ["\\/", "40, FALSE", "P \\/ Q when P"],
+    ["<=>", "40, TRUE", "P <=> Q when P or Q was not a boolean."],
+  ])(
+    "reports %s that an operator argument names at its application, like TLC",
+    async (operator, args, form) => {
+      const result = await checkModule(
+        `Apply(Op(_, _), p, q) == Op(p, q)\nASSUME Apply(${operator}, ${args})`,
+      );
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}${form.endsWith(".") ? "" : " was\nan integer."}\nline 6, col 26 to line 6, col 33 of module M`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "<=>",
+      "Applied",
+      "P <=> Q when P or Q was not a boolean.",
+      "line 5, col 12 to line 5, col 19",
+    ],
+    ["<=>", "Passed", "P <=> Q when P or Q was not a boolean.", "line 4, col 22 to line 4, col 28"],
+    ["=>", "Applied", "P => Q when P was\nan integer.", "line 5, col 12 to line 5, col 19"],
+    ["=>", "Passed", "P => Q when P was\nan integer.", "line 4, col 22 to line 4, col 28"],
+  ])(
+    "reports %s that a LET's INSTANCE substitutes at its application in %s, like TLC",
+    async (operator, definition, form, range) => {
+      const inner =
+        "---- MODULE I ----\nEXTENDS Integers\nCONSTANT Op(_, _)\nTwice(F(_, _), a) == F(a, a)\nApplied == Op(2, 3)\nPassed == Twice(Op, 4)\n====";
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET Sum == INSTANCE I WITH Op <- ${operator} IN Sum!${definition}\n====`,
+        config: "",
+        loadModule: (name) => (name === "I" ? inner : undefined),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}\n${range} of module I`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "\\/",
+      "ASSUME Sum!Applied",
+      "Attempted to evaluate an expression of form P \\/ Q when P was\nan integer.\nline 5, col 12 to line 5, col 19 of module I",
+    ],
+    ["=", "ASSUME ~Sum!Applied", undefined],
+  ])(
+    "applies the built-in %s that a module's INSTANCE substitutes in a definition, where TLC's processConstantDefns throws a NullPointerException",
+    async (operator, assumption, message) => {
+      const inner =
+        "---- MODULE I ----\nEXTENDS Integers\nCONSTANT Op(_, _)\nTwice(F(_, _), a) == F(a, a)\nApplied == Op(2, 3)\nPassed == Twice(Op, 4)\n====";
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nSum == INSTANCE I WITH Op <- ${operator}\n${assumption}\n====`,
+        config: "",
+        loadModule: (name) => (name === "I" ? inner : undefined),
+      });
+      expect([result.status, result.violation?.message]).toEqual([
+        message === undefined ? "success" : "assumption-violation",
+        message,
+      ]);
+    },
+  );
+
+  it.each([
+    ["\\E i \\in 1..2147483647 : i = 3", "success"],
+    ["\\A i \\in 1..2147483647 : i < 3", "assumption-violation"],
+  ])(
+    "evaluates %s without allocating the interval, where TLC's Tool#contexts runs out of memory",
+    async (assumption, status) => {
+      const result = await checkModule(`ASSUME ${assumption}`);
+      expect(result.status).toBe(status);
+    },
+  );
+
+  it.each([
+    ["UNCHANGED <<>> /\\ x = 0", ["success", undefined]],
+    [
+      "x = 0 /\\ UNCHANGED x",
+      [
+        "error",
+        "In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 28 to line 3, col 28 of module M",
+      ],
+    ],
+  ])(
+    "evaluates %s in Init as a predicate with no next state, as TLC's Tool#getInitStates does",
+    async (init, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLE x\nInit == ${init}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
   it("prints UNION {Nat} in the message of a failed Len, where TLC's UnionValue#toString fails to enumerate it", async () => {
     const result = await checkModule("ASSUME Len(UNION {Nat, Nat}) = 0");
     expect(result.violation?.message).toBe(
@@ -275,6 +373,22 @@ describe("evaluation errors match TLC", () => {
       ]).toEqual([75, "Requested array size exceeds VM limit", sources]);
     },
   );
+
+  it("names the sources of the first variable in TLC's order that a replayed successor can't fingerprint, as TLCStateMut#fingerPrint walks them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nCONSTANT Server\nVARIABLES msgs, pending\nInit == msgs = {} /\\ pending = [s \\in Server |-> 0]\nRequest(s, t) ==\n  LET m == [type |-> SUBSET \"req\", src |-> s, dst |-> t]\n  IN /\\ msgs' = msgs \\cup {m}\n     /\\ pending' = [pending EXCEPT ![s] = m]\nNext == \\E s, t \\in Server : s # t /\\ Request(s, t)\n====",
+      config: "CONSTANT Server = {s1, s2}\nINIT Init\nNEXT Next",
+    });
+    expect(
+      result.failure?.fingerprint?.sources.map((source) => {
+        const range = source.location.range;
+        return (
+          range && `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`
+        );
+      }),
+    ).toEqual(["6:12-6:56", "6:22-6:33"]);
+  });
 
   it("holds the $Tuple of an EXCEPT selector with two arguments in the call stack, as SANY builds and TLC evaluates it", async () => {
     const result = await check({
@@ -444,6 +558,71 @@ describe("evaluation errors match TLC", () => {
     async (value, sources) => {
       const result = await check({
         source: `---- MODULE M ----\nEXTENDS Naturals, Sequences\nVARIABLE x, y\nInit == x = 0 /\\ y = 0\nNext == x < 3 /\\ x' = x + 1 /\\ y' = IF x = 1 THEN ${value} ELSE 0\nInv == x < 3\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
+      'Request(s) ==\n  LET m == [type |-> SUBSET "req", src |-> s]\n  IN msgs\' = msgs \\cup {m}\nNext == \\E s \\in {1, 2} : Request(s)',
+      [
+        "line 6, col 14 to line 6, col 26 of module M",
+        "line 5, col 12 to line 5, col 45 of module M",
+        "line 5, col 22 to line 5, col 33 of module M",
+      ],
+    ],
+    [
+      'Next == \\E s \\in {1, 2} : LET m == [type |-> SUBSET "req", src |-> s] IN msgs\' = msgs \\cup {m}',
+      [
+        "line 4, col 82 to line 4, col 94 of module M",
+        "line 4, col 36 to line 4, col 69 of module M",
+        "line 4, col 46 to line 4, col 57 of module M",
+      ],
+    ],
+  ])(
+    "reports the sources of a LET value in a failed successor, which TLC's Tool#getActions leaves unbound and builds again: %s",
+    async (definitions, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLE msgs\nInit == msgs = {}\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
+      '[c : {"a", "b"}, a : b]',
+      [
+        "line 5, col 48 to line 5, col 74 of module M",
+        "line 6, col 20 to line 6, col 42 of module M",
+        "line 5, col 48 to line 5, col 74 of module M",
+      ],
+    ],
+    [
+      '[c : {"a", "b"}, a : {b}]',
+      [
+        "line 5, col 48 to line 5, col 74 of module M",
+        "line 6, col 20 to line 6, col 44 of module M",
+        "line 6, col 41 to line 6, col 43 of module M",
+        "line 5, col 48 to line 5, col 74 of module M",
+      ],
+    ],
+    [
+      '{r \\in [c : {"a", "b"}, a : b] : TRUE}',
+      [
+        "line 5, col 48 to line 5, col 74 of module M",
+        "line 6, col 27 to line 6, col 49 of module M",
+        "line 5, col 48 to line 5, col 74 of module M",
+      ],
+    ],
+  ])(
+    "reports b again when b \\subseteq %s fails inside the set b, as TLC's catches on each value method do",
+    async (set, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE b\nInit == b = {}\nNext == \\E c \\in {"a", "b"}, a \\in 0..2 : b' = b \\cup {[c |-> c, a |-> a]}\nInv == b \\subseteq ${set}\n====`,
         config: "INIT Init\nNEXT Next\nINVARIANT Inv",
       });
       expect(formatFingerprintLines(result)).toEqual(sources);
@@ -931,6 +1110,26 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["x = [p \\in P |-> 0]", "UNCHANGED x", ""],
+    [
+      "x = 0",
+      "x' = [p \\in P |-> 0]",
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ",
+    ],
+  ])(
+    "fails where a symmetry that maps two model values to one permutes a function in Init == %s and Next == %s, as TLC's FcnRcdValue#sort does",
+    async (init, next, prefix) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS a, b, c, v, w\nVARIABLE x\nP == {a, b, c}\nSym == {[p \\in P |-> CASE p = a -> b [] p = b -> c [] p = c -> b]} \\cup Permutations({v, w})\nInit == ${init}\nNext == ${next}\n====`,
+        config: "CONSTANTS a = a\nb = b\nc = c\nv = v\nw = w\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect(result.failure?.message).toBe(
+        `${prefix}The value\nb\noccurs multiple times in the function domain.`,
+      );
+    },
+  );
+
   it.each(["", "\nVIEW V"])(
     "fails on an initial state whose set can't be sorted, with the config tail %j, as TLCStateMut#fingerPrint deep-normalizes a state before its VIEW",
     async (view) => {
@@ -1009,6 +1208,21 @@ describe("evaluation errors match TLC", () => {
         return range && `${range.start.column}-${range.end.column}`;
       });
       expect([...new Set(ranges)].slice(5)).toEqual(frames);
+    },
+  );
+
+  it.each(["G", "[G EXCEPT ![<<2, 2>>] = 7]"])(
+    "traces the body of the lazy function %s built at startup, as TLC's CallStackTool#eval rebinds each FcnLambdaValue",
+    async (definition) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE n\nG == [<<x, y>> \\in (0 .. 4) \\X (0 .. 4) |-> IF x < y THEN x + Nat ELSE x]\nGap == ${definition}\nInit == n = 0\nNext == n' = Gap[<<0, 1>>]\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const ranges = result.failure?.callStack?.map((expression) => {
+        const range = expression.location.range;
+        return range && `${range.start.line}:${range.start.column}-${range.end.column}`;
+      });
+      expect([...new Set(ranges)]).toEqual(["7:9-26", "7:14-26", "4:45-72", "4:59-65"]);
     },
   );
 
@@ -2021,6 +2235,22 @@ describe("evaluation errors match TLC", () => {
       0,
     ]);
   });
+
+  it.each([undefined, 1])(
+    "fails again as it formats a successor whose SUBSET it can't enumerate, with coverage %j, as TLC's StatePrinter does",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES f, n\nInit == n = 1 /\\ f = [i \\in 0..0 |-> 0]\nNext == n < 3 /\\ n' = n + 1 /\\ \\E g \\in [0..n -> 0..1] : f' = SUBSET g\n====",
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n(0 :> 0 @@ 1 :> 0)`,
+      );
+      expect(result.failure?.traceFailure?.message).toBe(result.failure?.message);
+    },
+  );
 
   it("fails again as it prints a successor it can't fingerprint", async () => {
     const result = await checkSteps(
@@ -4799,6 +5029,28 @@ describe("evaluation errors match TLC", () => {
       ]);
     },
   );
+
+  it("stops rebuilding the step at the first successor whose comparison passes -maxSetSize, as TLC's Tool#getState lets the WrongInvocationException through", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = {}\nNext == \\E n \\in 1..3 : PrintT(n) /\\ x' = {[1..3 -> 0..3] \\cup {1}}\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 20,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([
+      prints,
+      result.failure?.traceFailure?.output,
+      result.failure?.trailingOutput,
+      result.failure?.traceFailure?.message,
+    ]).toEqual([
+      ["1"],
+      ["1"],
+      ["1"],
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>20).",
+    ]);
+  });
 
   it.each([
     [

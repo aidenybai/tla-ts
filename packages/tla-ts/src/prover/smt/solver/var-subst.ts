@@ -130,32 +130,50 @@ export const replaceFreeVars = (
 };
 
 export const getFreeVarSorts = (manager: AstManager, expr: number, count: number) => {
-  const sorts: (number | undefined)[] = Array.from({ length: count }, () => undefined);
+  const sorts: (number | undefined)[] = [];
+  for (let index = 0; index < count; index++) sorts.push(undefined);
+  if (count === 0 || manager.freeVarBounds[expr] === 0) return sorts;
   const exprs = [expr];
   const deltas = [0];
-  const visited = new Set<number>();
+  let visited: Set<number> | undefined;
+  let remaining = count;
+  const freeVarBounds = manager.freeVarBounds;
+  const kinds = manager.kinds;
+  const numNodes = kinds.length;
   for (let current = exprs.pop(); current !== undefined; current = exprs.pop()) {
     const delta = deltas.pop() ?? 0;
-    if (manager.freeVarBounds[current] <= delta) continue;
+    if (freeVarBounds[current] <= delta) continue;
     if (manager.getRefCount(current) > 1) {
-      const key = delta * manager.kinds.length + current;
-      if (visited.has(key)) continue;
+      const key = delta * numNodes + current;
+      if (visited === undefined) visited = new Set();
+      else if (visited.has(key)) continue;
       visited.add(key);
     }
-    const kind = manager.kinds[current];
+    const kind = kinds[current];
     if (kind === KIND_VAR) {
       const index = manager.values[current] - delta;
-      if (index < count && sorts[index] === undefined) sorts[index] = manager.sorts[current];
-    } else if (kind === KIND_APP)
-      for (let index = 0; index < manager.getNumArgs(current); index++) {
+      if (index < count && sorts[index] === undefined) {
+        sorts[index] = manager.sorts[current];
+        if (--remaining === 0) return sorts;
+      }
+    } else if (kind === KIND_APP) {
+      const numArgs = manager.getNumArgs(current);
+      for (let index = 0; index < numArgs; index++) {
         exprs.push(manager.getArg(current, index));
         deltas.push(delta);
       }
-    else {
+    } else {
       const data = manager.getQuantifier(current);
-      for (const child of [data.body, ...data.patterns, ...data.noPatterns]) {
-        exprs.push(child);
-        deltas.push(delta + data.sorts.length);
+      const nextDelta = delta + data.sorts.length;
+      exprs.push(data.body);
+      deltas.push(nextDelta);
+      for (let index = 0; index < data.patterns.length; index++) {
+        exprs.push(data.patterns[index]);
+        deltas.push(nextDelta);
+      }
+      for (let index = 0; index < data.noPatterns.length; index++) {
+        exprs.push(data.noPatterns[index]);
+        deltas.push(nextDelta);
       }
     }
   }

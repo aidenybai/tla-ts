@@ -1,8 +1,10 @@
 import {
-  getChildren,
+  forEachChild,
+  forEachDefinitionExpression,
   getDefinitionExpressions,
   getReferencedName,
   isLocallyResolved,
+  someChild,
   type Bound,
   type Definition,
   type Expression,
@@ -182,6 +184,13 @@ const collectLocalFacts = (
     if (owner !== -1 && lets) lets.effects[owner] |= effects;
   };
   const contexts = new Map<Expression, number>();
+  const hasSubstitutions = environment.substitutions.size > 0;
+  const hasConstants = environment.constants.size > 0;
+  const hasVariables = environment.variableIndex.size > 0;
+  let curLevel = true;
+  let curOpArg = false;
+  let curSubs: ReadonlyMap<string, Substitute> | undefined;
+  const visitChild = (child: Expression) => visit(child, curLevel, curOpArg, curSubs);
   const visit = (
     node: Expression,
     isLevelCounted: boolean,
@@ -205,22 +214,24 @@ const collectLocalFacts = (
     const isLocal = name !== undefined && isLocallyResolved(node);
     // TLC's getLevelBoundAppl returns 1 for a name that a root variable shares.
     if (
-      (isLocal && environment.variableIndex.has(environment.originalNames.get(name) ?? name)) ||
-      hasSubstitutedName(node, environment.variableIndex)
+      hasVariables &&
+      ((isLocal && environment.variableIndex.has(environment.originalNames.get(name) ?? name)) ||
+        hasSubstitutedName(node, environment.variableIndex))
     ) {
       if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
       if (isInnerLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
     }
     if (name !== undefined && !isLocal) {
-      const target = environment.substitutions.get(name) ?? name;
+      const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
       const definition = getAnalyzedDefinition(environment, target);
-      const isOverridden = environment.constants.has(name);
-      const variableIndex = environment.variableIndex.get(name);
+      const isOverridden = hasConstants && environment.constants.has(name);
+      const variableIndex = hasVariables ? environment.variableIndex.get(name) : undefined;
+      // Deviation from TLC: getLevelBoundAppl reads the body of a SANY built-in that an INSTANCE substitutes for an operator constant, so processConstantDefns throws a NullPointerException on a definition that applies it.
       const builtin = environment.builtins.get(target);
       if (
         variableIndex !== undefined ||
         builtin?.isStateLevel ||
-        (definition && environment.variableIndex.has(definition.name))
+        (hasVariables && definition !== undefined && environment.variableIndex.has(definition.name))
       ) {
         // TLC's getLevelBound takes an operator argument for a constant.
         row[0] |=
@@ -294,7 +305,7 @@ const collectLocalFacts = (
         }
       }
     }
-    const substitute = isLocal ? substitutes?.get(name) : undefined;
+    const substitute = isLocal && substitutes !== undefined ? substitutes.get(name) : undefined;
     if (substitute) {
       visit(substitute.body, isInnerLevelCounted, isOperatorArgument, substitute.substitutes);
     }
@@ -329,22 +340,37 @@ const collectLocalFacts = (
       return;
     }
     if (node.kind !== "Let" || !lets) {
-      const children = getChildren(node);
-      const isChildArgument = isOperatorArgument || kind === "Lambda";
-      for (let index = 0; index < children.length; index++) {
-        visit(children[index], isInnerLevelCounted, isChildArgument, substitutes);
-      }
+      const prevLevel = curLevel;
+      const prevOpArg = curOpArg;
+      const prevSubs = curSubs;
+      curLevel = isInnerLevelCounted;
+      curOpArg = isOperatorArgument || kind === "Lambda";
+      curSubs = substitutes;
+      forEachChild(node, visitChild);
+      curLevel = prevLevel;
+      curOpArg = prevOpArg;
+      curSubs = prevSubs;
       return;
     }
     const outer = owner;
-    for (const definition of node.definitions) {
+    const prevLevel = curLevel;
+    const prevOpArg = curOpArg;
+    const prevSubs = curSubs;
+    curLevel = isInnerLevelCounted;
+    curOpArg = isOperatorArgument;
+    curSubs = substitutes;
+    const definitions = node.definitions;
+    for (let index = 0; index < definitions.length; index++) {
+      const definition = definitions[index];
       owner = lets.parents.push(outer) - 1;
       lets.effects.push(0);
       lets.numbers.set(definition, owner);
-      for (const child of getDefinitionExpressions(definition))
-        visit(child, isInnerLevelCounted, isOperatorArgument, substitutes);
+      forEachDefinitionExpression(definition, visitChild);
       owner = outer;
     }
+    curLevel = prevLevel;
+    curOpArg = prevOpArg;
+    curSubs = prevSubs;
     visit(node.body, isInnerLevelCounted, isOperatorArgument, substitutes);
   };
   for (const expression of expressions) visit(expression, true, false, undefined);
@@ -373,15 +399,18 @@ export const isWideString = (text: string) => WIDE_CHARACTER.test(text);
 export const isDeserializer = (name: string) => DESERIALIZERS.has(name);
 
 const isWideExpression = (expression: Expression, checked: Set<Expression>): boolean => {
-  if (expression.kind === "Selection") {
-    if (checked.has(expression.expression)) return false;
-    checked.add(expression.expression);
-  }
-  return (
-    (expression.kind === "String" && isWideString(expression.value)) ||
-    (expression.kind === "Apply" && isDeserializer(expression.operator)) ||
-    getChildren(expression).some((child) => isWideExpression(child, checked))
-  );
+  const visit = (node: Expression): boolean => {
+    if (node.kind === "Selection") {
+      if (checked.has(node.expression)) return false;
+      checked.add(node.expression);
+    }
+    return (
+      (node.kind === "String" && isWideString(node.value)) ||
+      (node.kind === "Apply" && isDeserializer(node.operator)) ||
+      someChild(node, visit)
+    );
+  };
+  return visit(expression);
 };
 
 export const isWideDefinition = (definition: Definition, checked: Set<Expression>) =>
@@ -438,19 +467,29 @@ const readPreparedFacts = (
   addEdge: (callee: Definition, flags: number, owner: number) => void,
 ) => {
   const base = lets.parents.length;
-  for (const [index, parent] of prepared.letParents.entries()) {
+  const letParents = prepared.letParents;
+  const letEffects = prepared.letEffects;
+  for (let index = 0; index < letParents.length; index++) {
+    const parent = letParents[index];
     lets.parents.push(parent === -1 ? -1 : base + parent);
-    lets.effects.push(prepared.letEffects[index]);
+    lets.effects.push(letEffects[index]);
   }
-  for (const [index, name] of prepared.names.entries()) {
-    const callee = getAnalyzedDefinition(environment, environment.substitutions.get(name) ?? name);
+  const names = prepared.names;
+  const owners = prepared.owners;
+  const edgeFlags = prepared.edgeFlags;
+  const hasSubstitutions = environment.substitutions.size > 0;
+  const hasConstants = environment.constants.size > 0;
+  for (let index = 0; index < names.length; index++) {
+    const name = names[index];
+    const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+    const callee = getAnalyzedDefinition(environment, target);
     if (callee === undefined) continue;
-    const owner = prepared.owners[index];
+    const owner = owners[index];
     addEdge(
       callee,
-      prepared.edgeFlags[index] |
-        (environment.constants.has(name) ? OVERRIDDEN_EDGE : 0) |
-        (environment.substitutions.has(name) ? SUBSTITUTE_EDGE : 0),
+      edgeFlags[index] |
+        (hasConstants && environment.constants.has(name) ? OVERRIDDEN_EDGE : 0) |
+        (hasSubstitutions && environment.substitutions.has(name) ? SUBSTITUTE_EDGE : 0),
       owner === -1 ? -1 : base + owner,
     );
   }
@@ -469,18 +508,42 @@ interface SccOrder {
   componentCount: number;
 }
 
-const computeSccOrder = (edges: EdgeLists): SccOrder => {
+interface SccScratch {
+  index: Int32Array;
+  lowLink: Int32Array;
+  stack: Int32Array;
+  frameNodes: Int32Array;
+  framePositions: Int32Array;
+  component: Int32Array;
+  nodes: Int32Array;
+  componentStarts: Int32Array;
+}
+
+const createSccScratch = (count: number): SccScratch => ({
+  index: new Int32Array(count),
+  lowLink: new Int32Array(count),
+  stack: new Int32Array(count),
+  frameNodes: new Int32Array(count),
+  framePositions: new Int32Array(count),
+  component: new Int32Array(count),
+  nodes: new Int32Array(count),
+  componentStarts: new Int32Array(count + 1),
+});
+
+const computeSccOrder = (edges: EdgeLists, scratch?: SccScratch, reuseOutput = false): SccOrder => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;
-  const index = new Int32Array(count).fill(-1);
-  const lowLink = new Int32Array(count);
-  const component = new Int32Array(count).fill(-1);
-  const stack = new Int32Array(count);
-  const frameNodes = new Int32Array(count);
-  const framePositions = new Int32Array(count);
-  const nodes = new Int32Array(count);
-  const componentStarts = new Int32Array(count + 1);
+  const index = scratch ? scratch.index.fill(-1) : new Int32Array(count).fill(-1);
+  const lowLink = scratch ? scratch.lowLink : new Int32Array(count);
+  const component =
+    scratch && reuseOutput ? scratch.component.fill(-1) : new Int32Array(count).fill(-1);
+  const stack = scratch ? scratch.stack : new Int32Array(count);
+  const frameNodes = scratch ? scratch.frameNodes : new Int32Array(count);
+  const framePositions = scratch ? scratch.framePositions : new Int32Array(count);
+  const nodes = scratch && reuseOutput ? scratch.nodes : new Int32Array(count);
+  const componentStarts =
+    scratch && reuseOutput ? scratch.componentStarts : new Int32Array(count + 1);
   let stackTop = 0;
   let frameTop = 0;
   let nextIndex = 0;
@@ -648,14 +711,18 @@ export type LetOwners = WeakMap<Definition, Definition>;
 export const noteLetOwners = (definition: Definition, letOwners: LetOwners) => {
   const visit = (node: Expression): void => {
     if (node.kind === "Let") {
-      for (const inner of node.definitions) {
+      const definitions = node.definitions;
+      for (let index = 0; index < definitions.length; index++) {
+        const inner = definitions[index];
         letOwners.set(inner, definition);
-        for (const item of getDefinitionExpressions(inner)) visit(item);
+        forEachDefinitionExpression(inner, visit);
       }
+      visit(node.body);
+      return;
     }
-    for (const item of getChildren(node)) visit(item);
+    forEachChild(node, visit);
   };
-  for (const item of getDefinitionExpressions(definition)) visit(item);
+  forEachDefinitionExpression(definition, visit);
 };
 
 const collectLetDefinitions = (
@@ -766,20 +833,23 @@ export const createDefinitionFacts = (
   const callees = localEdges.callees;
   const edgeFlags = localEdges.edgeFlags;
   const owners = localEdges.owners;
+  const sccScratch = createSccScratch(definitions.length);
   const getEdgeLists = (isIncluded: (edge: number) => boolean): EdgeLists => {
     const starts = new Int32Array(definitions.length + 1);
-    const targets: number[] = [];
+    const targets = new Int32Array(callees.length);
+    let out = 0;
     for (let id = 0; id < definitions.length; id++) {
-      starts[id] = targets.length;
-      for (let edge = edgeStarts[id]; edge < edgeStarts[id + 1]; edge++) {
-        if (isIncluded(edge)) targets.push(callees[edge]);
+      starts[id] = out;
+      const end = edgeStarts[id + 1];
+      for (let edge = edgeStarts[id]; edge < end; edge++) {
+        if (isIncluded(edge)) targets[out++] = callees[edge];
       }
     }
-    starts[definitions.length] = targets.length;
-    return { starts, targets: Int32Array.from(targets) };
+    starts[definitions.length] = out;
+    return { starts, targets: targets.subarray(0, out) };
   };
   const readEdges = getEdgeLists((edge) => (edgeFlags[edge] & OVERRIDDEN_EDGE) === 0);
-  const readScc = computeSccOrder(readEdges);
+  const readScc = computeSccOrder(readEdges, sccScratch, false);
   const reads = closeMultiWord(local, words, readEdges, readScc, READ_MASK);
   const levelEdges = getEdgeLists(
     (edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | LEVEL_EDGE)) === LEVEL_EDGE,
@@ -788,7 +858,7 @@ export const createDefinitionFacts = (
     local,
     words,
     levelEdges,
-    computeSccOrder(levelEdges),
+    computeSccOrder(levelEdges, sccScratch, true),
     TEMPORAL_LEVEL_FLAGS,
   );
   const startupEdges = getEdgeLists(
@@ -798,7 +868,7 @@ export const createDefinitionFacts = (
     local,
     words,
     startupEdges,
-    computeSccOrder(startupEdges),
+    computeSccOrder(startupEdges, sccScratch, true),
     ABOVE_CONSTANT_BOUND,
   );
   let closedShown: Uint32Array;
@@ -821,7 +891,7 @@ export const createDefinitionFacts = (
     localImpurity,
     words,
     purityEdges,
-    computeSccOrder(purityEdges),
+    computeSccOrder(purityEdges, sccScratch, true),
     PURITY_MASK,
   );
   const rows = reads.slice();
@@ -925,15 +995,19 @@ const getOuterReach = (
   scope: ReadonlyMap<string, number>,
   mask = PARAMETER_REACH | EFFECT_REACH,
 ) => {
+  if (scope.size === 0) return 0;
   let reach = 0;
-  const visit = (node: Expression) => {
+  const visit = (node: Expression): boolean => {
     const name = getReferencedName(node);
     if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
       reach |= scope.get(name) ?? 0;
+      if ((reach & mask) === mask) return true;
     }
-    for (const item of getChildren(node)) visit(item);
+    return someChild(node, visit);
   };
-  if (scope.size > 0) for (const item of expressions) visit(item);
+  for (let index = 0; index < expressions.length; index++) {
+    if (visit(expressions[index])) break;
+  }
   return reach & mask;
 };
 
@@ -974,26 +1048,98 @@ const collectReachedBodies = (
   let hasEffectfulValue = false;
   const words = effectRows.words;
   const isEffectfulDefinition = (id: number) => (effectRows.effects[id] & EFFECT_MASK) !== 0;
+  const hasSubstitutions = environment.substitutions.size > 0;
+  const hasConstants = environment.constants.size > 0;
   const hasEffect = (expressions: Expression[]) => {
-    const facts = collectLocalFacts(expressions, environment, words);
-    return (
-      (facts.row[0] & EFFECT_MASK) !== 0 ||
-      facts.callees.some(
-        (callee, edge) =>
-          (facts.edgeFlags[edge] & OVERRIDDEN_EDGE) === 0 &&
-          isEffectfulDefinition(effectRows.ids.get(callee) ?? -1),
-      )
-    );
+    const visitNode = (node: Expression): boolean => {
+      if (
+        node.kind === "Let" &&
+        (environment.boundSubstitutions.lets.has(node) ||
+          node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d))
+      ) {
+        const facts = collectLocalFacts([node], environment, words);
+        return (
+          (facts.row[0] & EFFECT_MASK) !== 0 ||
+          facts.callees.some(
+            (callee, edge) =>
+              (facts.edgeFlags[edge] & OVERRIDDEN_EDGE) === 0 &&
+              isEffectfulDefinition(effectRows.ids.get(callee) ?? -1),
+          )
+        );
+      }
+      const name = getReferencedName(node);
+      if (name !== undefined && !isLocallyResolved(node)) {
+        const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+        const definition = getAnalyzedDefinition(environment, target);
+        const isOverridden = hasConstants && environment.constants.has(name);
+        if (definition !== undefined) {
+          if (!isOverridden && isEffectfulDefinition(effectRows.ids.get(definition) ?? -1)) {
+            return true;
+          }
+        } else {
+          const builtin = environment.builtins.get(target);
+          const builtinName = builtin?.name ?? target;
+          if (IMPURE_BUILTINS.has(builtinName) || builtin?.isStateLevel === true) {
+            const isLevelRead =
+              builtinName === "TLCGet" &&
+              node.kind === "Apply" &&
+              node.args.length === 1 &&
+              node.args[0].kind === "String" &&
+              node.args[0].value === "level";
+            if (builtinName !== "Assert" && !isLevelRead) return true;
+          }
+          if (builtin !== undefined && RANDOM_BUILTINS.has(builtin.name)) return true;
+        }
+      }
+      return someChild(node, visitNode);
+    };
+    for (let index = 0; index < expressions.length; index++) {
+      if (visitNode(expressions[index])) return true;
+    }
+    return false;
   };
   const hasStream = (expressions: Expression[]) => {
-    const facts = collectLocalFacts(expressions, environment, words);
-    return (
-      (facts.row[0] & STREAMED) !== 0 ||
-      facts.callees.some((callee, edge) => {
-        const flags = effectRows.rows[(effectRows.ids.get(callee) ?? -1) * words];
-        return isPurityInherited(callee, facts.edgeFlags[edge], flags) && (flags & STREAMED) !== 0;
-      })
-    );
+    const visitNode = (node: Expression): boolean => {
+      if (
+        node.kind === "Let" &&
+        (environment.boundSubstitutions.lets.has(node) ||
+          node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d))
+      ) {
+        const facts = collectLocalFacts([node], environment, words);
+        return (
+          (facts.row[0] & STREAMED) !== 0 ||
+          facts.callees.some((callee, edge) => {
+            const flags = effectRows.rows[(effectRows.ids.get(callee) ?? -1) * words];
+            return (
+              isPurityInherited(callee, facts.edgeFlags[edge], flags) && (flags & STREAMED) !== 0
+            );
+          })
+        );
+      }
+      const name = getReferencedName(node);
+      if (name !== undefined && !isLocallyResolved(node)) {
+        const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+        const definition = getAnalyzedDefinition(environment, target);
+        if (definition !== undefined) {
+          const flags = effectRows.rows[(effectRows.ids.get(definition) ?? -1) * words];
+          if (
+            (flags & STREAMED) !== 0 &&
+            isPurityInherited(definition, target !== name ? SUBSTITUTE_EDGE : 0, flags)
+          ) {
+            return true;
+          }
+        } else {
+          const builtin = environment.builtins.get(target);
+          const builtinName = builtin?.name ?? target;
+          if (STREAMED_BUILTINS.has(builtinName)) return true;
+        }
+      }
+      return someChild(node, visitNode);
+    };
+    for (let index = 0; index < expressions.length; index++) {
+      if (visitNode(expressions[index])) return true;
+    }
+    return false;
   };
   const getReach = (
     expressions: Expression[],
@@ -1117,7 +1263,7 @@ const collectReachedBodies = (
             )
           : visit(node.body, scope, isEffectful);
       default:
-        for (const child of getChildren(node)) visit(child, scope, isEffectful);
+        forEachChild(node, (child) => visit(child, scope, isEffectful));
         return;
     }
   };

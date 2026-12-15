@@ -2323,6 +2323,27 @@ ASSUME TLCFP(a) = -887695703
     expect(printed).toEqual(["<<0>>", "<<10>>", "<<0>>", "<<11>>"]);
   });
 
+  it.each([
+    ['JsonDeserialize("r.json")', 34],
+    ['ndJsonDeserialize("r.ndjson")[1]', 41],
+  ])(
+    "prints a record %s reads in the order its JSON object lists the fields, as TLC's Json#getRecordValue builds it",
+    async (record, end) => {
+      const files = new Map([
+        ["r.json", '{"Round":1,"b":"a"}'],
+        ["r.ndjson", '{"Round":1,"b":"a"}\n'],
+      ]);
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Json, Sequences\nX == [b |-> 0]\nASSUME ${record}.a = 1\n====`,
+        config: "",
+        readFile: createFileReader(files),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to select nonexistent field "a" from the record\n[Round |-> 1, b |-> "a"]\nline 4, col 8 to line 4, col ${end} of module M`,
+      );
+    },
+  );
+
   it("replaces malformed UTF-8 in a Json file as Java's FileReader does", async () => {
     const encoder = new TextEncoder();
     const contents = [
@@ -2759,6 +2780,103 @@ ASSUME TLCFP(a) = -887695703
       expect(lines?.[1]).toEqual(expected);
     },
   );
+
+  it.each([
+    ["CONSTRAINT", 3, 1],
+    ["ACTION_CONSTRAINT", 4, 2],
+  ])(
+    "covers an operator named as a %s that an invariant also uses, which TLC's CostModelCreator leaves undefined",
+    async (kind, checks, fallbacks) => {
+      const lines = await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nSmall == x < 2\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == Small \\/ x >= 0\n====",
+        `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${kind} Small\nINVARIANT Inv`,
+      );
+      expect(lines?.slice(2)).toEqual([
+        [
+          `line 7, col 8 to line 7, col 22 of module M: ${checks}`,
+          `|line 7, col 8 to line 7, col 12 of module M: ${checks}`,
+          `|line 7, col 17 to line 7, col 22 of module M: ${fallbacks}`,
+        ],
+        ["line 4, col 10 to line 4, col 14 of module M: 3"],
+      ]);
+    },
+  );
+
+  it("covers an operator that is both an action constraint and a state constraint once for each, where TLC's CostModelCreator crashes", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nBelow == x < 2\n====",
+      "INIT Init\nNEXT Next\nACTION_CONSTRAINT Below\nCONSTRAINT Below",
+    );
+    expect(lines?.slice(2)).toEqual([
+      ["line 6, col 10 to line 6, col 14 of module M: 1"],
+      ["line 6, col 10 to line 6, col 14 of module M: 3"],
+    ]);
+  });
+
+  it("evaluates an invariant whose value isn't a boolean once under coverage, as TLC's Tool#isValid does", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == IF x = 2 THEN Print(x, x) ELSE TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["error", ["2  2"]]);
+  });
+
+  it("charges the domain element drawn before a body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStep[i \\in {1, 2}] == x' = x + i\nInit == x = 0\nNext == x < 2 /\\ Step[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 21 of module M: 2",
+      "|line 4, col 1 to line 4, col 32 of module M: 2",
+      "||line 4, col 23 to line 4, col 32 of module M: 1",
+      "||line 4, col 12 to line 4, col 17 of module M: 2:2",
+    ]);
+  });
+
+  it("charges the domain elements drawn up to the one whose body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF[i \\in {1, 2, 3}] == IF i = 3 THEN x' ELSE i\nInit == x = 0\nNext == x < 2 /\\ x' = F[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 26 of module M: 0",
+      "|line 6, col 23 to line 6, col 26 of module M: 2",
+      "||line 6, col 23 to line 6, col 23 of module M: 2",
+      "|||line 4, col 1 to line 4, col 45 of module M: 2",
+      "||||line 4, col 23 to line 4, col 45 of module M: 3",
+      "|||||line 4, col 26 to line 4, col 30 of module M: 3",
+      "|||||line 4, col 37 to line 4, col 38 of module M: 1",
+      "|||||line 4, col 45 to line 4, col 45 of module M: 2",
+      "||||line 4, col 9 to line 4, col 17 of module M: 2:6",
+    ]);
+  });
+
+  it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[1]).toEqual([
+      "line 6, col 27 to line 6, col 31 of module M: 2",
+      "line 6, col 36 to line 6, col 75 of module M: 0",
+      "|line 6, col 41 to line 6, col 75 of module M: 2",
+      "||line 6, col 42 to line 6, col 42 of module M: 2",
+      "||line 6, col 51 to line 6, col 61 of module M: 2",
+      "||line 6, col 65 to line 6, col 70 of module M: 2",
+      "|||line 6, col 66 to line 6, col 66 of module M: 2",
+      "|||line 6, col 69 to line 6, col 69 of module M: 2",
+      "||||line 4, col 1 to line 4, col 30 of module M: 2:4",
+      "|||||line 4, col 20 to line 4, col 30 of module M: 4",
+      "|||||line 4, col 9 to line 4, col 14 of module M: 2:6",
+    ]);
+  });
 
   it("counts each application of a recursive function a tuple is compared with, as TLC's TupleValue#equals does", async () => {
     const lines = await getCoverageLines(
@@ -10625,6 +10743,20 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       ]);
     },
   );
+
+  it("leaves the assignments inside a RECURSIVE operator unprimed under -coverage, as TLC's Spec#getPrimedLocs does", async () => {
+    const relations = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Stay(_)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInit == x = 0\nNext == x' = (x + 1) % 4 \\/ Stay(2)\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(relations?.[1]).toEqual([
+      "line 5, col 15 to line 5, col 19 of module M: 4",
+      "line 5, col 15 to line 5, col 19 of module M: 8",
+      "line 5, col 26 to line 5, col 31 of module M: 4",
+      "line 5, col 38 to line 5, col 48 of module M: 4",
+      "line 5, col 43 to line 5, col 47 of module M: 4",
+    ]);
+  });
 
   it("normalizes the sets of the successors it compares as it rebuilds a deadlock's trace under -coverage, as TLC's Tool#getState does", async () => {
     const relations = await getCoverageLines(
@@ -18807,6 +18939,21 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
   );
 
   it.each([
+    ["TRUE", "(x < 2 /\\ x' = x + 1) \\/ (Reset /\\ x' = x)", ["success", 6, 3]],
+    ["FALSE", "(x < 2 /\\ x' = x + 1) \\/ (Reset /\\ x' = x)", ["deadlock", 3, 3]],
+    ["TRUE", "x < 2 /\\ Reset", ["error", 2, 1]],
+  ])(
+    "evaluates an action the configuration assigns %s as that value in Next == %s, as TLC's defns holds it",
+    async (value, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nReset == x' = 0\nInit == x = 0\nNext == ${next}\n====`,
+        config: `INIT Init\nNEXT Next\nCONSTANT Reset = ${value}`,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual(expected);
+    },
+  );
+
+  it.each([
     ["Reset(1)", "7, col 16 to line 7, col 23", "7 16 7 23"],
     ["\\E n \\in 1..2 : Reset(n)", "7, col 32 to line 7, col 39", "7 32 7 39"],
   ])(
@@ -18835,6 +18982,40 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       ]);
     },
   );
+
+  it.each([
+    ["TRUE", "TRUE"],
+    ["FALSE", "FALSE"],
+    ["BOOLEAN", "{FALSE, TRUE}"],
+  ])(
+    "skips the arguments of a call to a definition the configuration overrides with %s, as TLC's Tool#evalAppl does",
+    async (target, printed) => {
+      const prints: string[] = [];
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nOp(n) == n > 0\nInit == x = 0\nNext == x\' = 1 - x\nASSUME PrintT(Op(PrintT("arg")))\n====',
+        config: `CONSTANT Op <- ${target}\nINIT Init\nNEXT Next`,
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, prints]).toEqual(["success", [printed]]);
+    },
+  );
+
+  it("charges no call of an action the configuration overrides with FALSE, as TLC's Tool#getNextStatesAppl skips its arguments", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nStep(n) == x' = x + n\nReset(n) == x' = 0\nNext == (\\E n \\in 1..2 : x < 4 /\\ Step(n)) \\/ (\\E n \\in 1..2 : Reset(n))\n====",
+      "CONSTANT Reset <- FALSE\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines).toEqual([
+      ["line 4, col 9 to line 4, col 13 of module M: 1"],
+      [
+        "line 7, col 26 to line 7, col 30 of module M: 8",
+        "|line 7, col 26 to line 7, col 26 of module M: 12",
+        "line 7, col 35 to line 7, col 41 of module M: 8",
+      ],
+      [],
+    ]);
+  });
 
   it("checks the elements after the first of an UNCHANGED tuple last to first under ENABLED, as TLC's enabledUnchanged does", async () => {
     const result = await check({
@@ -18892,6 +19073,45 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       ],
     ]);
   });
+
+  it.each([
+    [
+      "Op(1)",
+      5,
+      [
+        "<Stp line 5, col 1 to line 5, col 3 of module M>: 2:2",
+        "<Op line 6, col 1 to line 6, col 5 of module M (8 9 8 13)>: 0:2",
+      ],
+    ],
+    ["\\E i \\in {1} : Stp \\/ C", 3, ["<Next line 8, col 1 to line 8, col 4 of module M>: 2:2"]],
+    [
+      "LET y == C IN Stp \\/ y",
+      3,
+      [
+        "<Stp line 5, col 1 to line 5, col 3 of module M>: 2:2",
+        "<y line 8, col 13 to line 8, col 13 of module M (8 30 8 30)>: 0:0",
+      ],
+    ],
+  ])(
+    "splits Next == %s where a declared constant stands as an action, as TLC's Tool#getActionsAppl catches the ClassCastException",
+    async (next, generatedStates, relations) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE x, b\nStp == x < 2 /\\ x' = x + 1 /\\ b' = b\nOp(i) == Stp \\/ C\nInit == x = 0 /\\ b = TRUE\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTANT C = FALSE\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+      });
+      expect([
+        result.status,
+        result.generatedStates,
+        result.distinctStates,
+        result.coverage?.relations.flatMap((relation) =>
+          relation.kind === "next"
+            ? [`<${relation.label}>: ${relation.distinct}:${relation.generated}`]
+            : [],
+        ),
+      ]).toEqual(["success", generatedStates, 3, relations]);
+    },
+  );
 
   it("reports a variable that stands as the whole next-state relation, where TLC's Tool#getActionsAppl throws a ClassCastException", async () => {
     await expect(

@@ -113,7 +113,7 @@ export const defineConstant = (name: string, value: Value): Builtin => ({
 export const defineOperator = (
   name: string,
   arity: number,
-  evaluate: (args: Value[]) => Value,
+  evaluate: (args: Value[], context?: Context) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,

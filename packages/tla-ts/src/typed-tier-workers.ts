@@ -1,5 +1,5 @@
 import type { MessagePort } from "node:worker_threads";
-import type { TypedChunk, TypedChunkResult, TypedWorkerProgram } from "./typed-tier";
+import type { TypedChunk, TypedChunkResult, TypedWorkerProgram } from "./typed-tier-runtime";
 import { CHECK_STACK_MB, getWorkerThreads } from "./worker";
 
 export interface TypedWorkerData {

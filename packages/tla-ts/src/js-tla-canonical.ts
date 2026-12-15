@@ -1,8 +1,10 @@
 import { defineOperator, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
+import { type Context, getStartupValue } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
+import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "./js-tla-frames";
 import { FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
 import {
@@ -10,6 +12,7 @@ import {
   CanonicalPage,
   createChangedFunction,
   createFunction,
+  createModelValue,
   createRecord,
   createSet,
   createSortedFunction,
@@ -53,6 +56,7 @@ const EDGE_NODES = EDGE_STARTS + PAGE_SIZE + 1;
 interface Realm {
   objects: number;
   environments: number;
+  context: Context | undefined;
 }
 
 const createUnkeptError = (what: string) =>
@@ -145,11 +149,11 @@ const mapRange = (value: Value, change: (inner: Value, key: Value) => Value): Fu
 const toTuple = (list: Value, elements: Value[]) =>
   isPlainOf(list, "tuple") && isEveryKept(elements, list.range) ? list : createTuple(elements);
 
-const mapTuple = (list: Value, change: (inner: Value) => Value) => {
+const mapTuple = (list: Value, change: (inner: Value, index: number) => Value) => {
   const elements = getList(list);
   let changed: Value[] | undefined;
   for (let index = 0; index < elements.length; index++) {
-    const inner = change(elements[index]);
+    const inner = change(elements[index], index);
     if (inner === elements[index]) continue;
     changed ??= elements.slice();
     changed[index] = inner;
@@ -754,6 +758,163 @@ const asyncResourceRefs = (data: Value, realm: Realm, refs: number[], path: Path
   fieldRefs(data, FIELDS.destroy, realm, refs, path, objectRef);
 };
 
+const isAwaitBuiltin = (slots: Value) => {
+  const id = getList(get(slots, FIELDS.id));
+  return id.length === 2 && id[0] === "Await" && (id[1] === "fulfilled" || id[1] === "rejected");
+};
+
+const getCodeArgKinds = (realm: Realm, id: Value) => {
+  const environment = realm.context?.environment;
+  const definition = environment?.definitions.get("ProgramCodeArgs@ProgramCode");
+  const table =
+    environment === undefined || definition === undefined
+      ? undefined
+      : getStartupValue(definition, environment);
+  if (table === undefined || typeof id !== "number") {
+    throw new TlaEvaluationError("A suspended call has no types for its captures");
+  }
+  return getList(getList(table)[id - 1]);
+};
+
+const getFrameKinds = (frame: Value, realm: Realm): readonly FrameArg[] => {
+  const step = getString(frame, FIELDS.step);
+  if (step !== "Code") {
+    const kinds = FRAME_ARGS.get(step);
+    if (kinds === undefined) throw createUnkeptError("a call that test262's agent suspended");
+    return kinds;
+  }
+  const captures = getCodeArgKinds(realm, getList(get(frame, FIELDS.args))[0]);
+  const kinds: FrameArg[] = ["plain"];
+  for (let index = 0; index < captures.length; index++) {
+    const code = captures[index];
+    if (typeof code !== "number") throw new TlaEvaluationError("A capture's type isn't a number");
+    kinds.push(FRAME_ARG_KINDS[code]);
+  }
+  return kinds;
+};
+
+const capabilityRefs = (capability: Value, realm: Realm, refs: number[], path: Path) => {
+  if (isModelValue(capability, "Empty")) return;
+  fieldRefs(capability, FIELDS.promise, realm, refs, path, objectRef);
+  fieldRefs(capability, FIELDS.resolve, realm, refs, path, maybeRef);
+  fieldRefs(capability, FIELDS.reject, realm, refs, path, maybeRef);
+};
+
+const contextRefs = (context: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(context, FIELDS.lex, realm, refs, path, environmentRef);
+  fieldRefs(context, FIELDS.var, realm, refs, path, environmentRef);
+  fieldRefs(context, FIELDS.fn, realm, refs, path, maybeRef);
+  fieldRefs(context, FIELDS.gen, realm, refs, path, maybeRef);
+};
+
+const iteratorRefs = (iterator: Value, realm: Realm, refs: number[], path: Path) => {
+  if (isModelValue(iterator, "Empty")) return;
+  if (getString(iterator, FIELDS.kind) === "js") {
+    fieldRefs(iterator, FIELDS.iterator, realm, refs, path, maybeRef);
+    fieldRefs(iterator, FIELDS.next, realm, refs, path, maybeRef);
+  } else fieldRefs(iterator, FIELDS.list, realm, refs, path, valueRefs);
+};
+
+const referenceBaseRefs = (base: Value, realm: Realm, refs: number[], path: Path) => {
+  if (getString(base, FIELDS.type) === "env")
+    fieldRefs(base, FIELDS.env, realm, refs, path, environmentRef);
+  else maybeRef(base, realm, refs, path);
+};
+
+const referenceRefs = (reference: Value, realm: Realm, refs: number[], path: Path) => {
+  if (isModelValue(reference, "Empty") || getString(reference, FIELDS.type) !== "reference") {
+    maybeRef(reference, realm, refs, path);
+    return;
+  }
+  fieldRefs(reference, FIELDS.base, realm, refs, path, referenceBaseRefs);
+  fieldRefs(reference, FIELDS.this, realm, refs, path, maybeRef);
+};
+
+const resourceRefs = (resource: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(resource, FIELDS.value, realm, refs, path, maybeRef);
+  fieldRefs(resource, FIELDS.method, realm, refs, path, maybeRef);
+};
+
+const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], path: Path) => {
+  switch (kind) {
+    case "state":
+      throw createUnkeptError("a suspended call that holds a state");
+    case "class":
+      throw createUnkeptError("a suspended class definition");
+    case "value":
+      return maybeRef(value, realm, refs, path);
+    case "values":
+      return valueRefs(value, realm, refs, path);
+    case "environment":
+      return environmentRef(value, realm, refs, path);
+    case "context":
+      return contextRefs(value, realm, refs, path);
+    case "reference":
+      return referenceRefs(value, realm, refs, path);
+    case "completion":
+      return fieldRefs(value, FIELDS.value, realm, refs, path, maybeRef);
+    case "iterator":
+      return iteratorRefs(value, realm, refs, path);
+    case "loop":
+      if (hasField(value, FIELDS.it)) fieldRefs(value, FIELDS.it, realm, refs, path, iteratorRefs);
+      return;
+    case "switch":
+      return fieldRefs(value, FIELDS.input, realm, refs, path, maybeRef);
+    case "resources":
+      return tupleRefs(value, realm, refs, path, resourceRefs);
+    case "result":
+      return fieldRefs(value, FIELDS.c, realm, refs, path, completionRefs);
+    case "plain":
+    case "node":
+      return;
+  }
+};
+
+const frameArgsRefs = (frame: Value, realm: Realm, refs: number[], path: Path) => {
+  const kinds = getFrameKinds(frame, realm);
+  const args = getList(get(frame, FIELDS.args));
+  path.steps.push(getFieldIndex(toFiniteFunction(frame), FIELDS.args) * 2);
+  for (let index = 0; index < args.length; index++) {
+    path.steps.push(index * 2 + 1);
+    argRefs(kinds[index], args[index], realm, refs, path);
+    path.steps.pop();
+  }
+  path.steps.pop();
+};
+
+const framesRefs = (frames: Value, realm: Realm, refs: number[], path: Path) =>
+  tupleRefs(frames, realm, refs, path, frameArgsRefs);
+
+const reactionRefs = (reaction: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(reaction, FIELDS.capability, realm, refs, path, capabilityRefs);
+  fieldRefs(reaction, FIELDS.handler, realm, refs, path, maybeRef);
+};
+
+const reactionListRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
+  tupleRefs(list, realm, refs, path, reactionRefs);
+
+const completionRefs = (completion: Value, realm: Realm, refs: number[], path: Path) =>
+  fieldRefs(completion, FIELDS.value, realm, refs, path, maybeRef);
+
+const requestRefs = (request: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(request, FIELDS.completion, realm, refs, path, completionRefs);
+  fieldRefs(request, FIELDS.capability, realm, refs, path, capabilityRefs);
+};
+
+const requestListRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
+  tupleRefs(list, realm, refs, path, requestRefs);
+
+const ownerRefs = (owner: Value, realm: Realm, refs: number[], path: Path) => {
+  if (getString(owner, FIELDS.kind) === "async") {
+    fieldRefs(owner, FIELDS.capability, realm, refs, path, capabilityRefs);
+  } else fieldRefs(owner, FIELDS.generator, realm, refs, path, objectRef);
+};
+
+const awaitRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(data, FIELDS.owner, realm, refs, path, ownerRefs);
+  fieldRefs(data, FIELDS.frames, realm, refs, path, framesRefs);
+};
+
 const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   const objectClass = getString(object, FIELDS.class);
   const slots = get(object, FIELDS.slots);
@@ -784,8 +945,15 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, FIELDS.target, realm, refs, path, maybeRef);
     fieldRefs(slots, FIELDS.handler, realm, refs, path, maybeRef);
   } else if (objectClass === "promise") {
-    if (getString(slots, FIELDS.state) === "pending") throw createUnkeptError("a pending promise");
     fieldRefs(slots, FIELDS.result, realm, refs, path, maybeRef);
+    if (getString(slots, FIELDS.state) === "pending") {
+      fieldRefs(slots, FIELDS.fulfillReactions, realm, refs, path, reactionListRefs);
+      fieldRefs(slots, FIELDS.rejectReactions, realm, refs, path, reactionListRefs);
+    }
+  } else if (objectClass === "generator" || objectClass === "asyncGenerator") {
+    fieldRefs(slots, FIELDS.ctx, realm, refs, path, contextRefs);
+    fieldRefs(slots, FIELDS.frames, realm, refs, path, framesRefs);
+    fieldRefs(slots, FIELDS.queue, realm, refs, path, requestListRefs);
   } else if (objectClass === "cell" && getDomain(slots).join() === "promise") {
     fieldRefs(slots, FIELDS.promise, realm, refs, path, maybeRef);
   } else if (objectClass === "cell" && getDomain(slots).join() === "reject,resolve") {
@@ -804,6 +972,12 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     if (isAsyncResourceBuiltin(slots)) {
       fieldRefs(slots, FIELDS.data, realm, refs, path, asyncResourceRefs);
     }
+  } else if (
+    objectClass === "builtin" &&
+    isAwaitBuiltin(slots) &&
+    getDomain(slots).join() === BUILTIN_SLOTS.join()
+  ) {
+    fieldRefs(slots, FIELDS.data, realm, refs, path, awaitRefs);
   } else if (
     objectClass === "builtin" &&
     isDefaultConstructor(slots) &&
@@ -1066,7 +1240,7 @@ export const createCanonicalOut = (
 ) =>
   new CanonicalOut(toFiniteFunction(createTuple([])), {
     state: undefined,
-    realm: { objects: numbers[0], environments: numbers[1] },
+    realm: { objects: numbers[0], environments: numbers[1], context: undefined },
     objectCount: numbers[2],
     environmentCount: numbers[3],
     weakMaps,
@@ -1098,11 +1272,134 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
+interface SuspendedChanges {
+  pendingPromise: Record<string, (inner: Value) => Value>;
+  generator: Record<string, (inner: Value) => Value>;
+  awaitData: Record<string, (inner: Value) => Value>;
+}
+
+const createSuspendedChanges = (
+  realm: Realm,
+  renameValue: (value: Value) => Value,
+  renameMaybe: (value: Value) => Value,
+  renameEnvironment: (environment: Value) => Value,
+  renameValues: (list: Value) => Value,
+): SuspendedChanges => {
+  const capabilityChanges = { promise: renameValue, resolve: renameMaybe, reject: renameMaybe };
+  const renameCapability = (capability: Value) =>
+    isModelValue(capability, "Empty") ? capability : except(capability, capabilityChanges);
+  const contextChanges = {
+    lex: renameEnvironment,
+    var: renameEnvironment,
+    fn: renameMaybe,
+    gen: renameMaybe,
+  };
+  const jsIteratorChanges = { iterator: renameMaybe, next: renameMaybe };
+  const listIteratorChanges = { list: renameValues };
+  const renameIterator = (iterator: Value) =>
+    isModelValue(iterator, "Empty")
+      ? iterator
+      : except(
+          iterator,
+          getString(iterator, FIELDS.kind) === "js" ? jsIteratorChanges : listIteratorChanges,
+        );
+  const environmentBaseChanges = { env: renameEnvironment };
+  const referenceChanges = {
+    base: (base: Value) =>
+      getString(base, FIELDS.type) === "env"
+        ? except(base, environmentBaseChanges)
+        : renameMaybe(base),
+    this: renameMaybe,
+  };
+  const valueChanges = { value: renameMaybe };
+  const loopChanges = { it: renameIterator };
+  const switchChanges = { input: renameMaybe };
+  const resourceChanges = { value: renameMaybe, method: renameMaybe };
+  const empty = createModelValue("Empty");
+  const resultChanges = {
+    s: () => empty,
+    c: (completion: Value) => except(completion, valueChanges),
+  };
+  const renameArg = (kind: FrameArg, value: Value) => {
+    switch (kind) {
+      case "value":
+        return renameMaybe(value);
+      case "values":
+        return renameValues(value);
+      case "environment":
+        return renameEnvironment(value);
+      case "context":
+        return except(value, contextChanges);
+      case "reference":
+        return isModelValue(value, "Empty") || getString(value, FIELDS.type) !== "reference"
+          ? renameMaybe(value)
+          : except(value, referenceChanges);
+      case "completion":
+        return except(value, valueChanges);
+      case "iterator":
+        return renameIterator(value);
+      case "loop":
+        return except(value, loopChanges);
+      case "switch":
+        return except(value, switchChanges);
+      case "resources":
+        return mapTuple(value, (resource) => except(resource, resourceChanges));
+      case "result":
+        return except(value, resultChanges);
+      case "state":
+      case "class":
+      case "plain":
+      case "node":
+        return value;
+    }
+  };
+  const renameFrame = (frame: Value) => {
+    const kinds = getFrameKinds(frame, realm);
+    return except(frame, {
+      args: (args) => mapTuple(args, (argument, index) => renameArg(kinds[index], argument)),
+    });
+  };
+  const renameFrames = (frames: Value) => mapTuple(frames, renameFrame);
+  const reactionChanges = { capability: renameCapability, handler: renameMaybe };
+  const renameReactions = (reactions: Value) =>
+    mapTuple(reactions, (reaction) => except(reaction, reactionChanges));
+  const pendingPromiseChanges = {
+    result: renameMaybe,
+    fulfillReactions: renameReactions,
+    rejectReactions: renameReactions,
+  };
+  const requestChanges = {
+    completion: (completion: Value) => except(completion, valueChanges),
+    capability: renameCapability,
+  };
+  const generatorChanges = {
+    ctx: (context: Value) => except(context, contextChanges),
+    frames: renameFrames,
+    queue: (queue: Value) => mapTuple(queue, (request) => except(request, requestChanges)),
+  };
+  const asyncOwnerChanges = { capability: renameCapability };
+  const generatorOwnerChanges = { generator: renameValue };
+  const awaitDataChanges = {
+    owner: (owner: Value) =>
+      except(
+        owner,
+        getString(owner, FIELDS.kind) === "async" ? asyncOwnerChanges : generatorOwnerChanges,
+      ),
+    frames: renameFrames,
+  };
+  return {
+    pendingPromise: pendingPromiseChanges,
+    generator: generatorChanges,
+    awaitData: awaitDataChanges,
+  };
+};
+
 const canonicalStateOf = (
   state: Value,
   initial: Value,
   files: Value,
   isIncremental: boolean,
+  context: Context | undefined,
 ): Value => {
   const isEmptyList = (field: Field) => getList(get(state, field)).length === 0;
   if (
@@ -1125,6 +1422,7 @@ const canonicalStateOf = (
   const realm = {
     objects: getNumber(initialObjs, FIELDS.size),
     environments: getNumber(get(initial, FIELDS.envs), FIELDS.size),
+    context,
   };
   const pages = getList(get(objs, FIELDS.pages));
   const initialPages = getList(get(initialObjs, FIELDS.pages));
@@ -1609,6 +1907,15 @@ const canonicalStateOf = (
       ? getNew(-environment)
       : environment;
   const renameValues = (list: Value) => mapTuple(list, renameMaybe);
+  let suspendedChanges: SuspendedChanges | undefined;
+  const getSuspendedChanges = () =>
+    (suspendedChanges ??= createSuspendedChanges(
+      realm,
+      renameValue,
+      renameMaybe,
+      renameEnvironment,
+      renameValues,
+    ));
   const descriptorChanges = { value: renameMaybe, get: renameMaybe, set: renameMaybe };
   const renameDescriptor = (descriptor: Value) => except(descriptor, descriptorChanges);
   const initChanges = { init: renameMaybe, initializers: renameValues };
@@ -1710,7 +2017,12 @@ const canonicalStateOf = (
             ),
         });
       case "promise":
-        return except(slots, { result: renameMaybe });
+        return getString(slots, FIELDS.state) === "pending"
+          ? except(slots, getSuspendedChanges().pendingPromise)
+          : except(slots, { result: renameMaybe });
+      case "generator":
+      case "asyncGenerator":
+        return except(slots, getSuspendedChanges().generator);
       case "cell":
         return mapRange(slots, renameMaybe);
       case "builtin":
@@ -1726,7 +2038,11 @@ const canonicalStateOf = (
               ? except(slots, {
                   data: (data) => except(data, { run: renameValue, destroy: renameValue }),
                 })
-              : slots;
+              : isAwaitBuiltin(slots)
+                ? except(slots, {
+                    data: (data) => except(data, getSuspendedChanges().awaitData),
+                  })
+                : slots;
       default:
         return except(slots, { target: renameMaybe, handler: renameMaybe });
     }
@@ -2361,11 +2677,11 @@ const getFingerprint = (value: Value) => {
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
-  defineOperator("CanonicalStateOf", 3, (args) => {
+  defineOperator("CanonicalStateOf", 3, (args, context) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
     const files = getValue(args, 2, "CanonicalStateOf");
-    const canonical = canonicalStateOf(state, initial, files, true);
+    const canonical = canonicalStateOf(state, initial, files, true, context);
     if (!canonicalCounts.isDifferential) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
@@ -2373,7 +2689,7 @@ export const JS_TLA_CANONICAL_OPERATORS = [
         `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
-    if (!areSameForms(canonical, canonicalStateOf(state, initial, files, false))) {
+    if (!areSameForms(canonical, canonicalStateOf(state, initial, files, false, context))) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",
       );

@@ -84,6 +84,7 @@ export interface SpecAction {
 export interface SpecDescription {
   inits: SpecAction[];
   actions: SpecAction[];
+  nextRelations: Pick<SpecAction, "expression" | "scope">[];
   temporals: SpecAction[];
   isNextOverlapping: boolean;
   hasLiteralArgument: boolean;
@@ -513,11 +514,13 @@ const getActions = (
   ) {
     throw createRelationError(expression);
   }
-  // Deviation from TLC: Tool#getActionsAppl casts a variable to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
+  // Deviation from TLC: Tool#getActionsAppl casts a variable or a declared constant to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
   if (
     expression.kind === "Identifier" &&
     !isLocallyResolved(expression) &&
-    environment.variableIndex.has(expression.name)
+    (environment.variableIndex.has(expression.name) ||
+      (environment.constants.has(expression.name) &&
+        getDefinition(expression.name, environment) === undefined))
   ) {
     throw createRelationError(expression);
   }
@@ -975,6 +978,7 @@ export const getSpecDescription = (
   const description: SpecDescription = {
     inits: [],
     actions: [],
+    nextRelations: [],
     temporals: [],
     isNextOverlapping: false,
     hasLiteralArgument: false,
@@ -996,6 +1000,7 @@ export const getSpecDescription = (
     );
     for (const item of next) {
       if (item.frames.length === 0) {
+        description.nextRelations.push({ expression: item.expression, scope: item.scope });
         getActions(
           item.expression,
           item.scope,
@@ -1007,12 +1012,14 @@ export const getSpecDescription = (
         );
         continue;
       }
+      const expression = withSubstitutionFrames(item.expression, item.frames);
+      description.nextRelations.push({ expression, scope: item.scope });
       description.actions.push({
         name: UNNAMED_ACTION,
         location: item.frames[0].location,
         parameters: [],
         context: [],
-        expression: withSubstitutionFrames(item.expression, item.frames),
+        expression,
         scope: item.scope,
       });
     }
@@ -1029,6 +1036,9 @@ export const getSpecDescription = (
   const nextOperator =
     nextKey === undefined ? undefined : resolveGlobalOperator(nextKey, environment);
   const nextInstance = instanceActions.get(nextKey ?? "");
+  if (nextOperator?.kind === "Closure") {
+    description.nextRelations.push({ expression: nextOperator.body, scope: nextOperator.scope });
+  }
   if (nextOperator?.kind === "Closure" && nextInstance) {
     description.actions.push({
       ...nextInstance,

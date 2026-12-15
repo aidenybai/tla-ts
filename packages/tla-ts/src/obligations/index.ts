@@ -321,21 +321,35 @@ export const getObligations = (
         (location && (location.startLine < lines.start || location.endLine > lines.end))
       )
         return [];
-      const text =
-        obligation.kind.kind === "Error"
-          ? obligation.kind.message
-          : `${formatObligation(obligation.sequent, options.printing)}\n`;
-      return [
-        {
-          id: index + 1,
-          locus: location,
-          text,
-          kind: obligation.kind,
-          sequent: obligation.sequent,
-          method: obligation.method,
-          isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
+      if (obligation.kind.kind === "Error") {
+        return [
+          {
+            id: index + 1,
+            locus: location,
+            text: obligation.kind.message,
+            kind: obligation.kind,
+            sequent: obligation.sequent,
+            method: obligation.method,
+            isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
+          },
+        ];
+      }
+      let cachedText: string | undefined;
+      const printing = options.printing;
+      const sequent = obligation.sequent;
+      const printed: PrintedObligation = {
+        id: index + 1,
+        locus: location,
+        get text() {
+          if (cachedText === undefined) cachedText = `${formatObligation(sequent, printing)}\n`;
+          return cachedText;
         },
-      ];
+        kind: obligation.kind,
+        sequent,
+        method: obligation.method,
+        isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
+      };
+      return [printed];
     });
     return [
       { name: module.name, location: module.location, obligations, summary: generated.summary },

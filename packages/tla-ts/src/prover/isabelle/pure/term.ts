@@ -297,25 +297,36 @@ export const eqTyp = (left: Typ, right: Typ): boolean => {
 };
 
 export const fastypeOf1 = (types: readonly Typ[], term: Term): Typ => {
-  switch (term.kind) {
+  let current = term;
+  let appDepth = 0;
+  while (current.kind === "App") {
+    appDepth++;
+    current = current.fun;
+  }
+  let type: Typ;
+  switch (current.kind) {
     case "Const":
     case "Free":
     case "Var":
-      return term.type;
+      type = current.type;
+      break;
     case "Bound": {
-      const type = types[term.index];
-      if (type === undefined) throw new TlaIsabelleError("TYPE", "fastype_of: Bound");
-      return type;
+      const boundType = types[current.index];
+      if (boundType === undefined) throw new TlaIsabelleError("TYPE", "fastype_of: Bound");
+      type = boundType;
+      break;
     }
     case "Abs":
-      return funT(term.type, fastypeOf1([term.type, ...types], term.body));
-    case "App": {
-      const type = fastypeOf1(types, term.fun);
-      if (type.kind !== "Type" || type.name !== "fun")
-        throw new TlaIsabelleError("TYPE", "fastype_of: expected function type");
-      return type.args[1];
-    }
+      type = funT(current.type, fastypeOf1([current.type, ...types], current.body));
+      break;
   }
+  while (appDepth > 0) {
+    if (type.kind !== "Type" || type.name !== "fun")
+      throw new TlaIsabelleError("TYPE", "fastype_of: expected function type");
+    type = type.args[1];
+    appDepth--;
+  }
+  return type;
 };
 
 export const fastypeOf = (term: Term) => fastypeOf1(EMPTY_TYPS, term);
@@ -465,10 +476,32 @@ const substBoundsAt = (args: readonly Term[], level: number, term: Term): Term =
   }
 };
 
-export const substBounds = (args: readonly Term[], body: Term) =>
-  args.length === 0 ? body : substBoundsAt(args, 0, body);
+const substBoundAt = (arg: Term, level: number, term: Term): Term => {
+  if (looseOf(term) <= level) return term;
+  switch (term.kind) {
+    case "Bound":
+      return term.index === level ? incrBoundvars(level, arg) : mkBound(term.index - 1);
+    case "Abs":
+      return updateAbs(term, substBoundAt(arg, level + 1, term.body));
+    case "App":
+      return updateApp(
+        term,
+        substBoundAt(arg, level, term.fun),
+        substBoundAt(arg, level, term.arg),
+      );
+    default:
+      return term;
+  }
+};
 
-export const substBound = (arg: Term, body: Term) => substBounds([arg], body);
+export const substBounds = (args: readonly Term[], body: Term) =>
+  args.length === 0
+    ? body
+    : args.length === 1
+      ? substBoundAt(args[0], 0, body)
+      : substBoundsAt(args, 0, body);
+
+export const substBound = (arg: Term, body: Term) => substBoundAt(arg, 0, body);
 
 export const betapply = (fun: Term, arg: Term) =>
   fun.kind === "Abs" ? substBound(arg, fun.body) : mkApp(fun, arg);
@@ -480,38 +513,46 @@ export const betapplys = (fun: Term, args: readonly Term[]) => {
 };
 
 export const aconv = (left: Term, right: Term): boolean => {
-  if (left === right) return true;
-  switch (left.kind) {
-    case "App":
-      return (
-        right.kind === "App" &&
-        left.loose === right.loose &&
-        left.flags === right.flags &&
-        left.maxidx === right.maxidx &&
-        aconv(left.fun, right.fun) &&
-        aconv(left.arg, right.arg)
-      );
-    case "Abs":
-      return (
-        right.kind === "Abs" &&
-        left.loose === right.loose &&
-        left.flags === right.flags &&
-        left.maxidx === right.maxidx &&
-        aconv(left.body, right.body) &&
-        eqTyp(left.type, right.type)
-      );
-    case "Const":
-    case "Free":
-      return right.kind === left.kind && left.name === right.name && eqTyp(left.type, right.type);
-    case "Var":
-      return (
-        right.kind === "Var" &&
-        left.name === right.name &&
-        left.index === right.index &&
-        eqTyp(left.type, right.type)
-      );
-    case "Bound":
-      return right.kind === "Bound" && left.index === right.index;
+  let l = left;
+  let r = right;
+  for (;;) {
+    if (l === r) return true;
+    if (l.kind !== r.kind) return false;
+    switch (l.kind) {
+      case "App": {
+        const ra = r as typeof l;
+        if (l.loose !== ra.loose || l.flags !== ra.flags || l.maxidx !== ra.maxidx) return false;
+        if (!aconv(l.arg, ra.arg)) return false;
+        l = l.fun;
+        r = ra.fun;
+        continue;
+      }
+      case "Abs": {
+        const ra = r as typeof l;
+        if (
+          l.loose !== ra.loose ||
+          l.flags !== ra.flags ||
+          l.maxidx !== ra.maxidx ||
+          !eqTyp(l.type, ra.type)
+        ) {
+          return false;
+        }
+        l = l.body;
+        r = ra.body;
+        continue;
+      }
+      case "Const":
+      case "Free": {
+        const ra = r as typeof l;
+        return l.name === ra.name && eqTyp(l.type, ra.type);
+      }
+      case "Var": {
+        const ra = r as typeof l;
+        return l.index === ra.index && l.name === ra.name && eqTyp(l.type, ra.type);
+      }
+      case "Bound":
+        return l.index === (r as typeof l).index;
+    }
   }
 };
 

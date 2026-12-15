@@ -14,7 +14,7 @@ import { formatLocus, getObligations, type PrintedObligation } from "../obligati
 import { renderDoc } from "../obligations/format";
 import { formatObligation, printSequent, type PrinterOptions } from "../obligations/printer";
 import { isWorkerSupported } from "../worker";
-import { decide } from "./deciders";
+import { decide, decideZenonDirect } from "./deciders";
 import { createDecidePool, type DecidePool } from "./decide-pool";
 import { encodeIsabelle, encodeIsabelleTheory } from "./isabelle/encode";
 import { processObligation } from "./prep/action";
@@ -126,6 +126,8 @@ interface ProveRun {
   results: Map<string, Map<string, ProofAttempt>>;
   isFingerprinted: (obligation: PrintedObligation) => boolean;
   isProving: boolean;
+  isInProcess: boolean;
+  isProofOmitted: boolean;
   lastByFingerprint: Map<string, number>;
   decide: DecidePool["decide"];
   settings: ProverSettings;
@@ -137,6 +139,7 @@ export const TLAPM_VERSION = "b91fb6c";
 interface BackendInput {
   obligation: PrintedObligation;
   sequent: Sequent;
+  getShipped?: () => Sequent;
   fingerprint: string;
   method: Method;
   session: EncodingSession;
@@ -165,7 +168,9 @@ const getLocation = (obligation: PrintedObligation) =>
     : "<unknown location>";
 
 const encodeSmtProblem = (input: BackendInput) => {
-  const shipped = shipFirstOrder(input.sequent, input.settings);
+  const shipped = input.getShipped
+    ? input.getShipped()
+    : shipFirstOrder(input.sequent, input.settings);
   const encoding = encodeSmt(
     shipped,
     input.session,
@@ -176,6 +181,7 @@ const encodeSmtProblem = (input: BackendInput) => {
       logic: input.settings.smtLogic,
     },
     input.settings.smtEncoding,
+    input.isHeaderOmitted === true,
   );
   const header =
     input.isHeaderOmitted === true
@@ -198,7 +204,12 @@ const ENCODERS: Record<Backend, Encoder> = {
   z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true, getNote: getSmtNote },
   zenon: {
     encode: (input) =>
-      input.write(encodeZenon(input.obligation.id, shipFirstOrder(input.sequent, input.settings))),
+      input.write(
+        encodeZenon(
+          input.obligation.id,
+          input.getShipped ? input.getShipped() : shipFirstOrder(input.sequent, input.settings),
+        ),
+      ),
     suffix: ".znn",
     getProof: (_method, input, decision) =>
       `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`,
@@ -207,7 +218,7 @@ const ENCODERS: Record<Backend, Encoder> = {
     encode: (input) =>
       encodeIsabelle(
         input.obligation.id,
-        shipFirstOrder(input.sequent, input.settings),
+        input.getShipped ? input.getShipped() : shipFirstOrder(input.sequent, input.settings),
         input.method.tactic ?? "auto",
         input.name,
         { location: getLocation(input.obligation), fingerprint: input.fingerprint },
@@ -247,10 +258,16 @@ const isIncompleteCaseHyp = (hyp: Hyp, incompleteCaseHyps: ProveRun["incompleteC
 
 const getModuleName = (source: string) => /-{4,}\s*MODULE\s+(\w+)/.exec(source)?.[1] ?? "Main";
 
-const getObligationBase = (obligation: PrintedObligation): ObligationBase => ({
+const makeProofObligation = <Extra extends object>(
+  obligation: PrintedObligation,
+  extra: Extra,
+): ObligationBase & Extra => ({
   id: obligation.id,
   location: formatLocus(obligation.locus),
-  text: obligation.text,
+  get text() {
+    return obligation.text;
+  },
+  ...extra,
 });
 
 const getUnprovedReport = (
@@ -258,7 +275,7 @@ const getUnprovedReport = (
   status: "failed" | "unsupported",
   reason: string,
   attempts: ProofAttempt[] = [],
-): ProofResult => ({ obligation: { ...getObligationBase(obligation), status, reason }, attempts });
+): ProofResult => ({ obligation: makeProofObligation(obligation, { status, reason }), attempts });
 
 export const isProvedAttempt = (attempt: ProofAttempt) =>
   attempt.kind === "decided"
@@ -379,7 +396,7 @@ const proveWithBackends = async (
   const attempts: ProofAttempt[] = [];
   const failures: MethodFailure[] = [];
   const getProvedReport = (prover: string): ProofResult => ({
-    obligation: { ...getObligationBase(obligation), status: "proved", prover },
+    obligation: makeProofObligation(obligation, { status: "proved" as const, prover }),
     attempts,
   });
   const getPrior = (method: Method) => {
@@ -433,7 +450,10 @@ const proveWithBackends = async (
       active: { kind: "Internal", builtin: "FALSE" },
     };
     if (obligation.kind.kind === "Support" && isTrivial(falsified))
-      return { obligation: { ...getObligationBase(obligation), status: "trivial" }, attempts };
+      return {
+        obligation: makeProofObligation(obligation, { status: "trivial" as const }),
+        attempts,
+      };
     for (const method of methods.provers) {
       const prior = method === methods.provers[0] ? firstPrior : getPrior(method);
       if (prior && isProvedAttempt(prior)) {
@@ -456,8 +476,16 @@ const proveWithBackends = async (
   const sequent = expanded;
   if (obligation.kind.kind === "Support" && isTrivial(sequent)) {
     run.results.set(fingerprint, run.results.get(fingerprint) ?? new Map());
-    return { obligation: { ...getObligationBase(obligation), status: "trivial" }, attempts };
+    return {
+      obligation: makeProofObligation(obligation, { status: "trivial" as const }),
+      attempts,
+    };
   }
+  let shipped: Sequent | undefined;
+  const getShipped = () => {
+    if (shipped === undefined) shipped = shipFirstOrder(sequent, run.settings);
+    return shipped;
+  };
   for (const method of methods.provers) {
     const prior = getPrior(method);
     if (prior && isProvedAttempt(prior)) {
@@ -496,6 +524,58 @@ const proveWithBackends = async (
     }
     try {
       const encoder = ENCODERS[method.prover];
+      const timeLimitMs = Math.max(method.timeLimitMs, BACKEND_WAIT_MS);
+      if (method.prover === "zenon" && run.isInProcess && run.settings.onInput === undefined) {
+        const directShipped = getShipped();
+        const directResult = await (async () => {
+          try {
+            return {
+              decision: await decideZenonDirect(directShipped, { timeLimitMs, signal }),
+            };
+          } catch (error: unknown) {
+            return { error };
+          }
+        })();
+        if ("error" in directResult) {
+          if (directResult.error instanceof TlaProverError) {
+            record({ kind: "unencoded", method, reason: directResult.error.message });
+            failures.push({
+              reason: `${method.prover} failed: ${directResult.error.message}`,
+              isDecided: true,
+            });
+            continue;
+          }
+          throw directResult.error;
+        }
+        if (directResult.decision !== undefined) {
+          const decision = directResult.decision;
+          const isProved = decision.verdict === "unsat";
+          record({
+            kind: "decided",
+            method,
+            verdict: decision.verdict,
+            timeUsedMs: decision.timeUsedMs,
+            ...(isProved
+              ? {
+                  proof: run.isProofOmitted
+                    ? ""
+                    : (encoder.getProof?.(
+                        method,
+                        encodeZenon(obligation.id, directShipped),
+                        decision,
+                      ) ?? ""),
+                }
+              : decision.timeUsedMs < timeLimitMs && { note: encoder.getNote?.(decision) }),
+            ...(decision.errorOutput !== undefined && { errorOutput: decision.errorOutput }),
+          });
+          if (isProved) return getProvedReport(method.prover);
+          failures.push({
+            reason: `${method.prover} answered ${decision.verdict}`,
+            isDecided: true,
+          });
+          continue;
+        }
+      }
       const isCaseNumbered =
         encoder.isCaseNumbered &&
         (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
@@ -509,6 +589,7 @@ const proveWithBackends = async (
           encoder.encode({
             obligation,
             sequent,
+            getShipped,
             fingerprint,
             method,
             session,
@@ -534,7 +615,6 @@ const proveWithBackends = async (
         continue;
       }
       if (encodingError !== undefined) throw encodingError;
-      const timeLimitMs = Math.max(method.timeLimitMs, BACKEND_WAIT_MS);
       const decision =
         method.prover === "smt" && run.settings.solveSmt
           ? await run.settings.solveSmt(file, text, timeLimitMs)
@@ -609,6 +689,7 @@ interface ObligationsOptions extends Partial<ProverSettings> {
   results?: Map<string, Map<string, ProofAttempt>>;
   isFingerprinted?: (obligation: PrintedObligation) => boolean;
   isProving?: boolean;
+  isProofOmitted?: boolean;
 }
 
 export const proveObligations = async (
@@ -625,6 +706,8 @@ export const proveObligations = async (
     results: options.results ?? new Map(),
     isFingerprinted: options.isFingerprinted ?? (() => true),
     isProving: options.isProving ?? true,
+    isInProcess: pool === undefined,
+    isProofOmitted: options.isProofOmitted ?? false,
     lastByFingerprint: new Map(),
     incompleteCaseHyps: new WeakMap(),
     decide:
@@ -702,6 +785,7 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
   const reports = await proveObligations(obligations, {
     workers: options.workers,
     signal: options.signal,
+    isProofOmitted: true,
     onReport: (report) => options.onObligation?.(report.obligation),
   });
   return { obligations: reports.map((report) => report.obligation), ...counts };

@@ -512,6 +512,20 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("infers the type of a sequence applied at index 2147483647 without a type slot for each position, then fails as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals\nVARIABLES msgs\nInit == msgs = {[kind |-> "start", n |-> 0]}\nTally ==\n  \\E m \\in msgs :\n    /\\ m.kind = "vote"\n    /\\ m.votes[2147483647] = 1\n    /\\ msgs\' = msgs \\cup {[votes |-> "start", n |-> 1]}\nVote == \\E k \\in 0..2 : msgs\' = msgs \\cup {[kind |-> "vote", votes |-> [i \\in 1..3 |-> k]]}\nNext == Tally \\/ Vote\n====',
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({
+      isTierDeclined: true,
+      counts: [4, 4, 2],
+      message: `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n<<0, 0, 0>>\nto argument 2147483647, which is not in the domain of the function.`,
+    });
+  });
+
   it("checks a spec under -continue on the typed tier when nothing fails, with TLC's counts", async () => {
     expect(
       await checkOnTier({ ...readFixture(FIXTURES, "MixedKeyMaps"), isContinued: true }),

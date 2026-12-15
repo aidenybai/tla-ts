@@ -971,6 +971,29 @@ export const countArgumentTuple = (coverage: Coverage, node: number, expression:
   }
 };
 
+export const countSelectorTuple = (
+  coverage: Coverage,
+  node: number,
+  expression: Expression,
+  range: SourceRange,
+) => {
+  if (node < 0 || coverage.expressions[node] !== expression) return;
+  for (let pair = coverage.firstChild[node]; pair !== -1; pair = coverage.nextSibling[pair]) {
+    const selectors = coverage.firstChild[pair];
+    if (selectors === -1) continue;
+    for (
+      let tuple = coverage.firstChild[selectors];
+      tuple !== -1;
+      tuple = coverage.nextSibling[tuple]
+    ) {
+      if (coverage.ranges[tuple] === range) {
+        countCoverage(coverage, tuple);
+        return;
+      }
+    }
+  }
+};
+
 export const runAtCoverageNode = <Result>(
   coverage: Coverage,
   node: number,

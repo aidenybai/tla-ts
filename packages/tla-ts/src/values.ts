@@ -158,7 +158,7 @@ export interface ValueCostModel {
 }
 
 export interface CostModel extends ValueCostModel {
-  startConversion: () => () => void;
+  startConversion: () => (drawn?: number) => void;
 }
 
 export interface LazyFunctionValue {
@@ -2213,10 +2213,11 @@ const normalizeDeeplyWithin = (
       }
       toFiniteSet(value);
       return pending;
-    case "Function":
+    case "Function": {
       if ((value.flags & VALUE_ENUMERATED_WITHIN) !== 0) return pending;
       walked.push(value);
-      // TLC normalizes a function's values here, but only sorts its domain.
+      // TLC normalizes a function's values here, but only sorts its domain, and FcnRcdValue#sort compares its keys only when it holds two unsorted ones.
+      const isKeyCompared = value.writtenKeys !== undefined && value.domain.length > 1;
       value.writtenKeys = undefined;
       if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
@@ -2236,12 +2237,13 @@ const normalizeDeeplyWithin = (
       for (let index = 0; index < value.domain.length; index++) {
         const key = value.domain[index];
         const item = value.range[index];
-        if (!isScalarValue(key)) markNormalized(key);
+        if (isKeyCompared && !isScalarValue(key)) markNormalized(key);
         if (!isScalarValue(item)) {
           pending = normalizeDeeplyWithin(item, depth + 1, pending, walked);
         }
       }
       return pending;
+    }
     case "LazyFunction": {
       if (value.enumerated) {
         return normalizeDeeplyWithin(value.enumerated, depth + 1, pending, walked);
@@ -2576,6 +2578,32 @@ export const getSortedUnion = (left: SetValue, right: SetValue): SetValue => {
     union.fingerprint = fingerprint;
   }
   return union;
+};
+
+// TLC insertion-sorts the keys and reports a repeated one at the position where it finds it.
+export const getRepeatedKey = (written: Value[]) => {
+  const keys = [...written];
+  for (let index = 1; index < keys.length; index++) {
+    const comparison = compareValues(keys[0], keys[index]);
+    if (comparison === 0) return keys[index];
+    if (comparison > 0) {
+      const first = keys[0];
+      keys[0] = keys[index];
+      keys[index] = first;
+    }
+  }
+  for (let index = 2; index < keys.length; index++) {
+    const key = keys[index];
+    let position = index;
+    let comparison = -1;
+    while (position > 0 && (comparison = compareValues(key, keys[position - 1])) < 0) {
+      keys[position] = keys[position - 1];
+      position--;
+    }
+    if (comparison === 0) return keys[index];
+    keys[position] = key;
+  }
+  return undefined;
 };
 
 export const createFunction = (pairs: [Value, Value][]): FunctionValue => {
@@ -6118,19 +6146,32 @@ const getLazyFunctionCopies = (value: LazyFunctionValue) => {
   return copies;
 };
 
+export const rebaseLazyFunction = (
+  value: LazyFunctionValue,
+  rebind: (base: LazyFunctionValue) => LazyFunctionValue | undefined,
+) => {
+  const copies = getLazyFunctionCopies(value);
+  const rebound = rebind(copies.length === 0 ? value : copies[copies.length - 1].original);
+  if (rebound === undefined) return undefined;
+  let current = rebound;
+  for (let index = copies.length - 1; index >= 0; index--) {
+    const copy = copies[index];
+    current = copyLazyFunction(current, copy.path, copy.depth, copy.newValue);
+    current.enumerated = copy.enumerated;
+  }
+  return current;
+};
+
 // TLC evaluates the body at every key of an EXCEPT copy, then applies its EXCEPTs.
-const getCopiedRange = (copy: LazyFunctionCopy, domain: Value[]) => {
-  const copies = getLazyFunctionCopies(copy);
-  return domain.map((key) => {
-    let value = copy.applyBody(key);
-    for (let index = copies.length - 1; index >= 0; index--) {
-      const older = copies[index];
-      if (isEqualLikeTlc(older.path[older.depth], key)) {
-        value = takeExcept(value, older.path, older.depth + 1, older.newValue);
-      }
+const getCopiedValue = (copy: LazyFunctionCopy, copies: LazyFunctionCopy[], key: Value) => {
+  let value = copy.applyBody(key);
+  for (let index = copies.length - 1; index >= 0; index--) {
+    const older = copies[index];
+    if (isEqualLikeTlc(older.path[older.depth], key)) {
+      value = takeExcept(value, older.path, older.depth + 1, older.newValue);
     }
-    return value;
-  });
+  }
+  return value;
 };
 
 const describeNonFunction = (value: Value) => `Expected a function but found ${formatValue(value)}`;
@@ -6153,10 +6194,20 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       checkParametersEnumerable(value.domain.factors);
     }
     const domain = getFunctionDomain(value.domain, false);
-    const range = isLazyFunctionCopy(value)
-      ? getCopiedRange(value, domain)
-      : domain.map((key) => value.apply(key));
-    value.enumerated = createConstructedFunction(value.domain, domain, range);
+    const copy = isLazyFunctionCopy(value) ? value : undefined;
+    const copies = copy && getLazyFunctionCopies(copy);
+    let drawn = 0;
+    try {
+      const range = domain.map((key) => {
+        drawn++;
+        return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
+      });
+      value.enumerated = createConstructedFunction(value.domain, domain, range);
+    } catch (error) {
+      // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
+      if (!(error instanceof TlaStoppedAttemptError)) finishConversion?.(drawn);
+      throw error;
+    }
     finishConversion?.();
     return value.enumerated;
   }

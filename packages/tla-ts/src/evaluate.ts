@@ -46,6 +46,7 @@ import {
   chargeSize,
   costCoverage,
   countArgumentTuple,
+  countSelectorTuple,
   countCoverage,
   createBoundEnumerator,
   createFilterBaseEnumerator,
@@ -174,6 +175,7 @@ import {
   markNormalized,
   markStreamedSet,
   normalizeDeeply,
+  rebaseLazyFunction,
   setTrace,
   someSubset,
   stopFirstAttempt,
@@ -740,12 +742,18 @@ export const expectBoolean = (value: Value, description: string) => {
   return value;
 };
 
+const createOperandError = (
+  operator: string,
+  side: "P" | "Q",
+  value: Value,
+  expression: Expression,
+) =>
+  new TlaEvaluationError(
+    `Attempted to evaluate an expression of form P ${operator} Q when ${side} was\n${getKindString(value)}.\n${describeRange(expression)}`,
+  );
+
 export const expectImplication = (value: Value, expression: Expression, side: "P" | "Q") => {
-  if (typeof value !== "boolean") {
-    throw new TlaEvaluationError(
-      `Attempted to evaluate an expression of form P => Q when ${side} was\n${getKindString(value)}.\n${describeRange(expression)}`,
-    );
-  }
+  if (typeof value !== "boolean") throw createOperandError("=>", side, value, expression);
   return value;
 };
 
@@ -922,6 +930,7 @@ export const getContextElements = (set: Value, expression: Expression, version: 
   return getLazySubsets(set) ?? getStreamedElements(set);
 };
 
+// Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
 const getKeptInterval = (set: Value) => {
   if (typeof set !== "object" || set.kind !== "Interval") return undefined;
   getCardinality(set);
@@ -1051,6 +1060,8 @@ interface LazyFunction {
   bounds: Bound[];
   body: Expression;
   scope: Scope | undefined;
+  construction: (Expression & { kind: "FunctionConstruction" }) | undefined;
+  context: Context;
 }
 
 interface KeptLazyFunctionValue extends LazyFunctionValue {
@@ -1255,7 +1266,8 @@ const getCostModel = (
               (set.kind === "FilteredSet" || set.kind === "SetOperation") &&
               drainChargedSet(coverage, set, true) !== undefined,
           );
-          return () => chargeFunctionConstruction(coverage, node, sets, isDrained);
+          return (drawn?: number) =>
+            chargeFunctionConstruction(coverage, node, sets, isDrained, drawn);
         },
       }
     : undefined;
@@ -1300,6 +1312,8 @@ const createRecursiveFunction = (
     bounds: definition.bounds,
     body: definition.body,
     scope: bindSelf(undefined, definition.name, functionValue),
+    construction: undefined,
+    context,
   });
   return Object.assign(functionValue, {
     rebind: (tracing: Environment) => {
@@ -2662,10 +2676,32 @@ interface RebindableLazyFunction extends LazyFunctionValue {
   rebind: (environment: Environment) => Value;
 }
 
+const rebindLazyConstruction = (value: LazyFunctionValue, tracing: Environment) => {
+  if (!isKeptLazyFunction(value)) return undefined;
+  const construction = value.lambda.construction;
+  if (construction === undefined || value.lambda.context.environment === tracing) return undefined;
+  const rebound = getFunctionBuilder(construction, tracing).createLazy(value.domain, {
+    ...value.lambda.context,
+    environment: tracing,
+  });
+  rebound.enumerated = value.enumerated;
+  return rebound;
+};
+
 const isRebindable = (value: Value): value is RebindableFilteredSet | RebindableLazyFunction =>
   typeof value === "object" &&
   (value.kind === "FilteredSet" || value.kind === "LazyFunction") &&
   "rebind" in value;
+
+// TLC's CallStackTool#eval hands out each FcnLambdaValue as a copy.
+const getTracedValue = (computed: Value, tracing: Environment): Value => {
+  if (isRebindable(computed)) return computed.rebind(tracing);
+  if (typeof computed !== "object" || computed.kind !== "LazyFunction") return computed;
+  return (
+    rebaseLazyFunction(computed, (base) => rebindLazyConstruction(base, tracing)) ??
+    (computed.isApplicationObserved ? { ...computed } : computed)
+  );
+};
 
 // Holds undefined, as a state's slots do, so V8 gives it the states' elements kind.
 export const NULL_STATE: State = [undefined];
@@ -2748,14 +2784,7 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      // TLC's CallStackTool#eval hands out each FcnLambdaValue as a copy.
-      const value = isRebindable(computed)
-        ? computed.rebind(environment)
-        : typeof computed === "object" &&
-            computed.kind === "LazyFunction" &&
-            computed.isApplicationObserved
-          ? { ...computed }
-          : computed;
+      const value = getTracedValue(computed, environment);
       const coverage = environment.coverage;
       if (
         coverage &&
@@ -2790,11 +2819,7 @@ const traceEvaluator =
       const received = receiver && !isChildFailure ? getChildValue(callStack, receiver) : undefined;
       callStack.childExpressions.length = childStart;
       callStack.childValues.length = childStart;
-      freezeCallStack(
-        callStack,
-        [received, ...sets.slice(depth).filter((set) => set !== received)],
-        error,
-      );
+      freezeCallStack(callStack, [received, ...sets.slice(depth)], error);
       throw error;
     } finally {
       if (!callStack.isFrozen) callStack.expressions.pop();
@@ -2837,8 +2862,10 @@ export const freezeCallStack = (
 };
 
 // Deviation from TLC: CallStackTool#setSource writes the source onto a shared value, such as a cached IntValue or BoolValue.TRUE, so TLC names the source of one 3 for every 3.
+// TLC's FingerprintException#getNewHead adds a frame each time a value method catches, so a set that a method of another value re-enters repeats.
 export const getValueSources = (callStack: CallStack, values: (Value | undefined)[]) =>
-  [...new Set(values)].flatMap((item) => {
+  values.flatMap((item, index) => {
+    if (index > 0 && values[index - 1] === item) return [];
     const source = typeof item === "object" ? callStack.sources.get(item) : undefined;
     return source ? [source] : [];
   });
@@ -3629,6 +3656,11 @@ const compileBuiltinApply = (
   environment: Environment,
 ): Evaluator => {
   const args = expression.args;
+  // TLC's Tool#evalAppl returns a value the configuration substitutes for an operator, such as TRUE, without evaluating the arguments.
+  if (builtin.arity === 0 && builtin.signature === undefined && args.length > 0) {
+    const value = builtin.evaluate([]);
+    return () => value;
+  }
   if (builtin.name === "DOMAIN") {
     const operand = getEvaluator(args[0], environment);
     const domain = getDomainOperator(expression);
@@ -3639,6 +3671,26 @@ const compileBuiltinApply = (
     ? compileCoveredBuiltin(builtin, expression, coverage, environment)
     : undefined;
   if (covered) return covered;
+  // TLC's Tool#evalAppl evaluates a connective that an operator argument names as that connective at the application.
+  if (builtin.name === "=>" || builtin.name === "/\\" || builtin.name === "\\/") {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    const operator = builtin.name;
+    const isDisjunction = operator === "\\/";
+    return (context) => {
+      const first = left(context);
+      if (typeof first !== "boolean") throw createOperandError(operator, "P", first, expression);
+      if (first === isDisjunction) return operator !== "/\\";
+      const second = right(context);
+      if (typeof second !== "boolean") throw createOperandError(operator, "Q", second, expression);
+      return second;
+    };
+  }
+  if (builtin.name === "<=>") {
+    const left = getEvaluator(args[0], environment);
+    const right = getEvaluator(args[1], environment);
+    return (context) => isEquivalent(left(context), right(context), expression);
+  }
   if (builtin.name === "\\subseteq" && builtin.evaluateBinary && args.length === 2) {
     const left = getEvaluator(args[0], environment);
     const right = getEvaluator(args[1], environment);
@@ -3997,7 +4049,14 @@ export const getFunctionBuilder = (
       isApplicationObserved,
     );
     if (name !== undefined) scope = bindSelf(outer, name, value);
-    return keepLambda({ value, bounds, body: expression.body, scope });
+    return keepLambda({
+      value,
+      bounds,
+      body: expression.body,
+      scope,
+      construction: expression,
+      context: lambdaContext,
+    });
   };
   const callStack = environment.callStack;
   const build = (domain: Value, context: Context) => {
@@ -4080,6 +4139,28 @@ const bindExceptAt = (at: Expression, previous: Value, context: Context): Scope 
   return { name: EXCEPT_AT, binding: thunk, parent: context.scope };
 };
 
+const getSelectorTupleEvaluator = (
+  expression: Expression & { kind: "Except" },
+  elements: Expression[],
+  range: SourceRange,
+  environment: Environment,
+): Evaluator => {
+  const evaluator = getEvaluator(
+    {
+      kind: "Tuple",
+      elements,
+      location: { line: range.start.line, column: range.start.column, range },
+    },
+    environment,
+  );
+  const coverage = environment.coverage;
+  if (coverage === undefined) return evaluator;
+  return (context) => {
+    countSelectorTuple(coverage, coverage.current, expression, range);
+    return evaluator(context);
+  };
+};
+
 const compileExcept = (
   expression: Expression & { kind: "Except" },
   environment: Environment,
@@ -4094,20 +4175,9 @@ const compileExcept = (
             kind: "Index",
             name: "",
             args: [
-              getEvaluator(
-                step.args.length === 1
-                  ? step.args[0]
-                  : {
-                      kind: "Tuple",
-                      elements: step.args,
-                      location: {
-                        line: step.tupleRange.start.line,
-                        column: step.tupleRange.start.column,
-                        range: step.tupleRange,
-                      },
-                    },
-                environment,
-              ),
+              step.args.length === 1
+                ? getEvaluator(step.args[0], environment)
+                : getSelectorTupleEvaluator(expression, step.args, step.tupleRange, environment),
             ],
           },
     ),

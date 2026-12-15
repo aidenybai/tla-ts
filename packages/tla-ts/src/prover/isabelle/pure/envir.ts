@@ -55,8 +55,6 @@ export const emptyEnvir = (maxidx: number): Envir => ({
   tyenv: emptyTyEnv,
 });
 
-const initEnvir = emptyEnvir(-1);
-
 export const isEmptyEnvir = (envir: Envir) => isEmptyTable(envir.tenv) && isEmptyTable(envir.tyenv);
 
 const radixString = (value: number): string => {
@@ -103,11 +101,7 @@ export const update = (variable: Var, term: Term, envir: Envir): Envir => {
     throw new TlaIsabelleError("TERM", "Envir.update: duplicate assignment");
   return {
     ...envir,
-    tenv: updateTable(
-      envir.tenv,
-      { name: variable.name, index: variable.index },
-      { type: variable.type, term },
-    ),
+    tenv: updateTable(envir.tenv, variable, { type: variable.type, term }),
   };
 };
 
@@ -130,8 +124,6 @@ export const vupdate = (variable: Var, term: Term, envir: Envir): Envir => {
   }
   return update(variable, term, envir);
 };
-
-const couldBetaContract = (term: Term) => (flagsOf(term) & HAS_REDEX) !== 0;
 
 const normTerm1 = (tenv: TEnv, term: Term): Term => {
   if ((flagsOf(term) & (HAS_VAR | HAS_REDEX)) === 0) return term;
@@ -183,12 +175,29 @@ const normTerm2 = (envir: Envir, term: Term): Term => {
   }
 };
 
-export const normTerm = (envir: Envir, term: Term): Term => {
-  if (isEmptyEnvir(envir) && !couldBetaContract(term)) return term;
-  return isEmptyTable(envir.tyenv) ? normTerm1(envir.tenv, term) : normTerm2(envir, term);
+export const betaNorm = (term: Term): Term => {
+  if ((flagsOf(term) & HAS_REDEX) === 0) return term;
+  switch (term.kind) {
+    case "Abs":
+      return updateAbs(term, betaNorm(term.body));
+    case "App": {
+      if (term.fun.kind === "Abs") return betaNorm(substBound(term.arg, term.fun.body));
+      const fun = betaNorm(term.fun);
+      if (fun.kind === "Abs") return betaNorm(substBound(term.arg, fun.body));
+      return updateApp(term, fun, betaNorm(term.arg));
+    }
+    default:
+      return term;
+  }
 };
 
-export const betaNorm = (term: Term) => normTerm(initEnvir, term);
+export const normTerm = (envir: Envir, term: Term): Term => {
+  if (isEmptyTable(envir.tyenv)) {
+    if (isEmptyTable(envir.tenv)) return betaNorm(term);
+    return normTerm1(envir.tenv, term);
+  }
+  return normTerm2(envir, term);
+};
 
 export const headNorm = (envir: Envir, term: Term): Term => {
   if ((flagsOf(term) & (HAS_VAR | HAS_REDEX)) === 0) return term;

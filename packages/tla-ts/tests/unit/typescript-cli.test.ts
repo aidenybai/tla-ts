@@ -188,6 +188,74 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('"rolled one"');
     });
+
+    it.each(["strict", "allowed", "absent"])(
+      "checks ReadableStream with the preceding throw %s",
+      (mode) => {
+        const directory = copyFixtures("passing");
+        const hasThrow = mode !== "absent";
+        writeFileSync(
+          join(directory, "stream.ts"),
+          `${
+            hasThrow
+              ? 'export const isStream = (input: 0 | 1) => {\n  if (input === 0) throw new Error("input throws: zero");\n  return false;\n};\n'
+              : ""
+          }export const openReadable = () => new ReadableStream({ start(controller) { controller.close(); } });\n`,
+        );
+        writeFileSync(
+          join(directory, "calls.ts"),
+          `import { openReadable${hasThrow ? ", isStream" : ""} } from "./stream.ts";\nopenReadable();\n${hasThrow ? "isStream(0);\n" : ""}`,
+        );
+        const node = runNode(directory, "calls.ts");
+        expect(node.status).toBe(hasThrow ? 1 : 0);
+        if (hasThrow) expect(node.stderr).toContain("Error: input throws: zero");
+        const result = runCli(
+          directory,
+          mode === "allowed" ? ["stream.ts"] : ["-strictThrows", "stream.ts"],
+        );
+        if (hasThrow) {
+          expect(result.stdout).toContain(
+            mode === "strict"
+              ? '"isStream throws: input throws: zero"'
+              : '"isStream throws (not a violation): input throws: zero"',
+          );
+        }
+        expect(result.stdout).toContain("tla-ts can't run the host's ReadableStream");
+        expect(result.status).toBe(mode === "strict" ? 10 : 75);
+      },
+    );
+
+    it("keeps the limit exit code after a postcondition module prints a call", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "stream.ts"),
+        "export const openReadable = () => new ReadableStream({ start(controller) { controller.close(); } });\n",
+      );
+      writeFileSync(
+        join(directory, "calls.ts"),
+        'import { openReadable } from "./stream.ts";\nopenReadable();\n',
+      );
+      writeFileSync(
+        join(directory, "Log.tla"),
+        `---- MODULE Log ----
+EXTENDS TLC
+Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openReadable", arguments |-> <<>>])
+====
+`,
+      );
+      expect(runNode(directory, "calls.ts").status).toBe(0);
+      const result = runCli(directory, [
+        "-strictThrows",
+        "-postCondition",
+        "Log!Show",
+        "stream.ts",
+      ]);
+      expect(result.stdout).toContain('"openReadable throws: example"');
+      expect(result.stdout).toContain('function |-> "openReadable"');
+      expect(result.stdout).toContain("arguments |-> <<>>");
+      expect(result.stdout).toContain("tla-ts can't run the host's ReadableStream");
+      expect(result.status).toBe(75);
+    });
   });
 
   describe("names the type of each parameter whose values it can't list", () => {

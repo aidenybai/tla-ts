@@ -11,7 +11,13 @@ interface ExprData {
   size: number;
   taus: number;
   metas: Expr[];
+  negation: NotExpr | undefined;
 }
+
+export const EQ_ID = 16;
+export const IN_ID = 17;
+export const FAPPLY_ID = 18;
+export const STRING_ID = 19;
 
 export interface VarExpr extends ExprData {
   kind: "var";
@@ -184,6 +190,7 @@ const makeConstant = (
   size: 1,
   taus: 0,
   metas: [],
+  negation: undefined,
 });
 
 export const TRUE = makeConstant("true", 0, SKELETONS.true, STRUCT_TAGS.true);
@@ -417,14 +424,28 @@ const formatVarName = (index: number) => {
   return VAR_PREFIX + letters;
 };
 
-export type FrameStep =
-  | { kind: "not" }
-  | { kind: "app"; symbol: string; symbolId: number; args: readonly Expr[]; position: number };
+export interface AppFrameStep {
+  kind: "app";
+  symbol: string;
+  symbolId: number;
+  args: readonly Expr[];
+  position: number;
+}
+
+export type FrameStep = { kind: "not" } | AppFrameStep;
+
+export interface PathTrieNode {
+  handle: PathLambdaHandle | undefined;
+  notChild: PathTrieNode | undefined;
+  unaryChildren: Map<number, PathTrieNode> | undefined;
+  binChildren: Map<number, PathTrieNode> | undefined;
+}
 
 interface PendingPathLambda {
   kind: "pending";
   steps: readonly FrameStep[];
   holeIndex: number;
+  exactHash2: number;
   structHash: number;
   freeVarsMask: number;
   materialized: BinderExpr | undefined;
@@ -433,25 +454,28 @@ interface PendingPathLambda {
 export type PathLambdaHandle = BinderExpr | PendingPathLambda;
 
 const isSameSteps = (left: readonly FrameStep[], right: readonly FrameStep[]): boolean => {
-  if (left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index++) {
+  const length = left.length;
+  if (length !== right.length) return false;
+  for (let index = length - 1; index >= 0; index--) {
     const leftStep = left[index];
     const rightStep = right[index];
     if (leftStep.kind !== rightStep.kind) return false;
     if (leftStep.kind === "app" && rightStep.kind === "app") {
-      if (
-        leftStep.symbolId !== rightStep.symbolId ||
-        leftStep.position !== rightStep.position ||
-        leftStep.args.length !== rightStep.args.length
-      ) {
+      if (leftStep.symbolId !== rightStep.symbolId || leftStep.position !== rightStep.position) {
         return false;
       }
-      for (let argIndex = 0; argIndex < leftStep.args.length; argIndex++) {
-        if (
-          argIndex !== leftStep.position &&
-          leftStep.args[argIndex] !== rightStep.args[argIndex]
-        ) {
-          return false;
+      const leftArgs = leftStep.args;
+      const rightArgs = rightStep.args;
+      const argLen = leftArgs.length;
+      if (argLen !== rightArgs.length) return false;
+      if (argLen === 2) {
+        const other = 1 - leftStep.position;
+        if (leftArgs[other] !== rightArgs[other]) return false;
+      } else {
+        for (let argIndex = 0; argIndex < argLen; argIndex++) {
+          if (argIndex !== leftStep.position && leftArgs[argIndex] !== rightArgs[argIndex]) {
+            return false;
+          }
         }
       }
     }
@@ -492,19 +516,42 @@ const isPathMatchingExpr = (
 
 export const createExpressions = () => {
   const binders = new Map<number, PathLambdaHandle[]>();
+  const pendingByExact = new Map<number, PendingPathLambda[]>();
   const vars = new Map<string, VarExpr>();
-  const negations: (NotExpr | undefined)[] = [];
+  let notTrue: NotExpr | undefined;
+  let notFalse: NotExpr | undefined;
   const metaExprs: (MetaExpr | undefined)[] = [];
   const binaryInterned = new Map<number, BinaryExpr[]>();
   const symbolIds = new Map<string, number>();
-  let appMask = 4095;
-  let appKeys = new Int32Array(4096);
-  let appValues: (AppExpr | undefined)[] = Array.from({ length: 4096 });
+  let appMask = 1023;
+  let appKeys = new Int32Array(1024);
+  let appValues: (AppExpr | undefined)[] = [];
+  appValues.length = 1024;
   let appCount = 0;
+  let binMask = 4095;
+  let binTriples = new Int32Array(4096 * 4);
+  let binVal: (AppExpr | undefined)[] = [];
+  binVal.length = 4096;
+  let binCount = 0;
   let nextId = FALSE.id + 1;
   let createdCount = 0;
   // Zenon's Ext_focal takes the first five fresh names at startup, so the first name Zenon gives out is zenon_Vf.
   let nameIndex = 5;
+
+  const DOMAIN_ID = 20;
+  const SUBSETEQ_ID = 21;
+  const CUP_ID = 22;
+  const CAP_ID = 23;
+  const SETMINUS_ID = 24;
+  symbolIds.set("=", EQ_ID);
+  symbolIds.set("TLA.in", IN_ID);
+  symbolIds.set("TLA.fapply", FAPPLY_ID);
+  symbolIds.set("$string", STRING_ID);
+  symbolIds.set("TLA.DOMAIN", DOMAIN_ID);
+  symbolIds.set("TLA.subseteq", SUBSETEQ_ID);
+  symbolIds.set("TLA.cup", CUP_ID);
+  symbolIds.set("TLA.cap", CAP_ID);
+  symbolIds.set("TLA.setminus", SETMINUS_ID);
 
   const growApps = () => {
     const oldKeys = appKeys;
@@ -512,7 +559,8 @@ export const createExpressions = () => {
     const nextSize = oldKeys.length * 2;
     const mask = nextSize - 1;
     const nextKeys = new Int32Array(nextSize);
-    const nextValues: (AppExpr | undefined)[] = Array.from({ length: nextSize });
+    const nextValues: (AppExpr | undefined)[] = [];
+    nextValues.length = nextSize;
     for (let index = 0; index < oldValues.length; index++) {
       const value = oldValues[index];
       if (value === undefined) continue;
@@ -527,7 +575,39 @@ export const createExpressions = () => {
     appValues = nextValues;
   };
 
+  const growBinApps = () => {
+    const oldTriples = binTriples;
+    const oldVal = binVal;
+    const oldSize = oldVal.length;
+    const nextSize = oldSize * 2;
+    const mask = nextSize - 1;
+    const nextTriples = new Int32Array(nextSize * 4);
+    const nextVal: (AppExpr | undefined)[] = [];
+    nextVal.length = nextSize;
+    for (let index = 0; index < oldSize; index++) {
+      const oldBase = index << 2;
+      const sym = oldTriples[oldBase];
+      if (sym === 0) continue;
+      const a = oldTriples[oldBase + 1];
+      const b = oldTriples[oldBase + 2];
+      let slot = (Math.imul(Math.imul(sym, FNV_PRIME) ^ a, FNV_PRIME) ^ b) & mask;
+      while (nextTriples[slot << 2] !== 0) slot = (slot + 1) & mask;
+      const nextBase = slot << 2;
+      nextTriples[nextBase] = sym;
+      nextTriples[nextBase + 1] = a;
+      nextTriples[nextBase + 2] = b;
+      nextVal[slot] = oldVal[index];
+    }
+    binMask = mask;
+    binTriples = nextTriples;
+    binVal = nextVal;
+  };
+
   const getSymbolId = (symbol: string) => {
+    if (symbol === "=") return EQ_ID;
+    if (symbol === "TLA.in") return IN_ID;
+    if (symbol === "TLA.fapply") return FAPPLY_ID;
+    if (symbol === "$string") return STRING_ID;
     const known = symbolIds.get(symbol);
     if (known !== undefined) return known;
     const created = symbolIds.size + 16;
@@ -559,6 +639,7 @@ export const createExpressions = () => {
           size: frame.size + 1,
           taus: frame.taus,
           metas: frame.metas,
+          negation: undefined,
         };
       } else {
         const args = step.args.slice();
@@ -591,6 +672,7 @@ export const createExpressions = () => {
           size,
           taus,
           metas,
+          negation: undefined,
         };
       }
     }
@@ -608,6 +690,7 @@ export const createExpressions = () => {
       size: 1,
       taus: frame.taus,
       metas: frame.metas,
+      negation: undefined,
     };
     pending.materialized = materialized;
     return materialized;
@@ -658,6 +741,7 @@ export const createExpressions = () => {
       size: 1,
       taus: 0,
       metas: NO_EXPRS,
+      negation: undefined,
     };
     vars.set(name, result);
     createdCount++;
@@ -680,14 +764,14 @@ export const createExpressions = () => {
       size: 1,
       taus: 0,
       metas: [quantified],
+      negation: undefined,
     };
     metaExprs[quantified.id] = result;
     createdCount++;
     return result;
   };
 
-  const eapp1 = (symbol: string, first: Expr): AppExpr => {
-    const symbolId = getSymbolId(symbol);
+  const eapp1ById = (symbol: string, symbolId: number, first: Expr): AppExpr => {
     const key = Math.imul(symbolId, FNV_PRIME) ^ first.id;
     const mask = appMask;
     let slot = key & mask;
@@ -717,6 +801,7 @@ export const createExpressions = () => {
       size: 1 + first.size,
       taus: first.taus,
       metas: first.metas,
+      negation: undefined,
     };
     appKeys[slot] = key;
     appValues[slot] = result;
@@ -725,24 +810,28 @@ export const createExpressions = () => {
     return result;
   };
 
-  const eapp2 = (symbol: string, first: Expr, second: Expr): AppExpr => {
-    const symbolId = getSymbolId(symbol);
-    const key = Math.imul(Math.imul(symbolId, FNV_PRIME) ^ first.id, FNV_PRIME) ^ second.id;
-    const mask = appMask;
-    let slot = key & mask;
+  const eapp1 = (symbol: string, first: Expr): AppExpr =>
+    eapp1ById(symbol, getSymbolId(symbol), first);
+
+  const eapp2ById = (symbol: string, symbolId: number, first: Expr, second: Expr): AppExpr => {
+    const firstId = first.id;
+    const secondId = second.id;
+    const mask = binMask;
+    const triples = binTriples;
+    let slot = (Math.imul(Math.imul(symbolId, FNV_PRIME) ^ firstId, FNV_PRIME) ^ secondId) & mask;
+    let base = slot << 2;
     for (;;) {
-      const inner = appValues[slot];
-      if (inner === undefined) break;
+      const storedSym = triples[base];
+      if (storedSym === 0) break;
       if (
-        appKeys[slot] === key &&
-        inner.symbolId === symbolId &&
-        inner.args.length === 2 &&
-        inner.args[0] === first &&
-        inner.args[1] === second
+        storedSym === symbolId &&
+        triples[base + 1] === firstId &&
+        triples[base + 2] === secondId
       ) {
-        return inner;
+        return binVal[slot] as AppExpr;
       }
       slot = (slot + 1) & mask;
+      base = slot << 2;
     }
     const freeVars =
       first.freeVars.length === 0
@@ -770,26 +859,28 @@ export const createExpressions = () => {
       size: 1 + first.size + second.size,
       taus: first.taus > second.taus ? first.taus : second.taus,
       metas,
+      negation: undefined,
     };
-    appKeys[slot] = key;
-    appValues[slot] = result;
-    if (++appCount * 2 > mask) growApps();
+    triples[base] = symbolId;
+    triples[base + 1] = firstId;
+    triples[base + 2] = secondId;
+    binVal[slot] = result;
+    if (++binCount * 2 > mask) growBinApps();
     createdCount++;
     return result;
   };
 
+  const eapp2 = (symbol: string, first: Expr, second: Expr): AppExpr =>
+    eapp2ById(symbol, getSymbolId(symbol), first, second);
+
   const eapp = (symbol: string, args: Expr[]): AppExpr => {
-    const symbolId = getSymbolId(symbol);
     const length = args.length;
+    if (length === 2) return eapp2ById(symbol, getSymbolId(symbol), args[0], args[1]);
+    if (length === 1) return eapp1(symbol, args[0]);
+    const symbolId = getSymbolId(symbol);
     let key = symbolId;
-    if (length === 2) {
-      key = Math.imul(Math.imul(key, FNV_PRIME) ^ args[0].id, FNV_PRIME) ^ args[1].id;
-    } else if (length === 1) {
-      key = Math.imul(key, FNV_PRIME) ^ args[0].id;
-    } else {
-      for (let index = 0; index < length; index++) {
-        key = Math.imul(key, FNV_PRIME) ^ args[index].id;
-      }
+    for (let index = 0; index < length; index++) {
+      key = Math.imul(key, FNV_PRIME) ^ args[index].id;
     }
     const mask = appMask;
     let slot = key & mask;
@@ -797,22 +888,17 @@ export const createExpressions = () => {
       const inner = appValues[slot];
       if (inner === undefined) break;
       if (appKeys[slot] === key && inner.symbolId === symbolId && inner.args.length === length) {
-        if (length === 2) {
-          if (inner.args[0] === args[0] && inner.args[1] === args[1]) return inner;
-        } else if (length === 1) {
-          if (inner.args[0] === args[0]) return inner;
-        } else if (length === 0) {
+        if (length === 0) {
           return inner;
-        } else {
-          let isSame = true;
-          for (let argIndex = 0; argIndex < length; argIndex++) {
-            if (inner.args[argIndex] !== args[argIndex]) {
-              isSame = false;
-              break;
-            }
-          }
-          if (isSame) return inner;
         }
+        let isSame = true;
+        for (let argIndex = 0; argIndex < length; argIndex++) {
+          if (inner.args[argIndex] !== args[argIndex]) {
+            isSame = false;
+            break;
+          }
+        }
+        if (isSame) return inner;
       }
       slot = (slot + 1) & mask;
     }
@@ -844,6 +930,7 @@ export const createExpressions = () => {
       size,
       taus,
       metas,
+      negation: undefined,
     };
     appKeys[slot] = key;
     appValues[slot] = result;
@@ -853,7 +940,7 @@ export const createExpressions = () => {
   };
 
   const enot = (operand: Expr): NotExpr => {
-    const known = negations[operand.id];
+    const known = operand.id > 1 ? operand.negation : operand.id === 0 ? notTrue : notFalse;
     if (known !== undefined) return known;
     const result: NotExpr = {
       kind: "not",
@@ -868,8 +955,11 @@ export const createExpressions = () => {
       size: operand.size + 1,
       taus: operand.taus,
       metas: operand.metas,
+      negation: undefined,
     };
-    negations[operand.id] = result;
+    if (operand.id > 1) operand.negation = result;
+    else if (operand.id === 0) notTrue = result;
+    else notFalse = result;
     createdCount++;
     return result;
   };
@@ -899,6 +989,7 @@ export const createExpressions = () => {
       size: left.size + right.size + 1,
       taus: Math.max(left.taus, right.taus),
       metas: union(left.metas, right.metas),
+      negation: undefined,
     };
     if (bucket === undefined) binaryInterned.set(key, [result]);
     else bucket.push(result);
@@ -930,12 +1021,15 @@ export const createExpressions = () => {
       size: kind === "tau" || kind === "lam" ? 1 : body.size + 1,
       taus: kind === "tau" ? body.taus + 1 : body.taus,
       metas: body.metas,
+      negation: undefined,
     });
   };
 
   const rebuild = (expression: AppExpr | NotExpr | BinaryExpr, args: Expr[]): Expr =>
     expression.kind === "app"
-      ? eapp(expression.symbol, args)
+      ? args.length === 2
+        ? eapp2ById(expression.symbol, expression.symbolId, args[0], args[1])
+        : eapp(expression.symbol, args)
       : expression.kind === "not"
         ? enot(args[0])
         : binary(expression.kind, args[0], args[1]);
@@ -976,11 +1070,11 @@ export const createExpressions = () => {
             const second = visit(args[1]);
             return first === args[0] && second === args[1]
               ? current
-              : eapp2(current.symbol, first, second);
+              : eapp2ById(current.symbol, current.symbolId, first, second);
           }
           if (args.length === 1) {
             const first = visit(args[0]);
-            return first === args[0] ? current : eapp1(current.symbol, first);
+            return first === args[0] ? current : eapp1ById(current.symbol, current.symbolId, first);
           }
           let nextArgs: Expr[] | undefined;
           for (let index = 0; index < args.length; index++) {
@@ -1060,11 +1154,11 @@ export const createExpressions = () => {
             const second = visit(currentMap, currentMask, args[1]);
             return first === args[0] && second === args[1]
               ? current
-              : eapp2(current.symbol, first, second);
+              : eapp2ById(current.symbol, current.symbolId, first, second);
           }
           if (args.length === 1) {
             const first = visit(currentMap, currentMask, args[0]);
-            return first === args[0] ? current : eapp1(current.symbol, first);
+            return first === args[0] ? current : eapp1ById(current.symbol, current.symbolId, first);
           }
           let nextArgs: Expr[] | undefined;
           for (let index = 0; index < args.length; index++) {
@@ -1153,22 +1247,39 @@ export const createExpressions = () => {
   const emptyTypeId = getSymbolId("");
   const lamTypeHash = Math.imul(STRUCT_TAGS.lam, FNV_PRIME) ^ emptyTypeId;
   let identityLambda: PathLambdaHandle | undefined;
+  const rootPathTrie: PathTrieNode = {
+    handle: undefined,
+    notChild: undefined,
+    unaryChildren: undefined,
+    binChildren: undefined,
+  };
 
-  const registerPathLambda = (steps: readonly FrameStep[], holeIndex: number): PathLambdaHandle => {
-    if (steps.length === 0 && identityLambda !== undefined) return identityLambda;
+  const makePathTrieNode = (handle: PathLambdaHandle): PathTrieNode => ({
+    handle,
+    notChild: undefined,
+    unaryChildren: undefined,
+    binChildren: undefined,
+  });
+
+  const registerFreshPathLambda = (
+    steps: readonly FrameStep[],
+    holeIndex: number,
+  ): PathLambdaHandle => {
+    const length = steps.length;
     let bodyStructHash = STRUCT_TAGS.var;
     let freeVarsMask = 0;
-    for (let index = steps.length - 1; index >= 0; index--) {
+    for (let index = length - 1; index >= 0; index--) {
       const step = steps[index];
       if (step.kind === "not") {
         bodyStructHash = Math.imul(STRUCT_TAGS.not, FNV_PRIME) ^ bodyStructHash;
       } else {
         let appStructHash = step.symbolId;
-        for (let argIndex = 0; argIndex < step.args.length; argIndex++) {
+        const args = step.args;
+        for (let argIndex = 0; argIndex < args.length; argIndex++) {
           if (argIndex === step.position) {
             appStructHash = Math.imul(appStructHash, FNV_PRIME) ^ bodyStructHash;
           } else {
-            const arg = step.args[argIndex];
+            const arg = args[argIndex];
             appStructHash = Math.imul(appStructHash, FNV_PRIME) ^ arg.structHash;
             freeVarsMask |= arg.freeVarsMask;
           }
@@ -1182,9 +1293,7 @@ export const createExpressions = () => {
     if (bucket !== undefined) {
       for (let index = 0; index < bucket.length; index++) {
         const existing = bucket[index];
-        if (existing.kind === "pending") {
-          if (isSameSteps(existing.steps, steps)) return existing;
-        } else if (
+        if (
           existing.kind === "lam" &&
           existing.symbol === "" &&
           isPathMatchingExpr(existing.args[0], existing.args[1], steps, 0)
@@ -1197,10 +1306,171 @@ export const createExpressions = () => {
       kind: "pending",
       steps: steps.slice(),
       holeIndex,
+      exactHash2: 0,
       structHash,
       freeVarsMask,
       materialized: undefined,
     };
+    if (bucket === undefined) binders.set(bucketKey, [pending]);
+    else bucket.push(pending);
+    if (length === 0) identityLambda = pending;
+    createdCount += length + 2;
+    return pending;
+  };
+
+  const getRootPathTrie = (holeIndex: number): PathTrieNode => {
+    if (rootPathTrie.handle === undefined) {
+      rootPathTrie.handle = registerFreshPathLambda([], holeIndex);
+    }
+    return rootPathTrie;
+  };
+
+  const stepPathNot = (
+    parent: PathTrieNode | undefined,
+    steps: readonly FrameStep[],
+    holeIndex: number,
+  ): PathTrieNode | undefined => {
+    if (parent === undefined) return undefined;
+    const existing = parent.notChild;
+    if (existing !== undefined) return existing;
+    const child = makePathTrieNode(registerFreshPathLambda(steps, holeIndex));
+    parent.notChild = child;
+    return child;
+  };
+
+  const stepPathApp = (
+    parent: PathTrieNode | undefined,
+    step: AppFrameStep,
+    steps: readonly FrameStep[],
+    holeIndex: number,
+  ): PathTrieNode | undefined => {
+    if (parent === undefined) return undefined;
+    const args = step.args;
+    const argLen = args.length;
+    if (argLen === 2) {
+      const otherId = args[1 - step.position].id;
+      if (otherId < 4194304) {
+        const key = (step.symbolId * 2 + step.position) * 4194304 + otherId;
+        let map = parent.binChildren;
+        if (map !== undefined) {
+          const existing = map.get(key);
+          if (existing !== undefined) return existing;
+        } else {
+          map = new Map();
+          parent.binChildren = map;
+        }
+        const child = makePathTrieNode(registerFreshPathLambda(steps, holeIndex));
+        map.set(key, child);
+        return child;
+      }
+      return undefined;
+    }
+    if (argLen === 1) {
+      let map = parent.unaryChildren;
+      if (map !== undefined) {
+        const existing = map.get(step.symbolId);
+        if (existing !== undefined) return existing;
+      } else {
+        map = new Map();
+        parent.unaryChildren = map;
+      }
+      const child = makePathTrieNode(registerFreshPathLambda(steps, holeIndex));
+      map.set(step.symbolId, child);
+      return child;
+    }
+    return undefined;
+  };
+
+  const registerPathLambda = (steps: readonly FrameStep[], holeIndex: number): PathLambdaHandle => {
+    const length = steps.length;
+    if (length === 0 && identityLambda !== undefined) return identityLambda;
+    let exactHash = length;
+    let exactHash2 = length ^ 0x9e3779b9;
+    for (let index = 0; index < length; index++) {
+      const step = steps[index];
+      if (step.kind === "not") {
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ STRUCT_TAGS.not;
+        exactHash2 = Math.imul(exactHash2 ^ STRUCT_TAGS.not, 0x85ebca6b);
+      } else {
+        const sid = step.symbolId;
+        const pos = step.position;
+        const args = step.args;
+        const argLen = args.length;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ sid;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ pos;
+        exactHash = Math.imul(exactHash, FNV_PRIME) ^ argLen;
+        exactHash2 = Math.imul(exactHash2 ^ ((sid << 4) | pos), 0x85ebca6b) ^ argLen;
+        if (argLen === 2) {
+          const otherId = args[1 - pos].id;
+          exactHash = Math.imul(exactHash, FNV_PRIME) ^ otherId;
+          exactHash2 = Math.imul(exactHash2 ^ otherId, 0x27d4eb2d);
+        } else {
+          for (let argIndex = 0; argIndex < argLen; argIndex++) {
+            if (argIndex !== pos) {
+              const argId = args[argIndex].id;
+              exactHash = Math.imul(exactHash, FNV_PRIME) ^ argId;
+              exactHash2 = Math.imul(exactHash2 ^ argId, 0x27d4eb2d);
+            }
+          }
+        }
+      }
+    }
+    const exactBucket = pendingByExact.get(exactHash);
+    if (exactBucket !== undefined) {
+      for (let index = 0; index < exactBucket.length; index++) {
+        const existing = exactBucket[index];
+        if (existing.exactHash2 === exactHash2 && isSameSteps(existing.steps, steps)) {
+          return existing.materialized ?? existing;
+        }
+      }
+    }
+    let bodyStructHash = STRUCT_TAGS.var;
+    let freeVarsMask = 0;
+    for (let index = length - 1; index >= 0; index--) {
+      const step = steps[index];
+      if (step.kind === "not") {
+        bodyStructHash = Math.imul(STRUCT_TAGS.not, FNV_PRIME) ^ bodyStructHash;
+      } else {
+        let appStructHash = step.symbolId;
+        const args = step.args;
+        for (let argIndex = 0; argIndex < args.length; argIndex++) {
+          if (argIndex === step.position) {
+            appStructHash = Math.imul(appStructHash, FNV_PRIME) ^ bodyStructHash;
+          } else {
+            const arg = args[argIndex];
+            appStructHash = Math.imul(appStructHash, FNV_PRIME) ^ arg.structHash;
+            freeVarsMask |= arg.freeVarsMask;
+          }
+        }
+        bodyStructHash = appStructHash;
+      }
+    }
+    const structHash = Math.imul(lamTypeHash, FNV_PRIME) ^ bodyStructHash;
+    const bucketKey = getBinderBucketKey(structHash, freeVarsMask);
+    const bucket = binders.get(bucketKey);
+    if (bucket !== undefined) {
+      for (let index = 0; index < bucket.length; index++) {
+        const existing = bucket[index];
+        if (
+          existing.kind === "lam" &&
+          existing.symbol === "" &&
+          isPathMatchingExpr(existing.args[0], existing.args[1], steps, 0)
+        ) {
+          return existing;
+        }
+      }
+    }
+    const pending: PendingPathLambda = {
+      kind: "pending",
+      steps: steps.slice(),
+      holeIndex,
+      exactHash2,
+      structHash,
+      freeVarsMask,
+      materialized: undefined,
+    };
+    if (exactBucket === undefined) pendingByExact.set(exactHash, [pending]);
+    else exactBucket.push(pending);
     if (bucket === undefined) binders.set(bucketKey, [pending]);
     else bucket.push(pending);
     if (steps.length === 0) identityLambda = pending;
@@ -1208,17 +1478,27 @@ export const createExpressions = () => {
     return pending;
   };
 
+  const eeq = (left: Expr, right: Expr) => eapp2ById("=", EQ_ID, left, right);
+  const eneq = (left: Expr, right: Expr) => enot(eapp2ById("=", EQ_ID, left, right));
+
   return {
     getSymbolId,
     evar,
     emeta,
     eapp,
     eapp1,
+    eapp1ById,
     eapp2,
+    eapp2ById,
+    eeq,
+    eneq,
     enot,
     binary,
     binder,
     registerPathLambda,
+    getRootPathTrie,
+    stepPathNot,
+    stepPathApp,
     materializeLambda,
     eand: (left: Expr, right: Expr) => binary("and", left, right),
     eor: (left: Expr, right: Expr) => binary("or", left, right),
@@ -1232,6 +1512,7 @@ export const createExpressions = () => {
     reserveVar,
     materializeVar,
     substitute,
+    substituteOne,
     substituteSecondOrder,
     apply: (lambda: Expr, argument: Expr) => {
       if (lambda.kind !== "lam") throw new TlaZenonError("Zenon: higher-order application");

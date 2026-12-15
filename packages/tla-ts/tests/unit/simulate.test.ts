@@ -40,6 +40,14 @@ it("sorts the records of the initial states, which TLC's simulator normalizes", 
   ]);
 });
 
+it("leaves the record that keys a function of one initial state as written, which TLC's FcnRcdValue#deepNormalize doesn't sort", () => {
+  const body =
+    "Init == p = 0 /\\ q = ([q |-> 0, p |-> 0] :> 1)\nNext == p' = p + 1 /\\ UNCHANGED q\nInv == p < 2";
+  expect(getPrintedRecords(body, SAFETY_CONFIG)).toEqual([
+    ["([q |-> 0, p |-> 0] :> 1)", "([p |-> 0, q |-> 0] :> 1)", "([p |-> 0, q |-> 0] :> 1)"],
+  ]);
+});
+
 it.each(["[a : {0}, b : {1}]", '[{"a", "b"} -> {1}]'])(
   "sorts a record an invariant checks against %s, which TLC's member sorts in place",
   (set) => {
