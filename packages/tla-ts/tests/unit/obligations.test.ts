@@ -8,6 +8,14 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps strings named after built-in constants in action subscripts", () => {
+    expect(
+      getTexts(`THEOREM WF_"TRUE"(TRUE) OBVIOUS
+THEOREM SF_"BOOLEAN"(TRUE) OBVIOUS
+THEOREM [TRUE]_"FALSE" OBVIOUS`),
+    ).toEqual(['WF_("TRUE") (TRUE)\n', 'SF_("BOOLEAN") (TRUE)\n', '[TRUE]_"FALSE"\n']);
+  });
+
   it("keeps the spelling of escapes in proof strings", () => {
     const texts = getTexts(
       'THEOREM <<"a\\q", "b\\400", "\\t">> = <<"a\\q", "b\\400", "\\t">> OBVIOUS',

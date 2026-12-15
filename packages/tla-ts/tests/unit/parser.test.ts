@@ -64,6 +64,16 @@ describe("parseModule records ranges like SANY", () => {
 });
 
 describe("parseModule reads operators like SANY", () => {
+  it.each([
+    '"ASSUME" TRUE',
+    '"USE" TRUE',
+    '"VARIABLE" x',
+    'x "^+" == TRUE',
+    'F == TRUE\nTHEOREM F!":" OBVIOUS',
+  ])("rejects a string in place of syntax in %j", (body) => {
+    expect(() => parseModule(`---- MODULE M ----\n${body}\n====`)).toThrow(TlaSyntaxError);
+  });
+
   it.each(["-.(1)", "+(1, 2)", "+ (1, 2)"])(
     "reads %s as an argument that applies the operator",
     (argument) => {

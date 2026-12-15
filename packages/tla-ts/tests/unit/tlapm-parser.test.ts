@@ -72,6 +72,18 @@ describe("tlapm reads a proof up to the next declaration", () => {
   });
 });
 
+describe("tlapm reads subexpression selectors", () => {
+  it("reports a quoted colon after a selector bang", () => {
+    const directory = writeModule(
+      "Test",
+      '---- MODULE Test ----\nF == TRUE\nTHEOREM F!":" OBVIOUS\n====\n',
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain('File "./Test.tla", line 3, character 8\nUnexpected ":"\n');
+  });
+});
+
 describe("tlapm reads optional operator parameters and arguments", () => {
   it.each([
     ["F(a: b) == TRUE\nTHEOREM TRUE OBVIOUS", "2, character 2\nUnexpected ("],

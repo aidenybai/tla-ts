@@ -451,6 +451,7 @@ const isOperatorExpression = (expression: Expression) =>
       : POSTFIX_OPERATORS.has(expression.operator)));
 
 const isBullet = (token: Token) =>
+  token.kind === "Operator" &&
   (token.text === "/\\" || token.text === "\\/") &&
   token.spelling !== "\\land" &&
   token.spelling !== "\\lor";
@@ -931,7 +932,7 @@ export const parse = (
     isFairness: boolean,
   ): { subscript: Expression; lastArgs: Expression[] } => {
     const token = peek();
-    if (isTlapm && BUILTIN_CONSTANTS.has(token.text)) {
+    if (isTlapm && token.kind === "Identifier" && BUILTIN_CONSTANTS.has(token.text)) {
       const start = cursor;
       advance();
       const constant: Expression = {
@@ -1352,17 +1353,23 @@ export const parse = (
   };
 
   const isSelectorAhead = () => {
+    if (!isAt("!")) return false;
     const next = peek(1);
-    return (
-      isAt("!") &&
-      (next.kind === "Identifier" ||
-        next.kind === "Number" ||
-        SELECTOR_SYMBOLS.has(next.text) ||
-        (next.kind === "Operator" &&
-          (INFIX_OPERATORS.has(next.text) || DEFINABLE_POSTFIX_OPERATORS.has(next.text))) ||
-        ((next.kind === "Operator" || next.kind === "Keyword") &&
-          DEFINABLE_PREFIX_OPERATORS.has(next.text)))
-    );
+    if (next.kind === "Identifier" || next.kind === "Number") return true;
+    if (
+      next.kind === "Operator" &&
+      (SELECTOR_SYMBOLS.has(next.text) ||
+        INFIX_OPERATORS.has(next.text) ||
+        DEFINABLE_POSTFIX_OPERATORS.has(next.text))
+    )
+      return true;
+    if (
+      (next.kind === "Operator" || next.kind === "Keyword") &&
+      DEFINABLE_PREFIX_OPERATORS.has(next.text)
+    )
+      return true;
+    if (isTlapm) throw createUnexpected("Expected a selector", peekRaw(1));
+    return false;
   };
 
   const parseSelector = (): Selector => {
@@ -1644,7 +1651,7 @@ export const parse = (
     precedingOperator = undefined;
     const token = peek();
     const location = getLocation(token);
-    if (token.kind === "Operator" && isBullet(token)) {
+    if (isBullet(token)) {
       return parseJunctionList();
     }
     if (token.kind === "Operator" || token.kind === "Keyword") {
@@ -1936,8 +1943,7 @@ export const parse = (
         getPostfixApplication(token, operands[0].expression),
       );
     }
-    if (token.kind === "Operator" && isBullet(token))
-      return getTlapmOperand(parseJunctionList(), start);
+    if (isBullet(token)) return getTlapmOperand(parseJunctionList(), start);
     const nonfix = infix ? parseTlapmNonfixInfix(token) : undefined;
     if (nonfix) return getTlapmOperand(nonfix, start);
     const nonfixPostfix = parseTlapmNonfixPostfix(token);
@@ -2094,7 +2100,10 @@ export const parse = (
     const isPrefixDefinition =
       token.kind !== "String" && DEFINABLE_PREFIX_OPERATORS.has(token.text);
     const isPostfixDefinition =
-      token.kind === "Identifier" && DEFINABLE_POSTFIX_OPERATORS.has(peek(1).text) && isAt("==", 2);
+      token.kind === "Identifier" &&
+      peek(1).kind === "Operator" &&
+      DEFINABLE_POSTFIX_OPERATORS.has(peek(1).text) &&
+      isAt("==", 2);
     if (isPrefixDefinition || isPostfixDefinition) {
       const operator = isPrefixDefinition ? token.text : peek(1).text;
       if (isPrefixDefinition) advance();
@@ -2894,7 +2903,7 @@ export const parse = (
         advance();
         continue;
       }
-      switch (token.text) {
+      switch (token.kind === "Keyword" ? token.text : undefined) {
         case "CONSTANT":
         case "CONSTANTS": {
           const unitLocation = getLocation(advance());
