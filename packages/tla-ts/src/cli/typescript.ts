@@ -28,6 +28,7 @@ import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { ProgramSystem } from "../typescript/system";
 import type { JsTlaSpec } from "../typescript/spec/compile";
 import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
@@ -488,11 +489,12 @@ const getTypelessWarnings = async (
   path: string,
   text: string,
   modules: readonly TypelessModule[],
+  system?: ProgramSystem,
 ): Promise<NodeWarning[]> => {
   const { getTypelessManifest } = await import("../typescript/spec/resolve");
-  const { getHostSystem } = await import("../typescript/system");
+  const hostSystem = system ?? (await import("../typescript/system")).getHostSystem();
   const realPath = fileSystem.realpathSync(path);
-  const manifest = getTypelessManifest(realPath, text, getHostSystem());
+  const manifest = getTypelessManifest(realPath, text, hostSystem);
   return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
     (module) => ({
       message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
@@ -605,7 +607,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
-  if (!isScript(sourceFile)) rejectModuleEntry(source, path);
+  if (!isScript(sourceFile)) rejectModuleEntry(source, path, system);
   const model = isScript(sourceFile)
     ? undefined
     : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
@@ -643,7 +645,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     ...getLearned(spec),
     isScript: isScriptFile,
     notes: model?.notes ?? [],
-    warnings: await getTypelessWarnings(path, text, spec.typelessModules),
+    warnings: await getTypelessWarnings(path, text, spec.typelessModules, system),
     exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
     exportTables: model?.isScript === false ? model.exportTables : undefined,
