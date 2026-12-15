@@ -50,6 +50,7 @@ export const renameBvars = (
   lifted: Term,
   premises: readonly Term[],
 ): ((term: Term) => Term) | undefined => {
+  if (premises.length === 0) return undefined;
   const pairs = dpairs.reduceRight<[string, string][]>(
     (result, pair) => matchBvars(pair[0], pair[1], result),
     [],

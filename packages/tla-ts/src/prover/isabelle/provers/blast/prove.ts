@@ -29,8 +29,8 @@ import {
   type Level,
 } from "./state";
 import {
+  addPremsVarsList,
   addTermVars,
-  addTermsVars,
   isGoal,
   norm,
   sameVars,
@@ -56,8 +56,7 @@ type Step =
 
 const done = (result: ProveResult): Step => ({ kind: "done", result });
 
-const addPremsVars = (prems: readonly (readonly BlastTerm[])[], vars: readonly VarRef[]) =>
-  prems.reduceRight((result, prem) => addTermsVars(prem, result), vars);
+const addPremsVars = addPremsVarsList;
 
 export const prove = (
   state: BlastState,

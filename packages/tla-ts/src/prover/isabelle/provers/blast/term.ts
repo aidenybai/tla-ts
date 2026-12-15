@@ -187,20 +187,27 @@ export const mkGoal = (term: BlastTerm) => mkBlastApp(mkBlastConst(GOAL_NAME), t
 export const isGoal = (term: BlastTerm) => destConstApp(term, GOAL_NAME) !== undefined;
 
 export const blastAconv = (left: BlastTerm, right: BlastTerm): boolean => {
-  if (left === right) return true;
-  if (left.kind === "Const" && right.kind === "Const")
-    return left.name === right.name && blastAconvs(left.typargs, right.typargs);
-  if (left.kind === "Skolem" && right.kind === "Skolem") return left.name === right.name;
-  if (left.kind === "Free" && right.kind === "Free") return left.name === right.name;
-  if (left.kind === "Var" && left.ref.value !== undefined) return blastAconv(left.ref.value, right);
-  if (right.kind === "Var" && right.ref.value !== undefined)
-    return blastAconv(left, right.ref.value);
-  if (left.kind === "Var" && right.kind === "Var") return left.ref === right.ref;
-  if (left.kind === "Bound" && right.kind === "Bound") return left.index === right.index;
-  if (left.kind === "Abs" && right.kind === "Abs") return blastAconv(left.body, right.body);
-  if (left.kind === "App" && right.kind === "App")
-    return blastAconv(left.fun, right.fun) && blastAconv(left.arg, right.arg);
-  return false;
+  let l = left;
+  let r = right;
+  while (l.kind === "Var" && l.ref.value !== undefined) l = l.ref.value;
+  while (r.kind === "Var" && r.ref.value !== undefined) r = r.ref.value;
+  if (l === r) return true;
+  if (l.kind !== r.kind) return false;
+  switch (l.kind) {
+    case "Const":
+      return l.name === (r as typeof l).name && blastAconvs(l.typargs, (r as typeof l).typargs);
+    case "Skolem":
+    case "Free":
+      return l.name === (r as typeof l).name;
+    case "Var":
+      return l.ref === (r as typeof l).ref;
+    case "Bound":
+      return l.index === (r as typeof l).index;
+    case "Abs":
+      return blastAconv(l.body, (r as typeof l).body);
+    case "App":
+      return blastAconv(l.fun, (r as typeof l).fun) && blastAconv(l.arg, (r as typeof l).arg);
+  }
 };
 
 const blastAconvs = (lefts: readonly BlastTerm[], rights: readonly BlastTerm[]) => {
@@ -226,45 +233,96 @@ export const sameVars = (left: readonly VarRef[], right: readonly VarRef[]) => {
   return true;
 };
 
-const insVar = (ref: VarRef, refs: readonly VarRef[]) =>
-  refs.includes(ref) ? refs : [ref, ...refs];
+const collectTermVars = (term: BlastTerm, base: readonly VarRef[], added: VarRef[]): void => {
+  if ((term.flags & BLAST_VAR_OR_SKOLEM) === 0) return;
+  switch (term.kind) {
+    case "Skolem":
+      collectVarsVars(term.args, base, added);
+      return;
+    case "Var":
+      if (term.ref.value === undefined) {
+        if (!base.includes(term.ref) && !added.includes(term.ref)) added.push(term.ref);
+      } else {
+        collectTermVars(term.ref.value, base, added);
+      }
+      return;
+    case "Const":
+      for (let index = 0; index < term.typargs.length; index++) {
+        collectTermVars(term.typargs[index], base, added);
+      }
+      return;
+    case "Abs":
+      collectTermVars(term.body, base, added);
+      return;
+    case "App":
+      collectTermVars(term.arg, base, added);
+      collectTermVars(term.fun, base, added);
+      return;
+    default:
+      return;
+  }
+};
+
+const collectVarsVars = (
+  vars: readonly VarRef[],
+  base: readonly VarRef[],
+  added: VarRef[],
+): void => {
+  for (let index = 0; index < vars.length; index++) {
+    const ref = vars[index];
+    if (ref.value === undefined) {
+      if (!base.includes(ref) && !added.includes(ref)) added.push(ref);
+    } else {
+      collectTermVars(ref.value, base, added);
+    }
+  }
+};
+
+const finalizeAddedVars = (base: readonly VarRef[], added: VarRef[]): readonly VarRef[] => {
+  if (added.length === 0) return base;
+  added.reverse();
+  for (let index = 0; index < base.length; index++) added.push(base[index]);
+  return added;
+};
 
 export const addTermVars = (term: BlastTerm, refs: readonly VarRef[]): readonly VarRef[] => {
   if ((term.flags & BLAST_VAR_OR_SKOLEM) === 0) return refs;
-  switch (term.kind) {
-    case "Skolem":
-      return addVarsVars(term.args, refs);
-    case "Var":
-      return term.ref.value === undefined
-        ? insVar(term.ref, refs)
-        : addTermVars(term.ref.value, refs);
-    case "Const":
-      return addTermsVars(term.typargs, refs);
-    case "Abs":
-      return addTermVars(term.body, refs);
-    case "App":
-      return addTermVars(term.fun, addTermVars(term.arg, refs));
-    default:
-      return refs;
-  }
+  const added: VarRef[] = [];
+  collectTermVars(term, refs, added);
+  return finalizeAddedVars(refs, added);
 };
 
 export const addTermsVars = (terms: readonly BlastTerm[], refs: readonly VarRef[]) => {
-  let result = refs;
-  for (let index = 0; index < terms.length; index++) result = addTermVars(terms[index], result);
-  return result;
+  if (terms.length === 0) return refs;
+  const added: VarRef[] = [];
+  for (let index = 0; index < terms.length; index++) collectTermVars(terms[index], refs, added);
+  return finalizeAddedVars(refs, added);
 };
 
-const addVarsVars = (vars: readonly VarRef[], refs: readonly VarRef[]) => {
-  let result = refs;
-  for (let index = 0; index < vars.length; index++) {
-    const ref = vars[index];
-    result = ref.value === undefined ? insVar(ref, result) : addTermVars(ref.value, result);
+export const addPremsVarsList = (
+  prems: readonly (readonly BlastTerm[])[],
+  refs: readonly VarRef[],
+): readonly VarRef[] => {
+  if (prems.length === 0) return refs;
+  const added: VarRef[] = [];
+  for (let premIndex = prems.length - 1; premIndex >= 0; premIndex--) {
+    const prem = prems[premIndex];
+    for (let index = 0; index < prem.length; index++) collectTermVars(prem[index], refs, added);
   }
-  return result;
+  return finalizeAddedVars(refs, added);
 };
 
-export const varsInVars = (refs: readonly VarRef[]) => addVarsVars(refs, []);
+const EMPTY_VAR_REFS: readonly VarRef[] = [];
+
+export const varsInVars = (refs: readonly VarRef[]): readonly VarRef[] => {
+  if (refs.length === 0) return EMPTY_VAR_REFS;
+  const added: VarRef[] = [];
+  collectVarsVars(refs, EMPTY_VAR_REFS, added);
+  added.reverse();
+  return added;
+};
+
+export const hasBlastSkolem = (term: BlastTerm): boolean => (term.flags & BLAST_HAS_SKOLEM) !== 0;
 
 const incrBv = (increment: number, level: number, term: BlastTerm): BlastTerm => {
   if (term.loose <= level) return term;
@@ -370,14 +428,18 @@ const wkNormAux = (term: BlastTerm): BlastTerm => {
       const fun = wkNormAux(term.fun);
       return fun.kind === "Abs"
         ? wkNorm(blastSubstBound(term.arg, fun.body))
-        : mkBlastApp(fun, term.arg);
+        : fun === term.fun
+          ? term
+          : mkBlastApp(fun, term.arg);
     }
     case "Abs": {
       const body = wkNormAux(term.body);
-      if (body.kind !== "App") return mkBlastAbs(term.name, body);
+      if (body.kind !== "App") return body === term.body ? term : mkBlastAbs(term.name, body);
       const arg = wkNorm(body.arg);
-      return hasLooseBound0(body.fun) || arg.kind !== "Bound" || arg.index !== 0
-        ? mkBlastAbs(term.name, body)
+      return arg.kind !== "Bound" || arg.index !== 0 || hasLooseBound0(body.fun)
+        ? body === term.body
+          ? term
+          : mkBlastAbs(term.name, body)
         : wkNorm(incrBlastBoundvars(-1, body.fun));
     }
     default:

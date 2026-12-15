@@ -2,7 +2,7 @@ import { remdupsRl } from "../pure/drule";
 import { selectGoal } from "../pure/goal";
 import { unifyTermNet } from "../pure/net";
 import { deepen } from "../pure/search";
-import { stripAssumsConcl, stripAssumsHyp } from "../pure/logic";
+import { stripAssums, stripAssumsConcl, stripAssumsHyp } from "../pure/logic";
 import type { Limits } from "../pure/interrupt";
 import {
   assumeTac,
@@ -43,6 +43,7 @@ export interface IntuitionisticContext {
 interface Visited {
   readonly hyps: readonly Term[];
   readonly concl: Term;
+  readonly next: Visited | undefined;
 }
 
 const compareWeighted = (left: ContextRule, right: ContextRule) =>
@@ -171,18 +172,16 @@ const stepTac = (context: IntuitionisticContext): GoalTactic => {
 };
 
 const intproverTac = (
-  context: IntuitionisticContext,
-  visited: readonly Visited[],
+  step: GoalTactic,
+  visited: Visited | undefined,
   depth: number,
   limit: number,
 ): GoalTactic =>
   subgoal((goal, index) => {
     if (depth > limit) return noTac;
-    const hyps = stripAssumsHyp(goal);
-    const concl = stripAssumsConcl(goal);
+    const [hyps, concl] = stripAssums(goal);
     const hypCount = hyps.length;
-    for (let visitIndex = 0; visitIndex < visited.length; visitIndex += 1) {
-      const other = visited[visitIndex];
+    for (let other = visited; other !== undefined; other = other.next) {
       if (
         other.hyps.length === hypCount &&
         aconv(other.concl, concl) &&
@@ -192,11 +191,12 @@ const intproverTac = (
         return noTac;
       }
     }
-    return thenAllNew(
-      stepTac(context),
-      intproverTac(context, [{ hyps, concl }, ...visited], depth + 1, limit),
-    )(index);
+    return thenAllNew(step, intproverTac(step, { hyps, concl, next: visited }, depth + 1, limit))(
+      index,
+    );
   });
 
-export const proverTac = (context: IntuitionisticContext): GoalTactic =>
-  selectGoal(deepen(2, 20, (limit) => intproverTac(context, [], 0, limit), 4)(1));
+export const proverTac = (context: IntuitionisticContext): GoalTactic => {
+  const step = stepTac(context);
+  return selectGoal(deepen(2, 20, (limit) => intproverTac(step, undefined, 0, limit), 4)(1));
+};

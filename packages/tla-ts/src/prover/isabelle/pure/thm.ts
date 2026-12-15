@@ -18,15 +18,16 @@ import {
   liftAll,
   listAll,
   listImplies,
+  isAllAbs,
   isImplies,
   mkEquals,
   mkImplies,
   occs,
+  stripAssums,
   stripImpConcl,
   stripImpPrems,
   stripPrems,
   stripAssumsConcl,
-  stripAssumsHyp,
 } from "./logic";
 import {
   emptySeq,
@@ -77,29 +78,73 @@ export interface Thm {
   readonly [kernel]: true;
 }
 
+const EMPTY_TERMS: readonly Term[] = [];
+const EMPTY_TPAIRS: readonly Tpair[] = [];
+
+class ThmImpl implements Thm {
+  readonly maxidx: number;
+  readonly hyps: readonly Term[];
+  readonly tpairs: readonly Tpair[];
+  readonly prop: Term;
+  readonly [kernel] = true as const;
+
+  constructor(maxidx: number, hyps: readonly Term[], tpairs: readonly Tpair[], prop: Term) {
+    this.maxidx = maxidx;
+    this.hyps = hyps;
+    this.tpairs = tpairs;
+    this.prop = prop;
+  }
+}
+
 const makeThm = (
   maxidx: number,
   hyps: readonly Term[],
   tpairs: readonly Tpair[],
   prop: Term,
-): Thm => ({ maxidx, hyps, tpairs, prop, [kernel]: true });
+): Thm => new ThmImpl(maxidx, hyps, tpairs, prop);
 
-const unionHyps = (left: readonly Term[], right: readonly Term[]) =>
-  right.length === 0
-    ? left
-    : left.length === 0
-      ? right
-      : [...left, ...right.filter((hyp) => !left.some((other) => aconv(hyp, other)))];
+const unionHyps = (left: readonly Term[], right: readonly Term[]): readonly Term[] => {
+  if (right.length === 0) return left;
+  if (left.length === 0) return right;
+  let result: Term[] | undefined;
+  for (let rightIndex = 0; rightIndex < right.length; rightIndex++) {
+    const hyp = right[rightIndex];
+    let found = false;
+    for (let leftIndex = 0; leftIndex < left.length; leftIndex++) {
+      if (aconv(hyp, left[leftIndex])) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      if (result === undefined) result = left.slice();
+      result.push(hyp);
+    }
+  }
+  return result ?? left;
+};
 
-const unionTpairs = (left: readonly Tpair[], right: readonly Tpair[]) =>
-  right.length === 0
-    ? left
-    : [
-        ...left,
-        ...right.filter(
-          (pair) => !left.some((other) => aconv(pair[0], other[0]) && aconv(pair[1], other[1])),
-        ),
-      ];
+const unionTpairs = (left: readonly Tpair[], right: readonly Tpair[]): readonly Tpair[] => {
+  if (right.length === 0) return left;
+  if (left.length === 0) return right;
+  let result: Tpair[] | undefined;
+  for (let rightIndex = 0; rightIndex < right.length; rightIndex++) {
+    const pair = right[rightIndex];
+    let found = false;
+    for (let leftIndex = 0; leftIndex < left.length; leftIndex++) {
+      const other = left[leftIndex];
+      if (aconv(pair[0], other[0]) && aconv(pair[1], other[1])) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      if (result === undefined) result = left.slice();
+      result.push(pair);
+    }
+  }
+  return result ?? left;
+};
 
 const maxidxTpairs = (tpairs: readonly Tpair[], maxidx: number) =>
   tpairs.reduce((result, pair) => maxidxOfTerm(pair[1], maxidxOfTerm(pair[0], result)), maxidx);
@@ -117,8 +162,18 @@ export const majorPremOf = (thm: Thm) => {
   return stripAssumsConcl(premise);
 };
 
+export const tryPremOf = (thm: Thm, index: number): Term | undefined => {
+  if (index < 1) return undefined;
+  let current = thm.prop;
+  for (let pos = 1; pos < index; pos++) {
+    if (!isImplies(current)) return undefined;
+    current = current.arg;
+  }
+  return isImplies(current) ? current.fun.arg : undefined;
+};
+
 export const premOf = (thm: Thm, index: number) => {
-  const premise = premsOf(thm)[index - 1];
+  const premise = tryPremOf(thm, index);
   if (premise === undefined) throw new TlaIsabelleError("THM", `No subgoal ${index}`);
   return premise;
 };
@@ -467,35 +522,59 @@ export const trivial = (prop: Term): Thm => {
 
 interface State {
   readonly tpairs: readonly Tpair[];
-  readonly before: Term[];
+  readonly before: readonly Term[];
   readonly goal: Term;
   readonly conclusion: Term;
 }
 
-const destState = (state: Thm, index: number): State => {
-  const premises = stripImpPrems(state.prop);
-  if (index < 1 || index > premises.length)
-    throw new TlaIsabelleError("THM", `dest_state ${index}`);
+const tryDestState = (state: Thm, index: number): State | undefined => {
+  if (index < 1) return undefined;
+  let current = state.prop;
+  if (index === 1) {
+    if (!isImplies(current)) return undefined;
+    return {
+      tpairs: state.tpairs,
+      before: EMPTY_TERMS,
+      goal: current.fun.arg,
+      conclusion: current.arg,
+    };
+  }
+  const before: Term[] = [];
+  for (let pos = 1; pos < index; pos++) {
+    if (!isImplies(current)) return undefined;
+    before.push(current.fun.arg);
+    current = current.arg;
+  }
+  if (!isImplies(current)) return undefined;
   return {
     tpairs: state.tpairs,
-    before: premises.slice(0, index - 1),
-    goal: premises[index - 1],
-    conclusion: listImplies(premises.slice(index), stripImpConcl(state.prop)),
+    before,
+    goal: current.fun.arg,
+    conclusion: current.arg,
   };
 };
 
+const destState = (state: Thm, index: number): State => {
+  const parts = tryDestState(state, index);
+  if (parts === undefined) throw new TlaIsabelleError("THM", `dest_state ${index}`);
+  return parts;
+};
+
+const liftProp = (increment: number, goal: Term, prop: Term): Term =>
+  isImplies(prop)
+    ? mkImplies(liftAll(increment, goal, prop.fun.arg), liftProp(increment, goal, prop.arg))
+    : liftAll(increment, goal, prop);
+
 export const liftRule = (goal: Term, goalMaxidx: number, rule: Thm): Thm => {
   const increment = goalMaxidx + 1;
-  const premises = stripImpPrems(rule.prop).map((premise) => liftAll(increment, goal, premise));
-  return makeThm(
-    rule.maxidx + increment,
-    rule.hyps,
-    rule.tpairs.map((pair): Tpair => [
-      liftAbs(increment, goal, pair[0]),
-      liftAbs(increment, goal, pair[1]),
-    ]),
-    listImplies(premises, liftAll(increment, goal, stripImpConcl(rule.prop))),
-  );
+  const tpairs =
+    rule.tpairs.length === 0
+      ? EMPTY_TPAIRS
+      : rule.tpairs.map((pair): Tpair => [
+          liftAbs(increment, goal, pair[0]),
+          liftAbs(increment, goal, pair[1]),
+        ]);
+  return makeThm(rule.maxidx + increment, rule.hyps, tpairs, liftProp(increment, goal, rule.prop));
 };
 
 export const incrIndexesThm = (increment: number, thm: Thm): Thm => {
@@ -521,47 +600,79 @@ export const assumption = (limits: Limits | undefined, index: number, state: Thm
     return makeThm(
       envir.maxidx,
       state.hyps,
-      isEmpty
+      isEmpty || unifier.tpairs.length === 0
         ? unifier.tpairs
         : unifier.tpairs.map((pair): Tpair => [normTerm(envir, pair[0]), normTerm(envir, pair[1])]),
       isEmpty ? prop : normTerm(envir, prop),
     );
   };
   const problems = assumProblems(-1, parts.goal);
-  const conclusion = problems.abstract(problems.conclusion);
-  const addprfs = (position: number): Seq<Thm> =>
-    position >= problems.hyps.length
-      ? emptySeq
-      : makeSeq(() => {
-          const hyp = problems.hyps[position];
-          return mappSeq(
-            newThm,
-            couldUnify(hyp, problems.conclusion)
-              ? unifiers(limits, emptyEnvir(state.maxidx), [
-                  [problems.abstract(hyp), conclusion],
-                  ...parts.tpairs,
-                ])
-              : emptySeq,
-            addprfs(position + 1),
-          ).pull();
-        });
+  const hyps = problems.hyps;
+  const rawConcl = problems.conclusion;
+  let conclusion: Term | undefined;
+  const addprfs = (position: number): Seq<Thm> => {
+    for (let pos = position; pos < hyps.length; pos++) {
+      const hyp = hyps[pos];
+      if (!couldUnify(hyp, rawConcl)) continue;
+      if (conclusion === undefined) conclusion = problems.abstract(rawConcl);
+      const target = conclusion;
+      return makeSeq(() =>
+        mappSeq(
+          newThm,
+          unifiers(
+            limits,
+            emptyEnvir(state.maxidx),
+            parts.tpairs.length === 0
+              ? [[problems.abstract(hyp), target]]
+              : [[problems.abstract(hyp), target], ...parts.tpairs],
+          ),
+          addprfs(pos + 1),
+        ).pull(),
+      );
+    }
+    return emptySeq;
+  };
   return addprfs(0);
 };
 
-export const eqAssumption = (index: number, state: Thm): Thm => {
-  const parts = destState(state, index);
-  const problems = assumProblems(-1, parts.goal);
-  const conclusion = etaContract(problems.conclusion);
-  const isFound = problems.hyps.some(
-    (hyp) => aconv(hyp, problems.conclusion) || aconv(etaContract(hyp), conclusion),
-  );
-  if (!isFound) throw new TlaIsabelleError("THM", "eq_assumption");
+export const tryEqAssumption = (index: number, state: Thm): Thm | undefined => {
+  const parts = tryDestState(state, index);
+  if (parts === undefined) return undefined;
+  let body = parts.goal;
+  while (isAllAbs(body)) body = body.arg.body;
+  if (!isImplies(body)) return undefined;
+  let cursor: Term = body;
+  while (isImplies(cursor)) cursor = cursor.arg;
+  const rawConclusion = cursor;
+  let etaConclusion: Term | undefined;
+  let isFound = false;
+  cursor = body;
+  while (isImplies(cursor)) {
+    const hyp = cursor.fun.arg;
+    if (aconv(hyp, rawConclusion)) {
+      isFound = true;
+      break;
+    }
+    if (etaConclusion === undefined) etaConclusion = etaContract(rawConclusion);
+    if (aconv(etaContract(hyp), etaConclusion)) {
+      isFound = true;
+      break;
+    }
+    cursor = cursor.arg;
+  }
+  if (!isFound) return undefined;
   return makeThm(
     state.maxidx,
     state.hyps,
     state.tpairs,
-    listImplies(parts.before, parts.conclusion),
+    parts.before.length === 0 ? parts.conclusion : listImplies(parts.before, parts.conclusion),
   );
+};
+
+export const eqAssumption = (index: number, state: Thm): Thm => {
+  const result = tryEqAssumption(index, state);
+  if (result === undefined) throw new TlaIsabelleError("THM", "eq_assumption");
+  return result;
 };
 
 export const rotateRule = (count: number, index: number, state: Thm): Thm => {
@@ -618,8 +729,6 @@ interface ComposeRule {
   readonly subgoals: number;
 }
 
-class Compose {}
-
 const bicomposeAux = (
   limits: Limits | undefined,
   flags: ComposeFlags,
@@ -631,65 +740,72 @@ const bicomposeAux = (
   const orule = compose.rule;
   const lift = countPrems(stripAllBody(parts.goal)) + (compose.isElim ? -1 : 0);
   const addth = (newPremises: readonly Term[], unifier: Unifier, rest: Seq<Thm>): Seq<Thm> => {
-    try {
-      const envir = unifier.envir;
-      const normt = (term: Term) => normTerm(envir, term);
-      const computed = (): [readonly Tpair[], Term[], Term] => {
-        if (isEmptyEnvir(envir))
-          return [unifier.tpairs, [...parts.before, ...newPremises], parts.conclusion];
-        const tpairs = unifier.tpairs.map((pair): Tpair => [normt(pair[0]), normt(pair[1])]);
-        if (above(envir, state.maxidx))
-          return isLifted
-            ? [
-                tpairs,
-                [
-                  ...parts.before,
-                  ...newPremises.map((premise) => normTermSkip(envir, lift, premise)),
-                ],
-                parts.conclusion,
-              ]
-            : [tpairs, [...parts.before, ...newPremises.map(normt)], parts.conclusion];
-        if (flags.match) throw new Compose();
-        return [tpairs, [...parts.before, ...newPremises].map(normt), normt(parts.conclusion)];
-      };
-      const [tpairs, premises, conclusion] = computed();
-      return consSeq(
-        makeThm(
-          envir.maxidx,
-          unionHyps(orule.hyps, state.hyps),
-          tpairs,
-          listImplies(premises, conclusion),
-        ),
-        rest,
-      );
-    } catch (error) {
-      if (error instanceof Compose) return rest;
-      throw error;
+    const envir = unifier.envir;
+    let tpairs: readonly Tpair[];
+    let prop: Term;
+    if (isEmptyEnvir(envir)) {
+      tpairs = unifier.tpairs;
+      prop = listImplies(parts.before, listImplies(newPremises, parts.conclusion));
+    } else {
+      tpairs =
+        unifier.tpairs.length === 0
+          ? EMPTY_TPAIRS
+          : unifier.tpairs.map((pair): Tpair => [normTerm(envir, pair[0]), normTerm(envir, pair[1])]);
+      if (above(envir, state.maxidx)) {
+        let nextConclusion = parts.conclusion;
+        if (isLifted) {
+          for (let pos = newPremises.length - 1; pos >= 0; pos--) {
+            nextConclusion = mkImplies(normTermSkip(envir, lift, newPremises[pos]), nextConclusion);
+          }
+        } else {
+          for (let pos = newPremises.length - 1; pos >= 0; pos--) {
+            nextConclusion = mkImplies(normTerm(envir, newPremises[pos]), nextConclusion);
+          }
+        }
+        prop = parts.before.length === 0 ? nextConclusion : listImplies(parts.before, nextConclusion);
+      } else {
+        if (flags.match) return rest;
+        let nextConclusion = normTerm(envir, parts.conclusion);
+        for (let pos = newPremises.length - 1; pos >= 0; pos--) {
+          nextConclusion = mkImplies(normTerm(envir, newPremises[pos]), nextConclusion);
+        }
+        for (let pos = parts.before.length - 1; pos >= 0; pos--) {
+          nextConclusion = mkImplies(normTerm(envir, parts.before[pos]), nextConclusion);
+        }
+        prop = nextConclusion;
+      }
     }
+    return consSeq(makeThm(envir.maxidx, unionHyps(orule.hyps, state.hyps), tpairs, prop), rest);
   };
-  const stripped = (() => {
-    try {
-      return stripPrems(compose.subgoals, [], orule.prop);
-    } catch (error) {
-      if (isIsabelleError(error, "TERM")) throw new TlaIsabelleError("THM", "bicompose: rule");
-      throw error;
-    }
-  })();
-  const reversedAs = stripped[0];
-  const conclusion = stripped[1];
+  let reversedAs: Term[];
+  let conclusion: Term;
+  try {
+    const stripped = stripPrems(compose.subgoals, EMPTY_TERMS, orule.prop);
+    reversedAs = stripped[0];
+    conclusion = stripped[1];
+  } catch (error) {
+    if (isIsabelleError(error, "TERM")) throw new TlaIsabelleError("THM", "bicompose: rule");
+    throw error;
+  }
   const newAs = (
     premises: readonly Term[],
     index: number,
     dpairs: readonly Tpair[],
     tpairs: readonly Tpair[],
-  ) => {
+  ): readonly Term[] => {
+    const count = premises.length;
+    if (count === 0) return EMPTY_TERMS;
     const rename = isLifted ? renameBvars(dpairs, tpairs, conclusion, premises) : undefined;
-    const renamed =
-      rename === undefined
-        ? [...premises]
-        : premises.map((premise) => stripApply(rename, conclusion, premise));
+    if (rename === undefined && !flags.flatten) return premises;
+    const result: Term[] = [];
     try {
-      return flags.flatten ? renamed.map((premise) => flattenParams(index, premise)) : renamed;
+      for (let pos = 0; pos < count; pos++) {
+        let premise = premises[pos];
+        if (rename !== undefined) premise = stripApply(rename, conclusion, premise);
+        if (flags.flatten) premise = flattenParams(index, premise);
+        result.push(premise);
+      }
+      return result;
     } catch (error) {
       if (isIsabelleError(error, "TERM"))
         throw new TlaIsabelleError("THM", "bicompose: 1st premise");
@@ -697,11 +813,14 @@ const bicomposeAux = (
     }
   };
   const bbi: Tpair = isLifted ? stripAssums2(conclusion, parts.goal) : [conclusion, parts.goal];
-  const dpairs: Tpair[] = [bbi, ...orule.tpairs, ...parts.tpairs];
+  const dpairs: Tpair[] =
+    orule.tpairs.length === 0 && parts.tpairs.length === 0
+      ? [bbi]
+      : [bbi, ...orule.tpairs, ...parts.tpairs];
   const eres = (envir: Envir, premises: readonly Term[]): Seq<Thm> => {
     if (premises.length === 0) throw new TlaIsabelleError("THM", "bicompose: no premises");
     const first = premises[0];
-    const rest = premises.slice(1);
+    const rest = premises.length === 1 ? EMPTY_TERMS : premises.slice(1);
     const problems = assumProblems(lift + 1, first);
     const concl = problems.abstract(problems.conclusion);
     const tryasms = (position: number): Seq<Thm> => {
@@ -725,7 +844,8 @@ const bicomposeAux = (
   const res = (envir: Envir): Seq<Thm> => {
     const cell = unifiers(limits, envir, dpairs).pull();
     if (cell === undefined) return emptySeq;
-    const prepared = newAs([...reversedAs].reverse(), 0, [bbi], cell[0].tpairs);
+    reversedAs.reverse();
+    const prepared = newAs(reversedAs, 0, [bbi], cell[0].tpairs);
     return itRightSeq(
       (unifier, tail: Seq<Thm>) => addth(prepared, unifier, tail),
       makeSeq(() => cell),
@@ -735,7 +855,11 @@ const bicomposeAux = (
   const initial = emptyEnvir(Math.max(orule.maxidx, state.maxidx));
   const envir = flags.incremented ? initial : unifyVarTypes(state, orule, initial);
   if (envir === undefined) return emptySeq;
-  return compose.isElim ? eres(envir, [...reversedAs].reverse()) : res(envir);
+  if (compose.isElim) {
+    reversedAs.reverse();
+    return eres(envir, reversedAs);
+  }
+  return res(envir);
 };
 
 export const bicompose = (
@@ -749,8 +873,12 @@ export const bicompose = (
 const couldBires = (hyps: readonly Term[], goal: Term, isElim: boolean, rule: Thm) => {
   if (!couldUnify(conclOf(rule), goal)) return false;
   if (!isElim) return true;
-  const first = premsOf(rule)[0];
-  return first !== undefined && hyps.some((hyp) => couldUnify(first, hyp));
+  if (!isImplies(rule.prop)) return false;
+  const first = rule.prop.fun.arg;
+  for (let index = 0; index < hyps.length; index++) {
+    if (couldUnify(first, hyps[index])) return true;
+  }
+  return false;
 };
 
 export interface BiresRule {
@@ -766,8 +894,7 @@ export const biresolution = (
   state: Thm,
 ): Seq<Thm> => {
   const parts = destState(state, index);
-  const goal = stripAssumsConcl(parts.goal);
-  const hyps = stripAssumsHyp(parts.goal);
+  const [hyps, goal] = stripAssums(parts.goal);
   const res = (position: number): Seq<Seq<Thm>> => {
     for (let current = position; current < rules.length; current += 1) {
       const brule = rules[current];

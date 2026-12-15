@@ -204,10 +204,19 @@ class FlatSeq<Item> implements Seq<Item> {
   }
 
   step(): Step<Item> {
-    const cell = this.seqs.pull();
-    if (cell === undefined) return undefined;
-    const rest = cell[1];
-    return rest === emptySeq ? cell[0] : appendSeq(cell[0], new FlatSeq(rest));
+    let current = this.seqs;
+    for (;;) {
+      const cell = current.pull();
+      if (cell === undefined) return undefined;
+      const head = cell[0];
+      const rest = cell[1];
+      if (head === emptySeq) {
+        if (rest === emptySeq) return undefined;
+        current = rest;
+        continue;
+      }
+      return rest === emptySeq ? head : new AppendSeq(head, new FlatSeq(rest));
+    }
   }
 
   pull(): Cell<Item> {
@@ -248,11 +257,20 @@ class MapsSeq<Item, Result> implements Seq<Result> {
   }
 
   step(): Step<Result> {
-    const cell = this.current.pull();
-    if (cell === undefined) return undefined;
-    const rest = cell[1];
-    const mapped = this.map(cell[0]);
-    return rest === emptySeq ? mapped : appendSeq(mapped, new MapsSeq(this.map, rest));
+    let current = this.current;
+    const map = this.map;
+    for (;;) {
+      const cell = current.pull();
+      if (cell === undefined) return undefined;
+      const mapped = map(cell[0]);
+      const rest = cell[1];
+      if (mapped === emptySeq) {
+        if (rest === emptySeq) return undefined;
+        current = rest;
+        continue;
+      }
+      return rest === emptySeq ? mapped : new AppendSeq(mapped, new MapsSeq(map, rest));
+    }
   }
 
   pull(): Cell<Result> {
