@@ -723,5 +723,10 @@
     "name": "tc-dot-old",
     "repository": "https://github.com/salesforce/tough-cookie.git",
     "commit": "a74b218ee5b1374f32c7cd9310a6fb44b5441643"
+  },
+  {
+    "name": "cd-path-old",
+    "repository": "https://github.com/jshttp/content-disposition.git",
+    "commit": "01734c246fd5988db939e0a41083b17987126655"
   }
 ]

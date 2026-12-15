@@ -264568,4 +264568,82 @@ index 6f876da..79a86d3 100644
        pathname,
 `,
   },
+  {
+    name: "cd-path-old",
+    version: "3.1.0",
+    file: "src/index.ts",
+    line: 269,
+    project: "content-disposition",
+    slug: "content-disposition-filename-path",
+    title: "a filename parameter keeps its directory components",
+    summary:
+      "`parse('attachment; filename=\"../../etc/passwd\"')` returns the filename `../../etc/passwd`, so a server or downloader that joins the name onto a directory writes outside it; RFC 6266 tells the recipient to strip path information, and browsers do. No CVE covers the current release.",
+    example:
+      "the record parses a traversing filename, a Windows path and an ordinary name. In 3.1.0 the first two keep their separators; with the record's patch they reduce to `passwd` and `x.txt`, and the plain name is unchanged. The extended `filename*` spelling is processed by the same loop.",
+    cause:
+      "the parser decodes the parameter value and returns it as sent; the standard puts the stripping duty on the recipient, and the library stops at parsing. The patch strips everything up to the last `/` or `\\` from `filename` and `filename*` after parsing, which is what user agents do before saving.",
+    action: "parseHeader()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "stripsPath",
+    property:
+      "the record parses a POSIX path, a Windows path and a bare name, and `stripsPath` requires both paths to reduce to their final component while the bare name is untouched.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ stripped = FALSE
+/\ controls = TRUE
+
+State 2: <parseHeader>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ stripped = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let stripped = false;
+let controls = true;
+
+export const parseHeader = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  stripped = outputs.stripped === true;
+  controls = outputs.controls === true;
+};
+
+export const stripsPath = () => !tested || (!leaked && stripped && controls);`,
+    record: `const { parse } = await import("./module.js");
+
+const traversal = parse('attachment; filename="../../etc/passwd"').parameters.filename;
+const nested = parse('attachment; filename="a/b/c.txt"').parameters.filename;
+const plain = parse('attachment; filename="plain.txt"').parameters.filename;
+
+const leaked = traversal.includes("/");
+const stripped = traversal === "passwd" && nested === "c.txt";
+const controls = plain === "plain.txt";
+
+console.log(JSON.stringify({ leaked, stripped, controls }));
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 2315ba1..7f76e79 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -268,2 +268,9 @@ export function parse(
+ 
++  for (const key of ['filename', 'filename*']) {
++    const value = parameters[key];
++    if (typeof value === 'string') {
++      parameters[key] = value.replace(/^.*[\\\\/]/, '');
++    }
++  }
++
+   return { type, parameters };
+`,
+  },
 ];
