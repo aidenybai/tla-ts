@@ -264369,4 +264369,77 @@ console.log(JSON.stringify({ accepted }));`,
      const checkDigits = '0123456789ABCDEFHJKLMNPRSTUVWXY';
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIdentityCard.js",
+    line: 181,
+    project: "validator.js",
+    slug: "validator-identity-no-birth-date",
+    title: "a Norwegian identity number with an impossible birth date was accepted",
+    summary:
+      "`isIdentityCard` checked both control digits of a Norwegian fødselsnummer but never the birth date in its first six digits, so `31029912370`, the thirty-first of February 1999, passed.",
+    example:
+      "The first six digits are the date of birth and the individual number that follows narrows the century, but the validator only recomputed the two control digits, which do not depend on whether the date exists. The fix rebuilds the date for each century the individual number allows and refuses it when the calendar rolls it into another month.",
+    cause:
+      "The validator treated the date part as opaque digits. The fix reads the day, month and two-digit year, derives the possible centuries from the individual number, and accepts only when one of them produces the same month and day again.",
+    action: "checkNorweiganDate()",
+    observation: "accepts",
+    actual: true,
+    expected: false,
+    invariant: "rejectsImpossibleNorwegianDate",
+    property:
+      "`checkNorweiganDate` checks the impossible date and records the answer. `rejectsImpossibleNorwegianDate` requires it to be refused while real dates, including the leap day of 2000, still pass.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = TRUE
+
+State 2: <checkNorweiganDate>
+/\ tested = TRUE
+/\ accepts = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = true;
+
+export const checkNorweiganDate = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const rejectsImpossibleNorwegianDate = () => !tested || !accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIdentityCard("31029912370", "NO");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIdentityCard.js b/src/lib/isIdentityCard.js
+--- a/src/lib/isIdentityCard.js
++++ b/src/lib/isIdentityCard.js
+@@ -171,3 +171,19 @@
+     if (k1 !== f[9] || k2 !== f[10]) return false;
+-    return true;
++
++    // The first six digits are the birth date; the individual number narrows the century.
++    const day = f[0] * 10 + f[1];
++    const month = f[2] * 10 + f[3];
++    const yearDigits = f[4] * 10 + f[5];
++    const individual = f[6] * 100 + f[7] * 10 + f[8];
++    const centuries = [1900];
++    if (individual >= 500) centuries.push(2000);
++    if (individual >= 500 && individual <= 749) centuries.push(1800);
++
++    const hasRealDate = centuries.some((century) => {
++      const year = century + yearDigits;
++      const date = new Date(Date.UTC(year, month - 1, day));
++      return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
++    });
++
++    return hasRealDate;
+   },
+`,
+  },
 ];
