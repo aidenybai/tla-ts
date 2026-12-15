@@ -383,5 +383,10 @@
     "name": "lodash-old",
     "repository": "https://github.com/lodash/lodash.git",
     "commit": "912d6b04a1f6b732508a6da72a95ec4f96bda154"
+  },
+  {
+    "name": "assign-deep",
+    "repository": "https://github.com/jonschlinkert/assign-deep.git",
+    "commit": "edab79f1fe37bb8f78f4d7a4fe205c66885acee3"
   }
 ]

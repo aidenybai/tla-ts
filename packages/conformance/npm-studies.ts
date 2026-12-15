@@ -258764,4 +258764,89 @@ index b39ddce..a4890e4 100644
          if (isObject(srcValue)) {
 `,
   },
+  {
+    name: "assign-deep",
+    version: "1.0.0",
+    file: "index.js",
+    line: 20,
+    project: "assign-deep",
+    slug: "assign-deep-prototype-pollution",
+    title: "a __proto__ key in the source object polluted Object.prototype",
+    summary:
+      '`assignDeep({}, JSON.parse(\'{"__proto__":{"polluted":"yes"}}\'))` copied the nested keys into `Object.prototype`.',
+    example:
+      "the assign loop read both sides with `target[key]` and `args[i][key]`, and for the key `__proto__` those reads return the inherited prototype, so the recursive assign merged the nested object into every object in the process.",
+    cause:
+      "every key of the source was copied. The fix skips `__proto__`, `constructor` and `prototype`, which the project added after the 1.0.0 release, while an ordinary nested assign still combines both objects.",
+    action: "assignKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record assigns a payload with a `__proto__` key and records whether `Object.prototype` gained the nested property. `keepsPrototype` requires the prototype to stay clean while a normal nested assign still combines both objects.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+/\ merged = TRUE
+
+State 2: <assignKey>
+/\ tested = TRUE
+/\ polluted = TRUE
+/\ merged = TRUE`,
+    states: 2,
+    dependencies: ["assign-symbols@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+let merged = true;
+
+export const assignKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+  merged = outputs.merged === true;
+};
+
+export const keepsPrototype = () => !tested || (!polluted && merged);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const assignDeep = require("./package/index.js");
+
+delete Object.prototype.polluted;
+assignDeep({}, JSON.parse('{"__proto__":{"polluted":"yes"}}'));
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const merged = JSON.stringify(assignDeep({ a: { b: 1 } }, { a: { c: 2 } })) === '{"a":{"b":1,"c":2}}';
+
+console.log(JSON.stringify({ polluted, merged }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index f298e3f..4e46431 100644
+--- a/index.js
++++ b/index.js
+@@ -10,2 +10,6 @@
+ const assignSymbols = require('assign-symbols');
++
++const isValidKey = key => {
++  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
++};
+ const toString = Object.prototype.toString;
+@@ -18,6 +22,8 @@ const assign = module.exports = (target, ...args) => {
+       for (const key of Object.keys(args[i])) {
+-        if (isObject(target[key]) && isObject(args[i][key])) {
+-          assign(target[key], args[i][key]);
+-        } else {
+-          target[key] = args[i][key];
++        if (isValidKey(key)) {
++          if (isObject(target[key]) && isObject(args[i][key])) {
++            assign(target[key], args[i][key]);
++          } else {
++            target[key] = args[i][key];
++          }
+         }
+`,
+  },
 ];
