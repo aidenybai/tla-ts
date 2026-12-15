@@ -1863,5 +1863,45 @@
     "name": "sqlstring-format-old",
     "repository": "https://github.com/mysqljs/sqlstring.git",
     "commit": "5aa85a7ae8ee1c1ace84e4b5d099836712f54275"
+  },
+  {
+    "name": "knex-raw-old",
+    "repository": "https://github.com/knex/knex.git",
+    "commit": "e25d54bcb707714a17f5a5744eba5c4246bb4d1d"
+  },
+  {
+    "name": "sequelize-quote-old",
+    "repository": "https://github.com/sequelize/sequelize.git",
+    "commit": "cb7f99ad05de56137672ab95586359ff6ceba004"
+  },
+  {
+    "name": "bignumber-base-old",
+    "repository": "https://github.com/MikeMcl/bignumber.js.git",
+    "commit": "275cd85181041d7b6bebf8ef9b70ee0b1bf056b0"
+  },
+  {
+    "name": "bignumber-zerodp-old",
+    "repository": "https://github.com/MikeMcl/bignumber.js.git",
+    "commit": "275cd85181041d7b6bebf8ef9b70ee0b1bf056b0"
+  },
+  {
+    "name": "fraction-print-old",
+    "repository": "https://github.com/rawify/Fraction.js.git",
+    "commit": "32737c93d0aa669efc51b326e40b07eb1b934afc"
+  },
+  {
+    "name": "colorconvert-hcg-old",
+    "repository": "https://github.com/Qix-/color-convert.git",
+    "commit": "5c106a633b5cd2de554d9c287ad31f9eeca7a271"
+  },
+  {
+    "name": "gifenc-view-old",
+    "repository": "https://github.com/mattdesl/gifenc.git",
+    "commit": "15e2c3e65ed03c977b42fec48de59b05ee9b9f54"
+  },
+  {
+    "name": "fastpng-adam7-old",
+    "repository": "https://github.com/image-js/fast-png.git",
+    "commit": "27478a456c70494ca1a54d3537c355344f8ffef1"
   }
 ]

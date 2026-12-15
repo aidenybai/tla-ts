@@ -292056,4 +292056,866 @@ index 8206dad..18c1096 100644
  function escapeString(val) {
 `,
   },
+  {
+    name: "bignumber-base-old",
+    version: "11.1.5",
+    file: "bignumber.js",
+    line: 1094,
+    project: "bignumber.js",
+    slug: "bignumber-odd-base-rounding",
+    title: "a value converted to an odd base is rounded down past one half",
+    summary:
+      "the base conversion decides rounding by comparing the digit after the cut with half the base, but in an odd base that half is not a digit, so the comparison never reaches the remainder and the result rounds down even when the discarded tail is above half. A value printed with a small number of places loses its carry into the next integer, so a formatter shows a number one base unit low. No CVE covers 11.1.5.",
+    example:
+      "the record converts two values to base three at zero decimal places with round half up, then six conversions in bases two, three, four and ten. On 11.1.5 both odd base results are one unit low; with the record's patch they carry, and the six controls keep their values.",
+    cause:
+      "the rounding test compares only the next digit with half of the base, which cannot express a half in an odd base. The patch compares the discarded tail with a half exactly, using the library's own arithmetic.",
+    action: "ToBase()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "roundsHalfInOddBases",
+    property:
+      "the record converts eight values, and `roundsHalfInOddBases` requires the two odd base forms to round up while the six base two, four and ten controls keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ToBase>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "dist/bignumber.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ToBase = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const roundsHalfInOddBases = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const BigNumber = loaded.default ?? loaded;
+
+BigNumber.set({ DECIMAL_PLACES: 0, ROUNDING_MODE: BigNumber.ROUND_HALF_UP });
+
+const odd = [new BigNumber("0.6").toString(3), new BigNumber("2.6").toString(3)];
+
+const leaked = odd[0] !== "1" || odd[1] !== "10";
+const fixed = odd[0] === "1" && odd[1] === "10";
+
+const controls =
+  new BigNumber("0.5").toString(2) === "1" &&
+  new BigNumber("0.4").toString(3) === "0" &&
+  new BigNumber("0.6").toString(10) === "1" &&
+  new BigNumber("2.6").toString(10) === "3" &&
+  new BigNumber("0.6").toString(4) === "1" &&
+  new BigNumber("1234").toString(3) === "1200201";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/bignumber.js b/bignumber.js
+index d36a4a9..d1cf8b5 100644
+--- a/bignumber.js
++++ b/bignumber.js
+@@ -1029,3 +1029,3 @@ function clone(configObject) {
+     return function (str, baseIn, baseOut, sign, callerIsToString) {
+-      var alphabet, d, e, k, r, x, xc, y,
++      var alphabet, d, e, k, point, r, x, xc, y,
+         i = str.indexOf('.'),
+@@ -1034,2 +1034,4 @@ function clone(configObject) {
+ 
++      point = i;
++
+       // Non-integer.
+@@ -1096,5 +1098,23 @@ function clone(configObject) {
+ 
+-      r = rm < 4 ? (i != null || r) && (rm == 0 || rm == (x.s < 0 ? 3 : 2))
+-            : i > k || i == k &&(rm == 4 || r || rm == 6 && xc[d - 1] & 1 ||
+-             rm == (x.s < 0 ? 8 : 7));
++      if (rm >= 4 && callerIsToString && baseOut % 2 && d > -1 &&
++          i == (baseOut - 1) / 2) {
++
++        // A half is not a digit in an odd base: compare the discarded tail with it exactly.
++        var kept = '';
++        for (var j = 0; j < d; j++) kept += alphabet.charAt(xc[j] || 0);
++        var whole = point < 0 ? str : str.slice(0, point) + '.' + str.slice(point);
++        k = POW_PRECISION;
++        POW_PRECISION = 0;
++        var scaled = new BigNumber(whole).times(new BigNumber(baseOut).pow(dp));
++        POW_PRECISION = k;
++        var half = scaled.minus(d ? new BigNumber(kept, baseOut) : new BigNumber(0))
++          .times(2).comparedTo(1);
++
++        r = half > 0 || half === 0 && (rm == 4 || rm == 6 && xc[d - 1] & 1 ||
++          rm == (x.s < 0 ? 8 : 7));
++      } else {
++        r = rm < 4 ? (i != null || r) && (rm == 0 || rm == (x.s < 0 ? 3 : 2))
++              : i > k || i == k &&(rm == 4 || r || rm == 6 && xc[d - 1] & 1 ||
++               rm == (x.s < 0 ? 8 : 7));
++      }
+ 
+diff --git a/dist/bignumber.mjs b/dist/bignumber.mjs
+index 6b706a7..bd639a3 100644
+--- a/dist/bignumber.mjs
++++ b/dist/bignumber.mjs
+@@ -1029,3 +1029,3 @@ function clone(configObject) {
+     return function (str, baseIn, baseOut, sign, callerIsToString) {
+-      var alphabet, d, e, k, r, x, xc, y,
++      var alphabet, d, e, k, point, r, x, xc, y,
+         i = str.indexOf('.'),
+@@ -1034,2 +1034,4 @@ function clone(configObject) {
+ 
++      point = i;
++
+       // Non-integer.
+@@ -1096,5 +1098,23 @@ function clone(configObject) {
+ 
+-      r = rm < 4 ? (i != null || r) && (rm == 0 || rm == (x.s < 0 ? 3 : 2))
+-            : i > k || i == k &&(rm == 4 || r || rm == 6 && xc[d - 1] & 1 ||
+-             rm == (x.s < 0 ? 8 : 7));
++      if (rm >= 4 && callerIsToString && baseOut % 2 && d > -1 &&
++          i == (baseOut - 1) / 2) {
++
++        // A half is not a digit in an odd base: compare the discarded tail with it exactly.
++        var kept = '';
++        for (var j = 0; j < d; j++) kept += alphabet.charAt(xc[j] || 0);
++        var whole = point < 0 ? str : str.slice(0, point) + '.' + str.slice(point);
++        k = POW_PRECISION;
++        POW_PRECISION = 0;
++        var scaled = new BigNumber(whole).times(new BigNumber(baseOut).pow(dp));
++        POW_PRECISION = k;
++        var half = scaled.minus(d ? new BigNumber(kept, baseOut) : new BigNumber(0))
++          .times(2).comparedTo(1);
++
++        r = half > 0 || half === 0 && (rm == 4 || rm == 6 && xc[d - 1] & 1 ||
++          rm == (x.s < 0 ? 8 : 7));
++      } else {
++        r = rm < 4 ? (i != null || r) && (rm == 0 || rm == (x.s < 0 ? 3 : 2))
++              : i > k || i == k &&(rm == 4 || r || rm == 6 && xc[d - 1] & 1 ||
++               rm == (x.s < 0 ? 8 : 7));
++      }
+ 
+`,
+  },
+  {
+    name: "bignumber-zerodp-old",
+    version: "11.1.5",
+    file: "bignumber.js",
+    line: 1603,
+    project: "bignumber.js",
+    slug: "bignumber-zero-negative-dp",
+    title: "zero is rounded up to a power of ten at a negative number of places",
+    summary:
+      "with a negative number of decimal places and a rounding mode that rounds away from zero, formatting an exact zero produces one hundred, one thousand or another power of ten. A zero balance formatted to the nearest hundred prints a hundred, and the error appears in every upward mode, because the rounding helper treats a negative digit index as proof that digits were discarded. No CVE covers 11.1.5.",
+    example:
+      "the record formats zero at two negative decimal places with round up and round ceiling, then six control roundings at negative and positive places. On 11.1.5 zero becomes a hundred; with the record's patch it stays zero, and the six controls keep their values.",
+    cause:
+      "for zero every stored digit is zero, so the shortcut that assumes discarded digits exist rounds the empty tail up one unit in the last place. The patch requires a nonzero leading digit before that shortcut.",
+    action: "ToFixed()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsZero",
+    property:
+      "the record formats eight values, and `keepsZero` requires both zero forms to stay zero while the six negative and positive place controls keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ToFixed>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "dist/bignumber.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ToFixed = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsZero = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const BigNumber = loaded.default ?? loaded;
+
+const leaked =
+  new BigNumber("0").toFixed(-2, BigNumber.ROUND_UP) === "100" &&
+  new BigNumber(0).toFormat(-2, BigNumber.ROUND_CEIL) === "100";
+const fixed =
+  new BigNumber("0").toFixed(-2, BigNumber.ROUND_UP) === "0" &&
+  new BigNumber(0).toFormat(-2, BigNumber.ROUND_CEIL) === "0";
+
+const controls =
+  new BigNumber("0.4").toFixed(-2, BigNumber.ROUND_UP) === "100" &&
+  new BigNumber("99.9").toFixed(-2, BigNumber.ROUND_CEIL) === "100" &&
+  new BigNumber("100").toFixed(-2, BigNumber.ROUND_DOWN) === "100" &&
+  new BigNumber("0").toFixed(2) === "0.00" &&
+  new BigNumber("1234.5").toFixed(-2) === "1200" &&
+  new BigNumber("-1234.5").toFixed(-2, BigNumber.ROUND_FLOOR) === "-1300";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/bignumber.js b/bignumber.js
+index d36a4a9..522a6d1 100644
+--- a/bignumber.js
++++ b/bignumber.js
+@@ -1602,3 +1602,3 @@ function clone(configObject) {
+ 
+-        r = r || sd < 0 ||
++        r = r || sd < 0 && xc[0] ||
+ 
+diff --git a/dist/bignumber.mjs b/dist/bignumber.mjs
+index 6b706a7..b1b14d8 100644
+--- a/dist/bignumber.mjs
++++ b/dist/bignumber.mjs
+@@ -1602,3 +1602,3 @@ function clone(configObject) {
+ 
+-        r = r || sd < 0 ||
++        r = r || sd < 0 && xc[0] ||
+ 
+`,
+  },
+  {
+    name: "fraction-print-old",
+    version: "5.3.4",
+    file: "src/fraction.js",
+    line: 358,
+    project: "fraction.js",
+    slug: "fraction-repeating-zero",
+    title: "a fraction with a long nonrepeating prefix prints as zero",
+    summary:
+      "the routine that finds where the repeating part of a decimal starts searches at most three hundred steps and answers zero when the search runs out, which the printer reads as a real offset. A nonzero fraction whose nonrepeating prefix is longer than that prints as zero, and parsing the text back yields zero, so the value is silently replaced by a different one. No CVE covers 5.3.4.",
+    example:
+      "the record prints a fraction with a three hundred digit nonrepeating prefix and parses the text back, then checks five ordinary fractions and a value at the boundary. On 5.3.4 the text is zero and does not round trip; with the record's patch it does, and the six controls keep their text.",
+    cause:
+      "the offset is the larger of the counts of the factors two and five in the reduced denominator, but the code solves for it with a bounded modular search and returns zero when the bound is reached. The patch counts the two factors directly.",
+    action: "ToFraction()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "roundTripsRepeating",
+    property:
+      "the record prints seven fractions and parses one back, and `roundTripsRepeating` requires the long prefix to survive while the six ordinary texts keep their value.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ToFraction>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "dist/fraction.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ToFraction = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const roundTripsRepeating = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Fraction = loaded.default ?? loaded;
+
+const tiny = new Fraction(1n, 3n * 2n ** 300n);
+const text = tiny.toString();
+
+const leaked = !new Fraction(text).equals(tiny);
+const fixed = new Fraction(text).equals(tiny);
+
+const controls =
+  new Fraction(1, 6).toString() === "0.1(6)" &&
+  new Fraction(1, 3).toString() === "0.(3)" &&
+  new Fraction(1, 28).toString() === "0.03(571428)" &&
+  new Fraction(1, 40).toString() === "0.025" &&
+  new Fraction(22, 7).toString() === "3.(142857)" &&
+  new Fraction(1n, 3n * 2n ** 299n).toString().endsWith("(6)");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/dist/fraction.mjs b/dist/fraction.mjs
+index f6267c4..c8a2f1a 100644
+--- a/dist/fraction.mjs
++++ b/dist/fraction.mjs
+@@ -304,14 +304,2 @@ const parse = function (p1, p2) {
+ 
+-function modpow(b, e, m) {
+-
+-  let r = C_ONE;
+-  for (; e > C_ZERO; b = (b * b) % m, e >>= C_ONE) {
+-
+-    if (e & C_ONE) {
+-      r = (r * b) % m;
+-    }
+-  }
+-  return r;
+-}
+-
+ function cycleLen(n, d) {
+@@ -346,17 +334,11 @@ function cycleLen(n, d) {
+ 
+-function cycleStart(n, d, len) {
++function cycleStart(d) {
+ 
+-  let rem1 = C_ONE;
+-  let rem2 = modpow(C_TEN, len, d);
++  let twos = C_ZERO;
++  let fives = C_ZERO;
+ 
+-  for (let t = 0; t < 300; t++) { // s < ~log10(Number.MAX_VALUE)
+-    // Solve 10^s == 10^(s+t) (mod d)
++  for (; d % C_TWO === C_ZERO; d /= C_TWO) twos++;
++  for (; d % C_FIVE === C_ZERO; d /= C_FIVE) fives++;
+ 
+-    if (rem1 === rem2)
+-      return BigInt(t);
+-
+-    rem1 = rem1 * C_TEN % d;
+-    rem2 = rem2 * C_TEN % d;
+-  }
+-  return 0;
++  return twos > fives ? twos : fives;
+ }
+@@ -900,3 +882,3 @@ Fraction.prototype = {
+     let cycLen = cycleLen(N, D); // Cycle length
+-    let cycOff = cycleStart(N, D, cycLen); // Cycle start
++    let cycOff = cycleStart(D); // Cycle start
+ 
+diff --git a/src/fraction.js b/src/fraction.js
+index 4292c48..2534a11 100644
+--- a/src/fraction.js
++++ b/src/fraction.js
+@@ -310,14 +310,2 @@ const parse = function (p1, p2) {
+ 
+-function modpow(b, e, m) {
+-
+-  let r = C_ONE;
+-  for (; e > C_ZERO; b = (b * b) % m, e >>= C_ONE) {
+-
+-    if (e & C_ONE) {
+-      r = (r * b) % m;
+-    }
+-  }
+-  return r;
+-}
+-
+ function cycleLen(n, d) {
+@@ -352,17 +340,11 @@ function cycleLen(n, d) {
+ 
+-function cycleStart(n, d, len) {
++function cycleStart(d) {
+ 
+-  let rem1 = C_ONE;
+-  let rem2 = modpow(C_TEN, len, d);
++  let twos = C_ZERO;
++  let fives = C_ZERO;
+ 
+-  for (let t = 0; t < 300; t++) { // s < ~log10(Number.MAX_VALUE)
+-    // Solve 10^s == 10^(s+t) (mod d)
++  for (; d % C_TWO === C_ZERO; d /= C_TWO) twos++;
++  for (; d % C_FIVE === C_ZERO; d /= C_FIVE) fives++;
+ 
+-    if (rem1 === rem2)
+-      return BigInt(t);
+-
+-    rem1 = rem1 * C_TEN % d;
+-    rem2 = rem2 * C_TEN % d;
+-  }
+-  return 0;
++  return twos > fives ? twos : fives;
+ }
+@@ -906,3 +888,3 @@ Fraction.prototype = {
+     let cycLen = cycleLen(N, D); // Cycle length
+-    let cycOff = cycleStart(N, D, cycLen); // Cycle start
++    let cycOff = cycleStart(D); // Cycle start
+ 
+`,
+  },
+  {
+    name: "colorconvert-hcg-old",
+    version: "3.1.3",
+    file: "conversions.js",
+    line: 801,
+    project: "color-convert",
+    slug: "color-convert-hcg-hue",
+    title: "a red carrying a little blue reports a negative hue",
+    summary:
+      "the hue of the hue chroma grey conversion keeps the sign of its sector fraction when green is below blue, so a red with a little blue reports a hue near minus four degrees instead of three hundred and fifty six. Feeding that back returns a blue channel outside the byte range, and the round trip changes the colour, so anything that sorts by the hue or formats it sees a colour that is not the one it converted. No CVE covers 3.1.3.",
+    example:
+      "the record converts a red with a little blue and back, then checks a green dominant triple, an explicit hue, a pure red and a pure blue. On 3.1.3 the hue is negative and the round trip overflows a channel; with the record's patch the hue is inside the circle, and the four controls keep their values.",
+    cause:
+      "the sector hue is reduced modulo one without moving a negative result back into the circle, though the hue and saturation conversions already do. The patch adds one when the fraction is negative.",
+    action: "Convert()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsHueInCircle",
+    property:
+      "the record converts five colours, and `keepsHueInCircle` requires the red with blue to report a hue inside the circle and round trip while the four other conversions keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <Convert>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["color-name@2.1.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const Convert = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsHueInCircle = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const convert = loaded.default ?? loaded;
+
+function isInsideHueCircle(hue) {
+  return typeof hue === "number" && hue >= 0 && hue < 360;
+}
+
+const red = [255, 0, 17];
+const hcg = convert.rgb.hcg(red);
+const roundTrip = convert.hcg.rgb(hcg).map(Math.round);
+const isRoundTripWhole = roundTrip.every((value, index) => value === red[index]);
+const isCorrect = isInsideHueCircle(hcg[0]) && isRoundTripWhole;
+
+const greenish = convert.rgb.hcg([140, 200, 100]);
+const backToRgb = convert.hcg.rgb([356, 100, 0]).map(Math.round);
+const controls =
+  greenish[0] === 96 &&
+  greenish[1] === 39 &&
+  greenish[2] === 65 &&
+  backToRgb[0] === 255 &&
+  backToRgb[1] === 0 &&
+  backToRgb[2] === 17 &&
+  convert.hcg.rgb([0, 100, 0]).map(Math.round).join(",") === "255,0,0" &&
+  convert.rgb.hcg([0, 0, 255])[0] === 240;
+
+console.log(JSON.stringify({ leaked: !isCorrect, fixed: isCorrect, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/conversions.js b/conversions.js
+index c6aac2c..2b12ec9 100644
+--- a/conversions.js
++++ b/conversions.js
+@@ -802,2 +802,6 @@ convert.rgb.hcg = function (rgb) {
+ 
++	if (hue < 0) {
++		hue += 1;
++	}
++
+ 	return [hue * 360, chroma * 100, grayscale * 100];
+`,
+  },
+  {
+    name: "gifenc-view-old",
+    version: "1.0.3",
+    file: "src/palettize.js",
+    line: 49,
+    project: "gifenc",
+    slug: "gifenc-palette-view",
+    title: "the byte offset of the pixel view is ignored when quantising",
+    summary:
+      "the palette routines build a word view over the whole backing buffer instead of over the array they were handed, so a view that starts partway into a pixel buffer is quantised from the wrong pixels and comes back with an index for every pixel in the buffer rather than the view. Cropping a frame the ordinary way before encoding therefore encodes the wrong region of the image. No CVE covers 1.0.3.",
+    example:
+      "the record hands the palette routine a view of the last two pixels of a four pixel buffer, then the whole buffer and an empty array. On 1.0.3 the cropped answer has four entries taken from the first pixels; with the record's patch it has two entries for the two red pixels, and the whole buffer and empty array keep their answers.",
+    cause:
+      "the word view is constructed from the backing buffer alone, dropping the offset and the length of the argument, in three places that share the pattern. The patch passes the offset and the view length, and marks the length in whole pixels.",
+    action: "ApplyPalette()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsViewBounds",
+    property:
+      "the record quantises three inputs, and `keepsViewBounds` requires the cropped view to answer for its two pixels while the whole buffer and empty array keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ApplyPalette>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ApplyPalette = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsViewBounds = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { applyPalette } = loaded;
+
+const palette = [
+  [0, 0, 0],
+  [255, 255, 255],
+  [255, 0, 0],
+];
+
+const rgba = new Uint8Array(4 * 4);
+rgba.set([255, 255, 255, 255], 0);
+rgba.set([255, 255, 255, 255], 4);
+rgba.set([255, 0, 0, 255], 8);
+rgba.set([255, 0, 0, 255], 12);
+
+const twoRedPixels = rgba.subarray(8);
+const cropped = applyPalette(twoRedPixels, palette);
+const isCropCorrect =
+  cropped.length === twoRedPixels.length / 4 && cropped[0] === 2 && cropped[1] === 2;
+
+const whole = applyPalette(rgba, palette);
+const controls =
+  whole.length === 4 &&
+  whole[0] === 1 &&
+  whole[1] === 1 &&
+  whole[2] === 2 &&
+  whole[3] === 2 &&
+  applyPalette(new Uint8Array(0), palette).length === 0;
+
+console.log(JSON.stringify({ leaked: !isCropCorrect, fixed: isCropCorrect, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/palettize.js b/src/palettize.js
+index 45f2e44..cb229a2 100644
+--- a/src/palettize.js
++++ b/src/palettize.js
+@@ -16,3 +16,7 @@ export function prequantize(
+ ) {
+-  const data = new Uint32Array(rgba.buffer);
++  const data = new Uint32Array(
++    rgba.buffer,
++    rgba.byteOffset,
++    rgba.length >>> 2,
++  );
+   for (let i = 0; i < data.length; i++) {
+@@ -48,3 +52,7 @@ export function applyPalette(rgba, palette, format = "rgb565") {
+ 
+-  const data = new Uint32Array(rgba.buffer);
++  const data = new Uint32Array(
++    rgba.buffer,
++    rgba.byteOffset,
++    rgba.length >>> 2,
++  );
+   const length = data.length;
+diff --git a/src/pnnquant2.js b/src/pnnquant2.js
+index ce216ad..51e2581 100644
+--- a/src/pnnquant2.js
++++ b/src/pnnquant2.js
+@@ -160,3 +160,7 @@ export default function quantize(rgba, maxColors, opts = {}) {
+   
+-  const data = new Uint32Array(rgba.buffer);
++  const data = new Uint32Array(
++    rgba.buffer,
++    rgba.byteOffset,
++    rgba.length >>> 2,
++  );
+ 
+`,
+  },
+  {
+    name: "fastpng-adam7-old",
+    version: "8.0.0",
+    file: "src/helpers/decode_interlace_adam7.ts",
+    line: 26,
+    project: "fast-png",
+    slug: "fast-png-adam7-subbyte",
+    title: "an interlaced png with a bit depth below eight is refused as corrupt",
+    summary:
+      "the interlaced decoder sizes each pass in bytes instead of bits, so a well formed png whose bit depth is one, two or four is read at the wrong stride and the unfilter step consumes the next scanline as filter bytes. The decode then throws an unsupported filter error on a valid file, and the caller cannot tell a corrupt file from a good one, while an ordinary decoder reads the same file. No CVE covers 8.0.0.",
+    example:
+      "the record decodes a one bit interlaced image and compares it with the intended samples, then decodes an eight bit interlaced image and a plain one bit image. On 8.0.0 the one bit interlaced decode throws; with the record's patch it returns the samples, and the two controls keep their bytes.",
+    cause:
+      "the pass and result buffers are measured in whole bytes per pixel, so a sub byte sample is given a byte of its own and each pass row is too wide. The patch measures both in bits and copies sub byte samples bit by bit.",
+    action: "DecodeInterlaced()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsSubByteSamples",
+    property:
+      "the record decodes three images, and `keepsSubByteSamples` requires the one bit interlaced image to return its samples while the eight bit interlaced and plain one bit images keep their bytes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodeInterlaced>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["fflate@0.8.2", "iobuffer@6.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodeInterlaced = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsSubByteSamples = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { decode } = loaded;
+const zlib = await import("node:zlib");
+
+const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function crc32(buffer) {
+  let table = crc32.table;
+  if (!table) {
+    table = crc32.table = new Int32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table[n] = c;
+    }
+  }
+  let crc = -1;
+  for (let i = 0; i < buffer.length; i++) {
+    crc = (crc >>> 8) ^ table[(crc ^ buffer[i]) & 0xff];
+  }
+  return (crc ^ -1) >>> 0;
+}
+
+function chunk(type, data) {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(data.length, 0);
+  head.write(type, 4, "latin1");
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+  return Buffer.concat([head, data, tail]);
+}
+
+function buildPng(width, height, depth, interlace, raw) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = depth;
+  header[9] = 0;
+  header[10] = 0;
+  header[11] = 0;
+  header[12] = interlace;
+  return Buffer.concat([
+    signature,
+    chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const passes = [
+  { x: 0, y: 0, xStep: 8, yStep: 8 },
+  { x: 4, y: 0, xStep: 8, yStep: 8 },
+  { x: 0, y: 4, xStep: 4, yStep: 8 },
+  { x: 2, y: 0, xStep: 4, yStep: 4 },
+  { x: 0, y: 2, xStep: 2, yStep: 4 },
+  { x: 1, y: 0, xStep: 2, yStep: 2 },
+  { x: 0, y: 1, xStep: 1, yStep: 2 },
+];
+
+function adam7Rows(width, height, depth, sampleAt) {
+  const parts = [];
+  for (const pass of passes) {
+    const passWidth = Math.ceil((width - pass.x) / pass.xStep);
+    const passHeight = Math.ceil((height - pass.y) / pass.yStep);
+    if (passWidth <= 0 || passHeight <= 0) continue;
+    const rowBytes = Math.ceil((passWidth * depth) / 8);
+    for (let y = 0; y < passHeight; y++) {
+      const row = Buffer.alloc(rowBytes + 1);
+      for (let x = 0; x < passWidth; x++) {
+        const value = sampleAt(pass.x + x * pass.xStep, pass.y + y * pass.yStep);
+        const bit = x * depth;
+        row[1 + (bit >> 3)] |= (value & ((1 << depth) - 1)) << (8 - depth - (bit & 7));
+      }
+      parts.push(row);
+    }
+  }
+  return Buffer.concat(parts);
+}
+
+function packedRows(width, height, depth, sampleAt) {
+  const rowBytes = Math.ceil((width * depth) / 8);
+  const out = Buffer.alloc(rowBytes * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const value = sampleAt(x, y);
+      const bit = x * depth;
+      out[y * rowBytes + (bit >> 3)] |= (value & ((1 << depth) - 1)) << (8 - depth - (bit & 7));
+    }
+  }
+  return out;
+}
+
+function decodeOrNull(png) {
+  try {
+    return Buffer.from(decode(png).data);
+  } catch (error) {
+    return null;
+  }
+}
+
+function matches(actual, expected) {
+  return actual !== null && actual.equals(expected);
+}
+
+const width = 11;
+const height = 9;
+const pattern = (x, y) => (x * 3 + y * 5) % 2;
+
+const expectedBits = packedRows(width, height, 1, pattern);
+const observedInterlaced1 = decodeOrNull(
+  buildPng(width, height, 1, 1, adam7Rows(width, height, 1, pattern)),
+);
+
+const expectedGray = packedRows(width, height, 8, (x, y) => (x * 16 + y) % 256);
+const observedInterlaced8 = decodeOrNull(
+  buildPng(width, height, 8, 1, adam7Rows(width, height, 8, (x, y) => (x * 16 + y) % 256)),
+);
+const observedPlain1 = decodeOrNull(
+  buildPng(
+    width,
+    height,
+    1,
+    0,
+    Buffer.concat(
+      Array.from({ length: height }, (_, y) =>
+        Buffer.concat([Buffer.from([0]), expectedBits.subarray(y * 2, y * 2 + 2)]),
+      ),
+    ),
+  ),
+);
+
+const isSubByteFixed = matches(observedInterlaced1, expectedBits);
+const controls = matches(observedInterlaced8, expectedGray) && matches(observedPlain1, expectedBits);
+
+console.log(JSON.stringify({ leaked: !isSubByteFixed, fixed: isSubByteFixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/helpers/decode_interlace_adam7.ts b/src/helpers/decode_interlace_adam7.ts
+index 02a4261..48866ac 100644
+--- a/src/helpers/decode_interlace_adam7.ts
++++ b/src/helpers/decode_interlace_adam7.ts
+@@ -25,4 +25,6 @@ export function decodeInterlaceAdam7(params: DecodeInterlaceNullParams) {
+ 
+-  const bytesPerPixel = Math.ceil(depth / 8) * channels;
+-  const resultData = new Uint8Array(height * width * bytesPerPixel);
++  const bitsPerPixel = depth * channels;
++  const bytesPerPixel = Math.max(1, Math.ceil(bitsPerPixel / 8));
++  const bytesPerLine = Math.ceil((width * bitsPerPixel) / 8);
++  const resultData = new Uint8Array(height * bytesPerLine);
+ 
+@@ -40,3 +42,6 @@ export function decodeInterlaceAdam7(params: DecodeInterlaceNullParams) {
+ 
+-    const passLineBytes = passWidth * bytesPerPixel;
++    const passLineBytes = Math.max(
++      1,
++      Math.ceil((passWidth * bitsPerPixel) / 8),
++    );
+     const prevLine = new Uint8Array(passLineBytes);
+@@ -68,5 +73,16 @@ export function decodeInterlaceAdam7(params: DecodeInterlaceNullParams) {
+         if (outputX >= width || outputY >= height) continue;
+-        for (let i = 0; i < bytesPerPixel; i++) {
+-          resultData[(outputY * width + outputX) * bytesPerPixel + i] =
+-            newLine[x * bytesPerPixel + i];
++        if (depth < 8) {
++          const sourceBit = x * bitsPerPixel;
++          const sample =
++            (newLine[sourceBit >>> 3] >>
++              (8 - bitsPerPixel - (sourceBit & 7))) &
++            ((1 << bitsPerPixel) - 1);
++          const targetBit = outputX * bitsPerPixel;
++          resultData[outputY * bytesPerLine + (targetBit >>> 3)] |=
++            sample << (8 - bitsPerPixel - (targetBit & 7));
++        } else {
++          for (let i = 0; i < bytesPerPixel; i++) {
++            resultData[(outputY * width + outputX) * bytesPerPixel + i] =
++              newLine[x * bytesPerPixel + i];
++          }
+         }
+`,
+  },
 ];
