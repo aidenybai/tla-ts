@@ -72,6 +72,8 @@ export class LazyCell<Value> {
 
 type IsDeferred = (holder: object, key: string) => boolean;
 
+const isObject = (value: unknown) => typeof value === "object" && value !== null;
+
 const getChildren = (value: object): unknown[] =>
   value instanceof LazyBox
     ? [value.value]
@@ -95,27 +97,30 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const byteArrays: { offset: number; bytes: Uint8Array }[] = [];
   let byteLength = 0;
   const counts = new Map<object, number>();
-  const pending: unknown[] = [root];
+  const pending = isObject(root) ? [root] : [];
   while (pending.length > 0) {
-    const value = pending.pop();
-    if (typeof value !== "object" || value === null) continue;
+    const value = getPresent(pending.pop());
     const seen = counts.get(value) ?? 0;
     counts.set(value, seen + 1);
     if (seen > 0) continue;
-    for (const child of getChildren(value)) pending.push(child);
+    for (const child of getChildren(value)) {
+      if (isObject(child)) pending.push(child);
+    }
   }
   const isDeferredValue = (holder: object, key: string, value: unknown) =>
-    typeof value === "object" &&
-    value !== null &&
+    isObject(value) &&
     counts.get(value) === 1 &&
     Object.getPrototypeOf(holder) === Object.prototype &&
     isDeferred(holder, key);
   const owners = new Map<object, unknown>();
   const pool = new Set<object>();
-  const owned: [value: unknown, owner: unknown][] = [[root, root]];
+  const owned: [value: object, owner: unknown][] = [];
+  const addOwned = (value: unknown, owner: unknown) => {
+    if (isObject(value)) owned.push([value, owner]);
+  };
+  addOwned(root, root);
   while (owned.length > 0) {
     const [value, owner] = getPresent(owned.pop());
-    if (typeof value !== "object" || value === null) continue;
     const known = owners.get(value);
     if (known !== undefined) {
       if (known !== owner) pool.add(value);
@@ -123,14 +128,14 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
     owners.set(value, owner);
     if (value instanceof LazyBox) {
-      owned.push([value.value, value.value]);
+      addOwned(value.value, value.value);
     } else if (Object.getPrototypeOf(value) === Object.prototype) {
       for (const key of Object.keys(value)) {
         const child = Reflect.get(value, key);
-        owned.push([child, isDeferredValue(value, key, child) ? child : owner]);
+        addOwned(child, isDeferredValue(value, key, child) ? child : owner);
       }
     } else {
-      for (const child of getChildren(value)) owned.push([child, owner]);
+      for (const child of getChildren(value)) addOwned(child, owner);
     }
   }
   const segments: unknown[] = [];
@@ -314,10 +319,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
 };
 
 const isPositionTable = (value: unknown): value is PositionTable =>
-  typeof value === "object" &&
-  value !== null &&
-  "lines" in value &&
-  value.lines instanceof Int32Array;
+  isObject(value) && "lines" in value && value.lines instanceof Int32Array;
 
 export interface GraphReviver {
   keys: readonly string[];
