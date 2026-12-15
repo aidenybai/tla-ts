@@ -283444,4 +283444,768 @@ index 5c15dd4..c073a37 100644
  
 `,
   },
+  {
+    name: "sirv-range-old",
+    version: "3.0.2",
+    file: "packages/sirv/index.mjs",
+    line: 83,
+    project: "sirv",
+    slug: "sirv-range-past-end",
+    title: "a range whose last byte is before its first crashes the server",
+    summary:
+      "the file server answers any range request with a partial response and checks only that the first byte sits below the file size, so a backwards range passes the check and reaches the read stream with a start above its end, which throws. The throw happens after the headers were written, so the client waits for a reply that never comes, and a server that calls the handler without a guard stops on one stray request. No CVE covers 3.0.2.",
+    example:
+      "the record serves a file and asks for a backwards range, a ten byte slice, the whole file and a range past the end. On 3.0.2 the backwards range raises a range error and no reply; with the record's patch it answers with an unsatisfiable range, and the other three keep their answers.",
+    cause:
+      "the only check compares the start with the file size, so a range whose end is below its start satisfies it, and the streaming helper rejects that pair. The patch treats an end below the start as unsatisfiable, which is the answer the specification requires.",
+    action: "SendRange()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "answersEveryRange",
+    property:
+      "the record requests four ranges, and `answersEveryRange` requires the backwards range to answer as unsatisfiable while the slice, the whole file and the range past the end keep their answers.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SendRange>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/sirv/index.mjs",
+    dependencies: ["@polka/url@1.0.0-next.29", "mrmime@2.0.1", "totalist@3.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SendRange = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const answersEveryRange = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const http = await import("node:http");
+const sirv = (await import("./module.js")).default;
+
+let crashes = 0;
+let reportCrash = null;
+const crash = new Promise((resolve) => {
+  reportCrash = resolve;
+});
+
+process.on("uncaughtException", (error) => {
+  if (error.name === "RangeError") {
+    crashes += 1;
+    reportCrash();
+  }
+});
+
+const listen = (handler) =>
+  new Promise((resolve) => {
+    const server = http.createServer(handler);
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+
+const get = (server, range) =>
+  new Promise((resolve) => {
+    const headers = range ? { range } : {};
+    const request = http.request(
+      { host: "127.0.0.1", port: server.address().port, path: "/module.js", headers },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("end", () =>
+          resolve({
+            answered: true,
+            status: response.statusCode,
+            ranged: response.headers["content-range"],
+            length: Number(response.headers["content-length"]),
+            bytes: Buffer.concat(chunks).length,
+          }),
+        );
+      },
+    );
+    request.on("error", () =>
+      resolve({ answered: false, status: 0, ranged: null, length: 0, bytes: 0 }),
+    );
+    request.end();
+  });
+
+const server = await listen(sirv("."));
+const plain = await get(server);
+const size = plain.length;
+
+const hostile = await Promise.race([
+  get(server, "bytes=100-50"),
+  crash.then(() => ({ answered: false, status: 0, ranged: null, length: 0, bytes: 0 })),
+]);
+
+const slice = await get(server, "bytes=0-9");
+const beyond = await get(server, "bytes=" + size + "-");
+
+const leaked = crashes > 0;
+const fixed =
+  crashes === 0 && hostile.answered && hostile.status === 416 && hostile.ranged === "bytes */" + size;
+const controls =
+  plain.status === 200 &&
+  plain.bytes === size &&
+  slice.status === 206 &&
+  slice.bytes === 10 &&
+  beyond.status === 416 &&
+  beyond.ranged === "bytes */" + size;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/sirv/index.mjs b/packages/sirv/index.mjs
+index 2f866d5..5cf668f 100644
+--- a/packages/sirv/index.mjs
++++ b/packages/sirv/index.mjs
+@@ -82,3 +82,3 @@ function send(req, res, file, stats, headers) {
+ 
+-		if (start >= stats.size) {
++		if (start >= stats.size || end < start) {
+ 			res.setHeader('Content-Range', \`bytes */\${stats.size}\`);
+`,
+  },
+  {
+    name: "servehandler-304-old",
+    version: "6.1.8",
+    file: "src/index.js",
+    line: 766,
+    project: "serve-handler",
+    slug: "serve-handler-304-leak",
+    title: "every not modified answer leaks the file descriptor it opened",
+    summary:
+      "the handler opens the file before it compares the request validator with the tag it just built, and when they match it answers not modified and returns without ever reading the stream. Each conditional request therefore leaves a descriptor open, so a client that revalidates a cached file grows the count until the process hits the file limit, which browsers do by themselves on a reload. No CVE covers 6.1.8.",
+    example:
+      "the record serves a file with tags enabled, requests it once, then revalidates it a hundred times and counts the descriptors before and after, and repeats with plain downloads. On 6.1.8 the revalidating run grows the count by almost one per request; with the record's patch it stays flat, and the first, cached, stale and plain requests keep their answers.",
+    cause:
+      "the not modified branch sits below the stream creation and returns after ending the response, so the stream that was opened for the body is never destroyed and holds its descriptor. The patch destroys it on that branch, as the ordinary path does when the body ends.",
+    action: "NotModified()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "releasesEveryDescriptor",
+    property:
+      "the record revalidates a file a hundred times and downloads it a hundred times, and `releasesEveryDescriptor` requires the revalidating run to leave the descriptor count flat while the answers keep their statuses and bytes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <NotModified>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: [
+      "bytes@3.0.0",
+      "content-disposition@0.5.2",
+      "mime-db@1.33.0",
+      "mime-types@2.1.18",
+      "minimatch@3.1.5",
+      "brace-expansion@1.1.22",
+      "balanced-match@1.0.2",
+      "concat-map@0.0.1",
+      "path-is-inside@1.0.2",
+      "path-to-regexp@3.3.0",
+      "range-parser@1.2.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const NotModified = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const releasesEveryDescriptor = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const http = await import("node:http");
+const fs = await import("node:fs");
+const handler = (await import("./module.js")).default;
+
+const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+const count = () => fs.readdirSync("/dev/fd").length;
+
+const listen = () => {
+  const server = http.createServer((request, response) => {
+    handler(request, response, { public: ".", etag: true }).catch(() => response.end());
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+};
+
+const fetchFile = (server, etag) =>
+  new Promise((resolve) => {
+    const headers = {};
+    if (etag) headers["if-none-match"] = etag;
+    const request = http.request(
+      { host: "127.0.0.1", port: server.address().port, path: "/module.js", headers, agent },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("end", () =>
+          resolve({
+            status: response.statusCode,
+            etag: response.headers.etag,
+            bytes: Buffer.concat(chunks).length,
+          }),
+        );
+      },
+    );
+    request.on("error", () => resolve({ status: 0, etag: null, bytes: 0 }));
+    request.end();
+  });
+
+const server = await listen();
+const first = await fetchFile(server);
+const cached = await fetchFile(server, first.etag);
+const stale = await fetchFile(server, '"stale"');
+
+const beforePlain = count();
+for (let index = 0; index < 100; index++) await fetchFile(server);
+const plainGrew = count() - beforePlain;
+
+const beforeCached = count();
+for (let index = 0; index < 100; index++) await fetchFile(server, first.etag);
+const cachedGrew = count() - beforeCached;
+
+const leaked = cachedGrew >= 60;
+const fixed = cachedGrew <= 5;
+const controls =
+  first.status === 200 &&
+  first.etag !== null &&
+  first.bytes > 1000 &&
+  cached.status === 304 &&
+  stale.status === 200 &&
+  stale.bytes === first.bytes &&
+  plainGrew <= 10;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 4ab8997..1651446 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -766,2 +766,3 @@ module.exports = async (request, response, config = {}, methods = {}) => {
+ 	if (request.headers.range == null && headers.ETag && headers.ETag === request.headers['if-none-match']) {
++		stream.destroy();
+ 		response.statusCode = 304;
+`,
+  },
+  {
+    name: "smapsupport-block-old",
+    version: "0.5.21",
+    file: "source-map-support.js",
+    line: 176,
+    project: "source-map-support",
+    slug: "source-map-support-block-comment",
+    title: "a map url written as a block comment is ignored",
+    summary:
+      "the loader finds a source map url only when it sits in a line comment: the pattern has a branch for the block form, but the value it returns comes from the branch that only the line form fills, so a block comment reports no url and every frame in that file prints its generated position. A minified build that uses the block form shows one long line instead of the code the author wrote, with no error. No CVE covers 0.5.21.",
+    example:
+      "the record installs the library with files served from memory and maps a position in a file whose url is a block comment, one whose url is a line comment and one with no comment. On 0.5.21 the block comment resolves to itself; with the record's patch it resolves to the original source, and the line comment and plain file keep their results.",
+    cause:
+      "the pattern stores the block url in its second capture group while the return reads the first, which only the line branch sets. The patch falls back to the second group.",
+    action: "TraceBlockCommentFrame()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "readsBlockCommentMap",
+    property:
+      "the record maps three positions, and `readsBlockCommentMap` requires the block comment file to resolve to its source while the line comment and plain files keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TraceBlockCommentFrame>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "source-map-support.js",
+    dependencies: ["source-map@0.6.1", "buffer-from@1.1.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TraceBlockCommentFrame = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const readsBlockCommentMap = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const sms = loaded.default ?? loaded;
+
+const map = JSON.stringify({
+  version: 3,
+  sources: ["src/add.ts"],
+  names: [],
+  mappings: "AAAA",
+  sourcesContent: ["export function add(a: number, b: number) { return a + b; }"],
+});
+
+const files = {
+  "/app/block.js": "function add(a,b){return a+b}\\n/*# sourceMappingURL=block.js.map */\\n",
+  "/app/block.js.map": map,
+  "/app/line.js": "function add(a,b){return a+b}\\n//# sourceMappingURL=line.js.map\\n",
+  "/app/line.js.map": map,
+  "/app/plain.js": "function add(a,b){return a+b}\\n",
+};
+
+sms.install({
+  environment: "node",
+  handleUncaughtExceptions: false,
+  retrieveFile: (path) => files[path] ?? null,
+});
+
+const block = sms.mapSourcePosition({ source: "/app/block.js", line: 1, column: 0 });
+const line = sms.mapSourcePosition({ source: "/app/line.js", line: 1, column: 0 });
+const plain = sms.mapSourcePosition({ source: "/app/plain.js", line: 1, column: 0 });
+
+const leaked = block.source === "/app/block.js";
+const fixed = block.source === "/app/src/add.ts" && block.line === 1 && block.column === 0;
+
+const controls = line.source === "/app/src/add.ts" && plain.source === "/app/plain.js";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/source-map-support.js b/source-map-support.js
+index 2942b5e..7290302 100644
+--- a/source-map-support.js
++++ b/source-map-support.js
+@@ -175,3 +175,3 @@ function retrieveSourceMapURL(source) {
+   if (!lastMatch) return null;
+-  return lastMatch[1];
++  return lastMatch[1] || lastMatch[2];
+ };
+`,
+  },
+  {
+    name: "genmapping-dup-old",
+    version: "0.3.13",
+    file: "packages/gen-mapping/src/gen-mapping.ts",
+    line: 304,
+    project: "@jridgewell/gen-mapping",
+    slug: "gen-mapping-duplicate-sources",
+    title: "regenerating a map keeps the old indexes after the sources are deduplicated",
+    summary:
+      "the constructor of a map from an existing map stores each source and name once but copies the segments unchanged, so a map that lists the same source twice comes out with a shorter table while its segments still carry the old indexes, pointing past the end or at another file. A consumer that walks the map then reports a missing source, or throws, for every mapping that used the duplicate, which is what a bundler does when it chains an incoming map. No CVE covers 0.3.13.",
+    example:
+      "the record regenerates a map with a duplicated source and name, walks the result at the second segment, and repeats for a map with distinct sources. On 0.3.13 the walked segment has no source or name; with the record's patch it keeps its file, position and identifier, and the distinct map keeps its own.",
+    cause:
+      "the tables that hold sources and names drop duplicates, while the segments are copied with their original indexes and nothing translates them, and the ignore list has the same fault. The patch records the index each source and name maps to and rewrites every segment and ignore entry with it.",
+    action: "RegenerateDuplicateMap()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsMappedIndexes",
+    property:
+      "the record regenerates a map with a duplicate and one without, and `keepsMappedIndexes` requires the duplicate's segment to keep its source and name while the distinct map keeps its own.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RegenerateDuplicateMap>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-genmapping.mjs",
+    dependencies: [
+      "@jridgewell/sourcemap-codec@1.6.0",
+      "@jridgewell/resolve-uri@3.1.3",
+      "@jridgewell/trace-mapping@0.3.31",
+    ],
+
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RegenerateDuplicateMap = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsMappedIndexes = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { fromMap, toEncodedMap, TraceMap, eachMapping, decodedMappings } = loaded;
+
+const input = {
+  version: 3,
+  sources: ["src/a.ts", "src/a.ts"],
+  names: ["alpha", "alpha"],
+  mappings: "AAAA,KCGEC",
+};
+
+const revived = toEncodedMap(fromMap(input));
+
+let mappedSource;
+let mappedName;
+eachMapping(new TraceMap(revived), (item) => {
+  if (item.generatedLine === 1 && item.generatedColumn === 5) {
+    mappedSource = item.source;
+    mappedName = item.name;
+  }
+});
+
+const leaked = mappedSource === undefined || mappedName === undefined;
+const fixed =
+  mappedSource === "src/a.ts" &&
+  mappedName === "alpha" &&
+  revived.sources.length === 1 &&
+  (revived.sourcesContent === undefined || revived.sourcesContent.length === revived.sources.length);
+
+const control = {
+  version: 3,
+  sources: ["src/a.ts", "src/b.ts"],
+  names: ["alpha", "beta"],
+  mappings: "AAAA,KCGEC",
+};
+const controlOut = toEncodedMap(fromMap(control));
+let controlSource;
+eachMapping(new TraceMap(controlOut), (item) => {
+  if (item.generatedLine === 1 && item.generatedColumn === 5) controlSource = item.source;
+});
+const controls =
+  controlSource === "src/b.ts" &&
+  controlOut.sources.length === 2 &&
+  decodedMappings(new TraceMap(controlOut)).length === 1;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/gen-mapping/src/gen-mapping.ts b/packages/gen-mapping/src/gen-mapping.ts
+index ecc878c..dc5f579 100644
+--- a/packages/gen-mapping/src/gen-mapping.ts
++++ b/packages/gen-mapping/src/gen-mapping.ts
+@@ -303,8 +303,55 @@ export function fromMap(input: SourceMapInput): GenMapping {
+ 
+-  putAll(cast(gen)._names, map.names);
+-  putAll(cast(gen)._sources, map.sources as string[]);
+-  cast(gen)._sourcesContent = map.sourcesContent || map.sources.map(() => null);
+-  cast(gen)._mappings = decodedMappings(map) as GenMapping['_mappings'];
++  // TraceMap keeps duplicate sources and names, but SetArray dedupes them, so
++  // every index the mappings and the ignore list refer to must be translated.
++  const sources = map.sources as string[];
++  const sourcesIndexes = sources.map((source) => put(cast(gen)._sources, source));
++  const namesIndexes = map.names.map((name) => put(cast(gen)._names, name));
++
++  const sourcesContent = cast(gen)._sourcesContent;
++  const contents = map.sourcesContent;
++  for (let i = 0; i < sources.length; i++) {
++    const index = sourcesIndexes[i];
++    if (sourcesContent[index] === undefined) {
++      sourcesContent[index] = contents == null ? null : (contents[i] ?? null);
++    }
++  }
++
++  const decoded = decodedMappings(map);
++  const mappings: SourceMapSegment[][] = [];
++  for (let i = 0; i < decoded.length; i++) {
++    const line = decoded[i];
++    const out: SourceMapSegment[] = [];
++    for (let j = 0; j < line.length; j++) {
++      const segment = line[j];
++      if (segment.length === 1) {
++        out.push([segment[COLUMN]]);
++        continue;
++      }
++      if (segment.length === 4) {
++        out.push([
++          segment[COLUMN],
++          sourcesIndexes[segment[SOURCES_INDEX]],
++          segment[SOURCE_LINE],
++          segment[SOURCE_COLUMN],
++        ]);
++        continue;
++      }
++      out.push([
++        segment[COLUMN],
++        sourcesIndexes[segment[SOURCES_INDEX]],
++        segment[SOURCE_LINE],
++        segment[SOURCE_COLUMN],
++        namesIndexes[segment[NAMES_INDEX]],
++      ]);
++    }
++    mappings.push(out);
++  }
++  cast(gen)._mappings = mappings;
++
+   // TODO: implement originalScopes/generatedRanges
+-  if (map.ignoreList) putAll(cast(gen)._ignoreList, map.ignoreList);
++  if (map.ignoreList) {
++    for (let i = 0; i < map.ignoreList.length; i++) {
++      put(cast(gen)._ignoreList, sourcesIndexes[map.ignoreList[i]]);
++    }
++  }
+ 
+@@ -431,6 +478,2 @@ function removeEmptyFinalLines(mappings: SourceMapSegment[][]) {
+ 
+-function putAll<T extends string | number>(setarr: SetArray<T>, array: T[]) {
+-  for (let i = 0; i < array.length; i++) put(setarr, array[i]);
+-}
+-
+ function skipSourceless(line: SourceMapSegment[], index: number): boolean {
+`,
+  },
+  {
+    name: "katex-combine-old",
+    version: "0.19.1",
+    file: "src/buildCommon.ts",
+    line: 311,
+    project: "katex",
+    slug: "katex-combine-quadratic",
+    title: "combining characters takes time quadratic in the length of the expression",
+    summary:
+      "merging neighbouring glyphs removes each merged neighbour with a splice, so the work grows with the square of the expression length: a hundred and twenty thousand letters take about seven seconds where the patched build renders the same markup in a fraction of a second. A hostile one megabyte expression therefore holds a browser tab or a request handler for minutes, and the cost is invisible on the short expressions a test suite uses. No CVE covers 0.19.1.",
+    example:
+      "the record renders a hundred and twenty thousand letters against a one second budget, then a two letter text and a binary expression for the controls. On 0.19.1 the long render takes several seconds; with the record's patch it finishes well inside the budget, and the merged span, the two letter spans and the binary spacing keep their output.",
+    cause:
+      "each merge shifts every element after it, so merging n characters performs n squared over two shifts. The patch keeps the same merge rules and compacts the survivors into the front of the array in one pass before truncating it.",
+    action: "RenderToString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "combinesInBudget",
+    property:
+      "the record renders a long text, a two letter text and a binary expression, and `combinesInBudget` requires the long render to stay inside the budget while the merged and spaced outputs stay the same.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderToString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "katex.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderToString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const combinesInBudget = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `globalThis.__VERSION__ = "0.19.1";
+const loaded = await import("./module.js");
+const katex = loaded.default ?? loaded;
+
+const input = "a".repeat(120000);
+const start = Date.now();
+const markup = katex.renderToString(input, {});
+const elapsed = Date.now() - start;
+
+const slow = elapsed > 1000;
+const merged = markup.split('<span class="mord mathnormal">' + input + "</span>").length === 2;
+const separate = katex.renderToString("fa", {}).split('class="mord mathnormal"').length === 3;
+const spaced = katex.renderToString("a+b", {}).includes('class="mspace"');
+
+const leaked = slow;
+const fixed = !slow;
+const controls = merged && separate && spaced;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/buildCommon.ts b/src/buildCommon.ts
+index 4fbc9b3..b1f5fc6 100644
+--- a/src/buildCommon.ts
++++ b/src/buildCommon.ts
+@@ -296,5 +296,6 @@ const canCombine = (prev: SymbolNode, next: SymbolNode) => {
+ export const tryCombineChars = (chars: HtmlDomNode[]): HtmlDomNode[] => {
+-    for (let i = 0; i < chars.length - 1; i++) {
+-        const prev = chars[i];
+-        const next = chars[i + 1];
++    let writeIndex = 0;
++    for (let i = 0; i < chars.length; i++) {
++        const next = chars[i];
++        const prev = writeIndex > 0 ? chars[writeIndex - 1] : null;
+         if (prev instanceof SymbolNode
+@@ -310,6 +311,8 @@ export const tryCombineChars = (chars: HtmlDomNode[]): HtmlDomNode[] => {
+             prev.italic = next.italic;
+-            chars.splice(i + 1, 1);
+-            i--;
++        } else {
++            chars[writeIndex] = next;
++            writeIndex++;
+         }
+     }
++    chars.length = writeIndex;
+     return chars;
+`,
+  },
+  {
+    name: "katex-nesting-old",
+    version: "0.19.1",
+    file: "katex.ts",
+    line: 100,
+    project: "katex",
+    slug: "katex-nesting-stack",
+    title: "a deeply nested expression overflows the stack even when errors are not thrown",
+    summary:
+      "parsing and building a group recurses, so nesting in the input becomes nesting on the javascript stack and nothing counts the levels; a six kilobyte expression of three thousand nested groups exceeds the stack and throws a range error past the option that promises to render errors instead of throwing. The depth it survives depends on the stack the caller has left, so the same expression renders in one route and crashes in another. No CVE covers 0.19.1.",
+    example:
+      "the record renders three thousand nested groups with errors off, five hundred nested groups, an unclosed fraction and the same deep input with errors on. On 0.19.1 the deep render throws a range error; with the record's patch it returns an error span, and the shallow, invalid and throwing cases keep their behaviour.",
+    cause:
+      "the error renderer turns only its own parse error into a span, so a range error from an exhausted stack is rethrown even when the caller asked for errors to be rendered. The patch accepts a range error there and gives it a title.",
+    action: "RenderToString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "boundsNesting",
+    property:
+      "the record renders four inputs, and `boundsNesting` requires the deep one to return an error span while the shallow, invalid and throwing cases behave as before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderToString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "katex.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderToString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const boundsNesting = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `globalThis.__VERSION__ = "0.19.1";
+const loaded = await import("./module.js");
+const katex = loaded.default ?? loaded;
+
+const deep = "{".repeat(3000) + "x" + "}".repeat(3000);
+
+let markup = "";
+let didThrow = false;
+try {
+  markup = katex.renderToString(deep, { throwOnError: false });
+} catch (error) {
+  didThrow = error instanceof RangeError;
+}
+
+let defaultThrew = false;
+try {
+  katex.renderToString(deep, {});
+} catch (error) {
+  defaultThrew = error instanceof RangeError;
+}
+
+const leaked = didThrow;
+const fixed = !didThrow && markup.includes('class="katex-error"');
+
+const shallow = katex.renderToString("{".repeat(500) + "x" + "}".repeat(500), {
+  throwOnError: false,
+});
+const invalid = katex.renderToString("\\\\frac{1}", { throwOnError: false });
+const controls =
+  defaultThrew && shallow.startsWith('<span class="katex">') && invalid.includes('class="katex-error"');
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/katex.ts b/katex.ts
+index e71b283..7226e61 100644
+--- a/katex.ts
++++ b/katex.ts
+@@ -90,5 +90,6 @@ const generateParseTree = function(
+ /**
+- * If the given error is a KaTeX ParseError and options.throwOnError is false,
+- * renders the invalid LaTeX as a span with hover title giving the KaTeX
+- * error message.  Otherwise, simply throws the error.
++ * If the given error is a KaTeX ParseError or an exhausted stack and
++ * options.throwOnError is false, renders the invalid LaTeX as a span with
++ * hover title giving the KaTeX error message.  Otherwise, simply throws the
++ * error.
+  */
+@@ -99,3 +100,4 @@ const renderError = function(
+ ) {
+-    if (options.throwOnError || !(error instanceof ParseError)) {
++    if (options.throwOnError
++        || !(error instanceof ParseError || error instanceof RangeError)) {
+         throw error;
+@@ -104,3 +106,5 @@ const renderError = function(
+         [new SymbolNode(expression)]);
+-    node.setAttribute("title", error.toString());
++    node.setAttribute("title", error instanceof ParseError
++        ? error.toString()
++        : "KaTeX parse error: Too deeply nested");
+     node.setAttribute("style", \`color:\${options.errorColor}\`);
+`,
+  },
 ];

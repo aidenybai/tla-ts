@@ -1498,5 +1498,35 @@
     "name": "oauth1-query-old",
     "repository": "https://github.com/ddo/oauth-1.0a.git",
     "commit": "9abd63730d838135500568ae395f80a02a9d370d"
+  },
+  {
+    "name": "sirv-range-old",
+    "repository": "https://github.com/lukeed/sirv.git",
+    "commit": "1135207e92c40354543cbd15c763c7a61d79d432"
+  },
+  {
+    "name": "servehandler-304-old",
+    "repository": "https://github.com/vercel/serve-handler.git",
+    "commit": "ead85eb0819cde32eed2bc5726ff6c8ac895f975"
+  },
+  {
+    "name": "smapsupport-block-old",
+    "repository": "https://github.com/evanw/node-source-map-support.git",
+    "commit": "888339343236f0912ddc2f635e356e4ed9c0ddf3"
+  },
+  {
+    "name": "genmapping-dup-old",
+    "repository": "https://github.com/jridgewell/sourcemaps.git",
+    "commit": "a969b67424a2e16e3cf8b137d7146d9424bf8534"
+  },
+  {
+    "name": "katex-combine-old",
+    "repository": "https://github.com/KaTeX/KaTeX.git",
+    "commit": "8000fbd4e29cca2c0cb1e88b745af3ed2f436b66"
+  },
+  {
+    "name": "katex-nesting-old",
+    "repository": "https://github.com/KaTeX/KaTeX.git",
+    "commit": "8000fbd4e29cca2c0cb1e88b745af3ed2f436b66"
   }
 ]
