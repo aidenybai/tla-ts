@@ -514,11 +514,13 @@ const getActions = (
   ) {
     throw createRelationError(expression);
   }
-  // Deviation from TLC: Tool#getActionsAppl casts a variable to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
+  // Deviation from TLC: Tool#getActionsAppl casts a variable or a declared constant to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
   if (
     expression.kind === "Identifier" &&
     !isLocallyResolved(expression) &&
-    environment.variableIndex.has(expression.name)
+    (environment.variableIndex.has(expression.name) ||
+      (environment.constants.has(expression.name) &&
+        getDefinition(expression.name, environment) === undefined))
   ) {
     throw createRelationError(expression);
   }
