@@ -1530,18 +1530,8 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
       left.factors.every((factor, index) => isReceiverEqual(factor, right.factors[index]))
     );
   }
-  const isInfiniteComparison =
-    isSetValue(left) && isSetValue(right) && !(isEnumerable(left) && isEnumerable(right));
-  if (isInfiniteComparison && isOverriddenComparison(left, right)) {
+  if (isOverriddenComparison(left, right) && isSetValue(left) && isSetValue(right)) {
     return compareOverriddenSets(left, right, "check equality of") === 0;
-  }
-  if (isInfiniteComparison) {
-    if (!isOverriddenSet(left)) {
-      const elements = toFiniteSet(left);
-      cacheSet(left);
-      if (!isOverriddenSet(right)) return compareSets(elements, toFiniteSet(right)) === 0;
-    }
-    return compareValues(left, right) === 0;
   }
   if (left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;

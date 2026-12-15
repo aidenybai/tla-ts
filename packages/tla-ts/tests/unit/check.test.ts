@@ -163,6 +163,24 @@ describe("check matches TLC", () => {
   );
 
   it.each([
+    [
+      "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT(({} \\X S) = {})",
+      "success",
+      ["TRUE"],
+    ],
+    ["x' = x /\\ PrintT((UNION {s \\in SUBSET {x} : PrintT(s)}) = Nat)", "error", ["{}", "{0}"]],
+  ])("compares sets without walking the union first in %s", async (next, status, expected) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe(status);
+    expect(prints).toEqual(expected);
+  });
+
+  it.each([
     ["1.7.4", ["1", "3", "0", "1", "2"], 11],
     ["master", ["0", "1", "2", "3"], 9],
   ] as const)(
