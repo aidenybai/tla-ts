@@ -16,7 +16,14 @@ import {
   type LetOwners,
   type PreparedFacts,
 } from "../../dependencies";
-import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
+import {
+  decodeGraph,
+  encodeGraph,
+  lazyValue,
+  type EncodedGraph,
+  type LazyBox,
+  type LazyCell,
+} from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
 import {
@@ -465,23 +472,11 @@ const prepareModules = (
   });
 };
 
-interface LevelsHolder {
-  levels: OperatorLevels | undefined;
-}
-
-interface ValueHolder<Plain> {
-  value: Plain;
-}
-
-interface FactsHolder {
-  facts: PreparedFacts;
-}
-
 interface PreparedGraph<Plain = Value> {
   modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "facts" | "letOwners"> & {
-    levels: LevelsHolder[] | undefined;
-    values: Map<Definition, ValueHolder<Plain>>;
-    facts: Map<string, FactsHolder> | undefined;
+    levels: (LazyBox<OperatorLevels | undefined> | LazyCell<OperatorLevels | undefined>)[] | undefined;
+    values: Map<Definition, LazyBox<Plain> | LazyCell<Plain>>;
+    facts: Map<string, LazyBox<PreparedFacts> | LazyCell<PreparedFacts>> | undefined;
   })[];
 }
 
@@ -489,43 +484,31 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
   let position = 0;
-  const holders = new Set<object>();
-  const hold = <Holder extends object>(holder: Holder) => {
-    holders.add(holder);
-    return holder;
-  };
   const graph: PreparedGraph<unknown> = {
     modules: modules.map((prepared, index) => ({
       name: prepared.name,
       text: prepared.text,
       module: prepared.module,
-      levels: prepared.levels?.map((levels) => hold({ levels })),
+      levels: prepared.levels?.map((levels) => lazyValue(levels)),
       texts: prepared.texts,
-      values: new Map(
-        entries[index].map((entry) => [entry[0], hold({ value: plain[position++] })]),
-      ),
+      values: new Map(entries[index].map((entry) => [entry[0], lazyValue(plain[position++])])),
       facts:
         prepared.facts === undefined
           ? undefined
-          : new Map([...prepared.facts].map(([name, facts]) => [name, hold({ facts })])),
+          : new Map([...prepared.facts].map(([name, facts]) => [name, lazyValue(facts)])),
       hasLetInstances: prepared.hasLetInstances,
       hasRuntimeVariables: prepared.hasRuntimeVariables,
       viewTables: prepared.viewTables,
     })),
   };
   const definitions = new Set<object>(modules.flatMap((prepared) => prepared.module.definitions));
-  return encodeGraph(
-    graph,
-    (holder, key) =>
-      (key === "body" && definitions.has(holder)) ||
-      ((key === "levels" || key === "value" || key === "facts") && holders.has(holder)),
-  );
+  return encodeGraph(graph, (holder, key) => key === "body" && definitions.has(holder));
 };
 
 class DecodedFacts extends Map<string, PreparedFacts> {
-  readonly #holders: ReadonlyMap<string, FactsHolder>;
+  readonly #holders: ReadonlyMap<string, LazyCell<PreparedFacts>>;
 
-  constructor(holders: ReadonlyMap<string, FactsHolder>) {
+  constructor(holders: ReadonlyMap<string, LazyCell<PreparedFacts>>) {
     super();
     this.#holders = holders;
   }
@@ -539,12 +522,12 @@ class DecodedFacts extends Map<string, PreparedFacts> {
   }
 
   override get(name: string) {
-    return this.#holders.get(name)?.facts;
+    return this.#holders.get(name)?.get();
   }
 
   #getAll() {
     const all = new Map<string, PreparedFacts>();
-    for (const [name, holder] of this.#holders) all.set(name, holder.facts);
+    for (const [name, holder] of this.#holders) all.set(name, holder.get());
     return all;
   }
 
@@ -572,9 +555,9 @@ class DecodedFacts extends Map<string, PreparedFacts> {
 }
 
 class DecodedValues extends Map<Definition, Value> {
-  readonly #holders: ReadonlyMap<Definition, ValueHolder<Value>>;
+  readonly #holders: ReadonlyMap<Definition, LazyCell<Value>>;
 
-  constructor(holders: ReadonlyMap<Definition, ValueHolder<Value>>) {
+  constructor(holders: ReadonlyMap<Definition, LazyCell<Value>>) {
     super();
     this.#holders = holders;
   }
@@ -588,12 +571,12 @@ class DecodedValues extends Map<Definition, Value> {
   }
 
   override get(definition: Definition) {
-    return this.#holders.get(definition)?.value;
+    return this.#holders.get(definition)?.get();
   }
 
   #getAll() {
     const all = new Map<Definition, Value>();
-    for (const [definition, holder] of this.#holders) all.set(definition, holder.value);
+    for (const [definition, holder] of this.#holders) all.set(definition, holder.get());
     return all;
   }
 
@@ -623,57 +606,61 @@ class DecodedValues extends Map<Definition, Value> {
 const isPreparedGraph = (graph: unknown): graph is PreparedGraph =>
   typeof graph === "object" && graph !== null && "modules" in graph && Array.isArray(graph.modules);
 
-const readPreparedModules = (encoded: EncodedGraph): PreparedModule[] => {
-  const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER);
-  if (!isPreparedGraph(graph)) throw new TlaGraphError("A bundled graph holds no modules");
+const OOB_TEXT_PREFIX = "\u0000OOB:";
+
+const createLazyLevels = (
+  cells: readonly LazyCell<OperatorLevels | undefined>[],
+): (OperatorLevels | undefined)[] =>
+  new Proxy(cells as unknown as (OperatorLevels | undefined)[], {
+    get(target, property, receiver) {
+      if (typeof property === "string") {
+        const index = Number(property);
+        if (Number.isInteger(index) && index >= 0 && index < target.length) {
+          return (target[index] as unknown as LazyCell<OperatorLevels | undefined>).get();
+        }
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+
+const readPreparedModules = (
+  encoded: EncodedGraph,
+  oobTexts?: readonly (() => string)[],
+): PreparedModule[] => {
   const letOwners: LetOwners = new WeakMap();
+  const deferredObjects = new Set<object>();
+  const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER, {
+    onDeferred: (object, key) => {
+      if (key === "body") noteLetOwners(object as Definition, letOwners);
+    },
+    deferredObjects,
+  });
+  if (!isPreparedGraph(graph)) throw new TlaGraphError("A bundled graph holds no modules");
   for (const prepared of graph.modules) {
     for (const definition of prepared.module.definitions) {
-      const read = Object.getOwnPropertyDescriptor(definition, "body")?.get;
-      if (read === undefined) {
-        noteLetOwners(definition, letOwners);
-        continue;
-      }
-      Object.defineProperty(definition, "body", {
-        configurable: true,
-        enumerable: true,
-        get: () => {
-          Object.defineProperty(definition, "body", {
-            configurable: true,
-            enumerable: true,
-            writable: true,
-            value: read.call(definition),
-          });
-          noteLetOwners(definition, letOwners);
-          return definition.body;
-        },
-        set: (body: Definition["body"]) => {
-          Object.defineProperty(definition, "body", {
-            configurable: true,
-            enumerable: true,
-            writable: true,
-            value: body,
-          });
-        },
-      });
+      if (!deferredObjects.has(definition)) noteLetOwners(definition, letOwners);
     }
   }
   return graph.modules.map((prepared) => {
-    const holders = prepared.levels;
-    const levels =
-      holders &&
-      Object.defineProperties<(OperatorLevels | undefined)[]>(
-        [],
-        Object.fromEntries(
-          holders.map((holder, index) => [
-            index,
-            { get: () => holder.levels, enumerable: true, configurable: true },
-          ]),
-        ),
-      );
-    const values = new DecodedValues(prepared.values);
-    const facts = prepared.facts === undefined ? undefined : new DecodedFacts(prepared.facts);
-    return { ...prepared, letOwners, tokens: [], levels, values, facts };
+    const holders = prepared.levels as LazyCell<OperatorLevels | undefined>[] | undefined;
+    const levels = holders && createLazyLevels(holders);
+    const values = new DecodedValues(prepared.values as ReadonlyMap<Definition, LazyCell<Value>>);
+    const facts =
+      prepared.facts === undefined
+        ? undefined
+        : new DecodedFacts(prepared.facts as ReadonlyMap<string, LazyCell<PreparedFacts>>);
+    const module: PreparedModule = { ...prepared, letOwners, tokens: [], levels, values, facts };
+    if (oobTexts !== undefined && prepared.text.startsWith(OOB_TEXT_PREFIX)) {
+      const sliceIndex = Number(prepared.text.slice(OOB_TEXT_PREFIX.length));
+      const readText = oobTexts[sliceIndex];
+      let cachedText: string | undefined;
+      Object.defineProperty(module, "text", {
+        enumerable: true,
+        configurable: true,
+        get: () => (cachedText ??= readText()),
+      });
+    }
+    return module;
   });
 };
 
@@ -765,8 +752,8 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-const readPrepared = (prepared: PreparedHost): RuntimeParts => ({
-  modules: readPreparedModules(prepared.graph),
+const readPrepared = (prepared: PreparedHost, oobTexts?: readonly (() => string)[]): RuntimeParts => ({
+  modules: readPreparedModules(prepared.graph, oobTexts),
   getExtensions: () => readPreparedModules(prepared.extensions),
   families: prepared.families,
   gates: prepared.gates,
@@ -876,59 +863,154 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
 
 const PREPARED_FILE = "js-tla-runtime.json";
 const STREAMS_FILE = "js-tla-runtime.streams";
+const OOB_TEXT_MIN_LENGTH = 4096;
+
+interface WrittenPreparedHost extends PreparedHost {
+  binaryLayout: [offset: number, length: number][];
+  textSlices: [stringIndex: number, offset: number, length: number][];
+}
 
 export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
-  const texts = [prepared.graph, prepared.extensions].flatMap((graph) => [
-    graph.stream,
-    graph.bytes ?? "",
-  ]);
+  const chunks: Uint8Array[] = [];
+  let cursor = 0;
+  const pushChunk = (bytes: Uint8Array, align4: boolean): [number, number] => {
+    if (align4 && (cursor & 3) !== 0) {
+      const pad = 4 - (cursor & 3);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
+    const start = cursor;
+    chunks.push(bytes);
+    cursor += bytes.byteLength;
+    return [start, bytes.byteLength];
+  };
+  const decodeBase64 = (text: string | undefined): Uint8Array =>
+    text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
+  const binaryLayout: [number, number][] = [
+    pushChunk(Buffer.from(prepared.graph.stream, "latin1"), false),
+    pushChunk(decodeBase64(prepared.graph.bytes), true),
+    pushChunk(Buffer.from(prepared.extensions.stream, "latin1"), false),
+    pushChunk(decodeBase64(prepared.extensions.bytes), true),
+  ];
+  const graphStrings = prepared.graph.tables[0].slice();
+  const textSlices: [number, number, number][] = [];
+  for (let index = 0; index < graphStrings.length; index++) {
+    const value = graphStrings[index];
+    if (value.length >= OOB_TEXT_MIN_LENGTH) {
+      const [offset, length] = pushChunk(Buffer.from(value, "utf8"), false);
+      const sliceIndex = textSlices.length;
+      textSlices.push([index, offset, length]);
+      graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
+    }
+  }
+  const graphTables: EncodedGraph["tables"] = [
+    graphStrings,
+    prepared.graph.tables[1],
+    prepared.graph.tables[2],
+    ...(prepared.graph.tables[3] !== undefined ? [prepared.graph.tables[3]] : []),
+    ...(prepared.graph.tables[4] !== undefined ? [prepared.graph.tables[4]] : []),
+  ] as EncodedGraph["tables"];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
       ...prepared,
-      graph: { tables: prepared.graph.tables },
+      graph: { tables: graphTables },
       extensions: { tables: prepared.extensions.tables },
-      lengths: texts.map((text) => text.length),
+      binaryLayout,
+      textSlices,
     }),
   );
-  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), texts.join(""), "latin1");
+  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
 };
 
-const readPreparedHost = (): PreparedHost | undefined => {
+const readPreparedHost = (
+  forDifferential = false,
+): { prepared: PreparedHost; oobTexts: (() => string)[] } | undefined => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const getPath = (name: string) => path.join(import.meta.dirname, name);
   if (!fileSystem.existsSync(getPath(PREPARED_FILE))) return undefined;
-  const written: PreparedHost & { lengths: number[] } = JSON.parse(
+  const written: WrittenPreparedHost = JSON.parse(
     fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8"),
   );
-  const streams = fileSystem.readFileSync(getPath(STREAMS_FILE), "latin1");
-  const starts = written.lengths.map((_length, index) =>
-    written.lengths.slice(0, index).reduce((sum, length) => sum + length, 0),
+  const buffer = fileSystem.readFileSync(getPath(STREAMS_FILE));
+  const layout = written.binaryLayout;
+  const textSlices = written.textSlices ?? [];
+  const sliceBytes = (index: number): Uint8Array | undefined => {
+    const [offset, length] = layout[index];
+    if (length === 0) return undefined;
+    const view = buffer.subarray(offset, offset + length);
+    return (view.byteOffset & 3) === 0 ? view : Uint8Array.from(view);
+  };
+  if (forDifferential) {
+    const graphStrings = written.graph.tables[0].slice();
+    for (const [stringIndex, offset, length] of textSlices) {
+      graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
+    }
+    const readLatin1 = (index: number) => {
+      const [offset, length] = layout[index];
+      return length === 0 ? "" : buffer.toString("latin1", offset, offset + length);
+    };
+    const readBase64 = (index: number) => {
+      const [offset, length] = layout[index];
+      return length === 0 ? undefined : buffer.subarray(offset, offset + length).toString("base64");
+    };
+    const graphBytes = readBase64(1);
+    const extBytes = readBase64(3);
+    const { binaryLayout: _b, textSlices: _t, ...rest } = written;
+    return {
+      prepared: {
+        ...rest,
+        graph: {
+          tables: [graphStrings, ...written.graph.tables.slice(1)] as EncodedGraph["tables"],
+          stream: readLatin1(0),
+          ...(graphBytes === undefined ? {} : { bytes: graphBytes }),
+        },
+        extensions: {
+          tables: written.extensions.tables,
+          stream: readLatin1(2),
+          ...(extBytes === undefined ? {} : { bytes: extBytes }),
+        },
+      },
+      oobTexts: [],
+    };
+  }
+  const oobTexts = textSlices.map(
+    ([_stringIndex, offset, length]) => () => buffer.toString("utf8", offset, offset + length),
   );
-  const getText = (index: number) =>
-    written.lengths[index] === 0
-      ? undefined
-      : streams.slice(starts[index], starts[index] + written.lengths[index]);
+  const [gStreamOff, gStreamLen] = layout[0];
+  const [eStreamOff, eStreamLen] = layout[2];
   return {
-    ...written,
-    graph: { tables: written.graph.tables, stream: getText(0) ?? "", bytes: getText(1) },
-    extensions: {
-      tables: written.extensions.tables,
-      stream: getText(2) ?? "",
-      bytes: getText(3),
+    prepared: {
+      ...written,
+      graph: {
+        tables: written.graph.tables,
+        stream: "",
+        streamBytes: buffer.subarray(gStreamOff, gStreamOff + gStreamLen),
+        rawBytes: sliceBytes(1),
+      },
+      extensions: {
+        tables: written.extensions.tables,
+        stream: "",
+        streamBytes: buffer.subarray(eStreamOff, eStreamOff + eStreamLen),
+        rawBytes: sliceBytes(3),
+      },
     },
+    oobTexts,
   };
 };
 
 export const prepareRuntime = (directory: string) => {
-  const prepared = readPreparedHost();
+  const loaded = readPreparedHost(false);
+  const prepared = loaded?.prepared;
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
     const realm = recordNodeRealm(prepared.realmQuery);
     const realmKey = getRuntimeRealmKey(realm);
-    if (realmKey === prepared.realmKey) return createJsTlaRuntime(readPrepared(prepared), realm);
+    if (realmKey === prepared.realmKey) {
+      return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
+    }
     const live = prepareDirectory(directory);
     return {
       ...createJsTlaRuntime(live.parts, live.realm),
@@ -941,7 +1023,7 @@ export const prepareRuntime = (directory: string) => {
 
 export const prepareDifferentialRuntime = (directory: string) => {
   const live = prepareDirectory(directory);
-  const built = readPreparedHost();
+  const built = readPreparedHost(true)?.prepared;
   const difference = Object.entries(getPreparedHost(directory, live)).find(
     (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),
   );
