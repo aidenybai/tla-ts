@@ -1195,10 +1195,7 @@ export const compareValues = (left: Value, right: Value): number => {
         : toFiniteSet(left);
       cacheSet(left);
       normalizeCachedSet(left);
-      return compareSets(
-        leftSet,
-        rightCharged ? toChargedSet(rightCharged, false, toArgumentSet) : toArgumentSet(right),
-      );
+      return compareSets(leftSet, toArgumentSet(right, rightCharged));
     }
     return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), false);
   }
@@ -1959,12 +1956,7 @@ const isComparedByClass = (left: ObjectValue, right: Value) =>
       left.kind === "RecordSet" ||
       left.kind === "ProductSet"));
 
-export const toSetEnumLikeTlc = (value: Value) => {
-  const charged = getChargedSet(value);
-  return charged
-    ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
-    : toArgumentSet(value);
-};
+export const toSetEnumLikeTlc = (value: Value) => toArgumentSet(value, getChargedSet(value));
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
@@ -3782,21 +3774,23 @@ const convertSet = (
 };
 
 // TLC's toSetEnum frames S \cup T, S \cap T, S \ T and UNION S only as their elements() opens them.
-const toOpenedSet = (value: SetOperationValue | UnionValue) =>
-  setTrace.sets !== undefined && !value.enumerated
-    ? convertSet(value, value, true)
-    : toFiniteSet(value);
+const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
+  if (typeof value === "object" && (value.kind === "SetOperation" || value.kind === "Union")) {
+    return setTrace.sets !== undefined && !value.enumerated
+      ? convertSet(value, value, true)
+      : toFiniteSet(value);
+  }
+  return toFiniteSet(value, isSortedRead);
+};
 
 // TLC's toSetEnum keeps nothing, so a filter inside runs again on the next conversion.
-const toArgumentSet = (value: Value, isSortedRead?: boolean) => {
-  const lazy = typeof value === "object" && isLazySet(value) ? value : undefined;
-  if (lazy === undefined || lazy.enumerated) return toFiniteSet(value);
-  const isRepeated = hasObservedPass(lazy);
-  const set =
-    lazy.kind === "SetOperation" || lazy.kind === "Union"
-      ? toOpenedSet(lazy)
-      : toFiniteSet(lazy, isSortedRead);
-  if (isRepeated) lazy.enumerated = undefined;
+const toArgumentSet = (value: Value, charged: CostedSetValue | undefined) => {
+  const isRepeated =
+    typeof value === "object" && isLazySet(value) && !value.enumerated && hasObservedPass(value);
+  const set = charged
+    ? toChargedSet(charged, false, convertArgumentSet)
+    : convertArgumentSet(value);
+  if (isRepeated) value.enumerated = undefined;
   return set;
 };
 
@@ -7191,27 +7185,22 @@ const MAXIMUM_EXPANDED_PRODUCT = 1999;
 const getProductSize = (sets: Value[]) =>
   sets.reduce<number>((size, set) => (size === 0 ? 0 : size * getCardinality(set)), 1);
 
-const toPrintedSet = (value: LazySetValue) => {
-  const charged = getChargedSet(value);
-  return charged ? toChargedSet(charged, false, toArgumentSet) : toArgumentSet(value);
-};
-
 const expandLazySet = (value: LazySetValue) => {
   if (value.kind === "SetOperation" || value.kind === "FilteredSet" || value.kind === "Union") {
-    return toPrintedSet(value);
+    return toSetEnumLikeTlc(value);
   }
   value.cost?.charges?.chargePrintedSize(value);
   if (value.kind === "Subset") {
     if (getSubsetBaseSize(value) > MAXIMUM_EXPANDED_SUBSET_BASE) return undefined;
-    return toPrintedSet(value);
+    return toSetEnumLikeTlc(value);
   }
   if (value.kind === "FunctionSet") {
     const domainSize = isEmptySet(value.domain) ? 0 : getCardinality(value.domain);
     const size = domainSize === 0 ? 1 : getCardinality(value.range) ** domainSize;
-    return size <= MAXIMUM_EXPANDED_PRODUCT ? toPrintedSet(value) : undefined;
+    return size <= MAXIMUM_EXPANDED_PRODUCT ? toSetEnumLikeTlc(value) : undefined;
   }
   const size = getProductSize(value.kind === "RecordSet" ? value.sets : value.factors);
-  return size <= MAXIMUM_EXPANDED_PRODUCT ? toPrintedSet(value) : undefined;
+  return size <= MAXIMUM_EXPANDED_PRODUCT ? toSetEnumLikeTlc(value) : undefined;
 };
 
 const getExpandedLazySet = (value: LazySetValue, isStrict: boolean) => {
