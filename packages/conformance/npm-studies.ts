@@ -286378,4 +286378,217 @@ index 178b846..2d6895c 100644
      return continuation(code)
 `,
   },
+  {
+    name: "dotprop-inherited-old",
+    version: "10.2.0",
+    file: "index.js",
+    line: 327,
+    project: "dot-prop",
+    slug: "dot-prop-inherited-set",
+    title: "a path segment that names an object prototype member writes onto the shared function",
+    summary:
+      "setting a path whose first segment names a member the object prototype already provides reuses that shared function as the container, so the value never lands on the caller's object and instead mutates platform state for the whole process. Reading the path back from any object then answers the value, and a segment naming a read only property of the function throws instead of writing. No CVE covers 10.2.0.",
+    example:
+      "the record writes a nested value under a built in method name, then checks five ordinary operations including a deep write, a merge, an array index and the prototype. On 10.2.0 the write lands on the shared function and leaves the target empty; with the record's patch it lands on the target, and the five ordinary operations keep their results.",
+    cause:
+      "the walk reuses any object it finds at a segment, and a function counts as an object, so an inherited method becomes the container for the rest of the path. The patch starts a fresh container when the segment names a member only the object prototype provides.",
+    action: "SetThroughInherited()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsWriteOnTarget",
+    property:
+      "the record writes one inherited path and performs five ordinary operations, and `keepsWriteOnTarget` requires the inherited write to stay on the target while the ordinary operations keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <SetThroughInherited>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const SetThroughInherited = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsWriteOnTarget = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { getProperty, hasProperty, setProperty } = loaded;
+
+const sharedToString = Object.prototype.toString;
+
+const target = {};
+setProperty(target, "toString.x", 42);
+
+const leaked = sharedToString.x === 42 && !Object.hasOwn(target, "toString");
+const fixed =
+  sharedToString.x === undefined &&
+  Object.hasOwn(target, "toString") &&
+  getProperty(target, "toString.x") === 42;
+
+const controlDeep = getProperty(setProperty({}, "a.b", 1), "a.b") === 1;
+
+const merged = setProperty({ a: { keep: 1 } }, "a.added", 2);
+const controlMerge = merged.a.keep === 1 && merged.a.added === 2;
+
+const withList = setProperty({}, "list.0", "x");
+const controlArray = Array.isArray(withList.list) && withList.list[0] === "x";
+
+const controlProto = setProperty({}, "__proto__.polluted", true) !== null && {}.polluted === undefined;
+
+const controlHas = hasProperty({ a: { b: 1 } }, "a.b") && !hasProperty({ a: {} }, "a.b");
+
+const controls = controlDeep && controlMerge && controlArray && controlProto && controlHas;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index fd0a010..5d7b959 100644
+--- a/index.js
++++ b/index.js
+@@ -5,2 +5,7 @@ const isObject = value => {
+ 
++// A member of Object.prototype belongs to the platform, so a path segment that names one
++// starts a fresh container instead of borrowing and mutating the shared one.
++const isInheritedFromObjectPrototype = (object, key) =>
++	!Object.hasOwn(object, key) && Object.hasOwn(Object.prototype, key);
++
+ const disallowedKeys = new Set([
+@@ -327,3 +332,3 @@ export function setProperty(object, path, value) {
+ 		const existingValue = object[key];
+-		if (isObject(existingValue)) {
++		if (isObject(existingValue) && !isInheritedFromObjectPrototype(object, key)) {
+ 			object = existingValue;
+@@ -367,3 +372,3 @@ export function deleteProperty(object, path, value) {
+ 		const existingValue = object[key];
+-		if (!isObject(existingValue)) {
++		if (!isObject(existingValue) || isInheritedFromObjectPrototype(object, key)) {
+ 			return false;
+`,
+  },
+  {
+    name: "flat-numeric-old",
+    version: "6.0.1",
+    file: "index.js",
+    line: 66,
+    project: "flat",
+    slug: "flat-unflatten-numeric-key",
+    title: "a numeric looking key is turned into an array index when a flat object is expanded",
+    summary:
+      "the expander treats any segment the number parser accepts as an array index, so a key holding an exponent becomes index one thousand, a key holding a large exponent builds an array of a billion slots and serialising it throws, and the keys minus one and infinity become array properties that serialisation drops. A payload whose keys are chosen from data therefore loses or renames values with no error. No CVE covers 6.0.1.",
+    example:
+      "the record expands an object with an exponent key and one with a huge exponent, then four controls. On 6.0.1 the exponent key is an array index and the huge one throws while serialising; with the record's patch both keep their named keys, and the canonical index, the object mode, the round trip and the prototype keep their results.",
+    cause:
+      "the check accepts every form the number parser understands, including exponent, hex, signed and empty segments, while only a canonical non negative integer should name an array slot. The patch tests the segment against that form.",
+    action: "UnflattenNumericKey()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsNamedKey",
+    property:
+      "the record expands two objects and four controls, and `keepsNamedKey` requires the exponent keys to stay named while the index, object mode, round trip and prototype keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <UnflattenNumericKey>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const UnflattenNumericKey = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsNamedKey = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { flatten, unflatten } = loaded;
+
+const keyed = unflatten({ "a.1e3": "x" });
+const wide = unflatten({ "a.1e9": 1 });
+
+let stringifyThrew = false;
+try {
+  JSON.stringify(wide);
+} catch (error) {
+  stringifyThrew = true;
+}
+
+const leaked = Array.isArray(keyed.a) && keyed.a.length === 1001 && keyed.a[1000] === "x";
+const fixed = !Array.isArray(keyed.a) && keyed.a["1e3"] === "x" && !stringifyThrew;
+
+const indexCase = unflatten({ "a.0": "x" });
+const controlIndex = Array.isArray(indexCase.a) && indexCase.a[0] === "x";
+
+const objectCase = unflatten({ "a.0200": "x" }, { object: true });
+const controlObject = objectCase.a["0200"] === "x" && !Array.isArray(objectCase.a);
+
+const roundTrip = flatten({ a: { b: [1, 2] } });
+const back = unflatten(roundTrip);
+const controlRoundTrip =
+  roundTrip["a.b.0"] === 1 && Array.isArray(back.a.b) && back.a.b[1] === 2;
+
+unflatten({ "__proto__.polluted": true });
+const controlProto = {}.polluted === undefined;
+
+const controls = controlIndex && controlObject && controlRoundTrip && controlProto;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 42e1ddc..0905144 100644
+--- a/index.js
++++ b/index.js
+@@ -65,11 +65,5 @@ export function unflatten (target, opts) {
+   function getkey (key) {
+-    const parsedKey = Number(key)
+-
+-    return (
+-      isNaN(parsedKey) ||
+-      key.indexOf('.') !== -1 ||
+-      opts.object
+-    )
+-      ? key
+-      : parsedKey
++    const isIndex = /^(?:0|[1-9][0-9]*)$/.test(key)
++
++    return (!isIndex || opts.object) ? key : Number(key)
+   }
+`,
+  },
 ];

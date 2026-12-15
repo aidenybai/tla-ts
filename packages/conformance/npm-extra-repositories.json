@@ -1628,5 +1628,15 @@
     "name": "micromark-cdata-old",
     "repository": "https://github.com/micromark/micromark.git",
     "commit": "4aec52013e73e8b33d07dc6a55de7a2ff9fcf64e"
+  },
+  {
+    "name": "dotprop-inherited-old",
+    "repository": "https://github.com/sindresorhus/dot-prop.git",
+    "commit": "d5d11c71a70bfb643a45d22821ed6d284240fce5"
+  },
+  {
+    "name": "flat-numeric-old",
+    "repository": "https://github.com/hughsk/flat.git",
+    "commit": "05ac9ca6c4f612ca5ac30cd3ca8ccc396d97c4bf"
   }
 ]
