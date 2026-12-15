@@ -1298,5 +1298,55 @@
     "name": "solidssr-script-old",
     "repository": "https://github.com/solidjs/solid.git",
     "commit": "c6b68980dfd19825eb7e5a072a4fd91ce436ace1"
+  },
+  {
+    "name": "stylus-selector-old",
+    "repository": "https://github.com/stylus/stylus.git",
+    "commit": "1086c6c1fbd7a7fd0ce9ad94f6cf4a62fc79a6e9"
+  },
+  {
+    "name": "stylus-quote-old",
+    "repository": "https://github.com/stylus/stylus.git",
+    "commit": "1086c6c1fbd7a7fd0ce9ad94f6cf4a62fc79a6e9"
+  },
+  {
+    "name": "jsonptr-remove-old",
+    "repository": "https://github.com/manuelstofer/json-pointer.git",
+    "commit": "931b0f9c7178ca09778087b4b0ac7e4f505620c2"
+  },
+  {
+    "name": "jmespath-sort-old",
+    "repository": "https://github.com/jmespath/jmespath.js.git",
+    "commit": "f5f85697449b517f3f41969192a1d9367c4a0465"
+  },
+  {
+    "name": "xmldom-cr-old",
+    "repository": "https://github.com/xmldom/xmldom.git",
+    "commit": "0af8cf829d8a92bbac612903422c6947f5458f06"
+  },
+  {
+    "name": "xmldom-entity-old",
+    "repository": "https://github.com/xmldom/xmldom.git",
+    "commit": "0af8cf829d8a92bbac612903422c6947f5458f06"
+  },
+  {
+    "name": "mustache-proto-old",
+    "repository": "https://github.com/janl/mustache.js.git",
+    "commit": "bd29972ab8a0f4c592f35483615ab9a274396300"
+  },
+  {
+    "name": "passport-return-old",
+    "repository": "https://github.com/jaredhanson/passport.git",
+    "commit": "33b92f96616642864844753a481df7c5b823e047"
+  },
+  {
+    "name": "koa-head-old",
+    "repository": "https://github.com/koajs/koa.git",
+    "commit": "b7ead6f7a2bb56e2948b1c5e1cca77483e89c885"
+  },
+  {
+    "name": "koabp-extend-old",
+    "repository": "https://github.com/koajs/bodyparser.git",
+    "commit": "7e1ded3339adf1ad5d5402481d6f55fcdf0723dc"
   }
 ]
