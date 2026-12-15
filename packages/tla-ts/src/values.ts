@@ -665,6 +665,7 @@ const compareWrittenLikeTlc = (
   return compareOrEqualLikeTlc(left, right, isEquality);
 };
 
+// Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
 const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
   const leftWrittenKeys = left.writtenKeys;
   const rightWrittenKeys = right.writtenKeys;

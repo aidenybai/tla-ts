@@ -19,6 +19,22 @@ describe("check matches TLC 1.7.4", () => {
       version: "1.7.4",
     });
 
+  it.each([
+    "[ i \\in {1,2} |-> i ] # [ i \\in {1,3} |-> FALSE]",
+    "{[ i \\in {1,3} |-> FALSE], [ i \\in {1,2} |-> i]} # {}",
+    "[a |-> 1, b |-> 1] # [a |-> TRUE, c |-> 1]",
+  ])(
+    "checks the domains before comparing incompatible entries in %s (TLC #652)",
+    async (predicate) => {
+      const result = await check174(`Init == x = 0\nNext == (${predicate}) /\\ x' = x`);
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        1,
+      ]);
+    },
+  );
+
   it("reads SUBSET 1..2 as the power set of 1..2, where SANY 1.7.4 reads (SUBSET 1)..2", async () => {
     const result = await check174("Init == x \\in SUBSET 1..2\nNext == x' = x");
     expect([result.status, result.distinctStates]).toEqual(["success", 4]);
