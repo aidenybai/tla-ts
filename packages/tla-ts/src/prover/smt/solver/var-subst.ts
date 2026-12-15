@@ -130,8 +130,8 @@ export const replaceFreeVars = (
 };
 
 export const getFreeVarSorts = (manager: AstManager, expr: number, count: number) => {
-  // eslint-disable-next-line unicorn/no-new-array
-  const sorts: (number | undefined)[] = new Array(count);
+  const sorts: (number | undefined)[] = [];
+  for (let index = 0; index < count; index++) sorts.push(undefined);
   if (count === 0 || manager.freeVarBounds[expr] === 0) return sorts;
   const exprs = [expr];
   const deltas = [0];
