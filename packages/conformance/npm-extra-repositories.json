@@ -1658,5 +1658,10 @@
     "name": "lrucache-info-old",
     "repository": "https://github.com/isaacs/node-lru-cache.git",
     "commit": "d8a9a5bad057ff29b81ee536f97d195cb2cdd301"
+  },
+  {
+    "name": "hgi-proto-old",
+    "repository": "https://github.com/npm/hosted-git-info.git",
+    "commit": "d4cadbcb6743a605a7e77998f826cc917033507a"
   }
 ]

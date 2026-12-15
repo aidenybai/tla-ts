@@ -286938,4 +286938,108 @@ index 7771b45..5453621 100644
        }
 `,
   },
+  {
+    name: "hgi-proto-old",
+    version: "10.1.1",
+    file: "lib/from-url.js",
+    line: 48,
+    project: "hosted-git-info",
+    slug: "hosted-git-info-prototype-host",
+    title: "a repository url whose host names an object prototype member throws",
+    summary:
+      "the domain table that maps a host to a provider is a plain object, so a host name that the object prototype already provides answers the lookup with an inherited member instead of nothing, and the parser then reads a property of that member. A url for a host literally named constructor, tostring or valueof throws a type error out of the parser instead of being treated as an unknown host, which turns a caller supplied url into a crash. No CVE covers 10.1.1.",
+    example:
+      "the record parses a url whose host is the word constructor, then a github url, a shortcut url, an unknown host and the word tostring. On 10.1.1 the constructor url throws; with the record's patch it is an unknown host like any other, and the other four keep their results.",
+    cause:
+      "the host is read from a plain object, so an inherited member answers the lookup and the parser goes on to read a field of a function. The patch tests for an own property before using the table entry.",
+    action: "ParseBuiltinHost()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsUnknownHost",
+    property:
+      "the record parses five urls, and `keepsUnknownHost` requires the built in host name to be treated as an unknown host while the other four keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseBuiltinHost>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["lru-cache@11.2.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseBuiltinHost = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsUnknownHost = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const HostedGit = loaded.default ?? loaded;
+
+const parse = (url) => {
+  try {
+    return { threw: false, value: HostedGit.fromUrl(url) };
+  } catch (error) {
+    return { threw: true, value: undefined };
+  }
+};
+
+const builtin = parse("https://constructor/a/b");
+const leaked = builtin.threw;
+const fixedUpdate = parse("https://constructor/a/b");
+const fixed = !fixedUpdate.threw && fixedUpdate.value === undefined;
+
+const github = parse("https://github.com/npm/cli");
+const shortcut = parse("git+ssh://git@github.com/npm/cli.git");
+const unknown = parse("https://example.com/a/b");
+const tostring = parse("https://toString/a/b");
+
+const controls =
+  !github.threw &&
+  github.value !== undefined &&
+  github.value.project === "cli" &&
+  github.value.user === "npm" &&
+  !shortcut.threw &&
+  shortcut.value !== undefined &&
+  shortcut.value.project === "cli" &&
+  !unknown.threw &&
+  unknown.value === undefined &&
+  !tostring.threw &&
+  tostring.value === undefined;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/from-url.js b/lib/from-url.js
+index efc1247..7c7f664 100644
+--- a/lib/from-url.js
++++ b/lib/from-url.js
+@@ -47,5 +47,6 @@ module.exports = (giturl, opts, { gitHosts, protocols }) => {
+   const gitHostShortcut = gitHosts.byShortcut[parsed.protocol]
+-  const gitHostDomain = gitHosts.byDomain[parsed.hostname.startsWith('www.')
++  const domain = parsed.hostname.startsWith('www.')
+     ? parsed.hostname.slice(4)
+-    : parsed.hostname]
++    : parsed.hostname
++  const gitHostDomain = Object.hasOwn(gitHosts.byDomain, domain) ? gitHosts.byDomain[domain] : undefined
+   const gitHostName = gitHostShortcut || gitHostDomain
+`,
+  },
 ];
