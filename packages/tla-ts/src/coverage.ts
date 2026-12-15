@@ -49,6 +49,7 @@ import {
   getProductComponent,
   getStreamedElements,
   getValueNode,
+  hasSetCost,
   isChargedMember,
   isElementOf,
   isElementOfWith,
@@ -1205,7 +1206,7 @@ export const chargeSetOperation = (
     // TLC builds S \cap T and S \ T without a cost model, though their enumerators charge S's and T's.
     const costNode = operator === "\\cup" ? node : undefined;
     return result.kind === "SetOperation" &&
-      (costNode !== undefined || isCostedSet(coverage, left) || isCostedSet(coverage, right))
+      (costNode !== undefined || hasSetCost(coverage, left) || hasSetCost(coverage, right))
       ? markStreamedSet(
           createSetOperation(result.operator, result.left, result.right, {
             node: costNode,
@@ -1219,7 +1220,7 @@ export const chargeSetOperation = (
     if (!isReducibleSet(other)) {
       const unionNode = getValueNode(coverage, receiver);
       return result.kind === "SetOperation" &&
-        (unionNode !== undefined || isCostedSet(coverage, other))
+        (unionNode !== undefined || hasSetCost(coverage, other))
         ? markStreamedSet(
             createSetOperation(result.operator, result.left, result.right, {
               node: unionNode,
@@ -1365,10 +1366,8 @@ export const createFilterBaseEnumerator = (
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union" || set.kind === "Subset")
   ) {
-    const size = getKnownSize(set);
-    if (size === undefined) return undefined;
-    const draws = createEnumerator(coverage, set, size, false);
-    if (isMaterialized) draws.next();
+    const draws = getSetEnumerator(coverage, set);
+    if (isMaterialized) draws?.next();
     return draws;
   }
   const node = getValueNode(coverage, set);
@@ -1412,14 +1411,8 @@ const getKnownSize = (set: Value): number | undefined => {
       return getCardinality(set);
     }
     case "SetOperation": {
-      if (set.cost?.charges === undefined) return set.enumerated?.elements.length;
-      if (set.operator !== "\\cup") {
-        const drawn = getDrawnSet(set);
-        return getKnownSize(drawn) !== undefined &&
-          hasKnownSize(drawn === set.left ? set.right : set.left)
-          ? getStreamedElements(set).length
-          : undefined;
-      }
+      if (set.cost?.charges === undefined || set.operator !== "\\cup")
+        return set.enumerated?.elements.length;
       const leftSize = getKnownSize(set.left);
       const rightSize = getKnownSize(set.right);
       return leftSize === undefined || rightSize === undefined ? undefined : leftSize + rightSize;
@@ -1549,10 +1542,10 @@ const createIntersectionEnumerator = (
   if (!isDifference && isReducibleSet(set.right)) return undefined;
   const drawn = getDrawnSet(set);
   const other = drawn === set.left ? set.right : set.left;
-  const size = getKnownSize(drawn);
-  if (size === undefined || !hasKnownSize(other)) return undefined;
+  if (!hasKnownSize(other)) return undefined;
+  const enumerator = getSetEnumerator(coverage, drawn);
+  if (!enumerator) return undefined;
   const elements = getStreamedElements(drawn);
-  const enumerator = createEnumerator(coverage, drawn, size, false);
   let position = 0;
   return {
     next: () => {
@@ -1635,18 +1628,33 @@ export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value)
   return !hasMissing;
 };
 
-const chargeSetEnumeration = (coverage: Coverage, set: CostedSetValue) => {
+const getSetEnumerator = (coverage: Coverage, set: Value): ChargedEnumerator | undefined => {
+  if (
+    typeof set === "object" &&
+    set.kind === "SetOperation" &&
+    set.operator !== "\\cup" &&
+    set.cost?.charges !== undefined
+  )
+    return createIntersectionEnumerator(coverage, set);
   const size = getKnownSize(set);
-  if (size === undefined) return;
-  const enumerator = createEnumerator(coverage, set, size, false);
+  return size === undefined ? undefined : createEnumerator(coverage, set, size, false);
+};
+
+const chargeSetEnumeration = (coverage: Coverage, set: CostedSetValue) => {
+  if (set.kind === "SetOperation" && drainChargedSet(coverage, set, true) !== undefined)
+    return true;
+  const enumerator = getSetEnumerator(coverage, set);
+  if (!enumerator) return false;
   const limit =
-    set.kind === "Union" || set.kind === "SetOperation"
-      ? Math.min(size, getMaximumSetSize())
-      : size;
-  for (let position = 0; position <= limit; position++) enumerator.next();
-  if (size > limit) return;
+    set.kind === "Union" || set.kind === "SetOperation" ? getMaximumSetSize() : Infinity;
+  let size = 0;
+  while (enumerator.next()) {
+    if (size === limit) return true;
+    size++;
+  }
   const node = getValueNode(coverage, set);
   if (node !== undefined) coverage.secondary[node] += size;
+  return true;
 };
 
 const convertCharged = (
@@ -1664,10 +1672,7 @@ const convertCharged = (
     if (node !== undefined) coverage.secondary[node] += converted.elements.length;
     return converted;
   }
-  if (getKnownSize(set) !== undefined) {
-    chargeSetEnumeration(coverage, set);
-    return convert(set, isSortedRead);
-  }
+  if (chargeSetEnumeration(coverage, set)) return convert(set, isSortedRead);
   const converted = convert(set, isSortedRead);
   const size = converted.elements.length;
   const node = getValueNode(coverage, set);
@@ -1834,14 +1839,13 @@ export const chargeRandomSubset = (
   if (node !== undefined) coverage.values.set(subset, node);
 };
 
-export const chargeSize = (coverage: Coverage, set: Value): void => {
+const chargeSize = (coverage: Coverage, set: Value): void => {
   if (typeof set !== "object") return;
   switch (set.kind) {
     case "SetOperation":
     case "Union": {
       if (set.cost?.charges === undefined) return;
-      const isKnown = getChargedElements(coverage, set, () => getKnownSize(set)) !== undefined;
-      chargeSetEnumeration(coverage, set);
+      const isKnown = chargeSetEnumeration(coverage, set);
       set.cost.charges = undefined;
       if (isKnown) getCardinality(set);
       return;
@@ -2015,20 +2019,15 @@ export const chargeFunctionConstruction = (
   coverage: Coverage,
   node: number,
   sets: Value[],
-  isDrained?: boolean[],
   drawn?: number,
 ) => {
   const sizes = sets.map((set) => getCardinality(set));
   const advance = chargeBindings(
     sets.map((set, index) =>
-      isDrained?.[index]
+      typeof set === "object" &&
+      (set.kind === "FilteredSet" || set.kind === "SetOperation" || set.kind === "Union")
         ? createListEnumerator(coverage, getValueNode(coverage, set), sizes[index])
-        : createEnumerator(
-            coverage,
-            set,
-            sizes[index],
-            typeof set === "object" && set.kind === "FilteredSet",
-          ),
+        : createEnumerator(coverage, set, sizes[index], false),
     ),
   );
   const size = sizes.reduce((product, setSize) => product * setSize, 1);

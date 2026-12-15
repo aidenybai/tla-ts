@@ -12011,12 +12011,121 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "||||line 5, col 93 to line 5, col 100 of module M: 2",
       ],
     ],
+    [
+      "a union of a set of subsets",
+      "x' = [j \\in UNION {SUBSET {0}} |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 45 of module M: 2",
+        "|line 5, col 14 to line 5, col 45 of module M: 2:4",
+        "||line 5, col 21 to line 5, col 38 of module M: 2",
+        "|||line 5, col 27 to line 5, col 38 of module M: 2:18",
+        "||||line 5, col 28 to line 5, col 37 of module M: 2",
+      ],
+    ],
+    [
+      "a binary union with a repeated element",
+      "x' = [j \\in (SUBSET {0}) \\cup {{}} |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 49 of module M: 2",
+        "|line 5, col 14 to line 5, col 49 of module M: 2:4",
+        "||line 5, col 21 to line 5, col 42 of module M: 2",
+        "|||line 5, col 22 to line 5, col 31 of module M: 2",
+        "|||line 5, col 39 to line 5, col 42 of module M: 2:28",
+        "||||line 5, col 40 to line 5, col 41 of module M: 2",
+      ],
+    ],
+    [
+      "two parameters over one union",
+      "x' = LET D == UNION {SUBSET {0}} IN [j, k \\in D |-> 0]",
+      [
+        "line 5, col 9 to line 5, col 62 of module M: 2",
+        "|line 5, col 23 to line 5, col 40 of module M: 2",
+        "||line 5, col 29 to line 5, col 40 of module M: 2:32",
+        "|||line 5, col 30 to line 5, col 39 of module M: 2",
+        "|line 5, col 45 to line 5, col 62 of module M: 2:8",
+        "||line 5, col 55 to line 5, col 55 of module M: 2",
+      ],
+    ],
   ])(
     "charges a function's domain as TLC's FcnLambdaValue#toFcnRcd converts it under -coverage, for %s",
     async (_site, next, expected) => {
       expect(await getNextCoverageLines(next)).toEqual(expected);
     },
   );
+
+  it("stops at the first infinite parameter before charging a later union under -coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ([i \\in Nat, j \\in UNION {SUBSET (1..8)} |-> 0] @@ (1 :> 5))\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compute the number of elements in the overridden value Nat.`,
+    );
+  });
+
+  it("keeps the union in the fingerprint trace when sizing the second parameter fails", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = [i \\in {1}, j \\in (SUBSET (1..8)) \\cup {{}} |-> 0]\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      maxSetSize: 12,
+      coverage: 1,
+    });
+    expect(result.failure?.fingerprint?.reason).toBe(
+      "Attempted to construct a set with too many elements (>12).",
+    );
+    expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(["Apply"]);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(ToString(LET S == {g \\in SUBSET {x} : g # {x}} IN [j \\in S \\cap S |-> j]))",
+      "|||line 5, col 51 to line 5, col 60 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(LET S == {g \\in SUBSET {x} : g # {x}} IN Cardinality(S \\cap S))",
+      "||line 5, col 42 to line 5, col 51 of module M: 1:1",
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality(((SUBSET {0,1}) \\ (SUBSET {1})) \\X {0,1}))",
+      "||||line 5, col 40 to line 5, col 51 of module M: 1:7",
+    ],
+    [
+      "x' = x /\\ PrintT(Cardinality(((SUBSET {0,1}) \\cap (SUBSET {0})) \\cup (SUBSET {0})))",
+      "||||line 5, col 40 to line 5, col 51 of module M: 1:6",
+    ],
+  ])("counts the base set as TLC sizes the selection in %s", async (next, expected) => {
+    expect(await getNextCoverageLines(next)).toContain(expected);
+  });
+
+  it("counts both passes when ToString prints the same difference twice", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == ({v \\in SUBSET {0,1} : PrintT(v)}) \\ SUBSET {0} IN PrintT(<<ToString(S), ToString(S)>>)\nInv == TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      onPrint: (text) => prints.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(prints).toEqual([
+      "{}",
+      "{0}",
+      "{1}",
+      "{0, 1}",
+      "{}",
+      "{0}",
+      "{1}",
+      "{0, 1}",
+      '<<"{{1}, {0, 1}}", "{{1}, {0, 1}}">>',
+    ]);
+    expect(formatCoverage(result)?.at(-1)).toContain(
+      "||line 5, col 36 to line 5, col 47 of module M: 1:12",
+    );
+  });
 
   it("prints the domains of a function even when its first parameter is infinite", async () => {
     const result = await check({
@@ -12062,6 +12171,25 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     [
       "x=0 /\\ PrintT((\\E j \\in ((SUBSET {F}) \\cap (SUBSET {<<x>>})) : TRUE)) /\\ x'=1",
       ["1", "TRUE"],
+    ],
+    ["x=0 /\\ PrintT(Cardinality((SUBSET {F}) \\ (SUBSET {<<x>>}))) /\\ x'=1", ["1", "0"]],
+    ["x=0 /\\ PrintT(ToString((SUBSET {F}) \\ (SUBSET {<<x>>}))) /\\ x'=1", ["1", '"{}"']],
+    ["x=0 /\\ PrintT(Cardinality((SUBSET {F}) \\cap (SUBSET {<<x>>}))) /\\ x'=1", ["1", "2"]],
+    [
+      "x=0 /\\ PrintT(Cardinality(DOMAIN ([j \\in (UNION {((SUBSET {F}) \\cap (SUBSET {<<x>>}))}) |-> 0] @@ <<>>))) /\\ x'=1",
+      ["1", "2"],
+    ],
+    [
+      "x=0 /\\ (\\E j \\in {z \\in SUBSET (((SUBSET {F}) \\cap (SUBSET {<<x>>})) \\X {u \\in SUBSET {x} : u = {}}) : TRUE} : TRUE) /\\ x'=1",
+      ["1"],
+    ],
+    [
+      "x=0 /\\ (\\E D \\in {(SUBSET {F}) \\ (SUBSET {<<x>>})} : PrintT(<<Cardinality(D), Cardinality(D \\X {0})>>)) /\\ x'=1",
+      ["1", "<<0, 0>>"],
+    ],
+    [
+      "x=0 /\\ PrintT(Cardinality(((SUBSET {F}) \\ (SUBSET {<<x>>})) \\X {0,1})) /\\ x'=1",
+      ["1", "0"],
     ],
   ])("runs the function once during membership in %s under -coverage", async (next, expected) => {
     const prints: string[] = [];

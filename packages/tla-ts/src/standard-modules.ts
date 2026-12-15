@@ -48,6 +48,7 @@ import {
   createTuple,
   formatValue,
   getCardinality,
+  getChargedSet,
   getDomainLikeTlc,
   getFunctionClass,
   someStreamedElement,
@@ -464,7 +465,7 @@ const createFiniteSetsOperators = (version: TlcVersion) =>
           `Attempted to compute cardinality of the value\n${prettyPrint(formatValue(set))}`,
         );
       }
-      return getCardinality(set, version);
+      return getCardinality(set, version, getChargedSet(set)?.cost?.charges);
     }),
   ]);
 

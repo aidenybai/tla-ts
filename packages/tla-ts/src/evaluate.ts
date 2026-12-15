@@ -23,7 +23,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getJavaFailure, getKindString } from "./builtins";
+import { getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -45,7 +45,6 @@ import {
   chargeRandomSubset,
   chargeSetOperation,
   chargeRandomSetOfSubsets,
-  chargeSize,
   costCoverage,
   countArgumentTuple,
   countSelectorTuple,
@@ -126,7 +125,6 @@ import {
   markSortedSet,
   createWrittenRecord,
   createTuple,
-  drainChargedSet,
   formatValue,
   getParametersSize,
   getCardinality,
@@ -142,6 +140,7 @@ import {
   getLazySubsets,
   getStreamedElements,
   getValueNode,
+  hasSetCost,
   isCostedSet,
   hasLazyPart,
   normalizeShallowly,
@@ -1261,9 +1260,6 @@ const getBoundTupleLengths = (bounds: Bound[]) =>
         bound.pattern.kind === "Tuple" ? bound.pattern.names.length : undefined,
       );
 
-const hasSetCost = (coverage: Coverage, set: Value) =>
-  getValueNode(coverage, set) !== undefined || isCostedSet(coverage, set);
-
 const hasSetCosts = (coverage: Coverage, sets: Value[] | Value) => {
   if (!Array.isArray(sets)) return hasSetCost(coverage, sets);
   for (let index = 0; index < sets.length; index++) {
@@ -1284,16 +1280,8 @@ const getCostModel = (
   return {
     secondary: coverage.secondary,
     node,
-    startConversion: () => {
-      const sets = domains ?? [domain];
-      const isDrained = sets.map(
-        (set) =>
-          typeof set === "object" &&
-          (set.kind === "FilteredSet" || set.kind === "SetOperation") &&
-          drainChargedSet(coverage, set, true) !== undefined,
-      );
-      return () => chargeFunctionConstruction(coverage, node, sets, isDrained);
-    },
+    charges: coverage,
+    chargeConstruction: () => chargeFunctionConstruction(coverage, node, domains ?? [domain]),
   };
 };
 
@@ -3542,26 +3530,6 @@ const compileCoveredBuiltin = (
     return (context) => coverage.isMember(element(context), set(context)) === isIn;
   }
   if (
-    builtin.name === "Cardinality" &&
-    builtin.evaluateUnary &&
-    args.length === 1 &&
-    isValueArgument(args[0], environment)
-  ) {
-    const set = getEvaluator(args[0], environment);
-    const cardinality = builtin.evaluateUnary;
-    const signature = builtin.signature;
-    return (context) => {
-      const value = set(context);
-      const depth = setTrace.sets?.length ?? 0;
-      try {
-        chargeSize(coverage, value);
-      } catch (error) {
-        throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
-      }
-      return cardinality(value);
-    };
-  }
-  if (
     builtin.name === "RandomSetOfSubsets" &&
     args.length === 3 &&
     args.every((argument) => isValueArgument(argument, environment))
@@ -4104,7 +4072,7 @@ const compileFunctionConstruction = (
       const charge = (drawn?: number) => {
         const domains = getParameterDomains(bounds, domain);
         if (coverage.current >= 0 || hasSetCosts(coverage, domains ?? domain)) {
-          chargeFunctionConstruction(coverage, node, domains ?? [domain], undefined, drawn);
+          chargeFunctionConstruction(coverage, node, domains ?? [domain], drawn);
         }
       };
       const value = builder.buildCharged(domain, context, charge);

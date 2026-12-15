@@ -160,7 +160,8 @@ export interface ValueCostModel {
 }
 
 export interface CostModel extends ValueCostModel {
-  startConversion: () => () => void;
+  charges: ChargeTable;
+  chargeConstruction: () => void;
 }
 
 export interface LazyFunctionValue {
@@ -3299,7 +3300,8 @@ const describeUnenumerableSubsetBase = (value: SubsetValue) =>
 const getSubsetBaseSize = (
   value: SubsetValue,
   version: TlcVersion = isVersion174 ? "1.7.4" : "master",
-) => getCardinality(value.base, version);
+  charges?: ChargeTable,
+) => getCardinality(value.base, version, charges);
 
 const getSubsetBase = (value: SubsetValue) => {
   if (getSubsetBaseSize(value) === 0) return [];
@@ -3816,6 +3818,9 @@ export const getChargedSet = (value: Value): CostedSetValue | undefined => {
       return undefined;
   }
 };
+
+export const hasSetCost = (charges: ChargeTable, value: Value) =>
+  getValueNode(charges, value) !== undefined || isCostedSet(charges, value);
 
 export const isCostedSet = (charges: ChargeTable, value: Value) => {
   if (typeof value !== "object") return false;
@@ -4445,31 +4450,31 @@ const getChargedProduct = (charges: ChargeTable, value: Value) => {
   return product;
 };
 
-const isConvertedFilter = (value: Value) =>
-  typeof value === "object" && value.kind === "FilteredSet" && value.isCached === true;
-
-const isChargedUnion = (charges: ChargeTable, value: SetOperationValue): boolean =>
-  value.operator === "\\cup" &&
-  value.enumerated === undefined &&
-  (isPredicated(value) || isConvertedFilter(value.left) || isConvertedFilter(value.right)) &&
-  getValueNode(charges, value) !== undefined &&
-  isTlcEnumerable(value.left) &&
-  isTlcEnumerable(value.right) &&
-  !isBeyondSetBound(value.left) &&
-  !isBeyondSetBound(value.right) &&
-  isChargedPart(charges, value.left) &&
-  isChargedPart(charges, value.right);
-
 export const getDrawnSet = (value: SetOperationValue) =>
   value.operator === "\\" || isTlcEnumerable(value.left) ? value.left : value.right;
 
-const isChargedSelection = (charges: ChargeTable, value: SetOperationValue): boolean =>
-  value.enumerated === undefined &&
-  isTlcEnumerable(getDrawnSet(value)) &&
-  isChargedPart(charges, getDrawnSet(value));
+const isFilterOrSetOperation = (value: Value) =>
+  typeof value === "object" && (value.kind === "FilteredSet" || value.kind === "SetOperation");
 
-const isChargedOperation = (charges: ChargeTable, value: SetOperationValue) =>
-  value.operator === "\\cup" ? isChargedUnion(charges, value) : isChargedSelection(charges, value);
+const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boolean => {
+  if (value.enumerated !== undefined) return false;
+  if (value.operator !== "\\cup") {
+    const drawn = getDrawnSet(value);
+    return isTlcEnumerable(drawn) && isChargedPart(charges, drawn);
+  }
+  return (
+    (isPredicated(value) ||
+      isFilterOrSetOperation(value.left) ||
+      isFilterOrSetOperation(value.right)) &&
+    getValueNode(charges, value) !== undefined &&
+    isTlcEnumerable(value.left) &&
+    isTlcEnumerable(value.right) &&
+    !isBeyondSetBound(value.left) &&
+    !isBeyondSetBound(value.right) &&
+    isChargedPart(charges, value.left) &&
+    isChargedPart(charges, value.right)
+  );
+};
 
 const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (typeof value !== "object") return true;
@@ -4563,20 +4568,23 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
 };
 
 // TLC's isEmpty asks S \cup T, S \cap T, S \ T or { x \in S : p(x) } for its first element, which opens its enumerator.
-const isChargedEmpty = (charges: ChargeTable, value: Value): boolean => {
-  if (
-    typeof value !== "object" ||
-    (value.kind !== "SetOperation" &&
-      value.kind !== "FilteredSet" &&
-      value.kind !== "FunctionSet" &&
-      value.kind !== "RecordSet" &&
-      value.kind !== "ProductSet") ||
-    (value.kind === "FilteredSet"
-      ? getChargedFilterNode(charges, value) === undefined
-      : (value.kind !== "SetOperation" || value.operator === "\\cup") &&
-        getValueNode(charges, value) === undefined)
-  ) {
-    return isEmptySet(value);
+const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): boolean => {
+  if (!charges || typeof value !== "object") return isEmptySet(value);
+  switch (value.kind) {
+    case "SetOperation":
+      if (!isChargedOperation(charges, value)) return isEmptyLikeTlc(charges, value);
+      break;
+    case "FilteredSet":
+      if (getChargedFilterNode(charges, value) === undefined) return isEmptyLikeTlc(charges, value);
+      break;
+    case "RecordSet":
+    case "ProductSet":
+    case "FunctionSet":
+      break;
+    case "Union":
+      return isEmptyLikeTlc(charges, value);
+    default:
+      return isEmptySet(value);
   }
   const sets = setTrace.sets;
   sets?.push(value);
@@ -4584,7 +4592,7 @@ const isChargedEmpty = (charges: ChargeTable, value: Value): boolean => {
     value.kind === "SetOperation" || value.kind === "FilteredSet"
       ? getNextChargedElement(charges, openChargedPart(charges, value)) === undefined
       : value.kind === "FunctionSet"
-        ? !isEmptySet(value.domain) && isChargedEmpty(charges, value.range)
+        ? !isChargedEmpty(charges, value.domain) && isChargedEmpty(charges, value.range)
         : hasChargedEmptySet(charges, value.kind === "RecordSet" ? value.sets : value.factors);
   sets?.pop();
   return isEmpty;
@@ -5248,10 +5256,11 @@ const isEmptyComposite = (
 const getProductCardinality = (
   sets: Value[],
   version: TlcVersion | undefined,
+  charges: ChargeTable | undefined,
   describe: () => string,
 ) =>
   sets.reduce<number>((product, set) => {
-    const size = product * getCardinality(set, version);
+    const size = product * getCardinality(set, version, charges);
     if (size > MAXIMUM_INTEGER) throw createAttemptError(describe);
     return size;
   }, 1);
@@ -5278,7 +5287,11 @@ export const getIntervalSize = (low: number, high: number) => {
   return size;
 };
 
-export const getCardinality = (value: Value, version?: TlcVersion): number => {
+export const getCardinality = (
+  value: Value,
+  version?: TlcVersion,
+  charges?: ChargeTable,
+): number => {
   if (typeof value !== "object") throw createAttemptError(describeScalarCardinality, value);
   switch (value.kind) {
     case "ModelValue":
@@ -5300,21 +5313,27 @@ export const getCardinality = (value: Value, version?: TlcVersion): number => {
     case "ProductSet": {
       const sets = setTrace.sets;
       sets?.push(value);
-      const size = getCombinedCardinality(value, version);
+      const size = getCombinedCardinality(value, version, charges);
       sets?.pop();
       return size;
     }
+    case "SetOperation":
+    case "Union":
+      return charges
+        ? toChargedSet(value, true, toCachedSet).elements.length
+        : toCachedSet(value).elements.length;
     default:
+      if (charges && value.kind === "FilteredSet") drainChargedSet(charges, value, true);
       markSortedSet(value);
       return toCachedSet(value).elements.length;
   }
 };
 
 // TLC's FcnParams#size sizes each bound set in turn and never asks whether their product is empty.
-export const getParametersSize = (sets: Value[], version?: TlcVersion) => {
+export const getParametersSize = (sets: Value[], version?: TlcVersion, charges?: ChargeTable) => {
   let size = 1;
   for (let index = 0; index < sets.length; index++) {
-    size *= getCardinality(sets[index], version);
+    size *= getCardinality(sets[index], version, charges);
     if (size > MAXIMUM_INTEGER) return undefined;
   }
   return size;
@@ -5345,10 +5364,14 @@ const getLazyParameterDomains = (value: LazyFunctionValue) =>
     ? value.domain.factors
     : undefined;
 
-const getLazyDomainSize = (value: LazyFunctionValue, version?: TlcVersion) => {
+const getLazyDomainSize = (
+  value: LazyFunctionValue,
+  version?: TlcVersion,
+  charges?: ChargeTable,
+) => {
   const domains = getLazyParameterDomains(value);
-  if (!domains) return getCardinality(value.domain, version);
-  const size = getParametersSize(domains, version);
+  if (!domains) return getCardinality(value.domain, version, charges);
+  const size = getParametersSize(domains, version, charges);
   if (size === undefined) throw createParametersOverflowError(domains, value.source);
   return size;
 };
@@ -5356,21 +5379,22 @@ const getLazyDomainSize = (value: LazyFunctionValue, version?: TlcVersion) => {
 const getCombinedCardinality = (
   value: SubsetValue | CartesianProduct,
   version: TlcVersion | undefined,
+  charges: ChargeTable | undefined,
 ) => {
   switch (value.kind) {
     case "Subset": {
-      const size = getSubsetBaseSize(value, version);
+      const size = getSubsetBaseSize(value, version, charges);
       if (size >= 31) throw createAttemptError(describeOverflow, value);
       return 2 ** size;
     }
     case "FunctionSet": {
       if (version !== "1.7.4") {
-        if (isEmptySet(value.domain)) return 1;
-        if (isEmptySet(value.range)) return 0;
-        if (getCardinality(value.range, version) === 1) return 1;
+        if (isChargedEmpty(charges, value.domain)) return 1;
+        if (isChargedEmpty(charges, value.range)) return 0;
+        if (getCardinality(value.range, version, charges) === 1) return 1;
       }
-      const domainSize = getCardinality(value.domain, version);
-      const rangeSize = getCardinality(value.range, version);
+      const domainSize = getCardinality(value.domain, version, charges);
+      const rangeSize = getCardinality(value.range, version, charges);
       if (rangeSize <= 1) return domainSize === 0 ? 1 : rangeSize;
       let size = 1;
       for (let index = 0; index < domainSize; index++) {
@@ -5380,13 +5404,14 @@ const getCombinedCardinality = (
       return size;
     }
     case "RecordSet":
-      if (version !== "1.7.4" && isEmptySet(value)) return 0;
-      return getProductCardinality(value.sets, version, () => describeOverflow(value));
+      if (version !== "1.7.4" && isChargedEmpty(charges, value)) return 0;
+      return getProductCardinality(value.sets, version, charges, () => describeOverflow(value));
     case "ProductSet":
-      if (version !== "1.7.4" && isEmptySet(value)) return 0;
+      if (version !== "1.7.4" && isChargedEmpty(charges, value)) return 0;
       return getProductCardinality(
         value.factors,
         version,
+        charges,
         () =>
           `Overflow when computing the number of elements in ${prettyPrint(formatValue(value))}`,
       );
@@ -6152,11 +6177,9 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (value.enumerated) return value.enumerated;
     if (literalSort !== "none")
       throw new TlaEvaluationError("The set literal holds a lazy function");
-    const finishConversion = isCountedLazyFunction(value)
-      ? value.costModel.startConversion()
-      : undefined;
+    const model = isCountedLazyFunction(value) ? value.costModel : undefined;
     // TLC's FcnLambdaValue#toFcnRcd sizes its domain, which enumerates a filter under -maxSetSize, and then streams it.
-    getLazyDomainSize(value);
+    getLazyDomainSize(value, undefined, model?.charges);
     if (!isSetValue(value.domain)) {
       throw new TlaEvaluationError("The domains of formal parameters must be enumerable.");
     }
@@ -6167,7 +6190,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       ? getCopiedRange(value, domain)
       : domain.map((key) => value.apply(key));
     value.enumerated = createConstructedFunction(value.domain, domain, range);
-    finishConversion?.();
+    model?.chargeConstruction();
     return value.enumerated;
   }
   throw createAttemptError(describeNonFunction, value);
