@@ -272879,4 +272879,191 @@ index 1d06735b5ce..8fa25f93b27 100644
  
 `,
   },
+  {
+    name: "svelte-attr-old",
+    version: "5.61.1",
+    file: "packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js",
+    line: 243,
+    project: "svelte",
+    slug: "svelte-ssr-attribute-double-escape",
+    title: "a static attribute value is escaped at compile time and again at run time",
+    summary:
+      'the server compiler pre-escapes a static attribute value, and every caller that does not inline it into markup then escapes it a second time or compares the escaped string with state. A page server rendered by 5.61.1 shows `a&amp;b` in a textarea, marks no option selected for a bound select, renders no `checked` for a bound checkbox group and emits `class="a&amp;b on"`, so the wrong value is displayed and any form submitted before hydration sends it. No CVE covers 5.61.1.',
+    example:
+      "the record compiles and renders six components that carry an ampersand in a static attribute and checks what an HTML parser decodes, plus three ordinary renders. On 5.61.1 the class, style, textarea and option values all arrive double-escaped and the bound option is not selected; with the record's patch every value arrives as `a&b`, the option is selected, the checkbox is checked, and the three ordinary renders are unchanged.",
+    cause:
+      "the attribute builder returns an escaped literal because one caller inlines that literal straight into the markup, while the other callers pass the value to helpers that escape it themselves or compare it with component state. The patch returns the raw value and escapes only at the one site that inlines it, which is what leaves the other paths correct.",
+    action: "RenderSvelteSsr()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noDoubleEscapedAttribute",
+    property:
+      "the record renders a class directive, a style directive, a textarea, a bound select, a bound checkbox group and three ordinary components, and `noDoubleEscapedAttribute` requires the first five to carry the unescaped value while the ordinary renders keep theirs.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderSvelteSsr>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry.mjs",
+    dependencies: [
+      "@jridgewell/remapping@2.3.5",
+      "@jridgewell/sourcemap-codec@1.6.0",
+      "@sveltejs/acorn-typescript@1.0.13",
+      "acorn@8.19.2",
+      "aria-query@5.3.1",
+      "axobject-query@4.1.0",
+      "clsx@2.1.1",
+      "devalue@6.0.4",
+      "esm-env@1.2.2",
+      "esrap@2.4.2",
+      "is-reference@3.0.3",
+      "locate-character@3.0.0",
+      "magic-string@0.30.21",
+      "parse5@8.1.1",
+      "zimmerframe@1.1.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderSvelteSsr = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noDoubleEscapedAttribute = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { outputs } from "./module.js";
+
+const isDoubleEscaped = (value) => String(value).includes("&amp;");
+
+const leaked =
+  isDoubleEscaped(outputs.class_directive) ||
+  isDoubleEscaped(outputs.style_directive) ||
+  isDoubleEscaped(outputs.textarea) ||
+  isDoubleEscaped(outputs.select_value);
+
+const fixed =
+  outputs.class_directive === "a&b on" &&
+  outputs.style_directive === "color: a&b;" &&
+  outputs.textarea === "a&b" &&
+  outputs.select_value === "a&b" &&
+  outputs.select_selected.length === 1 &&
+  outputs.select_selected[0] === "a&b" &&
+  outputs.group_checked === true;
+
+const controls =
+  outputs.text === "a&b" &&
+  outputs.static_attribute === "a&b" &&
+  outputs.dynamic_attribute === "a&b";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
+index 3cebdf454..7bd94754a 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
+@@ -31,9 +31,3 @@ export function SlotElement(node, context) {
+ 		} else if (attribute.type === 'Attribute') {
+-			const value = build_attribute_value(
+-				attribute.value,
+-				context,
+-				optimiser.transform,
+-				false,
+-				true
+-			);
++			const value = build_attribute_value(attribute.value, context, optimiser.transform, false);
+ 
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
+index feef4bd1a..6328fb3ec 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
+@@ -90,9 +90,3 @@ export function SvelteBoundary(node, context) {
+ 	if (failed_attribute && !failed_snippet) {
+-		const failed_callee = build_attribute_value(
+-			failed_attribute.value,
+-			context,
+-			(expression) => expression,
+-			false,
+-			true
+-		);
++		const failed_callee = build_attribute_value(failed_attribute.value, context, (expression) => expression);
+ 
+@@ -116,9 +110,3 @@ export function SvelteBoundary(node, context) {
+ function build_pending_attribute_block(attribute, context) {
+-	const callee = build_attribute_value(
+-		attribute.value,
+-		context,
+-		(expression) => expression,
+-		false,
+-		true
+-	);
++	const callee = build_attribute_value(attribute.value, context, (expression) => expression);
+ 	const pending = b.call(callee, b.id('$$renderer'));
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
+index b0e086b7a..15df4be10 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
+@@ -92,9 +92,3 @@ export function build_inline_component(node, expression, context) {
+ 		} else if (attribute.type === 'Attribute') {
+-			const value = build_attribute_value(
+-				attribute.value,
+-				context,
+-				optimiser.transform,
+-				false,
+-				true
+-			);
++			const value = build_attribute_value(attribute.value, context, optimiser.transform, false);
+ 
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
+index 0d04a81f4..1d0935027 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
+@@ -253,3 +253,5 @@ export function build_element_attributes(node, context, transform) {
+ 					context.state.template.push(
+-						b.literal(\` \${name}="\${literal_value === true ? '' : String(literal_value)}"\`)
++						b.literal(
++							\` \${name}="\${literal_value === true ? '' : escape_html(String(literal_value), true)}"\`
++						)
+ 					);
+diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
+index 346622b66..d26f311d2 100644
+--- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
++++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
+@@ -220,12 +220,5 @@ export function prepend_block_marker(block, marker) {
+  * @param {boolean} trim_whitespace
+- * @param {boolean} is_component
+  * @returns {Expression}
+  */
+-export function build_attribute_value(
+-	value,
+-	context,
+-	transform,
+-	trim_whitespace = false,
+-	is_component = false
+-) {
++export function build_attribute_value(value, context, transform, trim_whitespace = false) {
+ 	if (value === true) {
+@@ -242,3 +235,3 @@ export function build_attribute_value(
+ 
+-			return b.literal(is_component ? data : escape_html(data, true));
++			return b.literal(data);
+ 		}
+`,
+  },
 ];

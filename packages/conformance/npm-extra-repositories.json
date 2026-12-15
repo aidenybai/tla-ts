@@ -1083,5 +1083,10 @@
     "name": "redis-map-old",
     "repository": "https://github.com/redis/node-redis.git",
     "commit": "522bf7a9851651e877e932107106326587433756"
+  },
+  {
+    "name": "svelte-attr-old",
+    "repository": "https://github.com/sveltejs/svelte.git",
+    "commit": "9aa1a82c3c3264611b8fa366ebd593a0d113cb93"
   }
 ]
