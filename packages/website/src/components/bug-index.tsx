@@ -22,6 +22,8 @@ interface BugIndexState {
   setTab: (tab: BugTab) => void;
   query: string;
   setQuery: (query: string) => void;
+  project: string | undefined;
+  setProject: (project: string | undefined) => void;
   matches: BugListing[];
 }
 
@@ -35,14 +37,19 @@ interface BugIndexRootProps {
 const BugIndexRoot = (props: BugIndexRootProps) => {
   const [tab, setTab] = useState<BugTab>("all");
   const [query, setQuery] = useState("");
+  const [project, setProject] = useState<string>();
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = props.bugs.filter((bug) => {
     const text = `${bug.project} ${bug.title} ${bug.summary}`.toLowerCase();
-    return (tab === "all" || bug.category === tab) && terms.every((term) => text.includes(term));
+    return (
+      (tab === "all" || bug.category === tab) &&
+      (project === undefined || bug.project === project) &&
+      terms.every((term) => text.includes(term))
+    );
   });
   return (
     <bugIndexContext.PartsContext
-      value={{ bugs: props.bugs, tab, setTab, query, setQuery, matches }}
+      value={{ bugs: props.bugs, tab, setTab, query, setQuery, project, setProject, matches }}
     >
       {props.children}
     </bugIndexContext.PartsContext>
@@ -72,6 +79,57 @@ const BugIndexTabs = () => {
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>
+  );
+};
+
+const CHART_ROWS = 8;
+const DOWNLOADS_FORMAT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+const BugIndexChart = () => {
+  const index = bugIndexContext.useParts();
+  const projects = [...Map.groupBy(index.bugs, (bug) => bug.project)]
+    .map((group) => ({
+      project: group[0],
+      count: group[1].length,
+      downloads: Math.max(...group[1].map((bug) => bug.downloads)),
+    }))
+    .sort((left, right) => right.downloads - left.downloads)
+    .slice(0, CHART_ROWS);
+  return (
+    <figure className="flex flex-col gap-3 text-sm">
+      <figcaption className="text-faint">
+        Weekly npm downloads of the most used packages with a bug
+      </figcaption>
+      <div className="grid grid-cols-[auto_1fr_auto] gap-x-4 gap-y-1 tabular-nums">
+        {projects.map((row) => (
+          <button
+            key={row.project}
+            type="button"
+            aria-pressed={index.project === row.project}
+            onClick={() =>
+              index.setProject(index.project === row.project ? undefined : row.project)
+            }
+            className="group col-span-3 grid cursor-pointer grid-cols-subgrid items-center py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
+          >
+            <span className="text-muted-foreground group-hover:text-foreground group-aria-pressed:text-foreground">
+              {row.project} <span className="text-faint">{row.count}</span>
+            </span>
+            <span className="h-2 bg-accent forced-colors:outline forced-colors:outline-[CanvasText]">
+              <span
+                style={{ width: `${(row.downloads / projects[0].downloads) * 100}%` }}
+                className="block h-full bg-muted-foreground group-hover:bg-foreground group-aria-pressed:bg-foreground forced-colors:bg-[CanvasText]"
+              />
+            </span>
+            <span className="text-right text-foreground">
+              {DOWNLOADS_FORMAT.format(row.downloads)}
+            </span>
+          </button>
+        ))}
+      </div>
+    </figure>
   );
 };
 
@@ -243,6 +301,7 @@ const BugIndexList = () => {
 
 export const BugIndex = {
   Root: BugIndexRoot,
+  Chart: BugIndexChart,
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   List: BugIndexList,
