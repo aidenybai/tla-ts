@@ -268042,4 +268042,371 @@ index 197413e..f84b20d 100644
                      ? outOfBoundsChar
 `,
   },
+  {
+    name: "jszip-backslash-old",
+    version: "3.10.2",
+    file: "lib/utils.js",
+    line: 329,
+    project: "jszip",
+    slug: "jszip-backslash-names",
+    title: "archive names are resolved on a forward slash only, so a Windows zip slips out",
+    summary:
+      "`loadAsync` sanitizes entry names by removing relative components, but it splits a name at forward slashes only, so a name written with backslashes - what Windows archive tools write - keeps its leading `..` components. An application that writes each entry with `path.join(destination, file.name)` then writes outside its destination on Windows, which is the escape the sanitizer exists to prevent. No CVE covers 3.10.2.",
+    example:
+      "the record loads an archive whose entries include `..\\..\\evil.txt`, `..\\up.txt` and `sub\\deep.txt` and checks where a Windows extraction would put each name. On 3.10.2 the two dot-dot entries land outside the destination; with the record's patch both are bare names inside it, and the ordinary entries, including one with a backslash in the middle, are unchanged.",
+    cause:
+      "the resolver splits the name at forward slashes although its own documentation allows either separator, so only forward-separated relative components are removed and the name keeps one that `path.join` resolves on Windows. The patch strips any leading dot-dot component followed by either separator before the existing resolution runs, which leaves every other name byte for byte the same.",
+    action: "LoadArchive()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsNameInsideTarget",
+    property:
+      "the record loads an archive with forward and backslash separators and checks each name against a Windows destination, and `keepsNameInsideTarget` requires every name to resolve inside the destination while the ordinary entries keep their contents.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <LoadArchive>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["lie@3.3.0", "pako@1.0.5", "readable-stream@2.3.6", "setimmediate@1.0.5"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const LoadArchive = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsNameInsideTarget = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const module_ = await import("./module.js");
+const JSZip = module_.default ?? module_;
+
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (let index = 0; index < buffer.length; index++) {
+    let byte = (crc ^ buffer[index]) & 0xff;
+    for (let bit = 0; bit < 8; bit++) {
+      byte = byte & 1 ? 0xedb88320 ^ (byte >>> 1) : byte >>> 1;
+    }
+    crc = (crc >>> 8) ^ byte;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function buildZip(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name);
+    const data = Buffer.from(entry.data);
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(0, 28);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+    central.writeUInt32LE(offset, 42);
+    locals.push(Buffer.concat([local, name, data]));
+    centrals.push(Buffer.concat([central, name]));
+    offset += local.length + name.length + data.length;
+  }
+  const central = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(central.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, central, end]);
+}
+
+const destination = "C:\\\\dest";
+const inside = (name) => {
+  const joined = path.win32.join(destination, name);
+  return joined === destination || joined.startsWith(destination + path.win32.sep);
+};
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "jszip-names-"));
+const result = { leaked: true, fixed: false, controls: false };
+
+try {
+  const zip = buildZip([
+    { name: "ok.txt", data: "ok" },
+    { name: "a/b/c.txt", data: "abc" },
+    { name: "../forward.txt", data: "fwd" },
+    { name: "..\\\\..\\\\evil.txt", data: "evil" },
+    { name: "..\\\\up.txt", data: "up" },
+    { name: "sub\\\\deep.txt", data: "deep" },
+  ]);
+  const loaded = await JSZip.loadAsync(zip, { createFolders: false });
+  const names = Object.keys(loaded.files);
+  const written = new Map();
+  for (const name of names) {
+    written.set(name, await loaded.files[name].async("string"));
+  }
+
+  const unsafe = names.filter((name) => !inside(name));
+
+  result.leaked = unsafe.length === 2;
+  result.fixed =
+    unsafe.length === 0 &&
+    names.includes("evil.txt") &&
+    names.includes("up.txt") &&
+    written.get("evil.txt") === "evil" &&
+    written.get("up.txt") === "up";
+  result.controls =
+    names.length === 6 &&
+    written.get("ok.txt") === "ok" &&
+    written.get("a/b/c.txt") === "abc" &&
+    written.get("forward.txt") === "fwd" &&
+    inside("sub\\\\deep.txt") &&
+    names.every((name) => typeof name === "string");
+} finally {
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+process.stdout.write(JSON.stringify(result) + "\\n");
+process.exit(0);
+`,
+    patch: `diff --git a/lib/utils.js b/lib/utils.js
+index 34c96a9..14a674f 100644
+--- a/lib/utils.js
++++ b/lib/utils.js
+@@ -328,2 +328,6 @@ exports.transformTo = function(outputType, input) {
+ exports.resolve = function(path) {
++    // "..\\" is the relative marker of a Windows path, which only splits
++    // on "\\": a name such as "..\\\\evil.txt" leaves the target directory.
++    var leadingRelative = /^\\.\\.[\\\\/]/;
++    while (leadingRelative.test(path)) path = path.slice(3);
+     var parts = path.split("/");
+`,
+  },
+  {
+    name: "unzipper-dotdot-old",
+    version: "0.12.5",
+    file: "lib/extract.js",
+    line: 25,
+    project: "unzipper",
+    slug: "unzipper-dotdot-prefix",
+    title: "every entry whose name starts with two dots is skipped",
+    summary:
+      "the zip slip guard compares the relative path against the two character prefix `..`, so a legal entry named `..leading.txt` is taken for an escape and skipped without a callback or an error. Extracting a normal archive silently loses that file and still reports success, and the same test runs in both the streaming and the directory extractor. No CVE covers 0.12.5.",
+    example:
+      "the record extracts an archive containing `ok.txt`, `sub/dir/deep.txt`, `..leading.txt`, `../escape.txt` and `sub/./dot.txt`. On 0.12.5 the first, second, fourth and fifth land where they belong and `..leading.txt` never appears; with the record's patch all five are extracted, and the escape still stays outside the destination.",
+    cause:
+      "the guard tests `rel.startsWith('..')` on the whole string rather than on its leading segment, and `path.relative` returns `..` only for an escape and `..` plus a separator for a parent, so a root-level name that merely begins with two dots is rejected with the escapes. The patch compares segments: `rel === '..'`, or `rel` beginning with `..` and the platform separator.",
+    action: "ExtractDotdotEntry()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsDotdotNames",
+    property:
+      "the record extracts an archive with a leading-dot-dot name, an escaping name and three ordinary entries, and `keepsDotdotNames` requires the legal one to be written while the escape stays outside and the others keep their contents.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ExtractDotdotEntry>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/Open/index.js",
+    dependencies: [
+      "@aws-sdk/client-s3@3.1190.0",
+      "bluebird@3.7.2",
+      "duplexer2@0.1.4",
+      "fs-extra@11.3.1",
+      "graceful-fs@4.2.12",
+      "node-int64@0.4.0",
+      "readable-stream@2.3.8",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ExtractDotdotEntry = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsDotdotNames = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const module_ = await import("./module.js");
+const Open = module_.default ?? module_;
+
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (let index = 0; index < buffer.length; index++) {
+    let byte = (crc ^ buffer[index]) & 0xff;
+    for (let bit = 0; bit < 8; bit++) {
+      byte = byte & 1 ? 0xedb88320 ^ (byte >>> 1) : byte >>> 1;
+    }
+    crc = (crc >>> 8) ^ byte;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function buildZip(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name);
+    const data = Buffer.from(entry.data);
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(0, 28);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+    central.writeUInt32LE(offset, 42);
+    locals.push(Buffer.concat([local, name, data]));
+    centrals.push(Buffer.concat([central, name]));
+    offset += local.length + name.length + data.length;
+  }
+  const central = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(central.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, central, end]);
+}
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "unzip-dots-"));
+const result = { leaked: true, fixed: false, controls: false };
+
+try {
+  const zip = buildZip([
+    { name: "ok.txt", data: "ok" },
+    { name: "sub/dir/deep.txt", data: "deep" },
+    { name: "..leading.txt", data: "dots" },
+    { name: "../escape.txt", data: "esc" },
+    { name: "sub/./dot.txt", data: "dot" },
+  ]);
+  const out = path.join(root, "out");
+  const directory = await Open.buffer(zip);
+  await directory.extract({ path: out });
+
+  const dotted = path.join(out, "..leading.txt");
+  result.leaked = !fs.existsSync(dotted);
+  result.fixed = fs.existsSync(dotted) && fs.readFileSync(dotted, "utf8") === "dots";
+  result.controls =
+    fs.readFileSync(path.join(out, "ok.txt"), "utf8") === "ok" &&
+    fs.readFileSync(path.join(out, "sub", "dir", "deep.txt"), "utf8") === "deep" &&
+    !fs.existsSync(path.join(root, "escape.txt")) &&
+    fs.readFileSync(path.join(out, "sub", "dot.txt"), "utf8") === "dot" &&
+    directory.files.length === 5 &&
+    fs.readdirSync(out).every((name) => ["..leading.txt", "ok.txt", "sub"].includes(name));
+} finally {
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+process.stdout.write(JSON.stringify(result) + "\\n");
+process.exit(0);
+`,
+    patch: `diff --git a/lib/Open/directory.js b/lib/Open/directory.js
+index 53ed12b..2c38a38 100644
+--- a/lib/Open/directory.js
++++ b/lib/Open/directory.js
+@@ -161,3 +161,3 @@ module.exports = function centralDirectory(source, options) {
+             const rel = path.relative(opts.path, extractPath);
+-            if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
++            if (rel === '' || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+               return;
+diff --git a/lib/extract.js b/lib/extract.js
+index 18cb4b4..399c8d3 100644
+--- a/lib/extract.js
++++ b/lib/extract.js
+@@ -24,3 +24,3 @@ function Extract (opts) {
+     const rel = path.relative(opts.path, extractPath);
+-    if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
++    if (rel === '' || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+       return cb();
+`,
+  },
 ];

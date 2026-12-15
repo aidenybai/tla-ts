@@ -908,5 +908,15 @@
     "name": "hent-surrogate-old",
     "repository": "https://github.com/mdevils/html-entities.git",
     "commit": "58d1635d40d858efd5b6540f7b62c3a382a35bf1"
+  },
+  {
+    "name": "jszip-backslash-old",
+    "repository": "https://github.com/Stuk/jszip.git",
+    "commit": "020fa3384c994f923123141bbeebae0c3a44dd0d"
+  },
+  {
+    "name": "unzipper-dotdot-old",
+    "repository": "https://github.com/ZJONSSON/node-unzipper.git",
+    "commit": "83bd089188b2f0088b9ed599eab463dbf427575e"
   }
 ]
