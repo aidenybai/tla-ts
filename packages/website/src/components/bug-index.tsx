@@ -115,7 +115,10 @@ const BugIndexChart = () => {
             className="group col-span-3 grid cursor-pointer grid-cols-subgrid items-center py-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint"
           >
             <span className="text-muted-foreground group-hover:text-foreground group-aria-pressed:text-foreground">
-              {row.project} <span className="text-faint">{row.count}</span>
+              {row.project}{" "}
+              <span className="text-faint">
+                {row.count} {row.count === 1 ? "bug" : "bugs"}
+              </span>
             </span>
             <span className="h-2 bg-accent forced-colors:outline forced-colors:outline-[CanvasText]">
               <span
