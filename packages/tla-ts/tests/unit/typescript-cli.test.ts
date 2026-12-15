@@ -224,6 +224,38 @@ describe("the CLI with TypeScript files", () => {
         expect(result.status).toBe(mode === "strict" ? 10 : 75);
       },
     );
+
+    it("keeps the limit exit code after a postcondition module prints a call", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "stream.ts"),
+        "export const openReadable = () => new ReadableStream({ start(controller) { controller.close(); } });\n",
+      );
+      writeFileSync(
+        join(directory, "calls.ts"),
+        'import { openReadable } from "./stream.ts";\nopenReadable();\n',
+      );
+      writeFileSync(
+        join(directory, "Log.tla"),
+        `---- MODULE Log ----
+EXTENDS TLC
+Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openReadable", arguments |-> <<>>])
+====
+`,
+      );
+      expect(runNode(directory, "calls.ts").status).toBe(0);
+      const result = runCli(directory, [
+        "-strictThrows",
+        "-postCondition",
+        "Log!Show",
+        "stream.ts",
+      ]);
+      expect(result.stdout).toContain('"openReadable throws: example"');
+      expect(result.stdout).toContain('function |-> "openReadable"');
+      expect(result.stdout).toContain("arguments |-> <<>>");
+      expect(result.stdout).toContain("tla-ts can't run the host's ReadableStream");
+      expect(result.status).toBe(75);
+    });
   });
 
   describe("names the type of each parameter whose values it can't list", () => {

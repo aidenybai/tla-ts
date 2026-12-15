@@ -572,7 +572,6 @@ const checkSpec = async (
       };
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
-      let hasReportedThrow = false;
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && ((keys) => getLearnedSpec(learnCompiled(keys))),
         answerHost: compiled?.answerHost,
@@ -627,13 +626,6 @@ const checkSpec = async (
             ? printer.printOutput
             : (text) => {
                 if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
-                if (
-                  text.startsWith("[") &&
-                  text.includes("function |->") &&
-                  text.includes("arguments |->")
-                ) {
-                  hasReportedThrow = true;
-                }
                 printer.printOutput(text);
               },
         source,
@@ -775,7 +767,9 @@ const checkSpec = async (
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
-      return !hasReportedThrow && stopMessage !== undefined && isLimitStop?.(stopMessage) === true
+      return !result.violation?.hasReportedThrow &&
+        stopMessage !== undefined &&
+        isLimitStop?.(stopMessage) === true
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
