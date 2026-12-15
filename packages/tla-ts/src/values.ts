@@ -3203,7 +3203,10 @@ export interface LazySubsets {
   indices: number[];
 }
 
-export const getLazySubsets = (value: Value): LazySubsets | undefined => {
+export const getLazySubsets = (
+  value: Value,
+  maximum = 2 ** MAXIMUM_BUILT_SUBSET_BASE,
+): LazySubsets | undefined => {
   if (typeof value !== "object" || value.kind !== "Subset" || isOverriddenSet(value.base)) {
     return undefined;
   }
@@ -3211,7 +3214,7 @@ export const getLazySubsets = (value: Value): LazySubsets | undefined => {
   sets?.push(value);
   const base = getSubsetBase(value);
   sets?.pop();
-  if (base.length <= MAXIMUM_BUILT_SUBSET_BASE) return undefined;
+  if (2 ** base.length <= maximum) return undefined;
   return { kind: "LazySubsets", base, costNode: value.cost?.node, cursor: -1, indices: [] };
 };
 
@@ -3574,15 +3577,9 @@ export const getStreamedSize = (set: Value): number | undefined => {
 // TLC streams a component into the product it collects, so the product fails past -maxSetSize before the component is built.
 const isStreamedPastBound = (set: Value) => (getStreamedSize(set) ?? 0) > getMaximumSetSize();
 
-const getPastBoundSubsets = (set: Value) => {
-  const subsets = getLazySubsets(set);
-  return subsets !== undefined && getLazySubsetCount(subsets) > getMaximumSetSize()
-    ? subsets
-    : undefined;
-};
-
 // TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
-const getCollectedComponent = (set: Value) => getPastBoundSubsets(set) ?? getUnboundedElements(set);
+const getCollectedComponent = (set: Value) =>
+  getLazySubsets(set, getMaximumSetSize()) ?? getUnboundedElements(set);
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
@@ -4120,8 +4117,11 @@ const openPart = (value: Value): ElementStream => {
     sets?.pop();
     return stream;
   }
+  if (value.kind === "Subset" && value.enumerated) {
+    return { kind: "List", elements: value.enumerated.elements, position: 0 };
+  }
   if (value.kind === "Subset" && isStreamedPastBound(value)) {
-    const subsets = getPastBoundSubsets(value);
+    const subsets = getLazySubsets(value, getMaximumSetSize());
     if (subsets) return { kind: "Subsets", subsets, position: 0 };
   }
   return openListPart(value);
