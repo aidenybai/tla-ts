@@ -111,18 +111,14 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     Object.getPrototypeOf(holder) === Object.prototype &&
     isDeferred(holder, key);
   const owners = new Map<object, unknown>();
-  const pool: object[] = [];
-  const pooled = new Set<object>();
+  const pool = new Set<object>();
   const owned: [value: unknown, owner: unknown][] = [[root, root]];
   while (owned.length > 0) {
     const [value, owner] = getPresent(owned.pop());
     if (typeof value !== "object" || value === null) continue;
     const known = owners.get(value);
     if (known !== undefined) {
-      if (known !== owner && !pooled.has(value)) {
-        pooled.add(value);
-        pool.push(value);
-      }
+      if (known !== owner) pool.add(value);
       continue;
     }
     owners.set(value, owner);
@@ -208,7 +204,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       return;
     }
     if ((counts.get(value) ?? 0) > 1) {
-      if (isSegment && !pooled.has(value)) localIds.set(value, localIds.size);
+      if (isSegment && !pool.has(value)) localIds.set(value, localIds.size);
       else sharedIds.set(value, sharedIds.size);
       stream.push(SHARED);
     }
@@ -287,8 +283,8 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       }
     }
   };
-  stream.push(pool.length);
-  for (let index = 0; index < pool.length; index++) write(pool[index]);
+  stream.push(pool.size);
+  for (const value of pool) write(value);
   write(root);
   isSegment = true;
   for (let segment = 0; segment < segments.length; segment++) {
