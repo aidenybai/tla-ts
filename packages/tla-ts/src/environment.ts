@@ -1768,6 +1768,13 @@ export const createEnvironment = (
           variables.includes(variable) ||
           parsed.constants.some((constant) => constant.name === variable) ||
           extendedConstants.some((constant) => constant.name === variable);
+        const position = variables.indexOf(variable);
+        if (
+          position !== -1 &&
+          variableLocations[position] === declaredVariables[position]?.location
+        ) {
+          variableLocations[position] = linked.variableLocations[index];
+        }
         if (isDeclared) continue;
         variables.push(variable);
         variableLocations.push(linked.variableLocations[index]);
