@@ -45,3 +45,17 @@ it("stops the first prover worker if the next worker cannot start", async () => 
   }
   await waitForExit(1);
 });
+
+it("stops the checker workers if the start message cannot be sent", async () => {
+  const waitForExit = watchWorkers();
+  const config = { ...tlaTs.parseConfig("INIT Init\nNEXT Next"), uncloneable: () => {} };
+  await expect(
+    tlaTs.check({
+      source: "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====",
+      config,
+      maxSetSize: 1_000_000,
+      workers: 2,
+    }),
+  ).rejects.toMatchObject({ name: "DataCloneError" });
+  await waitForExit(2);
+});
