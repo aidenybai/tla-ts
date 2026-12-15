@@ -14,10 +14,8 @@ export const getGraphRows = (search: Search) => {
   const finders = new Map<string, string>();
   for (const edge of search.edges) {
     const fromIndex = indexes.get(edge.fromId);
-    const toIndex = indexes.get(edge.toId);
-    const finder = finders.get(edge.toId);
-    if (fromIndex === undefined || toIndex === undefined || fromIndex >= toIndex) continue;
-    if (finder === undefined || fromIndex < (indexes.get(finder) ?? 0)) {
+    const earliest = indexes.get(finders.get(edge.toId) ?? edge.toId);
+    if (fromIndex !== undefined && earliest !== undefined && fromIndex < earliest) {
       finders.set(edge.toId, edge.fromId);
     }
   }

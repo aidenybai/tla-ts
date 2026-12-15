@@ -178,6 +178,13 @@ describe("the website reads TLC state graphs", () => {
       "utf8",
     );
 
+  it("keeps only the first occurrence of each call on a repeated edge", () => {
+    const graph = getSearch(readGraph("FailedInvariant"), "x = 3", () => undefined);
+    expect(graph.checkedStates.map((state) => state.call)).toEqual([undefined, "A", "B", "B"]);
+    expect(graph.edges.map((edge) => edge.calls)).toEqual([["A"], ["B"], ["A"], ["B"]]);
+    expect(graph.states.map((state) => state.text)).toEqual(["x = 0", "x = 1", "x = 3"]);
+  });
+
   it("lists the first path to the WaterJugs violation in discovery order", () => {
     const graph = getSearch(readGraph("WaterJugs"), "large = 4, small = 3", () => undefined);
     expect(graph.checkedStates).toHaveLength(14);
@@ -216,6 +223,35 @@ describe("the website reads TLC state graphs", () => {
 });
 
 describe("property: search", () => {
+  it("uses the earliest visible source only when a state has no recorded parent", () => {
+    const states = [
+      createState(0, undefined),
+      createState(1, undefined),
+      createState(2, undefined),
+      createState(3, 4),
+    ];
+    const graph = {
+      states,
+      listedStates: states,
+      checkedStates: [...states, createState(4, undefined)],
+      edges: [
+        { fromId: "1", toId: "2", calls: ["later"] },
+        { fromId: "0", toId: "2", calls: ["first"] },
+        { fromId: "2", toId: "0", calls: ["back"] },
+        { fromId: "0", toId: "3", calls: ["other"] },
+        { fromId: "4", toId: "3", calls: ["a"] },
+        { fromId: "4", toId: "3", calls: ["b"] },
+      ],
+    };
+    expect(getGraphRows(graph).rows.map((row) => [row.state.id, row.link])).toEqual([
+      ["0", "root"],
+      ["2", "chain"],
+      ["1", "root"],
+      ["3", "root"],
+    ]);
+    expect(getExploredSearch(graph).edges).toEqual([graph.edges[4], graph.edges[5]]);
+  });
+
   testProperty(
     "lists every state of a search once in the graph rows",
     property(search, (drawn) => {
