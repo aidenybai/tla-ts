@@ -544,6 +544,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const getInitialCounterExample = (node: TraceNode) =>
     createCounterExample(runtime, [toRecord(node.state)], [], undefined);
 
+  const shouldCheckCandidates = !is174 && (search.isConstrained || config.possible.length > 0);
   const satisfiesConstraints = (state: Value[], previous?: Value[]) => {
     if (!search.satisfiesConstraints(state, previous)) return false;
     search.trackStatePossible(state);
@@ -615,7 +616,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         return EXIT_STATUS.safetyViolation;
       }
       generatedNodes?.push(node);
-      if (is174 || satisfiesConstraints(state)) initialStates.push(node);
+      if (!shouldCheckCandidates || satisfiesConstraints(state)) initialStates.push(node);
     } catch (error) {
       return reportInitialException(error, state);
     }
@@ -785,7 +786,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         };
         return true;
       }
-      if (!is174 && !satisfiesConstraints(node.state, current.state)) return false;
+      if (shouldCheckCandidates && !satisfiesConstraints(node.state, current.state)) return false;
       if (keptSuccessors.length === getSetBound()) throw new TlaTooManyStatesError();
       if (coverage && coveredAction) coverage.secondary[coveredAction.node]++;
       keptSuccessors.push(node);
