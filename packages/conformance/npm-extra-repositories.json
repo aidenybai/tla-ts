@@ -533,5 +533,10 @@
     "name": "multer-orphan-old",
     "repository": "https://github.com/expressjs/multer.git",
     "commit": "4e8edf50dbb5ddec213b6253642cbc08ce0225a7"
+  },
+  {
+    "name": "next-svg-old",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "195cd6a714086ee0e442cb551da376ad71f37035"
   }
 ]

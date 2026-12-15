@@ -259449,4 +259449,129 @@ index ac912cc..2efa3a3 100644
            decrementPendingWrites()
 `,
   },
+  {
+    name: "next-svg-old",
+    version: "15.5.28",
+    file: "packages/next/src/server/image-optimizer.ts",
+    line: 328,
+    project: "next",
+    slug: "next-svg-content-type-bypass",
+    title: "an SVG that began with a comment was classified as AVIF",
+    summary:
+      "the AVIF and HEIC magic-number checks treated zero bytes as wildcards, so an SVG whose first bytes were the comment `<!--ftypavif-->` matched `ftyp` plus the `avif` brand and was labelled `image/avif`, letting it past the `dangerouslyAllowSVG: false` rejection (CVE-2026-119347).",
+    example:
+      "the record asks `detectContentType` about three buffers: `<!--ftypavif--><svg .../>`, a plain `<svg .../>`, and a real AVIF header. In 15.5.28 the forged file comes back as `image/avif`, so the image optimizer hands an SVG decoder input the application meant to refuse. In 15.5.29 the same buffer is `image/svg+xml`, and a real AVIF is still `image/avif`.",
+    cause:
+      "the check compared `[0, 0, 0, 0, 'f', 't', 'y', 'p', 'a', 'v', 'i', 'f']` with `!b || buffer[i] === b`, so the four leading zeros matched any bytes, and a text file with `ftypavif` at offset four qualified. The fix requires a real ISO BMFF `ftyp` box whose size is between 16 and the buffer length and checks the brand after it, as upstream 15.5.29 does.",
+    action: "detectType()",
+    observation: "misread",
+    actual: true,
+    expected: false,
+    invariant: "seesSvg",
+    property:
+      "the record detects the forged comment-prefixed SVG, a plain SVG and a real AVIF, and `seesSvg` requires the forged buffer to be SVG, the plain one to stay SVG, and the AVIF header to stay AVIF.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ misread = TRUE
+/\ svg = TRUE
+/\ avif = TRUE
+
+State 2: <detectType>
+/\ tested = TRUE
+/\ misread = TRUE
+/\ svg = TRUE
+/\ avif = TRUE`,
+    states: 2,
+    dependencies: ["@opentelemetry/api@1.10.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let misread = true;
+let svg = true;
+let avif = true;
+
+export const detectType = () => {
+  tested = true;
+  misread = outputs.misread === true;
+  svg = outputs.svg === true;
+  avif = outputs.avif === true;
+};
+
+export const seesSvg = () => !tested || (!misread && svg && avif);`,
+    record: `const forged = Buffer.from('<!--ftypavif--><svg xmlns="http://www.w3.org/2000/svg"></svg>');
+const plain = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+const avif = Buffer.concat([Buffer.from([0, 0, 0, 28]), Buffer.from("ftypavif"), Buffer.alloc(16)]);
+
+const { detectContentType } = await import("./package/build-bundle/image-optimizer.js");
+const forgedType = await detectContentType(forged);
+const plainType = await detectContentType(plain);
+const avifType = await detectContentType(avif);
+
+console.log(
+  JSON.stringify({
+    misread: forgedType === "image/avif",
+    svg: plainType === "image/svg+xml",
+    avif: avifType === "image/avif",
+  }),
+);
+`,
+    patch: `diff --git a/packages/next/src/server/image-optimizer.ts b/packages/next/src/server/image-optimizer.ts
+index f758eb86..2ef83efb 100644
+--- a/packages/next/src/server/image-optimizer.ts
++++ b/packages/next/src/server/image-optimizer.ts
+@@ -271,6 +271,26 @@ async function deleteFromCacheDir(cacheDir: string, cacheKey: string) {
+     })
+ }
+ 
++/**
++ * ISOBMFF files (AVIF, HEIC) start with an \`ftyp\` box: a 4-byte big-endian
++ * box size, the box type "ftyp", then the major brand. Validating the box
++ * size keeps text documents from matching the brand bytes at offset 4, e.g.
++ * an SVG starting with the XML comment \`<!--ftypavif-->\`.
++ */
++function hasFtypBox(buffer: Buffer, brand: number[]): boolean {
++  if (buffer.byteLength < 12) {
++    return false
++  }
++  const boxSize = buffer.readUInt32BE(0)
++  if (boxSize < 16 || boxSize > buffer.byteLength) {
++    return false
++  }
++  return (
++    [0x66, 0x74, 0x79, 0x70].every((b, i) => buffer[i + 4] === b) &&
++    brand.every((b, i) => buffer[i + 8] === b)
++  )
++}
++
+ /**
+  * Inspects the first few bytes of a buffer to determine if
+  * it matches the "magic number" of known file signatures.
+@@ -308,11 +328,7 @@ export async function detectContentType(
+   if ([0x3c, 0x73, 0x76, 0x67].every((b, i) => buffer[i] === b)) {
+     return SVG
+   }
+-  if (
+-    [0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66].every(
+-      (b, i) => !b || buffer[i] === b
+-    )
+-  ) {
++  if (hasFtypBox(buffer, [0x61, 0x76, 0x69, 0x66])) {
+     return AVIF
+   }
+   if ([0x00, 0x00, 0x01, 0x00].every((b, i) => buffer[i] === b)) {
+@@ -337,11 +353,7 @@ export async function detectContentType(
+   ) {
+     return JXL
+   }
+-  if (
+-    [0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63].every(
+-      (b, i) => !b || buffer[i] === b
+-    )
+-  ) {
++  if (hasFtypBox(buffer, [0x68, 0x65, 0x69, 0x63])) {
+     return HEIC
+   }
+   if ([0x25, 0x50, 0x44, 0x46, 0x2d].every((b, i) => buffer[i] === b)) {
+`,
+  },
 ];
