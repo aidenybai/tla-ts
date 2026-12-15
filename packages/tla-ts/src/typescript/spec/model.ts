@@ -5,12 +5,7 @@ import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import {
-  findUnnamedCommonJsExport,
-  getCommonJsExports,
-  getCommonJsFunctions,
-  isCast,
-} from "../context";
+import { getCommonJsExports, isCast } from "../context";
 import { getCompiledText, getDomDeclarations, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -610,15 +605,12 @@ const planModel = (
     ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
-  const commonJsExports = getCommonJsExports(file);
-  const commonJsFunctions = getCommonJsFunctions(file);
+  const commonJs = getCommonJsExports(file);
   const isCommonJs =
-    (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
+    (commonJs.locals.size > 0 || commonJs.functions.size > 0) &&
     getModuleFormat(fileName, text, system) === "commonjs";
   const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs"
-      ? findUnnamedCommonJsExport(file)
-      : undefined;
+    getModuleFormat(fileName, text, system) === "commonjs" ? commonJs.unnamed : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
@@ -708,7 +700,7 @@ const planModel = (
           ? getFunction(node.expression)
           : undefined;
   const listed = new Set([
-    ...commonJsExports.values(),
+    ...commonJs.locals.values(),
     ...file.statements.flatMap((statement) =>
       ts.isExportDeclaration(statement) &&
       statement.moduleSpecifier === undefined &&
@@ -793,16 +785,14 @@ const planModel = (
     }
   }
   const commonJsExported =
-    [...commonJsExports].find((entry) => exported.has(entry[1]))?.[0] ??
-    commonJsFunctions.find(
+    [...commonJs.locals].find((entry) => exported.has(entry[1]))?.[0] ??
+    [...commonJs.functions.values()].find(
       (commonJsFunction) =>
         !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
-    )?.name ??
+    )?.identifier.text ??
     "";
   for (const name of today.properties) {
-    const found = commonJsFunctions.find(
-      (commonJsFunction) => commonJsFunction.name === (bindings.get(name) ?? name),
-    );
+    const found = commonJs.functions.get(bindings.get(name) ?? name);
     if (found === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${name}`);
     }

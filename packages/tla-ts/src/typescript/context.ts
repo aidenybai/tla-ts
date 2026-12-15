@@ -51,7 +51,7 @@ export const skipCasts = (node: ts.Expression): ts.Expression =>
     ? skipCasts(node.expression)
     : node;
 
-export const isPlain = (node: FunctionNode) =>
+export const isPlain = (node: FunctionNode | ts.MethodDeclaration) =>
   node.asteriskToken === undefined &&
   !(node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
@@ -82,40 +82,12 @@ const hasModuleSyntax = (sourceFile: ts.SourceFile) =>
         )),
   );
 
-interface CommonJsAssignment {
-  name: ts.Identifier | undefined;
-  target: ts.Expression;
-  left: ts.Expression;
-  right: ts.Expression;
-}
-
-const getCommonJsAssignments = (sourceFile: ts.SourceFile) =>
-  hasModuleSyntax(sourceFile)
-    ? []
-    : sourceFile.statements.flatMap((statement): CommonJsAssignment[] => {
-        const expression = ts.isExpressionStatement(statement) ? statement.expression : undefined;
-        if (
-          expression === undefined ||
-          !ts.isBinaryExpression(expression) ||
-          expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken
-        ) {
-          return [];
-        }
-        const isExports = (node: ts.Expression) =>
-          (ts.isIdentifier(node) && node.text === "exports") ||
-          (ts.isPropertyAccessExpression(node) &&
-            ts.isIdentifier(node.expression) &&
-            node.expression.text === "module" &&
-            node.name.text === "exports");
-        const left = expression.left;
-        const right = skipCasts(expression.right);
-        if (isExports(left)) return [{ name: undefined, target: left, left, right }];
-        return ts.isPropertyAccessExpression(left) &&
-          ts.isIdentifier(left.name) &&
-          isExports(left.expression)
-          ? [{ name: left.name, target: left.expression, left, right }]
-          : [];
-      });
+const isExports = (node: ts.Expression) =>
+  (ts.isIdentifier(node) && node.text === "exports") ||
+  (ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "module" &&
+    node.name.text === "exports");
 
 interface CommonJsProperty {
   left: ts.Expression;
@@ -124,107 +96,115 @@ interface CommonJsProperty {
 }
 
 const getCommonJsProperties = (sourceFile: ts.SourceFile) => {
-  let isDetached = false;
-  let properties = new Map<string, CommonJsProperty>();
-  for (const assignment of getCommonJsAssignments(sourceFile)) {
-    const right = assignment.right;
-    const isBinding = ts.isIdentifier(assignment.target);
-    if (assignment.name !== undefined) {
-      if (!isBinding || !isDetached) {
-        properties.set(assignment.name.text, {
-          left: assignment.left,
-          identifier: assignment.name,
-          value: right,
-        });
+  const properties = new Map<string, CommonJsProperty>();
+  let whole: { left: ts.Expression; right: ts.Expression } | undefined;
+  for (const statement of sourceFile.statements) {
+    if (!ts.isExpressionStatement(statement)) continue;
+    const expression = statement.expression;
+    if (
+      !ts.isBinaryExpression(expression) ||
+      expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken
+    ) {
+      continue;
+    }
+    const left = expression.left;
+    const right = skipCasts(expression.right);
+    if (isExports(left)) {
+      whole = { left, right };
+      if (ts.isIdentifier(left)) continue;
+      properties.clear();
+      if (ts.isObjectLiteralExpression(right)) {
+        for (const property of right.properties) {
+          if (property.name !== undefined && ts.isIdentifier(property.name)) {
+            properties.set(property.name.text, {
+              left,
+              identifier: property.name,
+              value: property,
+            });
+          }
+        }
       }
       continue;
     }
-    isDetached = true;
-    if (isBinding) continue;
-    properties = new Map(
-      ts.isObjectLiteralExpression(right)
-        ? right.properties.flatMap((property) =>
-            property.name !== undefined && ts.isIdentifier(property.name)
-              ? [
-                  [
-                    property.name.text,
-                    { left: assignment.left, identifier: property.name, value: property },
-                  ] as const,
-                ]
-              : [],
-          )
-        : [],
-    );
+    if (
+      ts.isPropertyAccessExpression(left) &&
+      ts.isIdentifier(left.name) &&
+      isExports(left.expression) &&
+      (whole === undefined || !ts.isIdentifier(left.expression))
+    ) {
+      properties.set(left.name.text, { left, identifier: left.name, value: right });
+    }
   }
-  return properties;
+  return { properties, whole };
 };
 
-export const getCommonJsExports = (sourceFile: ts.SourceFile) =>
-  new Map(
-    [...getCommonJsProperties(sourceFile)].flatMap((entry): [string, string][] => {
-      const value = entry[1].value;
-      const local = ts.isShorthandPropertyAssignment(value)
-        ? value.name
-        : ts.isPropertyAssignment(value)
-          ? skipCasts(value.initializer)
-          : value;
-      return ts.isIdentifier(local) ? [[entry[0], local.text]] : [];
-    }),
-  );
+export interface CommonJsFunction {
+  label: string;
+  identifier: ts.Identifier;
+  tagged: ts.Node;
+  node: FunctionNode | ts.MethodDeclaration;
+  body: ts.ConciseBody;
+}
 
-export const getCommonJsFunctions = (sourceFile: ts.SourceFile) =>
-  [...getCommonJsProperties(sourceFile)].flatMap((entry) => {
-    const value = entry[1].value;
-    const node = ts.isMethodDeclaration(value)
-      ? value
-      : getFunction(ts.isPropertyAssignment(value) ? skipCasts(value.initializer) : value);
-    const body = node?.body;
-    return node !== undefined &&
-      body !== undefined &&
-      node.asteriskToken === undefined &&
-      !(node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)
-      ? [
-          {
-            name: entry[0],
-            label: ts.isExpression(value)
-              ? entry[1].left.getText()
-              : `${entry[1].left.getText()}.${entry[0]}`,
-            identifier: entry[1].identifier,
-            tagged: ts.isExpression(value) ? entry[1].left.parent.parent : value,
-            node,
-            body,
-          },
-        ]
-      : [];
-  });
+interface CommonJsExports {
+  locals: Map<string, string>;
+  functions: Map<string, CommonJsFunction>;
+  unnamed: ts.Expression | undefined;
+}
 
-export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
-  const called = new Set<ts.Node>(
-    getCommonJsFunctions(sourceFile).map((exported) => exported.node),
-  );
-  const isUncalled = (node: ts.Node): boolean =>
-    ts.isPropertyAssignment(node)
-      ? isUncalled(skipCasts(node.initializer))
-      : (ts.isFunctionLike(node) || ts.isAccessor(node)) && !called.has(node);
-  const whole = getCommonJsAssignments(sourceFile).findLast(
-    (assignment) => assignment.name === undefined,
-  );
-  return (
-    [...getCommonJsProperties(sourceFile).values()].find((property) => isUncalled(property.value))
-      ?.left ??
-    (whole !== undefined &&
+const getPropertyValue = (value: ts.Expression | ts.ObjectLiteralElementLike) =>
+  ts.isPropertyAssignment(value)
+    ? skipCasts(value.initializer)
+    : ts.isShorthandPropertyAssignment(value)
+      ? value.name
+      : value;
+
+export const getCommonJsExports = (sourceFile: ts.SourceFile): CommonJsExports => {
+  const locals = new Map<string, string>();
+  const functions = new Map<string, CommonJsFunction>();
+  let unnamed: ts.Expression | undefined;
+  if (hasModuleSyntax(sourceFile)) return { locals, functions, unnamed };
+  const assigned = getCommonJsProperties(sourceFile);
+  for (const [name, property] of assigned.properties) {
+    const value = getPropertyValue(property.value);
+    if (ts.isIdentifier(value)) {
+      locals.set(name, value.text);
+      continue;
+    }
+    const node = ts.isMethodDeclaration(value) ? value : getAnyFunction(value);
+    if (node?.body !== undefined && isPlain(node)) {
+      const isDirect = ts.isExpression(property.value);
+      functions.set(name, {
+        label: isDirect ? property.left.getText() : `${property.left.getText()}.${name}`,
+        identifier: property.identifier,
+        tagged: isDirect ? property.left.parent.parent : property.value,
+        node,
+        body: node.body,
+      });
+    } else if (ts.isFunctionLike(value)) {
+      unnamed ??= property.left;
+    }
+  }
+  const whole = assigned.whole;
+  if (
+    whole !== undefined &&
+    unnamed === undefined &&
     (ts.isFunctionLike(whole.right) ||
       (ts.isIdentifier(whole.right) && isFunctionName(sourceFile, whole.right.text)) ||
       (ts.isObjectLiteralExpression(whole.right) &&
         whole.right.properties.some(
           (property) =>
             !(property.name !== undefined && ts.isIdentifier(property.name)) &&
-            isUncalled(property),
+            ts.isFunctionLike(getPropertyValue(property)),
         )))
-      ? whole.left
-      : undefined)
-  );
+  ) {
+    unnamed = whole.left;
+  }
+  return { locals, functions, unnamed };
 };
+
+const hasCommonJsExports = (commonJs: CommonJsExports) =>
+  commonJs.locals.size > 0 || commonJs.functions.size > 0 || commonJs.unnamed !== undefined;
 
 const isPossiblyCallable = (declaration: ts.VariableDeclaration) => {
   const type = declaration.type;
@@ -247,10 +227,8 @@ export const getBoundNames = (name: ts.BindingName): ts.Identifier[] =>
         ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
       );
 
-export const hasExports = (sourceFile: ts.SourceFile) =>
-  getCommonJsExports(sourceFile).size > 0 ||
-  getCommonJsFunctions(sourceFile).length > 0 ||
-  findUnnamedCommonJsExport(sourceFile) !== undefined ||
+export const hasExports = (sourceFile: ts.SourceFile, commonJs = getCommonJsExports(sourceFile)) =>
+  hasCommonJsExports(commonJs) ||
   sourceFile.statements.some(
     (statement) =>
       ts.isExportAssignment(statement) ||
@@ -285,9 +263,7 @@ const isFunctionExportedByDefault = (sourceFile: ts.SourceFile, statement: ts.Ex
 };
 
 export const isScript = (sourceFile: ts.SourceFile) =>
-  getCommonJsExports(sourceFile).size === 0 &&
-  getCommonJsFunctions(sourceFile).length === 0 &&
-  findUnnamedCommonJsExport(sourceFile) === undefined &&
+  !hasCommonJsExports(getCommonJsExports(sourceFile)) &&
   sourceFile.statements.every(
     (statement) =>
       !(ts.isExportAssignment(statement) && isFunctionExportedByDefault(sourceFile, statement)) &&

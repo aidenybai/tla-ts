@@ -9,7 +9,7 @@ import { formatString } from "../../printer";
 import {
   type FunctionNode,
   getCommonJsExports,
-  getCommonJsFunctions,
+  type CommonJsFunction,
   getAnyFunction,
   getBoundNames,
   getFunction,
@@ -941,7 +941,8 @@ export const frameModel = (
     return ts.forEachChild(node, (child) => readsState(child, visited) || undefined) ?? false;
   };
   const helpers = declarations.filter((declared) => !isLet(declared));
-  const commonJsLocals = new Set(getCommonJsExports(sourceFile).values());
+  const commonJs = getCommonJsExports(sourceFile);
+  const commonJsLocals = new Set(commonJs.locals.values());
   const listed = new Set([
     ...declarations.flatMap((declared) => {
       const symbol = getSymbol(declared.identifier);
@@ -1000,10 +1001,8 @@ export const frameModel = (
         : `its signature ${shown}, which takes the most parameters, and which dual dispatches to by its predicate`;
     return { value, note, isArityDispatched: arity !== undefined };
   };
-  const getPropertyExport = (
-    exported: ReturnType<typeof getCommonJsFunctions>[number],
-  ): Exported => ({
-    name: exported.name,
+  const getPropertyExport = (exported: CommonJsFunction): Exported => ({
+    name: exported.identifier.text,
     declaration: exported.node,
     identifier: exported.identifier,
     node: exported.node,
@@ -1135,7 +1134,7 @@ export const frameModel = (
   const exported = [
     ...boundExported,
     ...reexported,
-    ...getCommonJsFunctions(sourceFile).map(getPropertyExport),
+    ...Array.from(commonJs.functions.values(), getPropertyExport),
   ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
   const unplainExported = helpers.flatMap((declared) => {
@@ -3804,7 +3803,7 @@ export const frameModel = (
   }
   return {
     isScript: called.length === 0,
-    exportCounts: hasExports(sourceFile)
+    exportCounts: hasExports(sourceFile, commonJs)
       ? {
           called: called.length,
           functions: exported.length + unplainExported.length,

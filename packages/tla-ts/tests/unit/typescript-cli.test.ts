@@ -3137,6 +3137,10 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     it.each([
       ["exports.tick = tick;\nexports.isBounded = isBounded;"],
       ["module.exports = { tick, isBounded };"],
+      ["exports.tick = () => 0;\nmodule.exports = { tick, isBounded };\nexports.tick = () => 0;"],
+      [
+        "module.exports.tick = tick;\nexports = {};\nexports.tick = () => 0;\nmodule.exports.isBounded = isBounded;",
+      ],
       ["module.exports = { tick: tick, isBounded: isBounded };"],
       ["exports.tick = () => tick();\nexports.isBounded = isBounded;"],
       ["module.exports = { tick() {\n  tick();\n}, isBounded };"],
