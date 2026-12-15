@@ -293703,4 +293703,382 @@ index 81f4f02..f128d35 100644
  }
 `,
   },
+  {
+    name: "cryptojs-base64-old",
+    version: "4.2.0",
+    file: "enc-base64.js",
+    line: 122,
+    project: "crypto-js",
+    slug: "crypto-js-base64-junk",
+    title: "base64 text wrapped across lines decodes to different bytes",
+    summary:
+      "the base64 reader treats every character outside the alphabet as a sextet of zero and still counts it in the group of four, so a line break in the middle of the text shifts every following character and the decoder returns different, longer bytes. A key that a mail wrapper broke into lines therefore decodes to the wrong key, and the ciphertext cannot be read by any other tool. No CVE covers 4.2.0.",
+    example:
+      "the record decodes a short string with one newline inside it, then ten controls including padded, unpadded and url alphabet text, a wrapped key and two digests. On 4.2.0 the newline shifts the bytes; with the record's patch the text decodes like the platform decoder, and the ten controls keep their bytes.",
+    cause:
+      "the reader looks up a character in the reverse map with no bounds check, and a missing entry shifts as zero while still consuming one of the four positions. The patch collects the sextets that exist and decodes four at a time, as the platform decoder and the url alphabet do.",
+    action: "ReadWrappedBase64()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noWrongBytes",
+    property:
+      "the record decodes eleven strings, and `noWrongBytes` requires the wrapped text to decode like the platform decoder while the padded, unpadded, url and wrapped key controls keep their bytes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadWrappedBase64>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadWrappedBase64 = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noWrongBytes = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const CryptoJS = loaded.default ?? loaded;
+
+const decodeHex = (base64Text) => CryptoJS.enc.Base64.parse(base64Text).toString(CryptoJS.enc.Hex);
+
+const decoded = decodeHex("aGVs\\nbG8=");
+const leaked = decoded !== "68656c6c6f";
+const fixed = decoded === "68656c6c6f";
+
+const controls =
+  decodeHex("aGVsbG8=") === "68656c6c6f" &&
+  decodeHex("aGVsbG8=\\n") === "68656c6c6f" &&
+  decodeHex("aGVsbG8gc29tZXRoaW5nIGxvbmdlcg==") === "68656c6c6f20736f6d657468696e67206c6f6e676572" &&
+  decodeHex("aGVsbG8") === "68656c6c6f" &&
+  decodeHex("MDEyMzQ1Njc4OWFiY2RlZg==") === "30313233343536373839616263646566" &&
+  CryptoJS.enc.Base64.stringify(CryptoJS.enc.Hex.parse("00ff7f")) === "AP9/" &&
+  CryptoJS.enc.Base64url.parse("-_8").toString(CryptoJS.enc.Hex) === "fbff" &&
+  CryptoJS.MD5("abc").toString() === "900150983cd24fb0d6963f7d28e17f72" &&
+  CryptoJS.SHA256("abc").toString() === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
+  CryptoJS.PBKDF2("password", "salt", { keySize: 2 }).toString() === "485fb4210c882c6b";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/enc-base64.js b/enc-base64.js
+index 0ffcd53..98fde63 100644
+--- a/enc-base64.js
++++ b/enc-base64.js
+@@ -119,8 +119,18 @@
+ 	      var nBytes = 0;
++	      var sextets = [];
+ 	      for (var i = 0; i < base64StrLength; i++) {
+-	          if (i % 4) {
+-	              var bits1 = reverseMap[base64Str.charCodeAt(i - 1)] << ((i % 4) * 2);
+-	              var bits2 = reverseMap[base64Str.charCodeAt(i)] >>> (6 - (i % 4) * 2);
+-	              var bitsCombined = bits1 | bits2;
+-	              words[nBytes >>> 2] |= bitsCombined << (24 - (nBytes % 4) * 8);
++	          var sextet = reverseMap[base64Str.charCodeAt(i)];
++	          if (sextet === undefined) {
++	              continue;
++	          }
++	          sextets.push(sextet);
++	      }
++	      for (var i = 0; i < sextets.length; i += 4) {
++	          var remaining = Math.min(4, sextets.length - i);
++	          var bits = sextets[i] << 18;
++	          if (remaining > 1) bits |= sextets[i + 1] << 12;
++	          if (remaining > 2) bits |= sextets[i + 2] << 6;
++	          if (remaining > 3) bits |= sextets[i + 3];
++	          for (var k = 0; k < remaining - 1; k++) {
++	              words[nBytes >>> 2] |= ((bits >>> (16 - k * 8)) & 0xff) << (24 - (nBytes % 4) * 8);
+ 	              nBytes++;
+`,
+  },
+  {
+    name: "cryptojs-pkcs7-old",
+    version: "4.2.0",
+    file: "cipher-core.js",
+    line: 433,
+    project: "crypto-js",
+    slug: "crypto-js-pkcs7-unpad",
+    title: "a tampered ciphertext decrypts without error to the wrong plaintext",
+    summary:
+      "the padding reader takes the last decrypted byte as a length and removes that many bytes without checking either the bound or the bytes themselves, so one flipped bit in the last block decrypts without an error to a plaintext of the wrong length. The stored length can even go negative, and a caller that trusts the result accepts modified data as genuine. No CVE covers 4.2.0.",
+    example:
+      "the record decrypts a known ciphertext, then the same ciphertext with its last bit flipped, then eight controls including a message that ends on a block boundary and one that is empty. On 4.2.0 the tampered text is accepted with a negative length; with the record's patch it is refused, and the eight controls keep their text.",
+    cause:
+      "the reader masks the last byte but never compares it with the block size or with the padding bytes. The patch bounds the length by the block size and checks every padding byte.",
+    action: "DecryptTamperedCiphertext()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noAcceptedTampering",
+    property:
+      "the record decrypts ten texts, and `noAcceptedTampering` requires the tampered ciphertext to be refused while the untouched, boundary, empty, utf-8, triple des and no padding controls keep their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecryptTamperedCiphertext>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecryptTamperedCiphertext = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noAcceptedTampering = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const CryptoJS = loaded.default ?? loaded;
+const nodeCrypto = await import("node:crypto");
+
+const key = CryptoJS.enc.Hex.parse("000102030405060708090a0b0c0d0e0f");
+const iv = CryptoJS.enc.Hex.parse("0f0e0d0c0b0a09080706050403020100");
+const cfg = { iv: iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 };
+
+function decrypt(cipherHex) {
+  const words = CryptoJS.enc.Hex.parse(cipherHex);
+  return CryptoJS.AES.decrypt({ ciphertext: words }, key, cfg).toString(CryptoJS.enc.Utf8);
+}
+
+const plainText = "transfer 100 to bob";
+const cipherHex = "fa5627d771130f2a67007f985254b60461198fafe5c13de45f9b7c3b5d61ec63";
+const tamperedHex = "fa5627d771130f2a67007f985254b60461198fafe5c13de45f9b7c3b5d61ec62";
+
+let isAccepted = true;
+let plaintext = "";
+try {
+  plaintext = decrypt(tamperedHex);
+} catch (error) {
+  isAccepted = false;
+}
+const leaked = isAccepted && plaintext !== plainText;
+const fixed = !isAccepted;
+
+const nodeCipher = nodeCrypto.createCipheriv(
+  "aes-128-cbc",
+  Buffer.from("000102030405060708090a0b0c0d0e0f", "hex"),
+  Buffer.from("0f0e0d0c0b0a09080706050403020100", "hex"),
+);
+const nodeCipherHex = Buffer.concat([nodeCipher.update(plainText), nodeCipher.final()]).toString("hex");
+const tripleDesKey = CryptoJS.enc.Hex.parse("0123456789abcdeffedcba987654321089abcdef01234567");
+const tripleDesIv = CryptoJS.enc.Hex.parse("0102030405060708");
+const tripleDesCfg = { iv: tripleDesIv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.Pkcs7 };
+const tripleDesPlain = CryptoJS.TripleDES.decrypt(
+  { ciphertext: CryptoJS.TripleDES.encrypt("abcdef", tripleDesKey, tripleDesCfg).ciphertext },
+  tripleDesKey,
+  tripleDesCfg,
+).toString(CryptoJS.enc.Utf8);
+
+const controls =
+  decrypt(cipherHex) === plainText &&
+  nodeCipherHex === cipherHex &&
+  decrypt(nodeCipherHex) === plainText &&
+  decrypt("ff14dbe405cc0ee24d0de41289f0fc988680054fc9016bbf4f4067cd27826cdb") === "0123456789abcdef" &&
+  decrypt("efddc425a6fa0c5f25e444092eb0f503") === "" &&
+  CryptoJS.AES.decrypt(
+    { ciphertext: CryptoJS.AES.encrypt("日本語 héllo", key, cfg).ciphertext },
+    key,
+    cfg,
+  ).toString(CryptoJS.enc.Utf8) === "日本語 héllo" &&
+  tripleDesPlain === "abcdef" &&
+  CryptoJS.AES.decrypt(
+    { ciphertext: CryptoJS.enc.Hex.parse(cipherHex) },
+    key,
+    { iv: iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.NoPadding },
+  ).toString(CryptoJS.enc.Hex) ===
+    "7472616e736665722031303020746f20626f620d0d0d0d0d0d0d0d0d0d0d0d0d";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/cipher-core.js b/cipher-core.js
+index 903f462..5b77e62 100644
+--- a/cipher-core.js
++++ b/cipher-core.js
+@@ -430,5 +430,14 @@
+ 	         */
+-	        unpad: function (data) {
++	        unpad: function (data, blockSize) {
+ 	            // Get number of padding bytes from last byte
+ 	            var nPaddingBytes = data.words[(data.sigBytes - 1) >>> 2] & 0xff;
++	            var maxPaddingBytes = blockSize ? blockSize * 4 : data.sigBytes;
++	            if (nPaddingBytes < 1 || nPaddingBytes > maxPaddingBytes) {
++	                throw new Error('Invalid PKCS #7 padding');
++	            }
++	            for (var i = data.sigBytes - nPaddingBytes; i < data.sigBytes; i++) {
++	                if (((data.words[i >>> 2] >>> (24 - (i % 4) * 8)) & 0xff) !== nPaddingBytes) {
++	                    throw new Error('Invalid PKCS #7 padding');
++	                }
++	            }
+ 
+@@ -506,3 +515,3 @@
+ 	                // Unpad data
+-	                padding.unpad(finalProcessedBlocks);
++	                padding.unpad(finalProcessedBlocks, this.blockSize);
+ 	            }
+`,
+  },
+  {
+    name: "bcryptjs-legacy-old",
+    version: "3.0.3",
+    file: "index.js",
+    line: 229,
+    project: "bcryptjs",
+    slug: "bcryptjs-legacy-hash-length",
+    title: "bcryptjs rejects the correct password for its own original revision hashes",
+    summary:
+      "the library writes a fifty nine character hash for a salt carrying the original revision, then every check refuses anything that is not exactly sixty characters, so it cannot verify a hash it just produced. An account whose stored hash carries that revision fails every login with the right password, and reading the salt throws. No CVE covers 3.0.3.",
+    example:
+      "the record hashes a password with an original revision salt and checks it through the synchronous, asynchronous and salt paths, then nine controls across the other revisions. On 3.0.3 all three checks refuse the hash; with the record's patch they accept it, and the modern, wrong password, prefix and test vector controls keep their results.",
+    cause:
+      "the original revision has no revision letter, so the salt, rounds and hash add up to one character less, while three verification paths hardcode sixty. The patch measures the hash from the revision it carries and takes the salt as everything before the last thirty one characters.",
+    action: "VerifyLegacyHash()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noRejectedPassword",
+    property:
+      "the record checks twelve hashes, and `noRejectedPassword` requires the original revision hash to verify through all three paths while the other revisions, the wrong password and the published test vector keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <VerifyLegacyHash>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const VerifyLegacyHash = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noRejectedPassword = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { hashSync, compareSync, compare, getSalt } = loaded;
+
+const password = "correct horse battery staple";
+const salt = "$2$04$abcdefghijklmnopqrstuu";
+const hash = hashSync(password, salt);
+
+const syncMatch = compareSync(password, hash);
+let asyncMatch = false;
+try {
+  asyncMatch = await compare(password, hash);
+} catch (error) {
+  asyncMatch = false;
+}
+let saltMatch = false;
+try {
+  saltMatch = getSalt(hash) === salt;
+} catch (error) {
+  saltMatch = false;
+}
+
+const leaked = !syncMatch && !asyncMatch && !saltMatch;
+const fixed = syncMatch && asyncMatch && saltMatch;
+
+const modern = hashSync(password, "$2b$04$abcdefghijklmnopqrstuu");
+
+const controls =
+  compareSync(password, modern) === true &&
+  (await compare(password, modern)) === true &&
+  compareSync("wrong password", modern) === false &&
+  (await compare("wrong password", modern)) === false &&
+  compareSync(password, hashSync(password, "$2a$04$abcdefghijklmnopqrstuu")) === true &&
+  compareSync(password, hashSync(password, "$2y$04$abcdefghijklmnopqrstuu")) === true &&
+  getSalt(modern) === "$2b$04$abcdefghijklmnopqrstuu" &&
+  compareSync(password, modern.substring(0, 58)) === false &&
+  hashSync("abc", "$2a$06$If6bvum7DFjUnE9p2uDeDu") ===
+    "$2a$06$If6bvum7DFjUnE9p2uDeDu0YHzrHM6tf.iqN8.yx.jNN1ILEf7h0i";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 4a19b3d..67b34b3 100644
+--- a/index.js
++++ b/index.js
+@@ -225,2 +225,6 @@ function safeStringCompare(known, unknown) {
+  */
++function hashLength(hash) {
++  return hash.charAt(2) === "$" ? 59 : 60;
++}
++
+ export function compareSync(password, hash) {
+@@ -228,3 +232,3 @@ export function compareSync(password, hash) {
+     throw Error("Illegal arguments: " + typeof password + ", " + typeof hash);
+-  if (hash.length !== 60) return false;
++  if (hash.length !== hashLength(hash)) return false;
+   return safeStringCompare(
+@@ -258,3 +262,3 @@ export function compare(password, hashValue, callback, progressCallback) {
+     }
+-    if (hashValue.length !== 60) {
++    if (hashValue.length !== hashLength(hashValue)) {
+       nextTick(callback.bind(this, null, false));
+@@ -264,3 +268,3 @@ export function compare(password, hashValue, callback, progressCallback) {
+       password,
+-      hashValue.substring(0, 29),
++      hashValue.substring(0, hashValue.length - 31),
+       function (err, comp) {
+@@ -310,5 +314,7 @@ export function getSalt(hash) {
+     throw Error("Illegal arguments: " + typeof hash);
+-  if (hash.length !== 60)
+-    throw Error("Illegal hash length: " + hash.length + " != 60");
+-  return hash.substring(0, 29);
++  if (hash.length !== hashLength(hash))
++    throw Error(
++      "Illegal hash length: " + hash.length + " != " + hashLength(hash),
++    );
++  return hash.substring(0, hash.length - 31);
+ }
+`,
+  },
 ];

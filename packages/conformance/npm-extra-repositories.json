@@ -1918,5 +1918,20 @@
     "name": "fuse-inverse-old",
     "repository": "https://github.com/krisk/Fuse.git",
     "commit": "45bac9fe2e71fe8c680c861a35a8b226c4ae6d5a"
+  },
+  {
+    "name": "cryptojs-base64-old",
+    "repository": "https://github.com/brix/crypto-js.git",
+    "commit": "808f499ec789fcd68416328a40b8735a5c962116"
+  },
+  {
+    "name": "cryptojs-pkcs7-old",
+    "repository": "https://github.com/brix/crypto-js.git",
+    "commit": "808f499ec789fcd68416328a40b8735a5c962116"
+  },
+  {
+    "name": "bcryptjs-legacy-old",
+    "repository": "https://github.com/dcodeIO/bcrypt.js.git",
+    "commit": "1211e9a2213e0b3ee232a204b3ce899beebce31a"
   }
 ]
