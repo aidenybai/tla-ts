@@ -928,5 +928,10 @@
     "name": "datefns-offset-old",
     "repository": "https://github.com/date-fns/date-fns.git",
     "commit": "cd53d2538cfa318404eff7ade6449b49bf34562e"
+  },
+  {
+    "name": "tar-symlink-old",
+    "repository": "https://github.com/isaacs/node-tar.git",
+    "commit": "15b8357d818a02909026351858626844dc22ee33"
   }
 ]

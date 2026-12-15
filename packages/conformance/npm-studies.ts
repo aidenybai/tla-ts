@@ -268653,4 +268653,160 @@ index 6e14711..604b7cc 100644
  }
 `,
   },
+  {
+    name: "tar-symlink-old",
+    version: "8.1.8",
+    file: "src/unpack.ts",
+    line: 258,
+    project: "tar",
+    slug: "tar-absolute-symlink",
+    title: "an absolute symlink target has its root removed, so the link lands broken",
+    summary:
+      "unpacking an entry whose link target is an absolute path rewrites that target by stripping its leading slash, so `l -> /etc/hosts` becomes `l -> etc/hosts`, a link relative to the extraction directory that points at nothing. The same rule rewrites the entry its own `c` just wrote, so a create-then-extract round trip silently changes what the archive says. No CVE covers 8.1.8.",
+    example:
+      "the record builds an archive with one absolute symlink, one relative symlink and one file, extracts it and reads the links back. On 8.1.8 the absolute link comes out as `etc/hosts`; with the record's patch it keeps `/etc/hosts`, and the relative link and the file content are unchanged.",
+    cause:
+      "the root-stripping pass that protects file names from leaving the extraction directory is applied to `linkpath` as well, where the root is part of the target rather than of the archive name. The patch skips the stripping for a `SymbolicLink` target and stops the link walk at a target that lies outside the extraction directory, since its own ancestors are not the archive's to check.",
+    action: "ExtractSymlink()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsAbsoluteTarget",
+    property:
+      "the record extracts an archive with an absolute symlink, a relative symlink and a file, and `keepsAbsoluteTarget` requires the absolute target to survive while the relative link and the file round trip unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ExtractSymlink>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ExtractSymlink = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsAbsoluteTarget = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import fs from "node:fs";
+import fsPromises from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+const tar = await import("./module.js").then((loaded) => loaded.default ?? loaded);
+
+function checksum(block) {
+  let sum = 8 * 32;
+  for (let index = 0; index < 512; index++) {
+    sum += index >= 148 && index < 156 ? 0 : block[index];
+  }
+  return sum;
+}
+
+function header(name, type, size, linkname) {
+  const block = Buffer.alloc(512);
+  block.write(name, 0, 100, "utf8");
+  block.write("000644 \\0", 100, 8);
+  block.write("000000 \\0", 108, 8);
+  block.write("000000 \\0", 116, 8);
+  block.write(size.toString(8).padStart(11, "0") + " ", 124, 12);
+  block.write("00000000000 ", 136, 12);
+  block.fill(0x20, 148, 156);
+  block.write(type, 156, 1);
+  if (linkname) block.write(linkname, 157, 100);
+  block.write("ustar\\0", 257, 6);
+  block.write("00", 263, 2);
+  block.write("000000\\0", 329, 7);
+  block.write("000000\\0", 337, 7);
+  block.write(checksum(block).toString(8).padStart(6, "0") + "\\0 ", 148, 8);
+  return block;
+}
+
+function pad(length) {
+  const rest = length % 512;
+  return rest === 0 ? Buffer.alloc(0) : Buffer.alloc(512 - rest);
+}
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "tar-symlink-"));
+const result = { leaked: true, fixed: false, controls: false };
+
+try {
+  const body = Buffer.from("content");
+  const chunks = [
+    header("absolute-link", "2", 0, "/etc/hosts"),
+    header("relative-link", "2", 0, "file.txt"),
+    header("file.txt", "0", body.length),
+    body,
+    pad(body.length),
+    Buffer.alloc(1024),
+  ];
+  const file = path.join(root, "a.tar");
+  fs.writeFileSync(file, Buffer.concat(chunks));
+
+  const out = path.join(root, "out");
+  fs.mkdirSync(out);
+  await tar.x({ file, cwd: out, fs: fsPromises });
+
+  const absolute = fs.readlinkSync(path.join(out, "absolute-link"));
+  const relative = fs.readlinkSync(path.join(out, "relative-link"));
+
+  result.leaked = absolute === "etc/hosts";
+  result.fixed = absolute === "/etc/hosts";
+  result.controls =
+    relative === "file.txt" &&
+    fs.readFileSync(path.join(out, "file.txt"), "utf8") === "content";
+} finally {
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+process.stdout.write(JSON.stringify(result) + "\\n");
+process.exit(0);
+`,
+    patch: `diff --git a/src/unpack.ts b/src/unpack.ts
+index 5830406..21d41f8 100644
+--- a/src/unpack.ts
++++ b/src/unpack.ts
+@@ -257,3 +257,6 @@ export class UnpackBase<
+ 
+-    if (root) {
++    // A symbolic link target is a path in the extracted tree, not in
++    // the archive, so its root is a real root: \`/etc/hosts\` keeps it.
++    const isSymlinkTarget = field === 'linkpath' && entry.type === 'SymbolicLink'
++    if (root && !isSymlinkTarget) {
+       ;(entry as EntryData)[field] = stripped
+@@ -487,8 +490,10 @@ export class UnpackBase<
+     const linkpath = String(entry.linkpath)
+-    return entry.type === 'Link' ?
+-        linkpath.split('/')
+-      : relative(
+-          this.cwd,
+-          this.resolve(this.dirname(absolute), linkpath),
+-        ).split('/')
++    if (entry.type === 'Link') return linkpath.split('/')
++    const parts = relative(
++      this.cwd,
++      this.resolve(this.dirname(absolute), linkpath),
++    ).split('/')
++    // A target outside the extraction directory has no part inside it
++    // to check, and its own ancestors are not ours to walk.
++    return parts[0] === '..' ? [] : parts
+   }
+`,
+  },
 ];
