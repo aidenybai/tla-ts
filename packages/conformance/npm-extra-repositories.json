@@ -373,5 +373,10 @@
     "name": "node-fetch-old",
     "repository": "https://github.com/node-fetch/node-fetch.git",
     "commit": "f56b0c66d3dd2ef185436de1f2fd40f66bfea8f4"
+  },
+  {
+    "name": "axios-old",
+    "repository": "https://github.com/axios/axios.git",
+    "commit": "6365751ba6725cc283f7364b9ee6ca9917e9737c"
   }
 ]

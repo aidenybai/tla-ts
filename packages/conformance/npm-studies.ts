@@ -258595,4 +258595,93 @@ index 03b56f7..579dd1b 100644
  						// HTTP-redirect fetch step 9
 `,
   },
+  {
+    name: "axios-old",
+    version: "1.5.0",
+    file: "lib/helpers/isAbsoluteURL.js",
+    line: 13,
+    project: "axios",
+    slug: "axios-protocol-relative-base-url-bypass",
+    title: "a protocol-relative URL bypassed the configured base URL",
+    summary:
+      '`isAbsoluteURL` treated a URL that begins with `//` as absolute, so `axios.get("//127.0.0.1:B/", { baseURL: "http://127.0.0.1:A" })` sent the request to B instead of the host the caller configured (CVE-2024-39338).',
+    example:
+      "the helper was written as `/^([a-z][a-z\\d+\\-.]*:)?\\/\\//i`, so a URL with no scheme passed the absolute test. The full path was then used unchanged and the Node adapter resolved it against `http://localhost`, ignoring `baseURL`. When `baseURL` pins an origin, a protocol-relative URL escapes that pin.",
+    cause:
+      "the pattern made the scheme optional. The fix requires a scheme before `//`, so only a URL that names its own protocol overrides `baseURL`, while `/path` and `//host` are combined with it.",
+    action: "resolveBaseURL()",
+    observation: "bypassed",
+    actual: true,
+    expected: false,
+    invariant: "keepsBaseURL",
+    property:
+      "the record starts two local servers and sends one request with a protocol-relative URL and one with a path, both against the same `baseURL`. `keepsBaseURL` requires both to reach the base host.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ bypassed = TRUE
+/\ normal = TRUE
+
+State 2: <resolveBaseURL>
+/\ tested = TRUE
+/\ bypassed = TRUE
+/\ normal = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["follow-redirects@1.15.2", "form-data@4.0.0", "proxy-from-env@1.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let bypassed = true;
+let normal = true;
+
+export const resolveBaseURL = () => {
+  tested = true;
+  bypassed = outputs.bypassed === true;
+  normal = outputs.normal === true;
+};
+
+export const keepsBaseURL = () => !tested || (!bypassed && normal);`,
+    record: `import http from "node:http";
+import axios from "./module.js";
+
+const listen = (server) =>
+  new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+
+const serve = (name) => http.createServer((request, response) => response.end(name));
+const base = serve("base");
+const other = serve("other");
+const basePort = await listen(base);
+const otherPort = await listen(other);
+
+const request = (url) =>
+  axios
+    .get(url, { baseURL: \`http://127.0.0.1:\${basePort}\` })
+    .then((response) => response.data)
+    .catch(() => "error");
+
+const bypassed = (await request(\`//127.0.0.1:\${otherPort}/\`)) === "other";
+const normal = (await request("/path")) === "base";
+
+base.close();
+other.close();
+
+console.log(JSON.stringify({ bypassed, normal }));
+`,
+    patch: `diff --git a/lib/helpers/isAbsoluteURL.js b/lib/helpers/isAbsoluteURL.js
+index 4747a457..881ca715 100644
+--- a/lib/helpers/isAbsoluteURL.js
++++ b/lib/helpers/isAbsoluteURL.js
+@@ -10,6 +10,5 @@
+ export default function isAbsoluteURL(url) {
+-  // A URL is considered absolute if it begins with "<scheme>://" or "//" (protocol-relative URL).
+-  // RFC 3986 defines scheme name as a sequence of characters beginning with a letter and followed
+-  // by any combination of letters, digits, plus, period, or hyphen.
+-  return /^([a-z][a-z\\d+\\-.]*:)?\\/\\//i.test(url);
++  // A URL is considered absolute only if it begins with "<scheme>://".
++  // A protocol-relative URL has no scheme, so it cannot override a base URL.
++  return /^[a-z][a-z\\d+\\-.]*:\\/\\//i.test(url);
+ }
+`,
+  },
 ];
