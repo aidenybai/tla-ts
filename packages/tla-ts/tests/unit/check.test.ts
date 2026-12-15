@@ -10442,6 +10442,19 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("collapses expressions with the same count and different costs in TLC 1.7.4", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (CHOOSE f \\in [{1,2} -> {x,x+1}] : f[1]=x)[1]\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      version: "1.7.4",
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 58 of module M: 1",
+    ]);
+  });
+
   it.each([
     ["1.7.4", 8, 42],
     ["master", 17, 50],

@@ -19,7 +19,7 @@ import {
   syntheticIdentifiers,
   type Substitution,
 } from "./instances";
-import { getHashMapBucket, getHashMapCapacity } from "./java-hash";
+import { getHashMapBucket, getHashMapCapacity, getLongHash } from "./java-hash";
 import {
   getBoundNames,
   getBoundSets,
@@ -2087,10 +2087,15 @@ interface Pair {
   secondary: number;
 }
 
-const getFirstPair = (pairs: Pair[]) => {
+const getFirstPair = (pairs: Pair[], version: TlcVersion) => {
   const capacity = getHashMapCapacity(pairs.length);
   const getBucket = (pair: Pair) =>
-    getHashMapBucket((Math.imul(31, 31 + pair.primary) + pair.secondary) | 0, capacity);
+    getHashMapBucket(
+      version === "1.7.4"
+        ? getLongHash(BigInt(pair.primary))
+        : (Math.imul(31, 31 + pair.primary) + pair.secondary) | 0,
+      capacity,
+    );
   return pairs.reduce((first, pair) => (getBucket(pair) < getBucket(first) ? pair : first));
 };
 
@@ -2141,12 +2146,14 @@ const getRelationCounts = (coverage: Coverage, relation: CoverageRelation) => {
   return { distinct: 0, generated: 0 };
 };
 
-const getExpressions = (coverage: Coverage, root: number) => {
+const getExpressions = (coverage: Coverage, root: number, version: TlcVersion) => {
   const expressions: CoverageExpression[] = [];
   const subtrees = new Map<number, Pair[]>();
+  const getCost = (group: number[]) =>
+    group.reduce((total, node) => total + coverage.secondary[node], 0);
   const getOwn = (group: number[]) => ({
     primary: group.reduce((total, node) => total + coverage.primary[node], 0),
-    secondary: group.reduce((total, node) => total + coverage.secondary[node], 0),
+    secondary: version === "1.7.4" ? 0 : getCost(group),
   });
   const collect = (group: number[]): Pair[] => {
     const pairs: Pair[] = [];
@@ -2170,7 +2177,7 @@ const getExpressions = (coverage: Coverage, root: number) => {
     });
   };
   const addSelf = (group: number[], depth: number, own: Pair) =>
-    add(group, depth, own.primary, own.secondary);
+    add(group, depth, own.primary, version === "1.7.4" ? getCost(group) : own.secondary);
   const print = (group: number[], depth: number) => {
     const children = getChildGroups(coverage, group);
     const collected: Pair[] = [];
@@ -2185,7 +2192,7 @@ const getExpressions = (coverage: Coverage, root: number) => {
     if (coverage.isUnchanged[group[0]]) {
       const changed = collected.filter((pair) => pair.primary !== 0 || pair.secondary !== 0);
       if (changed.length === 0) addSelf(group, depth, own);
-      else add(group, depth, Math.max(own.primary, getFirstPair(changed).primary), 0);
+      else add(group, depth, Math.max(own.primary, getFirstPair(changed, version).primary), 0);
       return;
     }
     if (collected.length === 0) {
@@ -2272,7 +2279,7 @@ export const getCoverageReport = (
     kind: relation.kind,
     label: relation.label,
     ...getRelationCounts(coverage, relation),
-    expressions: getExpressions(coverage, relation.node),
+    expressions: getExpressions(coverage, relation.node, environment.runtime.version),
   })),
 });
 
