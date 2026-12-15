@@ -582,7 +582,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     undefined,
     MESSAGE_LEVEL.none,
   );
-  const generatedNodes: TraceNode[] = [];
+  const generatedNodes = search.isConstrained ? new Array<TraceNode>() : undefined;
   for (const state of generated) {
     if (!isComplete(state)) {
       reportMessage(
@@ -604,7 +604,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         reportPostcondition();
         return EXIT_STATUS.safetyViolation;
       }
-      generatedNodes.push(node);
+      generatedNodes?.push(node);
       if (search.satisfiesConstraints(state)) {
         search.trackStatePossible(state);
         initialStates.push(node);
@@ -628,7 +628,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return EXIT_STATUS.error;
   }
   // Deviation from TLC: its simulator checks no implied init, tla-ts checks them after TLC's own checks of the initial states, without counting their coverage.
-  for (const node of generatedNodes) {
+  for (const node of generatedNodes ?? initialStates) {
     evaluatedNode = node;
     try {
       const predicate = search.findFailedInitialPredicate(node.state, false);
