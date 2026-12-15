@@ -11,8 +11,8 @@ export const getIdentityHash = (key: number) => key;
 export class ObjMap<V> {
   private capacity: number;
   private states: Uint8Array;
-  private slotKeys: number[] = [];
-  private slotValues: V[] = [];
+  private slotKeys: Int32Array;
+  private slotValues: (V | undefined)[];
   private numDeleted = 0;
   size = 0;
 
@@ -22,36 +22,48 @@ export class ObjMap<V> {
   ) {
     this.capacity = initialCapacity;
     this.states = new Uint8Array(initialCapacity);
+    this.slotKeys = new Int32Array(initialCapacity);
+    const values: (V | undefined)[] = [];
+    for (let i = 0; i < initialCapacity; i++) values.push(undefined);
+    this.slotValues = values;
   }
 
   private findSlot(key: number) {
-    const mask = this.capacity - 1;
+    const capacity = this.capacity;
+    const mask = capacity - 1;
+    const states = this.states;
+    const slotKeys = this.slotKeys;
     const begin = this.getHash(key) & mask;
-    for (let offset = 0; offset < this.capacity; offset++) {
+    for (let offset = 0; offset < capacity; offset++) {
       const slot = (begin + offset) & mask;
-      if (this.states[slot] === FREE) return -1;
-      if (this.states[slot] === USED && this.slotKeys[slot] === key) return slot;
+      const state = states[slot];
+      if (state === FREE) return -1;
+      if (state === USED && slotKeys[slot] === key) return slot;
     }
     return -1;
   }
 
   private moveTable(capacity: number) {
-    const states = this.states;
-    const keys = this.slotKeys;
-    const values = this.slotValues;
+    const oldStates = this.states;
+    const oldKeys = this.slotKeys;
+    const oldValues = this.slotValues;
     this.capacity = capacity;
-    this.states = new Uint8Array(capacity);
-    this.slotKeys = [];
-    this.slotValues = [];
+    const states = new Uint8Array(capacity);
+    const slotKeys = new Int32Array(capacity);
+    const slotValues: (V | undefined)[] = [];
+    for (let i = 0; i < capacity; i++) slotValues.push(undefined);
+    this.states = states;
+    this.slotKeys = slotKeys;
+    this.slotValues = slotValues;
     this.numDeleted = 0;
     const mask = capacity - 1;
-    for (let slot = 0; slot < states.length; slot++) {
-      if (states[slot] !== USED) continue;
-      let target = this.getHash(keys[slot]) & mask;
-      while (this.states[target] !== FREE) target = (target + 1) & mask;
-      this.states[target] = USED;
-      this.slotKeys[target] = keys[slot];
-      this.slotValues[target] = values[slot];
+    for (let slot = 0; slot < oldStates.length; slot++) {
+      if (oldStates[slot] !== USED) continue;
+      let target = this.getHash(oldKeys[slot]) & mask;
+      while (states[target] !== FREE) target = (target + 1) & mask;
+      states[target] = USED;
+      slotKeys[target] = oldKeys[slot];
+      slotValues[target] = oldValues[slot];
     }
   }
 
@@ -111,23 +123,33 @@ export class ObjMap<V> {
   clear() {
     if (this.size === 0 && this.numDeleted === 0) return;
     let overhead = 0;
-    for (let slot = 0; slot < this.capacity; slot++) if (this.states[slot] === FREE) overhead++;
-    if (this.capacity > 16 && overhead << 2 > this.capacity * 3) this.capacity >>= 1;
-    this.states = new Uint8Array(this.capacity);
-    this.slotKeys = [];
-    this.slotValues = [];
+    const states = this.states;
+    const capacity = this.capacity;
+    for (let slot = 0; slot < capacity; slot++) if (states[slot] === FREE) overhead++;
+    if (capacity > 16 && overhead << 2 > capacity * 3) {
+      const nextCapacity = capacity >> 1;
+      this.capacity = nextCapacity;
+      this.states = new Uint8Array(nextCapacity);
+      this.slotKeys = new Int32Array(nextCapacity);
+      const values: (V | undefined)[] = [];
+      for (let i = 0; i < nextCapacity; i++) values.push(undefined);
+      this.slotValues = values;
+    } else {
+      states.fill(0);
+      this.slotValues.fill(undefined);
+    }
     this.size = 0;
     this.numDeleted = 0;
   }
 
   *entries(): IterableIterator<[number, V]> {
     for (let slot = 0; slot < this.capacity; slot++)
-      if (this.states[slot] === USED) yield [this.slotKeys[slot], this.slotValues[slot]];
+      if (this.states[slot] === USED) yield [this.slotKeys[slot], this.slotValues[slot] as V];
   }
 
   *values(): IterableIterator<V> {
     for (let slot = 0; slot < this.capacity; slot++)
-      if (this.states[slot] === USED) yield this.slotValues[slot];
+      if (this.states[slot] === USED) yield this.slotValues[slot] as V;
   }
 
   *keys(): IterableIterator<number> {
