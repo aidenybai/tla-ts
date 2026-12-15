@@ -253167,4 +253167,287 @@ console.log(JSON.stringify({ matches: first === "第一季度" && fourth === "�
  };
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/az/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-az-august-and-sunday",
+    title: "the Azerbaijani tables spelled August and Sunday differently from the formatter",
+    summary:
+      "parsing the Azerbaijani August names and the short Sunday name failed because the match and parse tables spelled them `Avgust`, `Avg` and `Baz.e` while the locale formats `Avqust`, `Avq` and `Baz`.",
+    example:
+      "the wide month table writes `Avqust`, the abbreviated one `Avq`, and the short weekday for Sunday is `Baz`. The patterns held `Avgust`, `^Avg$` and `Baz\\.e` for the same entries, so August and Sunday never matched the text the formatter produced.",
+    cause:
+      "three entries were written with a different spelling from the localize table. The fix uses `Avqust` in the wide match pattern, `^Avq$` in the abbreviated parse pattern and makes the `.e` in the Sunday abbreviation optional.",
+    action: "parseAugustAndSunday()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsNames",
+    property:
+      "the record formats August with the wide and abbreviated month tokens and a Sunday with the abbreviated weekday token in the Azerbaijani locale, then parses all three back. `readsNames` requires August, August and Sunday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseAugustAndSunday>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseAugustAndSunday = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsNames = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { az } = await import("./package/pkgs/core/src/locale/az/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: az });
+  return parse(text, formatToken, reference, { locale: az }).getMonth();
+};
+
+const matches = read("2023-08-15T12:00:00Z", "MMMM") === 7 &&
+  read("2023-08-15T12:00:00Z", "MMM") === 7;
+
+const sunday = parse(format(new Date("2023-01-01T12:00:00Z"), "EEE", { locale: az }), "EEE", reference, { locale: az }).getDay();
+
+console.log(JSON.stringify({ matches: matches && sunday === 0 }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/az/_lib/match/index.ts b/pkgs/core/src/locale/az/_lib/match/index.ts
+--- a/pkgs/core/src/locale/az/_lib/match/index.ts
++++ b/pkgs/core/src/locale/az/_lib/match/index.ts
+@@ -29,3 +29,3 @@
+   abbreviated: /^(Yan|Fev|Mar|Apr|May|İyun|İyul|Avq|Sen|Okt|Noy|Dek)$/i,
+-  wide: /^(Yanvar|Fevral|Mart|Aprel|May|İyun|İyul|Avgust|Sentyabr|Oktyabr|Noyabr|Dekabr)$/i,
++  wide: /^(Yanvar|Fevral|Mart|Aprel|May|İyun|İyul|Avqust|Sentyabr|Oktyabr|Noyabr|Dekabr)$/i,
+ };
+@@ -54,3 +54,3 @@
+     /^İyul$/i,
+-    /^Avg$/i,
++    /^Avq$/i,
+     /^Sen$/i,
+@@ -68,3 +68,3 @@
+     /^İyul$/i,
+-    /^Avgust$/i,
++    /^Avqust$/i,
+     /^Sentyabr$/i,
+@@ -79,3 +79,3 @@
+   short: /^(B\\.|B\\.e|Ç\\.a|Ç\\.|C\\.a|C\\.|Ş\\.)$/i,
+-  abbreviated: /^(Baz\\.e|Çər|Çər\\.a|Cüm|Cüm\\.a|Şə)$/i,
++  abbreviated: /^(Baz(?:\\.e)?|Çər|Çər\\.a|Cüm|Cüm\\.a|Şə)$/i,
+   wide: /^(Bazar|Bazar ertəsi|Çərşənbə axşamı|Çərşənbə|Cümə axşamı|Cümə|Şənbə)$/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bs/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    slug: "date-fns-bs-weekday-parse",
+    title: "the Bosnian weekday parser used the English prefixes",
+    summary:
+      "parsing the Bosnian weekday names read `subota` as Sunday and `nedjelja` as nothing, because the parse table held `Su`, `M`, `Tu`, `W`, `Th`, `F`, `Sa` instead of the Bosnian beginnings.",
+    example:
+      "the locale formats `nedjelja`, `ponedjeljak`, `utorak`, `srijeda`, `\u010detvrtak`, `petak` and `subota`. The parse table tested `^su`, `^m`, `^tu`, `^w`, `^th`, `^f` and `^sa`, so `subota` matched the first entry meant for Sunday and the other names matched nothing.",
+    cause:
+      "the parse table was written with the prefixes of an English locale. The fix matches `ne`, `po`, `ut`, `sr`, `ce`, `pe` and `su`, and the narrow table uses the initial letters `n`, `p`, `u`, `s`, `c` and `s`.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Saturday with the wide weekday token and a Monday with the abbreviated one in the Bosnian locale and parses both back. `readsWeekdays` requires Saturday and Monday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bs } = await import("./package/pkgs/core/src/locale/bs/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: bs });
+  return parse(text, formatToken, reference, { locale: bs }).getDay();
+};
+
+const matches = read("2023-01-07T12:00:00Z", "EEEE") === 6 &&
+  read("2023-01-02T12:00:00Z", "EEE") === 1;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bs/_lib/match/index.ts b/pkgs/core/src/locale/bs/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bs/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bs/_lib/match/index.ts
+@@ -69,4 +69,4 @@
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^n/i, /^p/i, /^u/i, /^s/i, /^č/i, /^p/i, /^s/i] as const,
++  any: [/^ne/i, /^po/i, /^ut/i, /^sr/i, /^(č|c)e/i, /^pe/i, /^su/i] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    slug: "date-fns-ckb-weekday-parse",
+    title: "the Sorani weekday parser used the English prefixes",
+    summary:
+      "parsing the Sorani weekday names read `\u0634\u06d5\u0645\u06d5` as Sunday and the other days as nothing, because the parse table held `Su`, `M`, `Tu`, `W`, `Th`, `F`, `Sa`.",
+    example:
+      "the locale formats `\u06cc\u06d5\u06a9 \u0634\u06d5\u0645\u06d5` for Sunday, `\u062f\u0648\u0648 \u0634\u06d5\u0645\u06d5` for Monday and `\u0634\u06d5\u0645\u06d5` for Saturday. The parse table tested English prefixes, so `\u0634\u06d5\u0645\u06d5` matched the Sunday entry through its `^su` pattern and the rest of the names matched nothing at all.",
+    cause:
+      "the parse table was written with the prefixes of an English locale. The fix matches `\u06cc\u06d5`, `\u062f\u0648\u0648`, `\u0633\u06ce`, `\u0686\u0648\u0627\u0631`, `\u067e\u06ce\u0646\u062c`, `\u0647\u06d5` and `\u0634\u06d5`, and the narrow table uses the first letters the locale writes.",
+    action: "parseWeekdays()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsWeekdays",
+    property:
+      "the record formats a Sunday and a Saturday with the wide weekday token in the Sorani locale and parses both back. `readsWeekdays` requires Sunday and Saturday.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseWeekdays>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseWeekdays = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsWeekdays = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { ckb } = await import("./package/pkgs/core/src/locale/ckb/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: ckb });
+  return parse(text, formatToken, reference, { locale: ckb }).getDay();
+};
+
+const matches = read("2023-01-01T12:00:00Z", "EEEE") === 0 &&
+  read("2023-01-07T12:00:00Z", "EEEE") === 6;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ckb/_lib/match/index.ts b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ckb/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ckb/_lib/match/index.ts
+@@ -76,4 +76,4 @@
+ const parseDayPatterns = {
+-  narrow: [/^s/i, /^m/i, /^t/i, /^w/i, /^t/i, /^f/i, /^s/i] as const,
+-  any: [/^su/i, /^m/i, /^tu/i, /^w/i, /^th/i, /^f/i, /^sa/i] as const,
++  narrow: [/^ی/i, /^د/i, /^س/i, /^چ/i, /^پ/i, /^ه/i, /^ش/i] as const,
++  any: [/^یە/i, /^دوو/i, /^سێ/i, /^چوار/i, /^پێنج/i, /^هە/i, /^شە/i] as const,
+ };
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/ar-SA/_lib/match/index.ts",
+    line: 30,
+    project: "date-fns",
+    slug: "date-fns-ar-sa-month-parse",
+    title: "the Saudi Arabic month patterns stopped inside the name",
+    summary:
+      "parsing a Saudi Arabic month returned an invalid date because the match patterns listed only the first letters of each name, so the rest of the name was left unread.",
+    example:
+      "the locale formats `\u064a\u0646\u0627\u064a\u0631` for January and `\u062f\u064a\u0633\u0640` for December. The wide and abbreviated patterns were `(\u064a\u0646|\u0641|\u0645\u0627\u0631|\u0623\u0628|\u0645\u0627\u064a|\u064a\u0648\u0646|\u064a\u0648\u0644|\u0623\u063a|\u0633|\u0623\u0643|\u0646|\u062f)`, which consume `\u064a\u0646` from `\u064a\u0646\u0627\u064a\u0631` and `\u062f` from `\u062f\u064a\u0633\u0640`, leaving the remainder as text the parser could not read.",
+    cause:
+      "the patterns were written as prefixes of the month names instead of the names. The fix lists the twelve abbreviated names with the tatweel the locale writes and the twelve wide names.",
+    action: "parseMonths()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsMonths",
+    property:
+      "the record formats January with the wide month token and December with the abbreviated token in the Saudi Arabic locale and parses both back. `readsMonths` requires January and December.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseMonths>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseMonths = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsMonths = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { arSA } = await import("./package/pkgs/core/src/locale/ar-SA/index.ts");
+
+const reference = new Date(Date.UTC(2000, 0, 1, 12));
+const read = (iso, formatToken) => {
+  const text = format(new Date(iso), formatToken, { locale: arSA });
+  return parse(text, formatToken, reference, { locale: arSA }).getMonth();
+};
+
+const matches = read("2023-01-15T12:00:00Z", "MMMM") === 0 &&
+  read("2023-12-15T12:00:00Z", "MMM") === 11;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+--- a/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
++++ b/pkgs/core/src/locale/ar-SA/_lib/match/index.ts
+@@ -28,4 +28,4 @@
+   narrow: /^[يفمأمسند]/i,
+-  abbreviated: /^(ين|ف|مار|أب|ماي|يون|يول|أغ|س|أك|ن|د)/i,
+-  wide: /^(ين|ف|مار|أب|ماي|يون|يول|أغ|س|أك|ن|د)/i,
++  abbreviated: /^(ينا|فبر|مارس|أبريل|مايو|يونـ|يولـ|أغسـ|سبتـ|أكتـ|نوفـ|ديسـ)/i,
++  wide: /^(يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/i,
+ };
+`,
+  },
 ];
