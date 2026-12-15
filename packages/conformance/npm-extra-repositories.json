@@ -623,5 +623,10 @@
     "name": "proxyaddr-invalid-old",
     "repository": "https://github.com/jshttp/proxy-addr.git",
     "commit": "a11ad82545698af5c33e59f3ed0b52eab79bf610"
+  },
+  {
+    "name": "ip-cidr-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
   }
 ]

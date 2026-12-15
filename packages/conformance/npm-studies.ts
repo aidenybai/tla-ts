@@ -262754,4 +262754,98 @@ index 0ffbfe4..dcb1177 100644
    return addr
 `,
   },
+  {
+    name: "ip-cidr-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 233,
+    project: "ip",
+    slug: "ip-cidr-prefix-overflow",
+    title:
+      "the current release silently turns an impossible prefix into a network that matches everything",
+    summary:
+      "`cidrSubnet('10.0.0.0/33')` neither throws nor narrows: it returns a network whose `subnetMask` is the IPv6 string `ffff:ffff:8000::` and whose `contains` answers true for every address, so one mistyped prefix in an allowlist widens it to the whole internet. No CVE covers it.",
+    example:
+      "the record builds `/33`, `/8` and `/0` networks and asks whether `192.168.1.1` is inside. In 2.0.1 the impossible `/33` contains it while claiming a 33-bit mask; with the record's patch the call throws, `/8` still excludes the address and `/0` still contains it.",
+    cause:
+      "`cidrSubnet` hands `parseInt`'s result to `fromPrefixLen` without checking it fits an IPv4 prefix, and the shifted mask and host arithmetic then produce a fractional host count. The patch rejects a non-integer or out-of-range prefix before the mask is built.",
+    action: "cidrSubnet()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsBadPrefix",
+    property:
+      "the record builds an impossible prefix and two valid ones, and `rejectsBadPrefix` requires the impossible one to be refused while `/8` stays narrow and `/0` stays universal.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ scoped = TRUE
+/\ all = TRUE
+
+State 2: <cidrSubnet>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ scoped = TRUE
+/\ all = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let scoped = true;
+let all = true;
+
+export const cidrSubnet = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  scoped = outputs.scoped === true;
+  all = outputs.all === true;
+};
+
+export const rejectsBadPrefix = () => !tested || (!leaked && scoped && all);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let leaked = false;
+try {
+  const impossible = ip.cidrSubnet("10.0.0.0/33");
+  leaked = impossible.contains("192.168.1.1") === true;
+} catch (error) {
+  leaked = false;
+}
+
+let scoped = true;
+try {
+  scoped = ip.cidrSubnet("10.0.0.0/8").contains("192.168.1.1") === false;
+} catch (error) {
+  scoped = false;
+}
+
+let all = true;
+try {
+  all = ip.cidrSubnet("0.0.0.0/0").contains("192.168.1.1") === true;
+} catch (error) {
+  all = false;
+}
+
+console.log(JSON.stringify({ leaked, scoped, all }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..666d59e 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -232,3 +232,8 @@ ip.cidrSubnet = function (cidrString) {
+ 
+-  const mask = ip.fromPrefixLen(parseInt(cidrParts[1], 10));
++  const prefix = parseInt(cidrParts[1], 10);
++  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) {
++    throw new Error(\`invalid CIDR subnet mask: \${cidrParts[1]}\`);
++  }
++
++  const mask = ip.fromPrefixLen(prefix);
+ 
+`,
+  },
 ];
