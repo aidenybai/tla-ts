@@ -4854,6 +4854,28 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("stops rebuilding the step at the first successor whose comparison passes -maxSetSize, as TLC's Tool#getState lets the WrongInvocationException through", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = {}\nNext == \\E n \\in 1..3 : PrintT(n) /\\ x' = {[1..3 -> 0..3] \\cup {1}}\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 20,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([
+      prints,
+      result.failure?.traceFailure?.output,
+      result.failure?.trailingOutput,
+      result.failure?.traceFailure?.message,
+    ]).toEqual([
+      ["1"],
+      ["1"],
+      ["1"],
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>20).",
+    ]);
+  });
+
   it.each([
     [
       "(x[1] = 1 /\\ x' = <<2, {Nat}, 1>>)",
