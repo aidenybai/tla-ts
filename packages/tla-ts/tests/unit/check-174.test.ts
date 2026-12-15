@@ -228,6 +228,51 @@ describe("check matches TLC 1.7.4", () => {
     );
   });
 
+  it.each([
+    ["[i \\in {n \\in 1..4 : n # x} |-> i+x]", [2, 3, 2, 2, 2, 8, 2, 2], [0, 0, 0, 7, 9, 0, 0, 0]],
+    [
+      "[i \\in {n \\in 1..4 : n # x} |-> i+x][2]",
+      [2, 3, 2, 2, 2, 2, 8, 2, 2],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ],
+    ["F[2]", [2, 3, 2, 2], [0, 0, 0, 0]],
+    [
+      "Make(IF x=0 THEN {x,x+1} ELSE {x})",
+      [2, 3, 2, 2, 2, 2, 2, 1, 1, 2],
+      [0, 0, 0, 0, 2, 0, 0, 3, 2, 0],
+    ],
+    ["Make({n \\in 1..4 : n # x})", [2, 3, 2, 2, 2, 2, 8, 2, 2], [0, 0, 0, 0, 2, 9, 0, 0, 0]],
+    [
+      "MakePair(IF x=0 THEN {x,x+1} ELSE {x})",
+      [2, 3, 2, 2, 2, 2, 2, 1, 1, 2],
+      [0, 0, 0, 0, 2, 0, 0, 10, 5, 0],
+    ],
+  ])(
+    "charges the function domain and skips body counts in %s",
+    async (expression, counts, costs) => {
+      const result = await check({
+        source: [
+          "---- MODULE M ----",
+          "EXTENDS Naturals, TLC",
+          "VARIABLE x",
+          "F[i \\in 0..2] == IF i=0 THEN x ELSE 1+F[i-1]",
+          "Make(S) == [i \\in {0} |-> [j \\in S |-> j]]",
+          "MakePair(S) == [i \\in {0} |-> [j,k \\in S |-> j+k]]",
+          "Init == x = 0",
+          `Next == x < 2 /\\ PrintT(${expression}) /\\ x' = x+1`,
+          "====",
+        ].join("\n"),
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        version: "1.7.4",
+      });
+      expect(result.status).toBe("success");
+      const rows = result.coverage?.relations[1].expressions;
+      expect(rows?.map((row) => row.count)).toEqual(counts);
+      expect(rows?.map((row) => row.cost)).toEqual(costs);
+    },
+  );
+
   it("doesn't explain a set it can't enumerate", async () => {
     const result = await check174("Init == x = 0\nNext == \\E n \\in Nat : x' = n");
     expect(result.failure?.message).toContain(
