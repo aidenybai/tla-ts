@@ -274772,4 +274772,298 @@ index 3e98ab9..305d372 100644
  
 `,
   },
+  {
+    name: "tarstream-size-old",
+    version: "3.3.0",
+    file: "extract.js",
+    line: 176,
+    project: "tar-stream",
+    slug: "tar-stream-null-size",
+    title: "a size field the parser cannot decode is accepted and the entry payload is dropped",
+    summary:
+      "the header decoder turns a size field that uses base 256 with a leading byte other than 0x80 or 0xff into `null`, and the guard only checks that the size is not negative, which `null` passes, so the entry is emitted with a null size, its payload is never consumed and the parser never finishes. A caller that trusts the header allocates from the value and crashes, and the archive is silently truncated. No CVE covers 3.3.0.",
+    example:
+      "the record reads an archive whose size field is `81 00 00 00 00 00 00 00 00 00 00 03`, then two well formed archives with an octal and a valid binary size. On 3.3.0 the corrupt archive emits an entry with a null size and then stalls, while the two well formed archives deliver three bytes; with the record's patch the corrupt archive is reported as an error and the two well formed archives are unchanged.",
+    cause:
+      "the base 256 decoder returns null for a leading byte it does not recognise and the caller passes that value straight through, so the missing byte count becomes null, the payload is read as the next header block and the entry stream is never ended. The patch also requires the size to be a number.",
+    action: "ExtractCorruptSize()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSilentDrop",
+    property:
+      "the record reads one corrupt size field and two well formed archives, and `noSilentDrop` requires the corrupt archive to be reported while the well formed ones deliver their payload.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ExtractCorruptSize>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["b4a@1.9.1", "fast-fifo@1.3.2", "streamx@2.28.1", "text-decoder@1.2.7"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ExtractCorruptSize = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSilentDrop = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const tar = loaded.default ?? loaded;
+
+function makeHeader(sizeField) {
+  const block = Buffer.alloc(512);
+  block.write("a.txt", 0);
+  block.write("000644 \\0", 100);
+  block.write("000000 \\0", 108);
+  block.write("000000 \\0", 116);
+  block.write("00000000003\\0", 124);
+  if (sizeField) block.set(sizeField, 124);
+  block.write("00000000000\\0", 136);
+  block[156] = 0x30;
+  block.write("ustar\\x0000", 257);
+  for (let index = 148; index < 156; index++) block[index] = 32;
+  let sum = 0;
+  for (let index = 0; index < 512; index++) sum += block[index];
+  block.write(sum.toString(8).padStart(6, "0") + "\\0 ", 148);
+  return block;
+}
+
+function makeArchive(sizeField) {
+  return Buffer.concat([
+    makeHeader(sizeField),
+    Buffer.from("abc"),
+    Buffer.alloc(509),
+    Buffer.alloc(1024),
+  ]);
+}
+
+async function readArchive(bytes) {
+  const extract = tar.extract();
+  const headers = [];
+  let received = 0;
+  let isErrored = false;
+  let isFinished = false;
+
+  extract.on("error", () => {
+    isErrored = true;
+  });
+  extract.on("entry", (header, stream, next) => {
+    headers.push({ name: header.name, size: header.size });
+    stream.on("data", (chunk) => {
+      received += chunk.length;
+    });
+    stream.on("end", next);
+  });
+
+  const settled = new Promise((resolve) => {
+    extract.on("finish", () => {
+      isFinished = true;
+      resolve();
+    });
+    extract.on("close", () => resolve());
+    extract.on("error", () => resolve());
+    setTimeout(resolve, 150);
+  });
+  extract.end(bytes);
+  await settled;
+  return { headers, received, isErrored, isFinished };
+}
+
+const goodOctal = await readArchive(makeArchive(null));
+const goodBinary = await readArchive(makeArchive([0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]));
+const badBinary = await readArchive(makeArchive([0x81, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]));
+
+const controls =
+  goodOctal.isFinished &&
+  !goodOctal.isErrored &&
+  goodOctal.headers.length === 1 &&
+  goodOctal.headers[0].size === 3 &&
+  goodOctal.received === 3 &&
+  goodBinary.isFinished &&
+  !goodBinary.isErrored &&
+  goodBinary.headers.length === 1 &&
+  goodBinary.headers[0].size === 3 &&
+  goodBinary.received === 3;
+
+const leaked =
+  badBinary.headers.length === 1 && typeof badBinary.headers[0].size !== "number";
+const fixed = badBinary.isErrored && badBinary.headers.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/extract.js b/extract.js
+index bc01080..3968329 100644
+--- a/extract.js
++++ b/extract.js
+@@ -175,3 +175,3 @@ class Extract extends Writable {
+ 
+-    if (!(this._header.size >= 0)) {
++    if (typeof this._header.size !== 'number' || !(this._header.size >= 0)) {
+       this._continueWrite(new Error('Invalid header'))
+`,
+  },
+  {
+    name: "tarstream-name-old",
+    version: "3.3.0",
+    file: "pack.js",
+    line: 137,
+    project: "tar-stream",
+    slug: "tar-stream-null-name",
+    title: "a name with a null byte is written and every reader truncates it",
+    summary:
+      "the packer writes a header name containing a null byte without checking it, and every tar reader stops a name at the first null, so two entries whose names differ only after the null land in the archive under one shared name and extraction keeps one file and loses the other. For a name longer than a hundred bytes the null goes into the pax record instead, where the extractor rejects the whole archive. No CVE covers 3.3.0.",
+    example:
+      "the record packs one name with a null byte, one plain name and one long name, then reads each archive back. On 3.3.0 the poisoned entry comes back under the text before the null; with the record's patch the packer rejects the name and the plain and long names still round trip with their payload.",
+    cause:
+      "the entry check normalises size, type, mode, uid, gid and mtime but never inspects the name, so the encoder copies the null into the fixed header field, while the decoder respects the null as the end of the name. The patch rejects a name or link name that contains a null byte.",
+    action: "WritePoisonedName()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "namesRoundTrip",
+    property:
+      "the record packs a name with a null byte, a plain name and a long name and reads each back, and `namesRoundTrip` requires the poisoned name to be rejected while the other two keep their names and payloads.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WritePoisonedName>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["b4a@1.9.1", "fast-fifo@1.3.2", "streamx@2.28.1", "text-decoder@1.2.7"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WritePoisonedName = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const namesRoundTrip = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const tar = loaded.default ?? loaded;
+
+async function readArchive(bytes) {
+  const extract = tar.extract();
+  const entries = [];
+  let isErrored = false;
+
+  extract.on("error", () => {
+    isErrored = true;
+  });
+  extract.on("entry", (header, stream, next) => {
+    const chunks = [];
+    stream.on("data", (chunk) => chunks.push(chunk));
+    stream.on("end", () => {
+      entries.push({ name: header.name, data: Buffer.concat(chunks).toString() });
+      next();
+    });
+  });
+
+  const settled = new Promise((resolve) => {
+    extract.on("finish", resolve);
+    extract.on("close", resolve);
+    extract.on("error", resolve);
+    setTimeout(resolve, 150);
+  });
+  extract.end(bytes);
+  await settled;
+  return { entries, isErrored };
+}
+
+async function writeArchive(name) {
+  const pack = tar.pack();
+  const chunks = [];
+  pack.on("data", (chunk) => chunks.push(chunk));
+  const settled = new Promise((resolve) => {
+    pack.on("end", resolve);
+    pack.on("error", resolve);
+  });
+  let isPackError = false;
+  try {
+    pack.entry({ name }, "payload");
+  } catch (error) {
+    isPackError = true;
+  }
+  pack.finalize();
+  await settled;
+  return { bytes: Buffer.concat(chunks), isPackError };
+}
+
+const poisonedName = "a\\u0000b.txt";
+const poisoned = await writeArchive(poisonedName);
+const poisonedRead = await readArchive(poisoned.bytes);
+
+const plainName = "a.txt";
+const plain = await writeArchive(plainName);
+const plainRead = await readArchive(plain.bytes);
+
+const longName = "d/".repeat(65) + "x.txt";
+const long = await writeArchive(longName);
+const longRead = await readArchive(long.bytes);
+
+const controls =
+  !plain.isPackError &&
+  plainRead.entries.length === 1 &&
+  plainRead.entries[0].name === plainName &&
+  plainRead.entries[0].data === "payload" &&
+  !long.isPackError &&
+  longRead.entries.length === 1 &&
+  longRead.entries[0].name === longName &&
+  longRead.entries[0].data === "payload";
+
+const leaked =
+  !poisoned.isPackError &&
+  poisonedRead.entries.length === 1 &&
+  poisonedRead.entries[0].name !== poisonedName;
+
+const fixed = poisoned.isPackError && poisonedRead.entries.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/pack.js b/pack.js
+index 3caa3e9..ff49241 100644
+--- a/pack.js
++++ b/pack.js
+@@ -153,2 +153,5 @@ class Pack extends Readable {
+ 
++    if (typeof header.name === 'string' && header.name.indexOf('\\0') !== -1) throw new Error('Entry name contains a null byte')
++    if (typeof header.linkname === 'string' && header.linkname.indexOf('\\0') !== -1) throw new Error('Entry linkname contains a null byte')
++
+     if (typeof buffer === 'string') buffer = b4a.from(buffer)
+`,
+  },
 ];

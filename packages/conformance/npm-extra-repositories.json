@@ -1163,5 +1163,15 @@
     "name": "hpj-header-old",
     "repository": "https://github.com/creationix/http-parser-js.git",
     "commit": "ed2a08c59f221e6d1d0fec664df28e8adac5e0bd"
+  },
+  {
+    "name": "tarstream-size-old",
+    "repository": "https://github.com/mafintosh/tar-stream.git",
+    "commit": "9ac0eb519365346a94dbbe9fc275b0c19d4a89e5"
+  },
+  {
+    "name": "tarstream-name-old",
+    "repository": "https://github.com/mafintosh/tar-stream.git",
+    "commit": "9ac0eb519365346a94dbbe9fc275b0c19d4a89e5"
   }
 ]
