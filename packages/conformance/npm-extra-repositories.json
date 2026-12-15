@@ -1933,5 +1933,35 @@
     "name": "bcryptjs-legacy-old",
     "repository": "https://github.com/dcodeIO/bcrypt.js.git",
     "commit": "1211e9a2213e0b3ee232a204b3ce899beebce31a"
+  },
+  {
+    "name": "passportjwt-claims-old",
+    "repository": "https://github.com/mikenicholson/passport-jwt.git",
+    "commit": "fed94fa005c5b2dcb7e6d5d5372e3b20cae898f1"
+  },
+  {
+    "name": "passportlocal-query-old",
+    "repository": "https://github.com/jaredhanson/passport-local.git",
+    "commit": "33d420ba5f54939c85adc5e4b61009db6467a900"
+  },
+  {
+    "name": "passportbearer-scope-old",
+    "repository": "https://github.com/jaredhanson/passport-http-bearer.git",
+    "commit": "de23005b479b172f63ab58d312136d33dedf964b"
+  },
+  {
+    "name": "urlparse-percent-old",
+    "repository": "https://github.com/unshiftio/url-parse.git",
+    "commit": "8cd4c6c6435c1ea32243ec20c9cfe535251ec524"
+  },
+  {
+    "name": "urljoin-question-old",
+    "repository": "https://github.com/jfromaniello/url-join.git",
+    "commit": "c61851f0461babb322a035442b6e2b95dee56fad"
+  },
+  {
+    "name": "pathregexp-match-old",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "fa86f5718a587553ac87bf293ef553fc41b8c7c5"
   }
 ]

@@ -294081,4 +294081,657 @@ index 4a19b3d..67b34b3 100644
  }
 `,
   },
+  {
+    name: "passportjwt-claims-old",
+    version: "4.0.1",
+    file: "lib/strategy.js",
+    line: 63,
+    project: "passport-jwt",
+    slug: "passport-jwt-audience",
+    title: "a jwt strategy erases the claims and algorithm list it was given in the nested options",
+    summary:
+      "the constructor merges its top level audience, issuer, algorithm list and expiry option over the caller's nested token options, and the merge runs even when a top level value is absent, so a claim placed where the documentation says to pass it is deleted before the token library verifies anything. A strategy that requires one audience and issuer therefore accepts a token minted for another, and a strategy that allows one algorithm also accepts a token signed with another. No CVE covers 4.0.1.",
+    example:
+      "the record verifies a token for another audience and issuer, the matching token, a token signed with another secret and a token with the wrong algorithm, then two more controls. On 4.0.1 the foreign token and the wrong algorithm token are accepted; with the record's patch both are rejected, and the matching and wrong secret checks keep their results.",
+    cause:
+      "the assignment builds a fresh object from the nested options and then writes the top level values into it unconditionally, so an absent top level value overwrites the caller's. The patch copies the nested options alone and writes each top level option only when it is present.",
+    action: "CheckJwtClaims()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "checksClaims",
+    property:
+      "the record authenticates six tokens, and `checksClaims` requires the foreign audience and wrong algorithm tokens to be rejected while the matching and wrong secret checks keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckJwtClaims>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-passport-jwt.mjs",
+    dependencies: ["jsonwebtoken@9.0.2", "passport-strategy@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckJwtClaims = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const checksClaims = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const jwtModule = await import("jsonwebtoken");
+const jwt = jwtModule.default ?? jwtModule;
+const index = loaded.default ?? loaded;
+const Strategy = index.Strategy;
+const ExtractJwt = index.ExtractJwt;
+const secret = "shared-secret";
+const attempt = (options, token) => {
+  const strategy = new Strategy(options, (payload, done) => done(null, payload));
+  let result = "none";
+  strategy.success = () => { result = "success"; };
+  strategy.fail = () => { result = "fail"; };
+  strategy.error = () => { result = "error"; };
+  strategy.authenticate({ headers: { authorization: "Bearer " + token } }, {});
+  return result;
+};
+const extractor = ExtractJwt.fromAuthHeaderAsBearerToken();
+const sign = (audience, issuer, key) =>
+  jwt.sign({ sub: "alice" }, key || secret, { algorithm: "HS256", audience: audience, issuer: issuer });
+const requires = {
+  secretOrKey: secret,
+  jwtFromRequest: extractor,
+  jsonWebTokenOptions: { audience: "svc-a", issuer: "iss-a" },
+};
+const needsHs512 = { secretOrKey: secret, jwtFromRequest: extractor, jsonWebTokenOptions: { algorithms: ["HS512"] } };
+const leaked =
+  attempt(requires, sign("svc-b", "iss-b")) === "success" ||
+  attempt(needsHs512, sign("svc-a", "iss-a")) === "success";
+const fixed = !leaked;
+const controls =
+  attempt(requires, sign("svc-a", "iss-a")) === "success" &&
+  attempt({ secretOrKey: secret, jwtFromRequest: extractor, audience: "svc-a" }, sign("svc-b", "iss-b")) === "fail" &&
+  attempt({ secretOrKey: secret, jwtFromRequest: extractor }, sign("svc-a", "iss-a", "other-secret")) === "fail" &&
+  attempt({ secretOrKey: secret, jwtFromRequest: extractor }, sign("svc-a", "iss-a")) === "success";
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/strategy.js b/lib/strategy.js
+index b984682..c4cd5f7 100644
+--- a/lib/strategy.js
++++ b/lib/strategy.js
+@@ -62,8 +62,15 @@ function JwtStrategy(options, verify) {
+     //on the options.
+-    this._verifOpts = assign({}, jsonWebTokenOptions, {
+-      audience: options.audience,
+-      issuer: options.issuer,
+-      algorithms: options.algorithms,
+-      ignoreExpiration: !!options.ignoreExpiration
+-    });
++    this._verifOpts = assign({}, jsonWebTokenOptions);
++    if (options.audience !== undefined) {
++      this._verifOpts.audience = options.audience;
++    }
++    if (options.issuer !== undefined) {
++      this._verifOpts.issuer = options.issuer;
++    }
++    if (options.algorithms !== undefined) {
++      this._verifOpts.algorithms = options.algorithms;
++    }
++    if (options.ignoreExpiration !== undefined) {
++      this._verifOpts.ignoreExpiration = !!options.ignoreExpiration;
++    }
+ 
+`,
+  },
+  {
+    name: "passportlocal-query-old",
+    version: "1.0.0",
+    file: "lib/strategy.js",
+    line: 71,
+    project: "passport-local",
+    slug: "passport-local-query-credentials",
+    title: "a login succeeds with credentials taken from the url",
+    summary:
+      "the strategy reads the username and password from the request body and falls back to the query string for each field that is missing, so a post with an empty body to a url that carries the credentials authenticates. Every such login writes the password into access logs, proxy logs, traces, browser history and the referrer of the next page, where transport encryption does not help, and the fallback also mixes sources, so a username from the body and a password from the query can complete a login together. No CVE covers 1.0.0.",
+    example:
+      "the record authenticates with the credentials only in the query, with them in the body, with a wrong password and with nothing at all. On 1.0.0 the query request succeeds; with the record's patch it fails as missing credentials, and the other three keep their results.",
+    cause:
+      "the two lookups are chained with a fallback against the query, so a field the body does not carry silently continues into the url, though the fields are documented as body fields. The patch reads both from the body only.",
+    action: "ReadBodyCredentials()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "readsBodyOnly",
+    property:
+      "the record authenticates four requests, and `readsBodyOnly` requires the query only request to fail while the body, wrong password and empty requests keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadBodyCredentials>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-passport-local.mjs",
+    dependencies: ["passport-strategy@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadBodyCredentials = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const readsBodyOnly = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Strategy = loaded.default ?? loaded;
+const attempt = (request) => {
+  const strategy = new Strategy((username, password, done) => {
+    if (username === "alice" && password === "secret") {
+      return done(null, { id: "u1" });
+    }
+    return done(null, false, { message: "bad credentials" });
+  });
+  let result = "none";
+  strategy.success = () => { result = "success"; };
+  strategy.fail = () => { result = "fail"; };
+  strategy.error = () => { result = "error"; };
+  strategy.authenticate(request, {});
+  return result;
+};
+const leaked =
+  attempt({ body: {}, query: { username: "alice", password: "secret" } }) === "success";
+const fixed = !leaked;
+const controls =
+  attempt({ body: { username: "alice", password: "secret" }, query: {} }) === "success" &&
+  attempt({ body: { username: "alice", password: "wrong" }, query: {} }) === "fail" &&
+  attempt({ body: {}, query: {} }) === "fail";
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/strategy.js b/lib/strategy.js
+index e54e92a..65d1308 100644
+--- a/lib/strategy.js
++++ b/lib/strategy.js
+@@ -70,4 +70,4 @@ Strategy.prototype.authenticate = function(req, options) {
+   options = options || {};
+-  var username = lookup(req.body, this._usernameField) || lookup(req.query, this._usernameField);
+-  var password = lookup(req.body, this._passwordField) || lookup(req.query, this._passwordField);
++  var username = lookup(req.body, this._usernameField);
++  var password = lookup(req.body, this._passwordField);
+   
+`,
+  },
+  {
+    name: "passportbearer-scope-old",
+    version: "1.0.1",
+    file: "lib/strategy.js",
+    line: 126,
+    project: "passport-http-bearer",
+    slug: "passport-http-bearer-scope",
+    title: "a bearer token with the wrong scope authenticates a strategy that requires one",
+    summary:
+      "the constructor keeps the scope the strategy requires, but the value only reaches the challenge header and the scope the verify callback reports is never compared with it. A token that grants read therefore authenticates a route configured with a narrower permission, and the insufficient scope failure the code already builds is never sent, so a token the issuer never granted that permission opens the resource. No CVE covers 1.0.1.",
+    example:
+      "the record authenticates a token granted one scope against a strategy requiring another, then a matching scope, a single scope string, a strategy with no requirement and a request with no token. On 1.0.1 the mismatched token succeeds; with the record's patch it fails with a forbidden status and the insufficient scope challenge, and the other four keep their results.",
+    cause:
+      "the authenticate path hands the information from the verify callback straight to success, and the only use of the required scope is the challenge string. The patch compares each required scope with the granted one and fails with the insufficient scope challenge.",
+    action: "CheckTokenScope()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "checksScope",
+    property:
+      "the record authenticates five requests, and `checksScope` requires the mismatched scope to fail while the matching, single string, absent and no token checks keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckTokenScope>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-passport-bearer.mjs",
+    dependencies: ["passport-strategy@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckTokenScope = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const checksScope = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Strategy = loaded.default ?? loaded;
+const attempt = (options, grantedScope, token) => {
+  const strategy = new Strategy(options, (value, done) => done(null, { id: "u1" }, { scope: grantedScope }));
+  let result = "none";
+  strategy.success = () => { result = "success"; };
+  strategy.fail = () => { result = "fail"; };
+  strategy.error = () => { result = "error"; };
+  const request = { headers: {}, body: {}, query: {} };
+  if (token !== undefined) { request.headers.authorization = "Bearer " + token; }
+  strategy.authenticate(request);
+  return result;
+};
+const leaked = attempt({ scope: ["email"] }, "read", "t0ken") === "success";
+const fixed = !leaked;
+const controls =
+  attempt({ scope: ["email"] }, "email", "t0ken") === "success" &&
+  attempt({ scope: "read" }, "read", "t0ken") === "success" &&
+  attempt({}, "read", "t0ken") === "success" &&
+  attempt({ scope: ["email"] }, "email") === "fail";
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/strategy.js b/lib/strategy.js
+index c8dfe7c..1b301b5 100644
+--- a/lib/strategy.js
++++ b/lib/strategy.js
+@@ -125,2 +125,11 @@ Strategy.prototype.authenticate = function(req) {
+     }
++    if (self._scope) {
++      var granted = (info && info.scope) || [];
++      if (!Array.isArray(granted)) { granted = String(granted).split(' '); }
++      for (var i = 0; i < self._scope.length; i++) {
++        if (granted.indexOf(self._scope[i]) == -1) {
++          return self.fail(self._challenge('insufficient_scope'), 403);
++        }
++      }
++    }
+     self.success(user, info);
+`,
+  },
+  {
+    name: "urlparse-percent-old",
+    version: "1.5.10",
+    file: "index.js",
+    line: 388,
+    project: "url-parse",
+    slug: "url-parse-userinfo-percent",
+    title: "a lone percent escape in the user information throws while parsing",
+    summary:
+      "the parser decodes and re-encodes the user information with a pair of platform functions, and the decoder throws when an escape is not two hexadecimal digits, so a url whose user name or password holds a bare percent sign raises an uncaught error. The platform url parser reads the same string without complaint, so a service that parses an attacker supplied url fails the whole request instead of reading the host and the path. No CVE covers 1.5.10.",
+    example:
+      "the record parses a url with a bad escape in the user name, in the password and as a bare percent, and sets the user information from a bad value, then parses three ordinary urls. On 1.5.10 the four malformed forms throw; with the record's patch they parse, and the three ordinary urls keep their user names.",
+    cause:
+      "the decoder throws on a malformed escape and nothing catches it, so the throw escapes the constructor and the setter. The patch falls back to the original text when the round trip fails.",
+    action: "ParseUserinfo()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noLonePercentThrow",
+    property:
+      "the record parses seven urls and sets one user information, and `noLonePercentThrow` requires the four malformed forms to parse while the three ordinary urls keep their user names.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseUserinfo>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["querystringify@2.2.0", "requires-port@1.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseUserinfo = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noLonePercentThrow = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Url = loaded.default ?? loaded;
+
+const parse = (address) => {
+  try {
+    const url = new Url(address);
+    return { isOk: true, username: url.username, href: url.href };
+  } catch (error) {
+    return { isOk: false, username: "", href: "" };
+  }
+};
+
+const lone = parse("http://a%zz@example.com/");
+const bare = parse("http://%@example.com/");
+const password = parse("http://user:p%zz@example.com/");
+
+let setterOk = false;
+let setterName = "";
+try {
+  const url = new Url("http://example.com");
+  url.set("auth", "%");
+  setterOk = true;
+  setterName = url.username;
+} catch (error) {
+  setterOk = false;
+}
+
+const leaked = !lone.isOk && !bare.isOk && !password.isOk && !setterOk;
+const fixed =
+  lone.isOk &&
+  lone.username === "a%zz" &&
+  lone.href === "http://a%zz@example.com/" &&
+  bare.isOk &&
+  password.isOk &&
+  password.username === "user" &&
+  setterOk &&
+  setterName === "%";
+
+const valid = parse("http://user:pass@example.com/path");
+const encoded = parse("http://a%40b@example.com/");
+const empty = parse("http://example.com/");
+const controls =
+  valid.isOk &&
+  valid.username === "user" &&
+  valid.href === "http://user:pass@example.com/path" &&
+  encoded.isOk &&
+  encoded.username === "a%40b" &&
+  empty.isOk &&
+  empty.username === "";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index b86c29f..b7f953e 100644
+--- a/index.js
++++ b/index.js
+@@ -111,2 +111,10 @@ function lolcation(loc) {
+  */
++function encodeUserinfo(value) {
++  try {
++    return encodeURIComponent(decodeURIComponent(value));
++  } catch (error) {
++    return value;
++  }
++}
++
+ function isSpecial(scheme) {
+@@ -387,8 +395,8 @@ function Url(address, location, parser) {
+       url.username = url.auth.slice(0, index);
+-      url.username = encodeURIComponent(decodeURIComponent(url.username));
++      url.username = encodeUserinfo(url.username);
+ 
+       url.password = url.auth.slice(index + 1);
+-      url.password = encodeURIComponent(decodeURIComponent(url.password))
++      url.password = encodeUserinfo(url.password)
+     } else {
+-      url.username = encodeURIComponent(decodeURIComponent(url.auth));
++      url.username = encodeUserinfo(url.auth);
+     }
+@@ -491,8 +499,8 @@ function set(part, value, fn) {
+         url.username = value.slice(0, index);
+-        url.username = encodeURIComponent(decodeURIComponent(url.username));
++        url.username = encodeUserinfo(url.username);
+ 
+         url.password = value.slice(index + 1);
+-        url.password = encodeURIComponent(decodeURIComponent(url.password));
++        url.password = encodeUserinfo(url.password);
+       } else {
+-        url.username = encodeURIComponent(decodeURIComponent(value));
++        url.username = encodeUserinfo(value);
+       }
+`,
+  },
+  {
+    name: "urljoin-question-old",
+    version: "6.0.1",
+    file: "lib/url-join.js",
+    line: 131,
+    project: "url-join",
+    slug: "url-join-query-question",
+    title: "a query value that holds a question mark is split into a second parameter",
+    summary:
+      "the joiner rewrites every question mark in the assembled url into the parameter separator, so a query value that contains one becomes a second parameter. A redirect target such as a login path with its own query loses its tail, and a signed value is compared against a shorter string than the caller wrote. No CVE covers 6.0.1.",
+    example:
+      "the record joins a search url whose query value holds a question mark and a redirect target with its own query, then five documented join shapes. On 6.0.1 the value is cut at the question mark; with the record's patch both values survive, and the five ordinary shapes keep their text.",
+    cause:
+      "the last step splits the joined url on a pattern that cannot tell a separator from a question mark that belongs to a value. The patch marks the question marks that came from inside a part and restores them at the end.",
+    action: "JoinQueryValue()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noQuestionMarkSplit",
+    property:
+      "the record joins seven urls, and `noQuestionMarkSplit` requires both values with a question mark to survive while the five ordinary shapes keep their text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <JoinQueryValue>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/url-join.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const JoinQueryValue = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noQuestionMarkSplit = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const urlJoin = loaded.default ?? loaded;
+
+const joined = urlJoin("http://example.com/search", "?q=a?b");
+const params = new URL(joined).searchParams;
+const redirect = urlJoin("http://example.com", "?next=/login?b=1");
+const redirectParams = new URL(redirect).searchParams;
+
+const leaked = params.get("q") === "a" && params.get("b") === "" && redirectParams.get("next") === "/login";
+const fixed = params.get("q") === "a?b" && params.get("b") === null && redirectParams.get("next") === "/login?b=1";
+
+const controls =
+  urlJoin("http://www.google.com", "a", "b", "c", "?foo=123", "?bar=456", "#heading=1") ===
+    "http://www.google.com/a/b/c?foo=123&bar=456#heading=1" &&
+  urlJoin("http://example.com/", "a") === "http://example.com/a" &&
+  urlJoin("http://example.com", "a/", "/b") === "http://example.com/a/b" &&
+  urlJoin("?a=1", "?b=2") === "?a=1&b=2" &&
+  urlJoin("http://example.com#x", "path") === "http://example.com#x/path";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/url-join.js b/lib/url-join.js
+index 86564c6..cb98e53 100644
+--- a/lib/url-join.js
++++ b/lib/url-join.js
+@@ -4,2 +4,3 @@ const PROTOCOL_PREFIX = new RegExp('^(' + SCHEME + '):/*');
+ const HOST_PORT = /^[^/:]+:\\d+(?:[/?#]|$)/;
++const QUERY_MARK = '\\u0000';
+ 
+@@ -77,2 +78,6 @@ function normalize (strArray) {
+ 
++    component = component.replaceAll('?', QUERY_MARK);
++    if (component.startsWith(QUERY_MARK)) component = '?' + component.slice(1);
++    if (component.endsWith(QUERY_MARK)) component = component.slice(0, -1) + '?';
++
+     if (component === '') {
+@@ -118,4 +123,4 @@ function normalize (strArray) {
+   // and hash-only inputs such as '/?a' and '/#a'.
+-  const suffixIndex = str.search(/[?&#]/);
+-  str = str.replace(/\\/(\\?|&|#[^!])/g, (match, separator, offset) =>
++  const suffixIndex = str.search(/[?&#\\u0000]/);
++  str = str.replace(/\\/(\\?|&|#[^!]|\\u0000)/g, (match, separator, offset) =>
+     preserveTrailingSlash && offset > 0 && offset + 1 === suffixIndex
+@@ -130,3 +135,5 @@ function normalize (strArray) {
+   // The base can be empty when the URL starts with a query or hash (eg: '?a=1' or '#a').
+-  const [base, ...params] = beforeHash.split(/(?:\\?|&)+/);
++  const separatorIndex = beforeHash.search(/[?&\\u0000]/);
++  const base = separatorIndex === -1 ? beforeHash : beforeHash.slice(0, separatorIndex);
++  const params = separatorIndex === -1 ? [] : beforeHash.slice(separatorIndex + 1).split(/(?:[?&])+/);
+   const query = params.filter(Boolean);
+@@ -134,3 +141,3 @@ function normalize (strArray) {
+ 
+-  return str;
++  return str.replaceAll(QUERY_MARK, '?');
+ }
+`,
+  },
+  {
+    name: "pathregexp-match-old",
+    version: "9.0.1",
+    file: "src/index.ts",
+    line: 580,
+    project: "path-to-regexp",
+    slug: "path-to-regexp-compiled-path",
+    title: "a path the compiler produced is rejected by the matcher",
+    summary:
+      "after a wildcard, the emitted parameter group blocks any character at a position where the text before the parameter starts, and the fallback alternative then requires all of that text, so a value that ends inside the following literal matches neither alternative. A link generated from the route answers not found, and a router falls through to the next route in the table. No CVE covers 9.0.1.",
+    example:
+      "the record compiles two routes whose wildcard is followed by a parameter ending inside the next literal, matches both built paths, and runs four ordinary match controls. On 9.0.1 both built paths fail to match; with the record's patch they match with their parameters, and the four ordinary routes keep their results.",
+    cause:
+      "the fallback alternative requires the whole prefix text, while the value may end partway through it. The patch lets that alternative match any prefix of the text.",
+    action: "MatchCompiledPath()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noGeneratedPathRejected",
+    property:
+      "the record builds and matches six routes, and `noGeneratedPathRejected` requires both compiled paths to match while the four ordinary routes keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MatchCompiledPath>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MatchCompiledPath = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noGeneratedPathRejected = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { compile, match } = loaded;
+
+const route = "/*file.min.:hash.js";
+const built = compile(route)({ file: ["app"], hash: "x.min" });
+const matched = match(route)(built);
+
+const second = "/*a--:b-c";
+const builtSecond = compile(second)({ a: ["x"], b: "y-" });
+const matchedSecond = match(second)(builtSecond);
+
+const leaked = built === "/app.min.x.min.js" && matched === false && matchedSecond === false;
+const fixed =
+  built === "/app.min.x.min.js" &&
+  matched !== false &&
+  matched.params.file[0] === "app" &&
+  matched.params.hash === "x.min" &&
+  matchedSecond !== false &&
+  matchedSecond.params.a[0] === "x";
+
+const controls =
+  match("/users/:id")(compile("/users/:id")({ id: "42" })).params.id === "42" &&
+  match("/files/*path")(compile("/files/*path")({ path: ["a", "b"] })).params.path[0] === "a" &&
+  match("/a{/:b}")(compile("/a{/:b}")({})).path === "/a" &&
+  match("/users/:id")("/users/7").params.id === "7" &&
+  match("/x")(compile("/x")("/x/")) !== false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index dce454a..1a3da09 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -579,3 +579,8 @@ function toRegExpSource(
+           const value = negate(delimiter, prefix);
+-          result += \`(\${value}+?|\${value}*\${escape(prefix)})\`;
++          const partials: string[] = [];
++          for (let length = prefix.length; length > 0; length--) {
++            partials.push(escape(prefix.slice(0, length)));
++          }
++          const end = partials.length === 0 ? "" : \`(?:\${partials.join("|")})\`;
++          result += \`(\${value}+?|\${value}*\${end})\`;
+         } else {
+`,
+  },
 ];
