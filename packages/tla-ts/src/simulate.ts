@@ -508,29 +508,23 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return node;
   };
   const toRecord = search.getTraceRecord;
-  const toTraceSteps = (
-    trace: TraceNode[],
-    positions = trace.map((_node, index) => index),
-  ): TraceStep[] =>
-    positions.map((position) => {
-      const node = trace[position];
-      const successor = trace[position + 1] ?? node;
-      return {
-        action: node.action.name,
-        label: getActionLabel(node.action, {
-          version: options.version,
-          isInitial: node.level === 1,
-        }),
-        state:
-          config.alias === undefined
-            ? toRecord(node.state)
-            : search.evaluateAlias(
-                config.alias,
-                node.incomplete ?? node.state,
-                successor.incomplete ?? successor.state,
-              ),
-      };
-    });
+  const getTraceStep = (node: TraceNode, successor = node): TraceStep => ({
+    action: node.action.name,
+    label: getActionLabel(node.action, {
+      version: options.version,
+      isInitial: node.level === 1,
+    }),
+    state:
+      config.alias === undefined
+        ? toRecord(node.state)
+        : search.evaluateAlias(
+            config.alias,
+            node.incomplete ?? node.state,
+            successor.incomplete ?? successor.state,
+          ),
+  });
+  const toTraceSteps = (trace: TraceNode[]) =>
+    trace.map((node, position) => getTraceStep(node, trace[position + 1]));
   const getCounterExample = (
     trace: TraceNode[],
     steps = toTraceSteps(trace),
@@ -599,7 +593,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       const node = toNode(state, initAction, undefined);
       const violated = search.findViolatedInvariant(state);
       if (violated) {
-        const alias = toTraceSteps([node])[0].state;
+        const alias = getTraceStep(node).state;
         reportMessage(
           MESSAGE_CODE.invariantViolatedInitial,
           `Invariant ${getShownName(violated.name)} is violated by the initial state:\n${formatInitialState(alias)}`,
@@ -637,7 +631,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     try {
       const predicate = search.findFailedInitialPredicate(node.state, false);
       if (predicate) {
-        const alias = toTraceSteps([node])[0].state;
+        const alias = getTraceStep(node).state;
         reportMessage(
           MESSAGE_CODE.propertyViolatedInitial,
           `Property ${getShownName(predicate.name)} is violated by the initial state:\n${formatInitialState(alias)}`,
@@ -1024,7 +1018,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     for (const [index, position] of positions.entries()) {
       const node = trace[position];
       const compared = comparisons.slice((positions[index - 1] ?? -1) + 1, position + 1).flat();
-      const captured = capture.captureOutput(() => toTraceSteps(trace, [position])[0]);
+      const captured = capture.captureOutput(() => getTraceStep(node, trace[position + 1]));
       const preceding = [...compared, ...captured.lines];
       const step =
         preceding.length > 0 ? { ...captured.result, aliasOutput: preceding } : captured.result;
