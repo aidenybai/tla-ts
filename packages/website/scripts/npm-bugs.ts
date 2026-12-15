@@ -29,8 +29,6 @@ const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES, ...measuredStudies].sort(
     left.project.localeCompare(right.project),
 );
 
-const ADVISORY = /\b(?:CVE-\d{4}-\d+|GHSA(?:-\w{4}){3})\b/;
-
 const getPerformanceBody = (
   study: PerformanceStudy,
   source: string,
@@ -150,11 +148,7 @@ export const NPM_BUGS = new Map(
       {
         project: study.project,
         file: study.file,
-        isFixed:
-          study.name.endsWith("-old") ||
-          FIXED_PACKAGES.has(study.name) ||
-          FIXED_SLUGS.has(study.slug ?? study.name) ||
-          ("cause" in study && ADVISORY.test(study.summary + study.cause)),
+        isFixed: FIXED_PACKAGES.has(study.name) || FIXED_SLUGS.has(study.slug ?? study.name),
         title: study.title,
         summary: study.summary,
         downloads: POPULARITY[study.name]?.downloads ?? 0,

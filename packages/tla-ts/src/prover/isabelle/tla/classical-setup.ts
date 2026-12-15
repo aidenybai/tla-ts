@@ -30,30 +30,36 @@ export const getFact = (logic: LogicFacts, name: string): Thm => {
   return thms[0];
 };
 
+const tryDestBinary = (name: string, term: Term): [Term, Term] | undefined =>
+  term.kind === "App" &&
+  term.fun.kind === "App" &&
+  term.fun.fun.kind === "Const" &&
+  term.fun.fun.name === name
+    ? [term.fun.arg, term.arg]
+    : undefined;
+
 const destBinary = (name: string, term: Term): [Term, Term] => {
-  if (
-    term.kind === "App" &&
-    term.fun.kind === "App" &&
-    term.fun.fun.kind === "Const" &&
-    term.fun.fun.name === name
-  )
-    return [term.fun.arg, term.arg];
+  const pair = tryDestBinary(name, term);
+  if (pair !== undefined) return pair;
   throw new TlaIsabelleError("TERM", `dest ${name}`);
 };
 
+const tryDestTrueprop = (term: Term): Term | undefined =>
+  term.kind === "App" && term.fun.kind === "Const" && term.fun.name === "PredicateLogic.Trueprop"
+    ? term.arg
+    : undefined;
+
 const destTrueprop = (term: Term): Term => {
-  if (
-    term.kind === "App" &&
-    term.fun.kind === "Const" &&
-    term.fun.name === "PredicateLogic.Trueprop"
-  )
-    return term.arg;
+  const inner = tryDestTrueprop(term);
+  if (inner !== undefined) return inner;
   throw new TlaIsabelleError("TERM", "dest_Trueprop");
 };
 
 export const getHypsubstData = (logic: LogicFacts): HypsubstData => ({
   destTrueprop,
+  tryDestTrueprop,
   destEq: (term) => destBinary("PredicateLogic.eq", term),
+  tryDestEq: (term) => tryDestBinary("PredicateLogic.eq", term),
   destImp: (term) => destBinary("PredicateLogic.imp", term),
   eqReflection: getFact(logic, "PredicateLogic.eq_reflection"),
   revEqReflection: getFact(logic, "PredicateLogic.meta_to_obj_eq"),

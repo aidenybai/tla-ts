@@ -858,5 +858,25 @@
     "name": "forwarded-tab-old",
     "repository": "https://github.com/jshttp/forwarded.git",
     "commit": "93d2f4c185edd14cb023632c0b216a9f08646ff1"
+  },
+  {
+    "name": "ipaddr-compat-old",
+    "repository": "https://github.com/whitequark/ipaddr.js.git",
+    "commit": "dc55282780d8702bac31ef012ca52e4a77fbca1f"
+  },
+  {
+    "name": "scp-domain-old",
+    "repository": "https://github.com/nfriedly/set-cookie-parser.git",
+    "commit": "5c133839fe837d1743d18e5314e38049d1c7d1f4"
+  },
+  {
+    "name": "picomatch-bang-old",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "papaparse-proto-old",
+    "repository": "https://github.com/mholt/PapaParse.git",
+    "commit": "c257ef2b0474e04df8d05392183cd883199e574f"
   }
 ]

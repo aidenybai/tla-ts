@@ -31,6 +31,7 @@ export default defineConfig({
       "successor-supervisor": "./src/successor-supervisor.ts",
       "successor-worker": "./src/successor-worker.ts",
       "typed-tier-worker": "./src/typed-tier-worker.ts",
+      "host-intl-data": "./src/typescript/spec/host-intl-data.ts",
     },
     format: ["esm", "cjs"],
     hash: false,

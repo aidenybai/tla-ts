@@ -2825,6 +2825,39 @@ ASSUME TLCFP(a) = -887695703
     expect([result.status, prints]).toEqual(["error", ["2  2"]]);
   });
 
+  it("charges the domain element drawn before a body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nStep[i \\in {1, 2}] == x' = x + i\nInit == x = 0\nNext == x < 2 /\\ Step[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 21 of module M: 2",
+      "|line 4, col 1 to line 4, col 32 of module M: 2",
+      "||line 4, col 23 to line 4, col 32 of module M: 1",
+      "||line 4, col 12 to line 4, col 17 of module M: 2:2",
+    ]);
+  });
+
+  it("charges the domain elements drawn up to the one whose body fails while TLC's toFcnRcd prints the function", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF[i \\in {1, 2, 3}] == IF i = 3 THEN x' ELSE i\nInit == x = 0\nNext == x < 2 /\\ x' = F[0]\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 13 of module M: 2",
+      "line 6, col 18 to line 6, col 26 of module M: 0",
+      "|line 6, col 23 to line 6, col 26 of module M: 2",
+      "||line 6, col 23 to line 6, col 23 of module M: 2",
+      "|||line 4, col 1 to line 4, col 45 of module M: 2",
+      "||||line 4, col 23 to line 4, col 45 of module M: 3",
+      "|||||line 4, col 26 to line 4, col 30 of module M: 3",
+      "|||||line 4, col 37 to line 4, col 38 of module M: 1",
+      "|||||line 4, col 45 to line 4, col 45 of module M: 2",
+      "||||line 4, col 9 to line 4, col 17 of module M: 2:6",
+    ]);
+  });
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",

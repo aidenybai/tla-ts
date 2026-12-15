@@ -36,12 +36,14 @@ export interface Binder {
 
 export const allConst = (type: Typ) => mkConst("Pure.all", funT(funT(type, propT), propT));
 
-export const listAll = (vars: readonly Binder[], body: Term): Term =>
-  vars.reduceRight<Term>(
-    (result, variable) =>
-      mkApp(allConst(variable.type), mkAbs(variable.name, variable.type, result)),
-    body,
-  );
+export const listAll = (vars: readonly Binder[], body: Term): Term => {
+  let result = body;
+  for (let index = vars.length - 1; index >= 0; index--) {
+    const variable = vars[index];
+    result = mkApp(allConst(variable.type), mkAbs(variable.name, variable.type, result));
+  }
+  return result;
+};
 
 export const mkEquals = (left: Term, right: Term) => {
   const type = fastypeOf(left);
@@ -77,8 +79,13 @@ export const destImplies = (term: Term): [Term, Term] => {
   return [term.fun.arg, term.arg];
 };
 
-export const listImplies = (premises: readonly Term[], conclusion: Term) =>
-  premises.reduceRight((result, premise) => mkImplies(premise, result), conclusion);
+export const listImplies = (premises: readonly Term[], conclusion: Term): Term => {
+  let result = conclusion;
+  for (let index = premises.length - 1; index >= 0; index--) {
+    result = mkImplies(premises[index], result);
+  }
+  return result;
+};
 
 export const stripImpPrems = (term: Term): Term[] => {
   const premises: Term[] = [];
@@ -221,7 +228,12 @@ export const isAllAbs = (
   term.fun.name === "Pure.all" &&
   term.arg.kind === "Abs";
 
+const EMPTY_TYPS: readonly Typ[] = [];
+
 export const liftAbs = (increment: number, goal: Term, term: Term): Term => {
+  if (!isConstApp2(goal, "Pure.imp") && !isAllAbs(goal)) {
+    return incrIndexes(EMPTY_TYPS, increment, term);
+  }
   const types: Typ[] = [];
   const lift = (current: Term): Term => {
     if (isConstApp2(current, "Pure.imp")) return lift(current.arg);
@@ -237,6 +249,9 @@ export const liftAbs = (increment: number, goal: Term, term: Term): Term => {
 };
 
 export const liftAll = (increment: number, goal: Term, term: Term): Term => {
+  if (!isConstApp2(goal, "Pure.imp") && !isAllAbs(goal)) {
+    return incrIndexes(EMPTY_TYPS, increment, term);
+  }
   const types: Typ[] = [];
   const lift = (current: Term): Term => {
     if (isConstApp2(current, "Pure.imp"))
@@ -250,6 +265,20 @@ export const liftAll = (increment: number, goal: Term, term: Term): Term => {
     return incrIndexes(types, increment, term);
   };
   return lift(goal);
+};
+
+export const stripAssums = (term: Term): [Term[], Term] => {
+  const hyps: Term[] = [];
+  let current = term;
+  for (;;) {
+    if (isConstApp2(current, "Pure.imp")) {
+      hyps.push(current.fun.arg);
+      current = current.arg;
+    } else if (isAllAbs(current)) {
+      for (let index = 0; index < hyps.length; index++) hyps[index] = incrBoundvars(1, hyps[index]);
+      current = current.arg.body;
+    } else return [hyps, current];
+  }
 };
 
 export const stripAssumsHyp = (term: Term): Term[] => {
@@ -309,14 +338,38 @@ const removeParams = (count: number, index: number, term: Term): Term => {
   return term;
 };
 
-export const flattenParams = (index: number, term: Term) => {
-  const params = stripParams(term);
-  const names = variantList(
-    [],
-    params.map((param) => param.name),
-  );
-  const vars = params.map((param, position) => ({ name: names[position], type: param.type }));
-  return listAll(vars, removeParams(vars.length, index, term));
+export const flattenParams = (index: number, term: Term): Term => {
+  let params: Binder[] | undefined;
+  let current = term;
+  for (;;) {
+    if (isConstApp2(current, "Pure.imp")) {
+      current = current.arg;
+    } else if (isAllAbs(current)) {
+      if (params === undefined) params = [];
+      params.push({ name: current.arg.name, type: current.arg.type });
+      current = current.arg.body;
+    } else {
+      break;
+    }
+  }
+  if (params === undefined) {
+    return index <= 0 ? term : removeParams(0, index, term);
+  }
+  const count = params.length;
+  const body = removeParams(count, index, term);
+  if (count === 1) {
+    const param = params[0];
+    return mkApp(allConst(param.type), mkAbs(param.name, param.type, body));
+  }
+  const rawNames: string[] = [];
+  for (let pos = 0; pos < count; pos++) rawNames.push(params[pos].name);
+  const names = variantList([], rawNames);
+  let result = body;
+  for (let pos = count - 1; pos >= 0; pos--) {
+    const type = params[pos].type;
+    result = mkApp(allConst(type), mkAbs(names[pos], type, result));
+  }
+  return result;
 };
 
 interface AssumProblems {

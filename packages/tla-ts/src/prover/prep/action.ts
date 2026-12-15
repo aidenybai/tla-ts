@@ -26,14 +26,11 @@ import {
   getHyp,
 } from "../../obligations/expression";
 import { renderDoc } from "../../obligations/format";
-import { getLevelInfo } from "../../obligations/levels";
+import { checkHypLevel, getExprLevel } from "../../obligations/levels";
 import { printExpression } from "../../obligations/printer";
 import { getMd5 } from "./md5";
 
 type Rewrite = (scope: Scope | undefined, expression: Expr) => Expr;
-
-const getLevel = (scope: Scope | undefined, expression: Expr) =>
-  getLevelInfo(scope, expression).level;
 
 const isBuiltin = (
   expression: Expr,
@@ -84,7 +81,7 @@ const commutePrime: Rewrite = (scope, expression) => {
     if (
       hyp.kind === "Defn" &&
       hyp.definition.kind === "Operator" &&
-      getLevel(getScopeAt(scope, expression.index), hyp.definition.body) === 0
+      getExprLevel(getScopeAt(scope, expression.index), hyp.definition.body) === 0
     )
       return expression;
     return applyModal("Prime", expression);
@@ -119,7 +116,7 @@ const getModalCommuter = (builtin: "BoxTrue" | "Diamond"): Rewrite => {
   const connective: Builtin = builtin === "BoxTrue" ? "Conj" : "Disj";
   const quantifier = builtin === "BoxTrue" ? "Forall" : "Exists";
   const commute: Rewrite = (scope, expression) => {
-    if (getLevel(scope, expression) === 0) return expression;
+    if (getExprLevel(scope, expression) === 0) return expression;
     const isDistributed =
       isBuiltin(expression, [connective]) ||
       ((expression.kind === "Quant" || expression.kind === "Tquant") &&
@@ -172,7 +169,7 @@ const renameDefn = (scope: Scope | undefined, definition: Defn, level?: number):
       : definition;
   }
   const body = rename(scope, definition.body);
-  const kind = LEVEL_NUMBER_PREFIXES[level ?? getLevel(scope, body)];
+  const kind = LEVEL_NUMBER_PREFIXES[level ?? getExprLevel(scope, body)];
   if (kind === undefined) throw new TlapmBugError();
   return { ...definition, name: getRenamed(kind, definition.name), body };
 };
@@ -197,11 +194,11 @@ const renameHyp = (scope: Scope | undefined, hyp: Hyp, level?: number): Hyp => {
 const getOriginalLevel = (scope: Scope | undefined, hyp: Hyp) => {
   if (hyp.kind !== "Defn" || hyp.definition.kind !== "Operator") return undefined;
   const getNodeLevel = (expression: Expr) => {
-    if (!isBuiltin(expression, ["UNCHANGED"])) return getLevel(scope, expression);
+    if (!isBuiltin(expression, ["UNCHANGED"])) return getExprLevel(scope, expression);
     const flatten = (inner: Expr): Expr[] =>
       inner.kind === "Tuple" ? inner.elements.flatMap(flatten) : [inner];
     const items = flatten(expression.args[0]);
-    return getLevel(scope, items.length === 1 ? items[0] : expression.args[0]);
+    return getExprLevel(scope, items.length === 1 ? items[0] : expression.args[0]);
   };
   const body = hyp.definition.body;
   const isCommuted = isBuiltin(body, ["Prime", "BoxTrue", "Diamond"]) && body.args.length === 1;
@@ -384,7 +381,7 @@ const coalesceOperator = (
   args: Expr[],
 ) => {
   const starred = args.map((arg, position) => {
-    const isHidden = getLevel(scope, arg) === 0 || substitutive[args.length - position - 1];
+    const isHidden = getExprLevel(scope, arg) === 0 || substitutive[args.length - position - 1];
     return isHidden ? placeAt({ kind: "Opaque", name: "*" }, arg) : arg;
   });
   return coalesce(
@@ -429,7 +426,8 @@ const coalesceModal: Rewrite = (scope, expression) => {
   if (hyp.kind === "Defn" && hyp.definition.kind === "Operator") {
     const substitutive = getSubstitutiveArgs(hypScope.rest, hyp.definition);
     const isKept = args.every(
-      (inner, position) => getLevel(scope, inner) === 0 || substitutive[args.length - position - 1],
+      (inner, position) =>
+        getExprLevel(scope, inner) === 0 || substitutive[args.length - position - 1],
     );
     if (isKept) return mapScoped(scope, expression, coalesceModal, adjoin);
     return applyCoalesced(
@@ -452,6 +450,12 @@ const coalesceModal: Rewrite = (scope, expression) => {
   throw new TlapmBugError();
 };
 
+const checkLevelsContext = createContextMap<Scope | undefined>(undefined, (scope, hyp) => {
+  const next = adjoin(scope, hyp);
+  checkHypLevel(next);
+  return [next, hyp];
+});
+
 const expandActionSequent = createSequentMap(expandAction, "all");
 
 const expandUnchangedSequent = createSequentMap(expandUnchanged, "all");
@@ -461,8 +465,9 @@ const commuteSequent = createSequentMap(commuteSymbols, "all");
 const coalesceSequent = createSequentMap(coalesceModal, "visible");
 
 export const processObligation = (sequent: Sequent): Sequent => {
-  getLevelInfo(undefined, { kind: "Sequent", sequent });
   const keys = sequent.context;
+  const checked = checkLevelsContext(keys);
+  getExprLevel(checked.state, sequent.active);
   const expanded = expandUnchangedSequent(keys, expandActionSequent(keys, sequent));
   const commuted = commuteSequent(keys, expanded);
   return coalesceSequent(keys, renameObligation(commuted, sequent));

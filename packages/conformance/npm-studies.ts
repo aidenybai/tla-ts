@@ -266845,4 +266845,341 @@ index b2b6bdd..f827135 100644
          if (start === end) {
 `,
   },
+  {
+    name: "ipaddr-compat-old",
+    version: "2.5.0",
+    file: "lib/ipaddr.js",
+    line: 937,
+    project: "ipaddr.js",
+    slug: "ipaddr-compatible-rewritten",
+    title: "an IPv4-compatible address is parsed as the IPv4-mapped one",
+    summary:
+      "`parse('::1.2.3.4')` returns `::ffff:102:304`, not `::102:304`: the IPv4-compatible form in `::/96` is folded into the IPv4-mapped form in `::ffff:0:0/96`, so the address that comes out is not the address that went in. The same fold turns `::0.0.0.1` - which is `::1`, the loopback - into `::ffff:0:1`, and a caller asking `range()` gets `ipv4Mapped` where the answer is `loopback` or `unspecified`. No CVE covers 2.5.0.",
+    example:
+      "the record parses `::1.2.3.4`, `::0.0.0.1`, `::0.0.0.0`, `::ffff:1.2.3.4`, `::1` and `1.2.3.4`. On 2.5.0 the first three come back in the mapped range, so the loopback spelling is not loopback; with the record's patch they keep their own values, the mapped form is still mapped, and the plain addresses are unchanged.",
+    cause:
+      "a dedicated regular expression catches every `::a.b.c.d` spelling and re-parses it with an `::ffff:` prefix, on the grounds that IPv4-compatible addresses are deprecated. The grammar already handles the dotted form in the following branch, which expands `::` to six groups and appends the octets, so the patch drops the special case and lets that branch run.",
+    action: "parseAddress()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsCompatible",
+    property:
+      "the record parses the compatible, mapped, loopback and unspecified spellings and two ordinary addresses, and `keepsCompatible` requires each to keep its own value and range while the mapped form and the plain addresses are unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <parseAddress>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/ipaddr.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const parseAddress = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsCompatible = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ipaddr = require("./package/lib/ipaddr.js");
+
+const compat = ipaddr.parse("::1.2.3.4");
+const loopback = ipaddr.parse("::0.0.0.1");
+const unspecified = ipaddr.parse("::0.0.0.0");
+const mapped = ipaddr.parse("::ffff:1.2.3.4");
+const plainLoopback = ipaddr.parse("::1");
+const ipv4 = ipaddr.parse("1.2.3.4");
+
+const leaked =
+  compat.toString() === "::ffff:102:304" || loopback.range() === "ipv4Mapped";
+const fixed =
+  compat.toString() === "::102:304" &&
+  loopback.range() === "loopback" &&
+  unspecified.range() === "unspecified" &&
+  mapped.toString() === "::ffff:102:304";
+const controls =
+  plainLoopback.range() === "loopback" &&
+  ipv4.toString() === "1.2.3.4" &&
+  ipaddr.IPv6.isValid("::ffff:1.2.3.4") === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/ipaddr.js b/lib/ipaddr.js
+index f821948..ac65b52 100644
+--- a/lib/ipaddr.js
++++ b/lib/ipaddr.js
+@@ -27,3 +27,2 @@
+         'native': new RegExp(\`^(::)?(\${ipv6Part})?([0-9a-f]+)?(::)?(\${zoneIndex})?$\`, 'i'),
+-        deprecatedTransitional: new RegExp(\`^(?:::)(\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}(\${zoneIndex})?)$\`, 'i'),
+         transitional: new RegExp(\`^((?:\${ipv6Part})|(?:::)(?:\${ipv6Part})?)\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}\\\\.\${ipv4Part}(\${zoneIndex})?$\`, 'i')
+@@ -936,5 +935,2 @@
+ 
+-        if ((match = string.match(ipv6Regexes.deprecatedTransitional))) {
+-            return this.parser(\`::ffff:\${match[1]}\`);
+-        }
+         if (ipv6Regexes.native.test(string)) {
+`,
+  },
+  {
+    name: "scp-domain-old",
+    version: "4.1.0",
+    file: "lib/set-cookie.js",
+    line: 106,
+    project: "set-cookie-parser",
+    slug: "set-cookie-parser-domain",
+    title: "a cookie domain keeps its leading dot and its capitals",
+    summary:
+      "`parse('a=b; Domain=.Example.COM')` returns `domain: '.Example.COM'`, where the specification says the leading dot is ignored and the domain is canonicalized to `example.com`. Two spellings of one domain therefore compare unequal, so a server that matches an upstream cookie against its own host, or merges it with one it set itself, treats them as different domains, and `Domain=` is reported as an empty string, which is not a domain at all. No CVE covers 4.1.0.",
+    example:
+      "the record parses four headers: a dotted mixed-case domain, a mixed-case domain, an empty domain and an ordinary domain with `Max-Age`. On 4.1.0 the first two keep their original spelling and the empty one yields `''`; with the record's patch both spellings become `example.com`, the empty attribute is absent, and the path, flags and `Max-Age` are unchanged.",
+    cause:
+      "every attribute is copied from the header into the result with its value untouched, and `domain` is one of the attributes with no special handling. The patch canonicalizes it the way the specification does when the cookie is stored: drop a leading dot and lower-case what is left, and drop the attribute when nothing remains.",
+    action: "readCookie()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "canonicalizesDomain",
+    property:
+      "the record parses a dotted mixed-case domain, a mixed-case domain, an empty domain and an ordinary one, and `canonicalizesDomain` requires the two spellings to meet at `example.com`, the empty attribute to disappear, and the other attributes to keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <readCookie>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/set-cookie.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const readCookie = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const canonicalizesDomain = () => !tested || (!leaked && fixed && controls);`,
+    record: `import { parse } from "./module.js";
+
+const options = { decodeValues: false };
+const dotted = parse("a=b; Domain=.Example.COM; Path=/; Secure; HttpOnly", options)[0];
+const upper = parse("a=b; Domain=EXAMPLE.com", options)[0];
+const empty = parse("a=b; Domain=", options)[0];
+const plain = parse("a=b; Domain=example.com; Max-Age=60", options)[0];
+
+const leaked =
+  dotted.domain === ".Example.COM" || upper.domain === "EXAMPLE.com";
+const fixed =
+  dotted.domain === "example.com" &&
+  upper.domain === "example.com" &&
+  empty.domain === undefined;
+const controls =
+  plain.domain === "example.com" &&
+  plain.maxAge === 60 &&
+  dotted.path === "/" &&
+  dotted.secure === true &&
+  dotted.httpOnly === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/lib/set-cookie.js b/lib/set-cookie.js
+index 8c5a050..3949740 100644
+--- a/lib/set-cookie.js
++++ b/lib/set-cookie.js
+@@ -107,2 +107,12 @@ function parseString(setCookieValue, options) {
+ 
++  if (typeof cookie.domain === "string") {
++    // rfc6265bis 5.6.3: a leading dot is ignored and the domain is canonicalized
++    const domain = cookie.domain.replace(/^\\./, "").toLowerCase();
++    if (domain) {
++      cookie.domain = domain;
++    } else {
++      delete cookie.domain;
++    }
++  }
++
+   return cookie;
+`,
+  },
+  {
+    name: "picomatch-bang-old",
+    version: "4.0.7",
+    file: "lib/parse.js",
+    line: 751,
+    project: "picomatch",
+    slug: "picomatch-bracket-negation",
+    title: "a negated bracket expression matches what it should exclude",
+    summary:
+      "picomatch rewrites the leading `!` of a bracket expression to `^` only when its `posix` option is set, so the ordinary pattern `[!0-9]*` compiles into the class `[!0-9]`, which matches digits and a literal bang and rejects every other character - the exact inverse of the pattern. An allow-list or deny-list built on such a glob selects the wrong paths, silently. No CVE or advisory covers 4.0.7.",
+    example:
+      "the record compiles `[!a]` and matches it against `b` and `a`, then checks ordinary patterns. On 4.0.7 `[!a]` accepts `a` and rejects `b`; with the record's patch it accepts `b` and rejects `a`, and the other patterns behave as before.",
+    cause:
+      "the rewrite at line 751 is gated on `opts.posix === true`, but that option selects POSIX character classes such as `[[:alpha:]]`; fnmatch negates `[!...]` unconditionally. Because the gate blocks the rewrite, the `!` stays in the class and the class also fails the regex-character test, so the whole expression is emitted as an alternative that additionally matches the literal text `[!a]`. The patch drops the gate.",
+    action: "MatchNegatedBracket()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "NegatedBracketExcludes",
+    property:
+      "the record matches a negated bracket expression against one character inside it and one outside it, then checks ordinary patterns, and `NegatedBracketExcludes` requires the negation to exclude its own characters while the ordinary patterns keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MatchNegatedBracket>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MatchNegatedBracket = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const NegatedBracketExcludes = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import picomatch from "./module.js";
+
+const matches = (pattern, path) => picomatch(pattern)(path);
+
+const leaked = !matches("[!a]", "b") && matches("[!a]", "a");
+const fixed = matches("[!a]", "b") && !matches("[!a]", "a");
+const controls =
+  matches("a*", "abc") &&
+  !matches("a*", "xyz") &&
+  matches("[^a]", "b") &&
+  !matches("[^a]", "a") &&
+  matches("[ab]", "b") &&
+  matches("src/*.js", "src/app.js");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 2920751..7bd1799 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -750,3 +750,3 @@ const parse = (input, options) => {
+ 
+-      if (opts.posix === true && value === '!' && prev.value === '[') {
++      if (value === '!' && prev.value === '[') {
+         value = '^';
+`,
+  },
+  {
+    name: "papaparse-proto-old",
+    version: "5.7.2",
+    file: "papaparse.js",
+    line: 1246,
+    project: "papaparse",
+    slug: "papaparse-proto-header",
+    title: "a csv column named __proto__ disappears from every row",
+    summary:
+      "`Papa.parse` with `header: true` builds each row as a plain object and stores fields with `row[field] = value`, so a header cell reading `__proto__` hits the inherited accessor instead of creating a property: the column vanishes from the data while `meta.fields` still lists it. A header row controlled by whoever produced the file can hide a column from the importer, and writing the result back with `Papa.unparse` emits `[object Object]` in that cell. No CVE or advisory covers 5.7.2.",
+    example:
+      'the record parses a two-line csv whose header is `__proto__,name` with `header: true`. On 5.7.2 the row has only the `name` key and the value `7` is gone; with the record\'s patch the row has both keys, `__proto__` holds `"7"`, `name` is `ada` and `meta.fields` still lists both columns.',
+    cause:
+      "assigning a primitive to `row['__proto__']` runs the accessor inherited from `Object.prototype`, which ignores the value and creates no own property. The patch writes that one field with `Object.defineProperty`, which always creates an own data property, and leaves every other field path untouched.",
+    action: "ParseCsvHeaderRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "HeaderKeySurvives",
+    property:
+      "the record parses a header row containing `__proto__` and reads the resulting row and metadata, and `HeaderKeySurvives` requires the column to survive with its value while the ordinary column and the field list stay intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseCsvHeaderRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "papaparse.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseCsvHeaderRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const HeaderKeySurvives = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import Papa from "./module.js";
+
+const result = Papa.parse("__proto__,name\\n7,ada", { header: true });
+const row = result.data[0];
+const ownsProto = Object.prototype.hasOwnProperty.call(row, "__proto__");
+
+const leaked = !ownsProto;
+const fixed = ownsProto && row["__proto__"] === "7";
+const controls =
+  row.name === "ada" &&
+  result.meta.fields.join(",") === "__proto__,name" &&
+  result.errors.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/papaparse.js b/papaparse.js
+index 6e8f826..d7ec83d 100755
+--- a/papaparse.js
++++ b/papaparse.js
+@@ -1244,2 +1244,4 @@ License: MIT
+ 					}
++					else if (field === '__proto__')
++						Object.defineProperty(row, field, { value: value, enumerable: true, writable: true, configurable: true });
+ 					else
+`,
+  },
 ];

@@ -13,7 +13,7 @@ import {
 } from "./seq";
 import { cons, type List } from "./list";
 import { aconv, type Term } from "./term";
-import { nprems, premOf, type Thm } from "./thm";
+import { nprems, tryPremOf, type Thm } from "./thm";
 
 export type Tactic = (state: Thm) => Seq<Thm>;
 export type GoalTactic = (index: number) => Tactic;
@@ -193,8 +193,8 @@ export const subgoal =
   (build: (goal: Term, index: number) => Tactic): GoalTactic =>
   (index) =>
   (state) => {
-    if (index < 1 || index > nprems(state)) return emptySeq;
-    return build(premOf(state, index), index)(state);
+    const goal = tryPremOf(state, index);
+    return goal === undefined ? emptySeq : build(goal, index)(state);
   };
 
 const interval = (tactic: GoalTactic, firstIndex: number, lastIndex: number): Tactic =>
