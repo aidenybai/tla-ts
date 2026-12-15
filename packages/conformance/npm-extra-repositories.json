@@ -478,5 +478,15 @@
     "name": "path-to-regexp-old",
     "repository": "https://github.com/pillarjs/path-to-regexp.git",
     "commit": "79a5dcf5f2a79a99fbaaccae20cd922a745e0f83"
+  },
+  {
+    "name": "tar-old",
+    "repository": "https://github.com/isaacs/node-tar.git",
+    "commit": "1e33534e1e96ca6385b3a4749876aea2cda61cea"
+  },
+  {
+    "name": "posthog-js-old",
+    "repository": "https://github.com/PostHog/posthog-js.git",
+    "commit": "2bd489fb20c975c48f97ae98f0a1eb514807d76f"
   }
 ]
