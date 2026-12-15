@@ -498,5 +498,15 @@
     "name": "react-dom-old",
     "repository": "https://github.com/facebook/react.git",
     "commit": "9725065eb4054be5a223b16d28de0aeda91f4464"
+  },
+  {
+    "name": "socket.io-parser-old",
+    "repository": "https://github.com/socketio/socket.io-parser.git",
+    "commit": "c7514b5aa638d8b779c72a1172a2a694e97b15b7"
+  },
+  {
+    "name": "multer-old",
+    "repository": "https://github.com/expressjs/multer.git",
+    "commit": "2e2af08157c66cbbc76539ccbd8869097a0c8feb"
   }
 ]

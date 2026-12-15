@@ -261448,4 +261448,269 @@ index b01c069..2027f35 100644
    if (VALID_ATTRIBUTE_NAME_REGEX.test(attributeName)) {
 `,
   },
+  {
+    name: "socket.io-parser-old",
+    version: "4.2.0",
+    file: "lib/binary.ts",
+    line: 63,
+    project: "socket.io-parser",
+    slug: "socketio-parser-placeholder-index",
+    title: "a placeholder index of splice put a function in the decoded packet",
+    summary:
+      'the binary reconstructor read `buffers[data.num]` without checking that `num` was a valid index, so the packet `["hello",{"_placeholder":true,"num":"splice"}]` decoded to `[ \'hello\', [Function: splice] ]` instead of a Buffer (CVE-2022-2421).',
+    example:
+      'the record feeds the advisory\'s own packet, `51-["hello",{"_placeholder":true,"num":"splice"}]` followed by the attachment `world`. In 4.2.0 the decoded event carries `Array.prototype.splice`, because `buffers["splice"]` walks the array\'s prototype; a handler that expects a Buffer receives a function. In 4.2.1 the decoder throws `illegal attachments`, and the well-formed packet with `num: 0` still decodes to the Buffer `world`.',
+    cause:
+      "`_reconstructPacket` accepted any truthy `_placeholder` and used `num` as an array key. The fix requires `_placeholder === true` and `num` to be a number in `[0, buffers.length)`, as upstream 4.2.1 does, and throws otherwise.",
+    action: "decodePacket()",
+    observation: "hostileFunction",
+    actual: true,
+    expected: false,
+    invariant: "keepsAttachments",
+    property:
+      "the record decodes a hostile placeholder index and a valid zero index, and `keepsAttachments` requires the hostile packet to carry no function while the valid one still yields the string `world` in a Buffer.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hostileFunction = TRUE
+/\ validBuffer = TRUE
+
+State 2: <decodePacket>
+/\ tested = TRUE
+/\ hostileFunction = TRUE
+/\ validBuffer = TRUE`,
+    states: 2,
+    compile: { entry: "lib/index.ts", outDir: "build-cjs" },
+    dependencies: ["@socket.io/component-emitter@3.1.0", "debug@4.3.7"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hostileFunction = true;
+let validBuffer = true;
+
+export const decodePacket = () => {
+  tested = true;
+  hostileFunction = outputs.hostileFunction === true;
+  validBuffer = outputs.validBuffer === true;
+};
+
+export const keepsAttachments = () => !tested || (!hostileFunction && validBuffer);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { Decoder } = require("./package/build-cjs/index.js");
+
+const decode = (chunks) =>
+  new Promise((resolve, reject) => {
+    const decoder = new Decoder();
+    decoder.on("decoded", resolve);
+    try {
+      for (const chunk of chunks) decoder.add(chunk);
+    } catch (error) {
+      reject(error);
+    }
+  });
+
+const valid = await decode(['51-["hello",{"_placeholder":true,"num":0}]', Buffer.from("world")]);
+
+let hostileFunction = false;
+try {
+  const hostile = await decode(['51-["hello",{"_placeholder":true,"num":"splice"}]', Buffer.from("world")]);
+  hostileFunction = typeof hostile.data[1] === "function";
+} catch (error) {
+  hostileFunction = false;
+}
+
+console.log(
+  JSON.stringify({
+    hostileFunction,
+    validBuffer: Buffer.isBuffer(valid.data[1]) && valid.data[1].toString() === "world",
+  }),
+);
+`,
+    patch: `diff --git a/lib/binary.ts b/lib/binary.ts
+index 65d9789..3bc41b4 100644
+--- a/lib/binary.ts
++++ b/lib/binary.ts
+@@ -60,8 +60,16 @@ export function reconstructPacket(packet, buffers) {
+ function _reconstructPacket(data, buffers) {
+   if (!data) return data;
+ 
+-  if (data && data._placeholder) {
+-    return buffers[data.num]; // appropriate buffer (should be natural order anyway)
++  if (data && data._placeholder === true) {
++    const isIndexValid =
++      typeof data.num === "number" &&
++      data.num >= 0 &&
++      data.num < buffers.length;
++    if (isIndexValid) {
++      return buffers[data.num]; // appropriate buffer (should be natural order anyway)
++    } else {
++      throw new Error("illegal attachments");
++    }
+   } else if (Array.isArray(data)) {
+     for (let i = 0; i < data.length; i++) {
+       data[i] = _reconstructPacket(data[i], buffers);
+diff --git a/lib/index.ts b/lib/index.ts
+index 453425f..1170d17 100644
+--- a/lib/index.ts
++++ b/lib/index.ts
+@@ -145,6 +145,9 @@ export class Decoder extends Emitter<{}, {}, DecoderReservedEvents> {
+   public add(obj: any) {
+     let packet;
+     if (typeof obj === "string") {
++      if (this.reconstructor) {
++        throw new Error("got plaintext data when reconstructing a packet");
++      }
+       packet = this.decodeString(obj);
+       if (
+         packet.type === PacketType.BINARY_EVENT ||
+`,
+  },
+  {
+    name: "multer-old",
+    version: "2.2.0",
+    file: "lib/make-middleware.js",
+    line: 160,
+    project: "multer",
+    slug: "multer-crafted-field-name",
+    title: "a field name one past the largest array index crashed the form parser",
+    summary:
+      "`items[4294967294]` grows `req.body.items` to the maximum array length, and the following `items[]` makes `append-field` push past it; the throw was not a `MulterError`, so the app could not tell it apart from a crash (CVE-2026-77078).",
+    example:
+      "the record posts the upstream regression form: a text part named `items[4294967294]` and another named `items[]`. In 2.2.0 the request fails with a bare `RangeError: Invalid array length` and `code` is undefined. In 2.3.0 the same form is rejected with `code: 'INVALID_FIELD_NAME'`, and an ordinary `a=1` form still parses.",
+    cause:
+      "`appendField` was called without protection, so a `RangeError` from `Array.prototype.push` escaped the field handler. The fix wraps the call and turns it into `abortWithCode('INVALID_FIELD_NAME', fieldname)`, as upstream 2.3.0 does, which also adds the code to the `MulterError` table.",
+    action: "parseForm()",
+    observation: "named",
+    actual: false,
+    expected: true,
+    invariant: "namesField",
+    property:
+      "the record submits the crafted form and an ordinary one, and `namesField` requires the crafted request to fail with `INVALID_FIELD_NAME` while the ordinary request still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ named = FALSE
+/\ normal = TRUE
+
+State 2: <parseForm>
+/\ tested = TRUE
+/\ named = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    dependencies: ["append-field@1.0.0", "busboy@1.6.0", "concat-stream@2.0.0", "type-is@1.6.18"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let named = false;
+let normal = true;
+
+export const parseForm = () => {
+  tested = true;
+  named = outputs.named === true;
+  normal = outputs.normal === true;
+};
+
+export const namesField = () => !tested || (named && normal);`,
+    record: `import http from "node:http";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const multer = require("./package/index.js");
+
+const boundary = "----studyb";
+const crafted = [
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="items[4294967294]"',
+  "",
+  "x",
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="items[]"',
+  "",
+  "y",
+  \`--\${boundary}--\`,
+  "",
+].join("\\r\\n");
+const ordinary = [
+  \`--\${boundary}\`,
+  'Content-Disposition: form-data; name="a"',
+  "",
+  "1",
+  \`--\${boundary}--\`,
+  "",
+].join("\\r\\n");
+
+const upload = multer().none();
+const server = http.createServer((request, response) => {
+  upload(request, response, (error) => {
+    response.statusCode = error ? 400 : 200;
+    response.end(JSON.stringify({ code: error ? error.code : null, name: error ? error.name : null }));
+  });
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+const send = (body) =>
+  new Promise((resolve) => {
+    const client = http.request(
+      {
+        port: server.address().port,
+        method: "POST",
+        headers: {
+          "content-type": \`multipart/form-data; boundary=\${boundary}\`,
+          "content-length": Buffer.byteLength(body),
+        },
+      },
+      (response) => {
+        let payload = "";
+        response.on("data", (chunk) => (payload += chunk));
+        response.on("end", () => {
+          try {
+            resolve(JSON.parse(payload));
+          } catch {
+            resolve({});
+          }
+        });
+      },
+    );
+    client.on("error", () => resolve({}));
+    client.end(body);
+  });
+
+const rejected = await send(crafted);
+const allowed = await send(ordinary);
+server.closeAllConnections();
+server.close();
+
+console.log(
+  JSON.stringify({
+    named: rejected.code === "INVALID_FIELD_NAME",
+    rawRangeError: rejected.name === "RangeError",
+    normal: allowed.code === null,
+  }),
+);
+`,
+    patch: `diff --git a/lib/make-middleware.js b/lib/make-middleware.js
+index 2c15f24..0cfa172 100644
+--- a/lib/make-middleware.js
++++ b/lib/make-middleware.js
+@@ -159,3 +159,7 @@ function makeMiddleware (setup) {
+ 
+-      appendField(req.body, fieldname, value)
++      try {
++        appendField(req.body, fieldname, value)
++      } catch {
++        return abortWithCode('INVALID_FIELD_NAME', fieldname)
++      }
+     })
+diff --git a/lib/multer-error.js b/lib/multer-error.js
+index c2b8c45..994794b 100644
+--- a/lib/multer-error.js
++++ b/lib/multer-error.js
+@@ -11,3 +11,4 @@ var errorMessages = {
+   MISSING_FIELD_NAME: 'Field name missing',
+-  LIMIT_FIELD_NESTING: 'Field name nesting too deep'
++  LIMIT_FIELD_NESTING: 'Field name nesting too deep',
++  INVALID_FIELD_NAME: 'Invalid field name'
+ }
+`,
+  },
 ];
