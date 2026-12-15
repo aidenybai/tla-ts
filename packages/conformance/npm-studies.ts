@@ -263735,4 +263735,346 @@ console.log(JSON.stringify({ accepted }));`,
  };
 `,
   },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 14,
+    project: "validator.js",
+    slug: "validator-iban-az-format",
+    title: "the IBAN pattern for Azerbaijan was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Azerbaijan IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Azerbaijan's 28-character IBAN has the shape `^[A-Z]{4}[A-Z0-9]{20}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `AZ92BBBBA1A1A1A1A1A1A1A1A1A1` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkAZIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAZIbanFormat",
+    property:
+      "`checkAZIbanFormat` checks the account number and records the answer. `keepsAZIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAZIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAZIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAZIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("AZ92BBBBA1A1A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -13,3 +13,3 @@
+   AT: /^(AT[0-9]{2})\\d{16}$/,
+-  AZ: /^(AZ[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  AZ: /^(AZ[0-9]{2})[A-Z]{4}[A-Z0-9]{20}$/,
+   BA: /^(BA[0-9]{2})\\d{16}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 20,
+    project: "validator.js",
+    slug: "validator-iban-by-format",
+    title: "the IBAN pattern for Belarus was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Belarus IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Belarus's 28-character IBAN has the shape `^[A-Z]{4}[0-9]{4}[A-Z0-9]{16}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `BY19BBBB1111A1A1A1A1A1A1A1A1` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkBYIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBYIbanFormat",
+    property:
+      "`checkBYIbanFormat` checks the account number and records the answer. `keepsBYIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBYIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBYIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBYIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("BY19BBBB1111A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -19,3 +19,3 @@
+   BR: /^(BR[0-9]{2})\\d{23}[A-Z]{1}[A-Z0-9]{1}$/,
+-  BY: /^(BY[0-9]{2})[A-Z0-9]{4}\\d{20}$/,
++  BY: /^(BY[0-9]{2})[A-Z]{4}\\d{4}[A-Z0-9]{16}$/,
+   CH: /^(CH[0-9]{2})\\d{5}[A-Z0-9]{12}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 43,
+    project: "validator.js",
+    slug: "validator-iban-ie-format",
+    title: "the IBAN pattern for Ireland was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Ireland IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Ireland's 22-character IBAN has the shape `^[A-Z0-9]{4}[0-9]{14}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `IE95A1A111111111111111` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkIEIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsIEIbanFormat",
+    property:
+      "`checkIEIbanFormat` checks the account number and records the answer. `keepsIEIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkIEIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkIEIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsIEIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("IE95A1A111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -42,3 +42,3 @@
+   HU: /^(HU[0-9]{2})\\d{24}$/,
+-  IE: /^(IE[0-9]{2})[A-Z]{4}\\d{14}$/,
++  IE: /^(IE[0-9]{2})[A-Z0-9]{4}\\d{14}$/,
+   IL: /^(IL[0-9]{2})\\d{19}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 49,
+    project: "validator.js",
+    slug: "validator-iban-jo-format",
+    title: "the IBAN pattern for Jordan was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Jordan IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Jordan's 30-character IBAN has the shape `^[A-Z]{4}[0-9]{4}[A-Z0-9]{18}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `JO12BBBB1111A1A1A1A1A1A1A1A1A1` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkJOIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsJOIbanFormat",
+    property:
+      "`checkJOIbanFormat` checks the account number and records the answer. `keepsJOIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkJOIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkJOIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsJOIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("JO12BBBB1111A1A1A1A1A1A1A1A1A1");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -48,3 +48,3 @@
+   IT: /^(IT[0-9]{2})[A-Z]{1}\\d{10}[A-Z0-9]{12}$/,
+-  JO: /^(JO[0-9]{2})[A-Z]{4}\\d{22}$/,
++  JO: /^(JO[0-9]{2})[A-Z]{4}\\d{4}[A-Z0-9]{18}$/,
+   KW: /^(KW[0-9]{2})[A-Z]{4}[A-Z0-9]{22}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 71,
+    project: "validator.js",
+    slug: "validator-iban-ps-format",
+    title: "the IBAN pattern for State of Palestine was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a State of Palestine IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "State of Palestine's 29-character IBAN has the shape `^[A-Z0-9]{4}[0-9]{21}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `PS96A1A1111111111111111111111` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkPSIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsPSIbanFormat",
+    property:
+      "`checkPSIbanFormat` checks the account number and records the answer. `keepsPSIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkPSIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkPSIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsPSIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("PS96A1A1111111111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -70,3 +70,3 @@
+   PL: /^(PL[0-9]{2})\\d{24}$/,
+-  PS: /^(PS[0-9]{2})[A-Z]{4}[A-Z0-9]{21}$/,
++  PS: /^(PS[0-9]{2})[A-Z0-9]{4}\\d{21}$/,
+   PT: /^(PT[0-9]{2})\\d{21}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isIBAN.js",
+    line: 88,
+    project: "validator.js",
+    slug: "validator-iban-vg-format",
+    title: "the IBAN pattern for Virgin Islands, British was narrower than the registry",
+    summary:
+      "`isIBAN` allowed the wrong characters in a Virgin Islands, British IBAN, so a registry-valid account number whose letters and digits sit where the standard puts them was rejected.",
+    example:
+      "Virgin Islands, British's 24-character IBAN has the shape `^[A-Z0-9]{4}[0-9]{16}$`, but the pattern in the table used a different split between letters and digits. A registry-valid number such as `VG77A1A11111111111111111` therefore failed.",
+    cause:
+      "The locale pattern was written from a narrower reading of the national format than the registry publishes, so one part allowed fewer characters and another more. The fix takes the character classes from the registry entry itself.",
+    action: "checkVGIbanFormat()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsVGIbanFormat",
+    property:
+      "`checkVGIbanFormat` checks the account number and records the answer. `keepsVGIbanFormat` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkVGIbanFormat>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkVGIbanFormat = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsVGIbanFormat = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isIBAN("VG77A1A11111111111111111");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isIBAN.js b/src/lib/isIBAN.js
+--- a/src/lib/isIBAN.js
++++ b/src/lib/isIBAN.js
+@@ -87,3 +87,3 @@
+   VA: /^(VA[0-9]{2})\\d{18}$/,
+-  VG: /^(VG[0-9]{2})[A-Z]{4}\\d{16}$/,
++  VG: /^(VG[0-9]{2})[A-Z0-9]{4}\\d{16}$/,
+   XK: /^(XK[0-9]{2})\\d{16}$/,
+`,
+  },
 ];
