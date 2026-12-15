@@ -7,7 +7,6 @@ interface Label {
 interface Diagnostic {
   code: string;
   filename: string;
-  help?: string;
   labels: Label[];
   message: string;
 }
@@ -65,9 +64,7 @@ const lintFiles = (files: Map<string, ChangedFile>) => {
 };
 
 const base = runGit("merge-base", "origin/main", "HEAD").trim();
-const files = new Map<string, ChangedFile>();
-let currentLines = new Set<number>();
-for (const line of runGit(
+const patches = runGit(
   "-c",
   "core.quotePath=false",
   "diff",
@@ -82,25 +79,26 @@ for (const line of runGit(
   "--",
   "*.ts",
   "*.tsx",
-).split("\n")) {
-  if (line.startsWith("+++ ")) {
-    const path = line.slice("+++ ".length).trimEnd();
-    if (path === "/dev/null") continue;
-    const filename = getPath(path);
-    const reported = filename.replaceAll("\\", "/");
-    if (files.has(reported)) {
-      lintFiles(files);
-      files.clear();
-    }
-    currentLines = new Set();
-    files.set(reported, { path: filename, lines: currentLines });
-    continue;
+).split("\n+++ ");
+const files = new Map<string, ChangedFile>();
+for (let index = 1; index < patches.length; index++) {
+  const patch = patches[index];
+  const path = getPath(patch.slice(0, patch.indexOf("\n")).trimEnd());
+  if (path === "/dev/null") continue;
+  const reported = path.replaceAll("\\", "/");
+  if (files.has(reported)) {
+    lintFiles(files);
+    files.clear();
   }
-  const hunk = /^@@ \S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
-  if (!hunk) continue;
-  const start = Number(hunk[1]);
-  const count = Number(hunk[2] ?? 1);
-  for (let offset = 0; offset < count; offset++) currentLines.add(start + offset);
+  const lines = new Set<number>();
+  for (const header of patch.matchAll(/\n(@@ [^\n]*)/g)) {
+    const hunk = /^@@ \S+ \+(\d+)(?:,(\d+))? @@/.exec(header[1]);
+    if (!hunk) continue;
+    const start = Number(hunk[1]);
+    const count = Number(hunk[2] ?? 1);
+    for (let offset = 0; offset < count; offset++) lines.add(start + offset);
+  }
+  files.set(reported, { path, lines });
 }
 
 if (files.size > 0) lintFiles(files);
