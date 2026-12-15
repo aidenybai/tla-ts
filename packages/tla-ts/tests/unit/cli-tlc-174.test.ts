@@ -26,6 +26,33 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
       `${name}.tla`,
     ]);
 
+  it("checks and writes only the states visited within the simulation depth", () => {
+    const result = cli.runCliWith("tlc-174", [
+      "-cp",
+      JAR_174,
+      ...tlcArgs,
+      "-seed",
+      "0",
+      "-simulate",
+      "num=1,file=Path",
+      "-depth",
+      "2",
+      "Cycle.tla",
+    ]);
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(cli.fixtures, "tlc-174", "Path_0_0"), "utf8")).toBe(
+      "---------------- MODULE Path_0_0 -----------------\n" +
+        "STATE_1 == \nx = 0\n\n\nSTATE_2 == \nx = 1\n\n\n" +
+        "=================================================\n",
+    );
+  });
+
+  it("checks the initial state at depth zero, where TLC 1.7.4 reads past the empty trace", () => {
+    const result = simulate174("trace-spec", "Stuttering", "0");
+    expect(result.status).toBe(13);
+    expect(result.stdout).toContain("2: Stuttering\n");
+  });
+
   it("ends a trace outside a constraint without reporting a deadlock", () => {
     const result = simulate174("tlc-174", "Bounded", "6");
     expect(result.status).toBe(0);

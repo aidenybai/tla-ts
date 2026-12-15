@@ -195,14 +195,15 @@ const isRepeatedState = (state: Value[], predecessor: Value[], order: number[]) 
   return true;
 };
 
-const getTrace = (last: TraceNode, order: number[]) => {
+const getTrace = (last: TraceNode | undefined, order?: number[]) => {
   const trace: TraceNode[] = [];
-  for (let node: TraceNode | undefined = last; node; node = node.predecessor) {
+  for (let node = last; node; node = node.predecessor) {
     const predecessor = node.predecessor;
-    if (predecessor && isRepeatedState(node.state, predecessor.state, order)) continue;
+    if (order && predecessor && isRepeatedState(node.state, predecessor.state, order)) continue;
     trace.push(node);
   }
   trace.reverse();
+  if (!order) return trace;
   for (let index = 0; index < trace.length; index++) {
     const node = trace[index];
 
@@ -836,9 +837,14 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
   let currentNode = initialStates[0];
   let hasLivenessViolation = false;
+  const getCompletedTrace = (last: TraceNode) =>
+    is174
+      ? getTrace(last.level > traceDepth ? last.predecessor : last)
+      : getTrace(last, search.getTlcOrder());
   const getTemporalViolation = (last: TraceNode): WorkerError | undefined => {
     if (!livenessChecks) return undefined;
-    const trace = walkTrace(getTrace(last, search.getTlcOrder()));
+    // Deviation from TLC: 1.7.4 reads past an empty trace at depth zero, so check the initial state.
+    const trace = walkTrace(is174 && traceDepth === 0 ? [last] : getCompletedTrace(last));
     const found = livenessChecks.findTraceViolation(
       trace.map((node) => node.state),
       trace.map((node) => runtime.getFingerprint(node.state)),
@@ -925,10 +931,12 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (options.scheduler === "rl") scheduler.learnTrace(currentNode);
     if (options.behaviorFile !== undefined) {
       const fileName = `${options.behaviorFile}_${worker.id}_${worker.traceCount}`;
-      const states = getTrace(currentNode, search.getTlcOrder()).map(
-        (node, index) =>
-          `\\* <${getActionLabel(node.action, { version: options.version })}>\nSTATE_${index + 1} == \n${formatState(toRecord(node.state), undefined, node.level)}\n\n`,
-      );
+      const states = getCompletedTrace(currentNode).map((node, index) => {
+        const label = is174
+          ? ""
+          : `\\* <${getActionLabel(node.action, { version: options.version })}>\n`;
+        return `${label}STATE_${index + 1} == \n${formatState(toRecord(node.state), undefined, node.level)}\n\n`;
+      });
       writeOutputFile(
         fileName,
         `---------------- MODULE ${fileName} -----------------\n${states.join("")}=================================================\n`,
