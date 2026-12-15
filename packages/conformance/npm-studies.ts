@@ -261713,4 +261713,95 @@ index c2b8c45..994794b 100644
  }
 `,
   },
+  {
+    name: "next-old",
+    version: "15.2.2",
+    file: "packages/next/src/server/lib/server-ipc/utils.ts",
+    line: 57,
+    project: "next",
+    slug: "next-middleware-subrequest-header",
+    title: "a request header could make middleware skip itself",
+    summary:
+      "the server kept the incoming `x-middleware-subrequest` header, and middleware treats five occurrences of its own name there as a nested invocation, so any client could bypass authentication written in `middleware.ts` (CVE-2025-29927).",
+    example:
+      "the record passes `{ 'x-middleware-subrequest': 'middleware:middleware:middleware:middleware:middleware' }` to `filterInternalHeaders`, the function the server runs on headers before middleware. In 15.2.2 the header survives, so `run` in the sandbox counts a depth of 5 and returns `x-middleware-next` without running the middleware. In 15.2.3 the header is deleted unless the request carries the matching `x-middleware-subrequest-id`, so the middleware runs, and a genuine internal subrequest keeps its header.",
+    cause:
+      "`INTERNAL_HEADERS` did not include `x-middleware-subrequest`, so a value a browser could set was trusted as an internal marker. The fix deletes the header when its id does not equal the per-process symbol, as upstream 15.2.3 does.",
+    action: "filterHeaders()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "stripsForged",
+    property:
+      "the record filters a forged header and an internal one that carries the session id, and `stripsForged` requires the forged header to be gone while the internal one survives.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ kept = TRUE
+
+State 2: <filterHeaders>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ kept = TRUE`,
+    states: 2,
+    compile: { entry: "packages/next/src/server/lib/server-ipc/utils.ts", outDir: "build-cjs" },
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let kept = true;
+
+export const filterHeaders = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  kept = outputs.kept === true;
+};
+
+export const stripsForged = () => !tested || (!leaked && kept);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { filterInternalHeaders } = require("./package/build-cjs/utils.js");
+
+const sessionId = Symbol.for("@next/middleware-subrequest-id");
+globalThis[sessionId] = "session-secret";
+
+const forged = {
+  "x-middleware-subrequest": "middleware:middleware:middleware:middleware:middleware",
+};
+filterInternalHeaders(forged);
+const leaked = forged["x-middleware-subrequest"] !== undefined;
+
+const internal = {
+  "x-middleware-subrequest": "middleware",
+  "x-middleware-subrequest-id": "session-secret",
+};
+filterInternalHeaders(internal);
+const kept = internal["x-middleware-subrequest"] === "middleware";
+
+console.log(JSON.stringify({ leaked, kept }));
+`,
+    patch: `diff --git a/packages/next/src/server/lib/server-ipc/utils.ts b/packages/next/src/server/lib/server-ipc/utils.ts
+index 09dee957..0b82fdb3 100644
+--- a/packages/next/src/server/lib/server-ipc/utils.ts
++++ b/packages/next/src/server/lib/server-ipc/utils.ts
+@@ -57,5 +57,16 @@ export const filterInternalHeaders = (
+     if (INTERNAL_HEADERS.includes(header)) {
+       delete headers[header]
+     }
++
++    // If this request didn't origin from this session we filter
++    // out the "x-middleware-subrequest" header so we don't skip
++    // middleware incorrectly
++    if (
++      header === 'x-middleware-subrequest' &&
++      headers['x-middleware-subrequest-id'] !==
++        (globalThis as any)[Symbol.for('@next/middleware-subrequest-id')]
++    ) {
++      delete headers['x-middleware-subrequest']
++    }
+   }
+ }
+`,
+  },
 ];

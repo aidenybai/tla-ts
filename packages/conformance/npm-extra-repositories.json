@@ -508,5 +508,10 @@
     "name": "multer-old",
     "repository": "https://github.com/expressjs/multer.git",
     "commit": "2e2af08157c66cbbc76539ccbd8869097a0c8feb"
+  },
+  {
+    "name": "next-old",
+    "repository": "https://github.com/vercel/next.js.git",
+    "commit": "f4552826e1ed15fbeb951be552d67c5a08ad0672"
   }
 ]
