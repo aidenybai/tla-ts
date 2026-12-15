@@ -62,6 +62,22 @@ describe("TLC's -simulate arguments", () => {
 });
 
 describe("TLC's integer arguments", () => {
+  it("keeps the signed limits of Java long arguments exact", () => {
+    expect(
+      parseTlcArguments(["-seed", "-9223372036854775808", "-aril", "9223372036854775807", "Spec"]),
+    ).toMatchObject({ seed: -9223372036854775808n, aril: 9223372036854775807n });
+  });
+
+  it.each(["9223372036854775808", "-9223372036854775809", "𝟙2"])(
+    "rejects %j as Long.parseLong does",
+    (text) => {
+      expect(parseTlcArguments(["-seed", text, "Spec"])).toMatchObject({
+        kind: "command-line",
+        error: `Error: An integer for seed required. But encountered ${text}`,
+      });
+    },
+  );
+
   it("trims only the ends of a message code with a long gap between digits", () => {
     const code = `1${" ".repeat(100_000)}2`;
     expect(parseTlcArguments(["-messagesAsErrors", `\u001c${code}\t`, "Spec"])).toMatchObject({

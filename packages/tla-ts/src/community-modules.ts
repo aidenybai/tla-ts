@@ -15,6 +15,7 @@ import { createCborOperators } from "./cbor";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
+import { parseJavaInt } from "./java-string";
 import type { FileSystem } from "./json";
 import { prettyPrint } from "./pretty-print";
 import { getTlcFingerprint } from "./tlc/fingerprint";
@@ -87,32 +88,6 @@ const BITWISE_OPERATORS: Builtin[] = [
 ];
 
 const VALUE = "tlc2.value.impl.Value";
-
-const DECIMAL_DIGIT = /^\p{Nd}$/u;
-
-// TLC's atoi reads each UTF-16 unit with Java's Character.digit, which takes a decimal digit of any script.
-const getJavaDigit = (text: string, index: number) => {
-  if (!DECIMAL_DIGIT.test(text[index])) return -1;
-  const code = text.charCodeAt(index);
-  let zero = code;
-  while (DECIMAL_DIGIT.test(String.fromCharCode(zero - 1))) zero--;
-  return (code - zero) % 10;
-};
-
-const parseJavaInt = (text: string) => {
-  const isNegative = text[0] === "-";
-  const start = isNegative || text[0] === "+" ? 1 : 0;
-  if (text.length === start) return undefined;
-  const limit = isNegative ? 2 ** 31 : 2 ** 31 - 1;
-  let result = 0;
-  for (let index = start; index < text.length; index++) {
-    const digit = getJavaDigit(text, index);
-    if (digit < 0) return undefined;
-    result = result * 10 + digit;
-    if (result > limit) return undefined;
-  }
-  return isNegative && result > 0 ? -result : result;
-};
 
 const createIoUtilsOperators = (environmentVariables: ReadonlyMap<string, string>) => [
   overrideWithJava(
