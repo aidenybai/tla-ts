@@ -262848,4 +262848,101 @@ index 9022443..666d59e 100644
  
 `,
   },
+  {
+    name: "ip-octet-old",
+    version: "2.0.1",
+    file: "lib/ip.js",
+    line: 12,
+    project: "ip",
+    slug: "ip-octet-overflow",
+    title: "the current release wraps an out-of-range octet into the next one",
+    summary:
+      "`toLong('10.0.0.256')` returns the same number as `toLong('10.0.1.0')` and `toBuffer('10.0.0.256')` yields `10.0.0.0`, because the octet is masked with `& 0xff` instead of being checked; a mistyped ACL entry therefore names a host the operator never wrote. No CVE covers it.",
+    example:
+      "the record parses `10.0.0.256` through both converters and compares it with the wrapped values, then checks `10.0.0.1` and a buffer round trip. In 2.0.1 the bad octet silently equals `10.0.1.0` in `toLong` and `10.0.0.0` in `toBuffer`; with the record's patch both throw, and the valid address still converts and round-trips.",
+    cause:
+      "the IPv4 branch masks each octet with `& 0xff` and `toLong` adds `parseInt`'s result unchecked, so `256` becomes `0` in one function and a carry in the other. The patch validates every octet in both converters and throws `Invalid ip address`.",
+    action: "toLong()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsOctet",
+    property:
+      "the record feeds an out-of-range octet to both converters and a valid address to the same two, and `rejectsOctet` requires the bad input to be refused while the valid one converts and round-trips unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ long = TRUE
+/\ roundtrip = TRUE
+
+State 2: <toLong>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ long = TRUE
+/\ roundtrip = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let long = true;
+let roundtrip = true;
+
+export const toLong = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  long = outputs.long === true;
+  roundtrip = outputs.roundtrip === true;
+};
+
+export const rejectsOctet = () => !tested || (!leaked && long && roundtrip);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+let wrapped = false;
+try {
+  wrapped = ip.toLong("10.0.0.256") === ip.toLong("10.0.1.0");
+} catch (error) {
+  wrapped = false;
+}
+let bufferWrapped = false;
+try {
+  bufferWrapped = ip.toString(ip.toBuffer("10.0.0.256")) === "10.0.0.0";
+} catch (error) {
+  bufferWrapped = false;
+}
+const leaked = wrapped && bufferWrapped;
+
+const long = ip.toLong("10.0.0.1") === 167772161;
+const roundtrip = ip.toString(ip.toBuffer("10.0.0.1")) === "10.0.0.1";
+
+console.log(JSON.stringify({ leaked, long, roundtrip }));
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 9022443..79e33d2 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -12,3 +12,7 @@ ip.toBuffer = function (ip, buff, offset) {
+     ip.split(/\\./g).map((byte) => {
+-      result[offset++] = parseInt(byte, 10) & 0xff;
++      const octet = parseInt(byte, 10);
++      if (octet < 0 || octet > 255) {
++        throw new Error(\`Invalid ip address: \${ip}\`);
++      }
++      result[offset++] = octet & 0xff;
+     });
+@@ -431,4 +435,8 @@ ip.toLong = function (ip) {
+   ip.split('.').forEach((octet) => {
++    const value = parseInt(octet);
++    if (value < 0 || value > 255) {
++      throw new Error(\`Invalid ip address: \${ip}\`);
++    }
+     ipl <<= 8;
+-    ipl += parseInt(octet);
++    ipl += value;
+   });
+`,
+  },
 ];
