@@ -258684,4 +258684,84 @@ index 4747a457..881ca715 100644
  }
 `,
   },
+  {
+    name: "lodash-old",
+    version: "4.17.4",
+    file: "lodash.js",
+    line: 3611,
+    project: "lodash",
+    slug: "lodash-merge-prototype-pollution",
+    title: "merging a __proto__ key polluted Object.prototype",
+    summary:
+      '`_.merge({}, {"__proto__": {"polluted": "yes"}})` and `_.defaultsDeep` with the same payload wrote the nested key into `Object.prototype` (CVE-2018-3721, CVE-2019-10744).',
+    example:
+      "both functions walk the source with `baseFor` and copy each key through `object[key]`. For `__proto__` that read returns the inherited prototype, so the nested object was merged into it and every object in the process gained `polluted`.",
+    cause:
+      "`baseMerge` treated `__proto__` as an ordinary key. The fix skips it before the value is merged or assigned, which keeps a normal merge working while the prototype stays clean.",
+    action: "mergePayload()",
+    observation: "mergePolluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record merges the payload with `_.merge` and with `_.defaultsDeep` and records whether `Object.prototype` gained the key, then merges two ordinary objects. `keepsPrototype` requires both prototypes clean and the ordinary merge intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ mergePolluted = TRUE
+/\ defaultsPolluted = TRUE
+/\ merged = TRUE
+
+State 2: <mergePayload>
+/\ tested = TRUE
+/\ mergePolluted = TRUE
+/\ defaultsPolluted = TRUE
+/\ merged = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let mergePolluted = true;
+let defaultsPolluted = true;
+let merged = true;
+
+export const mergePayload = () => {
+  tested = true;
+  mergePolluted = outputs.mergePolluted === true;
+  defaultsPolluted = outputs.defaultsPolluted === true;
+  merged = outputs.merged === true;
+};
+
+export const keepsPrototype = () => !tested || (!mergePolluted && !defaultsPolluted && merged);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const lodash = require("./package/lodash.js");
+
+const payload = JSON.parse('{"__proto__":{"polluted":"yes"}}');
+
+delete Object.prototype.polluted;
+lodash.merge({}, payload);
+const mergePolluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+lodash.defaultsDeep({}, payload);
+const defaultsPolluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const merged = JSON.stringify(lodash.merge({ a: { b: 1 } }, { a: { c: 2 } })) === '{"a":{"b":1,"c":2}}';
+
+console.log(JSON.stringify({ mergePolluted, defaultsPolluted, merged }));
+`,
+    patch: `diff --git a/lodash.js b/lodash.js
+index b39ddce..a4890e4 100644
+--- a/lodash.js
++++ b/lodash.js
+@@ -3611,2 +3611,5 @@
+       baseFor(source, function(srcValue, key) {
++        if (key === '__proto__') {
++          return;
++        }
+         if (isObject(srcValue)) {
+`,
+  },
 ];

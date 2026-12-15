@@ -378,5 +378,10 @@
     "name": "axios-old",
     "repository": "https://github.com/axios/axios.git",
     "commit": "6365751ba6725cc283f7364b9ee6ca9917e9737c"
+  },
+  {
+    "name": "lodash-old",
+    "repository": "https://github.com/lodash/lodash.git",
+    "commit": "912d6b04a1f6b732508a6da72a95ec4f96bda154"
   }
 ]
