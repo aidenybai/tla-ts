@@ -1532,9 +1532,8 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (isInfiniteComparison) {
     if (!isOverriddenSet(left)) {
-      const elements = toFiniteSet(left);
-      cacheSet(left);
-      if (!isOverriddenSet(right)) return compareSets(elements, toFiniteSet(right)) === 0;
+      const elements = convertAndCacheSet(left);
+      if (!isOverriddenSet(right)) return compareSets(elements, toChargedFiniteSet(right)) === 0;
     }
     return compareValues(left, right) === 0;
   }
