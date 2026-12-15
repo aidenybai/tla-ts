@@ -379,6 +379,36 @@ export const FINGERPRINT_CODE = {
     `{ const z = Z[${length}]; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = Z[${length}]; if (z !== undefined && z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  scalarMaybeRun: (table: string, length: string, scalarHigh: string, scalarLow: string) =>
+    `{ const z = ${table}; if (z !== undefined) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+};
+
+export const getZeroRunTable = (length: number): Int32Array | undefined => {
+  if (length < 8) return undefined;
+  let previousLow = SLICE_LOW_0;
+  let previousHigh = SLICE_HIGH_0;
+  const lows: Int32Array[] = [previousLow];
+  const highs: Int32Array[] = [previousHigh];
+  while (lows.length < length) {
+    const innerLow = new Int32Array(256);
+    const innerHigh = new Int32Array(256);
+    for (let byte = 0; byte < 256; byte++) {
+      const index = previousLow[byte] & 0xff;
+      innerLow[byte] =
+        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
+      innerHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+    }
+    lows.push(innerLow);
+    highs.push(innerHigh);
+    previousLow = innerLow;
+    previousHigh = innerHigh;
+  }
+  const table = new Int32Array(4096);
+  for (let position = 0; position < 8; position++) {
+    table.set(lows[length - 1 - position], position * 256);
+    table.set(highs[length - 1 - position], 2048 + position * 256);
+  }
+  return table;
 };
 
 export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
