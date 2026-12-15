@@ -258222,4 +258222,169 @@ index fede486c..dd7b3c82 100644
  };
 `,
   },
+  {
+    name: "dot-prop",
+    version: "5.0.0",
+    file: "index.js",
+    line: 30,
+    project: "dot-prop",
+    slug: "dot-prop-prototype-pollution",
+    title: "a dotted __proto__ path polluted Object.prototype",
+    summary:
+      '`dotProp.set({}, "__proto__.polluted", "yes")` wrote the value into `Object.prototype` instead of the object (CVE-2020-8116).',
+    example:
+      "the module splits a dotted path and walks it with plain property reads, so a segment named `__proto__` resolved to the inherited prototype and the assignment landed there. `get`, `set`, `has` and `delete` all used the same segment list.",
+    cause:
+      "the path segments were used as written. The fix rejects a path containing `__proto__`, `prototype` or `constructor`, which is what upstream 5.1.1 does, while ordinary paths keep working.",
+    action: "setKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record sets a key through a `__proto__` path and records whether `Object.prototype` gained it. `keepsPrototype` requires the prototype to stay clean while an ordinary dotted path still reads.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <setKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    dependencies: ["is-obj@2.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const setKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const dotProp = require("./package/index.js");
+
+delete Object.prototype.polluted;
+dotProp.set({}, "__proto__.polluted", "yes");
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const reads = dotProp.get({ a: { b: 1 } }, "a.b") === 1;
+
+console.log(JSON.stringify({ polluted, reads }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 438f4c1..6311e40 100644
+--- a/index.js
++++ b/index.js
+@@ -3,2 +3,10 @@ const isObj = require('is-obj');
+ 
++const disallowedKeys = [
++	'__proto__',
++	'prototype',
++	'constructor'
++];
++
++const isValidPath = pathSegments => !pathSegments.some(segment => disallowedKeys.includes(segment));
++
+ function getPathSegments(path) {
+@@ -18,2 +26,6 @@ function getPathSegments(path) {
+ 
++	if (!isValidPath(parts)) {
++		return [];
++	}
++
+ 	return parts;
+@@ -28,2 +40,5 @@ module.exports = {
+ 		const pathArray = getPathSegments(path);
++		if (pathArray.length === 0) {
++			return;
++		}
+ 
+@@ -107,2 +122,5 @@ module.exports = {
+ 		const pathArray = getPathSegments(path);
++		if (pathArray.length === 0) {
++			return false;
++		}
+ 
+`,
+  },
+  {
+    name: "deep-extend",
+    version: "0.5.0",
+    file: "lib/deep-extend.js",
+    line: 104,
+    project: "deep-extend",
+    slug: "deep-extend-prototype-pollution",
+    title: "a __proto__ key in the source object polluted Object.prototype",
+    summary:
+      '`deepExtend({}, JSON.parse(\'{"__proto__":{"polluted":"yes"}}\'))` wrote the nested keys into `Object.prototype`.',
+    example:
+      "the merge loop cast every key of the source with `obj[key]`, and for `__proto__` that read returns the inherited prototype. Copying the nested object into it added the keys to every object in the process.",
+    cause:
+      "the source and target values were read with plain property access. The fix reads through `safeGetProperty`, which returns `undefined` for `__proto__`, so the key is copied as an ordinary one, matching upstream 0.5.1.",
+    action: "extendKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "the record extends an object with a payload that has a `__proto__` key and records whether `Object.prototype` gained the nested property. `keepsPrototype` requires the prototype to stay clean while a normal merge still combines both objects.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <extendKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const extendKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const deepExtend = require("./package/lib/deep-extend.js");
+
+delete Object.prototype.polluted;
+deepExtend({}, JSON.parse('{"__proto__":{"polluted":"yes"}}'));
+const polluted = {}.polluted === "yes";
+delete Object.prototype.polluted;
+
+const merged = JSON.stringify(deepExtend({ a: { b: 1 } }, { a: { c: 2 } })) === '{"a":{"b":1,"c":2}}';
+
+console.log(JSON.stringify({ polluted, merged }));
+`,
+    patch: `diff --git a/lib/deep-extend.js b/lib/deep-extend.js
+index 08f70ed..964acd3 100644
+--- a/lib/deep-extend.js
++++ b/lib/deep-extend.js
+@@ -37,2 +37,6 @@ function isSpecificValue(val) {
+ 
++function safeGetProperty(object, property) {
++	return property === '__proto__' ? undefined : object[property];
++}
++
+ function cloneSpecificValue(val) {
+@@ -104,4 +108,4 @@ var deepExtend = module.exports = function (/*obj_1, [obj_2], [obj_N]*/) {
+ 		Object.keys(obj).forEach(function (key) {
+-			src = target[key]; // source value
+-			val = obj[key]; // new value
++			src = safeGetProperty(target, key); // source value
++			val = safeGetProperty(obj, key); // new value
+ 
+`,
+  },
 ];
