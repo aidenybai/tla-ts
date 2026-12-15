@@ -267029,4 +267029,157 @@ index 8c5a050..3949740 100644
    return cookie;
 `,
   },
+  {
+    name: "picomatch-bang-old",
+    version: "4.0.7",
+    file: "lib/parse.js",
+    line: 751,
+    project: "picomatch",
+    slug: "picomatch-bracket-negation",
+    title: "a negated bracket expression matches what it should exclude",
+    summary:
+      "picomatch rewrites the leading `!` of a bracket expression to `^` only when its `posix` option is set, so the ordinary pattern `[!0-9]*` compiles into the class `[!0-9]`, which matches digits and a literal bang and rejects every other character - the exact inverse of the pattern. An allow-list or deny-list built on such a glob selects the wrong paths, silently. No CVE or advisory covers 4.0.7.",
+    example:
+      "the record compiles `[!a]` and matches it against `b` and `a`, then checks ordinary patterns. On 4.0.7 `[!a]` accepts `a` and rejects `b`; with the record's patch it accepts `b` and rejects `a`, and the other patterns behave as before.",
+    cause:
+      "the rewrite at line 751 is gated on `opts.posix === true`, but that option selects POSIX character classes such as `[[:alpha:]]`; fnmatch negates `[!...]` unconditionally. Because the gate blocks the rewrite, the `!` stays in the class and the class also fails the regex-character test, so the whole expression is emitted as an alternative that additionally matches the literal text `[!a]`. The patch drops the gate.",
+    action: "MatchNegatedBracket()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "NegatedBracketExcludes",
+    property:
+      "the record matches a negated bracket expression against one character inside it and one outside it, then checks ordinary patterns, and `NegatedBracketExcludes` requires the negation to exclude its own characters while the ordinary patterns keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <MatchNegatedBracket>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const MatchNegatedBracket = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const NegatedBracketExcludes = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import picomatch from "./module.js";
+
+const matches = (pattern, path) => picomatch(pattern)(path);
+
+const leaked = !matches("[!a]", "b") && matches("[!a]", "a");
+const fixed = matches("[!a]", "b") && !matches("[!a]", "a");
+const controls =
+  matches("a*", "abc") &&
+  !matches("a*", "xyz") &&
+  matches("[^a]", "b") &&
+  !matches("[^a]", "a") &&
+  matches("[ab]", "b") &&
+  matches("src/*.js", "src/app.js");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/lib/parse.js b/lib/parse.js
+index 2920751..7bd1799 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -750,3 +750,3 @@ const parse = (input, options) => {
+ 
+-      if (opts.posix === true && value === '!' && prev.value === '[') {
++      if (value === '!' && prev.value === '[') {
+         value = '^';
+`,
+  },
+  {
+    name: "papaparse-proto-old",
+    version: "5.7.2",
+    file: "papaparse.js",
+    line: 1246,
+    project: "papaparse",
+    slug: "papaparse-proto-header",
+    title: "a csv column named __proto__ disappears from every row",
+    summary:
+      "`Papa.parse` with `header: true` builds each row as a plain object and stores fields with `row[field] = value`, so a header cell reading `__proto__` hits the inherited accessor instead of creating a property: the column vanishes from the data while `meta.fields` still lists it. A header row controlled by whoever produced the file can hide a column from the importer, and writing the result back with `Papa.unparse` emits `[object Object]` in that cell. No CVE or advisory covers 5.7.2.",
+    example:
+      'the record parses a two-line csv whose header is `__proto__,name` with `header: true`. On 5.7.2 the row has only the `name` key and the value `7` is gone; with the record\'s patch the row has both keys, `__proto__` holds `"7"`, `name` is `ada` and `meta.fields` still lists both columns.',
+    cause:
+      "assigning a primitive to `row['__proto__']` runs the accessor inherited from `Object.prototype`, which ignores the value and creates no own property. The patch writes that one field with `Object.defineProperty`, which always creates an own data property, and leaves every other field path untouched.",
+    action: "ParseCsvHeaderRow()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "HeaderKeySurvives",
+    property:
+      "the record parses a header row containing `__proto__` and reads the resulting row and metadata, and `HeaderKeySurvives` requires the column to survive with its value while the ordinary column and the field list stay intact.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseCsvHeaderRow>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "papaparse.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseCsvHeaderRow = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const HeaderKeySurvives = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import Papa from "./module.js";
+
+const result = Papa.parse("__proto__,name\\n7,ada", { header: true });
+const row = result.data[0];
+const ownsProto = Object.prototype.hasOwnProperty.call(row, "__proto__");
+
+const leaked = !ownsProto;
+const fixed = ownsProto && row["__proto__"] === "7";
+const controls =
+  row.name === "ada" &&
+  result.meta.fields.join(",") === "__proto__,name" &&
+  result.errors.length === 0;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));`,
+    patch: `diff --git a/papaparse.js b/papaparse.js
+index 6e8f826..d7ec83d 100755
+--- a/papaparse.js
++++ b/papaparse.js
+@@ -1244,2 +1244,4 @@ License: MIT
+ 					}
++					else if (field === '__proto__')
++						Object.defineProperty(row, field, { value: value, enumerable: true, writable: true, configurable: true });
+ 					else
+`,
+  },
 ];
