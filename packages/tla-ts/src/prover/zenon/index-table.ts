@@ -1,5 +1,4 @@
 import {
-  getStringName,
   isNegatedRelation,
   isRelation,
   type Expr,
@@ -101,6 +100,7 @@ export const createIndex = (exprs: Expressions) => {
   const tauHeadId = exprs.getSymbolId("t.");
   const metaHeadId = exprs.getSymbolId("");
   const eqSymbolId = exprs.getSymbolId("=");
+  const stringSymbolId = exprs.getSymbolId("$string");
 
   const getExprHeadSymbolId = (expression: Expr): number => {
     switch (expression.kind) {
@@ -151,8 +151,19 @@ export const createIndex = (exprs: Expressions) => {
   const getRelationKey = (relationId: number, headId: number) =>
     relationId * RELATION_KEY_STRIDE + headId;
 
-  const formulaCounts: number[] = [];
-  const formulaTopGoalness: number[] = [];
+  let formulaCounts = new Int32Array(2048);
+  let formulaTopGoalness = new Int32Array(2048);
+  const ensureFormulaCapacity = (id: number) => {
+    if (id < formulaCounts.length) return;
+    let nextSize = formulaCounts.length * 2;
+    while (nextSize <= id) nextSize *= 2;
+    const nextCounts = new Int32Array(nextSize);
+    nextCounts.set(formulaCounts);
+    formulaCounts = nextCounts;
+    const nextTop = new Int32Array(nextSize);
+    nextTop.set(formulaTopGoalness);
+    formulaTopGoalness = nextTop;
+  };
   const formulaGoalnessStacks: (number[] | undefined)[] = [];
   const positive: (Expr[] | undefined)[] = [];
   const negative: (NotExpr[] | undefined)[] = [];
@@ -175,24 +186,30 @@ export const createIndex = (exprs: Expressions) => {
   let formulaCount = 0;
   let topFormulaCount = 0;
 
-  const isMember = (formula: Expr) => (formulaCounts[formula.id] ?? 0) > 0;
+  const isMember = (formula: Expr) => {
+    const id = formula.id;
+    return id < formulaCounts.length && formulaCounts[id] > 0;
+  };
 
-  const getGoalness = (formula: Expr) =>
-    (formulaCounts[formula.id] ?? 0) > 0 ? formulaTopGoalness[formula.id] : 0;
+  const getGoalness = (formula: Expr) => {
+    const id = formula.id;
+    return id < formulaCounts.length && formulaCounts[id] > 0 ? formulaTopGoalness[id] : 0;
+  };
 
   const getLatestWithGoalnessFromList = <Formula extends Expr>(
     values: Formula[] | undefined,
   ): [Formula, number][] => {
     if (values === undefined) return [];
     const count = values.length;
+    const counts = formulaCounts;
+    const top = formulaTopGoalness;
+    const capacity = counts.length;
     // eslint-disable-next-line unicorn/no-new-array
     const result = new Array<[Formula, number]>(count);
     for (let index = 0; index < count; index++) {
       const formula = values[count - 1 - index];
-      result[index] = [
-        formula,
-        (formulaCounts[formula.id] ?? 0) > 0 ? formulaTopGoalness[formula.id] : 0,
-      ];
+      const id = formula.id;
+      result[index] = [formula, id < capacity && counts[id] > 0 ? top[id] : 0];
     }
     return result;
   };
@@ -218,18 +235,31 @@ export const createIndex = (exprs: Expressions) => {
     if (formula.kind !== "app" || formula.symbolId !== eqSymbolId || formula.args.length !== 2) {
       return undefined;
     }
-    const rightString = getStringName(formula.args[1]);
-    if (rightString !== undefined)
-      return { isReversed: false, term: formula.args[0], value: rightString };
-    const leftString = getStringName(formula.args[0]);
-    return leftString === undefined
-      ? undefined
-      : { isReversed: true, term: formula.args[1], value: leftString };
+    const right = formula.args[1];
+    if (
+      right.kind === "app" &&
+      right.symbolId === stringSymbolId &&
+      right.args.length === 1 &&
+      right.args[0].kind === "var"
+    ) {
+      return { isReversed: false, term: formula.args[0], value: right.args[0].symbol };
+    }
+    const left = formula.args[0];
+    if (
+      left.kind === "app" &&
+      left.symbolId === stringSymbolId &&
+      left.args.length === 1 &&
+      left.args[0].kind === "var"
+    ) {
+      return { isReversed: true, term: right, value: left.args[0].symbol };
+    }
+    return undefined;
   };
 
   const add = (formula: Expr, goalness: number) => {
     const id = formula.id;
-    const count = formulaCounts[id] ?? 0;
+    ensureFormulaCapacity(id);
+    const count = formulaCounts[id];
     if (count === 0) {
       formulaCounts[id] = 1;
       formulaTopGoalness[id] = goalness;
@@ -267,7 +297,7 @@ export const createIndex = (exprs: Expressions) => {
   };
 
   const removeTrans = (formula: Expr) => {
-    if (!isRelation(formula)) return;
+    if ((transLeft.size === 0 && transRight.size === 0) || !isRelation(formula)) return;
     const leftHead = getExprHeadId(formula.args[0]);
     if (leftHead !== -1)
       removeElement(transLeft, getRelationKey(formula.symbolId, leftHead), formula);
@@ -277,7 +307,9 @@ export const createIndex = (exprs: Expressions) => {
   };
 
   const removeNegTrans = (formula: Expr) => {
-    if (!isNegatedRelation(formula)) return;
+    if ((negTransLeft.size === 0 && negTransRight.size === 0) || !isNegatedRelation(formula)) {
+      return;
+    }
     const relation = formula.args[0];
     const leftHead = getExprHeadId(relation.args[0]);
     if (
@@ -314,7 +346,7 @@ export const createIndex = (exprs: Expressions) => {
       popIndexed(unequalRightLeft, formula.args[0].args[1].id);
     }
     const id = formula.id;
-    const count = formulaCounts[id] ?? 0;
+    const count = id < formulaCounts.length ? formulaCounts[id] : 0;
     if (count > 0) {
       const nextCount = count - 1;
       formulaCounts[id] = nextCount;
