@@ -264026,4 +264026,109 @@ index 005b07d..680751a 100644
      str += "; Partitioned";
 `,
   },
+  {
+    name: "cookie-partlax-old",
+    version: "2.0.2",
+    file: "src/index.ts",
+    line: 345,
+    project: "cookie",
+    slug: "cookie-partitioned-samesite",
+    title: "a partitioned cookie with SameSite=Lax is emitted although CHIPS requires None",
+    summary:
+      "`partitioned: true` together with `sameSite: 'lax'` serializes to `…; Partitioned; SameSite=Lax`, and a partitioned cookie must be SameSite=None, so the browser drops it; the serializer accepts the contradictory pair instead of refusing it. No CVE covers the current release.",
+    example:
+      "the record serializes a partitioned cookie with `sameSite: 'lax'`, one with `sameSite: 'none'`, and one with no SameSite. In 2.0.2 the Lax case emits a header the browser rejects; with the record's patch it raises a TypeError, while the None and default cases keep Secure, SameSite=None and Partitioned.",
+    cause:
+      "the partitioned branch adds the missing attributes but does not inspect a caller-supplied SameSite, even though CHIPS requires None alongside Partitioned and Secure. The patch rejects any other value so the contradiction surfaces where the cookie is built.",
+    action: "stringify()",
+    observation: "invalid",
+    actual: true,
+    expected: false,
+    invariant: "requiresNone",
+    property:
+      "the record serializes partitioned cookies with Lax, with None and with no SameSite, and `requiresNone` requires the Lax pair to raise while both valid forms keep their Partitioned, Secure and SameSite=None attributes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ invalid = TRUE
+/\ rejected = FALSE
+/\ controls = TRUE
+
+State 2: <stringify>
+/\ tested = TRUE
+/\ invalid = TRUE
+/\ rejected = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let invalid = true;
+let rejected = false;
+let controls = true;
+
+export const stringify = () => {
+  tested = true;
+  invalid = outputs.invalid === true;
+  rejected = outputs.rejected === true;
+  controls = outputs.controls === true;
+};
+
+export const requiresNone = () => !tested || (!invalid && rejected && controls);`,
+    record: `const { stringifySetCookie } = await import("./module.js");
+
+let invalid = false;
+try {
+  const emitted = stringifySetCookie({
+    name: "a",
+    value: "b",
+    partitioned: true,
+    secure: true,
+    sameSite: "lax",
+  });
+  invalid = !emitted.includes("SameSite=None");
+} catch (error) {
+  invalid = false;
+}
+
+let rejected = false;
+try {
+  stringifySetCookie({ name: "a", value: "b", partitioned: true, secure: true, sameSite: "lax" });
+} catch (error) {
+  rejected = true;
+}
+
+const explicit = stringifySetCookie({
+  name: "a",
+  value: "b",
+  partitioned: true,
+  secure: true,
+  sameSite: "none",
+});
+const controls =
+  explicit.includes("Secure") &&
+  explicit.includes("SameSite=None") &&
+  explicit.includes("Partitioned") &&
+  stringifySetCookie({ name: "a", value: "b", partitioned: true }).includes("Partitioned");
+
+console.log(JSON.stringify({ invalid, rejected, controls }));
+`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index 005b07d..070903a 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -345,2 +345,10 @@ export function stringifySetCookie(
+   if (cookie.partitioned) {
++    if (!cookie.secure) {
++      str += "; Secure";
++    }
++    if (!cookie.sameSite) {
++      str += "; SameSite=None";
++    } else if (String(cookie.sameSite).toLowerCase() !== "none" && cookie.sameSite !== true) {
++      throw new TypeError(\`cookie sameSite must be "none" when partitioned\`);
++    }
+     str += "; Partitioned";
+`,
+  },
 ];

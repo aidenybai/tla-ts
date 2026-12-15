@@ -693,5 +693,10 @@
     "name": "cookie-partitioned-old",
     "repository": "https://github.com/jshttp/cookie.git",
     "commit": "a437ef03993af559900010f62c294647589c29db"
+  },
+  {
+    "name": "cookie-partlax-old",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "a437ef03993af559900010f62c294647589c29db"
   }
 ]
