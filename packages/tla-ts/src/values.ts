@@ -5849,7 +5849,7 @@ const getFunctionSetMemberRange = (element: Value, set: FunctionSetValue) => {
   return isDomain && functionValue.range;
 };
 
-const getRecordSetMember = (element: Value, set: RecordSetValue) => {
+const isRecordSetMember = (element: Value, set: RecordSetValue, isMember: typeof isElementOf) => {
   forgetOwnWrittenOrder(element);
   const functionValue = isFunctionValue(element) ? toFiniteFunction(element) : undefined;
   // Deviation from TLC: FcnLambdaValue#toRcd and FcnRcdValue#toRcd return null for a function on an interval, so SetOfRcdsValue#member fails on [i \in 1..0 |-> i] but not on the equal <<>>.
@@ -5858,7 +5858,16 @@ const getRecordSetMember = (element: Value, set: RecordSetValue) => {
     throw createAttemptError(describeNonRecordMember, element, set);
   }
   chargeConversionFromFunction(functionValue);
-  return functionValue.domain.length === set.names.length && functionValue;
+  if (functionValue.domain.length !== set.names.length) return false;
+  for (let index = 0; index < set.names.length; index++) {
+    if (
+      set.names[index] !== functionValue.domain[index] ||
+      !isMember(functionValue.range[index], set.sets[index])
+    ) {
+      return false;
+    }
+  }
+  return true;
 };
 
 const getProductSetMemberElements = (element: Value, set: ProductSetValue) => {
@@ -5958,16 +5967,8 @@ const isElementOfAnySet = (element: Value, set: Value): boolean => {
       const range = getFunctionSetMemberRange(element, set);
       return range !== false && range.every((item) => isElementOf(item, set.range));
     }
-    case "RecordSet": {
-      const record = getRecordSetMember(element, set);
-      return (
-        record !== false &&
-        set.names.every((name, index) => {
-          const position = findSortedIndex(record.domain, name);
-          return position !== -1 && isElementOf(record.range[position], set.sets[index]);
-        })
-      );
-    }
+    case "RecordSet":
+      return isRecordSetMember(element, set, isElementOf);
     case "ProductSet": {
       const elements = getProductSetMemberElements(element, set);
       return (
@@ -6022,16 +6023,8 @@ const isElementOfComponents = (
       const range = getFunctionSetMemberRange(element, set);
       return range !== false && range.every((item) => isMember(item, set.range));
     }
-    case "RecordSet": {
-      const record = getRecordSetMember(element, set);
-      return (
-        record !== false &&
-        set.names.every((name, index) => {
-          const position = findSortedIndex(record.domain, name);
-          return position !== -1 && isMember(record.range[position], set.sets[index]);
-        })
-      );
-    }
+    case "RecordSet":
+      return isRecordSetMember(element, set, isMember);
     case "ProductSet": {
       const elements = getProductSetMemberElements(element, set);
       return (
