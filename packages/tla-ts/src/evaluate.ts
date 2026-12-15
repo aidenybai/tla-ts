@@ -3633,6 +3633,11 @@ const compileBuiltinApply = (
   environment: Environment,
 ): Evaluator => {
   const args = expression.args;
+  // TLC's Tool#evalAppl returns a value the configuration substitutes for an operator, such as TRUE, without evaluating the arguments.
+  if (builtin.arity === 0 && builtin.signature === undefined && args.length > 0) {
+    const value = builtin.evaluate([]);
+    return () => value;
+  }
   if (builtin.name === "DOMAIN") {
     const operand = getEvaluator(args[0], environment);
     const domain = getDomainOperator(expression);
