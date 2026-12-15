@@ -161,6 +161,23 @@ describe("evaluation errors match TLC", () => {
     expect(result.violation?.message).toBe(message);
   });
 
+  it.each([
+    ["=>", "40, 2", "P => Q when P"],
+    ["/\\", "TRUE, 40", "P /\\ Q when Q"],
+    ["\\/", "40, FALSE", "P \\/ Q when P"],
+    ["<=>", "40, TRUE", "P <=> Q when P or Q was not a boolean."],
+  ])(
+    "reports %s that an operator argument names at its application, like TLC",
+    async (operator, args, form) => {
+      const result = await checkModule(
+        `Apply(Op(_, _), p, q) == Op(p, q)\nASSUME Apply(${operator}, ${args})`,
+      );
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}${form.endsWith(".") ? "" : " was\nan integer."}\nline 6, col 26 to line 6, col 33 of module M`,
+      );
+    },
+  );
+
   it("prints UNION {Nat} in the message of a failed Len, where TLC's UnionValue#toString fails to enumerate it", async () => {
     const result = await checkModule("ASSUME Len(UNION {Nat, Nat}) = 0");
     expect(result.violation?.message).toBe(
