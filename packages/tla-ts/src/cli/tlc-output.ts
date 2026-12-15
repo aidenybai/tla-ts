@@ -230,13 +230,20 @@ const COVERAGE_OVERHEAD = 5 * 60_000;
 
 const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startTime: number) => {
   const print = (code: number, text: string) => printer.print(code, MESSAGE_LEVEL.none, text);
+  const is174 = printer.version === "1.7.4";
+  const heading = `The coverage statistics at ${formatTlcDate(new Date())}`;
   print(
     MESSAGE_CODE.coverageStart,
-    `The coverage statistics at ${formatTlcDate(new Date())} (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).`,
+    is174
+      ? heading
+      : `${heading} (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).`,
   );
-  for (const variable of coverage.variables)
-    print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`);
+  if (!is174) {
+    for (const variable of coverage.variables)
+      print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`);
+  }
   for (const relation of coverage.relations) {
+    if (is174 && (relation.kind === "constraint" || relation.kind === "implied")) continue;
     const code = COVERAGE_CODES[relation.kind];
     print(
       code,
