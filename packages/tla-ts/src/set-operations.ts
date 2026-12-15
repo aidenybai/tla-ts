@@ -78,12 +78,20 @@ export const combineSets = (
     right.kind === "Interval" &&
     typeof left === "object" &&
     left.kind !== "Interval";
+  // TLC's SetEnumValue#diff and #cap ask only the right operand about each element of an unsorted set, in written order.
+  const isFilteredInWrittenOrder =
+    operator !== "\\cup" &&
+    typeof left === "object" &&
+    left.kind === "Set" &&
+    left.writtenElements !== undefined &&
+    !isNormalizedSet(left);
   if (
     isReducibleSet(left) &&
     isReducibleSet(right) &&
     !isMixedSet(left) &&
     !isMixedSet(right) &&
     !isFilteredByInterval &&
+    !isFilteredInWrittenOrder &&
     (operator === "\\cup" || !hasTypedModelValues()) &&
     !isBeyondSetBound(left) &&
     !isBeyondSetBound(right)
@@ -117,11 +125,6 @@ export const combineSets = (
         if (merged === leftSet && isNormalizedSet(leftSet)) return merged;
         const kept = merged === leftSet ? createSortedSet(merged.elements) : merged;
         setNormalized(kept, isNormalizedReducible(finiteLeft));
-        if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
-          kept.writtenElements = leftSet.writtenElements.filter((element) =>
-            isElementOf(element, kept),
-          );
-        }
         return kept;
       },
       (reducibleLeft, reducibleRight) =>
