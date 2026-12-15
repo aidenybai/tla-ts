@@ -261804,4 +261804,117 @@ index 09dee957..0b82fdb3 100644
  }
 `,
   },
+  {
+    name: "vm2-old",
+    version: "3.12.0",
+    file: "lib/builtin.js",
+    line: 88,
+    project: "vm2",
+    slug: "vm2-child-process-builtin",
+    title: "a NodeVM with every builtin could still spawn host processes",
+    summary:
+      "`child_process` was missing from vm2's dangerous-builtin denylist, so `require: { builtin: ['*'] }` handed the sandbox the real host module and one `execSync` call ran a shell command on the host (CVE-2026-93605).",
+    example:
+      "the record builds a `NodeVM` with `require: { builtin: ['*'] }` and a sandbox variable naming a file. Guest code runs `require('child_process').execSync('echo escaped > ' + out)`: in 3.12.0 the host shell writes the file and the record reads `escaped` from the host filesystem. In 3.12.1 the same line throws `Cannot find module 'child_process'`, the file is never written, and `require('path')` still works.",
+    cause:
+      "the denylist blocked `cluster`, `worker_threads` and `module` but allowed `child_process` through the wildcard, so the sandbox reached a module whose whole job is to run host processes. The fix adds `child_process` to `DANGEROUS_BUILTINS`, as upstream commit d53e1c4 and release 3.12.1 do, so it is filtered from `'*'` and refused even when named explicitly; embedders re-expose it through `require.mock`.",
+    action: "runGuest()",
+    observation: "escaped",
+    actual: true,
+    expected: false,
+    invariant: "containsHost",
+    property:
+      "the record runs a guest that redirects `echo escaped` into a host file and another that requires `path`, and `containsHost` requires the shell command to be refused while the benign builtin still loads.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ escaped = TRUE
+/\ builtin = TRUE
+
+State 2: <runGuest>
+/\ tested = TRUE
+/\ escaped = TRUE
+/\ builtin = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let escaped = true;
+let builtin = true;
+
+export const runGuest = () => {
+  tested = true;
+  escaped = outputs.escaped === true;
+  builtin = outputs.builtin === true;
+};
+
+export const containsHost = () => !tested || (!escaped && builtin);`,
+    record: `import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NodeVM } = require("./package/index.js");
+
+const out = join(mkdtempSync(join(tmpdir(), "vm2-study-")), "escaped.txt");
+const sandbox = { node: process.execPath, out };
+const escape = new NodeVM({ console: "off", sandbox, require: { builtin: ["*"] } });
+
+let escaped = false;
+try {
+  escape.run('require("child_process").execSync("echo escaped > " + out)');
+  escaped = readFileSync(out, "utf8").trim() === "escaped";
+} catch (error) {
+  escaped = false;
+}
+
+const allowed = new NodeVM({ console: "off", sandbox: {}, require: { builtin: ["*"] } });
+let builtin = false;
+try {
+  allowed.run('require("path").isAbsolute("/x")');
+  builtin = true;
+} catch (error) {
+  builtin = false;
+}
+
+console.log(JSON.stringify({ escaped, builtin }));
+`,
+    patch: `diff --git a/lib/builtin.js b/lib/builtin.js
+index 3f2992a..7c7ac76 100644
+--- a/lib/builtin.js
++++ b/lib/builtin.js
+@@ -88,6 +88,16 @@ const DANGEROUS_BUILTINS = new Set([
+ 	'module',
+ 	'worker_threads',
+ 	'cluster',
++	// SECURITY (GHSA-pq68-rvw4-xp4r): \`child_process\` is the most direct
++	// host-process spawner — \`execSync\`/\`exec\`/\`spawn\`/\`execFile\`/\`fork\` run
++	// arbitrary host commands, a full sandbox escape to host RCE. It has no
++	// containable safe subset (unlike the member-neutralized crypto/tls/http
++	// families), so like \`cluster\`/\`worker_threads\` it must never reach the
++	// sandbox through the default host-passthrough loader — neither via \`'*'\`
++	// wildcard expansion nor an explicit \`builtin: ['child_process']\` request.
++	// Embedders who genuinely need a controlled child-process facade can still
++	// register a sandbox-safe wrapper under the same name via \`require.mock\`.
++	'child_process',
+ 	'vm',
+ 	'repl',
+ 	'inspector',
+diff --git a/lib/nodevm.js b/lib/nodevm.js
+index 43ff19e..906069a 100644
+--- a/lib/nodevm.js
++++ b/lib/nodevm.js
+@@ -275,7 +275,8 @@ class NodeVM extends VM {
+ 		// object, \`makeResolverFromLegacyOptions\` produces a resolver whose ONLY
+ 		// builtin is \`vm2\` — a pure escape primitive (sandbox does
+ 		// \`require('vm2')\`, builds an inner NodeVM with attacker-chosen
+-		// \`require\` config, reaches \`child_process\` for host RCE).
++		// \`require\` config, reaches host \`fs\` or host-context externals —
++		// any capability the outer config denied).
+ 		//
+ 		// The guard mirrors the actual reachability of that insecure resolver
+ 		// on two axes:
+`,
+  },
 ];

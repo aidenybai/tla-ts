@@ -513,5 +513,10 @@
     "name": "next-old",
     "repository": "https://github.com/vercel/next.js.git",
     "commit": "f4552826e1ed15fbeb951be552d67c5a08ad0672"
+  },
+  {
+    "name": "vm2-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "7e3954ea718be8d41e4ffb452d50e7468e9542ed"
   }
 ]
