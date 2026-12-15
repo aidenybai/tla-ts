@@ -281838,4 +281838,1087 @@ index 91fd7ad..952336f 100644
          if (mustQuote) {
 `,
   },
+  {
+    name: "serjs-proto-old",
+    version: "7.1.5",
+    file: "index.js",
+    line: 316,
+    project: "serialize-javascript",
+    slug: "serialize-javascript-proto-key",
+    title: "an own double underscore proto key is lost when the output is evaluated",
+    summary:
+      "a value whose json has an own proto key comes back different after the documented revival step, because an object literal gives that key the prototype role instead of defining a property, and a primitive under it is dropped entirely. A caller that gates on a flag reads the value one level down as if it were its own, so a payload the sender stored as nested data authorizes the request. No CVE covers 7.1.5.",
+    example:
+      "the record serializes a value with a nested proto key and revives it with the documented expression, then does the same for a primitive key, four ordinary values and a json mode call. On 7.1.5 the key becomes the prototype or disappears; with the record's patch both keep the key as their own property, and the plain value, the string that spells the key, the function and the json mode output keep their results.",
+    cause:
+      "the output is javascript source, and in an object literal the proto key sets the prototype when the value is an object and does nothing when it is a primitive, while the json parser that produced the value keeps it as a property. The patch writes that one key in computed form before the placeholders are expanded, and leaves json mode alone.",
+    action: "TestProtoKeyOwnProperty()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsProtoKeyOwn",
+    property:
+      "the record revives a nested proto key, a primitive proto key, a plain value, a string that spells the key, a function and a json mode output, and `keepsProtoKeyOwn` requires the two proto keys to stay own properties while the other four keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestProtoKeyOwnProperty>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-serjs.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestProtoKeyOwnProperty = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsProtoKeyOwn = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { serialize } from "./module.js";
+
+const hasOwn = Object.prototype.hasOwnProperty;
+
+function revive(text) {
+  return eval("(" + text + ")");
+}
+
+const hostile = JSON.parse('{"name":"alice","__proto__":{"isAdmin":true}}');
+const revived = revive(serialize(hostile));
+
+const objectKeyLost = !hasOwn.call(revived, "__proto__") && revived.isAdmin === true;
+const objectKeyKept =
+  hasOwn.call(revived, "__proto__") &&
+  Object.getPrototypeOf(revived) === Object.prototype &&
+  revived.isAdmin === undefined &&
+  JSON.stringify(revived.__proto__) === '{"isAdmin":true}';
+
+const primitive = revive(serialize(JSON.parse('{"__proto__":5,"n":1}')));
+const primitiveKeyLost = !hasOwn.call(primitive, "__proto__");
+const primitiveKeyKept =
+  hasOwn.call(primitive, "__proto__") && primitive.__proto__ === 5 && primitive.n === 1;
+
+const leaked = objectKeyLost || primitiveKeyLost;
+const fixed = objectKeyKept && primitiveKeyKept;
+
+const plain = { a: 1, b: [2, "3"], c: { d: null }, e: "</script>\\u2028" };
+const plainRoundTrip = JSON.stringify(revive(serialize(plain))) === JSON.stringify(plain);
+
+const colonValue = { a: '"__proto__":' };
+const colonKept = revive(serialize(colonValue)).a === '"__proto__":';
+
+const fn = function (x) {
+  return x < 1;
+};
+const fnKept = revive(serialize({ f: fn })).f(0) === true;
+
+const jsonText = serialize(hostile, { isJSON: true });
+const jsonParsed = JSON.parse(jsonText);
+const jsonKept = hasOwn.call(jsonParsed, "__proto__") && jsonParsed.__proto__.isAdmin === true;
+
+const controls = plainRoundTrip && colonKept && fnKept && jsonKept;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 7efb49e..977063e 100644
+--- a/index.js
++++ b/index.js
+@@ -23,2 +23,7 @@ var IS_ARROW_FUNCTION = /^(?:async(?:\\s|\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*\\n)+)?(?:\\([\\
+ var UNSAFE_CHARS_REGEXP   = /[<>\\/\\u2028\\u2029]/g;
++// In an object literal \`{"__proto__": v}\` sets the prototype (or drops \`v\`
++// entirely when it is a primitive) instead of creating the own property that
++// \`JSON.parse()\` produced, so the key is emitted in computed form. JSON.parse
++// keeps the key either way, so \`isJSON\` output stays plain JSON.
++var PROTO_KEY_REGEXP      = /"__proto__":/g;
+ // Matches a script end tag (case-insensitive) for XSS protection: either a
+@@ -314,2 +319,8 @@ module.exports = function serialize(obj, options) {
+ 
++    // Before the placeholders are expanded, so that serialized function bodies
++    // and the nested output of Map/Set/Date are left untouched.
++    if (options.isJSON !== true) {
++        str = str.replace(PROTO_KEY_REGEXP, '["__proto__"]:');
++    }
++
+     if (functions.length === 0 && regexps.length === 0 && dates.length === 0 && maps.length === 0 && sets.length === 0 && arrays.length === 0 && undefs.length === 0 && infinities.length === 0 && bigInts.length === 0 && urls.length === 0) {
+`,
+  },
+  {
+    name: "fjs-bool-old",
+    version: "8.0.0",
+    file: "lib/projection.js",
+    line: 193,
+    project: "fast-json-stringify",
+    slug: "fast-json-stringify-boolean-string",
+    title: "the string false is written as true for a boolean property",
+    summary:
+      "a property declared boolean is written from the truthiness of the value, and the string false is truthy, so a value that arrives as text and is not validated first is serialized inverted. A boolean read back from a json column, a cache field or a form body reaches the client as true, so a lock or an enabled flag that was off is reported as on. No CVE covers 8.0.0.",
+    example:
+      "the record builds a serializer for three properties, writes a value whose boolean is the string false, and repeats with true, false, null, a quoted string, a numeric string and one. On 8.0.0 the string false becomes true; with the record's patch it stays false, and the other six keep their output.",
+    cause:
+      "the generated code and the string serializer both branch on javascript truthiness, which only the empty string and the falsy primitives fail, while the other coercions read the value. The patch reads the json spelling for that one string and leaves every other value alone.",
+    action: "TestBooleanString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsBooleanMeaning",
+    property:
+      "the record serializes seven values through one schema, and `keepsBooleanMeaning` requires the string false to stay false while the other six keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestBooleanString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-fjs.mjs",
+    dependencies: [
+      "@fastify/merge-json-schemas@1.0.0",
+      "dequal@2.0.3",
+      "ajv@8.20.0",
+      "ajv-formats@3.0.1",
+      "fast-uri@4.2.4",
+      "json-schema-ref-resolver@4.0.0",
+      "rfdc@1.4.1",
+      "fast-deep-equal@3.1.3",
+      "json-schema-traverse@1.0.0",
+      "require-from-string@2.0.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestBooleanString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsBooleanMeaning = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const fastJson = loaded.fastJson;
+
+const schema = {
+  type: "object",
+  properties: {
+    locked: { type: "boolean" },
+    label: { type: "string" },
+    count: { type: "integer" },
+  },
+};
+
+const stringify = fastJson(schema);
+
+const fromString = JSON.parse(stringify({ locked: "false", label: 'a"b', count: "7" }));
+
+const leaked = fromString.locked === true;
+const fixed = fromString.locked === false;
+
+const controls =
+  JSON.parse(stringify({ locked: true })).locked === true &&
+  JSON.parse(stringify({ locked: false })).locked === false &&
+  JSON.parse(stringify({ locked: null })).locked === false &&
+  fromString.label === 'a"b' &&
+  fromString.count === 7 &&
+  JSON.parse(stringify({ locked: 1 })).locked === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/projection.js b/lib/projection.js
+index a664b8e..2429c0a 100644
+--- a/lib/projection.js
++++ b/lib/projection.js
+@@ -192,3 +192,3 @@ function primitiveExpr (schema, src, pointerIdx) {
+     case 'integer': return \`asIntegerValue(\${src})\`
+-    case 'boolean': return \`(\${src} ? true : false)\`
++    case 'boolean': return \`asBooleanValue(\${src})\`
+   }
+@@ -497,2 +497,3 @@ const projectionHelpers = \`
+   }
++  const asBooleanValue = (v) => v === 'false' ? false : v ? true : false
+   const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
+diff --git a/lib/serializer.js b/lib/serializer.js
+index e77b257..ebec3d7 100644
+--- a/lib/serializer.js
++++ b/lib/serializer.js
+@@ -182,2 +182,4 @@ module.exports = class Serializer {
+   asBoolean (bool) {
++    // "false" is a non-empty string, so it is truthy: read the JSON spelling.
++    if (bool === 'false') return 'false'
+     return bool && 'true' || 'false' // eslint-disable-line
+`,
+  },
+  {
+    name: "router-root-old",
+    version: "2.3.0",
+    file: "lib/layer.js",
+    line: 87,
+    project: "router",
+    slug: "router-root-array-mount",
+    title: "middleware mounted on a path array holding the root never runs",
+    summary:
+      "a guard mounted with a path array that includes the root path, such as a list holding the site root and one section, registers a layer that matches only the exact root request, so every other request skips it. A guard registered that way protects nothing and the request reaches the handlers further down unchecked, while the same middleware mounted on the root as a plain string runs for every path. No CVE covers 2.3.0.",
+    example:
+      "the record mounts a guard on a root array, on a mixed array, on the root string and on a section array, then dispatches a request under a different path to each. On 2.3.0 the two arrays holding the root never run; with the record's patch both run, and the string root and section array keep their results.",
+    cause:
+      "the every path shortcut is keyed on the path being exactly the root string with an open end, so an array alternative falls through to a compiled pattern that requires a delimiter after its slash. The patch gives the root alternative in such a list its own matcher.",
+    action: "TestRootArrayMount()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "runsRootArrayMount",
+    property:
+      "the record dispatches four mounts, and `runsRootArrayMount` requires the two arrays holding the root to run while the root string and the section array keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestRootArrayMount>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "debug@4.4.3",
+      "ms@2.1.3",
+      "depd@2.0.0",
+      "is-promise@4.0.0",
+      "parseurl@1.3.3",
+      "path-to-regexp@8.4.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestRootArrayMount = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const runsRootArrayMount = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import router from "./module.js";
+
+function run(mountPaths, url) {
+  return new Promise(function (resolve) {
+    const hits = [];
+    const app = router();
+    app.use(mountPaths, function (req, res, next) {
+      hits.push(req.baseUrl);
+      next();
+    });
+    app.use(function (req, res, next) {
+      next();
+    });
+    app.handle({ method: "GET", url, headers: {} }, {}, function () {
+      resolve(hits.length > 0);
+    });
+  });
+}
+
+const ranArrayRoot = await run(["/"], "/dashboard");
+const ranArrayMixed = await run(["/api", "/"], "/dashboard");
+const ranStringRoot = await run("/", "/dashboard");
+const ranArrayPath = await run(["/api"], "/api/items");
+
+const leaked = !ranArrayRoot || !ranArrayMixed;
+const fixed = ranArrayRoot && ranArrayMixed;
+const controls = ranStringRoot && ranArrayPath;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/layer.js b/lib/layer.js
+index 0bee0e1..5bed7d8 100644
+--- a/lib/layer.js
++++ b/lib/layer.js
+@@ -86,2 +86,8 @@ function Layer (path, options, fn) {
+ 
++    if (opts.end === false && _path === '/') {
++      return function slashMatcher () {
++        return { params: {}, path: '' }
++      }
++    }
++
+     return pathRegexp.match((opts.strict ? _path : loosen(_path)), {
+`,
+  },
+  {
+    name: "router-regex-old",
+    version: "2.3.0",
+    file: "lib/layer.js",
+    line: 64,
+    project: "router",
+    slug: "router-regexp-state",
+    title: "a guard registered with a global regexp runs for every other request",
+    summary:
+      "when a guard is registered with a regular expression that carries the global or sticky flag, the layer keeps that object and runs it for every request, so the match advances its last index and the next request starts past the end of the path and fails. The guard therefore runs for half of the requests and is skipped for the other half, depending only on how many requests the process has already served. No CVE covers 2.3.0.",
+    example:
+      "the record dispatches four identical requests through a guard registered with a flagged expression, then four through the same expression without a flag and four through a string route. On 2.3.0 the flagged guard runs for half the requests; with the record's patch it runs for all of them, and the unflagged and string guards keep their results.",
+    cause:
+      "the caller's expression object is stored and executed directly, and executing a flagged expression reads and writes its last index, which the router neither resets nor avoids by taking a copy at registration. The patch keeps a private copy without the global and sticky flags, leaving the other flags in place.",
+    action: "TestGlobalRegexpGuard()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "runsEveryGuard",
+    property:
+      "the record dispatches four requests through three guards, and `runsEveryGuard` requires the flagged guard to run every time while the unflagged and string guards keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <TestGlobalRegexpGuard>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "debug@4.4.3",
+      "ms@2.1.3",
+      "depd@2.0.0",
+      "is-promise@4.0.0",
+      "parseurl@1.3.3",
+      "path-to-regexp@8.4.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const TestGlobalRegexpGuard = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const runsEveryGuard = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import router from "./module.js";
+
+function run(pattern, url, method) {
+  return new Promise(function (resolve) {
+    const hits = [];
+    const app = router();
+    app.use(pattern, function (req, res, next) {
+      hits.push("guard");
+      next();
+    });
+    app.get(url, function (req, res, next) {
+      hits.push("route");
+      next();
+    });
+    app.handle({ method, url, headers: {} }, {}, function () {
+      resolve(hits.indexOf("guard") !== -1);
+    });
+  });
+}
+
+async function repeats(pattern, url, count) {
+  const seen = [];
+  for (let index = 0; index < count; index++) seen.push(await run(pattern, url, "GET"));
+  return seen;
+}
+
+const flagged = await repeats(/^\\/dashboard/g, "/dashboard", 4);
+const plainRe = await repeats(/^\\/dashboard/, "/dashboard", 4);
+const plainString = await repeats("/dashboard", "/dashboard", 4);
+
+const leaked = flagged.indexOf(false) !== -1;
+const fixed = flagged.indexOf(false) === -1;
+const controls = plainRe.indexOf(false) === -1 && plainString.indexOf(false) === -1;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/layer.js b/lib/layer.js
+index 0bee0e1..5e99c63 100644
+--- a/lib/layer.js
++++ b/lib/layer.js
+@@ -51,2 +51,3 @@ function Layer (path, options, fn) {
+     if (_path instanceof RegExp) {
++      const regExp = new RegExp(_path.source, _path.flags.replace(/[gy]/g, ''))
+       const keys = []
+@@ -63,3 +64,3 @@ function Layer (path, options, fn) {
+       return function regexpMatcher (p) {
+-        const match = _path.exec(p)
++        const match = regExp.exec(p)
+         if (!match) {
+`,
+  },
+  {
+    name: "speakeasy-counter-old",
+    version: "2.0.0",
+    file: "index.js",
+    line: 52,
+    project: "speakeasy",
+    slug: "speakeasy-hotp-counter-truncation",
+    title: "a one time code above two to the thirty one is the code of a lower counter",
+    summary:
+      "the counter block is built with a signed thirty two bit shift, so every counter at or above two to the thirty first is sign extended into the wrong eight bytes and every counter at or above two to the thirty second keeps only its low bits. A verifier therefore accepts a very old code for a modern counter, and a client whose counter passed the boundary is rejected by every other implementation. No CVE covers 2.0.0.",
+    example:
+      "the record compares generated codes and verifications against a reference hmac at four large counters and ten small ones plus two time based vectors. On 2.0.0 the large counters produce the code of a much lower counter; with the record's patch they match the reference, and the small counters, the time based vector, the verify accept and reject and the base32 secret keep their results.",
+    cause:
+      "shifting a javascript number converts it to a signed thirty two bit integer first, so the high bits are lost or sign extended before the byte loop runs. The patch shifts a big integer and masks the low byte at each step, which leaves every counter below the boundary byte identical.",
+    action: "CheckLargeCounter()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsCounterExact",
+    property:
+      "the record compares generated codes against a reference at four large counters and checks twelve small and time based cases, and `keepsCounterExact` requires the large counters to match while the small and time based cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckLargeCounter>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["base32.js@0.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckLargeCounter = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsCounterExact = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { createHmac } from "node:crypto";
+
+const loaded = await import("./module.js");
+const speakeasy = loaded.default ?? loaded;
+
+function getReferenceCode(secretBytes, counter) {
+  const message = Buffer.alloc(8);
+  message.writeBigUInt64BE(BigInt(counter));
+  const digest = createHmac("sha1", secretBytes).update(message).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const code =
+    ((digest[offset] & 0x7f) << 24) |
+    (digest[offset + 1] << 16) |
+    (digest[offset + 2] << 8) |
+    digest[offset + 3];
+  return String(code % 1000000).padStart(6, "0");
+}
+
+function getCode(counter, encoding) {
+  try {
+    return speakeasy.hotp({ secret: "12345678901234567890", encoding, counter });
+  } catch (error) {
+    return "error: " + error.message;
+  }
+}
+
+const secretBytes = Buffer.from("12345678901234567890", "ascii");
+const largeCounters = [2147483648, 2147483649, 4294967296, 1099511627776];
+
+const isWrongAtLargeCounter = largeCounters.some(
+  (counter) => getCode(counter, "ascii") !== getReferenceCode(secretBytes, counter),
+);
+
+const leaked =
+  isWrongAtLargeCounter &&
+  getCode(4294967296, "ascii") === getCode(0, "ascii") &&
+  getCode(4294967301, "ascii") === getCode(5, "ascii");
+
+const fixed =
+  !isWrongAtLargeCounter &&
+  largeCounters.every(
+    (counter) => getCode(counter, "ascii") === getReferenceCode(secretBytes, counter),
+  ) &&
+  getCode(4294967296, "ascii") !== getCode(0, "ascii") &&
+  getCode(4294967301, "ascii") !== getCode(5, "ascii");
+
+const rfc4226 = [
+  "755224",
+  "287082",
+  "359152",
+  "969429",
+  "338314",
+  "254676",
+  "287922",
+  "162583",
+  "399871",
+  "520489",
+];
+
+const base32Secret = "JBSWY3DPEHPK3PXP";
+
+const controls =
+  rfc4226.every(
+    (code, counter) =>
+      getCode(counter, "ascii") === code && code === getReferenceCode(secretBytes, counter),
+  ) &&
+  getCode(2147483647, "ascii") === getReferenceCode(secretBytes, 2147483647) &&
+  speakeasy.totp({ secret: "12345678901234567890", encoding: "ascii", time: 59, digits: 8 }) ===
+    "94287082" &&
+  speakeasy.totp({ secret: "12345678901234567890", encoding: "ascii", time: 1111111109, digits: 8 }) ===
+    "07081804" &&
+  speakeasy.hotp.verify({
+    secret: "12345678901234567890",
+    encoding: "ascii",
+    counter: 5,
+    token: "254676",
+  }) === true &&
+  speakeasy.hotp.verify({
+    secret: "12345678901234567890",
+    encoding: "ascii",
+    counter: 5,
+    token: "254677",
+  }) === false &&
+  speakeasy.hotp({ secret: base32Secret, encoding: "base32", counter: 3 }) ===
+    getReferenceCode(Buffer.from("Hello!\\xde\\xad\\xbe\\xef", "binary"), 3);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index f6e6cd0..791030a 100644
+--- a/index.js
++++ b/index.js
+@@ -45,9 +45,9 @@ exports.digest = function digest (options) {
+   var buf = new Buffer(8);
+-  var tmp = counter;
++  var tmp = BigInt(Math.trunc(counter) || 0);
+   for (i = 0; i < 8; i++) {
+     // mask 0xff over number to get last 8
+-    buf[7 - i] = tmp & 0xff;
++    buf[7 - i] = Number(tmp & 0xffn);
+ 
+     // shift 8 and get ready to loop over the next batch of 8
+-    tmp = tmp >> 8;
++    tmp = tmp >> 8n;
+   }
+`,
+  },
+  {
+    name: "jws-plain-old",
+    version: "4.0.1",
+    file: "lib/verify-stream.js",
+    line: 71,
+    project: "jws",
+    slug: "jws-plain-payload-decode",
+    title: "decoding a token whose payload is not json throws",
+    summary:
+      "the decoder parses the payload with the json parser and no guard whenever the header names the json token type, so a token whose payload is plain text throws a syntax error instead of returning a token, and the signing helper produces exactly such a token from a string payload. A verifier that decodes before it checks a signature therefore turns a string an unauthenticated client sends into an exception rather than a rejection. No CVE covers 4.0.1.",
+    example:
+      "the record signs a token with a plain text payload and a json token header, decodes a hand built token of the same shape, and checks ten ordinary tokens and signature cases. On 4.0.1 both decodes throw; with the record's patch both return the raw payload, and the claim token, the header without a type, the escaped characters, the invalid string and the signature accept and reject cases keep their results.",
+    cause:
+      "the header goes through a safe parser that returns nothing on failure, while the payload branch calls the json parser directly and lets its exception escape. The patch uses the same safe parser and keeps the raw string when it fails.",
+    action: "DecodePlainPayload()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsPayloadReadable",
+    property:
+      "the record decodes a plain payload token twice and checks eleven ordinary cases, and `keepsPayloadReadable` requires both plain decodes to return their text while the other cases keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DecodePlainPayload>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "jwa@2.0.1",
+      "safe-buffer@5.2.1",
+      "ecdsa-sig-formatter@1.0.11",
+      "buffer-equal-constant-time@1.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DecodePlainPayload = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsPayloadReadable = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const jws = loaded.default ?? loaded;
+
+function toBase64Url(text) {
+  return Buffer.from(text, "binary")
+    .toString("base64")
+    .replace(/=/g, "")
+    .replace(/\\+/g, "-")
+    .replace(/\\//g, "_");
+}
+
+function tryDecode(token) {
+  try {
+    return { threw: false, value: jws.decode(token) };
+  } catch (error) {
+    return { threw: true, value: error.message };
+  }
+}
+
+function tryVerify(token, secret) {
+  try {
+    return jws.verify(token, "HS256", secret);
+  } catch (error) {
+    return "error: " + error.message;
+  }
+}
+
+const secret = "shared-secret";
+const signed = jws.sign({ header: { alg: "HS256", typ: "JWT" }, payload: "not json", secret });
+const hostile =
+  toBase64Url('{"alg":"HS256","typ":"JWT"}') + "." + toBase64Url("not json") + ".signature";
+
+const signedDecode = tryDecode(signed);
+const hostileDecode = tryDecode(hostile);
+
+const leaked =
+  tryVerify(signed, secret) === true && signedDecode.threw === true && hostileDecode.threw === true;
+
+const fixed =
+  signedDecode.threw === false &&
+  signedDecode.value.payload === "not json" &&
+  hostileDecode.threw === false &&
+  hostileDecode.value.payload === "not json" &&
+  tryVerify(signed, secret) === true;
+
+const claimToken = jws.sign({ header: { alg: "HS256", typ: "JWT" }, payload: { sub: "alice" }, secret });
+const plainToken = jws.sign({ header: { alg: "HS256" }, payload: "not json", secret });
+const tildeToken = jws.sign({ header: { alg: "HS256", typ: "JWT", x: "~~~" }, payload: { x: "~~~" }, secret });
+const claimDecode = tryDecode(claimToken);
+const plainDecode = tryDecode(plainToken);
+const tildeDecode = tryDecode(tildeToken);
+
+const controls =
+  claimDecode.threw === false &&
+  claimDecode.value.payload.sub === "alice" &&
+  claimDecode.value.header.alg === "HS256" &&
+  tildeDecode.threw === false &&
+  tildeDecode.value.payload.x === "~~~" &&
+  tildeDecode.value.header.x === "~~~" &&
+  plainDecode.threw === false &&
+  plainDecode.value.payload === "not json" &&
+  tryDecode("not a token").value === null &&
+  tryVerify(claimToken, secret) === true &&
+  tryVerify(claimToken, "other-secret") === false &&
+  jws.isValid(claimToken) === true &&
+  jws.isValid(signed) === true;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/verify-stream.js b/lib/verify-stream.js
+index bb1cb00..fb2c19b 100644
+--- a/lib/verify-stream.js
++++ b/lib/verify-stream.js
+@@ -69,4 +69,6 @@ function jwsDecode(jwsSig, opts) {
+   var payload = payloadFromJWS(jwsSig);
+-  if (header.typ === 'JWT' || opts.json)
+-    payload = JSON.parse(payload, opts.encoding);
++  if (header.typ === 'JWT' || opts.json) {
++    var parsed = safeJsonParse(payload);
++    if (parsed !== undefined) payload = parsed;
++  }
+ 
+`,
+  },
+  {
+    name: "formidable-size-old",
+    version: "3.5.4",
+    file: "src/plugins/octetstream.js",
+    line: 51,
+    project: "formidable",
+    slug: "formidable-octet-stream",
+    title: "an octet stream upload ignores the file size limit",
+    summary:
+      "the maximum file size options apply only to parts of a multipart body, so an application octet stream upload of any size is written whole to the upload directory and the parse callback reports success. A client that posts a raw body instead of a form can therefore fill the disk past the configured cap, while the same bytes sent as a form are rejected. No CVE covers 3.5.4.",
+    example:
+      "the record posts a thousand byte octet stream body, a five byte one and a thousand byte multipart file to a form capped at ten bytes. On 3.5.4 the large raw body is stored whole; with the record's patch it fails with a size error, and the small raw body and the multipart file keep their results.",
+    cause:
+      "every size check sits in the multipart part handler, and the raw body plugin writes each chunk straight to the file stream without adding it to the running total. The patch counts the bytes and raises the same errors the multipart path raises.",
+    action: "RecordUpload()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "enforcesFileSize",
+    property:
+      "the record posts two raw bodies and one multipart file, and `enforcesFileSize` requires the large raw body to fail while the small one and the multipart file keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordUpload>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["@paralleldrive/cuid2@2.2.2", "dezalgo@1.0.4", "once@1.4.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordUpload = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const enforcesFileSize = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { Readable, Writable } from "node:stream";
+const loaded = await import("./module.js");
+const { IncomingForm } = loaded;
+
+const boundary = "XyZ";
+const limit = 10;
+
+const parse = (headers, chunks) =>
+  new Promise((resolve) => {
+    let stored = 0;
+    const form = new IncomingForm({
+      maxFileSize: limit,
+      fileWriteStreamHandler: () =>
+        new Writable({
+          write(chunk, _encoding, done) {
+            stored += chunk.length;
+            done();
+          },
+        }),
+    });
+    const request = Readable.from(chunks);
+    Object.assign(request, { headers, method: "POST" });
+    form.parse(request).then(
+      () => resolve({ failed: false, stored, status: 200 }),
+      (error) => resolve({ failed: true, stored, status: error.httpCode }),
+    );
+  });
+
+const multipart = (filename, size) =>
+  Buffer.concat([
+    Buffer.from(
+      '--' +
+        boundary +
+        '\\r\\nContent-Disposition: form-data; name="f"; filename="' +
+        filename +
+        '"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n',
+    ),
+    Buffer.alloc(size, 0x41),
+    Buffer.from("\\r\\n--" + boundary + "--\\r\\n"),
+  ]);
+
+const form = multipart("a.bin", 1000);
+const big = await parse(
+  { "content-type": "application/octet-stream", "content-length": "1000", "x-file-name": "a.bin" },
+  [Buffer.alloc(1000, 0x41)],
+);
+const small = await parse(
+  { "content-type": "application/octet-stream", "content-length": "5", "x-file-name": "a.bin" },
+  [Buffer.alloc(5, 0x41)],
+);
+const control = await parse(
+  {
+    "content-type": "multipart/form-data; boundary=" + boundary,
+    "content-length": String(form.length),
+  },
+  [form],
+);
+
+const leaked = !big.failed && big.stored > limit;
+const fixed = big.failed && big.status === 413;
+const controls = control.failed && control.status === 413 && !small.failed && small.stored === 5;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/plugins/octetstream.js b/src/plugins/octetstream.js
+index 0bc5c67..ce18fa5 100644
+--- a/src/plugins/octetstream.js
++++ b/src/plugins/octetstream.js
+@@ -3,2 +3,4 @@
+ import OctetStreamParser from '../parsers/OctetStream.js';
++import * as errors from '../FormidableError.js';
++import FormidableError from '../FormidableError.js';
+ 
+@@ -51,2 +53,20 @@ async function init(_self, _opts) {
+   this._parser.on('data', (buffer) => {
++    this._totalFileSize += buffer.length;
++
++    if (this._totalFileSize > this.options.maxTotalFileSize) {
++      return this._error(new FormidableError(
++        \`options.maxTotalFileSize (\${this.options.maxTotalFileSize} bytes) exceeded, received \${this._totalFileSize} bytes of file data\`,
++        errors.biggerThanTotalMaxFileSize,
++        413,
++      ));
++    }
++
++    if (this._totalFileSize > this.options.maxFileSize) {
++      return this._error(new FormidableError(
++        \`options.maxFileSize (\${this.options.maxFileSize} bytes), received \${this._totalFileSize} bytes of file data\`,
++        errors.biggerThanMaxFileSize,
++        413,
++      ));
++    }
++
+     this.pause();
+`,
+  },
+  {
+    name: "formidable-fields-old",
+    version: "3.5.4",
+    file: "src/Formidable.js",
+    line: 339,
+    project: "formidable",
+    slug: "formidable-buffered-fields",
+    title: "a urlencoded or json body ignores the field size limit",
+    summary:
+      "the maximum field size option binds the values of a multipart form only, so a urlencoded or json body of any size is buffered whole in memory and the parse callback reports success. The option is documented as the memory all fields together may allocate, so a client that posts a large body instead of a form can exhaust memory past the configured cap. No CVE covers 3.5.4.",
+    example:
+      "the record posts a thousand byte urlencoded body, a thousand byte json body, small ones of both kinds and a large multipart field to a form capped at ten bytes. On 3.5.4 both large bodies parse whole; with the record's patch they fail with a size error, and the small bodies and the multipart field keep their results.",
+    cause:
+      "the only size check sits in the multipart part handler, while the urlencoded and json parsers append every chunk to a buffer and never compare the total. The patch counts the bytes in both buffering parsers and fails before appending past the limit.",
+    action: "RecordBody()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "enforcesFieldSize",
+    property:
+      "the record posts two large bodies, two small ones and a large multipart field, and `enforcesFieldSize` requires the large bodies to fail while the small ones and the multipart field keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RecordBody>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["@paralleldrive/cuid2@2.2.2", "dezalgo@1.0.4", "once@1.4.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RecordBody = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const enforcesFieldSize = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { Readable } from "node:stream";
+const loaded = await import("./module.js");
+const { IncomingForm } = loaded;
+
+const limit = 10;
+const boundary = "XyZ";
+
+const parse = (headers, chunks) =>
+  new Promise((resolve) => {
+    const form = new IncomingForm({ maxFieldsSize: limit });
+    const request = Readable.from(chunks);
+    Object.assign(request, { headers, method: "POST" });
+    form.parse(request).then(
+      (parsed) => resolve({ failed: false, status: 200, fields: parsed[0] }),
+      (error) => resolve({ failed: true, status: error.httpCode, fields: {} }),
+    );
+  });
+
+const urlencoded = Buffer.from("a=" + "x".repeat(998));
+const json = Buffer.from('{"a":"' + "x".repeat(998) + '"}');
+const smallUrlencoded = Buffer.from("a=abc");
+const smallJson = Buffer.from('{"a":1}');
+const multipart = Buffer.concat([
+  Buffer.from('--' + boundary + '\\r\\nContent-Disposition: form-data; name="a"\\r\\n\\r\\n'),
+  Buffer.alloc(1000, 0x78),
+  Buffer.from("\\r\\n--" + boundary + "--\\r\\n"),
+]);
+
+const bigUrlencoded = await parse(
+  {
+    "content-type": "application/x-www-form-urlencoded",
+    "content-length": String(urlencoded.length),
+  },
+  [urlencoded],
+);
+const bigJson = await parse(
+  { "content-type": "application/json", "content-length": String(json.length) },
+  [json],
+);
+const small = await parse(
+  {
+    "content-type": "application/x-www-form-urlencoded",
+    "content-length": String(smallUrlencoded.length),
+  },
+  [smallUrlencoded],
+);
+const smallObject = await parse(
+  { "content-type": "application/json", "content-length": String(smallJson.length) },
+  [smallJson],
+);
+const control = await parse(
+  {
+    "content-type": "multipart/form-data; boundary=" + boundary,
+    "content-length": String(multipart.length),
+  },
+  [multipart],
+);
+
+const leaked = !bigUrlencoded.failed && !bigJson.failed;
+const fixed = bigUrlencoded.status === 413 && bigJson.status === 413;
+const controls =
+  control.failed &&
+  control.status === 413 &&
+  !small.failed &&
+  small.fields.a[0] === "abc" &&
+  !smallObject.failed &&
+  smallObject.fields.a === 1;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/parsers/JSON.js b/src/parsers/JSON.js
+index 28af758..9765466 100644
+--- a/src/parsers/JSON.js
++++ b/src/parsers/JSON.js
+@@ -3,2 +3,3 @@
+ import { Transform } from 'node:stream';
++import FormidableError, { maxFieldsSizeExceeded } from '../FormidableError.js';
+ 
+@@ -9,2 +10,4 @@ class JSONParser extends Transform {
+     this.globalOptions = { ...options };
++    this.maxFieldsSize = options.maxFieldsSize;
++    this.size = 0;
+   }
+@@ -12,2 +15,13 @@ class JSONParser extends Transform {
+   _transform(chunk, encoding, callback) {
++    this.size += chunk.length;
++
++    if (this.size > this.maxFieldsSize) {
++      callback(new FormidableError(
++        \`options.maxFieldsSize (\${this.maxFieldsSize} bytes) exceeded, received \${this.size} bytes of field data\`,
++        maxFieldsSizeExceeded,
++        413,
++      ));
++      return;
++    }
++
+     this.chunks.push(String(chunk)); // todo consider using a string decoder
+diff --git a/src/parsers/Querystring.js b/src/parsers/Querystring.js
+index 8826711..83b8ca7 100644
+--- a/src/parsers/Querystring.js
++++ b/src/parsers/Querystring.js
+@@ -3,2 +3,3 @@
+ import { Transform } from 'node:stream';
++import FormidableError, { maxFieldsSizeExceeded } from '../FormidableError.js';
+ 
+@@ -11,2 +12,4 @@ class QuerystringParser extends Transform {
+     this.bufferLength = 0;
++    this.maxFieldsSize = options.maxFieldsSize;
++    this.size = 0;
+   }
+@@ -14,2 +17,13 @@ class QuerystringParser extends Transform {
+   _transform(buffer, encoding, callback) {
++    this.size += buffer.length;
++
++    if (this.size > this.maxFieldsSize) {
++      callback(new FormidableError(
++        \`options.maxFieldsSize (\${this.maxFieldsSize} bytes) exceeded, received \${this.size} bytes of field data\`,
++        maxFieldsSizeExceeded,
++        413,
++      ));
++      return;
++    }
++
+     this.buffer += buffer.toString('ascii');
+`,
+  },
 ];

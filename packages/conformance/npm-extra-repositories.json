@@ -1438,5 +1438,45 @@
     "name": "fastcsv-escape-old",
     "repository": "https://github.com/C2FO/fast-csv.git",
     "commit": "49e5d2277e3eda3e4054c2cbf6f8bd54788cc147"
+  },
+  {
+    "name": "serjs-proto-old",
+    "repository": "https://github.com/yahoo/serialize-javascript.git",
+    "commit": "d972a4f1c5f500464604e300bc476a5a196c1baa"
+  },
+  {
+    "name": "fjs-bool-old",
+    "repository": "https://github.com/fastify/fast-json-stringify.git",
+    "commit": "e8ae860aa986db32ec5555cb47ad28e6e7f16638"
+  },
+  {
+    "name": "router-root-old",
+    "repository": "https://github.com/pillarjs/router.git",
+    "commit": "d4f4d863778a4db895b71c55aa8c26d45f61cf03"
+  },
+  {
+    "name": "router-regex-old",
+    "repository": "https://github.com/pillarjs/router.git",
+    "commit": "d4f4d863778a4db895b71c55aa8c26d45f61cf03"
+  },
+  {
+    "name": "speakeasy-counter-old",
+    "repository": "https://github.com/speakeasyjs/speakeasy.git",
+    "commit": "4e0aa91dee166306e07ea11e371d5a5df95f4391"
+  },
+  {
+    "name": "jws-plain-old",
+    "repository": "https://github.com/auth0/node-jws.git",
+    "commit": "34c45b2c04434f925b638de6a061de9339c0ea2e"
+  },
+  {
+    "name": "formidable-size-old",
+    "repository": "https://github.com/node-formidable/formidable.git",
+    "commit": "d0fbec13edc8add54a1afb9ce1a8d3db803f8d47"
+  },
+  {
+    "name": "formidable-fields-old",
+    "repository": "https://github.com/node-formidable/formidable.git",
+    "commit": "d0fbec13edc8add54a1afb9ce1a8d3db803f8d47"
   }
 ]
