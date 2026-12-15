@@ -2132,7 +2132,6 @@ const planModel = (
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
-  const thrown: string[] = [];
   const changes: string[] = [];
   const convertedTables = new Map<string, string>();
   const getConvertedTable = (set: Expression, converter: string, isSkippable: boolean) => {
@@ -2279,7 +2278,6 @@ const planModel = (
         (operatorName) =>
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE IN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1]), TRUE, ${bounds.length === 1 ? "<<v>>" : "v"}>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
-      thrown.push(outcome);
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const shownName = getShownName(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
@@ -2295,15 +2293,16 @@ const planModel = (
           ? printed
           : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
       );
+      exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
     }
   }
   const returned =
-    thrown.length === 0
+    exportTables.reports.length === 0
       ? undefined
       : define(
           "Returned",
           (operatorName) =>
-            `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
+            `${operatorName} ==\n  LET ts == <<${exportTables.reports.map((report) => report.outcome).join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
   const defineStepCheck = (name: string) => {
