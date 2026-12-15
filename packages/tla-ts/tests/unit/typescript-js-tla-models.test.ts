@@ -536,13 +536,40 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expectCounts(await checkModel(source)).toEqual(["success", 3, 6]);
     });
 
-    it("stops where a call waits to initialize a binding with the awaited value", async () => {
-      const source = getSource()
-        .replace("await new Promise<void>", "const got = await new Promise<void>")
-        .replace("log.push(label)", "log.push(label + String(got))");
-      expect((await checkModel(source)).message).toContain(
-        "tla-ts can't keep a suspended call that holds a state in a model's state yet",
+    const bindingSource = getSource()
+      .replace("log.push(label);", "")
+      .replace(
+        "await new Promise<void>",
+        "log.push(label);\n        const got = await new Promise<void>",
       );
+
+    it("keeps a call whose last statement waits to initialize a binding with the awaited value", async () => {
+      const path = join(directory, "binding.ts");
+      writeFileSync(path, bindingSource);
+      expect(runStepsInNode(path, ["startFirst", "startLast", "finish", "startLast"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isDoneOnce: true })),
+      );
+      expectCounts(await checkModel(bindingSource, "spec.ts", "compared")).toEqual([
+        "success",
+        3,
+        6,
+      ]);
+    });
+
+    it("fails where the walk skips the environment of a binding that a call waits to initialize", async () => {
+      const result = await checkModel(bindingSource, "spec.ts", "compared", [
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> PlainReferenceRefs(a.c.value, r)`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> PlainMaybeRef(a.c.value.this, r)`,
+      ]);
+      expect(result.message).toContain("which is not in the domain of the function");
+    });
+
+    it("fails where the rename skips the environment of a binding that a call waits to initialize", async () => {
+      const result = await checkModel(bindingSource, "spec.ts", "compared", [
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty, !.c.value = PlainRenameReference(@, number, r)]`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty]`,
+      ]);
+      expect(result.message).toContain("the native canonical form differs");
     });
   });
 
