@@ -1147,10 +1147,20 @@ const getSize = (value: Value): number => {
       return value.sets.reduce((size: number, set) => size * getSize(set), 1);
     case "ProductSet":
       return value.factors.reduce((size: number, set) => size * getSize(set), 1);
-    default:
-      if (isEnumerable(value)) return toFiniteSet(value).elements.length;
-      throw UNSUPPORTED;
+    case "Union":
+      if (getSize(value.base) > getMaximumSetSize()) throw UNSUPPORTED;
+      break;
+    case "SetOperation":
+      if (
+        value.operator === "\\cup" &&
+        Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
+      ) {
+        throw UNSUPPORTED;
+      }
+      break;
   }
+  if (isEnumerable(value)) return toFiniteSet(value).elements.length;
+  throw UNSUPPORTED;
 };
 
 const getConstantElements = (value: Value) => {
