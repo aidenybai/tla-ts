@@ -1,4 +1,3 @@
-import { bumpInit, bumpString } from "../../pure/name";
 import type { GoalTactic } from "../../pure/tactical";
 import type { Limits } from "../../pure/interrupt";
 import type { List } from "../../pure/list";
@@ -52,7 +51,7 @@ interface Choice {
 
 export interface BlastState {
   readonly context: BlastContext;
-  readonly names: Map<string, string | undefined>;
+  nextSkolem: number;
   readonly trail: VarRef[];
 }
 
@@ -70,18 +69,9 @@ export const backtrackTo = (choices: Choices): BacktrackSignal => {
   return BACKTRACK;
 };
 
-export const gensym = (state: BlastState, name: string) => {
-  const names = state.names;
-  const last = names.get(name);
-  if (last === undefined && !names.has(name)) {
-    names.set(name, "");
-    return name;
-  }
-  let current = last === undefined || last === "" ? bumpInit(name) : bumpString(last);
-  while (names.has(current)) current = bumpString(names.get(current) || current);
-  names.set(name, current);
-  names.set(current, "");
-  return current;
+export const nextSkolemId = (state: BlastState) => {
+  state.nextSkolem += 1;
+  return state.nextSkolem;
 };
 
 export const clearTo = (state: BlastState, count: number) => {

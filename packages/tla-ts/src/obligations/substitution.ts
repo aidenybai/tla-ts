@@ -1,8 +1,6 @@
 import { TlaProofError } from "../errors";
 import {
   placeAt,
-  mapBoundDomains,
-  mapDefnBody,
   mapExceptSpecs,
   mapSelectorArgs,
   stripProps,
@@ -103,24 +101,62 @@ const shiftExprsAt = (amount: number, cutoff: number, expressions: Expr[]): Expr
   return result ?? expressions;
 };
 
+const shiftBoundDomains = (amount: number, cutoff: number, bounds: Bound[]): Bound[] => {
+  let result: Bound[] | undefined;
+  for (let index = 0; index < bounds.length; index++) {
+    const bound = bounds[index];
+    if (bound.domain.kind !== "Domain") continue;
+    const expression = shiftAt(amount, cutoff, bound.domain.expression);
+    if (expression !== bound.domain.expression) {
+      if (result === undefined) result = bounds.slice();
+      result[index] = { ...bound, domain: { kind: "Domain", expression } };
+    }
+  }
+  return result ?? bounds;
+};
+
+const substituteBoundDomains = (
+  substitution: Substitution,
+  cutoff: number,
+  bounds: Bound[],
+): Bound[] => {
+  let result: Bound[] | undefined;
+  for (let index = 0; index < bounds.length; index++) {
+    const bound = bounds[index];
+    if (bound.domain.kind !== "Domain") continue;
+    const expression = substituteExprAt(substitution, cutoff, bound.domain.expression);
+    if (expression !== bound.domain.expression) {
+      if (result === undefined) result = bounds.slice();
+      result[index] = { ...bound, domain: { kind: "Domain", expression } };
+    }
+  }
+  return result ?? bounds;
+};
+
 const shiftDefnAt = (amount: number, cutoff: number, definition: Defn): Defn => {
   switch (definition.kind) {
     case "Recursive":
+      return definition;
     case "Operator":
-    case "Bpragma":
-      return mapDefnBody(definition, (body) => shiftAt(amount, cutoff, body));
+    case "Bpragma": {
+      const body = shiftAt(amount, cutoff, definition.body);
+      return body === definition.body ? definition : { ...definition, body };
+    }
     case "Instance": {
       const innerCutoff = cutoff + definition.instance.args.length;
-      return {
-        ...definition,
-        instance: {
-          ...definition.instance,
-          substitutions: definition.instance.substitutions.map((entry) => ({
-            ...entry,
-            expression: shiftAt(amount, innerCutoff, entry.expression),
-          })),
-        },
-      };
+      const subs = definition.instance.substitutions;
+      let mappedSubs: typeof subs | undefined;
+      for (let i = 0; i < subs.length; i++) {
+        const entry = subs[i];
+        const expression = shiftAt(amount, innerCutoff, entry.expression);
+        if (expression !== entry.expression) {
+          if (mappedSubs === undefined) mappedSubs = subs.slice();
+          mappedSubs[i] = { ...entry, expression };
+        }
+      }
+      return mappedSubs === undefined
+        ? definition
+        : { ...definition, instance: { ...definition.instance, substitutions: mappedSubs } };
     }
   }
 };
@@ -252,9 +288,7 @@ const shiftAt = (amount: number, cutoff: number, expression: Expr): Expr => {
     }
     case "Quant":
     case "Fcn": {
-      const bounds = mapBoundDomains(expression.bounds, (domain) =>
-        shiftAt(amount, cutoff, domain),
-      );
+      const bounds = shiftBoundDomains(amount, cutoff, expression.bounds);
       const body = shiftAt(amount, cutoff + expression.bounds.length, expression.body);
       return bounds === expression.bounds && body === expression.body
         ? expression
@@ -279,9 +313,7 @@ const shiftAt = (amount: number, cutoff: number, expression: Expr): Expr => {
         : { ...expression, domain, body };
     }
     case "SetOf": {
-      const bounds = mapBoundDomains(expression.bounds, (domain) =>
-        shiftAt(amount, cutoff, domain),
-      );
+      const bounds = shiftBoundDomains(amount, cutoff, expression.bounds);
       const element = shiftAt(amount, cutoff + expression.bounds.length, expression.element);
       return bounds === expression.bounds && element === expression.element
         ? expression
@@ -377,9 +409,15 @@ const substituteExprsAt = (
 };
 
 export const substituteExprs = (substitution: Substitution, expressions: Expr[]) => {
-  if (substitution.kind === "Shift") return shiftExprsAt(substitution.amount, 0, expressions);
+  if (substitution.kind === "Shift") {
+    return substitution.amount === 0
+      ? expressions
+      : shiftExprsAt(substitution.amount, 0, expressions);
+  }
   if (substitution.kind === "Bump" && substitution.rest.kind === "Shift") {
-    return shiftExprsAt(substitution.rest.amount, substitution.amount, expressions);
+    return substitution.rest.amount === 0
+      ? expressions
+      : shiftExprsAt(substitution.rest.amount, substitution.amount, expressions);
   }
   return substituteExprsAt(substitution, 0, expressions);
 };
@@ -400,27 +438,41 @@ export const substituteBounds = (
   bounds: Bound[],
 ): [Substitution, Bound[]] => [
   bumpBy(bounds.length, substitution),
-  mapBoundDomains(bounds, (domain) => substituteExpr(substitution, domain)),
+  substitution.kind === "Shift"
+    ? substitution.amount === 0
+      ? bounds
+      : shiftBoundDomains(substitution.amount, 0, bounds)
+    : substitution.kind === "Bump" && substitution.rest.kind === "Shift"
+      ? substitution.rest.amount === 0
+        ? bounds
+        : shiftBoundDomains(substitution.rest.amount, substitution.amount, bounds)
+      : substituteBoundDomains(substitution, 0, bounds),
 ];
 
 const substituteDefnAt = (substitution: Substitution, cutoff: number, definition: Defn): Defn => {
   switch (definition.kind) {
     case "Recursive":
+      return definition;
     case "Operator":
-    case "Bpragma":
-      return mapDefnBody(definition, (body) => substituteExprAt(substitution, cutoff, body));
+    case "Bpragma": {
+      const body = substituteExprAt(substitution, cutoff, definition.body);
+      return body === definition.body ? definition : { ...definition, body };
+    }
     case "Instance": {
       const innerCutoff = cutoff + definition.instance.args.length;
-      return {
-        ...definition,
-        instance: {
-          ...definition.instance,
-          substitutions: definition.instance.substitutions.map((entry) => ({
-            ...entry,
-            expression: substituteExprAt(substitution, innerCutoff, entry.expression),
-          })),
-        },
-      };
+      const subs = definition.instance.substitutions;
+      let mappedSubs: typeof subs | undefined;
+      for (let i = 0; i < subs.length; i++) {
+        const entry = subs[i];
+        const expression = substituteExprAt(substitution, innerCutoff, entry.expression);
+        if (expression !== entry.expression) {
+          if (mappedSubs === undefined) mappedSubs = subs.slice();
+          mappedSubs[i] = { ...entry, expression };
+        }
+      }
+      return mappedSubs === undefined
+        ? definition
+        : { ...definition, instance: { ...definition.instance, substitutions: mappedSubs } };
     }
   }
 };
@@ -449,9 +501,13 @@ const substituteHypAt = (substitution: Substitution, cutoff: number, hyp: Hyp): 
 };
 
 export const substituteHyp = (substitution: Substitution, hyp: Hyp): Hyp => {
-  if (substitution.kind === "Shift") return shiftHypAt(substitution.amount, 0, hyp);
+  if (substitution.kind === "Shift") {
+    return substitution.amount === 0 ? hyp : shiftHypAt(substitution.amount, 0, hyp);
+  }
   if (substitution.kind === "Bump" && substitution.rest.kind === "Shift") {
-    return shiftHypAt(substitution.rest.amount, substitution.amount, hyp);
+    return substitution.rest.amount === 0
+      ? hyp
+      : shiftHypAt(substitution.rest.amount, substitution.amount, hyp);
   }
   return substituteHypAt(substitution, 0, hyp);
 };
@@ -477,9 +533,13 @@ const substituteSequentAt = (
 };
 
 export const substituteSequent = (substitution: Substitution, sequent: Sequent): Sequent => {
-  if (substitution.kind === "Shift") return shiftSequentAt(substitution.amount, 0, sequent);
+  if (substitution.kind === "Shift") {
+    return substitution.amount === 0 ? sequent : shiftSequentAt(substitution.amount, 0, sequent);
+  }
   if (substitution.kind === "Bump" && substitution.rest.kind === "Shift") {
-    return shiftSequentAt(substitution.rest.amount, substitution.amount, sequent);
+    return substitution.rest.amount === 0
+      ? sequent
+      : shiftSequentAt(substitution.rest.amount, substitution.amount, sequent);
   }
   return substituteSequentAt(substitution, 0, sequent);
 };
@@ -570,9 +630,7 @@ const substituteExprAt = (substitution: Substitution, cutoff: number, expression
     }
     case "Quant":
     case "Fcn": {
-      const bounds = mapBoundDomains(expression.bounds, (domain) =>
-        substituteExprAt(substitution, cutoff, domain),
-      );
+      const bounds = substituteBoundDomains(substitution, cutoff, expression.bounds);
       const body = substituteExprAt(
         substitution,
         cutoff + expression.bounds.length,
@@ -605,9 +663,7 @@ const substituteExprAt = (substitution: Substitution, cutoff: number, expression
         : { ...expression, domain, body };
     }
     case "SetOf": {
-      const bounds = mapBoundDomains(expression.bounds, (domain) =>
-        substituteExprAt(substitution, cutoff, domain),
-      );
+      const bounds = substituteBoundDomains(substitution, cutoff, expression.bounds);
       const element = substituteExprAt(
         substitution,
         cutoff + expression.bounds.length,
@@ -693,9 +749,13 @@ const substituteExprAt = (substitution: Substitution, cutoff: number, expression
 };
 
 export const substituteExpr = (substitution: Substitution, expression: Expr): Expr => {
-  if (substitution.kind === "Shift") return shiftAt(substitution.amount, 0, expression);
+  if (substitution.kind === "Shift") {
+    return substitution.amount === 0 ? expression : shiftAt(substitution.amount, 0, expression);
+  }
   if (substitution.kind === "Bump" && substitution.rest.kind === "Shift") {
-    return shiftAt(substitution.rest.amount, substitution.amount, expression);
+    return substitution.rest.amount === 0
+      ? expression
+      : shiftAt(substitution.rest.amount, substitution.amount, expression);
   }
   return substituteExprAt(substitution, 0, expression);
 };

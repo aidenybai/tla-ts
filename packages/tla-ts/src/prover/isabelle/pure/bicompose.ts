@@ -134,12 +134,17 @@ export const normTermSkip = (envir: Envir, count: number, term: Term): Term => {
   if (count === 0) return normTerm(envir, term);
   if (isAllAbs(term)) {
     const type = normType(envir.tyenv, term.arg.type);
+    const body = normTermSkip(envir, count, term.arg.body);
+    if (type === term.arg.type && body === term.arg.body) return term;
     return mkApp(
-      allConst(type),
-      mkAbs(term.arg.name, type, normTermSkip(envir, count, term.arg.body)),
+      type === term.arg.type ? term.fun : allConst(type),
+      mkAbs(term.arg.name, type, body),
     );
   }
-  if (isImplies(term)) return mkImplies(term.fun.arg, normTermSkip(envir, count - 1, term.arg));
+  if (isImplies(term)) {
+    const nextArg = normTermSkip(envir, count - 1, term.arg);
+    return nextArg === term.arg ? term : mkApp(term.fun, nextArg);
+  }
   throw new TlaIsabelleError("ERROR", "norm_term_skip: too few assumptions??");
 };
 
