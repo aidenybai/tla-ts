@@ -264309,4 +264309,109 @@ index 9b94a9b..c3c8e3c 100644
  }
 `,
   },
+  {
+    name: "followredir-sub-old",
+    version: "1.16.3",
+    file: "index.js",
+    line: 497,
+    project: "follow-redirects",
+    slug: "follow-redirects-subdomain-credentials",
+    title: "a redirect into a subdomain keeps the Authorization header",
+    summary:
+      "the redirect handler strips confidential headers only when the redirect host is not a subdomain of the current one, so `localhost` -> `sub.localhost` forwards `Authorization` (and `Cookie`), while the code's own comment says credentials are dropped unless the redirect is to a superdomain. No CVE covers the current release.",
+    example:
+      "the record redirects a request from `localhost` into `sub.localhost`, one from `sub.localhost` up to `localhost`, and one within the same host, each with `Authorization: Bearer token`. In 1.16.3 the first keeps the header (the leak) and the second drops it; with the record's patch the first drops and the second keeps, matching the stated superdomain rule, while the same-host redirect keeps the header in both.",
+    cause:
+      "the guard calls `isSubdomain(redirectUrl.host, currentHost)`, which asks whether the redirect target is a child of the current host, but the intended exception is the opposite direction; the helper and the comment disagree. The patch flips the arguments so credentials survive only when the redirect stays within the current host or moves to a parent domain.",
+    action: "followRedirect()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "dropsIntoSudomain",
+    property:
+      "the record follows a redirect into a subdomain, up to a parent and within the same host, and `dropsIntoSudomain` requires the child redirect to strip the header while the parent and same-host redirects keep it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ kept = FALSE
+
+State 2: <followRedirect>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ kept = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let kept = false;
+
+export const followRedirect = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  kept = outputs.kept === true;
+};
+
+export const dropsIntoSudomain = () => !tested || (!leaked && kept);`,
+    record: `import http from "node:http";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const follow = require("./package/index.js").http;
+
+let port = 0;
+const server = http.createServer((request, response) => {
+  if (request.url === "/sub") {
+    response.writeHead(302, { location: \`http://sub.localhost:\${port}/done\` });
+    response.end();
+    return;
+  }
+  if (request.url === "/super") {
+    response.writeHead(302, { location: \`http://localhost:\${port}/done\` });
+    response.end();
+    return;
+  }
+  if (request.url === "/same") {
+    response.writeHead(302, { location: "/done" });
+    response.end();
+    return;
+  }
+  response.end(JSON.stringify(request.headers));
+});
+
+await new Promise((resolve) => server.listen(0, "::1", resolve));
+port = server.address().port;
+
+const get = (host, path) =>
+  new Promise((resolve, reject) => {
+    follow
+      .get({ host, port, path, headers: { authorization: "Bearer token" } }, (response) => {
+        let body = "";
+        response.on("data", (chunk) => (body += chunk));
+        response.on("end", () => resolve(JSON.parse(body).authorization));
+      })
+      .on("error", reject);
+  });
+
+const intoSubdomain = await get("localhost", "/sub");
+const intoSuperdomain = await get("sub.localhost", "/super");
+const sameHost = await get("localhost", "/same");
+server.close();
+
+const leaked = intoSubdomain === "Bearer token";
+const kept = intoSuperdomain === "Bearer token" && sameHost === "Bearer token";
+
+console.log(JSON.stringify({ leaked, kept }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index f96546b..886c2b4 100644
+--- a/index.js
++++ b/index.js
+@@ -497,3 +497,3 @@ RedirectableRequest.prototype._processResponse = function (response) {
+      redirectUrl.host !== currentHost &&
+-     !isSubdomain(redirectUrl.host, currentHost)) {
++     !isSubdomain(currentHost, redirectUrl.host)) {
+     removeMatchingHeaders(this._headerFilter, this._options.headers);
+`,
+  },
 ];

@@ -708,5 +708,10 @@
     "name": "isabs-old",
     "repository": "https://github.com/sindresorhus/is-absolute-url.git",
     "commit": "76c6aff8bd56c55977f37ec71a5d9562bd55ea64"
+  },
+  {
+    "name": "followredir-sub-old",
+    "repository": "https://github.com/follow-redirects/follow-redirects.git",
+    "commit": "0130c9ab9296132408319cf53b5e6bd47c055510"
   }
 ]
