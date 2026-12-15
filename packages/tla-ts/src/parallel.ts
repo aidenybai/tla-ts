@@ -378,8 +378,9 @@ const checkWithWorkers = async (
   statistics.queuedStates = statistics.distinctStates;
 
   const reports: WorkerMessage[] = [];
-  let pendingCount = workerCount;
-  let resolvePending = (_reports: WorkerMessage[]) => {};
+  let pendingCount: number;
+  let resolvePending: (reports: WorkerMessage[]) => void;
+  let rejectPending: (error: unknown) => void;
   const onMessage = (message: WorkerMessage) => {
     reports.push(message);
     if (message.type === "abort" || reports.length === pendingCount) {
@@ -387,9 +388,10 @@ const checkWithWorkers = async (
     }
   };
   const waitForReports = (expected: number) =>
-    new Promise<WorkerMessage[]>((resolve) => {
+    new Promise<WorkerMessage[]>((resolve, reject) => {
       pendingCount = expected;
       resolvePending = resolve;
+      rejectPending = reject;
     });
   const ready = waitForReports(workerCount);
   const requests = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
@@ -419,17 +421,22 @@ const checkWithWorkers = async (
       added += Number(workerAdded);
       expanded += Number(workerExpanded);
     }
-    report({
-      kind: "progress",
-      statistics: {
-        generatedStates: statistics.generatedStates + generated,
-        distinctStates: statistics.distinctStates + added,
-        // TLC reports progress while each worker expands a state that has left the queue.
-        queuedStates: Math.max(statistics.queuedStates + added - expanded - workerCount, 0),
-        depth: added > 0 ? statistics.depth + 1 : statistics.depth,
-        coverage: undefined,
-      },
-    });
+    try {
+      report({
+        kind: "progress",
+        statistics: {
+          generatedStates: statistics.generatedStates + generated,
+          distinctStates: statistics.distinctStates + added,
+          // TLC reports progress while each worker expands a state that has left the queue.
+          queuedStates: Math.max(statistics.queuedStates + added - expanded - workerCount, 0),
+          depth: added > 0 ? statistics.depth + 1 : statistics.depth,
+          coverage: undefined,
+        },
+      });
+    } catch (error) {
+      rejectPending(error);
+      return;
+    }
     progressTimer = setTimeout(reportProgress, PROGRESS_INTERVAL);
   };
   const startWorkers = () => {

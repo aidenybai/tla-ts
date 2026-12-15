@@ -59,3 +59,21 @@ it("stops the checker workers if the start message cannot be sent", async () => 
   ).rejects.toMatchObject({ name: "DataCloneError" });
   await waitForExit(2);
 });
+
+it("stops the checker workers and rejects with the progress callback error", async () => {
+  const waitForExit = watchWorkers();
+  const failure = new Error("progress");
+  await expect(
+    tlaTs.check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 1_000_000,
+      workers: 2,
+      onProgress: (progress) => {
+        if (progress.kind === "progress") throw failure;
+      },
+    }),
+  ).rejects.toBe(failure);
+  await waitForExit(2);
+});
