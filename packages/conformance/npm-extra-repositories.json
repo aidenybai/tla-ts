@@ -1673,5 +1673,65 @@
     "name": "o4a-userinfo-old",
     "repository": "https://github.com/panva/oauth4webapi.git",
     "commit": "5b5c5a902dc6615508f3d43ad733807b6cdad7bb"
+  },
+  {
+    "name": "superagent-multipart-old",
+    "repository": "https://github.com/ladjs/superagent.git",
+    "commit": "d26bf6ae1a181a00dc71b756d03e8120b92207c4"
+  },
+  {
+    "name": "superagent-redirect-old",
+    "repository": "https://github.com/ladjs/superagent.git",
+    "commit": "d26bf6ae1a181a00dc71b756d03e8120b92207c4"
+  },
+  {
+    "name": "happydom-rawtext-old",
+    "repository": "https://github.com/capricorn86/happy-dom.git",
+    "commit": "fd163520b74d9fa146be91f7b4e4f46d6cccbe13"
+  },
+  {
+    "name": "happydom-attrflag-old",
+    "repository": "https://github.com/capricorn86/happy-dom.git",
+    "commit": "fd163520b74d9fa146be91f7b4e4f46d6cccbe13"
+  },
+  {
+    "name": "pdf-lib-name-old",
+    "repository": "https://github.com/Hopding/pdf-lib.git",
+    "commit": "4beebbef7a261ed0be089bb1d63a5b6e28cc488a"
+  },
+  {
+    "name": "pdf-lib-cycle-old",
+    "repository": "https://github.com/Hopding/pdf-lib.git",
+    "commit": "4beebbef7a261ed0be089bb1d63a5b6e28cc488a"
+  },
+  {
+    "name": "ldapfilter-escape-old",
+    "repository": "https://github.com/ldapjs/filter.git",
+    "commit": "2f5fd6be88b26278536e18d02c4d6a3a4bb7425b"
+  },
+  {
+    "name": "ldapdn-space-old",
+    "repository": "https://github.com/ldapjs/dn.git",
+    "commit": "7aa09bcadf4c36db6576aa7b8a63d585061d8e4a"
+  },
+  {
+    "name": "bmpjs-header-old",
+    "repository": "https://github.com/shaozilee/bmp-js.git",
+    "commit": "60fa5ad6ac2f0ce0d2d157de187831a82cdb2cd6"
+  },
+  {
+    "name": "omggif-wideframe-old",
+    "repository": "https://github.com/deanm/omggif.git",
+    "commit": "334a0c0b6aa2eb5e63fae64ba7911ee647655ab2"
+  },
+  {
+    "name": "enhancedresolve-null-old",
+    "repository": "https://github.com/webpack/enhanced-resolve.git",
+    "commit": "95690153850bfcc89edcd3cfd597d49a1e15349a"
+  },
+  {
+    "name": "resolveexports-key-old",
+    "repository": "https://github.com/lukeed/resolve.exports.git",
+    "commit": "415bd6ab2fcf05a35df031c19d78bc12b9eb9042"
   }
 ]
