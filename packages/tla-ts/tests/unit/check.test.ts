@@ -12126,6 +12126,40 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it.each([
+    [
+      "x' = x /\\ LET S == SUBSET {x,1} IN PrintT(<<IsFiniteSet(Permutations(S)),IsFiniteSet(Permutations(S))>>)",
+      [0, 8, 0, 0],
+    ],
+    [
+      "x' = x /\\ LET S == {x,1} \\X {1} IN PrintT(<<IsABag(SetToBag(S)),IsABag(SetToBag(S))>>)",
+      [0, 12, 6, 0, 10, 0],
+    ],
+    [
+      "x' = x /\\ LET S == SUBSET {x,1} IN PrintT(<<RandomElement(S),RandomElement(S)>>)",
+      [0, 8, 0, 0],
+    ],
+    [
+      "x' = x /\\ LET S == [{x,1} -> {1,2}] IN PrintT(<<RandomElement([S -> {1}]),RandomElement([S -> {1}])>>)",
+      [0, 24, 0, 20, 0],
+    ],
+    [
+      "x' = x /\\ LET S == [{x,1} -> {1,2}] IN PrintT(<<BagUnion(S),BagUnion(S)>>)",
+      [0, 24, 0, 20, 0],
+    ],
+  ])("charges each conversion of a built-in set argument in %s", async (next, expected) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC, Bags\nVARIABLE x\nInit == x = 0\nNext == ${next}\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      seed: 0n,
+    });
+    expect(result.status).toBe("success");
+    expect(
+      result.coverage?.relations.at(-1)?.expressions.map((expression) => expression.cost),
+    ).toEqual(expected);
+  });
+
   it("charges the tuple in a permutation domain only as TLC orders the set", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nCONSTANTS a,b,c\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ LET S == {a, <<x>>} IN PrintT(Cardinality(Permutations(S)))\nInv == TRUE\n====",

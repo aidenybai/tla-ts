@@ -12,7 +12,7 @@ import {
   getThunk,
   getValue,
   overrideWithJava,
-  toEnumeratedSet,
+  getSetArgumentElements,
 } from "../builtins";
 import {
   EMPTY_STATE,
@@ -264,11 +264,11 @@ export const createTlcOperators = (
     isStateLevel: false,
   },
   defineOperator("Permutations", 1, (args) => {
-    const elements = toEnumeratedSet(
+    const elements = getSetArgumentElements(
       getValue(args, 0, "Permutations"),
       "Permutations",
       "a finite set",
-    ).elements;
+    );
     const domain = Array.from(elements);
     const functions = getPermutations(domain).map((range) => createSortedFunction(domain, range));
     return domain.length === 0
