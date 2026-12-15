@@ -1013,5 +1013,10 @@
     "name": "cors-regexp-old",
     "repository": "https://github.com/expressjs/cors.git",
     "commit": "f00a8c1f0af727ffe5ed35f3b2d0b1a7eb4b65bb"
+  },
+  {
+    "name": "bcryptjs-rounds-old",
+    "repository": "https://github.com/dcodeIO/bcrypt.js.git",
+    "commit": "1211e9a2213e0b3ee232a204b3ce899beebce31a"
   }
 ]

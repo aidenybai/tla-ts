@@ -270843,4 +270843,95 @@ index ad899ca..45a16f4 100644
        return allowedOrigin.test(origin);
 `,
   },
+  {
+    name: "bcryptjs-rounds-old",
+    version: "3.0.3",
+    file: "index.js",
+    line: 1078,
+    project: "bcryptjs",
+    slug: "bcryptjs-invalid-cost",
+    title: "a salt whose cost is not two digits produces a hash the library cannot verify",
+    summary:
+      "`hashSync('x', '$2b$0a$' + salt)` returns a hash whose cost field reads `NaN` (`$2b$NaN$aaaa...`), and `compareSync('x', thatHash)` then answers false, so every check against the stored hash fails. The cost is computed from two `parseInt` calls with no validation, so a typo, a config value like `10 `, or a `$2$` salt all take the same path; nothing throws and nothing warns. No CVE covers 3.0.3.",
+    example:
+      "the record hashes one password with a salt whose cost reads `0a`, then checks three valid costs. On 3.0.3 the hash comes back as `$2b$NaN$...` and cannot be verified; with the record's patch the bad salt raises `Invalid salt rounds: 0a`, while costs 4, 10 and a full `$2b$12$` salt still hash and verify.",
+    cause:
+      "the cost is assembled from a tens digit, a units digit and their sum, with no check that both digits are decimal or that the result lies in the 4 to 31 bcrypt allows, so a non-digit makes the cost `NaN` and the work loop runs once while the field is written back as `NaN`. The patch rejects any assembled cost outside that range with the message style the surrounding validation already uses.",
+    action: "ReadSaltRounds()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "rejectsInvalidCost",
+    property:
+      "the record hashes with a salt whose cost is not two digits and with three valid costs, and `rejectsInvalidCost` requires the bad one to be refused while the valid ones still hash and verify.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadSaltRounds>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadSaltRounds = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const rejectsInvalidCost = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const bcrypt = loaded.default ?? loaded;
+
+const badSalt = "$2b$0a$" + "a".repeat(22);
+
+let hash;
+let threw = false;
+try {
+  hash = bcrypt.hashSync("x", badSalt);
+} catch (error) {
+  threw = true;
+}
+
+const leaked = !threw && bcrypt.compareSync("x", hash) === false;
+const fixed = threw === true;
+const controls =
+  bcrypt.compareSync("x", bcrypt.hashSync("x", 4)) === true &&
+  bcrypt.hashSync("x", 10).startsWith("$2b$10$") &&
+  bcrypt.hashSync("x", "$2b$12$" + "a".repeat(22)).startsWith("$2b$12$");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);`,
+    patch: `diff --git a/index.js b/index.js
+index 4a19b3d..e8f3564 100644
+--- a/index.js
++++ b/index.js
+@@ -1081,2 +1081,11 @@ function _hash(password, salt, callback, progressCallback) {
+     real_salt = salt.substring(offset + 3, offset + 25);
++
++  // bcrypt allows 4 to 31 rounds; anything else (including a non-digit) is not a cost
++  if (!(rounds >= 4 && rounds <= 31)) {
++    err = Error("Invalid salt rounds: " + salt.substring(offset, offset + 2));
++    if (callback) {
++      nextTick(callback.bind(this, err));
++      return;
++    } else throw err;
++  }
+   password += minor >= "a" ? "\\x00" : "";
+`,
+  },
 ];
