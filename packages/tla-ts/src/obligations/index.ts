@@ -24,7 +24,7 @@ import { getUnique, type Counter, type ObligationKind } from "./proof";
 import type { OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
-import { tokenize, MODULE_HEADER } from "../lexer";
+import { tokenize, MODULE_HEADER, type Token } from "../lexer";
 import { parse } from "../parser";
 import type { Module } from "../ast";
 
@@ -63,15 +63,15 @@ const END_FAILURE = "Unexpected EOF";
 export const formatLocus = (locus: Locus | undefined) =>
   locus ? `${locus.startLine}:${locus.startColumn}:${locus.endLine}:${locus.endColumn}` : "";
 
-const findTab = (source: string) => {
-  const tokens = tokenize(source, true);
+const findTab = (source: string, tokens: Token[]) => {
+  const offset = source.indexOf("\t", source.search(MODULE_HEADER));
+  if (offset === -1) return undefined;
   const lines = source.split("\n");
   const endLine = tokens.at(-1)?.line ?? lines.length;
   const moduleEnd =
     lines.slice(0, endLine - 1).reduce((total, line) => total + line.length + 1, 0) +
     lines[endLine - 1].indexOf("====");
-  const offset = source.indexOf("\t", source.search(MODULE_HEADER));
-  if (offset === -1 || offset >= moduleEnd) return undefined;
+  if (offset >= moduleEnd) return undefined;
   const line = source.slice(0, offset).split("\n").length;
   const column = offset - source.lastIndexOf("\n", offset - 1);
   const last = tokens.findLast(
@@ -96,16 +96,14 @@ const catchSyntaxFailure = <Value>(read: () => Value): Value | SyntaxFailure => 
   }
 };
 
-const isSyntaxFailure = (value: unknown): value is SyntaxFailure =>
-  typeof value === "object" && value !== null && "reason" in value;
-
 const parseSource = (source: string): Module | SyntaxFailure[] => {
-  const tab = catchSyntaxFailure(() => findTab(source));
-  if (isSyntaxFailure(tab)) return [tab];
+  const tokens = catchSyntaxFailure(() => tokenize(source, true));
+  if (!Array.isArray(tokens)) return [tokens];
+  const tab = findTab(source, tokens);
   const parsed = catchSyntaxFailure(() =>
-    parse(tab ? source.slice(0, tab.offset) : source, "tlapm"),
+    tab ? parse(source.slice(0, tab.offset), "tlapm") : parse(source, "tlapm", tokens),
   );
-  if (tab && (!isSyntaxFailure(parsed) || parsed.isEnd)) {
+  if (tab && (!("reason" in parsed) || parsed.isEnd)) {
     return [
       {
         reason: "Unexpected TAB character. TLAPS does not handle TAB characters in source files.",
@@ -113,10 +111,10 @@ const parseSource = (source: string): Module | SyntaxFailure[] => {
         column: tab.column,
         isEnd: false,
       },
-      isSyntaxFailure(parsed) && parsed.reason === END_FAILURE ? parsed : tab.end,
+      "reason" in parsed && parsed.reason === END_FAILURE ? parsed : tab.end,
     ];
   }
-  return isSyntaxFailure(parsed) ? [parsed] : parsed;
+  return "reason" in parsed ? [parsed] : parsed;
 };
 
 const loadMule = (
