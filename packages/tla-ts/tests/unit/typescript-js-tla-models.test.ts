@@ -535,6 +535,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       );
       expectCounts(await checkModel(source)).toEqual(["success", 3, 6]);
     });
+
+    it("stops where a call waits to initialize a binding with the awaited value", async () => {
+      const source = getSource()
+        .replace("await new Promise<void>", "const got = await new Promise<void>")
+        .replace("log.push(label)", "log.push(label + String(got))");
+      expect((await checkModel(source)).message).toContain(
+        "tla-ts can't keep a suspended call that holds a state in a model's state yet",
+      );
+    });
   });
 
   describe("keeps a generator suspended at a yield across a step", () => {

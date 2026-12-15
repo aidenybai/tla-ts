@@ -42,9 +42,17 @@ const getBoundKind = (definition: Definition, scope: readonly Capture[]): FrameA
     definition.body.field === "it"
       ? definition.body.record
       : undefined;
-  return record?.kind === "Identifier" &&
+  if (
+    record?.kind === "Identifier" &&
     scope.some((local) => local.name === record.name && local.kind === "loop")
-    ? "iterator"
+  ) {
+    return "iterator";
+  }
+  return definition.kind === "Operator" &&
+    definition.params.length === 0 &&
+    definition.body.kind === "Apply" &&
+    definition.body.operator === "StatementResult"
+    ? "result"
     : "state";
 };
 
@@ -221,8 +229,8 @@ export const suspendDefinitions = (
     const captures = scope
       .filter((local) => local.name !== name && read.has(local.name))
       .map((local) =>
-        local.kind === "state" && isReadAsResult(rest, local.name)
-          ? ({ name: local.name, kind: "result" } satisfies Capture)
+        local.kind === "result" && !isReadAsResult(rest, local.name)
+          ? ({ name: local.name, kind: "state" } satisfies Capture)
           : local,
       );
     const id = steps.length + 1;

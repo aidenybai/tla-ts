@@ -54,13 +54,13 @@ describe("the types of the arguments of JS.tla's frames", () => {
 });
 
 describe("the types of a compiled call's captures", () => {
-  const getCaptureKinds = (resumed: string) => {
+  const getCaptureKinds = (resumed: string, bound = "StatementResult(Ok(s, 1), Empty)") => {
     const codeArgs = suspendDefinitions(
       [
         {
           name: "Statements1",
           arity: 2,
-          text: `Statements1(s, ctx) ==\n  LET q1 == Ok(s, 1)\n  IN  StatementResult(AwaitThen(ctx, Ok(q1.s, 2)), ${resumed})`,
+          text: `Statements1(s, ctx) ==\n  LET q1 == ${bound}\n  IN  StatementResult(AwaitThen(ctx, Ok(q1.s, 2)), ${resumed})`,
         },
       ],
       new Set(),
@@ -72,7 +72,7 @@ describe("the types of a compiled call's captures", () => {
     );
   };
 
-  it("types a result that the resumed code reads only through Val and IsAbrupt as a result", () => {
+  it("types a statement's result that the resumed code reads only through Val and IsAbrupt as a result", () => {
     expect(getCaptureKinds("Val(q1)")).toEqual(["result"]);
     expect(getCaptureKinds("IF IsAbrupt(q1) THEN Empty ELSE Val(q1)")).toEqual(["result"]);
   });
@@ -81,5 +81,10 @@ describe("the types of a compiled call's captures", () => {
     expect(getCaptureKinds("q1")).toEqual(["state"]);
     expect(getCaptureKinds("q1.s")).toEqual(["state"]);
     expect(getCaptureKinds("IF IsAbrupt(q1) THEN q1 ELSE Val(q1)")).toEqual(["state"]);
+  });
+
+  it("keeps a state where the result isn't a statement's, whose value may hold a reference or a callee", () => {
+    expect(getCaptureKinds("Val(q1)", "ResolveBinding(s, ctx, Units1, TRUE)")).toEqual(["state"]);
+    expect(getCaptureKinds("Val(q1).f", "CalleeThen(Member1(s, ctx))")).toEqual(["state"]);
   });
 });
