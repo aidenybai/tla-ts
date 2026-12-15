@@ -1266,7 +1266,8 @@ const getCostModel = (
               (set.kind === "FilteredSet" || set.kind === "SetOperation") &&
               drainChargedSet(coverage, set, true) !== undefined,
           );
-          return () => chargeFunctionConstruction(coverage, node, sets, isDrained);
+          return (drawn?: number) =>
+            chargeFunctionConstruction(coverage, node, sets, isDrained, drawn);
         },
       }
     : undefined;

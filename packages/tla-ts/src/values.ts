@@ -158,7 +158,7 @@ export interface ValueCostModel {
 }
 
 export interface CostModel extends ValueCostModel {
-  startConversion: () => () => void;
+  startConversion: () => (drawn?: number) => void;
 }
 
 export interface LazyFunctionValue {
@@ -6163,18 +6163,15 @@ export const rebaseLazyFunction = (
 };
 
 // TLC evaluates the body at every key of an EXCEPT copy, then applies its EXCEPTs.
-const getCopiedRange = (copy: LazyFunctionCopy, domain: Value[]) => {
-  const copies = getLazyFunctionCopies(copy);
-  return domain.map((key) => {
-    let value = copy.applyBody(key);
-    for (let index = copies.length - 1; index >= 0; index--) {
-      const older = copies[index];
-      if (isEqualLikeTlc(older.path[older.depth], key)) {
-        value = takeExcept(value, older.path, older.depth + 1, older.newValue);
-      }
+const getCopiedValue = (copy: LazyFunctionCopy, copies: LazyFunctionCopy[], key: Value) => {
+  let value = copy.applyBody(key);
+  for (let index = copies.length - 1; index >= 0; index--) {
+    const older = copies[index];
+    if (isEqualLikeTlc(older.path[older.depth], key)) {
+      value = takeExcept(value, older.path, older.depth + 1, older.newValue);
     }
-    return value;
-  });
+  }
+  return value;
 };
 
 const describeNonFunction = (value: Value) => `Expected a function but found ${formatValue(value)}`;
@@ -6197,10 +6194,20 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       checkParametersEnumerable(value.domain.factors);
     }
     const domain = getFunctionDomain(value.domain, false);
-    const range = isLazyFunctionCopy(value)
-      ? getCopiedRange(value, domain)
-      : domain.map((key) => value.apply(key));
-    value.enumerated = createConstructedFunction(value.domain, domain, range);
+    const copy = isLazyFunctionCopy(value) ? value : undefined;
+    const copies = copy && getLazyFunctionCopies(copy);
+    let drawn = 0;
+    try {
+      const range = domain.map((key) => {
+        drawn++;
+        return copy && copies ? getCopiedValue(copy, copies, key) : value.apply(key);
+      });
+      value.enumerated = createConstructedFunction(value.domain, domain, range);
+    } catch (error) {
+      // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
+      if (!(error instanceof TlaStoppedAttemptError)) finishConversion?.(drawn);
+      throw error;
+    }
     finishConversion?.();
     return value.enumerated;
   }
