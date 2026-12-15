@@ -260086,4 +260086,166 @@ index c01646f..da2078a 100644
          }
 `,
   },
+  {
+    name: "ip-old",
+    version: "1.1.8",
+    file: "lib/ip.js",
+    line: 309,
+    project: "ip",
+    slug: "ip-private-hex-loopback",
+    title: "a loopback address written in hexadecimal was reported public",
+    summary:
+      "`isPrivate` only matched dotted-decimal quads, so `0x7f.1` and `0177.0.0.1`, which resolve to 127.0.0.1, were reported public and slipped past SSRF guards (CVE-2023-42282).",
+    example:
+      "upstream's regression test is `ip.isPrivate('0x7f.1')`, which must be `true`. In 1.1.8 the four expressions compare the literal text against `10.…`, `192.168.…`, `172.…`, `127.…` and `169.254.…`, so every alternative notation of loopback is unseen: `0x7f.1` and `0177.0.0.1` both return false while `127.0.0.1` returns true.",
+    cause:
+      "the check was a set of textual prefix patterns instead of a numeric comparison. The fix checks loopback first with the octal and hex prefixes, then normalizes any IPv4 address through `normalizeToLong` and `fromLong` before the range expressions, as upstream 1.1.9 ships.",
+    action: "isPrivate()",
+    observation: "hex",
+    actual: false,
+    expected: true,
+    invariant: "seesLoopback",
+    property:
+      "the record asks `isPrivate` about `0x7f.1`, `0177.0.0.1`, `127.0.0.1` and `8.8.8.8`, and `seesLoopback` requires the two alternative spellings and the dotted loopback to be private while the public address stays public.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hex = FALSE
+/\ octal = FALSE
+/\ loopback = TRUE
+/\ publicAddress = FALSE
+
+State 2: <isPrivate>
+/\ tested = TRUE
+/\ hex = FALSE
+/\ octal = FALSE
+/\ loopback = TRUE
+/\ publicAddress = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hex = false;
+let octal = false;
+let loopback = true;
+let publicAddress = false;
+
+export const isPrivate = () => {
+  tested = true;
+  hex = outputs.hex === true;
+  octal = outputs.octal === true;
+  loopback = outputs.loopback === true;
+  publicAddress = outputs.public === true;
+};
+
+export const seesLoopback = () => !tested || (hex && octal && loopback && !publicAddress);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ip = require("./package/lib/ip.js");
+
+console.log(
+  JSON.stringify({
+    hex: ip.isPrivate("0x7f.1"),
+    octal: ip.isPrivate("0177.0.0.1"),
+    loopback: ip.isPrivate("127.0.0.1"),
+    public: ip.isPrivate("8.8.8.8"),
+  }),
+);
+`,
+    patch: `diff --git a/lib/ip.js b/lib/ip.js
+index 5b5ccc2..3f6a522 100644
+--- a/lib/ip.js
++++ b/lib/ip.js
+@@ -313,4 +313,19 @@ ip.isEqual = function (a, b) {
+ ip.isPrivate = function (addr) {
+-  return /^(::f{4}:)?10\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})$/i
+-    .test(addr)
++  // check loopback addresses first
++  if (ip.isLoopback(addr)) {
++    return true;
++  }
++
++  // ensure the ipv4 address is valid
++  if (!ip.isV6Format(addr)) {
++    const ipl = ip.normalizeToLong(addr);
++    if (ipl < 0) {
++      throw new Error('invalid ipv4 address');
++    }
++    // normalize the address for the private range checks that follow
++    addr = ip.fromLong(ipl);
++  }
++
++  // check private ranges
++  return /^(::f{4}:)?10\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+     || /^(::f{4}:)?192\\.168\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+@@ -318,3 +333,2 @@ ip.isPrivate = function (addr) {
+       .test(addr)
+-    || /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+     || /^(::f{4}:)?169\\.254\\.([0-9]{1,3})\\.([0-9]{1,3})$/i.test(addr)
+@@ -331,5 +345,12 @@ ip.isPublic = function (addr) {
+ ip.isLoopback = function (addr) {
++  // If addr is an IPv4 address in long integer form (no dots and no colons), convert it
++  if (!/\\./.test(addr) && !/:/.test(addr)) {
++    addr = ip.fromLong(Number(addr));
++  }
++
+   return /^(::f{4}:)?127\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})/
+     .test(addr)
+-    || /^fe80::1$/.test(addr)
++    || /^0177\\./.test(addr)
++    || /^0x7f\\./i.test(addr)
++    || /^fe80::1$/i.test(addr)
+     || /^::1$/.test(addr)
+@@ -427 +448,49 @@ ip.fromLong = function (ipl) {
+ };
++
++ip.normalizeToLong = function (addr) {
++  const parts = addr.split('.').map(part => {
++    // Handle hexadecimal format
++    if (part.startsWith('0x') || part.startsWith('0X')) {
++      return parseInt(part, 16);
++    }
++    // Handle octal format (strictly digits 0-7 after a leading zero)
++    else if (part.startsWith('0') && part !== '0' && /^[0-7]+$/.test(part)) {
++      return parseInt(part, 8);
++    }
++    // Handle decimal format, reject invalid leading zeros
++    else if (/^[1-9]\\d*$/.test(part) || part === '0') {
++      return parseInt(part, 10);
++    }
++    // Return NaN for invalid formats to indicate parsing failure
++    else {
++      return NaN;
++    }
++  });
++
++  if (parts.some(isNaN)) return -1; // Indicate error with -1
++
++  let val = 0;
++  const n = parts.length;
++
++  switch (n) {
++  case 1:
++    val = parts[0];
++    break;
++  case 2:
++    if (parts[0] > 0xff || parts[1] > 0xffffff) return -1;
++    val = (parts[0] << 24) | (parts[1] & 0xffffff);
++    break;
++  case 3:
++    if (parts[0] > 0xff || parts[1] > 0xff || parts[2] > 0xffff) return -1;
++    val = (parts[0] << 24) | (parts[1] << 16) | (parts[2] & 0xffff);
++    break;
++  case 4:
++    if (parts.some(part => part > 0xff)) return -1;
++    val = (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
++    break;
++  default:
++    return -1; // Error case
++  }
++
++  return val >>> 0;
++};
+`,
+  },
 ];

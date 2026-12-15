@@ -448,5 +448,10 @@
     "name": "json5-old",
     "repository": "https://github.com/json5/json5.git",
     "commit": "502da86f8e8e2168e301dc5157919935082d0f7b"
+  },
+  {
+    "name": "ip-old",
+    "repository": "https://github.com/indutny/node-ip.git",
+    "commit": "5dc3b2f3f4b4690fa9a918fa5085b6fca9979fca"
   }
 ]
