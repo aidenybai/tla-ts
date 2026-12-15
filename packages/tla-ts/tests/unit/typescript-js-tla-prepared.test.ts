@@ -57,6 +57,22 @@ describe("read the runtime that the build prepared", () => {
     expect(getView(copyPackage(isUngated)).length).toBeGreaterThan(view.length);
   });
 
+  it("keeps the same values and facts on lookup and iteration", () => {
+    const run = spawnSync(process.execPath, ["--input-type=module"], {
+      cwd: PACKAGE,
+      encoding: "utf8",
+      input: `import assert from "node:assert/strict";
+import { compile } from "./dist/index.js";
+const spec = await compile({ source: "Number.NaN;", fileName: "main.js" });
+const numbers = spec.preparedModules.find((prepared) => prepared.name === "ESNumber");
+const definition = numbers.module.definitions.find((entry) => entry.name === "NaN");
+assert([...numbers.values.keys()].includes(definition));
+assert([...numbers.values.values()].includes(numbers.values.get(definition)));
+assert([...numbers.facts.keys()].includes(definition.name));
+assert([...numbers.facts.values()].includes(numbers.facts.get(definition.name)));`,
+    });
+    expect(run.status, run.stderr).toBe(0);
+  });
   it("gives the runtime that preparing it gives", () => {
     expect(getView(copyPackage((prepared) => ({ ...prepared, textsHash: "0" })))).toEqual(view);
   });

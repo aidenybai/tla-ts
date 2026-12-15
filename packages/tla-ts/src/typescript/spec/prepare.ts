@@ -21,7 +21,6 @@ import {
   encodeGraph,
   lazyValue,
   type EncodedGraph,
-  type LazyBox,
   type LazyCell,
 } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
@@ -472,13 +471,11 @@ const prepareModules = (
   });
 };
 
-interface PreparedGraph<Plain = Value> {
+interface PreparedGraph {
   modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "facts" | "letOwners"> & {
-    levels:
-      | (LazyBox<OperatorLevels | undefined> | LazyCell<OperatorLevels | undefined>)[]
-      | undefined;
-    values: Map<Definition, LazyBox<Plain> | LazyCell<Plain>>;
-    facts: Map<string, LazyBox<PreparedFacts> | LazyCell<PreparedFacts>> | undefined;
+    levels: LazyCell<OperatorLevels | undefined>[] | undefined;
+    values: ReadonlyMap<Definition, LazyCell<Value>>;
+    facts: ReadonlyMap<string, LazyCell<PreparedFacts>> | undefined;
   })[];
 }
 
@@ -486,7 +483,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
   let position = 0;
-  const graph: PreparedGraph<unknown> = {
+  const graph = {
     modules: modules.map((prepared, index) => ({
       name: prepared.name,
       text: prepared.text,
@@ -507,10 +504,10 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   return encodeGraph(graph, (holder, key) => key === "body" && definitions.has(holder));
 };
 
-class DecodedFacts extends Map<string, PreparedFacts> {
-  readonly #holders: ReadonlyMap<string, LazyCell<PreparedFacts>>;
+class DecodedMap<Key, Entry> extends Map<Key, Entry> {
+  readonly #holders: ReadonlyMap<Key, LazyCell<Entry>>;
 
-  constructor(holders: ReadonlyMap<string, LazyCell<PreparedFacts>>) {
+  constructor(holders: ReadonlyMap<Key, LazyCell<Entry>>) {
     super();
     this.#holders = holders;
   }
@@ -519,73 +516,22 @@ class DecodedFacts extends Map<string, PreparedFacts> {
     return this.#holders.size;
   }
 
-  override has(name: string) {
-    return this.#holders.has(name);
+  override has(key: Key) {
+    return this.#holders.has(key);
   }
 
-  override get(name: string) {
-    return this.#holders.get(name)?.get();
-  }
-
-  #getAll() {
-    const all = new Map<string, PreparedFacts>();
-    for (const [name, holder] of this.#holders) all.set(name, holder.get());
-    return all;
-  }
-
-  override forEach(
-    callback: (value: PreparedFacts, key: string, map: Map<string, PreparedFacts>) => void,
-  ) {
-    for (const [name, facts] of this.#getAll()) callback(facts, name, this);
-  }
-
-  override entries() {
-    return this.#getAll().entries();
-  }
-
-  override keys() {
-    return this.#holders.keys();
-  }
-
-  override values() {
-    return this.#getAll().values();
-  }
-
-  override [Symbol.iterator]() {
-    return this.entries();
-  }
-}
-
-class DecodedValues extends Map<Definition, Value> {
-  readonly #holders: ReadonlyMap<Definition, LazyCell<Value>>;
-
-  constructor(holders: ReadonlyMap<Definition, LazyCell<Value>>) {
-    super();
-    this.#holders = holders;
-  }
-
-  override get size() {
-    return this.#holders.size;
-  }
-
-  override has(definition: Definition) {
-    return this.#holders.has(definition);
-  }
-
-  override get(definition: Definition) {
-    return this.#holders.get(definition)?.get();
+  override get(key: Key) {
+    return this.#holders.get(key)?.get();
   }
 
   #getAll() {
-    const all = new Map<Definition, Value>();
-    for (const [definition, holder] of this.#holders) all.set(definition, holder.get());
+    const all = new Map<Key, Entry>();
+    for (const [key, holder] of this.#holders) all.set(key, holder.get());
     return all;
   }
 
-  override forEach(
-    callback: (value: Value, definition: Definition, map: Map<Definition, Value>) => void,
-  ) {
-    for (const [definition, value] of this.#getAll()) callback(value, definition, this);
+  override forEach(callback: (value: Entry, key: Key, map: Map<Key, Entry>) => void) {
+    for (const [key, value] of this.#getAll()) callback(value, key, this);
   }
 
   override entries() {
@@ -618,7 +564,7 @@ const createLazyLevels = (
       if (typeof property === "string") {
         const index = Number(property);
         if (Number.isInteger(index) && index >= 0 && index < target.length) {
-          return (target[index] as unknown as LazyCell<OperatorLevels | undefined>).get();
+          return cells[index].get();
         }
       }
       return Reflect.get(target, property, receiver);
@@ -644,13 +590,9 @@ const readPreparedModules = (
     }
   }
   return graph.modules.map((prepared) => {
-    const holders = prepared.levels as LazyCell<OperatorLevels | undefined>[] | undefined;
-    const levels = holders && createLazyLevels(holders);
-    const values = new DecodedValues(prepared.values as ReadonlyMap<Definition, LazyCell<Value>>);
-    const facts =
-      prepared.facts === undefined
-        ? undefined
-        : new DecodedFacts(prepared.facts as ReadonlyMap<string, LazyCell<PreparedFacts>>);
+    const levels = prepared.levels && createLazyLevels(prepared.levels);
+    const values = new DecodedMap(prepared.values);
+    const facts = prepared.facts === undefined ? undefined : new DecodedMap(prepared.facts);
     const module: PreparedModule = { ...prepared, letOwners, tokens: [], levels, values, facts };
     if (oobTexts !== undefined && prepared.text.startsWith(OOB_TEXT_PREFIX)) {
       const sliceIndex = Number(prepared.text.slice(OOB_TEXT_PREFIX.length));
