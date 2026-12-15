@@ -1,5 +1,5 @@
 import type { Expression, Module } from "./ast";
-import { parseConfig, type ModelConfig } from "./config";
+import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
   createCoverage,
@@ -88,6 +88,7 @@ import {
   createSearch,
   createTraceSpecWriter,
   getIncompleteSuccessorMessage,
+  getModelConfig,
   findAssumptionViolation,
   reportInitialStatesProgress,
   reportStartup,
@@ -548,10 +549,7 @@ const searchStates = (
   startedAt: number,
   clock: Clock,
 ): CheckResult | Promise<CheckResult> => {
-  const config =
-    typeof options.config === "string"
-      ? parseConfig(options.config, options.version)
-      : options.config;
+  const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
   const loadedModules = new Map<string, string | undefined>();

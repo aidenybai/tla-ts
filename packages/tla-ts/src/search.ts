@@ -1236,11 +1236,13 @@ export const createTraceSpecWriter = (
       isDefined: (name) => environment.rootKeys.has(name),
     }));
 
+export const getModelConfig = (options: Pick<CheckOptions, "config" | "version">) =>
+  typeof options.config === "string"
+    ? parseConfig(options.config, options.version)
+    : options.config;
+
 export const prepareSearch = (options: CheckOptions, configStrings: string[]) => {
-  const config =
-    typeof options.config === "string"
-      ? parseConfig(options.config, options.version)
-      : options.config;
+  const config = getModelConfig(options);
   const created = createCheckEnvironment(config, options, options.onPrint ?? console.log);
   const specification = created.specification;
   reportStartup(specification, config, options.onProgress);

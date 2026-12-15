@@ -10,7 +10,7 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
-import { parseConfig, type ModelConfig } from "./config";
+import type { ModelConfig } from "./config";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
 import {
@@ -27,6 +27,7 @@ import {
   createCheckEnvironment,
   createSearch,
   findAssumptionViolation,
+  getModelConfig,
   reportInitialStatesProgress,
   reportStartup,
 } from "./search";
@@ -152,10 +153,7 @@ export const checkWithClock = async (
   };
   const transfer = (options.workers ?? 1) < 2 ? undefined : await import("./transfer");
   const checkAttempt = (attemptOptions: CheckOptions & CliSettings, hostKeys: readonly Value[]) => {
-    const config =
-      typeof attemptOptions.config === "string"
-        ? parseConfig(attemptOptions.config, attemptOptions.version)
-        : attemptOptions.config;
+    const config = getModelConfig(attemptOptions);
     const fallBack = (createdString?: string) => {
       if (createdString !== undefined) {
         attemptOptions.onProgress?.({ kind: "sequential-fallback", string: createdString });
