@@ -49,6 +49,8 @@ interface Cell {
   width: number;
   height: number;
   x: number;
+  top: number;
+  sideCount: number;
   above: Cell[];
   below: Cell[];
 }
@@ -335,6 +337,8 @@ export const getChartLayout = (
         ),
       height: cardHeight,
       x: 0,
+      top: 0,
+      sideCount: 0,
       above: [],
       below: [],
     };
@@ -357,16 +361,24 @@ export const getChartLayout = (
         width: LANE_PX,
         height: CARD_HEIGHT_PX,
         x: 0,
+        top: 0,
+        sideCount: 0,
         above: [],
         below: [],
       };
       (rows[top + 1 + index] ??= []).push(lane);
       return lane;
     });
-    const chain = drop === 0 ? [] : [upper, ...lanes, lower];
-    for (const [index, cell] of chain.entries()) {
-      if (index > 0) cell.above.push(chain[index - 1]);
-      if (index < chain.length - 1) cell.below.push(chain[index + 1]);
+    if (drop === 0) upper.sideCount++;
+    else {
+      let previous: Cell = upper;
+      for (const lane of lanes) {
+        previous.below.push(lane);
+        lane.above.push(previous);
+        previous = lane;
+      }
+      previous.below.push(lower);
+      lower.above.push(previous);
     }
     curves.push({
       upper,
@@ -431,31 +443,19 @@ export const getChartLayout = (
     }
   }
   const lanes = filled.flat();
-  const rowOf = new Map(
-    filled.flatMap((row, index) => row.map((cell): [Cell, number] => [cell, index])),
-  );
-  const rowTops: number[] = [];
-  for (const index of filled.keys()) {
-    const crossing = curves.filter((curve) => {
-      const upper = rowOf.get(curve.upper) ?? 0;
-      const lower = rowOf.get(curve.lower) ?? 0;
-      return curve.isSide ? upper === index - 1 : upper < index && lower >= index;
-    }).length;
-    rowTops.push(
-      index === 0
-        ? 0
-        : rowTops[index - 1] +
-            cardHeight +
-            ROW_GAP_PX +
-            ROW_GAP_PER_STEP_PX * Math.min(crossing, MOST_COUNTED_STEPS),
-    );
+  let rowTop = 0;
+  for (const row of filled) {
+    let crossing = 0;
+    for (const cell of row) {
+      cell.top = rowTop + (cardHeight - cell.height) / 2;
+      crossing += cell.below.length + cell.sideCount;
+    }
+    rowTop =
+      rowTop +
+      cardHeight +
+      ROW_GAP_PX +
+      ROW_GAP_PER_STEP_PX * Math.min(crossing, MOST_COUNTED_STEPS);
   }
-  const tops = new Map(
-    filled.flatMap((row, index) =>
-      row.map((cell): [Cell, number] => [cell, rowTops[index] + (cardHeight - cell.height) / 2]),
-    ),
-  );
-  const getTop = (cell: Cell) => tops.get(cell) ?? 0;
 
   const frames = Object.keys(colors).flatMap((name) => {
     const inside = cells.filter((cell) => groupOf.get(cell.id) === name);
@@ -464,16 +464,16 @@ export const getChartLayout = (
       name,
       left: Math.min(...inside.map((cell) => cell.x - cell.width / 2)) - FRAME_PX,
       right: Math.max(...inside.map((cell) => cell.x + cell.width / 2)) + FRAME_PX,
-      top: Math.min(...inside.map(getTop)) - FRAME_TOP_PX,
-      bottom: Math.max(...inside.map((cell) => getTop(cell) + cell.height)) + FRAME_PX,
+      top: Math.min(...inside.map((cell) => cell.top)) - FRAME_TOP_PX,
+      bottom: Math.max(...inside.map((cell) => cell.top + cell.height)) + FRAME_PX,
     };
     const isClean = cells.every(
       (cell) =>
         inside.includes(cell) ||
         cell.x + cell.width / 2 < frame.left ||
         cell.x - cell.width / 2 > frame.right ||
-        getTop(cell) + cell.height < frame.top ||
-        getTop(cell) > frame.bottom,
+        cell.top + cell.height < frame.top ||
+        cell.top > frame.bottom,
     );
     return isClean ? [frame] : [];
   });
@@ -515,14 +515,14 @@ export const getChartLayout = (
       : getOffset(curve.lower, above, curve, (found) => found.lanes.at(-1) ?? found.upper);
     const laneSpots = curve.lanes.flatMap((lane) => [
       lane.x,
-      getTop(lane) - LANE_REACH_PX,
-      getTop(lane) + lane.height + LANE_REACH_PX,
+      lane.top - LANE_REACH_PX,
+      lane.top + lane.height + LANE_REACH_PX,
     ]);
     const ends = {
       upX: curve.upper.x + fromDx,
-      upBottom: getTop(curve.upper) + curve.upper.height,
+      upBottom: curve.upper.top + curve.upper.height,
       lowX: curve.lower.x + toDx,
-      lowTop: getTop(curve.lower) + (curve.isSide ? curve.lower.height : 0),
+      lowTop: curve.lower.top + (curve.isSide ? curve.lower.height : 0),
       isUp: curve.isUp,
       lanes: laneSpots,
       isSide: curve.isSide,
@@ -533,8 +533,8 @@ export const getChartLayout = (
   const cardBoxes = cells.map((cell): Box => ({
     left: cell.x - cell.width / 2 - 6,
     right: cell.x + cell.width / 2 + 6,
-    top: getTop(cell) - 6,
-    bottom: getTop(cell) + cell.height + 6,
+    top: cell.top - 6,
+    bottom: cell.top + cell.height + 6,
   }));
   const frameBoxes = frames.map((frame): Box => ({
     left: frame.left,
@@ -573,14 +573,14 @@ export const getChartLayout = (
       ...placedLabels.map((box) => box.right),
     ) + MARGIN_PX;
   const top = -MARGIN_PX - 24;
-  const bottom = Math.max(...cells.map((cell) => getTop(cell) + cell.height)) + MARGIN_PX;
+  const bottom = Math.max(...cells.map((cell) => cell.top + cell.height)) + MARGIN_PX;
 
   return {
     cells: cells.map((cell): PlacedCell => ({
       id: cell.id,
       text: cell.text,
       x: cell.x,
-      top: getTop(cell),
+      top: cell.top,
       width: cell.width,
       height: cell.height,
     })),
