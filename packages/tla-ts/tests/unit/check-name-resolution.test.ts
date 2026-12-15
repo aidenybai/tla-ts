@@ -3676,6 +3676,23 @@ describe("name resolution matches SANY", () => {
       [],
     ],
     [
+      "a substitution in an instance of a standard module",
+      "I == INSTANCE Naturals WITH X <- 1, Y <- 2",
+      [
+        {
+          location: "line 2, col 29 to line 2, col 29 of module M",
+          message:
+            "Identifier 'X' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
+        },
+        {
+          location: "line 2, col 37 to line 2, col 37 of module M",
+          message:
+            "Identifier 'Y' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)",
+        },
+      ],
+      [],
+    ],
+    [
       "an instance parameter named after a constant, before the instance's substitutions",
       "CONSTANT k\n---- MODULE Inner ----\nCONSTANT c\n====\nG(k) == INSTANCE Inner WITH d <- 1",
       [

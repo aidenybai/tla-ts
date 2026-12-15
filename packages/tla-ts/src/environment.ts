@@ -1067,6 +1067,7 @@ export const createEnvironment = (
   ): Symbols => {
     const standardSymbols = nested ? undefined : getStandardSymbols(instance.module);
     if (standardSymbols) {
+      resolveSubstitutions(instance, [], resolved, module.name, unit);
       return getStandardInstanceSymbols(instance, standardSymbols, (symbol, name) =>
         addOwnArgumentsAlias(symbol, name, instance.params, module.name, instance),
       );

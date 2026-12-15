@@ -143,7 +143,7 @@ const LOGOS = new Map<string, Logo>([
   ["ms", { viewBox: "0 0 24 24", path: "M12 1.61 24 22.39H0Z" }],
 ]);
 
-const ProjectLogo = (props: LogoProps) => {
+export const ProjectLogo = (props: LogoProps) => {
   const logo = LOGOS.get(props.bug.slug) ?? LOGOS.get(props.bug.project.toLowerCase()) ?? NPM_LOGO;
   return (
     <svg
