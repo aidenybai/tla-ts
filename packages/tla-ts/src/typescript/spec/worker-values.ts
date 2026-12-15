@@ -1,4 +1,7 @@
-import type { Environment } from "../../evaluate";
+import { getDefinitionExpressions, type Definition, type Expression } from "../../ast";
+import { getReferencedDefinitions } from "../../dependencies";
+import type { Environment, StartupDeferral } from "../../evaluate";
+import { ENGINE_VALUE_NAMES } from "../../step-engine/engine";
 import type { PreparedModule } from "../../tlc/order";
 import {
   createStateDecoder,
@@ -11,19 +14,47 @@ import type { Value } from "../../values";
 export interface WorkerValues {
   valued: [module: number, definition: number][];
   values: EncodedStates;
-  deferred: [module: number, definition: number][];
+  deferred: [module: number, definition: number, deferral: StartupDeferral][];
 }
+
+export const getWorkerReach = (environment: Environment, next: Expression) => {
+  const reached = new Set<Definition>();
+  const pending: Definition[] = [];
+  const reach = (definitions: Iterable<Definition | undefined>) => {
+    for (const definition of definitions) {
+      if (definition === undefined || reached.has(definition)) continue;
+      reached.add(definition);
+      pending.push(definition);
+    }
+  };
+  reach(
+    [...environment.definitions.values()].filter(
+      (definition) => definition.kind === "Operator" && definition.params.length > 0,
+    ),
+  );
+  reach(environment.replacedDefinitions.values());
+  reach(ENGINE_VALUE_NAMES.map((name) => environment.definitions.get(name)));
+  reach(getReferencedDefinitions([next], environment));
+  for (let definition = pending.pop(); definition !== undefined; definition = pending.pop()) {
+    reach(getReferencedDefinitions(getDefinitionExpressions(definition), environment));
+  }
+  for (const definition of environment.facts.getReplayedDefinitions()) reached.add(definition);
+  return reached;
+};
 
 export const encodeWorkerValues = (
   preparedModules: readonly PreparedModule[],
   environment: Environment,
+  reached: ReadonlySet<Definition>,
 ) => {
   const entries = preparedModules.flatMap((prepared, moduleIndex) =>
     prepared.module.definitions.flatMap(
       (definition, definitionIndex): { key: [number, number]; value: Value }[] => {
         const id = environment.facts.ids.get(definition);
         const value = id === undefined ? undefined : environment.startupValues[id];
-        return value === undefined ? [] : [{ key: [moduleIndex, definitionIndex], value }];
+        return value === undefined || !reached.has(definition)
+          ? []
+          : [{ key: [moduleIndex, definitionIndex], value }];
       },
     ),
   );
@@ -36,8 +67,18 @@ export const encodeWorkerValues = (
     valued: kept.map((index) => entries[index].key),
     values: { words, strings: encoded.strings, count: encoded.count },
     deferred: preparedModules.flatMap((prepared, moduleIndex) =>
-      prepared.module.definitions.flatMap((definition, definitionIndex): [number, number][] =>
-        environment.deferredStartup.has(definition) ? [[moduleIndex, definitionIndex]] : [],
+      prepared.module.definitions.flatMap(
+        (definition, definitionIndex): [number, number, StartupDeferral][] => {
+          const id = environment.facts.ids.get(definition);
+          const deferral =
+            environment.deferredStartup.get(definition) ??
+            (id !== undefined &&
+            environment.startupValues[id] !== undefined &&
+            !reached.has(definition)
+              ? "withheld"
+              : undefined);
+          return deferral === undefined ? [] : [[moduleIndex, definitionIndex, deferral]];
+        },
       ),
     ),
   };
@@ -58,7 +99,7 @@ export const installWorkerValues = (
     if (id !== undefined) environment.startupValues[id] = decoded[index];
   }
   for (const key of values.deferred) {
-    environment.deferredStartup.add(preparedModules[key[0]].module.definitions[key[1]]);
+    environment.deferredStartup.set(preparedModules[key[0]].module.definitions[key[1]], key[2]);
   }
   const objects = objectLists[0] ?? [];
   const numbers = new Map<object, number>();

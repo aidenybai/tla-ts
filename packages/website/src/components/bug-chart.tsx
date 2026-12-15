@@ -9,18 +9,25 @@ const LINE_HEIGHT = 18;
 
 interface BugChartProps {
   trace: TraceStep[];
+  columns: 1 | 2;
 }
 
 export const BugChart = (props: BugChartProps) => {
   const isNarrow = useMediaQuery("(max-width: 639px)");
   const search = useMemo(() => getTraceSearch(props.trace, () => undefined), [props.trace]);
   const card = useMemo(() => {
-    const columns = Math.max(
-      ...props.trace.flatMap((step) => step.variables.map((line) => line.length)),
-    );
-    const height = props.trace[0].variables.length * LINE_HEIGHT + 18;
+    const count = props.trace[0].variables.length;
+    const rows = Math.ceil(count / props.columns);
+    const getColumnWidth = (start: number) => {
+      const lengths = props.trace.flatMap((step) =>
+        step.variables.slice(start, start + rows).map((line) => line.length),
+      );
+      return 16 + 8 * Math.max(...lengths);
+    };
+    const firstWidth = getColumnWidth(0);
+    const height = rows * LINE_HEIGHT + 18;
     return {
-      width: columns * 8 + 48,
+      width: 32 + firstWidth + (rows < count ? getColumnWidth(rows) : 0),
       height,
       render: (state: SearchState) => (
         <g
@@ -40,8 +47,8 @@ export const BugChart = (props: BugChartProps) => {
           {state.variables.map((variable, index) => (
             <text
               key={variable.name}
-              x={33}
-              y={23 + index * LINE_HEIGHT}
+              x={index < rows ? 33 : 33 + firstWidth}
+              y={23 + (index % rows) * LINE_HEIGHT}
               className="font-mono text-[13px] whitespace-pre"
             >
               {variable.name} = {variable.value}
@@ -50,7 +57,7 @@ export const BugChart = (props: BugChartProps) => {
         </g>
       ),
     };
-  }, [props.trace]);
+  }, [props.trace, props.columns]);
   return (
     <Statechart.Root
       search={search}

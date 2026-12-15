@@ -36,9 +36,9 @@ import {
   getBodyLiteral,
   getContextElements,
   getDefinition,
-  getLookupValue,
+  hasLookupValue,
   mapBoundSets,
-  getStartupValue,
+  hasStartupValue,
   lookupScope,
   resolveGlobalOperator,
   type Closure,
@@ -84,6 +84,7 @@ export interface SpecAction {
 export interface SpecDescription {
   inits: SpecAction[];
   actions: SpecAction[];
+  nextRelations: Pick<SpecAction, "expression" | "scope">[];
   temporals: SpecAction[];
   isNextOverlapping: boolean;
   hasLiteralArgument: boolean;
@@ -221,7 +222,7 @@ const isConstantValue = (definition: Definition | undefined, environment: Enviro
   definition.body.kind !== "Number" &&
   definition.body.kind !== "String" &&
   definition.params.length === 0 &&
-  getStartupValue(definition, environment) !== undefined;
+  hasStartupValue(definition, environment);
 
 const getCalledDefinition = (
   expression: Expression,
@@ -239,7 +240,7 @@ const isConstantDefinition = (
   environment: Environment,
 ) => {
   const definition = getCalledDefinition(expression, scope, environment);
-  return definition?.body === closure.body && getLookupValue(definition, environment) !== undefined;
+  return definition?.body === closure.body && hasLookupValue(definition, environment);
 };
 
 const getThunk = (expression: Expression, scope: Scope | undefined) => {
@@ -505,6 +506,7 @@ const getActions = (
     }
   }
   // TLC's getActionsAppl throws a ClassCastException at a parameter in action position.
+  // Deviation from TLC: it throws for a parameter bound to an action too, as n in S(n) == [][n]_v, where tla-ts checks n as one action.
   if (
     expression.kind === "Identifier" &&
     isLocallyResolved(expression) &&
@@ -512,11 +514,13 @@ const getActions = (
   ) {
     throw createRelationError(expression);
   }
-  // Deviation from TLC: Tool#getActionsAppl casts a variable to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
+  // Deviation from TLC: Tool#getActionsAppl casts a variable or a declared constant to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
   if (
     expression.kind === "Identifier" &&
     !isLocallyResolved(expression) &&
-    environment.variableIndex.has(expression.name)
+    (environment.variableIndex.has(expression.name) ||
+      (environment.constants.has(expression.name) &&
+        getDefinition(expression.name, environment) === undefined))
   ) {
     throw createRelationError(expression);
   }
@@ -974,6 +978,7 @@ export const getSpecDescription = (
   const description: SpecDescription = {
     inits: [],
     actions: [],
+    nextRelations: [],
     temporals: [],
     isNextOverlapping: false,
     hasLiteralArgument: false,
@@ -995,6 +1000,7 @@ export const getSpecDescription = (
     );
     for (const item of next) {
       if (item.frames.length === 0) {
+        description.nextRelations.push({ expression: item.expression, scope: item.scope });
         getActions(
           item.expression,
           item.scope,
@@ -1006,12 +1012,14 @@ export const getSpecDescription = (
         );
         continue;
       }
+      const expression = withSubstitutionFrames(item.expression, item.frames);
+      description.nextRelations.push({ expression, scope: item.scope });
       description.actions.push({
         name: UNNAMED_ACTION,
         location: item.frames[0].location,
         parameters: [],
         context: [],
-        expression: withSubstitutionFrames(item.expression, item.frames),
+        expression,
         scope: item.scope,
       });
     }
@@ -1028,6 +1036,9 @@ export const getSpecDescription = (
   const nextOperator =
     nextKey === undefined ? undefined : resolveGlobalOperator(nextKey, environment);
   const nextInstance = instanceActions.get(nextKey ?? "");
+  if (nextOperator?.kind === "Closure") {
+    description.nextRelations.push({ expression: nextOperator.body, scope: nextOperator.scope });
+  }
   if (nextOperator?.kind === "Closure" && nextInstance) {
     description.actions.push({
       ...nextInstance,
@@ -1093,7 +1104,7 @@ export const getSubscriptVariables = (
     const called = resolveClosure(expression, innerScope, environment);
     if (!called || called.params.length !== getArguments(expression).length) return true;
     const definition = getCalledDefinition(expression, innerScope, environment);
-    if (definition?.body === called.body && getLookupValue(definition, environment) !== undefined) {
+    if (definition?.body === called.body && hasLookupValue(definition, environment)) {
       return true;
     }
     return collect(called.body, getCallScope(called, expression, innerScope, environment));

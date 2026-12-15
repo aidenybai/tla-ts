@@ -36,17 +36,10 @@ import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
+import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
 import { type HostRealm, isBuiltinModule } from "./realm";
-import {
-  getHostCalendars,
-  getHostDateFormat,
-  getHostLocale,
-  getHostRealmFacts,
-  getLocaleEntry,
-  getHostTimeZone,
-  LOCALE_METHODS,
-} from "./runtime";
+import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
+import { getHostIntlDataSync } from "./host-intl-loader";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -144,6 +137,7 @@ interface JsTlaSteps {
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
+  // The entry's source is the JavaScript that Node runs, compiled and with its types stripped.
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
@@ -917,22 +911,28 @@ const parseCode = (code: string, fileName: string, isModule: boolean, isImported
   );
 };
 
+interface TranspileOptions {
+  wrapper?: string[];
+  isImported?: boolean;
+  isStripped?: boolean;
+}
+
 const transpile = (
   source: string,
   fileName: string,
   isModule: boolean,
-  wrapper = ["", ""],
-  isImported = false,
+  options: TranspileOptions = {},
 ) => {
+  const wrapper = options.wrapper ?? ["", ""];
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
   const parsed = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
-    isImported,
+    options.isImported ?? false,
   );
   return {
-    code: `${wrapper[0]}${isTypeScript ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
+    code: `${wrapper[0]}${isTypeScript && options.isStripped !== true ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
     sourceFile: parsed.sourceFile,
     isRespelled: parsed.isRespelled,
   };
@@ -1695,14 +1695,18 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
 
 const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
 
-const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+const transpileFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  options: TranspileOptions = {},
+) =>
   transpile(
     // Node reads a hashbang as a comment.
     text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
     path,
     isInnerModuleKind(kind),
-    kind === "commonjs" ? WRAPPER : undefined,
-    !isEntry,
+    { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
 const prepareFile = (
@@ -1753,7 +1757,7 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     const text = getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind, true);
+    const transpiled = transpileFile(path, text, kind);
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -1792,7 +1796,7 @@ const loadFiles = (
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
-      wrapper,
+      { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
       parse(transpiled.code, fileName, false, transpiled.isRespelled),
@@ -1907,7 +1911,16 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
+    return prepareFile(
+      path,
+      text,
+      kind,
+      transpileFile(path, text, kind, {
+        isImported: path !== entry,
+        isStripped: path === entry && host.isCompiled === true,
+      }),
+      names,
+    );
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {
@@ -2589,7 +2602,7 @@ export const compileToJsTla = (
       name: "HostTimeZone",
       arity: 1,
       ...(words.has("Temporal") || files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
-        ? getHostTimeZone(
+        ? getHostIntlDataSync().getHostTimeZone(
             [
               ...files.map((file) => file.sourceFile.text),
               ...(typeof model.steps === "string"
@@ -2605,7 +2618,13 @@ export const compileToJsTla = (
     {
       name: "HostDateFormat",
       arity: 1,
-      text: getHostDateFormat(words, runtime.realm),
+      text:
+        runtime.realm.locale === "en-US" &&
+        runtime.realm.timeZone === "UTC" &&
+        ((words.has("Temporal") && words.has("toLocaleString")) ||
+          (words.has("DateTimeFormat") && words.has("format")))
+          ? getHostIntlDataSync().getHostDateFormat(words, runtime.realm)
+          : `HostDateFormat(key) == [found |-> "unknown"]`,
     },
     {
       name: "HostRealmFact",
@@ -2622,7 +2641,23 @@ export const compileToJsTla = (
       ),
     },
     ...intl.definitions,
-    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), words),
+    ...(words.has("Temporal")
+      ? getHostIntlDataSync().getHostCalendars(
+          files.map((file) => file.sourceFile.text).join("\n"),
+          words,
+        )
+      : [
+          {
+            name: "HostCalendarYear",
+            arity: 1,
+            text: `HostCalendarYear(key) == [found |-> "unknown"]`,
+          },
+          {
+            name: "HostCalendarMonthDay",
+            arity: 1,
+            text: `HostCalendarMonthDay(key) == [found |-> "unknown"]`,
+          },
+        ]),
     {
       name: "HostLocale",
       arity: 1,
@@ -2729,12 +2764,13 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
-  const suspended = suspendDefinitions(
+  const suspension = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
     program.loopNames,
     suspendingCalls,
   );
+  const suspended = suspension.definitions;
   const heapMb = getHeapLimitMb();
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
@@ -2855,6 +2891,7 @@ export const compileToJsTla = (
   const hostLearn = isHostLearned
     ? `ProgramHostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
     : `ProgramHostLearn(key) == [found |-> "unknown"]`;
+  const codeArgs = model.extensions?.includes("ESCanonical") ? suspension.codeArgs : undefined;
   const getParts = <Tree>(
     blocks: readonly DefinitionBlock[],
     getTree: (definition: CodeDefinition) => Tree | undefined,
@@ -2878,6 +2915,7 @@ export const compileToJsTla = (
     steps,
     ...(model.assumptions ?? []),
     hostLearn,
+    ...(codeArgs === undefined ? [] : [codeArgs]),
     "====",
     "",
   ];
@@ -2889,12 +2927,8 @@ export const compileToJsTla = (
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(
-      suspendDefinitions(
-        referenceTrees,
-        runtime.resumableSteps,
-        program.loopNames,
-        suspendingCalls,
-      ),
+      suspendDefinitions(referenceTrees, runtime.resumableSteps, program.loopNames, suspendingCalls)
+        .definitions,
     );
     checkReferenceLayout(
       laidOut,
@@ -2916,6 +2950,7 @@ export const compileToJsTla = (
     config: [
       config,
       ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+      ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
       ...(program.evals === undefined
         ? []
         : [

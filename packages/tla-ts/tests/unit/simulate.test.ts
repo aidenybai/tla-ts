@@ -40,6 +40,14 @@ it("sorts the records of the initial states, which TLC's simulator normalizes", 
   ]);
 });
 
+it("leaves the record that keys a function of one initial state as written, which TLC's FcnRcdValue#deepNormalize doesn't sort", () => {
+  const body =
+    "Init == p = 0 /\\ q = ([q |-> 0, p |-> 0] :> 1)\nNext == p' = p + 1 /\\ UNCHANGED q\nInv == p < 2";
+  expect(getPrintedRecords(body, SAFETY_CONFIG)).toEqual([
+    ["([q |-> 0, p |-> 0] :> 1)", "([p |-> 0, q |-> 0] :> 1)", "([p |-> 0, q |-> 0] :> 1)"],
+  ]);
+});
+
 it.each(["[a : {0}, b : {1}]", '[{"a", "b"} -> {1}]'])(
   "sorts a record an invariant checks against %s, which TLC's member sorts in place",
   (set) => {
@@ -2024,3 +2032,39 @@ it("ranks the mode, seed, aril and scheduler of the config record TLC's Simulato
     '"3"',
   ]);
 });
+
+it.each([
+  [
+    "x = 0 /\\ \\A i \\in {1, 2, 3} : IF i = 1 THEN y = 0 ELSE {i}",
+    "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {3}.\nline 4, col 39 to line 4, col 66 of module M\n@!@!@ENDMSG 2247 @!@!@",
+  ],
+  [
+    "y = 0 /\\ {y} /\\ x = 0",
+    "In computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 18 to line 4, col 20 of module M",
+  ],
+  [
+    "y = 0 /\\ x = 0 /\\ {y}",
+    "@!@!@STARTMSG 2247:0 @!@!@\nIn computing initial states, TLC expected a boolean expression,\nbut instead found {0}.\nline 4, col 27 to line 4, col 29 of module M\n@!@!@ENDMSG 2247 @!@!@",
+  ],
+])(
+  "frames the non-boolean initial predicate %s in -tool mode only where TLC's simulator evaluates it with every variable assigned",
+  (init, toolMessage) => {
+    const messages: string[] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == ${init}\nNext == UNCHANGED <<x, y>>\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+      traceDepth: 2,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onSimulation: (output) => {
+        if (output.kind === "message" && output.code === 1000) messages.push(output.toolMessage);
+      },
+    });
+    expect(messages).toEqual([
+      `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ${toolMessage}`,
+    ]);
+  },
+);

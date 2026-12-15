@@ -38,6 +38,9 @@ import { createCanonicalizer, getUnorderedString, type Value } from "./values";
 import { spawnWorker } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
+export const WORKER_INT_STRIDE = 32;
+export const WORKER_COUNT_STRIDE = 16;
+
 export interface StartMessage extends Pick<
   CheckOptions,
   | "source"
@@ -391,9 +394,9 @@ const checkWithWorkers = async (
       resolvePending = resolve;
     });
   const ready = waitForReports(workerCount);
-  const requests = new Int32Array(new SharedArrayBuffer(workerCount * 4));
-  const remaining = new Int32Array(new SharedArrayBuffer(workerCount * 4));
-  const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * 4 * 8));
+  const requests = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
+  const remaining = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
+  const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
   const workers = await Promise.all(
     Array.from({ length: workerCount }, () =>
       spawnWorker(new URL("./parallel-worker.js", import.meta.url), onMessage, () =>
@@ -405,7 +408,7 @@ const checkWithWorkers = async (
     let generated = 0;
     let added = 0;
     let expanded = 0;
-    for (let index = 0; index < counts.length; index += 4) {
+    for (let index = 0; index < counts.length; index += WORKER_COUNT_STRIDE) {
       let sequence = -1n;
       let workerGenerated = 0n;
       let workerAdded = 0n;
@@ -501,10 +504,14 @@ const checkWithWorkers = async (
   }
   for (;;) {
     const levelReports = waitForReports(workerCount);
-    for (let index = 0; index < requests.length; index++) {
-      Atomics.store(requests, index, 0);
+    for (let index = 0; index < workerCount; index++) {
+      Atomics.store(requests, index * WORKER_INT_STRIDE, 0);
+      const countOffset = index * WORKER_COUNT_STRIDE;
+      Atomics.store(counts, countOffset, 0n);
+      Atomics.store(counts, countOffset + 1, 0n);
+      Atomics.store(counts, countOffset + 2, 0n);
+      Atomics.store(counts, countOffset + 3, 0n);
     }
-    for (let index = 0; index < counts.length; index++) Atomics.store(counts, index, 0n);
     send({ type: "level" });
     const messages = await collectLevels(await levelReports);
     if (isAborted(messages)) {

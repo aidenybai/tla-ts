@@ -224,7 +224,7 @@ const inferInstantiate = (pairs: readonly [Var, Term][], rule: Thm): Thm => {
   return compIncr(
     instantiate(
       pairs.map((pair) => ({
-        variable: { ...pair[0], type: normType(tyenv, pair[0].type) },
+        variable: mkVar(pair[0].name, pair[0].index, normType(tyenv, pair[0].type)),
         term: pair[1],
       })),
       instantiateTypes(tyenv, rule),

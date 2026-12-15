@@ -366,9 +366,6 @@ export const getCoverageLabel = (
 const getRangeKey = (range: SourceRange) =>
   `${range.module}:${range.start.line}:${range.start.column}:${range.end.line}:${range.end.column}`;
 
-const spanRanges = (first: SourceRange | undefined, last: SourceRange | undefined) =>
-  first && last ? { module: first.module, start: first.start, end: last.end } : undefined;
-
 const getStartRange = (location: SourceLocation, last: SourceRange | undefined) =>
   last && {
     module: last.module,
@@ -800,12 +797,7 @@ export const buildCoverage = (
       case "Case":
         enter(expression, range, () => {
           for (const arm of expression.arms)
-            enter(
-              undefined,
-              spanRanges(arm.condition.location.range, arm.body.location.range),
-              () => walkAll([arm.condition, arm.body]),
-              true,
-            );
+            enter(undefined, arm.range, () => walkAll([arm.condition, arm.body]), true);
           const other = expression.other;
           if (other) enter(undefined, expression.otherRange, () => walk(other, locals), true);
         });
@@ -976,6 +968,29 @@ export const countCoverage = (coverage: Coverage, node: number) => {
 export const countArgumentTuple = (coverage: Coverage, node: number, expression: Expression) => {
   if (node >= 0 && coverage.expressions[node] === expression) {
     countCoverage(coverage, coverage.lastChild[node]);
+  }
+};
+
+export const countSelectorTuple = (
+  coverage: Coverage,
+  node: number,
+  expression: Expression,
+  range: SourceRange,
+) => {
+  if (node < 0 || coverage.expressions[node] !== expression) return;
+  for (let pair = coverage.firstChild[node]; pair !== -1; pair = coverage.nextSibling[pair]) {
+    const selectors = coverage.firstChild[pair];
+    if (selectors === -1) continue;
+    for (
+      let tuple = coverage.firstChild[selectors];
+      tuple !== -1;
+      tuple = coverage.nextSibling[tuple]
+    ) {
+      if (coverage.ranges[tuple] === range) {
+        countCoverage(coverage, tuple);
+        return;
+      }
+    }
   }
 };
 

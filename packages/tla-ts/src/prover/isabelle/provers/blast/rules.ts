@@ -7,7 +7,7 @@ import {
   ematchTac,
   eresolveTac,
   matchTac,
-  orderList,
+  orderTagged,
   resolveTac,
   rotateTac,
   type NetPair,
@@ -238,17 +238,22 @@ class InstantiatedRule implements TableauRule {
   }
 }
 
+const getRuleTemplate = (state: BlastState, rule: Thm, isIntro: boolean) => {
+  const templates = isIntro ? state.context.introTemplates : state.context.elimTemplates;
+  const known = templates.get(rule);
+  if (known !== undefined) return known;
+  const template = isIntro ? makeIntroTemplate(state, rule) : makeElimTemplate(state, rule);
+  templates.set(rule, template);
+  return template;
+};
+
 const instantiateRule = (
   state: BlastState,
   vars: readonly VarRef[],
   rule: Thm,
   isIntro: boolean,
 ): TableauRule | undefined => {
-  const templates = isIntro ? state.context.introTemplates : state.context.elimTemplates;
-  const known = templates.get(rule);
-  const template =
-    known ?? (isIntro ? makeIntroTemplate(state, rule) : makeElimTemplate(state, rule));
-  if (known === undefined) templates.set(rule, template);
+  const template = getRuleTemplate(state, rule, isIntro);
   const skolems: BlastTerm[] = [];
   for (let slot = 0; slot < template.skolems; slot += 1)
     skolems.push(mkBlastSkolem(gensym(state, "S"), vars));
@@ -260,8 +265,26 @@ const instantiateRule = (
 const isVarForm = (state: BlastState, term: BlastTerm) =>
   term.kind === "Var" || destConstApp(term, state.context.data.notName)?.kind === "Var";
 
-const orderRules = (rules: readonly TaggedRule[]) =>
-  orderList(rules.map((rule) => ({ tag: rule.tag, item: rule.rule })));
+export const hasNetRules = (
+  state: BlastState,
+  formula: BlastTerm,
+  netpairs: readonly NetPair<TaggedRule>[],
+): boolean => {
+  const goal = destConstApp(formula, GOAL_NAME);
+  if (goal === undefined && isVarForm(state, formula)) return false;
+  const trueprop = mkConst(state.context.data.trueprop, dummyT);
+  const pattern =
+    goal === undefined ? mkApp(trueprop, toTerm(3, formula)) : mkApp(trueprop, toTerm(2, goal));
+  const isIntro = goal !== undefined;
+  for (let index = 0; index < netpairs.length; index++) {
+    const netpair = netpairs[index];
+    const matched = unifyTermNet(isIntro ? netpair.intro : netpair.elim, pattern);
+    for (let position = 0; position < matched.length; position++) {
+      if (getRuleTemplate(state, matched[position].rule, isIntro).major !== undefined) return true;
+    }
+  }
+  return false;
+};
 
 export const netMkRules = (
   state: BlastState,
@@ -274,13 +297,18 @@ export const netMkRules = (
   const trueprop = mkConst(state.context.data.trueprop, dummyT);
   const pattern =
     goal === undefined ? mkApp(trueprop, toTerm(3, formula)) : mkApp(trueprop, toTerm(2, goal));
+  const isIntro = goal !== undefined;
   const matched: TaggedRule[] = [];
-  for (const netpair of netpairs)
-    for (const rule of unifyTermNet(goal === undefined ? netpair.elim : netpair.intro, pattern))
-      matched.push(rule);
+  for (let index = 0; index < netpairs.length; index++) {
+    const netpair = netpairs[index];
+    const hits = unifyTermNet(isIntro ? netpair.intro : netpair.elim, pattern);
+    for (let position = 0; position < hits.length; position++) matched.push(hits[position]);
+  }
+  if (matched.length === 0) return [];
+  const ordered = orderTagged(matched);
   const rules: TableauRule[] = [];
-  for (const rule of orderRules(matched)) {
-    const instantiated = instantiateRule(state, vars, rule, goal !== undefined);
+  for (let index = 0; index < ordered.length; index++) {
+    const instantiated = instantiateRule(state, vars, ordered[index].rule, isIntro);
     if (instantiated !== undefined) rules.push(instantiated);
   }
   return rules;

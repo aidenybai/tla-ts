@@ -1388,6 +1388,7 @@ Spec == Init /\\ [][Next]_x
   it.each([
     ["UNCHANGED x", "line 6, col 12 to line 6, col 22", EXPRESSION_ARGUMENT],
     ["(F)", "line 6, col 12 to line 6, col 14", EXPRESSION_ARGUMENT],
+    ["@", "line 6, col 12 to line 6, col 12", "Unknown operator: `@'."],
     [
       "-.",
       "line 6, col 12 to line 6, col 13",

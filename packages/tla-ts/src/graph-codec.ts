@@ -43,20 +43,141 @@ export interface EncodedGraph {
   ];
   stream: string;
   bytes?: string;
+  streamBytes?: Uint8Array;
+  isBinaryStream?: boolean;
+  rawBytes?: Uint8Array;
+}
+
+export const convertStreamToBinary = (
+  stream: string,
+  segmentStarts?: number[],
+): { bytes: Uint8Array; starts: number[] | undefined } => {
+  const out = new Uint8Array(stream.length);
+  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
+  let startIndex = 0;
+  let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
+  let pos = 0;
+  let outPos = 0;
+  const len = stream.length;
+  while (pos < len) {
+    if (pos === nextStart && starts !== undefined && segmentStarts !== undefined) {
+      starts[startIndex++] = outPos;
+      nextStart = startIndex < segmentStarts.length ? segmentStarts[startIndex] : -1;
+    }
+    let digit = DIGIT_VALUES[stream.charCodeAt(pos++)];
+    let value: number;
+    if (digit < 32) {
+      value = digit;
+    } else {
+      value = digit & 31;
+      digit = DIGIT_VALUES[stream.charCodeAt(pos++)];
+      value |= (digit & 31) << 5;
+      if (digit >= 32) {
+        for (let scale = 1024; ; scale *= 32) {
+          digit = DIGIT_VALUES[stream.charCodeAt(pos++)];
+          value += (digit & 31) * scale;
+          if (digit < 32) break;
+        }
+      }
+    }
+    if (value < 128) {
+      out[outPos++] = value;
+    } else {
+      let rest = value;
+      while (rest >= 128) {
+        out[outPos++] = (rest & 127) | 128;
+        rest = Math.floor(rest / 128);
+      }
+      out[outPos++] = rest;
+    }
+  }
+  while (starts !== undefined && segmentStarts !== undefined && startIndex < segmentStarts.length) {
+    starts[startIndex++] = outPos;
+  }
+  return { bytes: out.subarray(0, outPos), starts };
+};
+
+export const convertBinaryToAsciiStream = (
+  bytes: Uint8Array,
+  segmentStarts?: number[],
+): { stream: string; starts: number[] | undefined } => {
+  const digits: string[] = [];
+  const starts = segmentStarts === undefined ? undefined : segmentStarts.slice();
+  let startIndex = 0;
+  let nextStart = segmentStarts !== undefined && segmentStarts.length > 0 ? segmentStarts[0] : -1;
+  let pos = 0;
+  const len = bytes.length;
+  while (pos < len) {
+    if (pos === nextStart && starts !== undefined && segmentStarts !== undefined) {
+      starts[startIndex++] = digits.length;
+      nextStart = startIndex < segmentStarts.length ? segmentStarts[startIndex] : -1;
+    }
+    const b = bytes[pos++];
+    let value: number;
+    if (b < 128) {
+      value = b;
+    } else {
+      value = b & 127;
+      let mult = 128;
+      for (;;) {
+        const byte = bytes[pos++];
+        if (byte < 128) {
+          value += byte * mult;
+          break;
+        }
+        value += (byte & 127) * mult;
+        mult *= 128;
+      }
+    }
+    for (let rest = value; ; rest = Math.floor(rest / 32)) {
+      const isLast = rest < 32;
+      digits.push(DIGITS[(rest % 32) + (isLast ? 0 : 32)]);
+      if (isLast) break;
+    }
+  }
+  while (starts !== undefined && segmentStarts !== undefined && startIndex < segmentStarts.length) {
+    starts[startIndex++] = digits.length;
+  }
+  return { stream: digits.join(""), starts };
+};
+
+export class LazyBox<Value> {
+  readonly value: Value;
+  constructor(value: Value) {
+    this.value = value;
+  }
+}
+
+export const lazyValue = <Value>(value: Value) => new LazyBox(value);
+
+export class LazyCell<Value> {
+  readonly #decode: (segment: number) => unknown;
+  readonly segment: number;
+
+  constructor(decode: (segment: number) => unknown, segment: number) {
+    this.#decode = decode;
+    this.segment = segment;
+  }
+
+  get(): Value {
+    return this.#decode(this.segment) as Value;
+  }
 }
 
 type IsDeferred = (holder: object, key: string) => boolean;
 
 const getChildren = (value: object): unknown[] =>
-  value instanceof TokenLocation || value instanceof TokenRange
-    ? [value.table]
-    : Array.isArray(value)
-      ? value
-      : value instanceof Map
-        ? [...value].flat()
-        : value instanceof Set
-          ? [...value]
-          : Object.values(value);
+  value instanceof LazyBox
+    ? [value.value]
+    : value instanceof TokenLocation || value instanceof TokenRange
+      ? [value.table]
+      : Array.isArray(value)
+        ? value
+        : value instanceof Map
+          ? [...value].flat()
+          : value instanceof Set
+            ? [...value]
+            : Object.values(value);
 
 export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false): EncodedGraph => {
   const strings: string[] = [];
@@ -99,7 +220,9 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       continue;
     }
     owners.set(value, owner);
-    if (Object.getPrototypeOf(value) === Object.prototype) {
+    if (value instanceof LazyBox) {
+      owned.push([value.value, value.value]);
+    } else if (Object.getPrototypeOf(value) === Object.prototype) {
       for (const key of Object.keys(value)) {
         const child = Reflect.get(value, key);
         owned.push([child, isDeferredValue(value, key, child) ? child : owner]);
@@ -162,6 +285,10 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
     if (value === null) {
       stream.push(NULL);
+      return;
+    }
+    if (value instanceof LazyBox) {
+      stream.push(DEFERRED, segments.push(value.value) - 1);
       return;
     }
     const known = sharedIds.get(value);
@@ -286,13 +413,6 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   };
 };
 
-class Deferred {
-  readonly segment: number;
-  constructor(segment: number) {
-    this.segment = segment;
-  }
-}
-
 const isPositionTable = (value: unknown): value is PositionTable =>
   typeof value === "object" &&
   value !== null &&
@@ -311,8 +431,19 @@ class Revived {
   }
 }
 
-export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unknown => {
+export interface DecodeGraphOptions {
+  onDeferred?: (object: object, key: string, value: unknown) => void;
+  deferredObjects?: Set<object>;
+}
+
+export const decodeGraph = (
+  encoded: EncodedGraph,
+  reviver?: GraphReviver,
+  options?: DecodeGraphOptions,
+): unknown => {
   const [strings, shapes, numbers, segmentStarts = [], deferredShapes = []] = encoded.tables;
+  const onDeferred = options?.onDeferred;
+  const deferredObjects = options?.deferredObjects;
   const isDeferredShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) isDeferredShape[shape] = 1;
   const revivedKeys = JSON.stringify(reviver?.keys);
@@ -323,45 +454,143 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
     value instanceof Revived ? reviver?.revive(value.object) : value;
   const segmentValues: unknown[] = Array.from({ length: segmentStarts.length });
   const isDecoded = new Uint8Array(segmentStarts.length);
+  const streamBytes = encoded.streamBytes;
+  const isBinaryStream = encoded.isBinaryStream === true && streamBytes !== undefined;
   const digits = encoded.stream;
-  const templates = shapes.map((keys): object =>
-    JSON.parse(`{${keys.map((key) => `${JSON.stringify(key)}:0`).join(",")}}`),
-  );
-  const makers = shapes.map(
-    (keys) =>
-      new Function(
-        "read",
-        `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
-      ),
-  );
-  let bytes: ArrayBufferLike | undefined;
+  const templates: (object | undefined)[] = [];
+  const makers: (Function | undefined)[] = [];
+  const sharedMakers: (Function | undefined)[] = [];
+  const getTemplate = (shape: number): object => {
+    const known = templates[shape];
+    if (known !== undefined) return known;
+    const keys = shapes[shape];
+    const template: object = JSON.parse(
+      `{${keys.map((key) => `${JSON.stringify(key)}:0`).join(",")}}`,
+    );
+    templates[shape] = template;
+    return template;
+  };
+  const getMaker = (shape: number) => {
+    const known = makers[shape];
+    if (known !== undefined) return known;
+    const keys = shapes[shape];
+    const maker = new Function(
+      "read",
+      `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read(false)`).join(", ")}};`,
+    );
+    makers[shape] = maker;
+    return maker;
+  };
+  const getSharedMaker = (shape: number) => {
+    const known = sharedMakers[shape];
+    if (known !== undefined) return known;
+    const keys = shapes[shape];
+    const init = keys
+      .map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: undefined`)
+      .join(", ");
+    const assigns = keys.map((key) => `o[${JSON.stringify(key)}] = read(false);`).join(" ");
+    const maker = new Function(
+      "read",
+      "local",
+      `const o = {${init}}; local.push(o); ${assigns} return o;`,
+    );
+    sharedMakers[shape] = maker;
+    return maker;
+  };
+  let rawBytes: Uint8Array | undefined = encoded.rawBytes;
   const fromBase64: ((text: string) => Uint8Array) | undefined = Reflect.get(
     Uint8Array,
     "fromBase64",
   );
-  const getBytes = () => {
+  const getRawBytes = (): Uint8Array => {
+    if (rawBytes !== undefined) return rawBytes;
     const text = encoded.bytes ?? "";
-    bytes ??= (
+    rawBytes =
       fromBase64?.call(Uint8Array, text) ??
-      Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
-    ).buffer;
-    return bytes;
+      Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+    return rawBytes;
   };
   const shared: unknown[] = [];
   let local: unknown[] = shared;
   let position = 0;
-  const next = () => {
-    let digit = DIGIT_VALUES[digits.charCodeAt(position++)];
-    if (digit < 32) return digit;
-    let value = digit & 31;
-    for (let scale = 32; ; scale *= 32) {
-      digit = DIGIT_VALUES[digits.charCodeAt(position++)];
-      value += (digit & 31) * scale;
-      if (digit < 32) return value;
-    }
+  let lastPosTable: PositionTable | undefined;
+  const checkPosTable = (value: unknown): PositionTable => {
+    if (value === lastPosTable && lastPosTable !== undefined) return lastPosTable;
+    if (!isPositionTable(value)) throw new TlaGraphError("A location has no position table");
+    lastPosTable = value;
+    return value;
   };
-  const read = (isShared = false): unknown => {
+  const next = isBinaryStream
+    ? () => {
+        const b = streamBytes[position++];
+        if (b < 128) return b;
+        let value = b & 127;
+        const b1 = streamBytes[position++];
+        if (b1 < 128) return value | (b1 << 7);
+        value |= (b1 & 127) << 7;
+        for (let mult = 16384; ; mult *= 128) {
+          const byte = streamBytes[position++];
+          if (byte < 128) return value + byte * mult;
+          value += (byte & 127) * mult;
+        }
+      }
+    : streamBytes !== undefined
+      ? () => {
+          let digit = DIGIT_VALUES[streamBytes[position++]];
+          if (digit < 32) return digit;
+          let value = digit & 31;
+          digit = DIGIT_VALUES[streamBytes[position++]];
+          value |= (digit & 31) << 5;
+          if (digit < 32) return value;
+          for (let scale = 1024; ; scale *= 32) {
+            digit = DIGIT_VALUES[streamBytes[position++]];
+            value += (digit & 31) * scale;
+            if (digit < 32) return value;
+          }
+        }
+      : () => {
+          let digit = DIGIT_VALUES[digits.charCodeAt(position++)];
+          if (digit < 32) return digit;
+          let value = digit & 31;
+          digit = DIGIT_VALUES[digits.charCodeAt(position++)];
+          value |= (digit & 31) << 5;
+          if (digit < 32) return value;
+          for (let scale = 1024; ; scale *= 32) {
+            digit = DIGIT_VALUES[digits.charCodeAt(position++)];
+            value += (digit & 31) * scale;
+            if (digit < 32) return value;
+          }
+        };
+  const readNumber = (): number => {
+    const saved = position;
     const tag = next();
+    if (tag >= SMALL_START) return tag - SMALL_START;
+    if (tag === NUMBER) return numbers[next()];
+    position = saved;
+    return Number(readValue(false));
+  };
+  const read = (): unknown => readValue(false);
+  const readValue = (isShared: boolean): unknown => {
+    let tag: number;
+    if (isBinaryStream) {
+      const b = streamBytes[position++];
+      if (b < 128) {
+        tag = b;
+      } else {
+        position--;
+        tag = next();
+      }
+    } else if (streamBytes !== undefined) {
+      const digit = DIGIT_VALUES[streamBytes[position++]];
+      if (digit < 32) {
+        tag = digit;
+      } else {
+        position--;
+        tag = next();
+      }
+    } else {
+      tag = next();
+    }
     if (tag >= SMALL_START) return tag - SMALL_START;
     switch (tag) {
       case UNDEFINED:
@@ -374,23 +603,48 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         return true;
       case NUMBER:
         return numbers[next()];
-      case STRING:
+      case STRING: {
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          if (b < 128) return strings[b];
+          position--;
+        }
         return strings[next()];
+      }
       case BIGINT:
         return BigInt(strings[next()]);
-      case REFERENCE:
-        return getRead(shared[next()]);
-      case LOCAL:
-        return getRead(local[next()]);
+      case REFERENCE: {
+        let index: number;
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          index = b < 128 ? b : (position--, next());
+        } else {
+          index = next();
+        }
+        const value = shared[index];
+        return reviver === undefined ? value : getRead(value);
+      }
+      case LOCAL: {
+        let index: number;
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          index = b < 128 ? b : (position--, next());
+        } else {
+          index = next();
+        }
+        const value = local[index];
+        return reviver === undefined ? value : getRead(value);
+      }
       case DEFERRED:
-        return new Deferred(next());
+        return new LazyCell(decodeSegment, next());
       case SHARED:
-        return read(true);
+        return readValue(true);
       case ARRAY: {
         const length = next();
-        const array: unknown[] = [];
+        // eslint-disable-next-line unicorn/no-new-array
+        const array = new Array<unknown>(length);
         if (isShared) local.push(array);
-        for (let index = 0; index < length; index++) array.push(read());
+        for (let index = 0; index < length; index++) array[index] = readValue(false);
         return array;
       }
       case MAP: {
@@ -398,8 +652,8 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         const map = new Map<unknown, unknown>();
         if (isShared) local.push(map);
         for (let index = 0; index < size; index++) {
-          const key = read();
-          map.set(key, read());
+          const key = readValue(false);
+          map.set(key, readValue(false));
         }
         return map;
       }
@@ -407,7 +661,7 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         const size = next();
         const set = new Set<unknown>();
         if (isShared) local.push(set);
-        for (let index = 0; index < size; index++) set.add(read());
+        for (let index = 0; index < size; index++) set.add(readValue(false));
         return set;
       }
       case INT32_ARRAY:
@@ -431,12 +685,14 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         const arrayTag = next();
         const offset = next();
         const length = next();
+        const view = getRawBytes();
+        const byteOffset = view.byteOffset + offset;
         const array =
           arrayTag === INT32_ARRAY
-            ? new Int32Array(getBytes(), offset, length)
+            ? new Int32Array(view.buffer, byteOffset, length)
             : arrayTag === UINT32_ARRAY
-              ? new Uint32Array(getBytes(), offset, length)
-              : new Uint8Array(getBytes(), offset, length);
+              ? new Uint32Array(view.buffer, byteOffset, length)
+              : new Uint8Array(view.buffer, byteOffset, length);
         if (isShared) local.push(array);
         return array;
       }
@@ -444,13 +700,12 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         const slots = local;
         const slot = slots.length;
         if (isShared) slots.push(undefined);
-        const line = Number(read());
-        const column = Number(read());
-        const table = read();
-        if (!isPositionTable(table)) throw new TlaGraphError("A location has no position table");
+        const line = readNumber();
+        const column = readNumber();
+        const table = checkPosTable(readValue(false));
         const location = new TokenLocation(line, column, table);
-        const startToken = Number(read()) - 1;
-        location.setRange(startToken, Number(read()) - 1);
+        const startToken = readNumber() - 1;
+        location.setRange(startToken, readNumber() - 1);
         if (isShared) slots[slot] = location;
         return location;
       }
@@ -458,30 +713,38 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         const slots = local;
         const slot = slots.length;
         if (isShared) slots.push(undefined);
-        const module = String(read());
-        const table = read();
-        if (!isPositionTable(table)) throw new TlaGraphError("A range has no position table");
-        const startToken = Number(read());
-        const range = new TokenRange(module, table, startToken, Number(read()));
+        const module = String(readValue(false));
+        const table = checkPosTable(readValue(false));
+        const startToken = readNumber();
+        const range = new TokenRange(module, table, startToken, readNumber());
         if (isShared) slots[slot] = range;
         return range;
       }
       case OBJECT: {
-        const shape = next();
-        if (isRevivedShape[shape] === 1 && reviver !== undefined) {
+        let shape: number;
+        if (isBinaryStream) {
+          const b = streamBytes[position++];
+          shape = b < 128 ? b : (position--, next());
+        } else {
+          shape = next();
+        }
+        if (reviver !== undefined && isRevivedShape[shape] === 1) {
           const slot = local.length;
           if (isShared) local.push(undefined);
-          const object = makers[shape](read);
+          const object = getMaker(shape)(readValue);
           if (isShared) local[slot] = new Revived(object);
           return reviver.revive(object);
         }
-        if (!isShared && isDeferredShape[shape] === 0) return makers[shape](read);
+        if (isDeferredShape[shape] === 0) {
+          return isShared ? getSharedMaker(shape)(readValue, local) : getMaker(shape)(readValue);
+        }
         const keys = shapes[shape];
-        const object: Record<string, unknown> = { ...templates[shape] };
+        const object: Record<string, unknown> = { ...getTemplate(shape) };
         if (isShared) local.push(object);
-        for (const key of keys) {
-          const value = read();
-          if (value instanceof Deferred) defer(object, key, value.segment);
+        for (let index = 0; index < keys.length; index++) {
+          const key = keys[index];
+          const value = readValue(false);
+          if (value instanceof LazyCell) defer(object, key, value.segment);
           else object[key] = value;
         }
         return object;
@@ -490,20 +753,34 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         throw new TlaGraphError(`A graph has no tag ${tag}`);
     }
   };
-  const defer = (object: Record<string, unknown>, key: string, segment: number) =>
+  const decodeSegment = (segment: number): unknown => {
+    if (isDecoded[segment] === 0) {
+      const outerPosition = position;
+      const outerLocal = local;
+      position = segmentStarts[segment];
+      local = [];
+      segmentValues[segment] = read();
+      isDecoded[segment] = 1;
+      position = outerPosition;
+      local = outerLocal;
+    }
+    return segmentValues[segment];
+  };
+  const defer = (object: Record<string, unknown>, key: string, segment: number) => {
+    deferredObjects?.add(object);
     Object.defineProperty(object, key, {
       get: () => {
-        if (isDecoded[segment] === 0) {
-          const outerPosition = position;
-          const outerLocal = local;
-          position = segmentStarts[segment];
-          local = [];
-          segmentValues[segment] = read();
-          isDecoded[segment] = 1;
-          position = outerPosition;
-          local = outerLocal;
+        const value = decodeSegment(segment);
+        if (onDeferred !== undefined) {
+          Object.defineProperty(object, key, {
+            value,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+          onDeferred(object, key, value);
         }
-        return segmentValues[segment];
+        return value;
       },
       set: (value: unknown) => {
         Object.defineProperty(object, key, {
@@ -516,6 +793,7 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       enumerable: true,
       configurable: true,
     });
+  };
   const poolSize = next();
   for (let index = 0; index < poolSize; index++) read();
   return read();

@@ -412,7 +412,7 @@ export const getRandomElement = (set: Value, random: JavaRandom): Value => {
     return createTuple(set.factors.map((factor) => getRandomElement(factor, random)));
   }
   if (typeof set === "object" && set.kind === "Interval") {
-    const size = Math.max(0, set.high - set.low + 1);
+    const size = getIntervalSize(set.low, set.high);
     const offset = Math.floor(random.nextDouble() * size);
     if (offset >= size) {
       throw new TlaEvaluationError(

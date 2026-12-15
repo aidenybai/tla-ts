@@ -119,10 +119,12 @@ export const getReplayFailure = (
 
 export const fingerprintReplayed = (
   fingerprintState: Value[],
+  order: readonly number[],
   callStack: CallStack,
   coverage: Coverage | undefined,
 ) => {
-  for (const value of fingerprintState) {
+  for (const index of order) {
+    const value = fingerprintState[index];
     const error = getFingerprintError(value);
     if (!error) continue;
     const depth = callStack.expressions.length;
