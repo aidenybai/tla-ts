@@ -134,13 +134,13 @@ export const TLAPM_VERSION = "b91fb6c";
 interface BackendInput {
   obligation: PrintedObligation;
   sequent: Sequent;
-  getShipped?: () => Sequent;
+  getShipped: () => Sequent;
   fingerprint: string;
   method: Method;
   session: EncodingSession;
   name: string;
   settings: ProverSettings;
-  isHeaderOmitted?: boolean;
+  isHeaderOmitted: boolean;
   write: (text: string) => void;
 }
 
@@ -163,9 +163,7 @@ const getLocation = (obligation: PrintedObligation) =>
     : "<unknown location>";
 
 const encodeSmtProblem = (input: BackendInput) => {
-  const shipped = input.getShipped
-    ? input.getShipped()
-    : shipFirstOrder(input.sequent, input.settings);
+  const shipped = input.getShipped();
   const encoding = encodeSmt(
     shipped,
     input.session,
@@ -176,12 +174,11 @@ const encodeSmtProblem = (input: BackendInput) => {
       logic: input.settings.smtLogic,
     },
     input.settings.smtEncoding,
-    input.isHeaderOmitted === true,
+    input.isHeaderOmitted,
   );
-  const header =
-    input.isHeaderOmitted === true
-      ? ""
-      : `;; Proof obligation:\n${renderDoc(printSequent(shipped)).replace(/^/gm, ";;\t")}\n`;
+  const header = input.isHeaderOmitted
+    ? ""
+    : `;; Proof obligation:\n${renderDoc(printSequent(shipped)).replace(/^/gm, ";;\t")}\n`;
   input.write(
     `${header}${
       input.method.rlimit === undefined ? "" : `(set-option :rlimit ${input.method.rlimit})\n`
@@ -198,13 +195,7 @@ const ENCODERS: Record<Backend, Encoder> = {
   smt: { encode: encodeSmtProblem, suffix: ".smt", isCaseNumbered: true, getNote: getSmtNote },
   z3: { encode: encodeSmtProblem, suffix: ".smt2", isCaseNumbered: true, getNote: getSmtNote },
   zenon: {
-    encode: (input) =>
-      input.write(
-        encodeZenon(
-          input.obligation.id,
-          input.getShipped ? input.getShipped() : shipFirstOrder(input.sequent, input.settings),
-        ),
-      ),
+    encode: (input) => input.write(encodeZenon(input.obligation.id, input.getShipped())),
     suffix: ".znn",
     getProof: (_method, input, decision) =>
       `\n(* BEGIN ZENON INPUT\n;; zenon -p0 -x tla -oisar -max-time 1d\n${input}\nEND ZENON  INPUT *)\n${decision.output ?? ""}`,
@@ -213,7 +204,7 @@ const ENCODERS: Record<Backend, Encoder> = {
     encode: (input) =>
       encodeIsabelle(
         input.obligation.id,
-        input.getShipped ? input.getShipped() : shipFirstOrder(input.sequent, input.settings),
+        input.getShipped(),
         input.method.tactic ?? "auto",
         input.name,
         { location: getLocation(input.obligation), fingerprint: input.fingerprint },
@@ -333,14 +324,17 @@ export const encodeForBackend = (
     timeLimitMs: Infinity,
   };
   const chunks: string[] = [];
+  const sequent = normalizeExpand(obligation, methods);
   ENCODERS[prover].encode({
     obligation,
-    sequent: normalizeExpand(obligation, methods),
+    sequent,
+    getShipped: () => shipFirstOrder(sequent, DEFAULT_SETTINGS),
     fingerprint: getFingerprint(obligation.sequent),
     method,
     session,
     name: getTemporaryName(),
     settings: DEFAULT_SETTINGS,
+    isHeaderOmitted: false,
     write: (text) => chunks.push(text),
   });
   return chunks.join("");
