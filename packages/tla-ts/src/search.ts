@@ -1013,18 +1013,6 @@ export const getContext = (
 const holds = (expression: Expression, context: Context, description: string) =>
   expectBoolean(evaluate(expression, context), description);
 
-const holdsLikeTlc = (
-  expression: Expression,
-  context: Context,
-  getMessage = getExpectedBoolean,
-) => {
-  const value = evaluate(expression, context);
-  if (typeof value !== "boolean") {
-    throw new TlaEvaluationError(getMessage(expression, context.environment));
-  }
-  return value;
-};
-
 const getExpectedValue = (kind: string, expression: Expression, environment: Environment) => {
   const definition =
     expression.kind === "Identifier" && !expression.location.range
@@ -1037,14 +1025,16 @@ const getExpectedValue = (kind: string, expression: Expression, environment: Env
   return `TLC expected a ${kind} value, but did not find one. ${location}`;
 };
 
-const getExpectedBoolean = (expression: Expression, environment: Environment) =>
-  getExpectedValue("boolean", expression, environment);
-
-const holdsAsConjunct = (conjunct: StateConjunct, predicate: Expression, context: Context) =>
-  holdsLikeTlc(conjunct.expression, context, (expression, environment) => {
-    if (predicate !== expression) holdsLikeTlc(predicate, context);
-    return getExpectedBoolean(expression, environment);
-  });
+const holdsLikeTlc = (
+  expression: Expression,
+  context: Context,
+  predicate?: Expression,
+): boolean => {
+  const value = evaluate(expression, context);
+  if (typeof value === "boolean") return value;
+  if (predicate && predicate !== expression) holdsLikeTlc(predicate, context);
+  throw new TlaEvaluationError(getExpectedValue("boolean", expression, context.environment));
+};
 
 const ignorePossible = () => {};
 
@@ -1562,7 +1552,8 @@ export const createSearch = (
   };
   const satisfiesCovered = (checks: CoveredCheck[], state: State, next?: State) => {
     if (!coverage) return undefined;
-    for (const check of checks) {
+    for (let index = 0; index < checks.length; index++) {
+      const check = checks[index];
       const value = evaluateCovered(coverage, check, state, next);
       if (typeof value !== "boolean") return undefined;
       if (!value) {
@@ -1644,21 +1635,12 @@ export const createSearch = (
             getContext(environment, state, undefined, predicate.scope),
           );
     });
-  const getInvariantError = (error: unknown, name: string, parent: InvariantParent) =>
-    parent
-      ? withHeadline(
-          setExitCode(error, EXIT_STATUS.safetyEvaluationFailure),
-          MESSAGE_CODE.invariantEvaluationFailed,
-          `Evaluating invariant ${name} failed.`,
-        )
-      : error;
   const isViolated = (index: number, state: Value[], parent: InvariantParent) => {
     const invariant = invariants[index];
     const checkedParent = parent === "unchecked" ? undefined : parent;
     try {
-      const covered = coveredInvariants[index];
-      if (coverage && covered) {
-        const value = evaluateCovered(coverage, covered, state, undefined);
+      if (coverage && index < coveredInvariants.length) {
+        const value = evaluateCovered(coverage, coveredInvariants[index], state, undefined);
         if (typeof value === "boolean") return !value;
       }
       for (let position = 0; position < invariant.conjuncts.length; position++) {
@@ -1673,12 +1655,17 @@ export const createSearch = (
                 checkedParent[membership.variable],
                 evaluate(membership.set, context),
               )
-            : holdsAsConjunct(conjunct, invariant.expression, context);
+            : holdsLikeTlc(conjunct.expression, context, invariant.expression);
         if (!isHeld) return true;
       }
       return false;
     } catch (error) {
-      throw getInvariantError(error, invariant.name, parent);
+      if (!parent) throw error;
+      throw withHeadline(
+        setExitCode(error, EXIT_STATUS.safetyEvaluationFailure),
+        MESSAGE_CODE.invariantEvaluationFailed,
+        `Evaluating invariant ${invariant.name} failed.`,
+      );
     }
   };
   const isFingerprintedLikeTlc = hasWideString(config, environment);
@@ -1734,8 +1721,6 @@ export const createSearch = (
           )
           .join("")
       : prettyPrint(formatValue(getPrintedViewValue(expression, state, level)));
-  const holdsActionConstraint = (constraint: NamedExpression, state: Value[], next: State) =>
-    holdsLikeTlc(constraint.expression, getContext(environment, state, next));
   const toRecord = (state: Value[]): Record<string, Value> => {
     const record = Object.fromEntries(
       getTlcOrder().map((index) => [environment.variables[index], state[index]]),
@@ -2010,10 +1995,10 @@ export const createSearch = (
           const conjunct = constraint.conjuncts[position];
           if (isUnchangedFor(conjunct, state, parent)) continue;
           if (
-            !holdsAsConjunct(
-              conjunct,
-              constraint.expression,
+            !holdsLikeTlc(
+              conjunct.expression,
               getContext(environment, state, undefined),
+              constraint.expression,
             )
           )
             return false;
@@ -2022,25 +2007,31 @@ export const createSearch = (
       return true;
     },
     findFailedInitialPredicate,
-    findViolatedActionProperty: (state, next) =>
-      properties.actionProperties.find((property, index) => {
+    findViolatedActionProperty: (state, next) => {
+      for (let index = 0; index < properties.actionProperties.length; index++) {
+        const property = properties.actionProperties[index];
         try {
-          const value =
+          const covered =
             coverage && evaluateCovered(coverage, coveredActionProperties[index], state, next);
-          if (typeof value === "boolean") return !value;
-          return (
-            !holdsLikeTlc(
-              property.action,
-              getContext(environment, state, next, property.scope),
-              () =>
-                `Attempted to evaluate an expression of form [A]_e, but A was not a boolean.\n${describeRange(property.box)}`,
-            ) &&
+          if (covered === false) return property;
+          if (covered === true) continue;
+          const value = evaluate(
+            property.action,
+            getContext(environment, state, next, property.scope),
+          );
+          if (typeof value !== "boolean")
+            throw new TlaEvaluationError(
+              `Attempted to evaluate an expression of form [A]_e, but A was not a boolean.\n${describeRange(property.box)}`,
+            );
+          if (
+            !value &&
             !holds(
               property.unchanged,
               getContext(environment, state, next, property.scope),
               "a subscript",
             )
-          );
+          )
+            return property;
         } catch (error) {
           throw withHeadline(
             setExitCode(error, EXIT_STATUS.livenessViolation),
@@ -2048,10 +2039,20 @@ export const createSearch = (
             `Evaluating action property ${property.name} failed.`,
           );
         }
-      }),
-    satisfiesActionConstraints: (state, next) =>
-      satisfiesCovered(coveredActionConstraints, state, next) ??
-      actionConstraints.every((constraint) => holdsActionConstraint(constraint, state, next)),
+      }
+      return undefined;
+    },
+    satisfiesActionConstraints: (state, next) => {
+      const covered = satisfiesCovered(coveredActionConstraints, state, next);
+      if (covered !== undefined) return covered;
+      for (let index = 0; index < actionConstraints.length; index++) {
+        if (
+          !holdsLikeTlc(actionConstraints[index].expression, getContext(environment, state, next))
+        )
+          return false;
+      }
+      return true;
+    },
     getExcludingConstraints: (state, next) =>
       [
         ...constraints.filter(
