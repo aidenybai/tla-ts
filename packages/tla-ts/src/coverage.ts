@@ -37,6 +37,7 @@ import { getTlcFingerprint } from "./tlc/fingerprint";
 import { resolveSynonym } from "./tlc/jar-data";
 import {
   compareValues,
+  computeOnFailure,
   createSetOperation,
   drainChargedSet,
   getCardinality,
@@ -1638,7 +1639,7 @@ const getUnenumerableComponents = (set: Value): Value[] | undefined => {
 const isChargedUnenumerable = (coverage: Coverage, set: Value): boolean => {
   const components = getUnenumerableComponents(set);
   if (components === undefined) return false;
-  if (isChargedEmpty(coverage, set)) return true;
+  if (computeOnFailure(isChargedEmpty, () => true, coverage, set)) return true;
   for (const component of components) {
     if (!isTlcEnumerable(component) || isChargedUnenumerable(coverage, component)) break;
     createEnumerator(coverage, component, getCardinality(component), false).next();
