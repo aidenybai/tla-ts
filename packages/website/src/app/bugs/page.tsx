@@ -1,4 +1,5 @@
-import { bugSections, npmBugs } from "virtual:bugs";
+import { use } from "react";
+import { npmBugs } from "virtual:bugs";
 import { bugsHead, featuredBugs } from "virtual:site-data";
 import NotFound from "@/app/404/page";
 import { Article } from "@/components/article";
@@ -7,20 +8,24 @@ import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
 import { BugCards, BugSource } from "@/components/found-bugs";
+import { bugSectionsContext } from "@/lib/bug-sections";
+import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
 
 const PINNED_COUNT = 3;
 const listings = [...featuredBugs, ...npmBugs];
 const route = import.meta.env.SSR ? undefined : getCurrentRoute();
-const studies = await Promise.all(
-  listings
-    .filter((bug) => route === undefined || route === `${BUGS_ROUTE}/${bug.slug}`)
-    .map(async (bug) => ({ ...bug, sections: await bugSections[bug.slug]() })),
-);
+const getSlug = (bugRoute: string) => bugRoute.slice(BUGS_ROUTE.length + 1);
+const fetchedSections =
+  route !== undefined && listings.some((bug) => bug.slug === getSlug(route))
+    ? await fetch(`${route}.json`).then((response): Promise<ContentSection[]> => response.json())
+    : undefined;
 
 const Page = (props: PageProps) => {
-  const slug = props.route.slice(BUGS_ROUTE.length + 1);
-  const study = studies.find((bug) => bug.slug === slug);
+  const slug = getSlug(props.route);
+  const bug = listings.find((listing) => listing.slug === slug);
+  const sections = use(bugSectionsContext) ?? fetchedSections;
+  const study = bug && sections ? { ...bug, sections } : undefined;
   if (slug !== "" && !study) return <NotFound />;
   return (
     <Article.Root>

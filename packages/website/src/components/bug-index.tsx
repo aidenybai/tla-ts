@@ -1,8 +1,8 @@
-import { IconSearch } from "@pierre/icons";
+import { IconChevronSm, IconSearch } from "@pierre/icons";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { BugName, FixLink } from "@/components/found-bugs";
+import { BugName, FixLink, ProjectLogo } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -95,15 +95,66 @@ const BugIndexSearch = () => {
 const ROW_HEIGHT_PX = 40;
 const LIST_BORDER_PX = 2;
 const PRERENDERED_ROWS = 30;
+const ROW_CLASS_NAME =
+  "relative flex items-center gap-x-3 gap-y-0.5 px-4 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11";
+const TOGGLE_CLASS_NAME =
+  "flex w-full cursor-pointer items-center gap-x-3 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-faint";
+
+type IndexRow =
+  | { kind: "bug"; key: string; bug: BugListing; isNamed: boolean }
+  | { kind: "project"; key: string; bug: BugListing; count: number; isOpen: boolean };
+
+const getIndexRows = (
+  bugs: BugListing[],
+  isSearching: boolean,
+  openKeys: Set<string>,
+): IndexRow[] => {
+  if (isSearching)
+    return bugs.map((bug, position) => ({
+      kind: "bug",
+      key: bug.slug,
+      bug,
+      isNamed: bugs[position - 1]?.project !== bug.project,
+    }));
+  const rows: IndexRow[] = [];
+  for (const [project, projectBugs] of Map.groupBy(bugs, (bug) => bug.project)) {
+    if (projectBugs.length === 1) {
+      rows.push({ kind: "bug", key: projectBugs[0].slug, bug: projectBugs[0], isNamed: true });
+      continue;
+    }
+    const projectKey = `project:${project}`;
+    const isProjectOpen = openKeys.has(projectKey);
+    rows.push({
+      kind: "project",
+      key: projectKey,
+      bug: projectBugs[0],
+      count: projectBugs.length,
+      isOpen: isProjectOpen,
+    });
+    if (!isProjectOpen) continue;
+    for (const bug of projectBugs) rows.push({ kind: "bug", key: bug.slug, bug, isNamed: false });
+  }
+  return rows;
+};
+
+interface ChevronProps {
+  isOpen: boolean;
+}
+
+const Chevron = (props: ChevronProps) => (
+  <IconChevronSm className={cn("size-3.5 shrink-0 text-faint", !props.isOpen && "-rotate-90")} />
+);
 
 const BugIndexList = () => {
   const index = bugIndexContext.useParts();
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
+  const [openKeys, setOpenKeys] = useState(new Set<string>());
+  const indexRows = getIndexRows(index.matches, index.query.trim() !== "", openKeys);
   const virtualizer = useWindowVirtualizer({
-    count: index.matches.length,
+    count: indexRows.length,
     estimateSize: () => ROW_HEIGHT_PX,
-    getItemKey: (position) => index.matches[position].slug,
+    getItemKey: (position) => indexRows[position].key,
     overscan: 12,
     scrollMargin,
   });
@@ -119,10 +170,14 @@ const BugIndexList = () => {
         {index.query.trim() === "" ? "No bugs here yet." : `No bugs match “${index.query.trim()}”.`}
       </p>
     );
-  const rows =
+  const toggle = (key: string) =>
+    setOpenKeys(
+      openKeys.has(key) ? openKeys.difference(new Set([key])) : new Set(openKeys).add(key),
+    );
+  const positions =
     virtualRows.length > 0
       ? virtualRows.map((row) => row.index)
-      : index.matches.slice(0, PRERENDERED_ROWS).map((_bug, position) => position);
+      : indexRows.slice(0, PRERENDERED_ROWS).map((_row, position) => position);
   return (
     <div
       ref={listRef}
@@ -135,31 +190,49 @@ const BugIndexList = () => {
           transform: `translateY(${(virtualRows[0]?.start ?? scrollMargin) - scrollMargin}px)`,
         }}
       >
-        {rows.map((position) => {
-          const bug = index.matches[position];
+        {positions.map((position) => {
+          const row = indexRows[position];
           return (
             <li
-              key={bug.slug}
+              key={row.key}
               ref={virtualizer.measureElement}
               data-index={position}
-              className={cn(
-                "relative flex items-center gap-x-3 gap-y-0.5 px-4 hover:bg-muted/50 max-sm:flex-wrap max-sm:py-2.5 sm:h-10 sm:pointer-coarse:h-11",
-                position < index.matches.length - 1 && "border-b",
-              )}
+              data-kind={row.kind}
+              className={cn(ROW_CLASS_NAME, position < indexRows.length - 1 && "border-b")}
             >
-              <div
-                className={cn(
-                  "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
-                  index.matches[position - 1]?.project === bug.project &&
-                    "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
-                )}
-              >
-                <BugName bug={bug} />
-              </div>
-              <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
-                {bug.title}
-              </span>
-              <FixLink bug={bug} />
+              {row.kind === "project" && (
+                <button
+                  type="button"
+                  aria-expanded={row.isOpen}
+                  onClick={() => toggle(row.key)}
+                  className={TOGGLE_CLASS_NAME}
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-foreground max-sm:flex-1 sm:w-44 sm:shrink-0">
+                    <ProjectLogo bug={row.bug} className="h-3.5 w-5" />
+                    <span className="truncate font-medium">{row.bug.project}</span>
+                  </span>
+                  <span className="min-w-0 text-faint tabular-nums sm:flex-1">
+                    {row.count.toLocaleString("en-US")} bugs
+                  </span>
+                  <Chevron isOpen={row.isOpen} />
+                </button>
+              )}
+              {row.kind === "bug" && (
+                <>
+                  <div
+                    className={cn(
+                      "min-w-0 max-sm:flex-1 sm:w-44 sm:shrink-0",
+                      !row.isNamed && "sm:[&_a]:text-transparent sm:[&_svg]:invisible",
+                    )}
+                  >
+                    <BugName bug={row.bug} />
+                  </div>
+                  <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
+                    {row.bug.title}
+                  </span>
+                  <FixLink bug={row.bug} />
+                </>
+              )}
             </li>
           );
         })}
