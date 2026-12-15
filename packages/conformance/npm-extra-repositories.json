@@ -1088,5 +1088,15 @@
     "name": "svelte-attr-old",
     "repository": "https://github.com/sveltejs/svelte.git",
     "commit": "9aa1a82c3c3264611b8fa366ebd593a0d113cb93"
+  },
+  {
+    "name": "buffer-write-old",
+    "repository": "https://github.com/feross/buffer.git",
+    "commit": "088fd9709e95f96b1f64d1c55ed3c50a19c73e9f"
+  },
+  {
+    "name": "clitable3-cut-old",
+    "repository": "https://github.com/cli-table/cli-table3.git",
+    "commit": "9577efd51114e61fb035b7cc493adf0c0dc7921b"
   }
 ]

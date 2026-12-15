@@ -273066,4 +273066,208 @@ index 346622b66..d26f311d2 100644
  		}
 `,
   },
+  {
+    name: "buffer-write-old",
+    version: "6.0.3",
+    file: "index.js",
+    line: 853,
+    project: "buffer",
+    slug: "buffer-write-cut-character",
+    title: "write stores half a character when the byte length ends inside one",
+    summary:
+      "`Buffer.prototype.write(string, offset, length, encoding)` copies `length` bytes out of the encoded string instead of stopping at the last whole unit, so a byte length that ends inside a character leaves half of it behind: writing a two byte character with length one stores the lone lead byte, and writing `abc` with length eight as hex assembles an extra byte from a single nibble. Anything that slices, hashes or forwards that buffer sees bytes the input never encoded, and the returned count overstates what belongs to real characters. No CVE covers 6.0.3.",
+    example:
+      "the record writes three strings with lengths that end inside a unit and five whose lengths end on a boundary, and compares the buffer contents and the returned count with Node's own `Buffer`. On 6.0.3 the three truncated writes leave a partial character; with the record's patch all eight writes match Node exactly.",
+    cause:
+      "the utf8 and utf16 writers encode the whole string with the free space as the limit and then copy `length` bytes, and the hex writer keeps a fractional bound in its loop, so both stop on an arbitrary byte instead of on the last byte of a unit. The patch gives each encoder the byte length it was asked to write, which makes it stop at the last whole unit, and floors the hex bound.",
+    action: "WriteWithLength()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noPartialUnit",
+    property:
+      "the record writes three strings whose byte length ends inside a unit and five that end on a boundary, and `noPartialUnit` requires every write to leave the same bytes and return the same count as Node's `Buffer`.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WriteWithLength>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["base64-js@1.5.1", "ieee754@1.2.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WriteWithLength = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noPartialUnit = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const PolyBuffer = (loaded.default ?? loaded).Buffer;
+
+const truncated = [
+  { str: "\\u00e9\\u00e9", offset: 0, length: 3, encoding: "utf8" },
+  { str: "abc", offset: 0, length: 3, encoding: "utf16le" },
+  { str: "abc", offset: 0, length: 8, encoding: "hex" },
+];
+
+const whole = [
+  { str: "\\u00e9\\u00e9", offset: 0, length: 8, encoding: "utf8" },
+  { str: "abcdef", offset: 1, length: 3, encoding: "utf8" },
+  { str: "abcd", offset: 0, length: 8, encoding: "hex" },
+  { str: "abcd", offset: 0, length: 8, encoding: "utf16le" },
+  { str: "\\u3042\\u3044\\u3046", offset: 0, length: 16, encoding: "utf8" },
+];
+
+const encode = (BufferClass, spec) => {
+  const buf = BufferClass.alloc(16);
+  const written = buf.write(spec.str, spec.offset, spec.length, spec.encoding);
+  return written + ":" + buf.toString("hex");
+};
+
+const isLeaked = truncated.some((spec) => encode(PolyBuffer, spec) !== encode(Buffer, spec));
+const isFixed = truncated.every((spec) => encode(PolyBuffer, spec) === encode(Buffer, spec));
+const isControlled = whole.every((spec) => encode(PolyBuffer, spec) === encode(Buffer, spec));
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls: isControlled }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 7a0e9c2..9b765c1 100644
+--- a/index.js
++++ b/index.js
+@@ -842,2 +842,3 @@ function hexWrite (buf, string, offset, length) {
+   }
++  length = Math.floor(length)
+   let i
+@@ -852,3 +853,3 @@ function hexWrite (buf, string, offset, length) {
+ function utf8Write (buf, string, offset, length) {
+-  return blitBuffer(utf8ToBytes(string, buf.length - offset), buf, offset, length)
++  return blitBuffer(utf8ToBytes(string, length), buf, offset, length)
+ }
+@@ -864,3 +865,3 @@ function base64Write (buf, string, offset, length) {
+ function ucs2Write (buf, string, offset, length) {
+-  return blitBuffer(utf16leToBytes(string, buf.length - offset), buf, offset, length)
++  return blitBuffer(utf16leToBytes(string, length), buf, offset, length)
+ }
+`,
+  },
+  {
+    name: "clitable3-cut-old",
+    version: "0.6.5",
+    file: "src/utils.js",
+    line: 145,
+    project: "cli-table3",
+    slug: "cli-table3-split-surrogate",
+    title: "a truncated cell is cut between the halves of a surrogate pair",
+    summary:
+      "`truncateWidth` cuts an over-long cell to the column width with `substr` and `slice`, which count UTF-16 code units, so a cell of astral characters is cut through a character: a four-column cell holding three thumbs up renders a lone high surrogate followed by the ellipsis instead of the ellipsis alone. The malformed cell also feeds the padding step, so the row is laid out from a string the terminal does not print, and any table built from remote text shows replacement characters. No CVE covers 0.6.5.",
+    example:
+      "the record renders a cell of three thumbs up in a four-column table, the same cell holding only an ellipsis, and three ordinary cells. On 0.6.5 the emoji cell contains an unpaired surrogate; with the record's patch it equals the ellipsis cell, and the long text, double-width and coloured cells keep their output.",
+    cause:
+      "the fast path treats one code unit as one column and slices by units, and the fallback loop removes one unit per step, so a two-unit character is split. The patch iterates the string by code point and rebuilds it after each removal, which keeps the whole string width measurement the layout depends on.",
+    action: "RenderCell()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noSplitSurrogate",
+    property:
+      "the record renders an emoji cell, an ellipsis cell and three ordinary cells, and `noSplitSurrogate` requires the truncated emoji cell to contain no unpaired surrogate while the other cells keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <RenderCell>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/table.js",
+    dependencies: [
+      "@colors/colors@1.5.0",
+      "ansi-regex@5.0.1",
+      "emoji-regex@8.0.0",
+      "is-fullwidth-code-point@3.0.0",
+      "string-width@4.2.2",
+      "strip-ansi@6.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const RenderCell = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noSplitSurrogate = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Table = loaded.default ?? loaded;
+
+const LONE = /[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/;
+
+const render = (content, width) => {
+  const table = new Table({ colWidths: [width] });
+  table.push([content]);
+  return table.toString();
+};
+
+const emoji = render("👍👍👍", 4);
+const ellipsis = render("…", 4);
+
+const isLeaked = LONE.test(emoji);
+const isFixed = !LONE.test(emoji) && emoji === ellipsis;
+const isControlled =
+  render("abcdefgh", 4) === render("a…", 4) &&
+  render("ののの", 4) === ellipsis &&
+  render("\\u001b[31mred\\u001b[0m", 8).includes("\\u001b[31mred\\u001b[0m");
+
+console.log(JSON.stringify({ leaked: isLeaked, fixed: isFixed, controls: isControlled }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/utils.js b/src/utils.js
+index d21e251..90c1fb8 100644
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -143,3 +143,5 @@ function rewindState(state, ret) {
+ function truncateWidth(str, desiredLength) {
+-  if (str.length === strlen(str)) {
++  let chars = Array.from(str);
++
++  if (chars.length === str.length && str.length === strlen(str)) {
+     return str.substr(0, desiredLength);
+@@ -148,3 +150,4 @@ function truncateWidth(str, desiredLength) {
+   while (strlen(str) > desiredLength) {
+-    str = str.slice(0, -1);
++    chars.pop();
++    str = chars.join('');
+   }
+`,
+  },
 ];
