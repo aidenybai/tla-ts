@@ -210,6 +210,7 @@ interface Compiled {
   emit: () => string;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
+  recordParts?: () => { prefix: number[]; items: string[] } | undefined;
 }
 
 const isInfallible = (compiled: Compiled) => compiled.isInfallible?.() === true;
@@ -1714,9 +1715,17 @@ const compileConstant = (program: Program, value: Value): Compiled => {
   }
   if (type.kind === "Set" && hasStreamedDuplicates(value)) throw UNSUPPORTED;
   if (type.kind === "Set" && getElements(value).length === 0) {
-    return { type, emit: () => (isMask(type, program.plains) ? "0" : "H.EMPTY") };
+    return {
+      type,
+      emit: () => (isMask(type, program.plains) ? "0" : "H.EMPTY"),
+      isInfallible: () => true,
+    };
   }
-  return { type, emit: once(() => getPlainCode(program, toPlain(value, type, program.plains))) };
+  return {
+    type,
+    emit: once(() => getPlainCode(program, toPlain(value, type, program.plains))),
+    isInfallible: () => true,
+  };
 };
 
 const getPlainCode = (program: Program, plain: Plain) =>
@@ -4666,14 +4675,38 @@ const compileMemberships = (
   };
 };
 
+const SIMPLE_EXPR = /^(?:[A-Za-z_$][A-Za-z0-9_$]*|-?\d+|true|false)$/;
+
 const compileSetMembership = (program: Program, element: Compiled, set: Compiled): Compiled => {
   unify(set.type, { kind: "Set", element: element.type });
   return {
     type: createBool(),
-    emit: () =>
-      isMask(set.type, program.plains)
-        ? `H.has(${set.emit()}, ${element.emit()})`
-        : `${getComparerHelperCode(program, element.type, "member")}(${set.emit()}, ${element.emit()})`,
+    emit: () => {
+      if (isMask(set.type, program.plains)) return `H.has(${set.emit()}, ${element.emit()})`;
+      const memberFn = getComparerHelperCode(program, element.type, "member");
+      const setCode = set.emit();
+      const parts =
+        element.recordParts && SIMPLE_EXPR.test(setCode) ? element.recordParts() : undefined;
+      if (parts !== undefined && parts.items.every((item) => SIMPLE_EXPR.test(item))) {
+        const init: string[] = parts.prefix.map(String);
+        const updates: string[] = [];
+        const scratch = getName(program, "m");
+        for (let index = 0; index < parts.items.length; index++) {
+          const item = parts.items[index];
+          if (item === "true" || item === "false" || /^-?\d+$/.test(item)) {
+            init.push(item);
+          } else {
+            init.push("0");
+            updates.push(`${scratch}[${parts.prefix.length + index}] = ${item}`);
+          }
+        }
+        if (updates.length > 0) {
+          program.comparers.functions.push(`const ${scratch} = [${init.join(", ")}];`);
+          return `(${updates.join(", ")}, ${memberFn}(${setCode}, ${scratch}))`;
+        }
+      }
+      return `${memberFn}(${setCode}, ${element.emit()})`;
+    },
     isInfallible: () => isInfallible(element) && isInfallible(set),
   };
 };
@@ -5757,8 +5790,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     case "Selection":
       return compileValue(program, expression.expression, frame);
     case "Number":
-      if (expression.value <= MAXIMUM_INTEGER)
-        return { type: createInt(), emit: () => String(expression.value) };
+      if (expression.value <= MAXIMUM_INTEGER) {
+        return { type: createInt(), emit: () => String(expression.value), isInfallible: () => true };
+      }
       throw UNSUPPORTED;
     case "String":
       return compileConstant(program, expression.value);
@@ -6056,6 +6090,15 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           if (constant !== undefined) return addConstant(program, constant);
           if (!isTagged) return `[${items.join(", ")}]`;
           return `[${[...prefix, ...items].join(", ")}]`;
+        },
+        isInfallible: () => values.every(isInfallible),
+        recordParts: () => {
+          const record = resolveType(type);
+          const isTagged = record.kind === "Rec" && record.shapes.length > 1;
+          return {
+            prefix: isTagged ? [getShapeIndex(record, names)] : [],
+            items: values.map((value) => value.emit()),
+          };
         },
       };
     }
