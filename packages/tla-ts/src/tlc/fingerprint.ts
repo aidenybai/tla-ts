@@ -378,7 +378,7 @@ export const FINGERPRINT_CODE = {
   scalarLookupRun: (length: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = Z[${length}]; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
-    `{ const z = Z[${length}]; if (z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+    `{ const z = Z[${length}]; if (z !== undefined && z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
 };
 
 export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
