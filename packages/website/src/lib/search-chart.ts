@@ -1,4 +1,4 @@
-import { getChartLayout, type CardSize } from "@/lib/statechart-layout";
+import { getChartLayout, type CardSize } from "./statechart-layout";
 import { getPath, getStatesById, type Search } from "./search";
 
 const MOST_LABEL_CHARACTERS = 32;

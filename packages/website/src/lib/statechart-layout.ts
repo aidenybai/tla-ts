@@ -46,14 +46,17 @@ export interface PlacedLink {
 }
 
 interface Cell {
-  kind: "state" | "lane";
   id: string;
-  text: string;
   width: number;
   height: number;
   x: number;
   above: Cell[];
   below: Cell[];
+}
+
+interface Card extends Cell {
+  index: number;
+  text: string;
 }
 
 export interface Point {
@@ -69,8 +72,8 @@ export interface Box {
 }
 
 interface Curve {
-  upper: Cell;
-  lower: Cell;
+  upper: Card;
+  lower: Card;
   lanes: Cell[];
   isUp: boolean;
   isSide: boolean;
@@ -354,27 +357,27 @@ export const getChartLayout = (
   const getRank = (stateId: string) => levels.get(stateId) ?? 0;
 
   const rows = Array.from({ length: Math.max(...levels.values()) + 2 }, (): Cell[] => []);
-  const cards = new Map(
-    states.map((state) => {
-      const cell: Cell = {
-        kind: "state",
-        id: state.id,
-        text: state.label,
-        width:
-          cardSize?.width ??
-          Math.max(
-            MIN_CARD_PX,
-            getWidth(state.label, NAME_PX) + (state.hasIcon ? 50 : state.color ? 42 : 26),
-          ),
-        height: cardHeight,
-        x: 0,
-        above: [],
-        below: [],
-      };
-      rows[getRank(state.id)].push(cell);
-      return [state.id, cell];
-    }),
-  );
+  const cards = new Map<string, Card>();
+  const cells = states.map((state, index) => {
+    const cell: Card = {
+      index,
+      id: state.id,
+      text: state.label,
+      width:
+        cardSize?.width ??
+        Math.max(
+          MIN_CARD_PX,
+          getWidth(state.label, NAME_PX) + (state.hasIcon ? 50 : state.color ? 42 : 26),
+        ),
+      height: cardHeight,
+      x: 0,
+      above: [],
+      below: [],
+    };
+    rows[getRank(state.id)].push(cell);
+    cards.set(state.id, cell);
+    return cell;
+  });
   const curves: Curve[] = [];
   for (const arrow of arrows) {
     const from = cards.get(arrow.fromId);
@@ -386,9 +389,7 @@ export const getChartLayout = (
     const top = Math.min(getRank(arrow.fromId), getRank(arrow.toId));
     const lanes = Array.from({ length: Math.max(0, Math.abs(drop) - 1) }, (_lane, index) => {
       const lane: Cell = {
-        kind: "lane",
         id: "",
-        text: "",
         width: LANE_PX,
         height: CARD_HEIGHT_PX,
         x: 0,
@@ -466,7 +467,6 @@ export const getChartLayout = (
     }
   }
   const lanes = filled.flat();
-  const cells = lanes.filter((cell) => cell.kind === "state");
   const rowOf = new Map(
     filled.flatMap((row, index) => row.map((cell): [Cell, number] => [cell, index])),
   );
@@ -628,8 +628,8 @@ export const getChartLayout = (
     links: routes.map((route): PlacedLink => {
       const box = labelBoxes.get(route.curve) ?? { left: 0, right: 0, top: 0, bottom: 0 };
       return {
-        fromIndex: cells.indexOf(route.curve.upper),
-        toIndex: cells.indexOf(route.curve.lower),
+        fromIndex: route.curve.upper.index,
+        toIndex: route.curve.lower.index,
         isUp: route.curve.isUp,
         isSide: route.curve.isSide,
         place: route.place,

@@ -12,6 +12,7 @@ import {
   type Search,
   type SearchState,
 } from "../../../website/src/lib/search";
+import { getSearchChart } from "../../../website/src/lib/search-chart";
 import { getSectionId } from "../../../website/src/lib/section-id";
 import { getChartLayout } from "../../../website/src/lib/statechart-layout";
 import { fileSystem } from "../../src/file-system";
@@ -219,6 +220,20 @@ describe("the website reads TLC state graphs", () => {
     expect(rows[4].rails).toEqual([0]);
     expect(rows[5].rails).toEqual([]);
     expect(getExploredSearch(graph).edges).toHaveLength(8);
+  });
+
+  it("matches Mutex cards to their states and transitions after arranging the rows", () => {
+    const graph = getSearch(readGraph("Mutex"), undefined, () => undefined);
+    const chart = getSearchChart(graph, undefined);
+    expect(chart.layout.cells.map((cell) => cell.id)).toEqual(
+      graph.listedStates.map((state) => state.id),
+    );
+    expect(
+      chart.layout.links.map((link) => [
+        chart.states[link.isUp ? link.toIndex : link.fromIndex].id,
+        chart.states[link.isUp ? link.fromIndex : link.toIndex].id,
+      ]),
+    ).toEqual(graph.edges.map((edge) => [edge.fromId, edge.toId]));
   });
 });
 
