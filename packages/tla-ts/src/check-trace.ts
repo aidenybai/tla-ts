@@ -263,7 +263,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     // Under -continue, TLC skips setErrState, which clears the current state, so RandomEnumerableValues reseeds from that state as ConcurrentTLCTrace#getTrace swaps generators before and after its loop.
     const isCurrentReseeded = traceOptions.isCurrentKept && rebuilt > 0 && !is174;
     const initialOutput =
-      known === 0 || (steps.length > 1 && (rebuilt > 0 || is174))
+      rebuilt > 0
         ? [
             isCurrentReseeded ? captureOutput(reseedRandom).lines : [],
             runtime.runWithNewRandom(() =>

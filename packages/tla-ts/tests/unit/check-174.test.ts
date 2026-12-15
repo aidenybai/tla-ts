@@ -251,6 +251,27 @@ describe("check matches TLC 1.7.4", () => {
     );
   });
 
+  it.each([
+    [1, 1],
+    [2, 2],
+    [4, 2],
+  ])(
+    "rebuilds Init only for the missing prefix of a trace ending at x = %s",
+    async (limit, count) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0 /\\ PrintT("init")\nNext == PrintT(<<"step",x>>) /\\ x' = x + 1\nInv == x < ${limit}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        version: "1.7.4",
+        coverage: 1,
+      });
+      expect(result.coverage?.relations[0]).toMatchObject({
+        kind: "init",
+        distinct: count,
+        generated: count,
+      });
+    },
+  );
+
   it("doesn't rebuild the trace, so it prints nothing of the states again", async () => {
     const getTraceOutput = async (version: TlcVersion) => {
       const result = await check({
