@@ -202,6 +202,27 @@ Inv == \A record \in pending : step < 150 \/ record.id # 7
     expect(getCounts(result)).toEqual([614501, 614501, 151]);
   });
 
+  it("keeps every successor when a worker grows both output buffers", async () => {
+    const result = await tlaTs.check({
+      source: String.raw`---- MODULE Branching ----
+EXTENDS Naturals
+VARIABLES x, step, y
+Init ==
+  /\ x \in 10000000..10004095
+  /\ step = 0
+  /\ y = 0
+Next ==
+  /\ UNCHANGED x
+  /\ step' = IF step < 211 THEN step + 1 ELSE step
+  /\ y' \in (IF step = 210 THEN 1..24 ELSE {y})
+====`,
+      config: "INIT Init\nNEXT Next",
+      workers: 2,
+    });
+    expect(result.status).toBe("success");
+    expect(getCounts(result)).toEqual([1060864, 962560, 212]);
+  });
+
   it("grows the fingerprint table that workers share while they expand a level", async () => {
     const result = await tlaTs.check({
       source:

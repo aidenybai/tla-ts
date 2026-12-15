@@ -11304,19 +11304,15 @@ export interface TypedChunk {
   count: number;
   depth: number;
   bytes: Uint8Array<SharedArrayBuffer>;
-  byteLength: number;
-  recycledRecords?: Int32Array<SharedArrayBuffer>;
-  recycledBytes?: Uint8Array<SharedArrayBuffer>;
+  recycledRecords: Int32Array<SharedArrayBuffer> | undefined;
+  recycledBytes: Uint8Array<SharedArrayBuffer> | undefined;
 }
 
 export interface TypedChunkResult {
   first: number;
-  worker: number;
   isFailed: boolean;
   records: Int32Array<SharedArrayBuffer>;
-  recordLength: number;
   bytes: Uint8Array<SharedArrayBuffer>;
-  byteLength: number;
   inputBytes: Uint8Array<SharedArrayBuffer>;
 }
 
@@ -11344,7 +11340,7 @@ const pushSharedWord = (
   words.data[words.size++] = word;
 };
 
-export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition = 0) => {
+export const createChunkExpander = (worker: TypedWorkerProgram) => {
   const level = { value: 1 };
   const recPools: RecPool[] = [];
   const compiled: CompiledSpec = runSource(worker.code, level, recPools);
@@ -11353,8 +11349,6 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools);
   const scratch = createArena();
   const hash = new Int32Array(2);
-  const freeRecords: Int32Array<SharedArrayBuffer>[] = [];
-  const freeBytes: Uint8Array<SharedArrayBuffer>[] = [];
   const records = { data: new Int32Array(new SharedArrayBuffer(1 << 14)), size: 0 };
   const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 16)), size: 0 };
   const sent: HashSetTable = {
@@ -11422,11 +11416,9 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     pushSharedWord(records, hash[1]);
   };
   const expand = (chunk: TypedChunk): TypedChunkResult => {
-    if (chunk.recycledRecords !== undefined) freeRecords.push(chunk.recycledRecords);
-    if (chunk.recycledBytes !== undefined) freeBytes.push(chunk.recycledBytes);
-    records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 14));
+    records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 14));
     records.size = 0;
-    bytes.data = freeBytes.pop() ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
+    bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
     bytes.size = 0;
     isFailed = false;
     const cursor = { data: chunk.bytes, position: 0 };
@@ -11455,12 +11447,9 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     }
     return {
       first: chunk.first,
-      worker: workerPosition,
       isFailed,
       records: records.data,
-      recordLength: records.size,
       bytes: bytes.data,
-      byteLength: bytes.size,
       inputBytes: chunk.bytes,
     };
   };
@@ -11980,24 +11969,11 @@ const search = (
     const levelStarts =
       first < level.end && level.end < statistics.distinct ? [first, level.end] : [first];
     const chunks = new Map<number, number>();
-    const freeInputs: Uint8Array<SharedArrayBuffer>[] = [];
-    const recycledOutputs = Array.from(
-      { length: active.count },
-      (): { records: Int32Array<SharedArrayBuffer>; bytes: Uint8Array<SharedArrayBuffer> }[] => [],
-    );
+    const freeChunks: TypedChunkResult[] = [];
     let base = first;
     let dispatched = first;
     let dispatchLevel = 0;
     let recycled = reader.page;
-    const takeInput = (byteLength: number) => {
-      let buffer = freeInputs.pop();
-      if (buffer === undefined || buffer.length < byteLength) {
-        let capacity = 1 << 14;
-        while (capacity < byteLength) capacity *= 2;
-        buffer = new Uint8Array(new SharedArrayBuffer(capacity));
-      }
-      return buffer;
-    };
     const dispatch = (isForced: boolean) => {
       while (dispatched < statistics.distinct && chunks.size < MAXIMUM_UNMERGED_CHUNKS) {
         let worker = 0;
@@ -12036,20 +12012,22 @@ const search = (
               ? keys.size
               : keys.ends[chunkPage];
         const byteLength = byteEnd - byteStart;
-        const inputBytes = takeInput(byteLength);
+        const buffers = freeChunks.pop();
+        let inputBytes = buffers?.inputBytes;
+        if (inputBytes === undefined || inputBytes.length < byteLength) {
+          let capacity = 1 << 14;
+          while (capacity < byteLength) capacity *= 2;
+          inputBytes = new Uint8Array(new SharedArrayBuffer(capacity));
+        }
         inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
-        const recycledOutput = recycledOutputs[worker].pop();
         active.send(worker, {
           kind: "chunk",
           first: dispatched,
           count: end - dispatched,
           depth: startDepth + dispatchLevel,
           bytes: inputBytes,
-          byteLength,
-          ...(recycledOutput !== undefined && {
-            recycledRecords: recycledOutput.records,
-            recycledBytes: recycledOutput.bytes,
-          }),
+          recycledRecords: buffers?.records,
+          recycledBytes: buffers?.bytes,
         });
         chunks.set(dispatched, end);
         dispatched = end;
@@ -12061,12 +12039,8 @@ const search = (
       const chunkEnd = chunks.get(merged);
       if (chunkEnd === undefined) break;
       const result = active.receive(merged, () => dispatch(false));
+      if (result.isFailed) break;
       chunks.delete(merged);
-      freeInputs.push(result.inputBytes);
-      if (result.isFailed) {
-        recycledOutputs[result.worker].push({ records: result.records, bytes: result.bytes });
-        break;
-      }
       const records = result.records;
       const bytes = result.bytes;
       let record = 0;
@@ -12115,7 +12089,7 @@ const search = (
           );
         }
       }
-      recycledOutputs[result.worker].push({ records: result.records, bytes: result.bytes });
+      freeChunks.push(result);
       merged = chunkEnd;
       if (merged - base > starts.size >> 1) {
         starts.data.copyWithin(0, merged - base, starts.size);
