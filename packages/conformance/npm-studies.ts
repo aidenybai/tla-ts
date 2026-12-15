@@ -271830,4 +271830,256 @@ index 1a37fc0db..208c54952 100644
  // The wrapping limit applies to total string length, including newlines.
 `,
   },
+  {
+    name: "dayjs-range-old",
+    version: "1.11.23",
+    file: "src/index.js",
+    line: 71,
+    project: "dayjs",
+    slug: "dayjs-out-of-range-iso",
+    title: "month 13 and hour 25 are accepted in an ISO string and silently shift the date",
+    summary:
+      "`dayjs('2024-13-01').isValid()` is true and the value formats as `2025-01-01`, and `dayjs('2024-01-01T25:00')` becomes the next day at one o'clock, because the parsed fields are handed to the `Date` constructor, which normalises them instead of rejecting them. A service that validates a submitted timestamp with `isValid()` stores an instant the client never sent, and accepts strings that V8, moment, date-fns and Python all reject. No CVE covers 1.11.23.",
+    example:
+      "the record parses eight out-of-range strings and seven ordinary ones. On 1.11.23 every out-of-range string is valid and shifted; with the record's patch all eight are invalid while the seven ordinary strings keep their instants, including the day-of-month rollover of `2024-02-30` and the `24:00` spelling.",
+    cause:
+      "the ISO pattern captures month, day, hour, minute and second without any range constraint and passes them straight to `Date`, whose normalisation turns month 13 into the next January, day 00 into the previous month's last day and 25:00 into the next day. The patch checks the fields before construction and returns an invalid date when one is out of range, keeping the rollover for a day that only overflows the month.",
+    action: "ReadDateString()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "noOutOfRangeDateAccepted",
+    property:
+      "the record parses eight out-of-range strings and seven ordinary ones, and `noOutOfRangeDateAccepted` requires every out-of-range string to be invalid while the ordinary ones keep their instants.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadDateString>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadDateString = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const noOutOfRangeDateAccepted = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import dayjs from "./module.js";
+
+const outOfRange = [
+  "2024-13-01",
+  "2024-00-10",
+  "2024-01-00",
+  "2024-01-32",
+  "2024-01-01T25:00",
+  "2024-01-01T00:60",
+  "2024-01-01T00:00:60",
+  "2024-01-01T24:00:01",
+];
+
+const sameInstantAsLocalDate = [
+  ["2024-02-29", new Date(2024, 1, 29)],
+  ["2024-02-30", new Date(2024, 1, 30)],
+  ["2024-01-01T24:00", new Date(2024, 0, 2)],
+  ["2024-01-01T23:59:59", new Date(2024, 0, 1, 23, 59, 59)],
+  ["20240131", new Date(2024, 0, 31)],
+  ["2024-1-1", new Date(2024, 0, 1)],
+  ["2024-12-31T12:34:56.789", new Date(2024, 11, 31, 12, 34, 56, 789)],
+];
+
+const leaked = outOfRange.some((text) => dayjs(text).isValid());
+const fixed = outOfRange.every((text) => !dayjs(text).isValid());
+const controls = sameInstantAsLocalDate.every(
+  ([text, expected]) => dayjs(text).isValid() && +dayjs(text) === +expected,
+);
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 061ade1..bc23f3a 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -70,10 +70,17 @@ const parseDate = (cfg) => {
+     if (d) {
+-      const m = d[2] - 1 || 0
++      const month = d[2] === undefined ? 1 : +d[2]
++      const day = d[3] ? +d[3] : 1
++      const hour = d[4] ? +d[4] : 0
++      const minute = d[5] ? +d[5] : 0
++      const second = d[6] ? +d[6] : 0
+       const ms = (d[7] || '0').substring(0, 3)
++      if (month < 1 || month > 12 || day < 1 || day > 31
++        || hour > 24 || minute > 59 || second > 59
++        || (hour === 24 && (minute || second || +ms))) {
++        return new Date(NaN)
++      }
+       if (utc) {
+-        return new Date(Date.UTC(d[1], m, d[3]
+-          || 1, d[4] || 0, d[5] || 0, d[6] || 0, ms))
++        return new Date(Date.UTC(d[1], month - 1, day, hour, minute, second, ms))
+       }
+-      return new Date(d[1], m, d[3]
+-        || 1, d[4] || 0, d[5] || 0, d[6] || 0, ms)
++      return new Date(d[1], month - 1, day, hour, minute, second, ms)
+     }
+`,
+  },
+  {
+    name: "bignumber-hang-old",
+    version: "11.1.5",
+    file: "bignumber.js",
+    line: 2857,
+    project: "bignumber.js",
+    slug: "bignumber-tofraction-floor-loop",
+    title: "toFraction never returns when the rounding mode is round floor",
+    summary:
+      "under `BigNumber.config({ ROUNDING_MODE: ROUND_FLOOR })` every call to `toFraction` loops forever, including `new BigNumber(1).toFraction()`, for any finite value and any maximum denominator. A handler that converts an attacker-supplied decimal amount to a fraction blocks the event loop and pins a core until the process is killed, while the same call returns instantly under the default rounding mode. No CVE covers 11.1.5.",
+    example:
+      "the record asks a child process to convert `0.5` to a fraction after setting the rounding mode, and kills it after four seconds, then checks seven ordinary conversions. On 11.1.5 the child never prints and is killed; with the record's patch it prints `1/2`, and the seven ordinary conversions keep their results.",
+    cause:
+      "the continued-fraction loop only exits when the denominator compares greater than the limit, and under floor rounding the final remainder is a negative zero, so the next division yields minus infinity, the comparison yields null and the exit test never holds. The patch also stops when the remaining denominator is zero, which is when the fraction has become exact.",
+    action: "ToFraction()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "toFractionTerminates",
+    property:
+      "the record converts one value under floor rounding in a child process and seven ordinary values, and `toFractionTerminates` requires the child to answer with the exact fraction while the other conversions keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ToFraction>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "dist/bignumber.mjs",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ToFraction = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const toFractionTerminates = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import BigNumber from "./module.js";
+import { execFileSync } from "node:child_process";
+import { writeFileSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const probePath = fileURLToPath(new URL("./probe-floor.mjs", import.meta.url));
+const moduleUrl = new URL("./module.js", import.meta.url).href;
+
+writeFileSync(
+  probePath,
+  "import BigNumber from " + JSON.stringify(moduleUrl) + ";\\n" +
+    "BigNumber.set({ ROUNDING_MODE: BigNumber.ROUND_FLOOR });\\n" +
+    "const fraction = new BigNumber(0.5).toFraction();\\n" +
+    "console.log(fraction[0].toString() + \\"/\\" + fraction[1].toString());\\n",
+);
+
+let leaked = false;
+let fixed = false;
+
+try {
+  const printed = execFileSync(process.execPath, [probePath], {
+    timeout: 4000,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+  fixed = printed === "1/2";
+  leaked = !fixed;
+} catch (error) {
+  leaked = true;
+}
+
+rmSync(probePath, { force: true });
+
+const expected = [
+  ["0.5", undefined, "1/2"],
+  ["-0.75", undefined, "-3/4"],
+  ["0.1", undefined, "1/10"],
+  ["1e-10", undefined, "1/10000000000"],
+  ["123456789", undefined, "123456789/1"],
+  ["3.5", undefined, "7/2"],
+  ["0.333", "10", "1/3"],
+];
+
+const controls = expected.every(([value, limit, text]) => {
+  const fraction = new BigNumber(value).toFraction(limit);
+  return fraction[0].toString() + "/" + fraction[1].toString() === text;
+});
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/bignumber.js b/bignumber.js
+index d36a4a9..0fa0052 100644
+--- a/bignumber.js
++++ b/bignumber.js
+@@ -2856,3 +2856,3 @@ function clone(configObject) {
+ 
+-    for (; ;)  {
++    for (; d.c[0];)  {
+       q = div(n, d, 0, 1);
+diff --git a/dist/bignumber.cjs b/dist/bignumber.cjs
+index ebd6709..875720c 100644
+--- a/dist/bignumber.cjs
++++ b/dist/bignumber.cjs
+@@ -2856,3 +2856,3 @@ function clone(configObject) {
+ 
+-    for (; ;)  {
++    for (; d.c[0];)  {
+       q = div(n, d, 0, 1);
+diff --git a/dist/bignumber.js b/dist/bignumber.js
+index ed1fbd0..2bb5dc6 100644
+--- a/dist/bignumber.js
++++ b/dist/bignumber.js
+@@ -2857,3 +2857,3 @@ function clone(configObject) {
+ 
+-    for (; ;)  {
++    for (; d.c[0];)  {
+       q = div(n, d, 0, 1);
+diff --git a/dist/bignumber.mjs b/dist/bignumber.mjs
+index 6b706a7..12f1017 100644
+--- a/dist/bignumber.mjs
++++ b/dist/bignumber.mjs
+@@ -2856,3 +2856,3 @@ function clone(configObject) {
+ 
+-    for (; ;)  {
++    for (; d.c[0];)  {
+       q = div(n, d, 0, 1);
+`,
+  },
 ];

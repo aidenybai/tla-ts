@@ -1048,5 +1048,15 @@
     "name": "graphql-print-old",
     "repository": "https://github.com/graphql/graphql-js.git",
     "commit": "a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6"
+  },
+  {
+    "name": "dayjs-range-old",
+    "repository": "https://github.com/iamkun/dayjs.git",
+    "commit": "4549b8d03307891143e8a50d39fcdab1f16f77cf"
+  },
+  {
+    "name": "bignumber-hang-old",
+    "repository": "https://github.com/MikeMcl/bignumber.js.git",
+    "commit": "275cd85181041d7b6bebf8ef9b70ee0b1bf056b0"
   }
 ]
