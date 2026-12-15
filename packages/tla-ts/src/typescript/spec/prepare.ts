@@ -456,9 +456,11 @@ const prepareModules = (
         }),
       ),
     };
-    const definitions = isRuntime
-      ? createModuleView(valued)(valued.module.definitions.map((definition) => definition.name))
-          .module.definitions
+    const viewTables = isRuntime ? getViewTables(valued) : undefined;
+    const definitions = viewTables
+      ? createModuleView({ ...valued, viewTables })(
+          valued.module.definitions.map((definition) => definition.name),
+        ).module.definitions
       : valued.module.definitions;
     return {
       ...valued,
@@ -466,7 +468,7 @@ const prepareModules = (
       letOwners,
       hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
       hasRuntimeVariables: /\b(?:TLCGet|Trace|CounterExample)\b/.test(valued.text),
-      viewTables: isRuntime ? getViewTables(valued) : undefined,
+      viewTables,
     };
   });
 };
