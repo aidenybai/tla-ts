@@ -260350,4 +260350,111 @@ index 001ca93..f313bbf 100644
    Object.keys(pathValue).forEach((cookieName, i, cookieNames) => {
 `,
   },
+  {
+    name: "follow-redirects-old",
+    version: "1.14.6",
+    file: "index.js",
+    line: 394,
+    project: "follow-redirects",
+    slug: "follow-redirects-cookie-cross-domain",
+    title: "a redirect to another host still carried the original Cookie header",
+    summary:
+      "the redirect handler stripped `Authorization` across hosts but not `Cookie`, so a 302 from `127.0.0.1` to `localhost` sent the caller's session cookie to the other origin (CVE-2022-0155).",
+    example:
+      "upstream's regression test redirects `http://127.0.0.1:3000/a` to `http://localhost:3000/b` with a `Cookie` header set. In 1.14.6 the second request still carries `cookie: session=secret`, because only `/^authorization$/i` was removed when the host changed; in 1.14.7 the header is gone. A redirect within the same host still carries it, which the test checks too.",
+    cause:
+      "the cross-domain header filter listed one header. The fix adds `cookie` to the same expression, as upstream commit 8b347cb and release 1.14.7 do, so both confidential headers are dropped when the host changes and kept otherwise.",
+    action: "followRedirect()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "dropsCookie",
+    property:
+      "the record runs two requests through a local server with `Cookie: session=secret`. One is redirected from `127.0.0.1` to `localhost`, the other within the same host, and `dropsCookie` requires the cross-host request to arrive without the cookie while the same-host one still has it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ sameHost = TRUE
+
+State 2: <followRedirect>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ sameHost = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let sameHost = true;
+
+export const followRedirect = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  sameHost = outputs.sameHost === true;
+};
+
+export const dropsCookie = () => !tested || (!leaked && sameHost);`,
+    record: `import http from "node:http";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const followRedirects = require("./package/index.js").http;
+
+let port = 0;
+const server = http.createServer((request, response) => {
+  if (request.url === "/cross") {
+    response.writeHead(302, { location: \`http://localhost:\${port}/done\` });
+    response.end();
+    return;
+  }
+  if (request.url === "/same") {
+    response.writeHead(302, { location: "/done" });
+    response.end();
+    return;
+  }
+  response.end(JSON.stringify(request.headers));
+});
+
+const get = (path) =>
+  new Promise((resolve, reject) => {
+    followRedirects
+      .get(
+        { host: "127.0.0.1", port, path, headers: { cookie: "session=secret" } },
+        (response) => {
+          let body = "";
+          response.on("data", (chunk) => (body += chunk));
+          response.on("end", () => resolve(JSON.parse(body)));
+        },
+      )
+      .on("error", reject);
+  });
+
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+port = server.address().port;
+
+const crossed = await get("/cross");
+const stayed = await get("/same");
+server.close();
+
+console.log(
+  JSON.stringify({
+    leaked: crossed.cookie === "session=secret",
+    sameHost: stayed.cookie === "session=secret",
+  }),
+);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 6f0c238..ecb05f7 100644
+--- a/index.js
++++ b/index.js
+@@ -394,5 +394,5 @@ RedirectableRequest.prototype._processResponse = function (response) {
+ 
+-    // Drop the Authorization header if redirecting to another domain
++    // Drop the confidential headers when redirecting to another domain
+     if (!(redirectUrlParts.host === currentHost || isSubdomainOf(redirectUrlParts.host, currentHost))) {
+-      removeMatchingHeaders(/^authorization$/i, this._options.headers);
++      removeMatchingHeaders(/^(?:authorization|cookie)$/i, this._options.headers);
+     }
+`,
+  },
 ];
