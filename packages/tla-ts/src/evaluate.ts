@@ -14,6 +14,7 @@ import {
   type Declaration,
   type Definition,
   type Expression,
+  type FunctionConstructionExpression,
   type FunctionDefinition,
   type NumberExpression,
   type OperatorParam,
@@ -163,9 +164,7 @@ import {
   toFunctionRecord,
   updateFunction,
   valuesEqual,
-  type CostModel,
   type FilteredSetValue,
-  type LazyFunctionSource,
   type LazyFunctionValue,
   type ObjectValue,
   type OperatorValue,
@@ -1212,28 +1211,46 @@ const withAppliedScope = (
   isPrimed: context.isPrimed,
 });
 
-const createLazyFunction = (
-  domain: Value,
-  compute: (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) => Value,
-  source: LazyFunctionSource | undefined,
-  boundTupleLengths: (number | undefined)[] | undefined,
-  costModel: CostModel | undefined,
-  isApplicationObserved: boolean,
+const getLazyFunctionBuilder = (
+  expression: FunctionDefinition | FunctionConstructionExpression,
+  template: LazyFunctionTemplate | undefined,
+  isVaryingBody: boolean,
 ) => {
-  const self: LazyFunctionValue = {
-    kind: "LazyFunction",
-    domain,
-    source,
-    boundTupleLengths,
-    isApplicationObserved,
-    apply: isApplicationObserved
-      ? (argument, isKeepLazy) => {
-          stopFirstAttempt();
-          return compute(argument, self, isKeepLazy);
-        }
-      : (argument, isKeepLazy) => compute(argument, self, isKeepLazy),
+  const bounds = expression.bounds;
+  const isDefinition = expression.kind === "Function";
+  const sharedLengths = isDefinition ? undefined : getBoundTupleLengths(bounds);
+  return (
+    environment: Environment,
+    domain: Value,
+    compute: (argument: Value, self: LazyFunctionValue, isKeepLazy: boolean | undefined) => Value,
+  ) => {
+    const coverage = environment.coverage;
+    const node = coverage && !environment.callStack ? coverage.current : -1;
+    const bodyNode = isDefinition && environment.runtime.version === "1.7.4" ? -1 : node;
+    const frames = coverage && getCoverageFrames(coverage);
+    const source = getLazyFunctionSource(template, bounds, domain);
+    const boundTupleLengths = isDefinition ? getBoundTupleLengths(bounds) : sharedLengths;
+    const costModel = getCostModel(coverage, node, bounds, domain);
+    const isApplicationObserved = isVaryingBody || coverage !== undefined;
+    const self: LazyFunctionValue = {
+      kind: "LazyFunction",
+      domain,
+      source,
+      boundTupleLengths,
+      isApplicationObserved,
+      apply: isApplicationObserved
+        ? (argument, isKeepLazy) => {
+            stopFirstAttempt();
+            return !coverage || (coverage.current === bodyNode && !frames)
+              ? compute(argument, self, isKeepLazy)
+              : runInCoverageFrames(coverage, bodyNode, frames, () =>
+                  compute(argument, self, isKeepLazy),
+                );
+          }
+        : (argument, isKeepLazy) => compute(argument, self, isKeepLazy),
+    };
+    return costModel ? Object.assign(self, { costModel }) : self;
   };
-  return costModel ? Object.assign(self, { costModel }) : self;
 };
 
 const getBoundTupleLengths = (bounds: Bound[]) =>
@@ -1277,64 +1294,44 @@ const getCostModel = (
   };
 };
 
-const createRecursiveFunction = (
+const getRecursiveEvaluator = (
   definition: FunctionDefinition,
-  context: Context,
-  domain: Value,
-  isVaryingBody: boolean,
-): RebindableLazyFunction => {
-  const compute = (argument: Value, self: Value, isKeepLazy: boolean | undefined) =>
-    evaluate(
-      definition.body,
-      withAppliedScope(
-        context,
-        bindArgument(definition.bounds, bindSelf(undefined, definition.name, self), argument),
-        isKeepLazy,
-      ),
-    );
-  const coverage = context.environment.coverage;
-  const node = coverage && !context.environment.callStack ? coverage.current : -1;
-  const bodyNode = context.environment.runtime.version === "1.7.4" ? -1 : node;
-  const frames = coverage && getCoverageFrames(coverage);
-  const functionValue = createLazyFunction(
-    domain,
-    coverage
-      ? (argument, self, isKeepLazy) =>
-          coverage.current === bodyNode && !frames
-            ? compute(argument, self, isKeepLazy)
-            : runInCoverageFrames(coverage, bodyNode, frames, () =>
-                compute(argument, self, isKeepLazy),
-              )
-      : compute,
-    getLazyFunctionSource(
-      getLazyFunctionTemplate(definition.bounds, definition.body),
-      definition.bounds,
-      domain,
-    ),
-    getBoundTupleLengths(definition.bounds),
-    getCostModel(coverage, node, definition.bounds, domain),
-    isVaryingBody || coverage !== undefined,
-  );
-  keepLambda({
-    value: functionValue,
-    bounds: definition.bounds,
-    body: definition.body,
-    scope: bindSelf(undefined, definition.name, functionValue),
-    construction: undefined,
-    context,
-  });
-  return Object.assign(functionValue, {
-    rebind: (tracing: Environment) => {
-      const rebound = createRecursiveFunction(
-        definition,
-        { ...context, environment: tracing },
-        functionValue.domain,
-        isVaryingBody,
+  environment: Environment,
+): Evaluator => {
+  const isVaryingBody = isBodyVarying([definition.body], definition.body, environment);
+  const template = getLazyFunctionTemplate(definition.bounds, definition.body);
+  const build = getLazyFunctionBuilder(definition, template, isVaryingBody);
+  const createRecursiveFunction = (context: Context, domain: Value): RebindableLazyFunction => {
+    const compute = (argument: Value, self: Value, isKeepLazy: boolean | undefined) =>
+      evaluate(
+        definition.body,
+        withAppliedScope(
+          context,
+          bindArgument(definition.bounds, bindSelf(undefined, definition.name, self), argument),
+          isKeepLazy,
+        ),
       );
-      rebound.enumerated = functionValue.enumerated;
-      return rebound;
-    },
-  });
+    const functionValue = build(context.environment, domain, compute);
+    keepLambda({
+      value: functionValue,
+      bounds: definition.bounds,
+      body: definition.body,
+      scope: bindSelf(undefined, definition.name, functionValue),
+      construction: undefined,
+      context,
+    });
+    return Object.assign(functionValue, {
+      rebind: (tracing: Environment) => {
+        const rebound = createRecursiveFunction(
+          { ...context, environment: tracing },
+          functionValue.domain,
+        );
+        rebound.enumerated = functionValue.enumerated;
+        return rebound;
+      },
+    });
+  };
+  return (context) => createRecursiveFunction(context, getBoundsDomain(definition.bounds, context));
 };
 
 const toStartupValue = (definition: Definition, value: Value): Value => {
@@ -1371,14 +1368,7 @@ const compileDefinitionBody = (
   if (definition.kind !== "Function") return getEntry(definition.body, environment);
   const construction = getFunctionConstruction(definition);
   if (!definition.isSelfReferential) return getEntry(construction, environment);
-  const isVaryingBody = isBodyVarying([definition.body], definition.body, environment);
-  const evaluator: Evaluator = (context) =>
-    createRecursiveFunction(
-      definition,
-      context,
-      getBoundsDomain(definition.bounds, context),
-      isVaryingBody,
-    );
+  const evaluator = getRecursiveEvaluator(definition, environment);
   const coverage = environment.coverage;
   return coverage ? countEvaluator(construction, evaluator, coverage) : evaluator;
 };
@@ -4032,9 +4022,8 @@ export const getFunctionBuilder = (
       : createFunction(pairs);
   };
   const template = getLazyFunctionTemplate(bounds, expression.body);
-  const boundTupleLengths = getBoundTupleLengths(bounds);
+  const buildLazy = getLazyFunctionBuilder(expression, template, isVaryingBody);
   const bodyNames = getScopeNames(expression.body);
-  const isApplicationObserved = isVaryingBody || coverage !== undefined;
   const name = expression.definition?.isSelfReferential ? expression.definition.name : undefined;
   const createLazy = (domain: Value, context: Context) => {
     const outer = trimScope(context.scope, bodyNames);
@@ -4042,23 +4031,7 @@ export const getFunctionBuilder = (
     let scope = outer;
     const compute = (argument: Value, _self: LazyFunctionValue, isKeepLazy: boolean | undefined) =>
       body(withAppliedScope(lambdaContext, bindArgument(bounds, scope, argument), isKeepLazy));
-    const node = coverage && !environment.callStack ? coverage.current : -1;
-    const frames = coverage && getCoverageFrames(coverage);
-    const value = createLazyFunction(
-      domain,
-      coverage
-        ? (argument, self, isKeepLazy) =>
-            node === coverage.current && !frames
-              ? compute(argument, self, isKeepLazy)
-              : runInCoverageFrames(coverage, node, frames, () =>
-                  compute(argument, self, isKeepLazy),
-                )
-        : compute,
-      getLazyFunctionSource(template, bounds, domain),
-      boundTupleLengths,
-      getCostModel(coverage, node, bounds, domain),
-      isApplicationObserved,
-    );
+    const value = buildLazy(environment, domain, compute);
     if (name !== undefined) scope = bindSelf(outer, name, value);
     return keepLambda({
       value,
