@@ -7,6 +7,7 @@ import { getLineMarks } from "../../../website/src/lib/line-marks";
 import { fillRoot } from "../../../website/src/lib/page-html";
 import {
   getExploredSearch,
+  getSearch,
   getTraceSearch,
   type Search,
   type SearchState,
@@ -168,6 +169,50 @@ describe("property: line marks", () => {
       );
     }),
   );
+});
+
+describe("the website reads TLC state graphs", () => {
+  const readGraph = (name: string) =>
+    fileSystem.readFileSync(
+      new URL(`../fixtures/state-graph/${name}.dot`, import.meta.url),
+      "utf8",
+    );
+
+  it("lists the first path to the WaterJugs violation in discovery order", () => {
+    const graph = getSearch(readGraph("WaterJugs"), "large = 4, small = 3", () => undefined);
+    expect(graph.checkedStates).toHaveLength(14);
+    expect(graph.edges).toHaveLength(42);
+    expect(graph.listedStates).toBe(graph.states);
+    expect(graph.states.map((state) => state.text)).toEqual([
+      "large = 0, small = 0",
+      "large = 5, small = 0",
+      "large = 2, small = 3",
+      "large = 2, small = 0",
+      "large = 0, small = 2",
+      "large = 5, small = 2",
+      "large = 4, small = 3",
+    ]);
+    expect(graph.states.at(-1)).toBe(graph.checkedStates.at(-1));
+  });
+
+  it("keeps both Mutex roots and the rails for unfinished sibling branches", () => {
+    const graph = getSearch(readGraph("Mutex"), undefined, () => undefined);
+    expect(graph.states.map((state) => state.call)).toEqual([
+      undefined,
+      undefined,
+      "Request(0)",
+      "Request(1)",
+    ]);
+    expect(graph.states[2].variables[0].value).toBe('(0 :> "waiting" @@ 1 :> "idle")');
+    const rows = getGraphRows(graph).rows;
+    expect(rows.map((row) => graph.checkedStates.indexOf(row.state))).toEqual([
+      0, 2, 4, 8, 5, 3, 6, 9, 7, 1,
+    ]);
+    expect(rows[3].rails).toEqual([0, 1]);
+    expect(rows[4].rails).toEqual([0]);
+    expect(rows[5].rails).toEqual([]);
+    expect(getExploredSearch(graph).edges).toHaveLength(8);
+  });
 });
 
 describe("property: search", () => {

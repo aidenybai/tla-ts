@@ -21,33 +21,31 @@ export const getGraphRows = (search: Search) => {
       finders.set(edge.toId, edge.fromId);
     }
   }
-  const childrenById = new Map<string, SearchState[]>();
-  const roots = states.filter((state) => {
+  const childrenById = Map.groupBy(states, (state) => {
     const parentId = state.parentId ?? finders.get(state.id);
-    if (parentId === undefined || !indexes.has(parentId)) return true;
-    childrenById.set(parentId, [...(childrenById.get(parentId) ?? []), state]);
-    return false;
+    return parentId !== undefined && indexes.has(parentId) ? parentId : undefined;
   });
+  const roots = childrenById.get(undefined) ?? [];
   const rows: GraphRow[] = [];
   const pending: GraphRow[] = roots
     .map((state): GraphRow => ({ state, depth: 0, link: "root", rails: [], hasNextSibling: false }))
-    .toReversed();
+    .reverse();
   for (let row = pending.pop(); row !== undefined; row = pending.pop()) {
     rows.push(row);
-    const children = childrenById.get(row.state.id) ?? [];
-    const rails =
-      row.link === "branch" && row.hasNextSibling ? [...row.rails, row.depth - 1] : row.rails;
-    pending.push(
-      ...children
-        .map((state, index): GraphRow => ({
-          state,
-          depth: children.length === 1 ? row.depth : row.depth + 1,
-          link: children.length === 1 ? "chain" : "branch",
-          rails,
-          hasNextSibling: index < children.length - 1,
-        }))
-        .toReversed(),
-    );
+    const children = childrenById.get(row.state.id);
+    if (children === undefined) continue;
+    const rails = row.hasNextSibling ? [...row.rails, row.depth - 1] : row.rails;
+    const end = pending.length + children.length;
+    pending.length = end;
+    for (let index = 0; index < children.length; index++) {
+      pending[end - index - 1] = {
+        state: children[index],
+        depth: children.length === 1 ? row.depth : row.depth + 1,
+        link: children.length === 1 ? "chain" : "branch",
+        rails,
+        hasNextSibling: index < children.length - 1,
+      };
+    }
   }
   return {
     rows,
