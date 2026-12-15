@@ -203,6 +203,11 @@ impl PartialEq for Type {
     }
 }
 
+enum PathStep {
+    Field(Value),
+    Key(Compiled<Value>),
+}
+
 enum Code {
     Scalar(Scalar, Compiled<i32>),
     Tuple(usize, Compiled<Tuple>),
@@ -1472,6 +1477,50 @@ impl<'e> Compiler<'e> {
         }
     }
 
+    fn compile_path(&mut self, node: &'static Node, scope: &mut Scope, body: &Rc<Body>) -> Option<Code> {
+        let mut parts = vec![];
+        let mut current = node;
+        let (root, is_primed) = loop {
+            match &get_unhoisted(current).kind {
+                NodeKind::FieldAccess { record, field } => {
+                    parts.push(Err(field));
+                    current = record;
+                }
+                NodeKind::FunctionApplication { function, argument } => {
+                    parts.push(Ok(&**argument));
+                    current = function;
+                }
+                NodeKind::Variable(index) => break (*index, false),
+                NodeKind::Prime(inner) if self.target != Target::Action && !self.is_primed => match get_unhoisted(inner).kind {
+                    NodeKind::Variable(index) => break (index, true),
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        };
+        if !matches!(self.variables.get(root)?, Some(Type::Value)) {
+            return None;
+        }
+        let mut steps = Vec::with_capacity(parts.len());
+        for part in parts.into_iter().rev() {
+            steps.push(match part {
+                Ok(argument) => PathStep::Key(self.compile_value(argument, scope, body)?),
+                Err(field) => PathStep::Field(field.clone()),
+            });
+        }
+        Some(Code::Value(Box::new(move |frame| {
+            let state = if is_primed { frame.primed } else { frame.state };
+            let mut current = &state[root];
+            for step in &steps {
+                current = match step {
+                    PathStep::Field(field) => apply_function_ref(current, field).map_err(|_| Deopt)?,
+                    PathStep::Key(key) => apply_function_like_tlc(current, &key(frame)?).map_err(|_| Deopt)?,
+                };
+            }
+            Ok(current.clone())
+        })))
+    }
+
     fn compile_application(&mut self, function: &'static Node, argument: &'static Node, scope: &mut Scope, body: &Rc<Body>) -> Option<Code> {
         let variable = match &function.kind {
             NodeKind::Variable(index) => Some((*index, false)),
@@ -1549,7 +1598,9 @@ impl<'e> Compiler<'e> {
     fn compile_equality(&mut self, left: &'static Node, right: &'static Node, scope: &mut Scope, body: &Rc<Body>) -> Option<Compiled<i32>> {
         if let (NodeKind::Prime(primed), NodeKind::Except { function, updates }) = (&get_unhoisted(left).kind, &get_unhoisted(right).kind) {
             if let (NodeKind::Variable(target), NodeKind::Variable(source), true, false) = (&primed.kind, &get_unhoisted(function).kind, self.target != Target::Action, self.is_primed) {
-                return self.compile_except_equality(*target, *source, updates, scope, body);
+                if let Some(equal) = self.compile_except_equality(*target, *source, updates, scope, body) {
+                    return Some(equal);
+                }
             }
         }
         if let Some(equal) = self.compile_function_constant_equality(left, right).or_else(|| self.compile_function_constant_equality(right, left)) {
@@ -2577,7 +2628,10 @@ impl<'e> Compiler<'e> {
                     }),
                 ))
             }
-            NodeKind::FunctionApplication { function, argument } => self.compile_application(function, argument, scope, body),
+            NodeKind::FunctionApplication { function, argument } => match self.compile_path(node, scope, body) {
+                Some(code) => Some(code),
+                None => self.compile_application(function, argument, scope, body),
+            },
             NodeKind::RecordSet { names, values } => {
                 let mut compiled = Vec::with_capacity(values.len());
                 for value in values.iter() {
@@ -2599,6 +2653,7 @@ impl<'e> Compiler<'e> {
                     Ok(create_lazy(LazyKind::FunctionSet(domain, range(frame)?)))
                 })))
             }
+            NodeKind::FieldAccess { .. } if let Some(code) = self.compile_path(node, scope, body) => Some(code),
             NodeKind::FieldAccess { record, field } => match self.compile(record, scope, body, None)? {
                 Code::Value(record) => {
                     let field = field.clone();

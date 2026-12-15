@@ -695,6 +695,29 @@ pub fn sort_like_tlc(elements: &[Value]) -> CheckResult<Vec<Value>> {
     Ok(sorted)
 }
 
+// TLC's ValueVec#search: binary search with the element as compareTo's receiver in a normalized set, else equals in stored order with the set's element as receiver.
+pub fn search_like_tlc(elements: &[Value], element: &Value, is_normalized: bool) -> CheckResult<bool> {
+    if !is_normalized {
+        for item in elements {
+            if is_equal_like_tlc(item, element)? {
+                return Ok(true);
+            }
+        }
+        return Ok(false);
+    }
+    let mut low = 0;
+    let mut high = elements.len();
+    while low < high {
+        let middle = low + ((high - low) >> 1);
+        match compare_like_tlc(element, &elements[middle])? {
+            Ordering::Equal => return Ok(true),
+            Ordering::Less => high = middle,
+            Ordering::Greater => low = middle + 1,
+        }
+    }
+    Ok(false)
+}
+
 fn compare_like_tlc(left: &Value, right: &Value) -> CheckResult<Ordering> {
     match compare_values(left, right) {
         Err(error) if error.kind != CheckErrorKind::Evaluation => compare_exactly(left, right),
@@ -2000,6 +2023,7 @@ pub struct Interner {
     strings: RefCell<FxHashMap<&'static str, Rc<StringValue>>>,
     model_values: RefCell<FxHashMap<String, Rc<ModelValue>>>,
     tuple_domains: RefCell<Vec<Rc<Vec<Value>>>>,
+    boolean_set: Rc<Vec<Value>>,
 }
 
 impl Interner {
@@ -2013,7 +2037,16 @@ impl Interner {
             strings: RefCell::new(FxHashMap::default()),
             model_values: RefCell::new(FxHashMap::default()),
             tuple_domains: RefCell::new(vec![]),
+            boolean_set: Rc::new(vec![Value::Bool(false), Value::Bool(true)]),
         }
+    }
+
+    pub fn create_boolean_set(&self) -> Value {
+        Value::Set(self.boolean_set.clone())
+    }
+
+    pub fn is_boolean_set(&self, elements: &Rc<Vec<Value>>) -> bool {
+        Rc::ptr_eq(elements, &self.boolean_set)
     }
 
     pub fn create_tuple(&self, elements: Vec<Value>) -> Value {

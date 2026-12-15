@@ -22,7 +22,7 @@ use super::successors::Runner;
 use super::value::{
     apply_function, apply_function_like_tlc, apply_function_ref, check_printable, get_argument_list_error, collect_member_predicates, collect_ordered_predicates, contains_effectful, has_set_filter, is_effectful, create_enumerated_set, create_function, format_value, get_cardinality, get_domain, get_java_class_name, get_kind_string, get_message_text, get_value_error,
     find_except_index, get_interval_size, get_operation_elements, DEFAULT_SET_BOUND, get_sequence, get_sequence_elements, is_element_of, is_equal_like_tlc, is_finite_set, is_overridden_set, is_set_value, is_tlc_enumerable, is_tlc_integer,
-    set_function_value, to_finite_set, values_equal, create_tuple, get_value_key, create_lazy, get_lambda_conversion_error, get_unnormalized, check_printed_unnormalized, contains_unnormalized, normalize_elements, sort_like_tlc, get_lambda_tuple_error, FunctionBody, FunctionClass, FunctionValue, InfiniteSet, Interner, LambdaDomain, LambdaValue, LazyKind, SetOperator, SetPredicate,
+    set_function_value, to_finite_set, values_equal, search_like_tlc, create_tuple, get_value_key, create_lazy, get_lambda_conversion_error, get_unnormalized, check_printed_unnormalized, contains_unnormalized, normalize_elements, sort_like_tlc, get_lambda_tuple_error, FunctionBody, FunctionClass, FunctionValue, InfiniteSet, Interner, LambdaDomain, LambdaValue, LazyKind, SetOperator, SetPredicate,
     Value,
 };
 
@@ -395,6 +395,13 @@ fn get_enumerating_java_error(signature: &str, values: &[&Value], error: CheckEr
         return unsupported("TLC's error raised by a set filter that a Java override enumerates");
     }
     get_java_error(signature, error)
+}
+
+const LINEAR_SEARCH_THRESHOLD: usize = 32;
+
+struct SetOrder {
+    elements: Vec<Value>,
+    is_normalized: bool,
 }
 
 // TLC keeps a set enumeration or set map as a SetEnumValue that it normalizes only when an operation needs it.
@@ -1311,6 +1318,189 @@ impl Evaluator {
         self.apply_lambda(function, lambda, &argument)
     }
 
+    // TLC's SetEnumValue keeps the order it was built in until something normalizes it in place, so only the expression that builds a set shows that order.
+    #[cold]
+    fn get_set_order(&self, node: &'static Node, env: &Env, state: &EvalState) -> CheckResult<Option<SetOrder>> {
+        match &node.kind {
+            NodeKind::Hoisted { node: inner, .. } => self.get_set_order(inner, &None, &EvalState::constant()),
+            NodeKind::StateHoisted { node: inner, .. } => self.get_set_order(inner, env, state),
+            NodeKind::Value(Value::Set(elements)) if self.interner.is_boolean_set(elements) => Ok(Some(SetOrder { elements: elements.to_vec(), is_normalized: true })),
+            NodeKind::SetEnumeration(elements) => Ok(Some(SetOrder { elements: self.evaluate_list(elements, env, state)?, is_normalized: false })),
+            NodeKind::SetMap { bounds, mapped } => {
+                let mut elements = vec![];
+                self.for_each_binding(bounds, env, state, |bound_env: &Env| {
+                    elements.push(self.evaluate(mapped, bound_env, state)?);
+                    Ok(false)
+                })?;
+                Ok(Some(SetOrder { elements, is_normalized: false }))
+            }
+            NodeKind::SetFilter { bound, .. } => {
+                if !matches!(self.evaluate(&bound.set, env, state)?, Value::Set(_) | Value::Interval(..)) {
+                    return Ok(None);
+                }
+                Ok(match self.evaluate(node, env, state)? {
+                    Value::Set(elements) => Some(SetOrder { elements: elements.to_vec(), is_normalized: true }),
+                    _ => None,
+                })
+            }
+            NodeKind::Builtin { builtin: builtin @ (Builtin::Cup | Builtin::Cap | Builtin::SetMinus), args } => self.get_operation_order(*builtin, args, env, state),
+            NodeKind::Builtin { builtin: Builtin::Union, args } => {
+                let sets = match &args[0].kind {
+                    NodeKind::SetEnumeration(sets) => sets,
+                    NodeKind::Hoisted { node: inner, .. } | NodeKind::StateHoisted { node: inner, .. } => match &inner.kind {
+                        NodeKind::SetEnumeration(sets) => sets,
+                        _ => return Ok(None),
+                    },
+                    _ => return Ok(None),
+                };
+                let mut elements: Vec<Value> = vec![];
+                for set in sets.iter() {
+                    let Some(order) = self.get_set_order(set, env, state)? else {
+                        return Ok(None);
+                    };
+                    for element in order.elements {
+                        if !search_like_tlc(&elements, &element, false)? {
+                            elements.push(element);
+                        }
+                    }
+                }
+                Ok(Some(SetOrder { elements, is_normalized: false }))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    #[cold]
+    fn get_operation_order(&self, builtin: Builtin, args: &'static [Node], env: &Env, state: &EvalState) -> CheckResult<Option<SetOrder>> {
+        let left = self.evaluate(&args[0], env, state)?;
+        let right = self.evaluate(&args[1], env, state)?;
+        let is_reducible = |value: &Value| matches!(value, Value::Set(_) | Value::Interval(..)) || get_unnormalized(value).is_some();
+        let receiver = match (is_reducible(&left), is_reducible(&right)) {
+            (true, _) => 0,
+            (false, true) if builtin != Builtin::SetMinus => 1,
+            _ => return Ok(None),
+        };
+        if !matches!([&left, &right][receiver], Value::Set(_)) {
+            return Ok(None);
+        }
+        let Some(order) = self.get_set_order(&args[receiver], env, state)? else {
+            return Ok(None);
+        };
+        let other = if receiver == 0 { &right } else { &left };
+        if builtin == Builtin::Cup {
+            if order.elements.is_empty() {
+                return self.get_set_order(&args[1 - receiver], env, state);
+            }
+            let Value::Set(added) = other else {
+                return Ok(None);
+            };
+            let mut elements = order.elements.clone();
+            for element in added.iter() {
+                if !search_like_tlc(&order.elements, element, order.is_normalized)? {
+                    elements.push(element.clone());
+                }
+            }
+            return Ok(Some(SetOrder { elements, is_normalized: false }));
+        }
+        let other_order = self.get_set_order(&args[1 - receiver], env, state)?;
+        let mut elements = vec![];
+        for element in order.elements {
+            let is_member = match &other_order {
+                Some(other_order) => search_like_tlc(&other_order.elements, &element, other_order.is_normalized)?,
+                None => is_element_of(&element, other)?,
+            };
+            if is_member == (builtin == Builtin::Cap) {
+                elements.push(element);
+            }
+        }
+        Ok(Some(SetOrder { elements, is_normalized: order.is_normalized }))
+    }
+
+    #[cold]
+    fn search_in_order(&self, error: CheckError, elements: &[Value], set: &'static Node, env: &Env, state: &EvalState) -> CheckResult<bool> {
+        if error.kind == CheckErrorKind::Evaluation {
+            return Err(error);
+        }
+        let Ok(Some(order)) = self.evaluate_deferred(true, || self.get_set_order(set, env, state)) else {
+            return Err(error);
+        };
+        for element in elements {
+            match search_like_tlc(&order.elements, element, order.is_normalized) {
+                Ok(true) => {}
+                Ok(false) => return Ok(false),
+                Err(failure) if failure.kind == CheckErrorKind::Evaluation => return Err(failure),
+                Err(_) => return Err(error),
+            }
+        }
+        Ok(true)
+    }
+
+    // TLC's FcnRcdValue#select tests the keys of a short domain with equals in stored order, which @@ builds from its operands' orders.
+    #[cold]
+    fn get_ordered_application_error(&self, error: CheckError, node: &'static Node, function: &Value, argument: &Value, env: &Env, state: &EvalState) -> CheckError {
+        let Value::Function(function) = function else {
+            return error;
+        };
+        if function.class != Some(FunctionClass::Enumerated) || function.domain.len() >= LINEAR_SEARCH_THRESHOLD {
+            return error;
+        }
+        self.get_ordered_failure(error, || {
+            let Some(keys) = self.get_domain_order(node, env, state)? else {
+                return Ok(());
+            };
+            for key in &keys {
+                if is_equal_like_tlc(key, argument)? {
+                    break;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    #[cold]
+    fn get_domain_order(&self, node: &'static Node, env: &Env, state: &EvalState) -> CheckResult<Option<Vec<Value>>> {
+        match &node.kind {
+            NodeKind::Hoisted { node: inner, .. } => self.get_domain_order(inner, &None, &EvalState::constant()),
+            NodeKind::StateHoisted { node: inner, .. } => self.get_domain_order(inner, env, state),
+            NodeKind::Builtin { builtin: Builtin::SingletonFunction, args } => Ok(Some(vec![self.evaluate(&args[0], env, state)?])),
+            NodeKind::Builtin { builtin: Builtin::SetToBag, .. } => Ok(match self.evaluate(node, env, state)? {
+                Value::Function(bag) => Some(bag.domain.to_vec()),
+                _ => None,
+            }),
+            NodeKind::Builtin { builtin: Builtin::Merge, args } => {
+                let (Some(mut keys), Some(added)) = (self.get_domain_order(&args[0], env, state)?, self.get_domain_order(&args[1], env, state)?) else {
+                    return Ok(None);
+                };
+                let length = keys.len();
+                for key in added {
+                    let mut is_present = false;
+                    for existing in &keys[..length] {
+                        if is_equal_like_tlc(&key, existing)? {
+                            is_present = true;
+                            break;
+                        }
+                    }
+                    if !is_present {
+                        keys.push(key);
+                    }
+                }
+                Ok(Some(keys))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    #[cold]
+    fn get_ordered_failure(&self, error: CheckError, find: impl FnOnce() -> CheckResult<()>) -> CheckError {
+        if error.kind == CheckErrorKind::Evaluation {
+            return error;
+        }
+        match self.evaluate_deferred(true, find) {
+            Err(failure) if failure.kind == CheckErrorKind::Evaluation => failure,
+            _ => error,
+        }
+    }
+
     #[cold]
     fn get_non_function_error(&self, node: &Node, value: &Value) -> CheckError {
         let message = format!("A non-function ({}) was applied as a function.", get_kind_string(value));
@@ -1822,7 +2012,11 @@ impl Evaluator {
     ) -> CheckResult<Env> {
         let outside = || tlc_error("TLC's error for applying a function definition outside its domain");
         if bounds.len() == 1 {
-            if !is_element_of(argument, &sets[0])? {
+            let is_member = match is_element_of(argument, &sets[0]) {
+                Err(error) if is_fresh => self.search_in_order(error, std::slice::from_ref(argument), &bounds[0].set, env, state)?,
+                is_member => is_member?,
+            };
+            if !is_member {
                 if !is_fresh {
                     return Err(unsupported("TLC's error for applying a function it may have converted outside its domain"));
                 }
@@ -2162,7 +2356,9 @@ impl Evaluator {
                     return self.apply_non_function(node, &function_value, argument, env, state);
                 }
                 let argument = self.evaluate_ref(argument, env, state)?;
-                apply_function_like_tlc(&function_value, &argument).map_err(|error| get_fresh_lambda_error(function, &function_value, &argument, error)).cloned()
+                apply_function_like_tlc(&function_value, &argument)
+                    .map_err(|error| self.get_ordered_application_error(get_fresh_lambda_error(function, &function_value, &argument, error), function, &function_value, &argument, env, state))
+                    .cloned()
             }
             NodeKind::FieldAccess { record, field } => {
                 if let NodeKind::Builtin { builtin: Builtin::TlcGet, args } = &record.kind {
@@ -2348,7 +2544,7 @@ impl Evaluator {
                 let is_member = if is_effectful(&set) {
                     self.get_ordered_membership(&element, &set)?
                 } else {
-                    is_element_of(&element, &set)?
+                    is_element_of(&element, &set).or_else(|error| self.search_in_order(error, std::slice::from_ref(&*element), &args[1], env, state))?
                 };
                 Ok(Value::Bool(is_member == (builtin == Builtin::In)))
             }
@@ -2373,6 +2569,10 @@ impl Evaluator {
                 match is_subset {
                     Err(error) if error.kind == CheckErrorKind::Evaluation && matches!(left, Value::Lazy(_)) && get_unnormalized(&left).is_none() => {
                         Err(unsupported("TLC's enumeration order of a lazy set in S \\subseteq T"))
+                    }
+                    Err(error) if matches!(left, Value::Set(_) | Value::Interval(..)) => {
+                        let elements = to_finite_set(&left)?;
+                        Ok(Value::Bool(self.search_in_order(error, &elements, &args[1], env, state)?))
                     }
                     is_subset => Ok(Value::Bool(is_subset?)),
                 }
@@ -2404,7 +2604,10 @@ impl Evaluator {
                     return Ok(create_lazy(LazyKind::Operation(set_operator, left, right)));
                 }
                 let Some((elements, _)) = get_unnormalized(&left) else {
-                    return Ok(Value::Set(Rc::new(get_operation_elements(set_operator, &left, &right)?)));
+                    return match get_operation_elements(set_operator, &left, &right) {
+                        Ok(elements) => Ok(Value::Set(Rc::new(elements))),
+                        Err(error) => Err(self.get_ordered_failure(error, || self.get_operation_order(builtin, args, env, state).map(|_order| ()))),
+                    };
                 };
                 // TLC's SetEnumValue#cup, #cap and #diff walk an unnormalized set in written order and leave the result unnormalized.
                 let mut kept = vec![];

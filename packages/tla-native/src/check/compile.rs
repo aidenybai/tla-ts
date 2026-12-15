@@ -1464,7 +1464,7 @@ impl<'c> Compiler<'c> {
         let value = match name {
             "TRUE" => Value::Bool(true),
             "FALSE" => Value::Bool(false),
-            "BOOLEAN" => Value::Set(Rc::new(vec![Value::Bool(false), Value::Bool(true)])),
+            "BOOLEAN" => self.interner.create_boolean_set(),
             "Nat" => create_lazy(LazyKind::Infinite(InfiniteSet::Nat)),
             "Int" => create_lazy(LazyKind::Infinite(InfiniteSet::Int)),
             "STRING" => create_lazy(LazyKind::Infinite(InfiniteSet::String)),
