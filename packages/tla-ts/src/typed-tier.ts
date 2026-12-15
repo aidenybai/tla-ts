@@ -881,7 +881,6 @@ interface RecPoolData {
   runTables: Int32Array[];
   count: number;
   maxLen: number;
-  frozen: boolean;
 }
 
 const REC_POOL_SLOTS = 64;
@@ -948,12 +947,12 @@ class RecPool {
       this.ranks = data.ranks;
       this.slots = data.slots;
       this.fpExt = data.fpExt;
-      this.runLengths = data.runLengths.slice();
-      this.runTables = data.runTables.slice();
+      this.runLengths = data.runLengths;
+      this.runTables = data.runTables;
       this.count = data.count;
       this.maxLen = data.maxLen;
-      this.frozen = data.frozen;
-      this.#rebuildRanks(false);
+      this.frozen = true;
+      this.#rebuildRanks();
     } else {
       this.records = [];
       this.maxLen = Math.max(1, maxLen);
@@ -970,35 +969,34 @@ class RecPool {
     }
   }
 
-  toData(frozen: boolean): RecPoolData {
+  getWorkerData(): RecPoolData {
     return {
-      records: this.records.slice(),
-      keys: this.keys.slice(),
-      lens: this.lens.slice(),
-      order: this.order.slice(),
-      ranks: this.ranks.slice(),
-      slots: this.slots.slice(),
-      fpExt: this.fpExt.slice(),
-      runLengths: this.runLengths.slice(),
-      runTables: this.runTables.slice(),
+      records: this.records,
+      keys: this.keys,
+      lens: this.lens,
+      order: this.order,
+      ranks: this.ranks,
+      slots: this.slots,
+      fpExt: this.fpExt,
+      runLengths: this.runLengths,
+      runTables: this.runTables,
       count: this.count,
       maxLen: this.maxLen,
-      frozen,
     };
   }
 
-  #getRunTable(length: number, allowCreate: boolean): Int32Array | undefined {
+  #getRunTable(length: number): Int32Array | undefined {
     for (let index = 0; index < this.runLengths.length; index++) {
       if (this.runLengths[index] === length) return this.runTables[index];
     }
-    if (!allowCreate) return undefined;
+    if (this.frozen) return undefined;
     const table = getZeroRunTable(length);
     this.runLengths.push(length);
     this.runTables.push(table);
     return table;
   }
 
-  #rebuildRanks(allowCreate: boolean) {
+  #rebuildRanks() {
     const count = this.count;
     fillRankByteTable(this.rankTable0, this.ranks, count, 0);
     if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
@@ -1011,8 +1009,7 @@ class RecPool {
       this.rankFpLen[rank] = byteLen;
       this.rankFpExt[rank << 1] = this.fpExt[base + 1];
       this.rankFpExt[(rank << 1) | 1] = this.fpExt[base + 2];
-      this.rankRuns[rank] =
-        byteLen >= MINIMUM_ZERO_RUN ? this.#getRunTable(byteLen, allowCreate) : undefined;
+      this.rankRuns[rank] = byteLen >= MINIMUM_ZERO_RUN ? this.#getRunTable(byteLen) : undefined;
     }
   }
 
@@ -1030,7 +1027,7 @@ class RecPool {
       runs.add(byteLen);
       if (byteLen > longest) longest = byteLen;
     }
-    this.#rebuildRanks(true);
+    this.#rebuildRanks();
     return longest;
   }
 
@@ -1060,7 +1057,7 @@ class RecPool {
       this.fpExt[id * 3 + 1] = ext[1];
       this.fpExt[id * 3 + 2] = ext[2];
     }
-    this.#rebuildRanks(true);
+    this.#rebuildRanks();
     return id;
   }
 
@@ -2229,7 +2226,6 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     zeroRuns: getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
-    recPools: plains.recPoolList.map((pool) => pool.toData(true)),
   };
   return {
     fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
@@ -2246,14 +2242,13 @@ interface FingerprinterCode {
   zeroRuns: Int32Array[];
   ranks: Int32Array;
   rankOrder: Int32Array;
-  recPools: RecPoolData[];
 }
 
 const runFingerprinter = (
   code: FingerprinterCode,
   fallbacks: ((plain: Plain) => void)[],
   words: Int32Array,
-  liveRecPools?: RecPool[],
+  recPools: RecPool[],
 ): ((state: Plain[]) => void) =>
   new Function(
     "H0",
@@ -2291,7 +2286,7 @@ const runFingerprinter = (
     code.zeroRuns,
     code.ranks,
     code.rankOrder,
-    liveRecPools ?? code.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
+    recPools,
   );
 
 interface KeyPosition {
@@ -10905,7 +10900,6 @@ interface CodeInputs {
   bitmaps: Uint8Array[];
   ranks: Int32Array;
   rankOrder: Int32Array;
-  recPools: RecPoolData[];
   indexes: Int32Array[];
   lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
@@ -10931,7 +10925,6 @@ const getCodeInputs = (
     bitmaps: program.bitmaps,
     ranks,
     rankOrder: getRankOrder(ranks),
-    recPools: program.plains.recPoolList.map((pool) => pool.toData(true)),
     indexes: program.indexes,
     lookups: program.lookups,
     atoms,
@@ -10940,14 +10933,14 @@ const getCodeInputs = (
   };
 };
 
-const runSource = (code: SpecCode, level: { value: number }, liveRecPools?: RecPool[]) =>
+const runSource = (code: SpecCode, level: { value: number }, recPools: RecPool[]) =>
   new Function("K", "S", "B", "R", "RI", "RP", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
     code.inputs.ranks,
     code.inputs.rankOrder,
-    liveRecPools ?? code.inputs.recPools.map((data) => new RecPool(data.maxLen, undefined, data)),
+    recPools,
     code.inputs.indexes,
     code.inputs.lookups,
     code.inputs.atoms,
@@ -11300,6 +11293,7 @@ export const enumerateTypedFilter = (
 export interface TypedWorkerProgram {
   code: SpecCode;
   fingerprinter: FingerprinterCode | undefined;
+  recPools: RecPoolData[];
   isEncoded: boolean;
   isImaged: boolean;
   isDeadlockChecked: boolean;
@@ -11353,9 +11347,11 @@ const pushSharedWord = (
 
 export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition = 0) => {
   const level = { value: 1 };
-  const compiled: CompiledSpec = runSource(worker.code, level);
+  const recPools = worker.recPools.map((data) => new RecPool(data.maxLen, undefined, data));
+  const compiled: CompiledSpec = runSource(worker.code, level, recPools);
   const words = new Int32Array(2);
-  const fingerprint = worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words);
+  const fingerprint =
+    worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words, recPools);
   const scratch = createArena();
   const hash = new Int32Array(2);
   const freeRecords: Int32Array<SharedArrayBuffer>[] = [];
@@ -12197,16 +12193,10 @@ const search = (
       );
       if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
         if (!isPoolLoaded) {
-          const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
           pool.load({
-            code: {
-              source: compiled.code.source,
-              inputs: { ...compiled.code.inputs, recPools: frozenPools },
-            },
-            fingerprinter:
-              workerFingerprinter === undefined
-                ? undefined
-                : { ...workerFingerprinter, recPools: frozenPools },
+            code: compiled.code,
+            fingerprinter: workerFingerprinter,
+            recPools: program.plains.recPoolList.map((recPool) => recPool.getWorkerData()),
             isEncoded,
             isImaged,
             isDeadlockChecked: check.isDeadlockChecked,
