@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
+import { FRAME_ARG_KINDS } from "../../src/js-tla-frames";
 import { exploreInNode } from "./compile-worker";
 import { runStepsInNode } from "./node-steps";
 
@@ -132,6 +133,10 @@ const worker = new Worker(
       loaded.canonicalCounts.fallbacks.clear();
       const result = await loaded.check({
         ...compiled,
+        // ESCanonicalPlain reads the program's types of its suspended calls' captures as ESCanonical does.
+        config: isCompared
+          ? compiled.config.replace("CONSTANT CodeArgs <- ProgramCodeArgs", "$&\\nCONSTANT PlainCodeArgs <- ProgramCodeArgs")
+          : compiled.config,
         preparedModules,
         loadModule: (name) =>
           name === "ProgramCode"
@@ -461,6 +466,116 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       writeFileSync(path, source);
       expect(runStepsInNode(path, ["fill"])).toEqual([{ isLinked: true }, { isLinked: false }]);
       expectCounts(await checkModel(source, path)).toEqual(["invariant-violation", 2, 2]);
+    });
+  });
+
+  describe("keeps an async call that waits on a pending promise across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-call-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (captured = "") => `
+      const log: string[] = [];
+      let release: (() => void) | undefined;
+      const wait = async (label: string) => {${captured}
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        log.push(label);
+      };
+      const makeGarbage = () => {
+        let hidden = 0;
+        return () => (hidden += 1);
+      };
+      export const startFirst = () => {
+        if (release !== undefined || log.length > 0) return;
+        makeGarbage();
+        void wait("done");
+      };
+      export const startLast = () => {
+        if (release !== undefined || log.length > 0) return;
+        void wait("done");
+        makeGarbage();
+      };
+      export const finish = () => {
+        release?.();
+        release = undefined;
+      };
+      export const isDoneOnce = () => log.length <= 1;
+    `;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "held.ts");
+      writeFileSync(path, getSource());
+      expect(runStepsInNode(path, ["startFirst", "startLast", "finish", "startLast"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isDoneOnce: true })),
+      );
+      expectCounts(await checkModel(getSource())).toEqual(["success", 3, 6]);
+    });
+
+    it("numbers the waiting call's objects and environments the same in either allocation order", async () => {
+      expectCounts(await checkModel(getSource(), "spec.ts", "raw")).toEqual(["success", 5, 8]);
+      expectCounts(await checkModel(getSource())).toEqual(["success", 3, 6]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await checkModel(getSource(), "spec.ts", "compared")).toEqual(["success", 3, 6]);
+    });
+
+    it("fails where the walk skips the environments of a suspended call's context", async () => {
+      const result = await checkModel(getSource(), "spec.ts", "compared", [
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("context")} -> PlainContextRefs(a, r)`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("context")} -> <<>>`,
+      ]);
+      expect(result.message).toBe("probe");
+    });
+
+    it("stops where a suspended call holds a state", async () => {
+      const source = getSource("\n        const before = log.length;").replace(
+        "log.push(label)",
+        "log.push(label + before)",
+      );
+      expect((await checkModel(source)).message).toContain(
+        "tla-ts can't keep a suspended call that holds a state in a model's state yet",
+      );
+    });
+  });
+
+  describe("keeps a generator suspended at a yield across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-generator-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (limit: number) => `
+      function* once(value: number) {
+        return (yield value) as number;
+      }
+      const made: Generator<number, number, number>[] = [];
+      let seen = 0;
+      export const make = () => {
+        if (made.length === 0) made.push(once(1), once(2));
+      };
+      export const next = () => {
+        if (made.length > 0 && seen < 3) seen += made[seen % 2].next(seen).value;
+      };
+      export const isSmall = () => seen <= ${limit};
+    `;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "generator.ts");
+      writeFileSync(path, getSource(4));
+      expect(runStepsInNode(path, ["make", "next", "next", "next"])).toEqual(
+        Array.from({ length: 5 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(getSource(4))).toEqual(["deadlock", 4, 4]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource(2))).toEqual(["invariant-violation", 4, 4]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await checkModel(getSource(4), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        4,
+        4,
+      ]);
     });
   });
 
