@@ -4602,6 +4602,27 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    "x' = x /\\ PrintT(RandomElement([{} -> {x, FALSE}]))",
+    "x' = x /\\ PrintT(RandomElement([l:Nat, r:{x,FALSE}]))",
+    "x' = x /\\ PrintT(RandomElement(Nat \\X {x,FALSE}))",
+    "x' = x /\\ PrintT(RandomElement([l:[{} -> {x,FALSE}],r:Nat]))",
+    "x' = x /\\ PrintT(RandomElement([{} -> [l:{x, FALSE}]]))",
+  ])("normalizes all components before drawing a random element in %s", async (next) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+    });
+    expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+      `${UNEXPECTED_EXCEPTION}${getJavaError(
+        "value.impl.Value tlc2.module.TLC.RandomElement(tlc2.value.impl.Value)",
+        "Attempted to compare boolean FALSE with non-boolean:\n0",
+      )}`,
+      ["error", ["0"], [1, 1, 0, 1], 75],
+    ]);
+  });
+
   it("reports the allocation failure when the permutations cannot fit in a value array", async () => {
     const result = await check({
       source:

@@ -10,10 +10,12 @@ import {
   getFunctionDomain,
   getIntervalSize,
   type IntervalValue,
+  isCartesianProduct,
   isEmptySet,
   isOverriddenSet,
   isTlcEnumerable,
   MAXIMUM_INTEGER,
+  normalizeShallowly,
   toFiniteSet,
   type Value,
 } from "../values";
@@ -380,25 +382,26 @@ export const createRandomInterval = (
 };
 
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {
-  if (typeof set === "object" && set.kind === "FunctionSet") {
-    // TLC builds the chosen function without the interval its domain came from.
-    const domain = Array.from(
-      getSetArgumentElements(set.domain, "RandomElement", "a finite set", set),
-    );
-    return createSortedFunction(
-      domain,
-      domain.map(() => getRandomElement(set.range, random)),
-    );
-  }
-  if (typeof set === "object" && set.kind === "RecordSet") {
-    return createRecord(
-      set.names.map((name, index): [string, Value] => [
-        name,
-        getRandomElement(set.sets[index], random),
-      ]),
-    );
-  }
-  if (typeof set === "object" && set.kind === "ProductSet") {
+  if (typeof set === "object" && isCartesianProduct(set)) {
+    normalizeShallowly(set);
+    if (set.kind === "FunctionSet") {
+      // TLC builds the chosen function without the interval its domain came from.
+      const domain = Array.from(
+        getSetArgumentElements(set.domain, "RandomElement", "a finite set", set),
+      );
+      return createSortedFunction(
+        domain,
+        domain.map(() => getRandomElement(set.range, random)),
+      );
+    }
+    if (set.kind === "RecordSet") {
+      return createRecord(
+        set.names.map((name, index): [string, Value] => [
+          name,
+          getRandomElement(set.sets[index], random),
+        ]),
+      );
+    }
     return createTuple(set.factors.map((factor) => getRandomElement(factor, random)));
   }
   if (typeof set === "object" && set.kind === "Interval") {
