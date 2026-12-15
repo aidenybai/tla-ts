@@ -257565,4 +257565,3647 @@ diff --git a/encodings/index.js b/encodings/index.js
    require("./sbcs-data-generated"),
 `,
   },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1618,
+    project: "js-yaml",
+    slug: "js-yaml-document-end-mark",
+    title: "content after a document end mark was accepted (3HFZ)",
+    summary: "`loadAll` read the text after `...` as a second document instead of rejecting it.",
+    example:
+      "The test suite writes `---`, `key: value` and then `... invalid`. The document end mark may only be followed by a comment or a line break, so `invalid` makes the stream invalid, but it was parsed as a second scalar document.",
+    cause:
+      "`readDocument` consumed the three dots and then skipped all separation space, including the space before `invalid`. The fix scans the rest of the line after the mark and throws unless only a comment or the line break follows.",
+    action: "checkEndMark()",
+    observation: "rejectsEndMark",
+    actual: false,
+    expected: true,
+    invariant: "keepsEndMark",
+    property:
+      "`checkEndMark` loads the case and records whether it accepts it. `keepsEndMark` requires a single document.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsEndMark = FALSE
+
+State 2: <checkEndMark>
+/\ tested = TRUE
+/\ rejectsEndMark = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+\x20
+let tested = false;
+let rejectsEndMark = false;
+\x20
+export const checkEndMark = () => {
+  tested = true;
+  rejectsEndMark = outputs.documents === null;
+};
+\x20
+export const keepsEndMark = () => !tested || rejectsEndMark;
+`,
+    record: `import { createRequire } from "node:module";
+\x20
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+\x20
+let documents = null;
+try {
+  documents = yaml.loadAll("---\\nkey: value\\n... invalid\\n").length;
+} catch {
+  documents = null;
+}
+console.log(JSON.stringify({ documents }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1636,6 +1636,17 @@
+ 
+     if (state.input.charCodeAt(state.position) === 0x2E/* . */) {
+       state.position += 3;
++
++      ch = state.input.charCodeAt(state.position);
++
++      while (is_WHITE_SPACE(ch)) {
++        ch = state.input.charCodeAt(++state.position);
++      }
++
++      if (ch !== 0 && !is_EOL(ch) && ch !== 0x23/* # */) {
++        throwError(state, 'expected a comment or a line break after the document end mark');
++      }
++
+       skipSeparationSpace(state, true, -1);
+     }
+     return;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 411,
+    project: "js-yaml",
+    slug: "js-yaml-comment-separation",
+    title: "a comment without separation was accepted (SU5Z)",
+    summary:
+      "`load` treated `#` as a comment even when a quoted scalar ended right before it, so a quoted value followed by `#` parsed instead of failing.",
+    example:
+      "The test suite writes a quoted value directly followed by `# invalid comment`. A comment needs separation from the preceding token, so the stream is invalid, but the loader consumed the `#` as a comment.",
+    cause:
+      "`skipSeparationSpace` recognized a comment whenever it met `#` with comments allowed, without checking that the character before it separates. The fix requires the `#` to start the line or follow whitespace or a line break.",
+    action: "checkComment()",
+    observation: "rejectsComment",
+    actual: false,
+    expected: true,
+    invariant: "keepsComment",
+    property:
+      "`checkComment` loads the case and records whether it accepts it. `keepsComment` requires a rejected stream.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsComment = FALSE
+
+State 2: <checkComment>
+/\ tested = TRUE
+/\ rejectsComment = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+\x20
+let tested = false;
+let rejectsComment = false;
+\x20
+export const checkComment = () => {
+  tested = true;
+  rejectsComment = outputs.accepted === false;
+};
+\x20
+export const keepsComment = () => !tested || rejectsComment;
+`,
+    record: `import { createRequire } from "node:module";
+\x20
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+\x20
+let accepted = false;
+try {
+  yaml.load('key: "value"# invalid comment');
+  accepted = true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -408,7 +408,8 @@
+       ch = state.input.charCodeAt(++state.position);
+     }
+ 
+-    if (allowComments && ch === 0x23/* # */) {
++    if (allowComments && ch === 0x23/* # */ &&
++        (state.position === state.lineStart || is_WS_OR_EOL(state.input.charCodeAt(state.position - 1)))) {
+       do {
+         ch = state.input.charCodeAt(++state.position);
+       } while (ch !== 0x0A/* LF */ && ch !== 0x0D/* CR */ && ch !== 0);
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 434,
+    project: "js-yaml",
+    slug: "js-yaml-deficient-indentation",
+    title: "a flow entry at the parent indentation was accepted (9C9N)",
+    summary:
+      "`load` accepted a flow sequence whose entries began at the parent's indentation instead of past it.",
+    example:
+      "The test suite writes `flow: [a,` and then `b,` and `c]` at column 0. The entries of a flow collection must be indented past the block it belongs to, but js-yaml only recorded a warning, which `load` discards unless the caller passes `onWarning`.",
+    cause:
+      "Deficient indentation was reported through `throwWarning`, so a continuation line at the parent's indentation was folded into the collection. The fix makes a deficient line an error, while a line that begins with the collection's closing `]` or `}` still only warns, because those indicators may sit at the parent's indentation.",
+    action: "checkIndent()",
+    observation: "rejectsIndent",
+    actual: false,
+    expected: true,
+    invariant: "keepsIndent",
+    property:
+      "`checkIndent` loads the case and records whether it is rejected. `keepsIndent` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsIndent = FALSE
+
+State 2: <checkIndent>
+/\ tested = TRUE
+/\ rejectsIndent = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsIndent = false;
+
+export const checkIndent = () => {
+  tested = true;
+  rejectsIndent = outputs.accepted === false;
+};
+
+export const keepsIndent = () => !tested || rejectsIndent;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let accepted = false;
+try {
+  yaml.load("flow: [a,\\nb,\\nc]");
+  accepted = true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -431,7 +431,13 @@
+   }
+ 
+   if (checkIndent !== -1 && lineBreaks !== 0 && state.lineIndent < checkIndent) {
+-    throwWarning(state, 'deficient indentation');
++    // A flow collection's closing indicator belongs to the collection and may sit
++    // at the parent's indentation, but its entries may not.
++    if (ch === 0x5D/* ] */ || ch === 0x7D/* } */) {
++      throwWarning(state, 'deficient indentation');
++    } else {
++      throwError(state, 'deficient indentation');
++    }
+   }
+ 
+   return lineBreaks;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1625,
+    project: "js-yaml",
+    slug: "js-yaml-document-marker-collection",
+    title: "a block mapping on the marker line was accepted (9KBC)",
+    summary:
+      "`load` accepted a block mapping that started on the same line as the `---` document start marker.",
+    example:
+      "The test suite writes `--- key1: value1` and then `key2: value2` indented to the first key. A block collection may only follow the marker after a line break, as in `--- !!map` on one line and `a: b` on the next, so the input is invalid.",
+    cause:
+      "`readDocument` composed the document node with block collections allowed even when no line break followed the marker. The fix passes whether the marker line ended, so a block mapping or sequence can only start on the following line, while block scalars and flow collections may still start on the marker line.",
+    action: "checkMarker()",
+    observation: "rejectsMarker",
+    actual: false,
+    expected: true,
+    invariant: "keepsMarker",
+    property:
+      "`checkMarker` loads the case and records whether it is rejected. `keepsMarker` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsMarker = FALSE
+
+State 2: <checkMarker>
+/\ tested = TRUE
+/\ rejectsMarker = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsMarker = false;
+
+export const checkMarker = () => {
+  tested = true;
+  rejectsMarker = outputs.accepted === false;
+};
+
+export const keepsMarker = () => !tested || rejectsMarker;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let accepted = false;
+try {
+  yaml.load("--- key1: value1\\n    key2: value2\\n");
+  accepted = true;
+} catch {
+  accepted = false;
+}
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1547,6 +1547,7 @@
+       directiveName,
+       directiveArgs,
+       hasDirectives = false,
++      allowCompact = true,
+       ch;
+ 
+   state.version = null;
+@@ -1616,13 +1617,13 @@
+       state.input.charCodeAt(state.position + 1) === 0x2D/* - */ &&
+       state.input.charCodeAt(state.position + 2) === 0x2D/* - */) {
+     state.position += 3;
+-    skipSeparationSpace(state, true, -1);
++    allowCompact = skipSeparationSpace(state, true, -1) !== 0;
+ 
+   } else if (hasDirectives) {
+     throwError(state, 'directives end mark is expected');
+   }
+ 
+-  composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, true);
++  composeNode(state, state.lineIndent - 1, CONTEXT_BLOCK_OUT, false, allowCompact);
+   skipSeparationSpace(state, true, -1);
+ 
+   if (state.checkLineBreaks &&
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1420,
+    project: "js-yaml",
+    slug: "js-yaml-anchored-compact-key",
+    title: "an anchored key started a mapping on the same line (ZH7C)",
+    summary:
+      "`load` threw `end of the stream or a document separator is expected` for a document whose first key carries an anchor.",
+    example:
+      "The test suite writes `&a a: b` and then `c: &d d`. The anchor on the first key forbade reading the block mapping that starts on the same line, so the parser stopped after the first line and reported the second one as stray text.",
+    cause:
+      "`composeNode` cleared the block-collection permission whenever a node property was not followed by a line break, and it took the mapping's indentation from the character after the property, so a following key at the anchor's column ended the mapping. The fix keeps the permission for an anchor, starts the mapping at the anchor's column, and still refuses a block sequence there, whose indicator has to begin its own line.",
+    action: "checkAnchoredKey()",
+    observation: "readsMapping",
+    actual: false,
+    expected: true,
+    invariant: "keepsMapping",
+    property:
+      "`checkAnchoredKey` loads the case and records whether both keys are read. `keepsMapping` requires the parsed mapping.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsMapping = FALSE
+
+State 2: <checkAnchoredKey>
+/\ tested = TRUE
+/\ readsMapping = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsMapping = false;
+
+export const checkAnchoredKey = () => {
+  tested = true;
+  readsMapping = outputs.value === '{"a":"b","c":"d"}';
+};
+
+export const keepsMapping = () => !tested || readsMapping;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let value = null;
+try {
+  value = JSON.stringify(yaml.load("&a a: b\\nc: &d d\\n"));
+} catch {
+  value = null;
+}
+console.log(JSON.stringify({ value }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1365,9 +1365,11 @@
+ function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+   var allowBlockStyles,
+       allowBlockScalars,
++      allowBlockSequences,
+       allowBlockCollections,
+       indentStatus = 1, // 1: this>parent, 0: this=parent, -1: this<parent
+       atNewLine  = false,
++      nodeColumn = -1,
+       hasContent = false,
+       typeIndex,
+       typeQuantity,
+@@ -1389,6 +1391,8 @@
+     CONTEXT_BLOCK_OUT === nodeContext ||
+     CONTEXT_BLOCK_IN  === nodeContext;
+ 
++  allowBlockSequences = allowBlockCollections;
++
+   if (allowToSeek) {
+     if (skipSeparationSpace(state, true, -1)) {
+       atNewLine = true;
+@@ -1404,6 +1408,8 @@
+   }
+ 
+   if (indentStatus === 1) {
++    nodeColumn = state.position - state.lineStart;
++
+     while (readTagProperty(state) || readAnchorProperty(state)) {
+       if (skipSeparationSpace(state, true, -1)) {
+         atNewLine = true;
+@@ -1417,7 +1423,10 @@
+           indentStatus = -1;
+         }
+       } else {
+-        allowBlockCollections = false;
++        // A block mapping may follow an anchor on the same line, but a block
++        // sequence may not: its indicator has to start the line.
++        allowBlockSequences = false;
++        allowBlockCollections = state.tag === null && allowBlockStyles;
+       }
+     }
+   }
+@@ -1433,11 +1442,11 @@
+       flowIndent = parentIndent + 1;
+     }
+ 
+-    blockIndent = state.position - state.lineStart;
++    blockIndent = atNewLine || nodeColumn === -1 ? state.position - state.lineStart : nodeColumn;
+ 
+     if (indentStatus === 1) {
+       if (allowBlockCollections &&
+-          (readBlockSequence(state, blockIndent) ||
++          (allowBlockSequences && readBlockSequence(state, blockIndent) ||
+            readBlockMapping(state, blockIndent, flowIndent)) ||
+           readFlowCollection(state, flowIndent)) {
+         hasContent = true;
+`,
+  },
+  {
+    name: "js-yaml",
+    version: "4.1.0",
+    file: "lib/loader.js",
+    line: 1132,
+    project: "js-yaml",
+    slug: "js-yaml-key-anchor-alias",
+    title: "an anchored key stored its anchor on the mapping (E76Z)",
+    summary:
+      "`load` bound the anchor of a key written on the mapping's first line to the mapping itself, so an alias of it was the whole mapping instead of the key.",
+    example:
+      "The test suite writes `&a a: &b b` and then `*b : *a`. The anchor belongs to the key `a`, so the second pair is `b: a`; js-yaml stored `&a` on the mapping and `*a` became the mapping, making the result self-referential.",
+    cause:
+      "`readBlockMapping` took the pending tag and anchor of the outer node for the mapping, even when the property stood on the same line as the first key. The fix passes that case down, registers the anchor on the composed key node instead, and leaves the mapping without properties.",
+    action: "checkKeyAlias()",
+    observation: "readsAlias",
+    actual: false,
+    expected: true,
+    invariant: "keepsAlias",
+    property:
+      "`checkKeyAlias` loads the case and records whether the alias reads the key. `keepsAlias` requires the parsed mapping.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ readsAlias = FALSE
+
+State 2: <checkKeyAlias>
+/\ tested = TRUE
+/\ readsAlias = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let readsAlias = false;
+
+export const checkKeyAlias = () => {
+  tested = true;
+  readsAlias = outputs.value === '{"a":"b","b":"a"}';
+};
+
+export const keepsAlias = () => !tested || readsAlias;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const yaml = require("./package/index.js");
+
+let value = null;
+try {
+  value = JSON.stringify(yaml.load("&a a: &b b\\n*b : *a\\n"));
+} catch {
+  value = null;
+}
+console.log(JSON.stringify({ value }));
+`,
+    patch: `diff --git a/lib/loader.js b/lib/loader.js
+--- a/lib/loader.js
++++ b/lib/loader.js
+@@ -1028,7 +1028,7 @@
+   return false;
+ }
+ 
+-function readBlockMapping(state, nodeIndent, flowIndent) {
++function readBlockMapping(state, nodeIndent, flowIndent, anchorOnKey) {
+   var following,
+       allowCompact,
+       _line,
+@@ -1050,7 +1050,7 @@
+   // it can still be flow sequence/mapping or a scalar
+   if (state.firstTabInLine !== -1) return false;
+ 
+-  if (state.anchor !== null) {
++  if (state.anchor !== null && !anchorOnKey) {
+     state.anchorMap[state.anchor] = _result;
+   }
+ 
+@@ -1132,6 +1132,14 @@
+           keyTag = state.tag;
+           keyNode = state.result;
+ 
++          if (anchorOnKey) {
++            // The property stood on the key's line, so it anchors the key node.
++            state.anchorMap[_anchor] = keyNode;
++            _tag = null;
++            _anchor = null;
++            anchorOnKey = false;
++          }
++
+         } else if (detected) {
+           throwError(state, 'can not read an implicit mapping pair; a colon is missed');
+ 
+@@ -1365,9 +1373,12 @@
+ function composeNode(state, parentIndent, nodeContext, allowToSeek, allowCompact) {
+   var allowBlockStyles,
+       allowBlockScalars,
++      allowBlockSequences,
+       allowBlockCollections,
+       indentStatus = 1, // 1: this>parent, 0: this=parent, -1: this<parent
+       atNewLine  = false,
++      anchorOnKey = false,
++      nodeColumn = -1,
+       hasContent = false,
+       typeIndex,
+       typeQuantity,
+@@ -1389,6 +1400,8 @@
+     CONTEXT_BLOCK_OUT === nodeContext ||
+     CONTEXT_BLOCK_IN  === nodeContext;
+ 
++  allowBlockSequences = allowBlockCollections;
++
+   if (allowToSeek) {
+     if (skipSeparationSpace(state, true, -1)) {
+       atNewLine = true;
+@@ -1404,6 +1417,8 @@
+   }
+ 
+   if (indentStatus === 1) {
++    nodeColumn = state.position - state.lineStart;
++
+     while (readTagProperty(state) || readAnchorProperty(state)) {
+       if (skipSeparationSpace(state, true, -1)) {
+         atNewLine = true;
+@@ -1417,7 +1432,11 @@
+           indentStatus = -1;
+         }
+       } else {
+-        allowBlockCollections = false;
++        // A block mapping may follow an anchor on the same line, but a block
++        // sequence may not: its indicator has to start the line.
++        allowBlockSequences = false;
++        allowBlockCollections = state.tag === null && allowBlockStyles;
++        anchorOnKey = state.anchor !== null;
+       }
+     }
+   }
+@@ -1433,12 +1452,12 @@
+       flowIndent = parentIndent + 1;
+     }
+ 
+-    blockIndent = state.position - state.lineStart;
++    blockIndent = atNewLine || nodeColumn === -1 ? state.position - state.lineStart : nodeColumn;
+ 
+     if (indentStatus === 1) {
+       if (allowBlockCollections &&
+-          (readBlockSequence(state, blockIndent) ||
+-           readBlockMapping(state, blockIndent, flowIndent)) ||
++          (allowBlockSequences && readBlockSequence(state, blockIndent) ||
++           readBlockMapping(state, blockIndent, flowIndent, anchorOnKey)) ||
+           readFlowCollection(state, flowIndent)) {
+         hasContent = true;
+       } else {
+`,
+  },
+  {
+    name: "smol-toml",
+    version: "1.9.1",
+    bundle: "node",
+    entry: "src/index.ts",
+    file: "src/date.ts",
+    line: 117,
+    project: "smol-toml",
+    slug: "smol-toml-invalid-calendar-date",
+    title: "a date in a month that has no such day was accepted (feb-29)",
+    summary:
+      "`parse` accepted `2100-02-29T15:15:15Z`, a February 29th in a year that has no leap day, and reported it as March 1st.",
+    example:
+      'The TOML test suite feeds `"not a leap year" = 2100-02-29T15:15:15Z`. The parser passed the calendar fields to the `Date` constructor, which maps an impossible day onto the next month, so the document parsed instead of failing.',
+    cause:
+      "`TomlDate` only checked that the constructed `Date` was a valid time, and every day from 1 to 31 produces one because the constructor rolls over. The fix compares the month and day of the constructed date with the written ones and blanks the value when they differ, so the parser reports an invalid date.",
+    action: "checkInvalidDate()",
+    observation: "rejectsInvalidDate",
+    actual: false,
+    expected: true,
+    invariant: "keepsInvalidDate",
+    property:
+      "`checkInvalidDate` parses the case and records whether it is rejected. `keepsInvalidDate` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsInvalidDate = FALSE
+
+State 2: <checkInvalidDate>
+/\ tested = TRUE
+/\ rejectsInvalidDate = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsInvalidDate = false;
+
+export const checkInvalidDate = () => {
+  tested = true;
+  rejectsInvalidDate = outputs.rejected === true;
+};
+
+export const keepsInvalidDate = () => !tested || rejectsInvalidDate;`,
+    record: `import { parse } from "./module.js";
+
+let rejected = false;
+try {
+  parse("not-a-leap-year = 2100-02-29T15:15:15Z");
+  rejected = false;
+} catch {
+  rejected = true;
+}
+console.log(JSON.stringify({ rejected }));
+`,
+    patch: `diff --git a/src/date.ts b/src/date.ts
+index bea3e5d..8b0dba9 100644
+--- a/src/date.ts
++++ b/src/date.ts
+@@ -104,6 +104,15 @@ export class TomlDate extends Date {
+ 			}
+ 		}
+ 
++		// A day the month does not have would roll over into the next month instead.
++		if (date && hasDate) {
++			let month = +date.slice(5, 7)
++			let day = +date.slice(8, 10)
++			let probe = new Date(Date.UTC(+date.slice(0, 4), month - 1, day))
++
++			if (probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) date = ''
++		}
++
+ 		super(date)
+ 		if (!isNaN(this.getTime())) {
+ 			this.#hasDate = hasDate
+`,
+  },
+  {
+    name: "@ltd/j-toml",
+    version: "1.38.0",
+    bundle: "node",
+    entry: "dist/NPM/index.js",
+    file: "dist/NPM/index.js",
+    line: 2246,
+    project: "j-toml",
+    slug: "j-toml-comment-control-characters",
+    title: "a control character in a trailing comment was accepted (comment-null)",
+    summary:
+      "`parse` accepted a NUL byte in a comment that followed a key/value pair, although the same byte was rejected in a comment on its own line.",
+    example:
+      "The TOML test suite appends a NUL byte to the comment on a key/value line. The parser checked comments that occupy a whole line for control characters but never checked a comment appended to a value or a table header.",
+    cause:
+      "The control-character guard ran only in the branch that reads a line starting with `#`. The fix applies the same test to the comment text after a key/value pair and after a table header, so every comment is checked.",
+    action: "checkControlCharacter()",
+    observation: "rejectsControlCharacter",
+    actual: false,
+    expected: true,
+    invariant: "keepsControlCharacter",
+    property:
+      "`checkControlCharacter` parses the case and records whether it is rejected. `keepsControlCharacter` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsControlCharacter = FALSE
+
+State 2: <checkControlCharacter>
+/\ tested = TRUE
+/\ rejectsControlCharacter = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsControlCharacter = false;
+
+export const checkControlCharacter = () => {
+  tested = true;
+  rejectsControlCharacter = outputs.rejected === true;
+};
+
+export const keepsControlCharacter = () => !tested || rejectsControlCharacter;`,
+    record: `import TOML from "./module.js";
+
+let rejected = false;
+try {
+  TOML.parse("a = 1 # " + String.fromCharCode(0));
+  rejected = false;
+} catch {
+  rejected = true;
+}
+console.log(JSON.stringify({ rejected }));`,
+    patch: `diff --git a/dist/NPM/index.js b/dist/NPM/index.js
+index 4088da3..a5548ee 100644
+--- a/dist/NPM/index.js
++++ b/dist/NPM/index.js
+@@ -2231,6 +2231,7 @@ const Root = ()        => {
+ 				const table        = prepareTable(rootTable, leadingKeys);
+ 				if ( lineRest ) {
+ 					lineRest[0]==='#' || throws(SyntaxError$1(\`Unexpect charachtor after table header\` + where(' at ')));
++					__CONTROL_CHARACTER_EXCLUDE_test(lineRest) && throws(SyntaxError$1(\`Control characters other than Tab are not permitted in comments\` + where(', which was found at ')));
+ 				}
+ 				lastSectionTable = appendTable(table, finalKey, asArrayItem, tag);
+ 				preserveComment && lineRest && ( lastSectionTable[commentForThis] = asArrayItem ? lineRest.slice(1) : table[commentFor(finalKey)] = lineRest.slice(1) );
+@@ -2244,6 +2245,7 @@ const Root = ()        => {
+ 				typeof rest==='string' || ( rest = x        (rest) );
+ 				if ( rest ) {
+ 					rest[0]==='#' || throws(SyntaxError$1(\`Unexpect charachtor after key/value pair\` + where(' at ')));
++					__CONTROL_CHARACTER_EXCLUDE_test(rest) && throws(SyntaxError$1(\`Control characters other than Tab are not permitted in comments\` + where(', which was found at ')));
+ 					if ( preserveComment ) { forComment.table[commentFor(forComment.finalKey)] = rest.slice(1); }
+ 				}
+ 			}
+`,
+  },
+  {
+    name: "@ltd/j-toml",
+    version: "1.38.0",
+    bundle: "node",
+    entry: "dist/NPM/index.js",
+    file: "dist/NPM/index.js",
+    line: 2137,
+    project: "j-toml",
+    slug: "j-toml-inline-table-missing-comma",
+    title: "an inline table without a comma between properties was accepted (no-comma-01)",
+    summary:
+      "`parse` accepted `t = {x = 3 y = 4}`, two inline table properties with no comma between them.",
+    example:
+      "The TOML test suite writes `t = {x = 3 y = 4}`. After a property the parser only consumed a comma when one was present and then looped, so the following property was read as if the comma had been there.",
+    cause:
+      "The inline table loop treated a comma as optional, since it is optional only before the closing brace in the multi-line mode. The fix requires the character after a property to be the comma, unless the table is closed.",
+    action: "checkMissingComma()",
+    observation: "rejectsMissingComma",
+    actual: false,
+    expected: true,
+    invariant: "keepsMissingComma",
+    property:
+      "`checkMissingComma` parses the case and records whether it is rejected. `keepsMissingComma` requires the rejection.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejectsMissingComma = FALSE
+
+State 2: <checkMissingComma>
+/\ tested = TRUE
+/\ rejectsMissingComma = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejectsMissingComma = false;
+
+export const checkMissingComma = () => {
+  tested = true;
+  rejectsMissingComma = outputs.rejected === true;
+};
+
+export const keepsMissingComma = () => !tested || rejectsMissingComma;`,
+    record: `import TOML from "./module.js";
+
+let rejected = false;
+try {
+  TOML.parse("t = {x = 3 y = 4}");
+  rejected = false;
+} catch {
+  rejected = true;
+}
+console.log(JSON.stringify({ rejected }));`,
+    patch: `diff --git a/dist/NPM/index.js b/dist/NPM/index.js
+index 4088da3..411f9cf 100644
+--- a/dist/NPM/index.js
++++ b/dist/NPM/index.js
+@@ -2146,6 +2146,7 @@ const equalInlineTable = function * (            table       , finalKey        ,
+ 				const rest             = assign(ForComment(inlineTable, lineRest));
+ 				lineRest = ( typeof rest==='string' ? rest : yield rest ) || throws(SyntaxError$1(\`Inline Table is intended to appear on a single line\` + where(', which broken at ')));
+ 				if ( lineRest[0]==='}' ) { break; }
++				lineRest[0]===',' || throws(SyntaxError$1(\`Missing comma between Inline Table properties\` + where(', which was found at ')));
+ 				if ( lineRest[0]===',' ) {
+ 					lineRest = lineRest.replace(SYM_WHITESPACE, '') || throws(SyntaxError$1(\`Inline Table is intended to appear on a single line\` + where(', which broken at ')));
+ 					lineRest[0]==='}' && throws(SyntaxError$1(\`The last property of an Inline Table can not have a trailing comma\` + where(', which was found at ')));
+`,
+  },
+  {
+    name: "fast-toml",
+    version: "0.5.4",
+    file: "dist/node/fast-toml.js",
+    line: 1,
+    project: "fast-toml",
+    slug: "fast-toml-quoted-key-escapes",
+    title: "a quoted key did not decode its escape sequences",
+    summary:
+      '`parse` returned the key `\\u0041` for `"\\u0041" = 1` instead of `A`, and a document whose quoted keys repeat never returned at all.',
+    example:
+      "The TOML test suite keys a document with a quoted basic string. A quoted key follows the basic-string rules, so `\\u0041` is the letter A, but the parser stripped the quotes and kept the six written characters; a second occurrence of the same raw text then made the key splitter loop forever.",
+    cause:
+      "`splitElements` copied the text between a key's quotes and never ran the string decoder that values go through, and the splitter's cursor was the module-level decoder's own name, so the decode call could not be added without renaming it. The fix routes the quoted segment through the value decoder, which leaves literal single-quoted keys alone.",
+    action: "checkKeyEscape()",
+    observation: "decodesKey",
+    actual: false,
+    expected: true,
+    invariant: "keepsKeyEscape",
+    property:
+      "`checkKeyEscape` parses the case and records the key it produced. `keepsKeyEscape` requires the decoded key.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ decodesKey = FALSE
+
+State 2: <checkKeyEscape>
+/\ tested = TRUE
+/\ decodesKey = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let decodesKey = false;
+
+export const checkKeyEscape = () => {
+  tested = true;
+  decodesKey = outputs.key === "A";
+};
+
+export const keepsKeyEscape = () => !tested || decodesKey;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { parse } = require("./package/dist/node/fast-toml.js");
+
+let key = null;
+try {
+  const text = String.fromCharCode(34) + String.fromCharCode(92) + "u0041" + String.fromCharCode(34) + " = 1";
+  key = Object.keys(parse(text))[0] ?? null;
+} catch {
+  key = null;
+}
+console.log(JSON.stringify({ key }));
+`,
+    patch: `diff --git a/dist/node/fast-toml.js b/dist/node/fast-toml.js
+index b97bfac..e83d173 100644
+--- a/dist/node/fast-toml.js
++++ b/dist/node/fast-toml.js
+@@ -1 +1 @@
+-"use strict";let e="",t=0;function i(e,t=0){let i;for(;(i=e[t++])&&(" "==i||"\\t"==i||"\\r"==i););return t-1}function n(e){switch(e[0]){case void 0:return"";case'"':return function(e){let t,i=0,n="";for(;t=e.indexOf("\\\\",i)+1;){switch(n+=e.slice(i,t-1),e[t]){case"\\\\":n+="\\\\";break;case'"':n+='"';break;case"\\r":"\\n"==e[t+1]&&t++;case"\\n":break;case"b":n+="\\b";break;case"t":n+="\\t";break;case"n":n+="\\n";break;case"f":n+="\\f";break;case"r":n+="\\r";break;case"u":n+=String.fromCharCode(parseInt(e.substr(t+1,4),16)),t+=4;break;case"U":n+=String.fromCharCode(parseInt(e.substr(t+1,8),16)),t+=8;break;default:throw s(e[t])}i=t+1}return n+e.slice(i)}(e.slice(1,-1));case"'":return e.slice(1,-1);case"0":case"1":case"2":case"3":case"4":case"5":case"6":case"7":case"8":case"9":case"+":case"-":case".":let t=e;if(-1!=t.indexOf("_")&&(t=t.replace(/_/g,"")),!isNaN(t))return+t;if("-"==e[4]&&"-"==e[7]){let t=new Date(e);if("Invalid Date"!=t.toString())return t}else if(":"==e[2]&&":"==e[5]&&e.length>=7){let t=new Date("0000-01-01T"+e+"Z");if("Invalid Date"!=t.toString())return t}return e}switch(e){case"true":return!0;case"false":return!1;case"nan":case"NaN":return!1;case"null":return null;case"inf":case"+inf":case"Infinity":case"+Infinity":return 1/0;case"-inf":case"-Infinity":return-1/0}return e}function s(i){let n=function(){let i=e[t],n=t;"\\n"==i&&n--;let s=1,r=e.lastIndexOf("\\n",n),a=e.indexOf("\\n",n);-1==a&&(a=1/0);","!=i&&"\\n"!=i||(n=r+1);if(-1==r)return{line:s,column:n+1,position:n,lineContent:e.slice(0,a).trim()};const c=n-r+1,o=e.slice(r+1,a).trim();s++;for(;-1!=(r=e.lastIndexOf("\\n",r-1));)s++;return{line:s,column:c,position:n,lineContent:o}}(),s=String(n.line);return i+="\\n"+s+" |  "+n.lineContent+"\\n",i+=" ".repeat(s.length+n.column+2)+"^",SyntaxError(i)}function r(e,i=0,n=!1){let a,c=e[i],o=c,f=c,l=!0,u=!1;switch(c){case'"':case"'":if(a=i+1,n&&e[i+1]==c&&e[i+2]==c?(f=c+c+c,a+=2):u=!0,"'"==c)a=e.indexOf(f,a)+1;else for(;a=e.indexOf(f,a)+1;){let t=!0,i=a-1;for(;"\\\\"==e[--i];)t=!t;if(t)break}if(!a)throw s("Missing "+f+" closer");if(c!=f)a+=2;else if(u){let n=e.indexOf("\\n",i+1)+1;if(n&&n<a)throw t=n-2,s("Forbidden end-of-line character in single-line string")}return a;case"(":f=")";break;case"{":f="}";break;case"[":f="]";break;case"<":f=">";break;default:l=!1}let h=0;for(;c=e[++i];)if(c==f){if(0==h)return i+1;h--}else if('"'==c||"'"==c){i=r(e,i,n)-1}else l&&c==o&&h++;throw s("Missing "+f)}function a(e){"string"!=typeof e&&(e=String(e));let t,i,n=-1,a="",c=[];for(;i=e[++n];)switch(i){case".":if(!a)throw s('Unexpected "."');c.push(a),a="";continue;case'"':case"'":if(t=r(e,n),t==n+2)throw s("Empty string key");a+=e.slice(n+1,t-1),n=t-1;continue;default:a+=i}return a&&c.push(a),c}function c(e,t=[]){const i=t.pop();for(let i of t){if("object"!=typeof e){throw s('["'+t.slice(0,t.indexOf(i)+1).join('"].["')+'"]'+" must be an object")}void 0===e[i]&&(e[i]={}),(e=e[i])instanceof Array&&(e=e[e.length-1])}return[e,i]}class o{constructor(){this.root={},this.data=this.root,this.inlineScopeList=[]}get isRoot(){return this.data==this.root}set(e,t){let[i,n]=c(this.data,a(e));if("string"==typeof i)throw"Wtf the scope is a string. Please report the bug";if(n in i)throw s(\`Re-writing the key '\${e}'\`);return i[n]=t,t}push(e){if(!(this.data instanceof Array)){if(!this.isRoot)throw s("Missing key");this.data=Object.assign([],this.data),this.root=this.data}return this.data.push(e),this}use(e){return this.data=function(e,t=[]){for(let i of t){if(void 0===e)e=lastData[lastElt]={};else if("object"!=typeof e){throw s('["'+t.slice(0,t.indexOf(i)+1).join('"].["')+'"]'+" must be an object")}void 0===e[i]&&(e[i]={}),(e=e[i])instanceof Array&&(e=e[e.length-1])}return e}(this.root,a(e)),this}useArray(e){let[t,i]=c(this.root,a(e));return this.data={},void 0===t[i]&&(t[i]=[]),t[i].push(this.data),this}enter(e,t){return this.inlineScopeList.push(this.data),this.set(e,t),this.data=t,this}enterArray(e){return this.inlineScopeList.push(this.data),this.push(e),this.data=e,this}exit(){return this.data=this.inlineScopeList.pop(),this}}function f(a){"string"!=typeof a&&(a=String(a));const c=new o,f=[];e=a,t=0;let l,u,h="",d="",p=e[0],w=!0;const g=()=>{if(h=h.trimEnd(),w)h&&c.push(n(h));else{if(!h)throw s("Expected key before =");if(!d)throw s("Expected value after =");c.set(h,n(d.trimEnd()))}h="",d="",w=!0};do{switch(p){case" ":w?h&&(h+=p):d&&(d+=p);case"\\t":case"\\r":continue;case"#":t=e.indexOf("\\n",t+1)-1,-2==t&&(t=1/0);continue;case'"':case"'":if(!w&&d){d+=p;continue}let n=e[t+1]==p&&e[t+2]==p;if(l=r(e,t,!0),w){if(h)throw s("Unexpected "+p);h+=n?e.slice(t+2,l-2):e.slice(t,l),t=l}else d=e.slice(t,l),t=l,n&&(d=d.slice(2,-2),"\\n"==d[1]?d=d[0]+d.slice(2):"\\r"==d[1]&&"\\n"==d[2]&&(d=d[0]+d.slice(3)));if(t=i(e,t),p=e[t],p&&","!=p&&"\\n"!=p&&"#"!=p&&"}"!=p&&"]"!=p&&"="!=p)throw s("Unexpected character after end of string");t--;continue;case"\\n":case",":case void 0:g();continue;case"[":case"{":if(u="["==p?"]":"}",w&&!f.length){if(h)throw s("Unexpected "+p);if(l=r(e,t),"["==p&&"["==e[t+1]){if("]"!=e[l-2])throw s("Missing ]]");c.useArray(e.slice(t+2,l-2))}else c.use(e.slice(t+1,l-1));t=l}else if(w){if(h)throw s("Unexpected "+p);c.enterArray("["==p?[]:{}),f.push(u)}else{if(d)throw s("Unexpected "+p);c.enter(h.trimEnd(),"["==p?[]:{}),f.push(u),h="",w=!0}continue;case"]":case"}":if(h&&g(),f.pop()!=p)throw s("Unexpected "+p);if(c.exit(),t=i(e,t+1),p=e[t],p&&","!=p&&"\\n"!=p&&"#"!=p&&"}"!=p&&"]"!=p)throw s("Unexpected character after end of scope");t--;continue;case"=":if(!w)throw s("Unexpected "+p);if(!h)throw s("Missing key before "+p);w=!1;continue;default:w?h+=p:d+=p}}while((p=e[++t])||h);if(f.length)throw s("Missing "+f.pop());return c.root}let l=null,u=null;function h(){let e="";for(let t of arguments)e+="string"==typeof t?t:t[0];return f(e)}h.parse=f,h.parseFile=async function(e){if(l||(l=require("fs")),!u){const{promisify:e}=require("util");u=e(l.readFile)}return f(await u(e))},h.parseFileSync=function(e){return l||(l=require("fs")),f(l.readFileSync(e))},module.exports=h;
++"use strict";let e="",t=0;function i(e,t=0){let i;for(;(i=e[t++])&&(" "==i||"\\t"==i||"\\r"==i););return t-1}function n(e){switch(e[0]){case void 0:return"";case'"':return function(e){let t,i=0,n="";for(;t=e.indexOf("\\\\",i)+1;){switch(n+=e.slice(i,t-1),e[t]){case"\\\\":n+="\\\\";break;case'"':n+='"';break;case"\\r":"\\n"==e[t+1]&&t++;case"\\n":break;case"b":n+="\\b";break;case"t":n+="\\t";break;case"n":n+="\\n";break;case"f":n+="\\f";break;case"r":n+="\\r";break;case"u":n+=String.fromCharCode(parseInt(e.substr(t+1,4),16)),t+=4;break;case"U":n+=String.fromCharCode(parseInt(e.substr(t+1,8),16)),t+=8;break;default:throw s(e[t])}i=t+1}return n+e.slice(i)}(e.slice(1,-1));case"'":return e.slice(1,-1);case"0":case"1":case"2":case"3":case"4":case"5":case"6":case"7":case"8":case"9":case"+":case"-":case".":let t=e;if(-1!=t.indexOf("_")&&(t=t.replace(/_/g,"")),!isNaN(t))return+t;if("-"==e[4]&&"-"==e[7]){let t=new Date(e);if("Invalid Date"!=t.toString())return t}else if(":"==e[2]&&":"==e[5]&&e.length>=7){let t=new Date("0000-01-01T"+e+"Z");if("Invalid Date"!=t.toString())return t}return e}switch(e){case"true":return!0;case"false":return!1;case"nan":case"NaN":return!1;case"null":return null;case"inf":case"+inf":case"Infinity":case"+Infinity":return 1/0;case"-inf":case"-Infinity":return-1/0}return e}function s(i){let n=function(){let i=e[t],n=t;"\\n"==i&&n--;let s=1,r=e.lastIndexOf("\\n",n),a=e.indexOf("\\n",n);-1==a&&(a=1/0);","!=i&&"\\n"!=i||(n=r+1);if(-1==r)return{line:s,column:n+1,position:n,lineContent:e.slice(0,a).trim()};const c=n-r+1,o=e.slice(r+1,a).trim();s++;for(;-1!=(r=e.lastIndexOf("\\n",r-1));)s++;return{line:s,column:c,position:n,lineContent:o}}(),s=String(n.line);return i+="\\n"+s+" |  "+n.lineContent+"\\n",i+=" ".repeat(s.length+n.column+2)+"^",SyntaxError(i)}function r(e,i=0,n=!1){let a,c=e[i],o=c,f=c,l=!0,u=!1;switch(c){case'"':case"'":if(a=i+1,n&&e[i+1]==c&&e[i+2]==c?(f=c+c+c,a+=2):u=!0,"'"==c)a=e.indexOf(f,a)+1;else for(;a=e.indexOf(f,a)+1;){let t=!0,i=a-1;for(;"\\\\"==e[--i];)t=!t;if(t)break}if(!a)throw s("Missing "+f+" closer");if(c!=f)a+=2;else if(u){let n=e.indexOf("\\n",i+1)+1;if(n&&n<a)throw t=n-2,s("Forbidden end-of-line character in single-line string")}return a;case"(":f=")";break;case"{":f="}";break;case"[":f="]";break;case"<":f=">";break;default:l=!1}let h=0;for(;c=e[++i];)if(c==f){if(0==h)return i+1;h--}else if('"'==c||"'"==c){i=r(e,i,n)-1}else l&&c==o&&h++;throw s("Missing "+f)}function a(e){"string"!=typeof e&&(e=String(e));let t,i,k=-1,a="",c=[];for(;i=e[++k];)switch(i){case".":if(!a)throw s('Unexpected "."');c.push(a),a="";continue;case'"':case"'":if(t=r(e,k),t==k+2)throw s("Empty string key");a+=n(e.slice(k,t)),k=t-1;continue;default:a+=i}return a&&c.push(a),c}function c(e,t=[]){const i=t.pop();for(let i of t){if("object"!=typeof e){throw s('["'+t.slice(0,t.indexOf(i)+1).join('"].["')+'"]'+" must be an object")}void 0===e[i]&&(e[i]={}),(e=e[i])instanceof Array&&(e=e[e.length-1])}return[e,i]}class o{constructor(){this.root={},this.data=this.root,this.inlineScopeList=[]}get isRoot(){return this.data==this.root}set(e,t){let[i,n]=c(this.data,a(e));if("string"==typeof i)throw"Wtf the scope is a string. Please report the bug";if(n in i)throw s(\`Re-writing the key '\${e}'\`);return i[n]=t,t}push(e){if(!(this.data instanceof Array)){if(!this.isRoot)throw s("Missing key");this.data=Object.assign([],this.data),this.root=this.data}return this.data.push(e),this}use(e){return this.data=function(e,t=[]){for(let i of t){if(void 0===e)e=lastData[lastElt]={};else if("object"!=typeof e){throw s('["'+t.slice(0,t.indexOf(i)+1).join('"].["')+'"]'+" must be an object")}void 0===e[i]&&(e[i]={}),(e=e[i])instanceof Array&&(e=e[e.length-1])}return e}(this.root,a(e)),this}useArray(e){let[t,i]=c(this.root,a(e));return this.data={},void 0===t[i]&&(t[i]=[]),t[i].push(this.data),this}enter(e,t){return this.inlineScopeList.push(this.data),this.set(e,t),this.data=t,this}enterArray(e){return this.inlineScopeList.push(this.data),this.push(e),this.data=e,this}exit(){return this.data=this.inlineScopeList.pop(),this}}function f(a){"string"!=typeof a&&(a=String(a));const c=new o,f=[];e=a,t=0;let l,u,h="",d="",p=e[0],w=!0;const g=()=>{if(h=h.trimEnd(),w)h&&c.push(n(h));else{if(!h)throw s("Expected key before =");if(!d)throw s("Expected value after =");c.set(h,n(d.trimEnd()))}h="",d="",w=!0};do{switch(p){case" ":w?h&&(h+=p):d&&(d+=p);case"\\t":case"\\r":continue;case"#":t=e.indexOf("\\n",t+1)-1,-2==t&&(t=1/0);continue;case'"':case"'":if(!w&&d){d+=p;continue}let n=e[t+1]==p&&e[t+2]==p;if(l=r(e,t,!0),w){if(h)throw s("Unexpected "+p);h+=n?e.slice(t+2,l-2):e.slice(t,l),t=l}else d=e.slice(t,l),t=l,n&&(d=d.slice(2,-2),"\\n"==d[1]?d=d[0]+d.slice(2):"\\r"==d[1]&&"\\n"==d[2]&&(d=d[0]+d.slice(3)));if(t=i(e,t),p=e[t],p&&","!=p&&"\\n"!=p&&"#"!=p&&"}"!=p&&"]"!=p&&"="!=p)throw s("Unexpected character after end of string");t--;continue;case"\\n":case",":case void 0:g();continue;case"[":case"{":if(u="["==p?"]":"}",w&&!f.length){if(h)throw s("Unexpected "+p);if(l=r(e,t),"["==p&&"["==e[t+1]){if("]"!=e[l-2])throw s("Missing ]]");c.useArray(e.slice(t+2,l-2))}else c.use(e.slice(t+1,l-1));t=l}else if(w){if(h)throw s("Unexpected "+p);c.enterArray("["==p?[]:{}),f.push(u)}else{if(d)throw s("Unexpected "+p);c.enter(h.trimEnd(),"["==p?[]:{}),f.push(u),h="",w=!0}continue;case"]":case"}":if(h&&g(),f.pop()!=p)throw s("Unexpected "+p);if(c.exit(),t=i(e,t+1),p=e[t],p&&","!=p&&"\\n"!=p&&"#"!=p&&"}"!=p&&"]"!=p)throw s("Unexpected character after end of scope");t--;continue;case"=":if(!w)throw s("Unexpected "+p);if(!h)throw s("Missing key before "+p);w=!1;continue;default:w?h+=p:d+=p}}while((p=e[++t])||h);if(f.length)throw s("Missing "+f.pop());return c.root}let l=null,u=null;function h(){let e="";for(let t of arguments)e+="string"==typeof t?t:t[0];return f(e)}h.parse=f,h.parseFile=async function(e){if(l||(l=require("fs")),!u){const{promisify:e}=require("util");u=e(l.readFile)}return f(await u(e))},h.parseFileSync=function(e){return l||(l=require("fs")),f(l.readFileSync(e))},module.exports=h;
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    bundle: "node",
+    entry: "src/marked.ts",
+    file: "src/Renderer.ts",
+    line: 95,
+    project: "marked",
+    slug: "marked-html-block-newline",
+    title: "a raw html block lost its final line break",
+    summary:
+      "`parse` joined a raw html block to the next block without the line break the block ends with, so the following paragraph began on the block's last line.",
+    example:
+      "Parsing a `<div>` block that is followed by a blank line and a paragraph returned `<div>\n*foo*<p><em>bar</em></p>`, while the spec expects the paragraph to start on its own line. The same fault cut the final line break off 36 of the spec's examples.",
+    cause:
+      "The html token keeps its text without trailing blank lines, so a block that was followed by a blank line lost the line break as well, and the renderer returned the text as it stood. The fix makes the renderer end a block of raw html with exactly one line break, leaving inline html untouched.",
+    action: "checkBlockBreak()",
+    observation: "appendsBreak",
+    actual: false,
+    expected: true,
+    invariant: "keepsBlockBreak",
+    property:
+      "`checkBlockBreak` parses the case and records the html it produced. `keepsBlockBreak` requires the paragraph to start on a new line.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ appendsBreak = FALSE
+
+State 2: <checkBlockBreak>
+/\ tested = TRUE
+/\ appendsBreak = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let appendsBreak = false;
+
+export const checkBlockBreak = () => {
+  tested = true;
+  appendsBreak = outputs.html === \`<div>
+*foo*
+<p><em>bar</em></p>
+\`;
+};
+
+export const keepsBlockBreak = () => !tested || appendsBreak;`,
+    record: `import { marked } from "./module.js";
+
+const markdown = \`<div>
+*foo*
+
+*bar*\`;
+
+console.log(JSON.stringify({ html: marked.parse(markdown) }));
+`,
+    patch: `diff --git a/src/Renderer.ts b/src/Renderer.ts
+--- a/src/Renderer.ts
++++ b/src/Renderer.ts
+@@ -91,8 +91,10 @@
+     return \`<blockquote>\\n\${body}</blockquote>\\n\` as RendererOutput;
+   }
+ 
+-  html({ text }: Tokens.HTML | Tokens.Tag): RendererOutput {
+-    return text as RendererOutput;
++  html({ text, block }: Tokens.HTML | Tokens.Tag): RendererOutput {
++    // A block of raw html ends with a line break, which the token's text keeps
++    // only when the block was followed by a blank line.
++    return (block ? text.replace(/\\n*$/, '\\n') : text) as RendererOutput;
+   }
+ 
+   def(token: Tokens.Def): RendererOutput {
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    bundle: "node",
+    entry: "src/marked.ts",
+    file: "src/Parser.ts",
+    line: 88,
+    project: "marked",
+    slug: "marked-nested-block-in-item",
+    title: "a nested block ran into the text of its list item",
+    summary:
+      "`parse` put a nested list or block quote on the same line as the text of the list item that contains it.",
+    example:
+      "Parsing `- a` with a nested `  - b` returned `<li>a<ul>` instead of putting the nested list on its own line, which the spec requires after a list item's text. The same fault joined block quotes and code blocks to the text of their item.",
+    cause:
+      "The parse loop appended each token's output directly, and a block renderer starts with its opening tag while a text token has no trailing line break, so the two ended up on one line. The fix starts a nested list or block quote on a new line when the output so far does not end with one.",
+    action: "checkNestedItem()",
+    observation: "splitsItem",
+    actual: false,
+    expected: true,
+    invariant: "keepsNestedItem",
+    property:
+      "`checkNestedItem` parses a list with a nested item and records the html it produced. `keepsNestedItem` requires the nested list to start on its own line.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ splitsItem = FALSE
+
+State 2: <checkNestedItem>
+/\ tested = TRUE
+/\ splitsItem = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let splitsItem = false;
+
+export const checkNestedItem = () => {
+  tested = true;
+  splitsItem = outputs.html === \`<ul>
+<li>a
+<ul>
+<li>b</li>
+</ul>
+</li>
+</ul>
+\`;
+};
+
+export const keepsNestedItem = () => !tested || splitsItem;`,
+    record: `import { marked } from "./module.js";
+
+const markdown = \`- a
+  - b\`;
+
+console.log(JSON.stringify({ html: marked.parse(markdown) }));
+`,
+    patch: `diff --git a/src/Parser.ts b/src/Parser.ts
+--- a/src/Parser.ts
++++ b/src/Parser.ts
+@@ -82,10 +82,14 @@
+           break;
+         }
+         case 'blockquote': {
++          // A block that follows a list item's text starts on its own line.
++          if (out && !out.endsWith('\\n')) out += '\\n';
+           out += this.renderer.blockquote(token);
+           break;
+         }
+         case 'list': {
++          // A block that follows a list item's text starts on its own line.
++          if (out && !out.endsWith('\\n')) out += '\\n';
+           out += this.renderer.list(token);
+           break;
+         }
+`,
+  },
+  {
+    name: "html-entities",
+    version: "2.6.0",
+    bundle: "node",
+    entry: "src/index.ts",
+    file: "src/named-references.ts",
+    line: 29,
+    project: "html-entities",
+    slug: "html-entities-lang-rang",
+    title: "lang and rang decoded to the html4 code points",
+    summary:
+      "`decode` returned the HTML4 characters U+2329 and U+232A for `&lang;` and `&rang;`, which the HTML5 entity table defines as U+27E8 and U+27E9.",
+    example:
+      "The HTML5 table lists every entity of the older HTML4 table as well, and the two disagree about `lang` and `rang`: HTML4 means the deprecated U+2329/U+232A, HTML5 means the mathematical angle brackets. The merged table let the HTML4 value win.",
+    cause:
+      "The table builder merged the older set over the newer one and returned the result, so a name that HTML5 redefines kept its HTML4 character, and `lang` and `rang` were absent from the HTML5 list altogether. The fix lets the newer table take precedence and adds the two HTML5 entries.",
+    action: "checkLangEntity()",
+    observation: "usesHtml5CodePoint",
+    actual: false,
+    expected: true,
+    invariant: "keepsLangEntity",
+    property:
+      "`checkLangEntity` decodes both names and records their code points. `keepsLangEntity` requires the HTML5 characters.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ usesHtml5CodePoint = FALSE
+
+State 2: <checkLangEntity>
+/\ tested = TRUE
+/\ usesHtml5CodePoint = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let usesHtml5CodePoint = false;
+
+export const checkLangEntity = () => {
+  tested = true;
+  usesHtml5CodePoint = outputs.lang === "U+27E8" && outputs.rang === "U+27E9";
+};
+
+export const keepsLangEntity = () => !tested || usesHtml5CodePoint;`,
+    record: `import { decode } from "./module.js";
+
+const codepoint = (text: string) => "U+" + text.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0");
+
+console.log(JSON.stringify({ lang: codepoint(decode("&lang;")), rang: codepoint(decode("&rang;")) }));
+`,
+    patch: `diff --git a/src/named-references.ts b/src/named-references.ts
+--- a/src/named-references.ts
++++ b/src/named-references.ts
+@@ -27,7 +27,7 @@
+         isOptionalBlock = true;
+     }
+     return prev ? 
+-        {entities: {...entities, ...prev.entities}, characters: {...characters, ...prev.characters}} :
++        {entities: {...prev.entities, ...entities}, characters: {...prev.characters, ...characters}} :
+         {entities, characters};
+ }
+ 
+@@ -45,4 +45,4 @@
+ export const namedReferences = {} as NamedReferences;
+ namedReferences['xml'] = generateNamedReferences("lt~<~gt~>~quot~\\"~apos~'~amp~&");
+ namedReferences['html4'] = generateNamedReferences("apos~'~OElig~Œ~oelig~œ~Scaron~Š~scaron~š~Yuml~Ÿ~circ~ˆ~tilde~˜~ensp~ ~emsp~ ~thinsp~ ~zwnj~‌~zwj~‍~lrm~‎~rlm~‏~ndash~–~mdash~—~lsquo~‘~rsquo~’~sbquo~‚~ldquo~“~rdquo~”~bdquo~„~dagger~†~Dagger~‡~permil~‰~lsaquo~‹~rsaquo~›~euro~€~fnof~ƒ~Alpha~Α~Beta~Β~Gamma~Γ~Delta~Δ~Epsilon~Ε~Zeta~Ζ~Eta~Η~Theta~Θ~Iota~Ι~Kappa~Κ~Lambda~Λ~Mu~Μ~Nu~Ν~Xi~Ξ~Omicron~Ο~Pi~Π~Rho~Ρ~Sigma~Σ~Tau~Τ~Upsilon~Υ~Phi~Φ~Chi~Χ~Psi~Ψ~Omega~Ω~alpha~α~beta~β~gamma~γ~delta~δ~epsilon~ε~zeta~ζ~eta~η~theta~θ~iota~ι~kappa~κ~lambda~λ~mu~μ~nu~ν~xi~ξ~omicron~ο~pi~π~rho~ρ~sigmaf~ς~sigma~σ~tau~τ~upsilon~υ~phi~φ~chi~χ~psi~ψ~omega~ω~thetasym~ϑ~upsih~ϒ~piv~ϖ~bull~•~hellip~…~prime~′~Prime~″~oline~‾~frasl~⁄~weierp~℘~image~ℑ~real~ℜ~trade~™~alefsym~ℵ~larr~←~uarr~↑~rarr~→~darr~↓~harr~↔~crarr~↵~lArr~⇐~uArr~⇑~rArr~⇒~dArr~⇓~hArr~⇔~forall~∀~part~∂~exist~∃~empty~∅~nabla~∇~isin~∈~notin~∉~ni~∋~prod~∏~sum~∑~minus~−~lowast~∗~radic~√~prop~∝~infin~∞~ang~∠~and~∧~or~∨~cap~∩~cup~∪~int~∫~there4~∴~sim~∼~cong~≅~asymp~≈~ne~≠~equiv~≡~le~≤~ge~≥~sub~⊂~sup~⊃~nsub~⊄~sube~⊆~supe~⊇~oplus~⊕~otimes~⊗~perp~⊥~sdot~⋅~lceil~⌈~rceil~⌉~lfloor~⌊~rfloor~⌋~lang~〈~rang~〉~loz~◊~spades~♠~clubs~♣~hearts~♥~diams~♦~~nbsp~ ~iexcl~¡~cent~¢~pound~£~curren~¤~yen~¥~brvbar~¦~sect~§~uml~¨~copy~©~ordf~ª~laquo~«~not~¬~shy~­~reg~®~macr~¯~deg~°~plusmn~±~sup2~²~sup3~³~acute~´~micro~µ~para~¶~middot~·~cedil~¸~sup1~¹~ordm~º~raquo~»~frac14~¼~frac12~½~frac34~¾~iquest~¿~Agrave~À~Aacute~Á~Acirc~Â~Atilde~Ã~Auml~Ä~Aring~Å~AElig~Æ~Ccedil~Ç~Egrave~È~Eacute~É~Ecirc~Ê~Euml~Ë~Igrave~Ì~Iacute~Í~Icirc~Î~Iuml~Ï~ETH~Ð~Ntilde~Ñ~Ograve~Ò~Oacute~Ó~Ocirc~Ô~Otilde~Õ~Ouml~Ö~times~×~Oslash~Ø~Ugrave~Ù~Uacute~Ú~Ucirc~Û~Uuml~Ü~Yacute~Ý~THORN~Þ~szlig~ß~agrave~à~aacute~á~acirc~â~atilde~ã~auml~ä~aring~å~aelig~æ~ccedil~ç~egrave~è~eacute~é~ecirc~ê~euml~ë~igrave~ì~iacute~í~icirc~î~iuml~ï~eth~ð~ntilde~ñ~ograve~ò~oacute~ó~ocirc~ô~otilde~õ~ouml~ö~divide~÷~oslash~ø~ugrave~ù~uacute~ú~ucirc~û~uuml~ü~yacute~ý~thorn~þ~yuml~ÿ~quot~\\"~amp~&~lt~<~gt~>");
+-namedReferences['html5'] = generateNamedReferences("Abreve~Ă~Acy~А~Afr~𝔄~Amacr~Ā~And~⩓~Aogon~Ą~Aopf~𝔸~ApplyFunction~⁡~Ascr~𝒜~Assign~≔~Backslash~∖~Barv~⫧~Barwed~⌆~Bcy~Б~Because~∵~Bernoullis~ℬ~Bfr~𝔅~Bopf~𝔹~Breve~˘~Bscr~ℬ~Bumpeq~≎~CHcy~Ч~Cacute~Ć~Cap~⋒~CapitalDifferentialD~ⅅ~Cayleys~ℭ~Ccaron~Č~Ccirc~Ĉ~Cconint~∰~Cdot~Ċ~Cedilla~¸~CenterDot~·~Cfr~ℭ~CircleDot~⊙~CircleMinus~⊖~CirclePlus~⊕~CircleTimes~⊗~ClockwiseContourIntegral~∲~CloseCurlyDoubleQuote~”~CloseCurlyQuote~’~Colon~∷~Colone~⩴~Congruent~≡~Conint~∯~ContourIntegral~∮~Copf~ℂ~Coproduct~∐~CounterClockwiseContourIntegral~∳~Cross~⨯~Cscr~𝒞~Cup~⋓~CupCap~≍~DD~ⅅ~DDotrahd~⤑~DJcy~Ђ~DScy~Ѕ~DZcy~Џ~Darr~↡~Dashv~⫤~Dcaron~Ď~Dcy~Д~Del~∇~Dfr~𝔇~DiacriticalAcute~´~DiacriticalDot~˙~DiacriticalDoubleAcute~˝~DiacriticalGrave~\`~DiacriticalTilde~˜~Diamond~⋄~DifferentialD~ⅆ~Dopf~𝔻~Dot~¨~DotDot~⃜~DotEqual~≐~DoubleContourIntegral~∯~DoubleDot~¨~DoubleDownArrow~⇓~DoubleLeftArrow~⇐~DoubleLeftRightArrow~⇔~DoubleLeftTee~⫤~DoubleLongLeftArrow~⟸~DoubleLongLeftRightArrow~⟺~DoubleLongRightArrow~⟹~DoubleRightArrow~⇒~DoubleRightTee~⊨~DoubleUpArrow~⇑~DoubleUpDownArrow~⇕~DoubleVerticalBar~∥~DownArrow~↓~DownArrowBar~⤓~DownArrowUpArrow~⇵~DownBreve~̑~DownLeftRightVector~⥐~DownLeftTeeVector~⥞~DownLeftVector~↽~DownLeftVectorBar~⥖~DownRightTeeVector~⥟~DownRightVector~⇁~DownRightVectorBar~⥗~DownTee~⊤~DownTeeArrow~↧~Downarrow~⇓~Dscr~𝒟~Dstrok~Đ~ENG~Ŋ~Ecaron~Ě~Ecy~Э~Edot~Ė~Efr~𝔈~Element~∈~Emacr~Ē~EmptySmallSquare~◻~EmptyVerySmallSquare~▫~Eogon~Ę~Eopf~𝔼~Equal~⩵~EqualTilde~≂~Equilibrium~⇌~Escr~ℰ~Esim~⩳~Exists~∃~ExponentialE~ⅇ~Fcy~Ф~Ffr~𝔉~FilledSmallSquare~◼~FilledVerySmallSquare~▪~Fopf~𝔽~ForAll~∀~Fouriertrf~ℱ~Fscr~ℱ~GJcy~Ѓ~Gammad~Ϝ~Gbreve~Ğ~Gcedil~Ģ~Gcirc~Ĝ~Gcy~Г~Gdot~Ġ~Gfr~𝔊~Gg~⋙~Gopf~𝔾~GreaterEqual~≥~GreaterEqualLess~⋛~GreaterFullEqual~≧~GreaterGreater~⪢~GreaterLess~≷~GreaterSlantEqual~⩾~GreaterTilde~≳~Gscr~𝒢~Gt~≫~HARDcy~Ъ~Hacek~ˇ~Hat~^~Hcirc~Ĥ~Hfr~ℌ~HilbertSpace~ℋ~Hopf~ℍ~HorizontalLine~─~Hscr~ℋ~Hstrok~Ħ~HumpDownHump~≎~HumpEqual~≏~IEcy~Е~IJlig~Ĳ~IOcy~Ё~Icy~И~Idot~İ~Ifr~ℑ~Im~ℑ~Imacr~Ī~ImaginaryI~ⅈ~Implies~⇒~Int~∬~Integral~∫~Intersection~⋂~InvisibleComma~⁣~InvisibleTimes~⁢~Iogon~Į~Iopf~𝕀~Iscr~ℐ~Itilde~Ĩ~Iukcy~І~Jcirc~Ĵ~Jcy~Й~Jfr~𝔍~Jopf~𝕁~Jscr~𝒥~Jsercy~Ј~Jukcy~Є~KHcy~Х~KJcy~Ќ~Kcedil~Ķ~Kcy~К~Kfr~𝔎~Kopf~𝕂~Kscr~𝒦~LJcy~Љ~Lacute~Ĺ~Lang~⟪~Laplacetrf~ℒ~Larr~↞~Lcaron~Ľ~Lcedil~Ļ~Lcy~Л~LeftAngleBracket~⟨~LeftArrow~←~LeftArrowBar~⇤~LeftArrowRightArrow~⇆~LeftCeiling~⌈~LeftDoubleBracket~⟦~LeftDownTeeVector~⥡~LeftDownVector~⇃~LeftDownVectorBar~⥙~LeftFloor~⌊~LeftRightArrow~↔~LeftRightVector~⥎~LeftTee~⊣~LeftTeeArrow~↤~LeftTeeVector~⥚~LeftTriangle~⊲~LeftTriangleBar~⧏~LeftTriangleEqual~⊴~LeftUpDownVector~⥑~LeftUpTeeVector~⥠~LeftUpVector~↿~LeftUpVectorBar~⥘~LeftVector~↼~LeftVectorBar~⥒~Leftarrow~⇐~Leftrightarrow~⇔~LessEqualGreater~⋚~LessFullEqual~≦~LessGreater~≶~LessLess~⪡~LessSlantEqual~⩽~LessTilde~≲~Lfr~𝔏~Ll~⋘~Lleftarrow~⇚~Lmidot~Ŀ~LongLeftArrow~⟵~LongLeftRightArrow~⟷~LongRightArrow~⟶~Longleftarrow~⟸~Longleftrightarrow~⟺~Longrightarrow~⟹~Lopf~𝕃~LowerLeftArrow~↙~LowerRightArrow~↘~Lscr~ℒ~Lsh~↰~Lstrok~Ł~Lt~≪~Map~⤅~Mcy~М~MediumSpace~ ~Mellintrf~ℳ~Mfr~𝔐~MinusPlus~∓~Mopf~𝕄~Mscr~ℳ~NJcy~Њ~Nacute~Ń~Ncaron~Ň~Ncedil~Ņ~Ncy~Н~NegativeMediumSpace~​~NegativeThickSpace~​~NegativeThinSpace~​~NegativeVeryThinSpace~​~NestedGreaterGreater~≫~NestedLessLess~≪~NewLine~\\n~Nfr~𝔑~NoBreak~⁠~NonBreakingSpace~ ~Nopf~ℕ~Not~⫬~NotCongruent~≢~NotCupCap~≭~NotDoubleVerticalBar~∦~NotElement~∉~NotEqual~≠~NotEqualTilde~≂̸~NotExists~∄~NotGreater~≯~NotGreaterEqual~≱~NotGreaterFullEqual~≧̸~NotGreaterGreater~≫̸~NotGreaterLess~≹~NotGreaterSlantEqual~⩾̸~NotGreaterTilde~≵~NotHumpDownHump~≎̸~NotHumpEqual~≏̸~NotLeftTriangle~⋪~NotLeftTriangleBar~⧏̸~NotLeftTriangleEqual~⋬~NotLess~≮~NotLessEqual~≰~NotLessGreater~≸~NotLessLess~≪̸~NotLessSlantEqual~⩽̸~NotLessTilde~≴~NotNestedGreaterGreater~⪢̸~NotNestedLessLess~⪡̸~NotPrecedes~⊀~NotPrecedesEqual~⪯̸~NotPrecedesSlantEqual~⋠~NotReverseElement~∌~NotRightTriangle~⋫~NotRightTriangleBar~⧐̸~NotRightTriangleEqual~⋭~NotSquareSubset~⊏̸~NotSquareSubsetEqual~⋢~NotSquareSuperset~⊐̸~NotSquareSupersetEqual~⋣~NotSubset~⊂⃒~NotSubsetEqual~⊈~NotSucceeds~⊁~NotSucceedsEqual~⪰̸~NotSucceedsSlantEqual~⋡~NotSucceedsTilde~≿̸~NotSuperset~⊃⃒~NotSupersetEqual~⊉~NotTilde~≁~NotTildeEqual~≄~NotTildeFullEqual~≇~NotTildeTilde~≉~NotVerticalBar~∤~Nscr~𝒩~Ocy~О~Odblac~Ő~Ofr~𝔒~Omacr~Ō~Oopf~𝕆~OpenCurlyDoubleQuote~“~OpenCurlyQuote~‘~Or~⩔~Oscr~𝒪~Otimes~⨷~OverBar~‾~OverBrace~⏞~OverBracket~⎴~OverParenthesis~⏜~PartialD~∂~Pcy~П~Pfr~𝔓~PlusMinus~±~Poincareplane~ℌ~Popf~ℙ~Pr~⪻~Precedes~≺~PrecedesEqual~⪯~PrecedesSlantEqual~≼~PrecedesTilde~≾~Product~∏~Proportion~∷~Proportional~∝~Pscr~𝒫~Qfr~𝔔~Qopf~ℚ~Qscr~𝒬~RBarr~⤐~Racute~Ŕ~Rang~⟫~Rarr~↠~Rarrtl~⤖~Rcaron~Ř~Rcedil~Ŗ~Rcy~Р~Re~ℜ~ReverseElement~∋~ReverseEquilibrium~⇋~ReverseUpEquilibrium~⥯~Rfr~ℜ~RightAngleBracket~⟩~RightArrow~→~RightArrowBar~⇥~RightArrowLeftArrow~⇄~RightCeiling~⌉~RightDoubleBracket~⟧~RightDownTeeVector~⥝~RightDownVector~⇂~RightDownVectorBar~⥕~RightFloor~⌋~RightTee~⊢~RightTeeArrow~↦~RightTeeVector~⥛~RightTriangle~⊳~RightTriangleBar~⧐~RightTriangleEqual~⊵~RightUpDownVector~⥏~RightUpTeeVector~⥜~RightUpVector~↾~RightUpVectorBar~⥔~RightVector~⇀~RightVectorBar~⥓~Rightarrow~⇒~Ropf~ℝ~RoundImplies~⥰~Rrightarrow~⇛~Rscr~ℛ~Rsh~↱~RuleDelayed~⧴~SHCHcy~Щ~SHcy~Ш~SOFTcy~Ь~Sacute~Ś~Sc~⪼~Scedil~Ş~Scirc~Ŝ~Scy~С~Sfr~𝔖~ShortDownArrow~↓~ShortLeftArrow~←~ShortRightArrow~→~ShortUpArrow~↑~SmallCircle~∘~Sopf~𝕊~Sqrt~√~Square~□~SquareIntersection~⊓~SquareSubset~⊏~SquareSubsetEqual~⊑~SquareSuperset~⊐~SquareSupersetEqual~⊒~SquareUnion~⊔~Sscr~𝒮~Star~⋆~Sub~⋐~Subset~⋐~SubsetEqual~⊆~Succeeds~≻~SucceedsEqual~⪰~SucceedsSlantEqual~≽~SucceedsTilde~≿~SuchThat~∋~Sum~∑~Sup~⋑~Superset~⊃~SupersetEqual~⊇~Supset~⋑~TRADE~™~TSHcy~Ћ~TScy~Ц~Tab~\\t~Tcaron~Ť~Tcedil~Ţ~Tcy~Т~Tfr~𝔗~Therefore~∴~ThickSpace~  ~ThinSpace~ ~Tilde~∼~TildeEqual~≃~TildeFullEqual~≅~TildeTilde~≈~Topf~𝕋~TripleDot~⃛~Tscr~𝒯~Tstrok~Ŧ~Uarr~↟~Uarrocir~⥉~Ubrcy~Ў~Ubreve~Ŭ~Ucy~У~Udblac~Ű~Ufr~𝔘~Umacr~Ū~UnderBar~_~UnderBrace~⏟~UnderBracket~⎵~UnderParenthesis~⏝~Union~⋃~UnionPlus~⊎~Uogon~Ų~Uopf~𝕌~UpArrow~↑~UpArrowBar~⤒~UpArrowDownArrow~⇅~UpDownArrow~↕~UpEquilibrium~⥮~UpTee~⊥~UpTeeArrow~↥~Uparrow~⇑~Updownarrow~⇕~UpperLeftArrow~↖~UpperRightArrow~↗~Upsi~ϒ~Uring~Ů~Uscr~𝒰~Utilde~Ũ~VDash~⊫~Vbar~⫫~Vcy~В~Vdash~⊩~Vdashl~⫦~Vee~⋁~Verbar~‖~Vert~‖~VerticalBar~∣~VerticalLine~|~VerticalSeparator~❘~VerticalTilde~≀~VeryThinSpace~ ~Vfr~𝔙~Vopf~𝕍~Vscr~𝒱~Vvdash~⊪~Wcirc~Ŵ~Wedge~⋀~Wfr~𝔚~Wopf~𝕎~Wscr~𝒲~Xfr~𝔛~Xopf~𝕏~Xscr~𝒳~YAcy~Я~YIcy~Ї~YUcy~Ю~Ycirc~Ŷ~Ycy~Ы~Yfr~𝔜~Yopf~𝕐~Yscr~𝒴~ZHcy~Ж~Zacute~Ź~Zcaron~Ž~Zcy~З~Zdot~Ż~ZeroWidthSpace~​~Zfr~ℨ~Zopf~ℤ~Zscr~𝒵~abreve~ă~ac~∾~acE~∾̳~acd~∿~acy~а~af~⁡~afr~𝔞~aleph~ℵ~amacr~ā~amalg~⨿~andand~⩕~andd~⩜~andslope~⩘~andv~⩚~ange~⦤~angle~∠~angmsd~∡~angmsdaa~⦨~angmsdab~⦩~angmsdac~⦪~angmsdad~⦫~angmsdae~⦬~angmsdaf~⦭~angmsdag~⦮~angmsdah~⦯~angrt~∟~angrtvb~⊾~angrtvbd~⦝~angsph~∢~angst~Å~angzarr~⍼~aogon~ą~aopf~𝕒~ap~≈~apE~⩰~apacir~⩯~ape~≊~apid~≋~approx~≈~approxeq~≊~ascr~𝒶~ast~*~asympeq~≍~awconint~∳~awint~⨑~bNot~⫭~backcong~≌~backepsilon~϶~backprime~‵~backsim~∽~backsimeq~⋍~barvee~⊽~barwed~⌅~barwedge~⌅~bbrk~⎵~bbrktbrk~⎶~bcong~≌~bcy~б~becaus~∵~because~∵~bemptyv~⦰~bepsi~϶~bernou~ℬ~beth~ℶ~between~≬~bfr~𝔟~bigcap~⋂~bigcirc~◯~bigcup~⋃~bigodot~⨀~bigoplus~⨁~bigotimes~⨂~bigsqcup~⨆~bigstar~★~bigtriangledown~▽~bigtriangleup~△~biguplus~⨄~bigvee~⋁~bigwedge~⋀~bkarow~⤍~blacklozenge~⧫~blacksquare~▪~blacktriangle~▴~blacktriangledown~▾~blacktriangleleft~◂~blacktriangleright~▸~blank~␣~blk12~▒~blk14~░~blk34~▓~block~█~bne~=⃥~bnequiv~≡⃥~bnot~⌐~bopf~𝕓~bot~⊥~bottom~⊥~bowtie~⋈~boxDL~╗~boxDR~╔~boxDl~╖~boxDr~╓~boxH~═~boxHD~╦~boxHU~╩~boxHd~╤~boxHu~╧~boxUL~╝~boxUR~╚~boxUl~╜~boxUr~╙~boxV~║~boxVH~╬~boxVL~╣~boxVR~╠~boxVh~╫~boxVl~╢~boxVr~╟~boxbox~⧉~boxdL~╕~boxdR~╒~boxdl~┐~boxdr~┌~boxh~─~boxhD~╥~boxhU~╨~boxhd~┬~boxhu~┴~boxminus~⊟~boxplus~⊞~boxtimes~⊠~boxuL~╛~boxuR~╘~boxul~┘~boxur~└~boxv~│~boxvH~╪~boxvL~╡~boxvR~╞~boxvh~┼~boxvl~┤~boxvr~├~bprime~‵~breve~˘~bscr~𝒷~bsemi~⁏~bsim~∽~bsime~⋍~bsol~\\\\~bsolb~⧅~bsolhsub~⟈~bullet~•~bump~≎~bumpE~⪮~bumpe~≏~bumpeq~≏~cacute~ć~capand~⩄~capbrcup~⩉~capcap~⩋~capcup~⩇~capdot~⩀~caps~∩︀~caret~⁁~caron~ˇ~ccaps~⩍~ccaron~č~ccirc~ĉ~ccups~⩌~ccupssm~⩐~cdot~ċ~cemptyv~⦲~centerdot~·~cfr~𝔠~chcy~ч~check~✓~checkmark~✓~cir~○~cirE~⧃~circeq~≗~circlearrowleft~↺~circlearrowright~↻~circledR~®~circledS~Ⓢ~circledast~⊛~circledcirc~⊚~circleddash~⊝~cire~≗~cirfnint~⨐~cirmid~⫯~cirscir~⧂~clubsuit~♣~colon~:~colone~≔~coloneq~≔~comma~,~commat~@~comp~∁~compfn~∘~complement~∁~complexes~ℂ~congdot~⩭~conint~∮~copf~𝕔~coprod~∐~copysr~℗~cross~✗~cscr~𝒸~csub~⫏~csube~⫑~csup~⫐~csupe~⫒~ctdot~⋯~cudarrl~⤸~cudarrr~⤵~cuepr~⋞~cuesc~⋟~cularr~↶~cularrp~⤽~cupbrcap~⩈~cupcap~⩆~cupcup~⩊~cupdot~⊍~cupor~⩅~cups~∪︀~curarr~↷~curarrm~⤼~curlyeqprec~⋞~curlyeqsucc~⋟~curlyvee~⋎~curlywedge~⋏~curvearrowleft~↶~curvearrowright~↷~cuvee~⋎~cuwed~⋏~cwconint~∲~cwint~∱~cylcty~⌭~dHar~⥥~daleth~ℸ~dash~‐~dashv~⊣~dbkarow~⤏~dblac~˝~dcaron~ď~dcy~д~dd~ⅆ~ddagger~‡~ddarr~⇊~ddotseq~⩷~demptyv~⦱~dfisht~⥿~dfr~𝔡~dharl~⇃~dharr~⇂~diam~⋄~diamond~⋄~diamondsuit~♦~die~¨~digamma~ϝ~disin~⋲~div~÷~divideontimes~⋇~divonx~⋇~djcy~ђ~dlcorn~⌞~dlcrop~⌍~dollar~$~dopf~𝕕~dot~˙~doteq~≐~doteqdot~≑~dotminus~∸~dotplus~∔~dotsquare~⊡~doublebarwedge~⌆~downarrow~↓~downdownarrows~⇊~downharpoonleft~⇃~downharpoonright~⇂~drbkarow~⤐~drcorn~⌟~drcrop~⌌~dscr~𝒹~dscy~ѕ~dsol~⧶~dstrok~đ~dtdot~⋱~dtri~▿~dtrif~▾~duarr~⇵~duhar~⥯~dwangle~⦦~dzcy~џ~dzigrarr~⟿~eDDot~⩷~eDot~≑~easter~⩮~ecaron~ě~ecir~≖~ecolon~≕~ecy~э~edot~ė~ee~ⅇ~efDot~≒~efr~𝔢~eg~⪚~egs~⪖~egsdot~⪘~el~⪙~elinters~⏧~ell~ℓ~els~⪕~elsdot~⪗~emacr~ē~emptyset~∅~emptyv~∅~emsp13~ ~emsp14~ ~eng~ŋ~eogon~ę~eopf~𝕖~epar~⋕~eparsl~⧣~eplus~⩱~epsi~ε~epsiv~ϵ~eqcirc~≖~eqcolon~≕~eqsim~≂~eqslantgtr~⪖~eqslantless~⪕~equals~=~equest~≟~equivDD~⩸~eqvparsl~⧥~erDot~≓~erarr~⥱~escr~ℯ~esdot~≐~esim~≂~excl~!~expectation~ℰ~exponentiale~ⅇ~fallingdotseq~≒~fcy~ф~female~♀~ffilig~ﬃ~fflig~ﬀ~ffllig~ﬄ~ffr~𝔣~filig~ﬁ~fjlig~fj~flat~♭~fllig~ﬂ~fltns~▱~fopf~𝕗~fork~⋔~forkv~⫙~fpartint~⨍~frac13~⅓~frac15~⅕~frac16~⅙~frac18~⅛~frac23~⅔~frac25~⅖~frac35~⅗~frac38~⅜~frac45~⅘~frac56~⅚~frac58~⅝~frac78~⅞~frown~⌢~fscr~𝒻~gE~≧~gEl~⪌~gacute~ǵ~gammad~ϝ~gap~⪆~gbreve~ğ~gcirc~ĝ~gcy~г~gdot~ġ~gel~⋛~geq~≥~geqq~≧~geqslant~⩾~ges~⩾~gescc~⪩~gesdot~⪀~gesdoto~⪂~gesdotol~⪄~gesl~⋛︀~gesles~⪔~gfr~𝔤~gg~≫~ggg~⋙~gimel~ℷ~gjcy~ѓ~gl~≷~glE~⪒~gla~⪥~glj~⪤~gnE~≩~gnap~⪊~gnapprox~⪊~gne~⪈~gneq~⪈~gneqq~≩~gnsim~⋧~gopf~𝕘~grave~\`~gscr~ℊ~gsim~≳~gsime~⪎~gsiml~⪐~gtcc~⪧~gtcir~⩺~gtdot~⋗~gtlPar~⦕~gtquest~⩼~gtrapprox~⪆~gtrarr~⥸~gtrdot~⋗~gtreqless~⋛~gtreqqless~⪌~gtrless~≷~gtrsim~≳~gvertneqq~≩︀~gvnE~≩︀~hairsp~ ~half~½~hamilt~ℋ~hardcy~ъ~harrcir~⥈~harrw~↭~hbar~ℏ~hcirc~ĥ~heartsuit~♥~hercon~⊹~hfr~𝔥~hksearow~⤥~hkswarow~⤦~hoarr~⇿~homtht~∻~hookleftarrow~↩~hookrightarrow~↪~hopf~𝕙~horbar~―~hscr~𝒽~hslash~ℏ~hstrok~ħ~hybull~⁃~hyphen~‐~ic~⁣~icy~и~iecy~е~iff~⇔~ifr~𝔦~ii~ⅈ~iiiint~⨌~iiint~∭~iinfin~⧜~iiota~℩~ijlig~ĳ~imacr~ī~imagline~ℐ~imagpart~ℑ~imath~ı~imof~⊷~imped~Ƶ~in~∈~incare~℅~infintie~⧝~inodot~ı~intcal~⊺~integers~ℤ~intercal~⊺~intlarhk~⨗~intprod~⨼~iocy~ё~iogon~į~iopf~𝕚~iprod~⨼~iscr~𝒾~isinE~⋹~isindot~⋵~isins~⋴~isinsv~⋳~isinv~∈~it~⁢~itilde~ĩ~iukcy~і~jcirc~ĵ~jcy~й~jfr~𝔧~jmath~ȷ~jopf~𝕛~jscr~𝒿~jsercy~ј~jukcy~є~kappav~ϰ~kcedil~ķ~kcy~к~kfr~𝔨~kgreen~ĸ~khcy~х~kjcy~ќ~kopf~𝕜~kscr~𝓀~lAarr~⇚~lAtail~⤛~lBarr~⤎~lE~≦~lEg~⪋~lHar~⥢~lacute~ĺ~laemptyv~⦴~lagran~ℒ~langd~⦑~langle~⟨~lap~⪅~larrb~⇤~larrbfs~⤟~larrfs~⤝~larrhk~↩~larrlp~↫~larrpl~⤹~larrsim~⥳~larrtl~↢~lat~⪫~latail~⤙~late~⪭~lates~⪭︀~lbarr~⤌~lbbrk~❲~lbrace~{~lbrack~[~lbrke~⦋~lbrksld~⦏~lbrkslu~⦍~lcaron~ľ~lcedil~ļ~lcub~{~lcy~л~ldca~⤶~ldquor~„~ldrdhar~⥧~ldrushar~⥋~ldsh~↲~leftarrow~←~leftarrowtail~↢~leftharpoondown~↽~leftharpoonup~↼~leftleftarrows~⇇~leftrightarrow~↔~leftrightarrows~⇆~leftrightharpoons~⇋~leftrightsquigarrow~↭~leftthreetimes~⋋~leg~⋚~leq~≤~leqq~≦~leqslant~⩽~les~⩽~lescc~⪨~lesdot~⩿~lesdoto~⪁~lesdotor~⪃~lesg~⋚︀~lesges~⪓~lessapprox~⪅~lessdot~⋖~lesseqgtr~⋚~lesseqqgtr~⪋~lessgtr~≶~lesssim~≲~lfisht~⥼~lfr~𝔩~lg~≶~lgE~⪑~lhard~↽~lharu~↼~lharul~⥪~lhblk~▄~ljcy~љ~ll~≪~llarr~⇇~llcorner~⌞~llhard~⥫~lltri~◺~lmidot~ŀ~lmoust~⎰~lmoustache~⎰~lnE~≨~lnap~⪉~lnapprox~⪉~lne~⪇~lneq~⪇~lneqq~≨~lnsim~⋦~loang~⟬~loarr~⇽~lobrk~⟦~longleftarrow~⟵~longleftrightarrow~⟷~longmapsto~⟼~longrightarrow~⟶~looparrowleft~↫~looparrowright~↬~lopar~⦅~lopf~𝕝~loplus~⨭~lotimes~⨴~lowbar~_~lozenge~◊~lozf~⧫~lpar~(~lparlt~⦓~lrarr~⇆~lrcorner~⌟~lrhar~⇋~lrhard~⥭~lrtri~⊿~lscr~𝓁~lsh~↰~lsim~≲~lsime~⪍~lsimg~⪏~lsqb~[~lsquor~‚~lstrok~ł~ltcc~⪦~ltcir~⩹~ltdot~⋖~lthree~⋋~ltimes~⋉~ltlarr~⥶~ltquest~⩻~ltrPar~⦖~ltri~◃~ltrie~⊴~ltrif~◂~lurdshar~⥊~luruhar~⥦~lvertneqq~≨︀~lvnE~≨︀~mDDot~∺~male~♂~malt~✠~maltese~✠~map~↦~mapsto~↦~mapstodown~↧~mapstoleft~↤~mapstoup~↥~marker~▮~mcomma~⨩~mcy~м~measuredangle~∡~mfr~𝔪~mho~℧~mid~∣~midast~*~midcir~⫰~minusb~⊟~minusd~∸~minusdu~⨪~mlcp~⫛~mldr~…~mnplus~∓~models~⊧~mopf~𝕞~mp~∓~mscr~𝓂~mstpos~∾~multimap~⊸~mumap~⊸~nGg~⋙̸~nGt~≫⃒~nGtv~≫̸~nLeftarrow~⇍~nLeftrightarrow~⇎~nLl~⋘̸~nLt~≪⃒~nLtv~≪̸~nRightarrow~⇏~nVDash~⊯~nVdash~⊮~nacute~ń~nang~∠⃒~nap~≉~napE~⩰̸~napid~≋̸~napos~ŉ~napprox~≉~natur~♮~natural~♮~naturals~ℕ~nbump~≎̸~nbumpe~≏̸~ncap~⩃~ncaron~ň~ncedil~ņ~ncong~≇~ncongdot~⩭̸~ncup~⩂~ncy~н~neArr~⇗~nearhk~⤤~nearr~↗~nearrow~↗~nedot~≐̸~nequiv~≢~nesear~⤨~nesim~≂̸~nexist~∄~nexists~∄~nfr~𝔫~ngE~≧̸~nge~≱~ngeq~≱~ngeqq~≧̸~ngeqslant~⩾̸~nges~⩾̸~ngsim~≵~ngt~≯~ngtr~≯~nhArr~⇎~nharr~↮~nhpar~⫲~nis~⋼~nisd~⋺~niv~∋~njcy~њ~nlArr~⇍~nlE~≦̸~nlarr~↚~nldr~‥~nle~≰~nleftarrow~↚~nleftrightarrow~↮~nleq~≰~nleqq~≦̸~nleqslant~⩽̸~nles~⩽̸~nless~≮~nlsim~≴~nlt~≮~nltri~⋪~nltrie~⋬~nmid~∤~nopf~𝕟~notinE~⋹̸~notindot~⋵̸~notinva~∉~notinvb~⋷~notinvc~⋶~notni~∌~notniva~∌~notnivb~⋾~notnivc~⋽~npar~∦~nparallel~∦~nparsl~⫽⃥~npart~∂̸~npolint~⨔~npr~⊀~nprcue~⋠~npre~⪯̸~nprec~⊀~npreceq~⪯̸~nrArr~⇏~nrarr~↛~nrarrc~⤳̸~nrarrw~↝̸~nrightarrow~↛~nrtri~⋫~nrtrie~⋭~nsc~⊁~nsccue~⋡~nsce~⪰̸~nscr~𝓃~nshortmid~∤~nshortparallel~∦~nsim~≁~nsime~≄~nsimeq~≄~nsmid~∤~nspar~∦~nsqsube~⋢~nsqsupe~⋣~nsubE~⫅̸~nsube~⊈~nsubset~⊂⃒~nsubseteq~⊈~nsubseteqq~⫅̸~nsucc~⊁~nsucceq~⪰̸~nsup~⊅~nsupE~⫆̸~nsupe~⊉~nsupset~⊃⃒~nsupseteq~⊉~nsupseteqq~⫆̸~ntgl~≹~ntlg~≸~ntriangleleft~⋪~ntrianglelefteq~⋬~ntriangleright~⋫~ntrianglerighteq~⋭~num~#~numero~№~numsp~ ~nvDash~⊭~nvHarr~⤄~nvap~≍⃒~nvdash~⊬~nvge~≥⃒~nvgt~>⃒~nvinfin~⧞~nvlArr~⤂~nvle~≤⃒~nvlt~<⃒~nvltrie~⊴⃒~nvrArr~⤃~nvrtrie~⊵⃒~nvsim~∼⃒~nwArr~⇖~nwarhk~⤣~nwarr~↖~nwarrow~↖~nwnear~⤧~oS~Ⓢ~oast~⊛~ocir~⊚~ocy~о~odash~⊝~odblac~ő~odiv~⨸~odot~⊙~odsold~⦼~ofcir~⦿~ofr~𝔬~ogon~˛~ogt~⧁~ohbar~⦵~ohm~Ω~oint~∮~olarr~↺~olcir~⦾~olcross~⦻~olt~⧀~omacr~ō~omid~⦶~ominus~⊖~oopf~𝕠~opar~⦷~operp~⦹~orarr~↻~ord~⩝~order~ℴ~orderof~ℴ~origof~⊶~oror~⩖~orslope~⩗~orv~⩛~oscr~ℴ~osol~⊘~otimesas~⨶~ovbar~⌽~par~∥~parallel~∥~parsim~⫳~parsl~⫽~pcy~п~percnt~%~period~.~pertenk~‱~pfr~𝔭~phiv~ϕ~phmmat~ℳ~phone~☎~pitchfork~⋔~planck~ℏ~planckh~ℎ~plankv~ℏ~plus~+~plusacir~⨣~plusb~⊞~pluscir~⨢~plusdo~∔~plusdu~⨥~pluse~⩲~plussim~⨦~plustwo~⨧~pm~±~pointint~⨕~popf~𝕡~pr~≺~prE~⪳~prap~⪷~prcue~≼~pre~⪯~prec~≺~precapprox~⪷~preccurlyeq~≼~preceq~⪯~precnapprox~⪹~precneqq~⪵~precnsim~⋨~precsim~≾~primes~ℙ~prnE~⪵~prnap~⪹~prnsim~⋨~profalar~⌮~profline~⌒~profsurf~⌓~propto~∝~prsim~≾~prurel~⊰~pscr~𝓅~puncsp~ ~qfr~𝔮~qint~⨌~qopf~𝕢~qprime~⁗~qscr~𝓆~quaternions~ℍ~quatint~⨖~quest~?~questeq~≟~rAarr~⇛~rAtail~⤜~rBarr~⤏~rHar~⥤~race~∽̱~racute~ŕ~raemptyv~⦳~rangd~⦒~range~⦥~rangle~⟩~rarrap~⥵~rarrb~⇥~rarrbfs~⤠~rarrc~⤳~rarrfs~⤞~rarrhk~↪~rarrlp~↬~rarrpl~⥅~rarrsim~⥴~rarrtl~↣~rarrw~↝~ratail~⤚~ratio~∶~rationals~ℚ~rbarr~⤍~rbbrk~❳~rbrace~}~rbrack~]~rbrke~⦌~rbrksld~⦎~rbrkslu~⦐~rcaron~ř~rcedil~ŗ~rcub~}~rcy~р~rdca~⤷~rdldhar~⥩~rdquor~”~rdsh~↳~realine~ℛ~realpart~ℜ~reals~ℝ~rect~▭~rfisht~⥽~rfr~𝔯~rhard~⇁~rharu~⇀~rharul~⥬~rhov~ϱ~rightarrow~→~rightarrowtail~↣~rightharpoondown~⇁~rightharpoonup~⇀~rightleftarrows~⇄~rightleftharpoons~⇌~rightrightarrows~⇉~rightsquigarrow~↝~rightthreetimes~⋌~ring~˚~risingdotseq~≓~rlarr~⇄~rlhar~⇌~rmoust~⎱~rmoustache~⎱~rnmid~⫮~roang~⟭~roarr~⇾~robrk~⟧~ropar~⦆~ropf~𝕣~roplus~⨮~rotimes~⨵~rpar~)~rpargt~⦔~rppolint~⨒~rrarr~⇉~rscr~𝓇~rsh~↱~rsqb~]~rsquor~’~rthree~⋌~rtimes~⋊~rtri~▹~rtrie~⊵~rtrif~▸~rtriltri~⧎~ruluhar~⥨~rx~℞~sacute~ś~sc~≻~scE~⪴~scap~⪸~sccue~≽~sce~⪰~scedil~ş~scirc~ŝ~scnE~⪶~scnap~⪺~scnsim~⋩~scpolint~⨓~scsim~≿~scy~с~sdotb~⊡~sdote~⩦~seArr~⇘~searhk~⤥~searr~↘~searrow~↘~semi~;~seswar~⤩~setminus~∖~setmn~∖~sext~✶~sfr~𝔰~sfrown~⌢~sharp~♯~shchcy~щ~shcy~ш~shortmid~∣~shortparallel~∥~sigmav~ς~simdot~⩪~sime~≃~simeq~≃~simg~⪞~simgE~⪠~siml~⪝~simlE~⪟~simne~≆~simplus~⨤~simrarr~⥲~slarr~←~smallsetminus~∖~smashp~⨳~smeparsl~⧤~smid~∣~smile~⌣~smt~⪪~smte~⪬~smtes~⪬︀~softcy~ь~sol~/~solb~⧄~solbar~⌿~sopf~𝕤~spadesuit~♠~spar~∥~sqcap~⊓~sqcaps~⊓︀~sqcup~⊔~sqcups~⊔︀~sqsub~⊏~sqsube~⊑~sqsubset~⊏~sqsubseteq~⊑~sqsup~⊐~sqsupe~⊒~sqsupset~⊐~sqsupseteq~⊒~squ~□~square~□~squarf~▪~squf~▪~srarr~→~sscr~𝓈~ssetmn~∖~ssmile~⌣~sstarf~⋆~star~☆~starf~★~straightepsilon~ϵ~straightphi~ϕ~strns~¯~subE~⫅~subdot~⪽~subedot~⫃~submult~⫁~subnE~⫋~subne~⊊~subplus~⪿~subrarr~⥹~subset~⊂~subseteq~⊆~subseteqq~⫅~subsetneq~⊊~subsetneqq~⫋~subsim~⫇~subsub~⫕~subsup~⫓~succ~≻~succapprox~⪸~succcurlyeq~≽~succeq~⪰~succnapprox~⪺~succneqq~⪶~succnsim~⋩~succsim~≿~sung~♪~supE~⫆~supdot~⪾~supdsub~⫘~supedot~⫄~suphsol~⟉~suphsub~⫗~suplarr~⥻~supmult~⫂~supnE~⫌~supne~⊋~supplus~⫀~supset~⊃~supseteq~⊇~supseteqq~⫆~supsetneq~⊋~supsetneqq~⫌~supsim~⫈~supsub~⫔~supsup~⫖~swArr~⇙~swarhk~⤦~swarr~↙~swarrow~↙~swnwar~⤪~target~⌖~tbrk~⎴~tcaron~ť~tcedil~ţ~tcy~т~tdot~⃛~telrec~⌕~tfr~𝔱~therefore~∴~thetav~ϑ~thickapprox~≈~thicksim~∼~thkap~≈~thksim~∼~timesb~⊠~timesbar~⨱~timesd~⨰~tint~∭~toea~⤨~top~⊤~topbot~⌶~topcir~⫱~topf~𝕥~topfork~⫚~tosa~⤩~tprime~‴~triangle~▵~triangledown~▿~triangleleft~◃~trianglelefteq~⊴~triangleq~≜~triangleright~▹~trianglerighteq~⊵~tridot~◬~trie~≜~triminus~⨺~triplus~⨹~trisb~⧍~tritime~⨻~trpezium~⏢~tscr~𝓉~tscy~ц~tshcy~ћ~tstrok~ŧ~twixt~≬~twoheadleftarrow~↞~twoheadrightarrow~↠~uHar~⥣~ubrcy~ў~ubreve~ŭ~ucy~у~udarr~⇅~udblac~ű~udhar~⥮~ufisht~⥾~ufr~𝔲~uharl~↿~uharr~↾~uhblk~▀~ulcorn~⌜~ulcorner~⌜~ulcrop~⌏~ultri~◸~umacr~ū~uogon~ų~uopf~𝕦~uparrow~↑~updownarrow~↕~upharpoonleft~↿~upharpoonright~↾~uplus~⊎~upsi~υ~upuparrows~⇈~urcorn~⌝~urcorner~⌝~urcrop~⌎~uring~ů~urtri~◹~uscr~𝓊~utdot~⋰~utilde~ũ~utri~▵~utrif~▴~uuarr~⇈~uwangle~⦧~vArr~⇕~vBar~⫨~vBarv~⫩~vDash~⊨~vangrt~⦜~varepsilon~ϵ~varkappa~ϰ~varnothing~∅~varphi~ϕ~varpi~ϖ~varpropto~∝~varr~↕~varrho~ϱ~varsigma~ς~varsubsetneq~⊊︀~varsubsetneqq~⫋︀~varsupsetneq~⊋︀~varsupsetneqq~⫌︀~vartheta~ϑ~vartriangleleft~⊲~vartriangleright~⊳~vcy~в~vdash~⊢~vee~∨~veebar~⊻~veeeq~≚~vellip~⋮~verbar~|~vert~|~vfr~𝔳~vltri~⊲~vnsub~⊂⃒~vnsup~⊃⃒~vopf~𝕧~vprop~∝~vrtri~⊳~vscr~𝓋~vsubnE~⫋︀~vsubne~⊊︀~vsupnE~⫌︀~vsupne~⊋︀~vzigzag~⦚~wcirc~ŵ~wedbar~⩟~wedge~∧~wedgeq~≙~wfr~𝔴~wopf~𝕨~wp~℘~wr~≀~wreath~≀~wscr~𝓌~xcap~⋂~xcirc~◯~xcup~⋃~xdtri~▽~xfr~𝔵~xhArr~⟺~xharr~⟷~xlArr~⟸~xlarr~⟵~xmap~⟼~xnis~⋻~xodot~⨀~xopf~𝕩~xoplus~⨁~xotime~⨂~xrArr~⟹~xrarr~⟶~xscr~𝓍~xsqcup~⨆~xuplus~⨄~xutri~△~xvee~⋁~xwedge~⋀~yacy~я~ycirc~ŷ~ycy~ы~yfr~𝔶~yicy~ї~yopf~𝕪~yscr~𝓎~yucy~ю~zacute~ź~zcaron~ž~zcy~з~zdot~ż~zeetrf~ℨ~zfr~𝔷~zhcy~ж~zigrarr~⇝~zopf~𝕫~zscr~𝓏~~AMP~&~COPY~©~GT~>~LT~<~QUOT~\\"~REG~®", namedReferences['html4']);
++namedReferences['html5'] = generateNamedReferences("Abreve~Ă~Acy~А~Afr~𝔄~Amacr~Ā~And~⩓~Aogon~Ą~Aopf~𝔸~ApplyFunction~⁡~Ascr~𝒜~Assign~≔~Backslash~∖~Barv~⫧~Barwed~⌆~Bcy~Б~Because~∵~Bernoullis~ℬ~Bfr~𝔅~Bopf~𝔹~Breve~˘~Bscr~ℬ~Bumpeq~≎~CHcy~Ч~Cacute~Ć~Cap~⋒~CapitalDifferentialD~ⅅ~Cayleys~ℭ~Ccaron~Č~Ccirc~Ĉ~Cconint~∰~Cdot~Ċ~Cedilla~¸~CenterDot~·~Cfr~ℭ~CircleDot~⊙~CircleMinus~⊖~CirclePlus~⊕~CircleTimes~⊗~ClockwiseContourIntegral~∲~CloseCurlyDoubleQuote~”~CloseCurlyQuote~’~Colon~∷~Colone~⩴~Congruent~≡~Conint~∯~ContourIntegral~∮~Copf~ℂ~Coproduct~∐~CounterClockwiseContourIntegral~∳~Cross~⨯~Cscr~𝒞~Cup~⋓~CupCap~≍~DD~ⅅ~DDotrahd~⤑~DJcy~Ђ~DScy~Ѕ~DZcy~Џ~Darr~↡~Dashv~⫤~Dcaron~Ď~Dcy~Д~Del~∇~Dfr~𝔇~DiacriticalAcute~´~DiacriticalDot~˙~DiacriticalDoubleAcute~˝~DiacriticalGrave~\`~DiacriticalTilde~˜~Diamond~⋄~DifferentialD~ⅆ~Dopf~𝔻~Dot~¨~DotDot~⃜~DotEqual~≐~DoubleContourIntegral~∯~DoubleDot~¨~DoubleDownArrow~⇓~DoubleLeftArrow~⇐~DoubleLeftRightArrow~⇔~DoubleLeftTee~⫤~DoubleLongLeftArrow~⟸~DoubleLongLeftRightArrow~⟺~DoubleLongRightArrow~⟹~DoubleRightArrow~⇒~DoubleRightTee~⊨~DoubleUpArrow~⇑~DoubleUpDownArrow~⇕~DoubleVerticalBar~∥~DownArrow~↓~DownArrowBar~⤓~DownArrowUpArrow~⇵~DownBreve~̑~DownLeftRightVector~⥐~DownLeftTeeVector~⥞~DownLeftVector~↽~DownLeftVectorBar~⥖~DownRightTeeVector~⥟~DownRightVector~⇁~DownRightVectorBar~⥗~DownTee~⊤~DownTeeArrow~↧~Downarrow~⇓~Dscr~𝒟~Dstrok~Đ~ENG~Ŋ~Ecaron~Ě~Ecy~Э~Edot~Ė~Efr~𝔈~Element~∈~Emacr~Ē~EmptySmallSquare~◻~EmptyVerySmallSquare~▫~Eogon~Ę~Eopf~𝔼~Equal~⩵~EqualTilde~≂~Equilibrium~⇌~Escr~ℰ~Esim~⩳~Exists~∃~ExponentialE~ⅇ~Fcy~Ф~Ffr~𝔉~FilledSmallSquare~◼~FilledVerySmallSquare~▪~Fopf~𝔽~ForAll~∀~Fouriertrf~ℱ~Fscr~ℱ~GJcy~Ѓ~Gammad~Ϝ~Gbreve~Ğ~Gcedil~Ģ~Gcirc~Ĝ~Gcy~Г~Gdot~Ġ~Gfr~𝔊~Gg~⋙~Gopf~𝔾~GreaterEqual~≥~GreaterEqualLess~⋛~GreaterFullEqual~≧~GreaterGreater~⪢~GreaterLess~≷~GreaterSlantEqual~⩾~GreaterTilde~≳~Gscr~𝒢~Gt~≫~HARDcy~Ъ~Hacek~ˇ~Hat~^~Hcirc~Ĥ~Hfr~ℌ~HilbertSpace~ℋ~Hopf~ℍ~HorizontalLine~─~Hscr~ℋ~Hstrok~Ħ~HumpDownHump~≎~HumpEqual~≏~IEcy~Е~IJlig~Ĳ~IOcy~Ё~Icy~И~Idot~İ~Ifr~ℑ~Im~ℑ~Imacr~Ī~ImaginaryI~ⅈ~Implies~⇒~Int~∬~Integral~∫~Intersection~⋂~InvisibleComma~⁣~InvisibleTimes~⁢~Iogon~Į~Iopf~𝕀~Iscr~ℐ~Itilde~Ĩ~Iukcy~І~Jcirc~Ĵ~Jcy~Й~Jfr~𝔍~Jopf~𝕁~Jscr~𝒥~Jsercy~Ј~Jukcy~Є~KHcy~Х~KJcy~Ќ~Kcedil~Ķ~Kcy~К~Kfr~𝔎~Kopf~𝕂~Kscr~𝒦~LJcy~Љ~Lacute~Ĺ~Lang~⟪~Laplacetrf~ℒ~Larr~↞~Lcaron~Ľ~Lcedil~Ļ~Lcy~Л~LeftAngleBracket~⟨~LeftArrow~←~LeftArrowBar~⇤~LeftArrowRightArrow~⇆~LeftCeiling~⌈~LeftDoubleBracket~⟦~LeftDownTeeVector~⥡~LeftDownVector~⇃~LeftDownVectorBar~⥙~LeftFloor~⌊~LeftRightArrow~↔~LeftRightVector~⥎~LeftTee~⊣~LeftTeeArrow~↤~LeftTeeVector~⥚~LeftTriangle~⊲~LeftTriangleBar~⧏~LeftTriangleEqual~⊴~LeftUpDownVector~⥑~LeftUpTeeVector~⥠~LeftUpVector~↿~LeftUpVectorBar~⥘~LeftVector~↼~LeftVectorBar~⥒~Leftarrow~⇐~Leftrightarrow~⇔~LessEqualGreater~⋚~LessFullEqual~≦~LessGreater~≶~LessLess~⪡~LessSlantEqual~⩽~LessTilde~≲~Lfr~𝔏~Ll~⋘~Lleftarrow~⇚~Lmidot~Ŀ~LongLeftArrow~⟵~LongLeftRightArrow~⟷~LongRightArrow~⟶~Longleftarrow~⟸~Longleftrightarrow~⟺~Longrightarrow~⟹~Lopf~𝕃~LowerLeftArrow~↙~LowerRightArrow~↘~Lscr~ℒ~Lsh~↰~Lstrok~Ł~Lt~≪~Map~⤅~Mcy~М~MediumSpace~ ~Mellintrf~ℳ~Mfr~𝔐~MinusPlus~∓~Mopf~𝕄~Mscr~ℳ~NJcy~Њ~Nacute~Ń~Ncaron~Ň~Ncedil~Ņ~Ncy~Н~NegativeMediumSpace~​~NegativeThickSpace~​~NegativeThinSpace~​~NegativeVeryThinSpace~​~NestedGreaterGreater~≫~NestedLessLess~≪~NewLine~\\n~Nfr~𝔑~NoBreak~⁠~NonBreakingSpace~ ~Nopf~ℕ~Not~⫬~NotCongruent~≢~NotCupCap~≭~NotDoubleVerticalBar~∦~NotElement~∉~NotEqual~≠~NotEqualTilde~≂̸~NotExists~∄~NotGreater~≯~NotGreaterEqual~≱~NotGreaterFullEqual~≧̸~NotGreaterGreater~≫̸~NotGreaterLess~≹~NotGreaterSlantEqual~⩾̸~NotGreaterTilde~≵~NotHumpDownHump~≎̸~NotHumpEqual~≏̸~NotLeftTriangle~⋪~NotLeftTriangleBar~⧏̸~NotLeftTriangleEqual~⋬~NotLess~≮~NotLessEqual~≰~NotLessGreater~≸~NotLessLess~≪̸~NotLessSlantEqual~⩽̸~NotLessTilde~≴~NotNestedGreaterGreater~⪢̸~NotNestedLessLess~⪡̸~NotPrecedes~⊀~NotPrecedesEqual~⪯̸~NotPrecedesSlantEqual~⋠~NotReverseElement~∌~NotRightTriangle~⋫~NotRightTriangleBar~⧐̸~NotRightTriangleEqual~⋭~NotSquareSubset~⊏̸~NotSquareSubsetEqual~⋢~NotSquareSuperset~⊐̸~NotSquareSupersetEqual~⋣~NotSubset~⊂⃒~NotSubsetEqual~⊈~NotSucceeds~⊁~NotSucceedsEqual~⪰̸~NotSucceedsSlantEqual~⋡~NotSucceedsTilde~≿̸~NotSuperset~⊃⃒~NotSupersetEqual~⊉~NotTilde~≁~NotTildeEqual~≄~NotTildeFullEqual~≇~NotTildeTilde~≉~NotVerticalBar~∤~Nscr~𝒩~Ocy~О~Odblac~Ő~Ofr~𝔒~Omacr~Ō~Oopf~𝕆~OpenCurlyDoubleQuote~“~OpenCurlyQuote~‘~Or~⩔~Oscr~𝒪~Otimes~⨷~OverBar~‾~OverBrace~⏞~OverBracket~⎴~OverParenthesis~⏜~PartialD~∂~Pcy~П~Pfr~𝔓~PlusMinus~±~Poincareplane~ℌ~Popf~ℙ~Pr~⪻~Precedes~≺~PrecedesEqual~⪯~PrecedesSlantEqual~≼~PrecedesTilde~≾~Product~∏~Proportion~∷~Proportional~∝~Pscr~𝒫~Qfr~𝔔~Qopf~ℚ~Qscr~𝒬~RBarr~⤐~Racute~Ŕ~Rang~⟫~Rarr~↠~Rarrtl~⤖~Rcaron~Ř~Rcedil~Ŗ~Rcy~Р~Re~ℜ~ReverseElement~∋~ReverseEquilibrium~⇋~ReverseUpEquilibrium~⥯~Rfr~ℜ~RightAngleBracket~⟩~RightArrow~→~RightArrowBar~⇥~RightArrowLeftArrow~⇄~RightCeiling~⌉~RightDoubleBracket~⟧~RightDownTeeVector~⥝~RightDownVector~⇂~RightDownVectorBar~⥕~RightFloor~⌋~RightTee~⊢~RightTeeArrow~↦~RightTeeVector~⥛~RightTriangle~⊳~RightTriangleBar~⧐~RightTriangleEqual~⊵~RightUpDownVector~⥏~RightUpTeeVector~⥜~RightUpVector~↾~RightUpVectorBar~⥔~RightVector~⇀~RightVectorBar~⥓~Rightarrow~⇒~Ropf~ℝ~RoundImplies~⥰~Rrightarrow~⇛~Rscr~ℛ~Rsh~↱~RuleDelayed~⧴~SHCHcy~Щ~SHcy~Ш~SOFTcy~Ь~Sacute~Ś~Sc~⪼~Scedil~Ş~Scirc~Ŝ~Scy~С~Sfr~𝔖~ShortDownArrow~↓~ShortLeftArrow~←~ShortRightArrow~→~ShortUpArrow~↑~SmallCircle~∘~Sopf~𝕊~Sqrt~√~Square~□~SquareIntersection~⊓~SquareSubset~⊏~SquareSubsetEqual~⊑~SquareSuperset~⊐~SquareSupersetEqual~⊒~SquareUnion~⊔~Sscr~𝒮~Star~⋆~Sub~⋐~Subset~⋐~SubsetEqual~⊆~Succeeds~≻~SucceedsEqual~⪰~SucceedsSlantEqual~≽~SucceedsTilde~≿~SuchThat~∋~Sum~∑~Sup~⋑~Superset~⊃~SupersetEqual~⊇~Supset~⋑~TRADE~™~TSHcy~Ћ~TScy~Ц~Tab~\\t~Tcaron~Ť~Tcedil~Ţ~Tcy~Т~Tfr~𝔗~Therefore~∴~ThickSpace~  ~ThinSpace~ ~Tilde~∼~TildeEqual~≃~TildeFullEqual~≅~TildeTilde~≈~Topf~𝕋~TripleDot~⃛~Tscr~𝒯~Tstrok~Ŧ~Uarr~↟~Uarrocir~⥉~Ubrcy~Ў~Ubreve~Ŭ~Ucy~У~Udblac~Ű~Ufr~𝔘~Umacr~Ū~UnderBar~_~UnderBrace~⏟~UnderBracket~⎵~UnderParenthesis~⏝~Union~⋃~UnionPlus~⊎~Uogon~Ų~Uopf~𝕌~UpArrow~↑~UpArrowBar~⤒~UpArrowDownArrow~⇅~UpDownArrow~↕~UpEquilibrium~⥮~UpTee~⊥~UpTeeArrow~↥~Uparrow~⇑~Updownarrow~⇕~UpperLeftArrow~↖~UpperRightArrow~↗~Upsi~ϒ~Uring~Ů~Uscr~𝒰~Utilde~Ũ~VDash~⊫~Vbar~⫫~Vcy~В~Vdash~⊩~Vdashl~⫦~Vee~⋁~Verbar~‖~Vert~‖~VerticalBar~∣~VerticalLine~|~VerticalSeparator~❘~VerticalTilde~≀~VeryThinSpace~ ~Vfr~𝔙~Vopf~𝕍~Vscr~𝒱~Vvdash~⊪~Wcirc~Ŵ~Wedge~⋀~Wfr~𝔚~Wopf~𝕎~Wscr~𝒲~Xfr~𝔛~Xopf~𝕏~Xscr~𝒳~YAcy~Я~YIcy~Ї~YUcy~Ю~Ycirc~Ŷ~Ycy~Ы~Yfr~𝔜~Yopf~𝕐~Yscr~𝒴~ZHcy~Ж~Zacute~Ź~Zcaron~Ž~Zcy~З~Zdot~Ż~ZeroWidthSpace~​~Zfr~ℨ~Zopf~ℤ~Zscr~𝒵~abreve~ă~ac~∾~acE~∾̳~acd~∿~acy~а~af~⁡~afr~𝔞~aleph~ℵ~amacr~ā~amalg~⨿~andand~⩕~andd~⩜~andslope~⩘~andv~⩚~ange~⦤~angle~∠~angmsd~∡~angmsdaa~⦨~angmsdab~⦩~angmsdac~⦪~angmsdad~⦫~angmsdae~⦬~angmsdaf~⦭~angmsdag~⦮~angmsdah~⦯~angrt~∟~angrtvb~⊾~angrtvbd~⦝~angsph~∢~angst~Å~angzarr~⍼~aogon~ą~aopf~𝕒~ap~≈~apE~⩰~apacir~⩯~ape~≊~apid~≋~approx~≈~approxeq~≊~ascr~𝒶~ast~*~asympeq~≍~awconint~∳~awint~⨑~bNot~⫭~backcong~≌~backepsilon~϶~backprime~‵~backsim~∽~backsimeq~⋍~barvee~⊽~barwed~⌅~barwedge~⌅~bbrk~⎵~bbrktbrk~⎶~bcong~≌~bcy~б~becaus~∵~because~∵~bemptyv~⦰~bepsi~϶~bernou~ℬ~beth~ℶ~between~≬~bfr~𝔟~bigcap~⋂~bigcirc~◯~bigcup~⋃~bigodot~⨀~bigoplus~⨁~bigotimes~⨂~bigsqcup~⨆~bigstar~★~bigtriangledown~▽~bigtriangleup~△~biguplus~⨄~bigvee~⋁~bigwedge~⋀~bkarow~⤍~blacklozenge~⧫~blacksquare~▪~blacktriangle~▴~blacktriangledown~▾~blacktriangleleft~◂~blacktriangleright~▸~blank~␣~blk12~▒~blk14~░~blk34~▓~block~█~bne~=⃥~bnequiv~≡⃥~bnot~⌐~bopf~𝕓~bot~⊥~bottom~⊥~bowtie~⋈~boxDL~╗~boxDR~╔~boxDl~╖~boxDr~╓~boxH~═~boxHD~╦~boxHU~╩~boxHd~╤~boxHu~╧~boxUL~╝~boxUR~╚~boxUl~╜~boxUr~╙~boxV~║~boxVH~╬~boxVL~╣~boxVR~╠~boxVh~╫~boxVl~╢~boxVr~╟~boxbox~⧉~boxdL~╕~boxdR~╒~boxdl~┐~boxdr~┌~boxh~─~boxhD~╥~boxhU~╨~boxhd~┬~boxhu~┴~boxminus~⊟~boxplus~⊞~boxtimes~⊠~boxuL~╛~boxuR~╘~boxul~┘~boxur~└~boxv~│~boxvH~╪~boxvL~╡~boxvR~╞~boxvh~┼~boxvl~┤~boxvr~├~bprime~‵~breve~˘~bscr~𝒷~bsemi~⁏~bsim~∽~bsime~⋍~bsol~\\\\~bsolb~⧅~bsolhsub~⟈~bullet~•~bump~≎~bumpE~⪮~bumpe~≏~bumpeq~≏~cacute~ć~capand~⩄~capbrcup~⩉~capcap~⩋~capcup~⩇~capdot~⩀~caps~∩︀~caret~⁁~caron~ˇ~ccaps~⩍~ccaron~č~ccirc~ĉ~ccups~⩌~ccupssm~⩐~cdot~ċ~cemptyv~⦲~centerdot~·~cfr~𝔠~chcy~ч~check~✓~checkmark~✓~cir~○~cirE~⧃~circeq~≗~circlearrowleft~↺~circlearrowright~↻~circledR~®~circledS~Ⓢ~circledast~⊛~circledcirc~⊚~circleddash~⊝~cire~≗~cirfnint~⨐~cirmid~⫯~cirscir~⧂~clubsuit~♣~colon~:~colone~≔~coloneq~≔~comma~,~commat~@~comp~∁~compfn~∘~complement~∁~complexes~ℂ~congdot~⩭~conint~∮~copf~𝕔~coprod~∐~copysr~℗~cross~✗~cscr~𝒸~csub~⫏~csube~⫑~csup~⫐~csupe~⫒~ctdot~⋯~cudarrl~⤸~cudarrr~⤵~cuepr~⋞~cuesc~⋟~cularr~↶~cularrp~⤽~cupbrcap~⩈~cupcap~⩆~cupcup~⩊~cupdot~⊍~cupor~⩅~cups~∪︀~curarr~↷~curarrm~⤼~curlyeqprec~⋞~curlyeqsucc~⋟~curlyvee~⋎~curlywedge~⋏~curvearrowleft~↶~curvearrowright~↷~cuvee~⋎~cuwed~⋏~cwconint~∲~cwint~∱~cylcty~⌭~dHar~⥥~daleth~ℸ~dash~‐~dashv~⊣~dbkarow~⤏~dblac~˝~dcaron~ď~dcy~д~dd~ⅆ~ddagger~‡~ddarr~⇊~ddotseq~⩷~demptyv~⦱~dfisht~⥿~dfr~𝔡~dharl~⇃~dharr~⇂~diam~⋄~diamond~⋄~diamondsuit~♦~die~¨~digamma~ϝ~disin~⋲~div~÷~divideontimes~⋇~divonx~⋇~djcy~ђ~dlcorn~⌞~dlcrop~⌍~dollar~$~dopf~𝕕~dot~˙~doteq~≐~doteqdot~≑~dotminus~∸~dotplus~∔~dotsquare~⊡~doublebarwedge~⌆~downarrow~↓~downdownarrows~⇊~downharpoonleft~⇃~downharpoonright~⇂~drbkarow~⤐~drcorn~⌟~drcrop~⌌~dscr~𝒹~dscy~ѕ~dsol~⧶~dstrok~đ~dtdot~⋱~dtri~▿~dtrif~▾~duarr~⇵~duhar~⥯~dwangle~⦦~dzcy~џ~dzigrarr~⟿~eDDot~⩷~eDot~≑~easter~⩮~ecaron~ě~ecir~≖~ecolon~≕~ecy~э~edot~ė~ee~ⅇ~efDot~≒~efr~𝔢~eg~⪚~egs~⪖~egsdot~⪘~el~⪙~elinters~⏧~ell~ℓ~els~⪕~elsdot~⪗~emacr~ē~emptyset~∅~emptyv~∅~emsp13~ ~emsp14~ ~eng~ŋ~eogon~ę~eopf~𝕖~epar~⋕~eparsl~⧣~eplus~⩱~epsi~ε~epsiv~ϵ~eqcirc~≖~eqcolon~≕~eqsim~≂~eqslantgtr~⪖~eqslantless~⪕~equals~=~equest~≟~equivDD~⩸~eqvparsl~⧥~erDot~≓~erarr~⥱~escr~ℯ~esdot~≐~esim~≂~excl~!~expectation~ℰ~exponentiale~ⅇ~fallingdotseq~≒~fcy~ф~female~♀~ffilig~ﬃ~fflig~ﬀ~ffllig~ﬄ~ffr~𝔣~filig~ﬁ~fjlig~fj~flat~♭~fllig~ﬂ~fltns~▱~fopf~𝕗~fork~⋔~forkv~⫙~fpartint~⨍~frac13~⅓~frac15~⅕~frac16~⅙~frac18~⅛~frac23~⅔~frac25~⅖~frac35~⅗~frac38~⅜~frac45~⅘~frac56~⅚~frac58~⅝~frac78~⅞~frown~⌢~fscr~𝒻~gE~≧~gEl~⪌~gacute~ǵ~gammad~ϝ~gap~⪆~gbreve~ğ~gcirc~ĝ~gcy~г~gdot~ġ~gel~⋛~geq~≥~geqq~≧~geqslant~⩾~ges~⩾~gescc~⪩~gesdot~⪀~gesdoto~⪂~gesdotol~⪄~gesl~⋛︀~gesles~⪔~gfr~𝔤~gg~≫~ggg~⋙~gimel~ℷ~gjcy~ѓ~gl~≷~glE~⪒~gla~⪥~glj~⪤~gnE~≩~gnap~⪊~gnapprox~⪊~gne~⪈~gneq~⪈~gneqq~≩~gnsim~⋧~gopf~𝕘~grave~\`~gscr~ℊ~gsim~≳~gsime~⪎~gsiml~⪐~gtcc~⪧~gtcir~⩺~gtdot~⋗~gtlPar~⦕~gtquest~⩼~gtrapprox~⪆~gtrarr~⥸~gtrdot~⋗~gtreqless~⋛~gtreqqless~⪌~gtrless~≷~gtrsim~≳~gvertneqq~≩︀~gvnE~≩︀~hairsp~ ~half~½~hamilt~ℋ~hardcy~ъ~harrcir~⥈~harrw~↭~hbar~ℏ~hcirc~ĥ~heartsuit~♥~hercon~⊹~hfr~𝔥~hksearow~⤥~hkswarow~⤦~hoarr~⇿~homtht~∻~hookleftarrow~↩~hookrightarrow~↪~hopf~𝕙~horbar~―~hscr~𝒽~hslash~ℏ~hstrok~ħ~hybull~⁃~hyphen~‐~ic~⁣~icy~и~iecy~е~iff~⇔~ifr~𝔦~ii~ⅈ~iiiint~⨌~iiint~∭~iinfin~⧜~iiota~℩~ijlig~ĳ~imacr~ī~imagline~ℐ~imagpart~ℑ~imath~ı~imof~⊷~imped~Ƶ~in~∈~incare~℅~infintie~⧝~inodot~ı~intcal~⊺~integers~ℤ~intercal~⊺~intlarhk~⨗~intprod~⨼~iocy~ё~iogon~į~iopf~𝕚~iprod~⨼~iscr~𝒾~isinE~⋹~isindot~⋵~isins~⋴~isinsv~⋳~isinv~∈~it~⁢~itilde~ĩ~iukcy~і~jcirc~ĵ~jcy~й~jfr~𝔧~jmath~ȷ~jopf~𝕛~jscr~𝒿~jsercy~ј~jukcy~є~kappav~ϰ~kcedil~ķ~kcy~к~kfr~𝔨~kgreen~ĸ~khcy~х~kjcy~ќ~kopf~𝕜~kscr~𝓀~lAarr~⇚~lAtail~⤛~lBarr~⤎~lE~≦~lEg~⪋~lHar~⥢~lacute~ĺ~laemptyv~⦴~lagran~ℒ~langd~⦑~langle~⟨~lap~⪅~larrb~⇤~larrbfs~⤟~larrfs~⤝~larrhk~↩~larrlp~↫~larrpl~⤹~larrsim~⥳~larrtl~↢~lat~⪫~latail~⤙~late~⪭~lates~⪭︀~lbarr~⤌~lbbrk~❲~lbrace~{~lbrack~[~lbrke~⦋~lbrksld~⦏~lbrkslu~⦍~lcaron~ľ~lcedil~ļ~lcub~{~lcy~л~ldca~⤶~ldquor~„~ldrdhar~⥧~ldrushar~⥋~ldsh~↲~leftarrow~←~leftarrowtail~↢~leftharpoondown~↽~leftharpoonup~↼~leftleftarrows~⇇~leftrightarrow~↔~leftrightarrows~⇆~leftrightharpoons~⇋~leftrightsquigarrow~↭~leftthreetimes~⋋~leg~⋚~leq~≤~leqq~≦~leqslant~⩽~les~⩽~lescc~⪨~lesdot~⩿~lesdoto~⪁~lesdotor~⪃~lesg~⋚︀~lesges~⪓~lessapprox~⪅~lessdot~⋖~lesseqgtr~⋚~lesseqqgtr~⪋~lessgtr~≶~lesssim~≲~lfisht~⥼~lfr~𝔩~lg~≶~lgE~⪑~lhard~↽~lharu~↼~lharul~⥪~lhblk~▄~ljcy~љ~ll~≪~llarr~⇇~llcorner~⌞~llhard~⥫~lltri~◺~lmidot~ŀ~lmoust~⎰~lmoustache~⎰~lnE~≨~lnap~⪉~lnapprox~⪉~lne~⪇~lneq~⪇~lneqq~≨~lnsim~⋦~loang~⟬~loarr~⇽~lobrk~⟦~longleftarrow~⟵~longleftrightarrow~⟷~longmapsto~⟼~longrightarrow~⟶~looparrowleft~↫~looparrowright~↬~lopar~⦅~lopf~𝕝~loplus~⨭~lotimes~⨴~lowbar~_~lozenge~◊~lozf~⧫~lpar~(~lparlt~⦓~lrarr~⇆~lrcorner~⌟~lrhar~⇋~lrhard~⥭~lrtri~⊿~lscr~𝓁~lsh~↰~lsim~≲~lsime~⪍~lsimg~⪏~lsqb~[~lsquor~‚~lstrok~ł~ltcc~⪦~ltcir~⩹~ltdot~⋖~lthree~⋋~ltimes~⋉~ltlarr~⥶~ltquest~⩻~ltrPar~⦖~ltri~◃~ltrie~⊴~ltrif~◂~lurdshar~⥊~luruhar~⥦~lvertneqq~≨︀~lvnE~≨︀~mDDot~∺~male~♂~malt~✠~maltese~✠~map~↦~mapsto~↦~mapstodown~↧~mapstoleft~↤~mapstoup~↥~marker~▮~mcomma~⨩~mcy~м~measuredangle~∡~mfr~𝔪~mho~℧~mid~∣~midast~*~midcir~⫰~minusb~⊟~minusd~∸~minusdu~⨪~mlcp~⫛~mldr~…~mnplus~∓~models~⊧~mopf~𝕞~mp~∓~mscr~𝓂~mstpos~∾~multimap~⊸~mumap~⊸~nGg~⋙̸~nGt~≫⃒~nGtv~≫̸~nLeftarrow~⇍~nLeftrightarrow~⇎~nLl~⋘̸~nLt~≪⃒~nLtv~≪̸~nRightarrow~⇏~nVDash~⊯~nVdash~⊮~nacute~ń~nang~∠⃒~nap~≉~napE~⩰̸~napid~≋̸~napos~ŉ~napprox~≉~natur~♮~natural~♮~naturals~ℕ~nbump~≎̸~nbumpe~≏̸~ncap~⩃~ncaron~ň~ncedil~ņ~ncong~≇~ncongdot~⩭̸~ncup~⩂~ncy~н~neArr~⇗~nearhk~⤤~nearr~↗~nearrow~↗~nedot~≐̸~nequiv~≢~nesear~⤨~nesim~≂̸~nexist~∄~nexists~∄~nfr~𝔫~ngE~≧̸~nge~≱~ngeq~≱~ngeqq~≧̸~ngeqslant~⩾̸~nges~⩾̸~ngsim~≵~ngt~≯~ngtr~≯~nhArr~⇎~nharr~↮~nhpar~⫲~nis~⋼~nisd~⋺~niv~∋~njcy~њ~nlArr~⇍~nlE~≦̸~nlarr~↚~nldr~‥~nle~≰~nleftarrow~↚~nleftrightarrow~↮~nleq~≰~nleqq~≦̸~nleqslant~⩽̸~nles~⩽̸~nless~≮~nlsim~≴~nlt~≮~nltri~⋪~nltrie~⋬~nmid~∤~nopf~𝕟~notinE~⋹̸~notindot~⋵̸~notinva~∉~notinvb~⋷~notinvc~⋶~notni~∌~notniva~∌~notnivb~⋾~notnivc~⋽~npar~∦~nparallel~∦~nparsl~⫽⃥~npart~∂̸~npolint~⨔~npr~⊀~nprcue~⋠~npre~⪯̸~nprec~⊀~npreceq~⪯̸~nrArr~⇏~nrarr~↛~nrarrc~⤳̸~nrarrw~↝̸~nrightarrow~↛~nrtri~⋫~nrtrie~⋭~nsc~⊁~nsccue~⋡~nsce~⪰̸~nscr~𝓃~nshortmid~∤~nshortparallel~∦~nsim~≁~nsime~≄~nsimeq~≄~nsmid~∤~nspar~∦~nsqsube~⋢~nsqsupe~⋣~nsubE~⫅̸~nsube~⊈~nsubset~⊂⃒~nsubseteq~⊈~nsubseteqq~⫅̸~nsucc~⊁~nsucceq~⪰̸~nsup~⊅~nsupE~⫆̸~nsupe~⊉~nsupset~⊃⃒~nsupseteq~⊉~nsupseteqq~⫆̸~ntgl~≹~ntlg~≸~ntriangleleft~⋪~ntrianglelefteq~⋬~ntriangleright~⋫~ntrianglerighteq~⋭~num~#~numero~№~numsp~ ~nvDash~⊭~nvHarr~⤄~nvap~≍⃒~nvdash~⊬~nvge~≥⃒~nvgt~>⃒~nvinfin~⧞~nvlArr~⤂~nvle~≤⃒~nvlt~<⃒~nvltrie~⊴⃒~nvrArr~⤃~nvrtrie~⊵⃒~nvsim~∼⃒~nwArr~⇖~nwarhk~⤣~nwarr~↖~nwarrow~↖~nwnear~⤧~oS~Ⓢ~oast~⊛~ocir~⊚~ocy~о~odash~⊝~odblac~ő~odiv~⨸~odot~⊙~odsold~⦼~ofcir~⦿~ofr~𝔬~ogon~˛~ogt~⧁~ohbar~⦵~ohm~Ω~oint~∮~olarr~↺~olcir~⦾~olcross~⦻~olt~⧀~omacr~ō~omid~⦶~ominus~⊖~oopf~𝕠~opar~⦷~operp~⦹~orarr~↻~ord~⩝~order~ℴ~orderof~ℴ~origof~⊶~oror~⩖~orslope~⩗~orv~⩛~oscr~ℴ~osol~⊘~otimesas~⨶~ovbar~⌽~par~∥~parallel~∥~parsim~⫳~parsl~⫽~pcy~п~percnt~%~period~.~pertenk~‱~pfr~𝔭~phiv~ϕ~phmmat~ℳ~phone~☎~pitchfork~⋔~planck~ℏ~planckh~ℎ~plankv~ℏ~plus~+~plusacir~⨣~plusb~⊞~pluscir~⨢~plusdo~∔~plusdu~⨥~pluse~⩲~plussim~⨦~plustwo~⨧~pm~±~pointint~⨕~popf~𝕡~pr~≺~prE~⪳~prap~⪷~prcue~≼~pre~⪯~prec~≺~precapprox~⪷~preccurlyeq~≼~preceq~⪯~precnapprox~⪹~precneqq~⪵~precnsim~⋨~precsim~≾~primes~ℙ~prnE~⪵~prnap~⪹~prnsim~⋨~profalar~⌮~profline~⌒~profsurf~⌓~propto~∝~prsim~≾~prurel~⊰~pscr~𝓅~puncsp~ ~qfr~𝔮~qint~⨌~qopf~𝕢~qprime~⁗~qscr~𝓆~quaternions~ℍ~quatint~⨖~quest~?~questeq~≟~rAarr~⇛~rAtail~⤜~rBarr~⤏~rHar~⥤~race~∽̱~racute~ŕ~raemptyv~⦳~rangd~⦒~range~⦥~rangle~⟩~rarrap~⥵~rarrb~⇥~rarrbfs~⤠~rarrc~⤳~rarrfs~⤞~rarrhk~↪~rarrlp~↬~rarrpl~⥅~rarrsim~⥴~rarrtl~↣~rarrw~↝~ratail~⤚~ratio~∶~rationals~ℚ~rbarr~⤍~rbbrk~❳~rbrace~}~rbrack~]~rbrke~⦌~rbrksld~⦎~rbrkslu~⦐~rcaron~ř~rcedil~ŗ~rcub~}~rcy~р~rdca~⤷~rdldhar~⥩~rdquor~”~rdsh~↳~realine~ℛ~realpart~ℜ~reals~ℝ~rect~▭~rfisht~⥽~rfr~𝔯~rhard~⇁~rharu~⇀~rharul~⥬~rhov~ϱ~rightarrow~→~rightarrowtail~↣~rightharpoondown~⇁~rightharpoonup~⇀~rightleftarrows~⇄~rightleftharpoons~⇌~rightrightarrows~⇉~rightsquigarrow~↝~rightthreetimes~⋌~ring~˚~risingdotseq~≓~rlarr~⇄~rlhar~⇌~rmoust~⎱~rmoustache~⎱~rnmid~⫮~roang~⟭~roarr~⇾~robrk~⟧~ropar~⦆~ropf~𝕣~roplus~⨮~rotimes~⨵~rpar~)~rpargt~⦔~rppolint~⨒~rrarr~⇉~rscr~𝓇~rsh~↱~rsqb~]~rsquor~’~rthree~⋌~rtimes~⋊~rtri~▹~rtrie~⊵~rtrif~▸~rtriltri~⧎~ruluhar~⥨~rx~℞~sacute~ś~sc~≻~scE~⪴~scap~⪸~sccue~≽~sce~⪰~scedil~ş~scirc~ŝ~scnE~⪶~scnap~⪺~scnsim~⋩~scpolint~⨓~scsim~≿~scy~с~sdotb~⊡~sdote~⩦~seArr~⇘~searhk~⤥~searr~↘~searrow~↘~semi~;~seswar~⤩~setminus~∖~setmn~∖~sext~✶~sfr~𝔰~sfrown~⌢~sharp~♯~shchcy~щ~shcy~ш~shortmid~∣~shortparallel~∥~sigmav~ς~simdot~⩪~sime~≃~simeq~≃~simg~⪞~simgE~⪠~siml~⪝~simlE~⪟~simne~≆~simplus~⨤~simrarr~⥲~slarr~←~smallsetminus~∖~smashp~⨳~smeparsl~⧤~smid~∣~smile~⌣~smt~⪪~smte~⪬~smtes~⪬︀~softcy~ь~sol~/~solb~⧄~solbar~⌿~sopf~𝕤~spadesuit~♠~spar~∥~sqcap~⊓~sqcaps~⊓︀~sqcup~⊔~sqcups~⊔︀~sqsub~⊏~sqsube~⊑~sqsubset~⊏~sqsubseteq~⊑~sqsup~⊐~sqsupe~⊒~sqsupset~⊐~sqsupseteq~⊒~squ~□~square~□~squarf~▪~squf~▪~srarr~→~sscr~𝓈~ssetmn~∖~ssmile~⌣~sstarf~⋆~star~☆~starf~★~straightepsilon~ϵ~straightphi~ϕ~strns~¯~subE~⫅~subdot~⪽~subedot~⫃~submult~⫁~subnE~⫋~subne~⊊~subplus~⪿~subrarr~⥹~subset~⊂~subseteq~⊆~subseteqq~⫅~subsetneq~⊊~subsetneqq~⫋~subsim~⫇~subsub~⫕~subsup~⫓~succ~≻~succapprox~⪸~succcurlyeq~≽~succeq~⪰~succnapprox~⪺~succneqq~⪶~succnsim~⋩~succsim~≿~sung~♪~supE~⫆~supdot~⪾~supdsub~⫘~supedot~⫄~suphsol~⟉~suphsub~⫗~suplarr~⥻~supmult~⫂~supnE~⫌~supne~⊋~supplus~⫀~supset~⊃~supseteq~⊇~supseteqq~⫆~supsetneq~⊋~supsetneqq~⫌~supsim~⫈~supsub~⫔~supsup~⫖~swArr~⇙~swarhk~⤦~swarr~↙~swarrow~↙~swnwar~⤪~target~⌖~tbrk~⎴~tcaron~ť~tcedil~ţ~tcy~т~tdot~⃛~telrec~⌕~tfr~𝔱~therefore~∴~thetav~ϑ~thickapprox~≈~thicksim~∼~thkap~≈~thksim~∼~timesb~⊠~timesbar~⨱~timesd~⨰~tint~∭~toea~⤨~top~⊤~topbot~⌶~topcir~⫱~topf~𝕥~topfork~⫚~tosa~⤩~tprime~‴~triangle~▵~triangledown~▿~triangleleft~◃~trianglelefteq~⊴~triangleq~≜~triangleright~▹~trianglerighteq~⊵~tridot~◬~trie~≜~triminus~⨺~triplus~⨹~trisb~⧍~tritime~⨻~trpezium~⏢~tscr~𝓉~tscy~ц~tshcy~ћ~tstrok~ŧ~twixt~≬~twoheadleftarrow~↞~twoheadrightarrow~↠~uHar~⥣~ubrcy~ў~ubreve~ŭ~ucy~у~udarr~⇅~udblac~ű~udhar~⥮~ufisht~⥾~ufr~𝔲~uharl~↿~uharr~↾~uhblk~▀~ulcorn~⌜~ulcorner~⌜~ulcrop~⌏~ultri~◸~umacr~ū~uogon~ų~uopf~𝕦~uparrow~↑~updownarrow~↕~upharpoonleft~↿~upharpoonright~↾~uplus~⊎~upsi~υ~upuparrows~⇈~urcorn~⌝~urcorner~⌝~urcrop~⌎~uring~ů~urtri~◹~uscr~𝓊~utdot~⋰~utilde~ũ~utri~▵~utrif~▴~uuarr~⇈~uwangle~⦧~vArr~⇕~vBar~⫨~vBarv~⫩~vDash~⊨~vangrt~⦜~varepsilon~ϵ~varkappa~ϰ~varnothing~∅~varphi~ϕ~varpi~ϖ~varpropto~∝~varr~↕~varrho~ϱ~varsigma~ς~varsubsetneq~⊊︀~varsubsetneqq~⫋︀~varsupsetneq~⊋︀~varsupsetneqq~⫌︀~vartheta~ϑ~vartriangleleft~⊲~vartriangleright~⊳~vcy~в~vdash~⊢~vee~∨~veebar~⊻~veeeq~≚~vellip~⋮~verbar~|~vert~|~vfr~𝔳~vltri~⊲~vnsub~⊂⃒~vnsup~⊃⃒~vopf~𝕧~vprop~∝~vrtri~⊳~vscr~𝓋~vsubnE~⫋︀~vsubne~⊊︀~vsupnE~⫌︀~vsupne~⊋︀~vzigzag~⦚~wcirc~ŵ~wedbar~⩟~wedge~∧~wedgeq~≙~wfr~𝔴~wopf~𝕨~wp~℘~wr~≀~wreath~≀~wscr~𝓌~xcap~⋂~xcirc~◯~xcup~⋃~xdtri~▽~xfr~𝔵~xhArr~⟺~xharr~⟷~xlArr~⟸~xlarr~⟵~xmap~⟼~xnis~⋻~xodot~⨀~xopf~𝕩~xoplus~⨁~xotime~⨂~xrArr~⟹~xrarr~⟶~xscr~𝓍~xsqcup~⨆~xuplus~⨄~xutri~△~xvee~⋁~xwedge~⋀~yacy~я~ycirc~ŷ~ycy~ы~yfr~𝔶~yicy~ї~yopf~𝕪~yscr~𝓎~yucy~ю~zacute~ź~zcaron~ž~zcy~з~zdot~ż~zeetrf~ℨ~zfr~𝔷~zhcy~ж~zigrarr~⇝~zopf~𝕫~zscr~𝓏~~AMP~&~COPY~©~GT~>~LT~<~QUOT~\\"~REG~®~lang~⟨~rang~⟩", namedReferences['html4']);
+`,
+  },
+  {
+    name: "marked",
+    version: "18.4.1",
+    bundle: "node",
+    entry: "src/marked.ts",
+    file: "src/Tokenizer.ts",
+    line: 1453,
+    project: "marked",
+    slug: "marked-inline-trailing-space",
+    title: "a single trailing space inside a paragraph was kept",
+    summary:
+      "`parse` kept one space at the end of a paragraph line, which the CommonMark spec drops because only two or more spaces make a hard break.",
+    example:
+      "Parsing a link reference followed by a space and a line break returned `<a ...>foo</a> ` before the break, while the spec ends the line at the link. The stripped space is only the last of a run, so a hard break keeps working.",
+    cause:
+      "The inline text token kept the captured source, and a run of one space before a line break is not part of the text. The fix drops a lone space before a line break while leaving the pair that marks a hard break, and it runs on inline text only so that a space inside a code span survives.",
+    action: "checkTrailingSpace()",
+    observation: "dropsSpace",
+    actual: false,
+    expected: true,
+    invariant: "keepsTrailingSpace",
+    property:
+      "`checkTrailingSpace` parses the case and records the html it produced. `keepsTrailingSpace` requires the line to end at the link.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ dropsSpace = FALSE
+
+State 2: <checkTrailingSpace>
+/\ tested = TRUE
+/\ dropsSpace = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let dropsSpace = false;
+
+export const checkTrailingSpace = () => {
+  tested = true;
+  dropsSpace = outputs.html === \`<p><a href="/url" title="title">foo</a>
+[]</p>
+\`;
+};
+
+export const keepsTrailingSpace = () => !tested || dropsSpace;`,
+    record: `import { marked } from "./module.js";
+
+const markdown = \`[foo] 
+[]
+
+[foo]: /url "title"\`;
+
+console.log(JSON.stringify({ html: marked.parse(markdown) }));
+`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -1450,7 +1450,7 @@
+         raw: cap[0],
+         // raw HTML keeps whatever it was written with, everywhere else a numeric
+         // character reference stands for the character itself
+-        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]),
++        text: escaped ? cap[0] : decodeNumericCharacterReferences(cap[0]).replace(/(^|[^ ]) \\n/gm, '$1\\n'),
+         escaped,
+       };
+     }
+`,
+  },
+  {
+    name: "unorm",
+    version: "1.6.0",
+    file: "lib/unorm.js",
+    line: 54,
+    project: "unorm",
+    slug: "unorm-hangul-range-bound",
+    title: "the hangul decomposition ran past the last syllable",
+    summary:
+      "`nfd` split U+D7A4, the code point just past the Hangul syllable block, into a leading consonant and a vowel.",
+    example:
+      "The syllable block ends at U+D7A3, and U+D7A4 is unassigned, so normalizing it must leave it alone as the platform does. unorm returned U+1113 U+1161 for it in every normalization form.",
+    cause:
+      "The guard that keeps non-syllables out of the Hangul arithmetic rejected code points above the block but not the one equal to its end, so U+D7A4 was treated as a syllable whose index does not exist. The fix makes the comparison inclusive.",
+    action: "checkHangulBound()",
+    observation: "keepsUnassigned",
+    actual: false,
+    expected: true,
+    invariant: "keepsHangulBound",
+    property:
+      "`checkHangulBound` decomposes U+D7A4 and records the code points. `keepsHangulBound` requires the code point to be left alone.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ keepsUnassigned = FALSE
+
+State 2: <checkHangulBound>
+/\ tested = TRUE
+/\ keepsUnassigned = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let keepsUnassigned = false;
+
+export const checkHangulBound = () => {
+  tested = true;
+  keepsUnassigned = outputs.decomposed === "D7A4";
+};
+
+export const keepsHangulBound = () => !tested || keepsUnassigned;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const unorm = require("./package/lib/unorm.js");
+
+const text = String.fromCharCode(0xd7a4);
+const decomposed = [...unorm.nfd(text)]
+  .map((character) => character.codePointAt(0)!.toString(16).toUpperCase())
+  .join(",");
+
+console.log(JSON.stringify({ decomposed }));
+`,
+    patch: `diff --git a/lib/unorm.js b/lib/unorm.js
+--- a/lib/unorm.js
++++ b/lib/unorm.js
+@@ -51,7 +51,7 @@
+    }
+    function fromRuleBasedJamo(next, cp, needFeature){
+       var j;
+-      if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount < cp)){
++      if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount <= cp)){
+          return next(cp, needFeature);
+       }
+       if(LBase <= cp && cp < LBase + LCount){
+diff --git a/src/unorm.js b/src/unorm.js
+--- a/src/unorm.js
++++ b/src/unorm.js
+@@ -54,7 +54,7 @@
+          return !!needFeature ? next(cp, needFeature) : new UChar(cp, null);
+       }
+       function fromRuleBasedJamo(next, cp, needFeature){
+-         if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount < cp)){
++         if(cp < LBase || (LBase + LCount <= cp && cp < SBase) || (SBase + SCount <= cp)){
+             return next(cp, needFeature); 
+          }
+          if(LBase <= cp && cp < LBase + LCount){
+`,
+  },
+  {
+    name: "grapheme-splitter",
+    version: "1.0.4",
+    file: "index.js",
+    line: 1692,
+    project: "grapheme-splitter",
+    slug: "grapheme-splitter-emoji-modifier-class",
+    title: "a skin tone modifier did not join the character before it",
+    summary:
+      "`splitGraphemes` broke between any character and a skin tone modifier, so `a` followed by U+1F3FB became two clusters.",
+    example:
+      "UAX #29 classes the five emoji modifiers as extending characters, and a break is never allowed before one, whatever precedes it. The library gave them their own class, which only joined them to an emoji base, so the platform's segmentation split after `a` and the library did not.",
+    cause:
+      "The class table kept the `E_Modifier` class that the draft rules used, and the rule matrix joins that class only to an emoji base. The fix lists the modifiers among the extending characters, which is what the version 10.0 data it targets already says.",
+    action: "checkModifierCluster()",
+    observation: "joinsModifier",
+    actual: false,
+    expected: true,
+    invariant: "keepsModifierCluster",
+    property:
+      "`checkModifierCluster` splits three code points and records the cluster count and the first cluster. `keepsModifierCluster` requires the modifier to join the letter.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ joinsModifier = FALSE
+
+State 2: <checkModifierCluster>
+/\ tested = TRUE
+/\ joinsModifier = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let joinsModifier = false;
+
+export const checkModifierCluster = () => {
+  tested = true;
+  joinsModifier = outputs.count === 2 && outputs.first === "a\\u{1F3FB}";
+};
+
+export const keepsModifierCluster = () => !tested || joinsModifier;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const GraphemeSplitter = require("./package/index.js");
+
+const splitter = new GraphemeSplitter();
+const clusters = splitter.splitGraphemes("a" + String.fromCodePoint(0x1f3fb) + "b");
+
+console.log(JSON.stringify({ count: clusters.length, first: clusters[0] }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 74761d9..0609095 100644
+--- a/index.js
++++ b/index.js
+@@ -659,7 +659,8 @@ function GraphemeSplitter(){
+ 		(0x1E8D0 <= code && code <= 0x1E8D6) || // Mn   [7] MENDE KIKAKUI COMBINING NUMBER TEENS..MENDE KIKAKUI COMBINING NUMBER MILLIONS
+ 		(0x1E944 <= code && code <= 0x1E94A) || // Mn   [7] ADLAM ALIF LENGTHENER..ADLAM NUKTA
+ 		(0xE0020 <= code && code <= 0xE007F) || // Cf  [96] TAG SPACE..CANCEL TAG
+-		(0xE0100 <= code && code <= 0xE01EF) // Mn [240] VARIATION SELECTOR-17..VARIATION SELECTOR-256
++		(0xE0100 <= code && code <= 0xE01EF) || // Mn [240] VARIATION SELECTOR-17..VARIATION SELECTOR-256
++		(0x1F3FB <= code && code <= 0x1F3FF) // Sk   [5] EMOJI MODIFIER FITZPATRICK TYPE-1-2..EMOJI MODIFIER FITZPATRICK TYPE-6
+ 		){
+ 			return Extend;
+ 		}
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 56,
+    project: "validator.js",
+    slug: "validator-mobile-kn-national",
+    title: "a Saint Kitts number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required the country code for Saint Kitts and Nevis, so the ten-digit national form of a valid mobile number did not pass.",
+    example:
+      "The pattern for the locale began with `(?:+1|1)`, so the country code was mandatory while the national form is how the number is usually written. The fix makes the country code optional.",
+    cause:
+      "The pattern for the locale required the North American country code before the area code. The fix makes that prefix optional, which leaves the numbers that already carried it accepted and the wrong area codes rejected.",
+    action: "checkKittitianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsKittitianNumber",
+    property:
+      "`checkKittitianNumber` checks the number and records the answer. `keepsKittitianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkKittitianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkKittitianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsKittitianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("8697652917", "en-KN");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -53,7 +53,7 @@
+   'fr-CF': /^(\\+?236| ?)(70|75|77|72|21|22)\\d{6}$/,
+   'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
+   'en-KI': /^((\\+686|686)?)?( )?((6|7)(2|3|8)[0-9]{6})$/,
+-  'en-KN': /^(?:\\+1|1)869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
++  'en-KN': /^(?:\\+1|1)?869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
+   'en-LS': /^(\\+?266)(22|28|57|58|59|27|52)\\d{6}$/,
+   'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 125,
+    project: "validator.js",
+    slug: "validator-mobile-lt-zero-prefix",
+    title: "a Lithuanian number with the trunk prefix 0 was rejected",
+    summary:
+      "`isMobilePhone` accepted the trunk prefix `8` and the country code for Lithuania but not `0`, which is how the same national number is usually written.",
+    example:
+      "The pattern allowed `+370` or `8` before the eight-digit number, while the national dialling form starts with `0`. The fix allows the `0` prefix.",
+    cause:
+      "The locale pattern listed only two of the three ways the same national number is written, leaving out the trunk prefix `0`. The fix adds it to the alternatives.",
+    action: "checkLithuanianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLithuanianNumber",
+    property:
+      "`checkLithuanianNumber` checks the number and records the answer. `keepsLithuanianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLithuanianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLithuanianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLithuanianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("061234567", "lt-LT");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -122,7 +122,7 @@
+   'kl-GL': /^(\\+?299)?\\s?\\d{2}\\s?\\d{2}\\s?\\d{2}$/,
+   'ko-KR': /^((\\+?82)[ \\-]?)?0?1([0|1|6|7|8|9]{1})[ \\-]?\\d{3,4}[ \\-]?\\d{4}$/,
+   'ky-KG': /^(\\+996\\s?)?(22[0-9]|50[0-9]|55[0-9]|70[0-9]|75[0-9]|77[0-9]|880|990|995|996|997|998)\\s?\\d{3}\\s?\\d{3}$/,
+-  'lt-LT': /^(\\+370|8)\\d{8}$/,
++  'lt-LT': /^(\\+370|8|0)\\d{8}$/,
+   'lv-LV': /^(\\+?371)2\\d{7}$/,
+   'mg-MG': /^((\\+?261|0)(2|3)\\d)?\\d{7}$/,
+   'mn-MN': /^(\\+|00|011)?976(77|81|88|91|94|95|96|99)\\d{6}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 61,
+    project: "validator.js",
+    slug: "validator-mobile-na-extra-digit",
+    title: "a Namibian mobile number was read one digit short",
+    summary:
+      "`isMobilePhone` counted eight digits after the Namibian prefix, so the nine-digit national mobile number `0811234567` did not pass.",
+    example:
+      "The pattern for the locale allowed `(6|8)` and seven more digits after `0` or `+264`, but a Namibian mobile subscriber number has eight digits. The fix counts the right number of digits.",
+    cause:
+      "The subscriber number is eight digits long and the pattern counted seven, so every national mobile number of the country was one digit too long for it. The fix widens that part of the pattern.",
+    action: "checkNamibianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNamibianNumber",
+    property:
+      "`checkNamibianNumber` checks the number and records the answer. `keepsNamibianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNamibianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNamibianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNamibianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0811234567", "en-NA");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -58,7 +58,7 @@
+   'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+   'en-MW': /^(\\+?265|0)(((77|88|31|99|98|21)\\d{7})|(((111)|1)\\d{6})|(32000\\d{4}))$/,
+-  'en-NA': /^(\\+?264|0)(6|8)\\d{7}$/,
++  'en-NA': /^(\\+?264|0)(6|8)\\d{8}$/,
+   'en-NG': /^(\\+?234|0)?[789]\\d{9}$/,
+   'en-NZ': /^(\\+?64|0)[28]\\d{7,9}$/,
+   'en-PG': /^(\\+?675|0)?(7\\d|8[18])\\d{6}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 75,
+    project: "validator.js",
+    slug: "validator-mobile-zw-country-code",
+    title: "a Zimbabwean number without its country code was rejected",
+    summary:
+      "`isMobilePhone` demanded `+263` for Zimbabwe, so the usual national form `0712345678` was rejected although it is a valid mobile number.",
+    example:
+      "The pattern for the locale was `^(\\+263)[0-9]{9}$`, which leaves no room for the national trunk prefix. The fix accepts `263`, `+263` or `0` before the nine-digit number.",
+    cause:
+      "The locale pattern began with a mandatory country code, so only international numbers passed. The fix makes the code optional and allows the trunk prefix `0` in its place.",
+    action: "checkZimbabweanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsZimbabweanNumber",
+    property:
+      "`checkZimbabweanNumber` checks the number and records the answer. `keepsZimbabweanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkZimbabweanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkZimbabweanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsZimbabweanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0712345678", "en-ZW");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -72,7 +72,7 @@
+   'en-US': /^((\\+1|1)?( |-)?)?(\\([2-9][0-9]{2}\\)|[2-9][0-9]{2})( |-)?([2-9][0-9]{2}( |-)?[0-9]{4})$/,
+   'en-ZA': /^(\\+?27|0)\\d{9}$/,
+   'en-ZM': /^(\\+?26)?0[79][567]\\d{7}$/,
+-  'en-ZW': /^(\\+263)[0-9]{9}$/,
++  'en-ZW': /^(?:\\+?263|0)[0-9]{9}$/,
+   'en-BW': /^(\\+?267)?(7[1-8]{1})\\d{6}$/,
+   'es-AR': /^\\+?549(11|[2368]\\d)\\d{8}$/,
+   'es-BO': /^(\\+?591)?(6|7)\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 58,
+    project: "validator.js",
+    slug: "validator-mobile-mt-prefix-range",
+    title: "a Maltese mobile prefix was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the Maltese mobile prefixes 77, 79 and 99 but not 96, so the valid number `96961234` was rejected.",
+    example:
+      "The locale pattern is an alternation of mobile prefixes, and the range `96` that Malta uses was absent, so numbers starting with it fell through. The fix adds the prefix.",
+    cause:
+      "The locale pattern spelled out the mobile prefixes instead of deriving them, and one of them was missing. The fix adds it to the alternation.",
+    action: "checkMalteseNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMalteseNumber",
+    property:
+      "`checkMalteseNumber` checks the number and records the answer. `keepsMalteseNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMalteseNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMalteseNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMalteseNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("96961234", "en-MT");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -55,7 +55,7 @@
+   'en-KI': /^((\\+686|686)?)?( )?((6|7)(2|3|8)[0-9]{6})$/,
+   'en-KN': /^(?:\\+1|1)869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
+   'en-LS': /^(\\+?266)(22|28|57|58|59|27|52)\\d{6}$/,
+-  'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
++  'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25|96)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+   'en-MW': /^(\\+?265|0)(((77|88|31|99|98|21)\\d{7})|(((111)|1)\\d{6})|(32000\\d{4}))$/,
+   'en-NA': /^(\\+?264|0)(6|8)\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 57,
+    project: "validator.js",
+    slug: "validator-mobile-ls-national-form",
+    title: "a Lesotho number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `+266` for Lesotho, so the national eight-digit form `50123456` was rejected, and the prefix `50` was missing as well.",
+    example:
+      "The pattern made the country code mandatory, so only international numbers passed, and its prefix alternation left out the range that the national form starts with. The fix makes the code optional and adds the prefix.",
+    cause:
+      "The locale pattern treated the international form as the only one and listed the mobile prefixes by hand, missing the range `50` that the national example uses. The fix covers both forms.",
+    action: "checkBasothoNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBasothoNumber",
+    property:
+      "`checkBasothoNumber` checks the number and records the answer. `keepsBasothoNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBasothoNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBasothoNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBasothoNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("50123456", "en-LS");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -54,7 +54,7 @@
+   'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
+   'en-KI': /^((\\+686|686)?)?( )?((6|7)(2|3|8)[0-9]{6})$/,
+   'en-KN': /^(?:\\+1|1)869(?:46\\d|48[89]|55[6-8]|66\\d|76[02-7])\\d{4}$/,
+-  'en-LS': /^(\\+?266)(22|28|57|58|59|27|52)\\d{6}$/,
++  'en-LS': /^(\\+?266)?(22|28|57|58|59|27|52|50)\\d{6}$/,
+   'en-MT': /^(\\+?356|0)?(99|79|77|21|27|22|25)[0-9]{6}$/,
+   'en-MU': /^(\\+?230|0)?\\d{8}$/,
+   'en-MW': /^(\\+?265|0)(((77|88|31|99|98|21)\\d{7})|(((111)|1)\\d{6})|(32000\\d{4}))$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 13,
+    project: "validator.js",
+    slug: "validator-mobile-kw-country-code",
+    title: "a Kuwaiti number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `965` for Kuwait, so the eight-digit national form of a mobile number was rejected.",
+    example:
+      "The pattern for the locale made the country code mandatory, so a number written the way it is dialled at home did not pass. The fix makes the code optional; the numbers that already carried it stay accepted and the wrong prefixes stay rejected.",
+    cause:
+      "The locale pattern began with a mandatory country code, leaving no alternative for the national form. The fix makes that prefix optional.",
+    action: "checkKuwaitiNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsKuwaitiNumber",
+    property:
+      "`checkKuwaitiNumber` checks the number and records the answer. `keepsKuwaitiNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkKuwaitiNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkKuwaitiNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsKuwaitiNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("50012345", "ar-KW");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -10,7 +10,7 @@
+   'ar-EG': /^((\\+?20)|0)?1[0125]\\d{8}$/,
+   'ar-IQ': /^(\\+?964|0)?7[0-9]\\d{8}$/,
+   'ar-JO': /^(\\+?962|0)?7[789]\\d{7}$/,
+-  'ar-KW': /^(\\+?965)([569]\\d{7}|41\\d{6})$/,
++  'ar-KW': /^(\\+?965)?([569]\\d{7}|41\\d{6})$/,
+   'ar-LY': /^((\\+?218)|0)?(9[1-6]\\d{7}|[1-8]\\d{7,9})$/,
+   'ar-MA': /^(?:(?:\\+|00)212|0)[5-7]\\d{8}$/,
+   'ar-OM': /^((\\+|00)968)?([79][1-9])\\d{6}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 22,
+    project: "validator.js",
+    slug: "validator-mobile-az-prefix-range",
+    title: "an Azerbaijani mobile prefix was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the Azerbaijani mobile codes 10, 50, 51, 55, 70, 77 and 99 but not 40, so `0401234567` was rejected.",
+    example:
+      "The alternation of mobile codes left out the range `40` that Azerbaijani numbers use. The fix adds it; a number without the `0` code still fails.",
+    cause:
+      "The locale pattern spelled out the mobile codes and one of them was missing, so numbers from that range never matched. The fix adds the code.",
+    action: "checkAzerbaijaniNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAzerbaijaniNumber",
+    property:
+      "`checkAzerbaijaniNumber` checks the number and records the answer. `keepsAzerbaijaniNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAzerbaijaniNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAzerbaijaniNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAzerbaijaniNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0401234567", "az-AZ");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -19,7 +19,7 @@
+   'ar-SD': /^((\\+?249)|0)?(9[012369]|1[012])\\d{7}$/,
+   'ar-SY': /^(!?(\\+?963)|0)?9\\d{8}$/,
+   'ar-TN': /^(\\+?216)?[2459]\\d{7}$/,
+-  'az-AZ': /^(\\+994|0)(10|5[015]|7[07]|99)\\d{7}$/,
++  'az-AZ': /^(\\+994|0)(10|5[015]|7[07]|99|40)\\d{7}$/,
+   'ar-QA': /^(\\+?974|0)?([3567]\\d{7})$/,
+   'bs-BA': /^((((\\+|00)3876)|06))((([0-3]|[5-6])\\d{6})|(4\\d{7}))$/,
+   'be-BY': /^(\\+?375)?(24|25|29|33|44)\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 34,
+    project: "validator.js",
+    slug: "validator-mobile-lu-digit-typo",
+    title: "a Luxembourgish mobile number with any second digit was rejected",
+    summary:
+      "`isMobilePhone` required the third digit of a Luxembourgish mobile number to be `1`, so `628123456` was rejected.",
+    example:
+      "The pattern read `(6d1)`, which is six, any digit, and a literal one, where the digit after `6` was meant to be a wildcard as well. Luxembourg's mobile codes include 621, 628, 661, 668, 691 and 698. The fix replaces the literal with a digit class.",
+    cause:
+      "A wildcard in the locale pattern was written as the literal digit `1`, so only numbers whose third digit was `1` matched. The fix restores the digit class.",
+    action: "checkLuxembourgishNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLuxembourgishNumber",
+    property:
+      "`checkLuxembourgishNumber` checks the number and records the answer. `keepsLuxembourgishNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLuxembourgishNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLuxembourgishNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLuxembourgishNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("628123456", "de-LU");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -31,7 +31,7 @@
+   'de-DE': /^((\\+49|0)1)(5[0-25-9]\\d|6([23]|0\\d?)|7([0-57-9]|6\\d))\\d{7,9}$/,
+   'de-AT': /^(\\+43|0)\\d{1,4}\\d{3,12}$/,
+   'de-CH': /^(\\+41|0)([1-9])\\d{1,9}$/,
+-  'de-LU': /^(\\+352)?((6\\d1)\\d{6})$/,
++  'de-LU': /^(\\+352)?((6\\d\\d)\\d{6})$/,
+   'dv-MV': /^(\\+?960)?(7[2-9]|9[1-9])\\d{5}$/,
+   'el-GR': /^(\\+?30|0)?6(8[5-9]|9(?![26])[0-9])\\d{7}$/,
+   'el-CY': /^(\\+?357?)?(9(9|7|6|5|4)\\d{6})$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 38,
+    project: "validator.js",
+    slug: "validator-mobile-ai-national-form",
+    title: "an Anguillan number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required the North American country code for Anguilla, so the ten-digit national form `2642351234` was rejected.",
+    example:
+      "The pattern began with a mandatory `(+?1|0)`, so only prefixed numbers passed. The fix makes it optional; a wrong area code still fails.",
+    cause:
+      "The locale pattern treated the international form as the only one, so the national writing of an Anguillan number never matched. The fix makes the prefix optional.",
+    action: "checkAnguillanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAnguillanNumber",
+    property:
+      "`checkAnguillanNumber` checks the number and records the answer. `keepsAnguillanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAnguillanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAnguillanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAnguillanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("2642351234", "en-AI");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -35,7 +35,7 @@
+   'dv-MV': /^(\\+?960)?(7[2-9]|9[1-9])\\d{5}$/,
+   'el-GR': /^(\\+?30|0)?6(8[5-9]|9(?![26])[0-9])\\d{7}$/,
+   'el-CY': /^(\\+?357?)?(9(9|7|6|5|4)\\d{6})$/,
+-  'en-AI': /^(\\+?1|0)264(?:2(35|92)|4(?:6[1-2]|76|97)|5(?:3[6-9]|8[1-4])|7(?:2(4|9)|72))\\d{4}$/,
++  'en-AI': /^(?:\\+?1|0)?264(?:2(35|92)|4(?:6[1-2]|76|97)|5(?:3[6-9]|8[1-4])|7(?:2(4|9)|72))\\d{4}$/,
+   'en-AU': /^(\\+?61|0)4\\d{8}$/,
+   'en-AG': /^(?:\\+1|1)268(?:464|7(?:1[3-9]|[28]\\d|3[0246]|64|7[0-689]))\\d{4}$/,
+   'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 77,
+    project: "validator.js",
+    slug: "validator-mobile-ar-national-form",
+    title: "an Argentine mobile number in national form was rejected",
+    summary:
+      "`isMobilePhone` knew only the international `+54 9` form for Argentina, so `0111523456789`, the way the number is dialled at home, was rejected.",
+    example:
+      "The pattern started at `+?549`, the international mobile prefix, and never described the national writing, where the trunk prefix `0`, the area code and the `15` mobile prefix come first. The fix adds that alternative.",
+    cause:
+      "The locale pattern described one of the two ways an Argentine mobile number is written. The fix keeps the international branch and adds the national one with its `0` trunk and `15` prefix.",
+    action: "checkArgentineNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsArgentineNumber",
+    property:
+      "`checkArgentineNumber` checks the number and records the answer. `keepsArgentineNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkArgentineNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkArgentineNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsArgentineNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0111523456789", "es-AR");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -74,7 +74,7 @@
+   'en-ZM': /^(\\+?26)?0[79][567]\\d{7}$/,
+   'en-ZW': /^(\\+263)[0-9]{9}$/,
+   'en-BW': /^(\\+?267)?(7[1-8]{1})\\d{6}$/,
+-  'es-AR': /^\\+?549(11|[2368]\\d)\\d{8}$/,
++  'es-AR': /^(?:\\+?549(11|[2368]\\d)\\d{8}|0(11|[2368]\\d)15\\d{8})$/,
+   'es-BO': /^(\\+?591)?(6|7)\\d{7}$/,
+   'es-CO': /^(\\+?57)?3(0(0|1|2|4|5)|1\\d|2[0-4]|5(0|1))\\d{7}$/,
+   'es-CL': /^(\\+?56|0)[2-9]\\d{1}\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 82,
+    project: "validator.js",
+    slug: "validator-mobile-cu-trunk-prefix",
+    title: "a Cuban mobile number with the trunk prefix 0 was rejected",
+    summary:
+      "`isMobilePhone` accepted `+53` and `0053` for Cuba but not the trunk prefix `0`, so `051234567` did not pass.",
+    example:
+      "The optional prefix alternation listed the international forms and left out the `0` that Cuban numbers carry when dialled nationally. The fix adds it to the alternation.",
+    cause:
+      "The locale pattern listed two of the three prefixes the same number can carry. The fix adds the trunk prefix to them.",
+    action: "checkCubanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCubanNumber",
+    property:
+      "`checkCubanNumber` checks the number and records the answer. `keepsCubanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCubanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCubanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCubanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("051234567", "es-CU");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -79,7 +79,7 @@
+   'es-CO': /^(\\+?57)?3(0(0|1|2|4|5)|1\\d|2[0-4]|5(0|1))\\d{7}$/,
+   'es-CL': /^(\\+?56|0)[2-9]\\d{1}\\d{7}$/,
+   'es-CR': /^(\\+506)?[2-8]\\d{7}$/,
+-  'es-CU': /^(\\+53|0053)?5\\d{7}$/,
++  'es-CU': /^(\\+53|0053|0)?5\\d{7}$/,
+   'es-DO': /^(\\+?1)?8[024]9\\d{7}$/,
+   'es-HN': /^(\\+?504)?[9|8|3|2]\\d{7}$/,
+   'es-EC': /^(\\+?593|0)([2-7]|9[2-9])\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 87,
+    project: "validator.js",
+    slug: "validator-mobile-gt-prefix-class",
+    title: "a Guatemalan mobile prefix was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the Guatemalan leading digits 2, 6 and 7 but not 5, so the mobile number `51234567` was rejected.",
+    example:
+      "The character class of leading digits left out `5`, which Guatemalan mobiles use, so every number from that range failed. The fix adds the digit.",
+    cause:
+      "The locale pattern picked the allowed first digits by hand and one of them was absent. The fix adds the digit to the class.",
+    action: "checkGuatemalanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGuatemalanNumber",
+    property:
+      "`checkGuatemalanNumber` checks the number and records the answer. `keepsGuatemalanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGuatemalanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGuatemalanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGuatemalanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("51234567", "es-GT");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -84,7 +84,7 @@
+   'es-HN': /^(\\+?504)?[9|8|3|2]\\d{7}$/,
+   'es-EC': /^(\\+?593|0)([2-7]|9[2-9])\\d{7}$/,
+   'es-ES': /^(\\+?34)?[6|7]\\d{8}$/,
+-  'es-GT': /^(\\+?502)?[2|6|7]\\d{7}$/,
++  'es-GT': /^(\\+?502)?[2|5|6|7]\\d{7}$/,
+   'es-PE': /^(\\+?51)?9\\d{8}$/,
+   'es-MX': /^(\\+?52)?(1|01)?\\d{10,11}$/,
+   'es-NI': /^(\\+?505)\\d{7,8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 91,
+    project: "validator.js",
+    slug: "validator-mobile-pa-national-form",
+    title: "a Panamanian number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `507` for Panama, so the eight-digit national form `61234567` was rejected.",
+    example:
+      "The pattern began with a mandatory country code, so only numbers written with it passed. The fix makes it optional while keeping the seven-or-eight-digit length check.",
+    cause:
+      "The locale pattern treated the international form as the only one, so the national writing of a Panamanian number never matched. The fix makes the prefix optional.",
+    action: "checkPanamanianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsPanamanianNumber",
+    property:
+      "`checkPanamanianNumber` checks the number and records the answer. `keepsPanamanianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkPanamanianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkPanamanianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsPanamanianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("61234567", "es-PA");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -88,7 +88,7 @@
+   'es-PE': /^(\\+?51)?9\\d{8}$/,
+   'es-MX': /^(\\+?52)?(1|01)?\\d{10,11}$/,
+   'es-NI': /^(\\+?505)\\d{7,8}$/,
+-  'es-PA': /^(\\+?507)\\d{7,8}$/,
++  'es-PA': /^(\\+?507)?\\d{7,8}$/,
+   'es-PY': /^(\\+?595|0)9[9876]\\d{7}$/,
+   'es-SV': /^(\\+?503)?[67]\\d{7}$/,
+   'es-UY': /^(\\+598|0)9[1-9][\\d]{6}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 124,
+    project: "validator.js",
+    slug: "validator-mobile-kg-trunk-prefix",
+    title: "a Kyrgyz number with the trunk prefix 0 was rejected",
+    summary:
+      "`isMobilePhone` allowed `+996` before a Kyrgyz mobile code but not the `0` that the number carries when dialled nationally, so `0700123456` was rejected.",
+    example:
+      "The optional prefix listed only the international form, leaving the trunk prefix out, so the national writing of a Kyrgyz mobile number never matched. The fix adds `0` to the prefix alternation.",
+    cause:
+      "The locale pattern listed one of the two prefixes the same number can carry. The fix adds the trunk prefix beside the international one.",
+    action: "checkKyrgyzNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsKyrgyzNumber",
+    property:
+      "`checkKyrgyzNumber` checks the number and records the answer. `keepsKyrgyzNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkKyrgyzNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkKyrgyzNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsKyrgyzNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0700123456", "ky-KG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -121,7 +121,7 @@
+   'kk-KZ': /^(\\+?7|8)?7\\d{9}$/,
+   'kl-GL': /^(\\+?299)?\\s?\\d{2}\\s?\\d{2}\\s?\\d{2}$/,
+   'ko-KR': /^((\\+?82)[ \\-]?)?0?1([0|1|6|7|8|9]{1})[ \\-]?\\d{3,4}[ \\-]?\\d{4}$/,
+-  'ky-KG': /^(\\+996\\s?)?(22[0-9]|50[0-9]|55[0-9]|70[0-9]|75[0-9]|77[0-9]|880|990|995|996|997|998)\\s?\\d{3}\\s?\\d{3}$/,
++  'ky-KG': /^(\\+996\\s?|0)?(22[0-9]|50[0-9]|55[0-9]|70[0-9]|75[0-9]|77[0-9]|880|990|995|996|997|998)\\s?\\d{3}\\s?\\d{3}$/,
+   'lt-LT': /^(\\+370|8)\\d{8}$/,
+   'lv-LV': /^(\\+?371)2\\d{7}$/,
+   'mg-MG': /^((\\+?261|0)(2|3)\\d)?\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 126,
+    project: "validator.js",
+    slug: "validator-mobile-lv-country-code",
+    title: "a Latvian number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `371` for Latvia, so the eight-digit national form `21234567` was rejected.",
+    example:
+      "The country code was outside the optional group and therefore mandatory, so only international numbers passed. The fix makes the code optional.",
+    cause:
+      "The locale pattern began with a mandatory country code, leaving no alternative for the national form. The fix makes that prefix optional.",
+    action: "checkLatvianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsLatvianNumber",
+    property:
+      "`checkLatvianNumber` checks the number and records the answer. `keepsLatvianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkLatvianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkLatvianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsLatvianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("21234567", "lv-LV");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -123,7 +123,7 @@
+   'ko-KR': /^((\\+?82)[ \\-]?)?0?1([0|1|6|7|8|9]{1})[ \\-]?\\d{3,4}[ \\-]?\\d{4}$/,
+   'ky-KG': /^(\\+996\\s?)?(22[0-9]|50[0-9]|55[0-9]|70[0-9]|75[0-9]|77[0-9]|880|990|995|996|997|998)\\s?\\d{3}\\s?\\d{3}$/,
+   'lt-LT': /^(\\+370|8)\\d{8}$/,
+-  'lv-LV': /^(\\+?371)2\\d{7}$/,
++  'lv-LV': /^(\\+?371)?2\\d{7}$/,
+   'mg-MG': /^((\\+?261|0)(2|3)\\d)?\\d{7}$/,
+   'mn-MN': /^(\\+|00|011)?976(77|81|88|91|94|95|96|99)\\d{6}$/,
+   'my-MM': /^(\\+?959|09|9)(2[5-7]|3[1-2]|4[0-5]|6[6-9]|7[5-9]|9[6-9])[0-9]{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 128,
+    project: "validator.js",
+    slug: "validator-mobile-mn-country-code",
+    title: "a Mongolian number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `976` for Mongolia once an international dialling prefix was given, so the national eight-digit form `88123456` was rejected.",
+    example:
+      "The country code sat outside the optional group, so a number written without it never matched even though the mobile code and subscriber number were right. The fix makes the country code optional.",
+    cause:
+      "The locale pattern treated the country code as required, leaving the plain national form unmatched. The fix makes it optional while keeping the mobile codes and the two dialling prefixes.",
+    action: "checkMongolianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMongolianNumber",
+    property:
+      "`checkMongolianNumber` checks the number and records the answer. `keepsMongolianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMongolianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMongolianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMongolianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("88123456", "mn-MN");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -125,7 +125,7 @@
+   'lt-LT': /^(\\+370|8)\\d{8}$/,
+   'lv-LV': /^(\\+?371)2\\d{7}$/,
+   'mg-MG': /^((\\+?261|0)(2|3)\\d)?\\d{7}$/,
+-  'mn-MN': /^(\\+|00|011)?976(77|81|88|91|94|95|96|99)\\d{6}$/,
++  'mn-MN': /^(\\+|00|011)?(976)?(77|81|88|91|94|95|96|99)\\d{6}$/,
+   'my-MM': /^(\\+?959|09|9)(2[5-7]|3[1-2]|4[0-5]|6[6-9]|7[5-9]|9[6-9])[0-9]{7}$/,
+   'ms-MY': /^(\\+?60|0)1(([0145](-|\\s)?\\d{7,8})|([236-9](-|\\s)?\\d{7}))$/,
+   'mz-MZ': /^(\\+?258)?8[234567]\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 80,
+    project: "validator.js",
+    slug: "validator-mobile-cl-national-form",
+    title: "a Chilean number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `+56` or the trunk prefix `0` for Chile, so the plain nine-digit national form of a valid number was rejected.",
+    example:
+      "The prefix sat outside the optional group and was therefore mandatory, so a number written without it never matched. The fix makes it optional, and the fixture `563875615`, which the numbering plan treats as a valid national number, moves from the invalid list to the valid one.",
+    cause:
+      "The locale pattern treated the international and trunk forms as the only ones, so the national writing of a Chilean number was refused. The fix makes the prefix optional and corrects the one fixture that the extra form now accepts.",
+    action: "checkChileanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsChileanNumber",
+    property:
+      "`checkChileanNumber` checks the number and records the answer. `keepsChileanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkChileanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkChileanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsChileanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("221234567", "es-CL");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -77,7 +77,7 @@
+   'es-AR': /^\\+?549(11|[2368]\\d)\\d{8}$/,
+   'es-BO': /^(\\+?591)?(6|7)\\d{7}$/,
+   'es-CO': /^(\\+?57)?3(0(0|1|2|4|5)|1\\d|2[0-4]|5(0|1))\\d{7}$/,
+-  'es-CL': /^(\\+?56|0)[2-9]\\d{1}\\d{7}$/,
++  'es-CL': /^(?:\\+?56|0)?[2-9]\\d{1}\\d{7}$/,
+   'es-CR': /^(\\+506)?[2-8]\\d{7}$/,
+   'es-CU': /^(\\+53|0053)?5\\d{7}$/,
+   'es-DO': /^(\\+?1)?8[024]9\\d{7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -9457,12 +9457,12 @@
+           '56928590234',
+           '0928590294',
+           '0208590294',
++                  '563875615',
+         ],
+         invalid: [
+           '1234',
+           '+5633875615',
+-          '563875615',
+-          '56109834567',
++                    '56109834567',
+           '56069834567',
+         ],
+       },
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 46,
+    project: "validator.js",
+    slug: "validator-mobile-gy-national-form",
+    title: "a Guyanese number without its trunk prefix was rejected",
+    summary:
+      "`isMobilePhone` required `+592` or `0` for Guyana, so the plain seven-digit national form of a mobile number was rejected.",
+    example:
+      "The prefix was mandatory, so a number written without it never matched. The fix makes it optional, and the fixture `6121234`, a valid national number, moves from the invalid list to the valid one.",
+    cause:
+      "The locale pattern allowed only the international and trunk writings of a Guyanese number. The fix makes that prefix optional and corrects the fixture that the added form now accepts.",
+    action: "checkGuyaneseNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGuyaneseNumber",
+    property:
+      "`checkGuyaneseNumber` checks the number and records the answer. `keepsGuyaneseNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGuyaneseNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGuyaneseNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGuyaneseNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("6091234", "en-GY");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -43,7 +43,7 @@
+   'en-GB': /^(\\+?44|0)7[1-9]\\d{8}$/,
+   'en-GG': /^(\\+?44|0)1481\\d{6}$/,
+   'en-GH': /^(\\+233|0)(20|50|24|54|27|57|26|56|23|53|28|55|59)\\d{7}$/,
+-  'en-GY': /^(\\+592|0)6\\d{6}$/,
++  'en-GY': /^(?:\\+592|0)?6\\d{6}$/,
+   'en-HK': /^(\\+?852[-\\s]?)?[456789]\\d{3}[-\\s]?\\d{4}$/,
+   'en-MO': /^(\\+?853[-\\s]?)?[6]\\d{3}[-\\s]?\\d{4}$/,
+   'en-IE': /^(\\+?353|0)8[356789]\\d{7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -8463,11 +8463,11 @@
+           '06121234',
+           '06726381',
+           '+5926726381',
++                  '6121234',
+         ],
+         invalid: [
+           '5926121234',
+-          '6121234',
+-          '+592 6121234',
++                    '+592 6121234',
+           '05926121234',
+           '+592-6121234',
+         ],
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 40,
+    project: "validator.js",
+    slug: "validator-mobile-ag-national-form",
+    title: "an Antiguan number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required the North American country code for Antigua and Barbuda, so the ten-digit national form of a valid mobile number was rejected.",
+    example:
+      "The pattern opened with a mandatory `(?:+1|1)`, so only prefixed numbers passed. The fix makes it optional, and the fixture `2687151234`, a valid national number, moves from the invalid list to the valid one.",
+    cause:
+      "The locale pattern treated the international form as the only one, so the national writing of an Antiguan number never matched. The fix makes the prefix optional and corrects the fixture that the added form now accepts.",
+    action: "checkAntiguanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAntiguanNumber",
+    property:
+      "`checkAntiguanNumber` checks the number and records the answer. `keepsAntiguanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAntiguanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAntiguanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAntiguanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("2684641234", "en-AG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -37,7 +37,7 @@
+   'el-CY': /^(\\+?357?)?(9(9|7|6|5|4)\\d{6})$/,
+   'en-AI': /^(\\+?1|0)264(?:2(35|92)|4(?:6[1-2]|76|97)|5(?:3[6-9]|8[1-4])|7(?:2(4|9)|72))\\d{4}$/,
+   'en-AU': /^(\\+?61|0)4\\d{8}$/,
+-  'en-AG': /^(?:\\+1|1)268(?:464|7(?:1[3-9]|[28]\\d|3[0246]|64|7[0-689]))\\d{4}$/,
++  'en-AG': /^(?:\\+1|1)?268(?:464|7(?:1[3-9]|[28]\\d|3[0246]|64|7[0-689]))\\d{4}$/,
+   'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
+   'en-BS': /^(\\+?1[-\\s]?|0)?\\(?242\\)?[-\\s]?\\d{3}[-\\s]?\\d{4}$/,
+   'en-GB': /^(\\+?44|0)7[1-9]\\d{8}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -10922,10 +10922,10 @@
+           '+12687302468',
+           '+12687642456',
+           '+12687763333',
++                  '2687151234',
+         ],
+         invalid: [
+-          '2687151234',
+-          '+12687773333',
++                    '+12687773333',
+           '+126846412333',
+           '+12684641',
+           '+12687123456',
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 90,
+    project: "validator.js",
+    slug: "validator-mobile-ni-national-form",
+    title: "a Nicaraguan mobile number was rejected without its country code",
+    summary:
+      "`isMobilePhone` required `505` for Nicaragua, so the eight-digit national form `81234567` was rejected while the fixture `12345678` stayed correctly invalid.",
+    example:
+      "The country code sat outside the optional group and was mandatory, so no national number matched. The fix accepts a national number only when it carries a mobile leading digit, which keeps the fixture `12345678` and the seven-digit fixture `1234567` rejected.",
+    cause:
+      "The locale pattern wrapped the country code around the whole number, so only international forms matched. The fix adds a national branch that requires the leading digit of a Nicaraguan mobile number.",
+    action: "checkNicaraguanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsNicaraguanNumber",
+    property:
+      "`checkNicaraguanNumber` checks the number and records the answer. `keepsNicaraguanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkNicaraguanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkNicaraguanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsNicaraguanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("81234567", "es-NI");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -87,7 +87,7 @@
+   'es-GT': /^(\\+?502)?[2|6|7]\\d{7}$/,
+   'es-PE': /^(\\+?51)?9\\d{8}$/,
+   'es-MX': /^(\\+?52)?(1|01)?\\d{10,11}$/,
+-  'es-NI': /^(\\+?505)\\d{7,8}$/,
++  'es-NI': /^(?:\\+?505\\d{7,8}|[2-8]\\d{7})$/,
+   'es-PA': /^(\\+?507)\\d{7,8}$/,
+   'es-PY': /^(\\+?595|0)9[9876]\\d{7}$/,
+   'es-SV': /^(\\+?503)?[67]\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 129,
+    project: "validator.js",
+    slug: "validator-mobile-mm-legacy-length",
+    title: "a legacy nine-digit Myanmar number was rejected",
+    summary:
+      "`isMobilePhone` expected nine digits after the Myanmar country code, so the older nine-digit mobile numbers `092123456` were rejected, and the range of operator codes was short by the `21`..`24` group.",
+    example:
+      "The pattern allowed only subscriber numbers of seven digits after a two-digit operator code and listed the codes from `25` upwards, so the older mobile numbers never matched. The fix allows five to seven digits and the full `21`..`27` range, and moves the fixtures `+9597502025`, `09246000323` and `959240000966` to the valid list, each confirmed valid by the numbering plan.",
+    cause:
+      "The locale pattern encoded one generation of Myanmar mobile numbers. The fix covers the older shorter numbers and the lower operator codes, and corrects the fixtures that the wider pattern now accepts.",
+    action: "checkMyanmarNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsMyanmarNumber",
+    property:
+      "`checkMyanmarNumber` checks the number and records the answer. `keepsMyanmarNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkMyanmarNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkMyanmarNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsMyanmarNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("092123456", "my-MM");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -126,7 +126,7 @@
+   'lv-LV': /^(\\+?371)2\\d{7}$/,
+   'mg-MG': /^((\\+?261|0)(2|3)\\d)?\\d{7}$/,
+   'mn-MN': /^(\\+|00|011)?976(77|81|88|91|94|95|96|99)\\d{6}$/,
+-  'my-MM': /^(\\+?959|09|9)(2[5-7]|3[1-2]|4[0-5]|6[6-9]|7[5-9]|9[6-9])[0-9]{7}$/,
++  'my-MM': /^(\\+?959|09|9)(2[1-7]|3[1-2]|4[0-5]|6[6-9]|7[5-9]|9[6-9])[0-9]{5,7}$/,
+   'ms-MY': /^(\\+?60|0)1(([0145](-|\\s)?\\d{7,8})|([236-9](-|\\s)?\\d{7}))$/,
+   'mz-MZ': /^(\\+?258)?8[234567]\\d{7}$/,
+   'nb-NO': /^(\\+?47)?[49]\\d{7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -10869,15 +10869,15 @@
+           '09961234567',
+           '09771234567',
+           '09660000234',
++                  '+9597502025',
++                  '09246000323',
++                  '959240000966',
+         ],
+         invalid: [
+           '59750202595',
+-          '+9597502025',
+-          '08943234524',
++                    '08943234524',
+           '09950000966',
+-          '959240000966',
+-          '09246000323',
+-          '09466000323',
++                              '09466000323',
+           '09951234567',
+           '09801234567',
+           '09650000234',
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 95,
+    project: "validator.js",
+    slug: "validator-mobile-ve-trunk-prefix",
+    title: "a Venezuelan number with the trunk prefix 0 was rejected",
+    summary:
+      "`isMobilePhone` allowed `+58` before a Venezuelan mobile number but not the `0` that the national form carries, so `04121234567` was rejected.",
+    example:
+      "The prefix alternation listed only the international form, so the way the number is dialled inside the country never matched. The fix adds the trunk prefix.",
+    cause:
+      "The locale pattern listed one of the two prefixes the same number can carry, leaving the trunk prefix out. The fix adds it beside the international one.",
+    action: "checkVenezuelanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsVenezuelanNumber",
+    property:
+      "`checkVenezuelanNumber` checks the number and records the answer. `keepsVenezuelanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkVenezuelanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkVenezuelanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsVenezuelanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("04121234567", "es-VE");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -92,7 +92,7 @@
+   'es-PY': /^(\\+?595|0)9[9876]\\d{7}$/,
+   'es-SV': /^(\\+?503)?[67]\\d{7}$/,
+   'es-UY': /^(\\+598|0)9[1-9][\\d]{6}$/,
+-  'es-VE': /^(\\+?58)?(2|4)\\d{9}$/,
++  'es-VE': /^(\\+?58|0)?(2|4)\\d{9}$/,
+   'et-EE': /^(\\+?372)?\\s?(5|8[1-4])\\s?([0-9]\\s?){6,7}$/,
+   'fa-IR': /^(\\+?98[\\-\\s]?|0)9[0-39]\\d[\\-\\s]?\\d{3}[\\-\\s]?\\d{4}$/,
+   'fi-FI': /^(\\+?358|0)\\s?(4[0-6]|50)\\s?(\\d\\s?){4,8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 101,
+    project: "validator.js",
+    slug: "validator-mobile-bf-national-form",
+    title: "a Burkinabe number without a prefix was rejected",
+    summary:
+      "`isMobilePhone` required `+226` or `0` for Burkina Faso, so the eight-digit national form `70123456` was rejected.",
+    example:
+      "The prefix sat outside the optional group, so a number written without it never matched even though the mobile digits were right. The fix makes that prefix optional.",
+    cause:
+      "The locale pattern treated the international and trunk forms as the only ones. The fix makes the prefix optional.",
+    action: "checkBurkinabeNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBurkinabeNumber",
+    property:
+      "`checkBurkinabeNumber` checks the number and records the answer. `keepsBurkinabeNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBurkinabeNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBurkinabeNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBurkinabeNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("70123456", "fr-BF");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -98,7 +98,7 @@
+   'fi-FI': /^(\\+?358|0)\\s?(4[0-6]|50)\\s?(\\d\\s?){4,8}$/,
+   'fj-FJ': /^(\\+?679)?\\s?\\d{3}\\s?\\d{4}$/,
+   'fo-FO': /^(\\+?298)?\\s?\\d{2}\\s?\\d{2}\\s?\\d{2}$/,
+-  'fr-BF': /^(\\+226|0)[67]\\d{7}$/,
++  'fr-BF': /^(?:\\+226|0)?[67]\\d{7}$/,
+   'fr-BJ': /^(\\+229)\\d{8}$/,
+   'fr-CD': /^(\\+?243|0)?(8|9)\\d{8}$/,
+   'fr-CM': /^(\\+?237)6[0-9]{8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 102,
+    project: "validator.js",
+    slug: "validator-mobile-bj-national-form",
+    title: "a Beninese number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `+229` for Benin, so the ten-digit national form `0195123456`, which starts with the new `01` prefix, was rejected.",
+    example:
+      "The country code was mandatory and the pattern knew nothing of the `01` prefix that national numbers now carry. The fix accepts `+229` or `01` before the eight-digit number.",
+    cause:
+      "The locale pattern described only the international writing of a Beninese number. The fix adds the national prefix and keeps the length check.",
+    action: "checkBenineseNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBenineseNumber",
+    property:
+      "`checkBenineseNumber` checks the number and records the answer. `keepsBenineseNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBenineseNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBenineseNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBenineseNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0195123456", "fr-BJ");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -99,7 +99,7 @@
+   'fj-FJ': /^(\\+?679)?\\s?\\d{3}\\s?\\d{4}$/,
+   'fo-FO': /^(\\+?298)?\\s?\\d{2}\\s?\\d{2}\\s?\\d{2}$/,
+   'fr-BF': /^(\\+226|0)[67]\\d{7}$/,
+-  'fr-BJ': /^(\\+229)\\d{8}$/,
++  'fr-BJ': /^(?:\\+229|01)?\\d{8}$/,
+   'fr-CD': /^(\\+?243|0)?(8|9)\\d{8}$/,
+   'fr-CM': /^(\\+?237)6[0-9]{8}$/,
+   'fr-DJ': /^(?:\\+253)?77[6-8]\\d{5}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 104,
+    project: "validator.js",
+    slug: "validator-mobile-cm-national-form",
+    title: "a Cameroonian number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `237` for Cameroon, so the nine-digit national form `671234567` was rejected.",
+    example:
+      "The country code sat outside the optional group and was therefore mandatory. The fix makes it optional, so both the international and the national writing match.",
+    cause:
+      "The locale pattern only allowed numbers that carried the country code. The fix makes that prefix optional.",
+    action: "checkCameroonianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsCameroonianNumber",
+    property:
+      "`checkCameroonianNumber` checks the number and records the answer. `keepsCameroonianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkCameroonianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkCameroonianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsCameroonianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("671234567", "fr-CM");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -101,7 +101,7 @@
+   'fr-BF': /^(\\+226|0)[67]\\d{7}$/,
+   'fr-BJ': /^(\\+229)\\d{8}$/,
+   'fr-CD': /^(\\+?243|0)?(8|9)\\d{8}$/,
+-  'fr-CM': /^(\\+?237)6[0-9]{8}$/,
++  'fr-CM': /^(?:\\+?237)?6[0-9]{8}$/,
+   'fr-DJ': /^(?:\\+253)?77[6-8]\\d{5}$/,
+   'fr-FR': /^(\\+?33|0)[67]\\d{8}$/,
+   'fr-GF': /^(\\+?594|0|00594)[67]\\d{8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 136,
+    project: "validator.js",
+    slug: "validator-mobile-aw-national-form",
+    title: "an Aruban number without its country code was rejected",
+    summary:
+      "`isMobilePhone` required `297` for Aruba, so the seven-digit national form `5601234` was rejected.",
+    example:
+      "The pattern began with a mandatory country code, so only numbers written with it matched. The fix makes the code optional while keeping the mobile prefix alternation.",
+    cause:
+      "The locale pattern treated the international form as the only one, so the national writing of an Aruban number never matched. The fix makes the prefix optional.",
+    action: "checkArubanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsArubanNumber",
+    property:
+      "`checkArubanNumber` checks the number and records the answer. `keepsArubanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkArubanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkArubanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsArubanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("5601234", "nl-AW");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -133,7 +133,7 @@
+   'ne-NP': /^(\\+?977)?9[78]\\d{8}$/,
+   'nl-BE': /^(\\+?32|0)4\\d{8}$/,
+   'nl-NL': /^(((\\+|00)?31\\(0\\))|((\\+|00)?31)|0)6{1}\\d{8}$/,
+-  'nl-AW': /^(\\+)?297(56|59|64|73|74|99)\\d{5}$/,
++  'nl-AW': /^(?:\\+?297)?(56|59|64|73|74|99)\\d{5}$/,
+   'nn-NO': /^(\\+?47)?[49]\\d{7}$/,
+   'pl-PL': /^(\\+?48)? ?([5-8]\\d|45) ?\\d{3} ?\\d{2} ?\\d{2}$/,
+   'pt-BR': /^((\\+?55\\ ?[1-9]{2}\\ ?)|(\\+?55\\ ?\\([1-9]{2}\\)\\ ?)|(0[1-9]{2}\\ ?)|(\\([1-9]{2}\\)\\ ?)|([1-9]{2}\\ ?))((\\d{4}\\-?\\d{4})|(9[1-9]{1}\\d{3}\\-?\\d{4}))$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 147,
+    project: "validator.js",
+    slug: "validator-mobile-sk-trunk-prefix",
+    title: "a Slovak number with the trunk prefix 0 was rejected",
+    summary:
+      "`isMobilePhone` matched the nine-digit Slovak number but not the ten-digit national form `0912123456` that carries the trunk prefix.",
+    example:
+      "The pattern counted nine digits and had no room for the `0` that national numbers start with. The fix allows that digit before the same nine-digit body.",
+    cause:
+      "The locale pattern described the subscriber number without its trunk prefix. The fix accepts the digit while keeping the length and grouping checks.",
+    action: "checkSlovakNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSlovakNumber",
+    property:
+      "`checkSlovakNumber` checks the number and records the answer. `keepsSlovakNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSlovakNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSlovakNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSlovakNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0912123456", "sk-SK");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -144,7 +144,7 @@
+   'ru-RU': /^(\\+?7|8)?9\\d{9}$/,
+   'si-LK': /^(?:0|94|\\+94)?(7(0|1|2|4|5|6|7|8)( |-)?)\\d{7}$/,
+   'sl-SI': /^(\\+386\\s?|0)(\\d{1}\\s?\\d{3}\\s?\\d{2}\\s?\\d{2}|\\d{2}\\s?\\d{3}\\s?\\d{3})$/,
+-  'sk-SK': /^(\\+?421)? ?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$/,
++  'sk-SK': /^(\\+?421)? ?0?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$/,
+   'so-SO': /^(\\+?252|0)((6[0-9])\\d{7}|(7[1-9])\\d{7})$/,
+   'sq-AL': /^(\\+355|0)6[2-9]\\d{7}$/,
+   'sr-RS': /^(\\+3816|06)[- \\d]{5,9}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 152,
+    project: "validator.js",
+    slug: "validator-mobile-tj-prefix-class",
+    title: "a Tajik operator code was missing from the pattern",
+    summary:
+      "`isMobilePhone` allowed only the `55` operator code for Tajikistan, so a mobile number from another range such as `917123456` was rejected.",
+    example:
+      "The pattern spelled the operator code as a fixed `55` instead of a range, so numbers from every other operator failed. The fix accepts the two-digit codes the plan uses.",
+    cause:
+      "The locale pattern pinned the operator prefix to one value. The fix turns it into a digit range so the other operators match as well.",
+    action: "checkTajikNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsTajikNumber",
+    property:
+      "`checkTajikNumber` checks the number and records the answer. `keepsTajikNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkTajikNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkTajikNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsTajikNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("917123456", "tg-TJ");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -149,7 +149,7 @@
+   'sq-AL': /^(\\+355|0)6[2-9]\\d{7}$/,
+   'sr-RS': /^(\\+3816|06)[- \\d]{5,9}$/,
+   'sv-SE': /^(\\+?46|0)[\\s\\-]?7[\\s\\-]?[02369]([\\s\\-]?\\d){7}$/,
+-  'tg-TJ': /^(\\+?992)?[5][5]\\d{7}$/,
++  'tg-TJ': /^(\\+?992)?[3-9]\\d{8}$/,
+   'th-TH': /^(\\+66|66|0)\\d{9}$/,
+   'tr-TR': /^(\\+?90|0)?5\\d{9}$/,
+   'tk-TM': /^(\\+993|993|8)\\d{8}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 164,
+    project: "validator.js",
+    slug: "validator-mobile-af-mobile-prefix",
+    title: "an Afghan mobile prefix was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the Afghan codes `20`-`28` and `30`-`54` but not the `70`-`79` mobile range, so `0701234567` was rejected.",
+    example:
+      "The alternation of two-digit codes stopped at `54`, so every mobile number starting with `7` failed. The fix adds that range.",
+    cause:
+      "The locale pattern enumerated the codes it knew and left out the mobile range that the plan uses. The fix adds it to the alternation.",
+    action: "checkAfghanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsAfghanNumber",
+    property:
+      "`checkAfghanNumber` checks the number and records the answer. `keepsAfghanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkAfghanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkAfghanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsAfghanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0701234567", "fa-AF");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -161,7 +161,7 @@
+   'dz-BT': /^(\\+?975|0)?(17|16|77|02)\\d{6}$/,
+   'ar-YE': /^(((\\+|00)9677|0?7)[0137]\\d{7}|((\\+|00)967|0)[1-7]\\d{6})$/,
+   'ar-EH': /^(\\+?212|0)[\\s\\-]?(5288|5289)[\\s\\-]?\\d{5}$/,
+-  'fa-AF': /^(\\+93|0)?(2{1}[0-8]{1}|[3-5]{1}[0-4]{1})(\\d{7})$/,
++  'fa-AF': /^(\\+93|0)?(2{1}[0-8]{1}|[3-5]{1}[0-4]{1}|7[0-9])(\\d{7})$/,
+   'mk-MK': /^(\\+?389|0)?((?:2[2-9]\\d{6}|(?:3[1-4]|4[2-8])\\d{6}|500\\d{5}|5[2-9]\\d{6}|7[0-9][2-9]\\d{5}|8[1-9]\\d{6}|800\\d{5}|8009\\d{4}))$/,
+ };
+ /* eslint-enable max-len */
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 25,
+    project: "validator.js",
+    slug: "validator-mobile-by-trunk-prefix",
+    title: "a Belarussian number with the trunk prefix 8 was rejected",
+    summary:
+      "`isMobilePhone` allowed the country code `375` before a Belarussian mobile operator code but neither the `8` trunk prefix nor the `0` that follows it, so `80294911911` was rejected.",
+    example:
+      "Belarussian numbers are dialled `8 0 29 …`, so the pattern needs both the trunk digit and the operator's leading zero. The fix adds them as optional parts of the prefix.",
+    cause:
+      "The locale pattern knew only the international writing of a Belarussian number. The fix allows the trunk `8` and the operator's `0` beside the country code.",
+    action: "checkBelarussianNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsBelarussianNumber",
+    property:
+      "`checkBelarussianNumber` checks the number and records the answer. `keepsBelarussianNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkBelarussianNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkBelarussianNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsBelarussianNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("80294911911", "be-BY");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -22,7 +22,7 @@
+   'az-AZ': /^(\\+994|0)(10|5[015]|7[07]|99)\\d{7}$/,
+   'ar-QA': /^(\\+?974|0)?([3567]\\d{7})$/,
+   'bs-BA': /^((((\\+|00)3876)|06))((([0-3]|[5-6])\\d{6})|(4\\d{7}))$/,
+-  'be-BY': /^(\\+?375)?(24|25|29|33|44)\\d{7}$/,
++  'be-BY': /^(\\+?375|8)?0?(24|25|29|33|44)\\d{7}$/,
+   'bg-BG': /^(\\+?359|0)?8[789]\\d{7}$/,
+   'bn-BD': /^(\\+?880|0)1[13456789][0-9]{8}$/,
+   'ca-AD': /^(\\+376)?[346]\\d{5}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 148,
+    project: "validator.js",
+    slug: "validator-mobile-so-legacy-length",
+    title: "a Somali mobile number without its prefix was rejected",
+    summary:
+      "`isMobilePhone` required `252` or `0` for Somalia and counted nine digits after it, so the eight-digit national form `71123456` was rejected.",
+    example:
+      "The prefix was mandatory and the subscriber length was fixed, while Somali numbers are also written without a prefix and in the shorter legacy form. The fix makes the prefix optional and the subscriber six or seven digits, and moves the fixture `25260123456`, which the plan treats as valid, to the valid list.",
+    cause:
+      "The locale pattern encoded one writing of a Somali number. The fix covers the national form and the shorter numbers, and corrects the fixture that the wider pattern now accepts.",
+    action: "checkSomaliNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsSomaliNumber",
+    property:
+      "`checkSomaliNumber` checks the number and records the answer. `keepsSomaliNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkSomaliNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkSomaliNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsSomaliNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("71123456", "so-SO");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -145,7 +145,7 @@
+   'si-LK': /^(?:0|94|\\+94)?(7(0|1|2|4|5|6|7|8)( |-)?)\\d{7}$/,
+   'sl-SI': /^(\\+386\\s?|0)(\\d{1}\\s?\\d{3}\\s?\\d{2}\\s?\\d{2}|\\d{2}\\s?\\d{3}\\s?\\d{3})$/,
+   'sk-SK': /^(\\+?421)? ?[1-9][0-9]{2} ?[0-9]{3} ?[0-9]{3}$/,
+-  'so-SO': /^(\\+?252|0)((6[0-9])\\d{7}|(7[1-9])\\d{7})$/,
++  'so-SO': /^(?:\\+?252|0)?((6[0-9])\\d{6,7}|(7[1-9])\\d{6,7})$/,
+   'sq-AL': /^(\\+355|0)6[2-9]\\d{7}$/,
+   'sr-RS': /^(\\+3816|06)[- \\d]{5,9}$/,
+   'sv-SE': /^(\\+?46|0)[\\s\\-]?7[\\s\\-]?[02369]([\\s\\-]?\\d){7}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -10732,13 +10732,13 @@
+           '252751234567',
+           '0601234567',
+           '0609876543',
++                  '25260123456',
+         ],
+         invalid: [
+           '',
+           'not a number',
+           '+2526012345678',
+-          '25260123456',
+-          '+252705555555',
++                    '+252705555555',
+           '+0601234567',
+           '06945454545',
+         ],
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 163,
+    project: "validator.js",
+    slug: "validator-mobile-eh-mobile-code",
+    title: "a Western Sahara mobile code was missing from the pattern",
+    summary:
+      "`isMobilePhone` listed the landline codes 5288 and 5289 for Western Sahara but no mobile code, so `0650123456` was rejected.",
+    example:
+      "The code alternation named the two landline exchanges only, so numbers from the mobile range never matched. The fix adds the four-digit mobile codes that start with `6`.",
+    cause:
+      "The locale pattern enumerated the landline codes and left out the mobile range. The fix adds it to the alternation.",
+    action: "checkWesternSaharanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsWesternSaharanNumber",
+    property:
+      "`checkWesternSaharanNumber` checks the number and records the answer. `keepsWesternSaharanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkWesternSaharanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkWesternSaharanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsWesternSaharanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("0650123456", "ar-EH");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -160,7 +160,7 @@
+   'zh-TW': /^(\\+?886\\-?|0)?9\\d{8}$/,
+   'dz-BT': /^(\\+?975|0)?(17|16|77|02)\\d{6}$/,
+   'ar-YE': /^(((\\+|00)9677|0?7)[0137]\\d{7}|((\\+|00)967|0)[1-7]\\d{6})$/,
+-  'ar-EH': /^(\\+?212|0)[\\s\\-]?(5288|5289)[\\s\\-]?\\d{5}$/,
++  'ar-EH': /^(\\+?212|0)[\\s\\-]?(5288|5289|6\\d{3})[\\s\\-]?\\d{5}$/,
+   'fa-AF': /^(\\+93|0)?(2{1}[0-8]{1}|[3-5]{1}[0-4]{1})(\\d{7})$/,
+   'mk-MK': /^(\\+?389|0)?((?:2[2-9]\\d{6}|(?:3[1-4]|4[2-8])\\d{6}|500\\d{5}|5[2-9]\\d{6}|7[0-9][2-9]\\d{5}|8[1-9]\\d{6}|800\\d{5}|8009\\d{4}))$/,
+ };
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 44,
+    project: "validator.js",
+    slug: "validator-mobile-gg-mobile-range",
+    title: "a Guernsey mobile number was rejected",
+    summary:
+      "`isMobilePhone` accepted only the 1481 landline range for Guernsey, so a mobile number such as `07781123456` was rejected.",
+    example:
+      "The pattern described the island's fixed line and nothing else, although Guernsey numbers use the United Kingdom mobile ranges. The fix adds that range and moves the fixture `+447123456789`, a valid mobile number, to the valid list.",
+    cause:
+      "The locale pattern knew the landline exchange alone. The fix adds the mobile range that the island shares with the United Kingdom, and corrects the fixture that the wider pattern now accepts.",
+    action: "checkGuernseyNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsGuernseyNumber",
+    property:
+      "`checkGuernseyNumber` checks the number and records the answer. `keepsGuernseyNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkGuernseyNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkGuernseyNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsGuernseyNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("07781123456", "en-GG");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -41,7 +41,7 @@
+   'en-BM': /^(\\+?1)?441(((3|7)\\d{6}$)|(5[0-3][0-9]\\d{4}$)|(59\\d{5}$))/,
+   'en-BS': /^(\\+?1[-\\s]?|0)?\\(?242\\)?[-\\s]?\\d{3}[-\\s]?\\d{4}$/,
+   'en-GB': /^(\\+?44|0)7[1-9]\\d{8}$/,
+-  'en-GG': /^(\\+?44|0)1481\\d{6}$/,
++  'en-GG': /^(\\+?44|0)(1481\\d{6}|7\\d{9})$/,
+   'en-GH': /^(\\+233|0)(20|50|24|54|27|57|26|56|23|53|28|55|59)\\d{7}$/,
+   'en-GY': /^(\\+592|0)6\\d{6}$/,
+   'en-HK': /^(\\+?852[-\\s]?)?[456789]\\d{3}[-\\s]?\\d{4}$/,
+diff --git a/test/validators.test.js b/test/validators.test.js
+--- a/test/validators.test.js
++++ b/test/validators.test.js
+@@ -8414,12 +8414,12 @@
+           '+441481789123',
+           '441481123456',
+           '441481789123',
++                  '+447123456789',
+         ],
+         invalid: [
+           '999',
+           '+441481123456789',
+-          '+447123456789',
+-        ],
++                  ],
+       },
+       {
+         locale: 'en-GH',
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isMobilePhone.js",
+    line: 51,
+    project: "validator.js",
+    slug: "validator-mobile-jm-country-code",
+    title: "a Jamaican number with its North American code was rejected",
+    summary:
+      "`isMobilePhone` expected `+876` for Jamaica, which is the area code without the leading `1` that the North American plan requires, so `+18762101234` was rejected.",
+    example:
+      "The pattern opened with `(?:\\+?876)?`, so a number written the way it is dialled internationally contains one digit more than the pattern allows at that position and cannot match. The fix allows the `1` before the area code.",
+    cause:
+      "The locale pattern treated the Jamaican area code as a country code. The fix accepts the area code with or without the leading `1`, which leaves the four fixtures that use `+876` working and keeps `+886…` rejected.",
+    action: "checkJamaicanNumber()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsJamaicanNumber",
+    property:
+      "`checkJamaicanNumber` checks the number and records the answer. `keepsJamaicanNumber` requires the number to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkJamaicanNumber>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkJamaicanNumber = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsJamaicanNumber = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isMobilePhone("+18762101234", "en-JM");
+
+console.log(JSON.stringify({ accepted }));
+`,
+    patch: `diff --git a/src/lib/isMobilePhone.js b/src/lib/isMobilePhone.js
+--- a/src/lib/isMobilePhone.js
++++ b/src/lib/isMobilePhone.js
+@@ -48,7 +48,7 @@
+   'en-MO': /^(\\+?853[-\\s]?)?[6]\\d{3}[-\\s]?\\d{4}$/,
+   'en-IE': /^(\\+?353|0)8[356789]\\d{7}$/,
+   'en-IN': /^(\\+?91|0)?[6789]\\d{9}$/,
+-  'en-JM': /^(\\+?876)?\\d{7}$/,
++  'en-JM': /^(?:\\+?1?876)?\\d{7}$/,
+   'en-KE': /^(\\+?254|0)(7|1)\\d{8}$/,
+   'fr-CF': /^(\\+?236| ?)(70|75|77|72|21|22)\\d{6}$/,
+   'en-SS': /^(\\+?211|0)(9[1257])\\d{7}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 40,
+    project: "validator.js",
+    slug: "validator-postal-ie-unspaced",
+    title: "an Irish Eircode without its space was rejected",
+    summary:
+      "`isPostalCode` required the space between the two halves of an Eircode, so the same code stored without a space, such as `A65F4E2`, was rejected.",
+    example:
+      "The pattern spelled the separator as a mandatory `\\s`, but an Eircode is also written and stored as one seven-character token, and the published format allows a hyphen in place of the space. The fix makes the separator optional and accepts either character.",
+    cause:
+      "The locale pattern treated the printed spacing as part of the code. The fix makes the separator optional so the same Eircode passes with a space, a hyphen or neither, while the invalid samples still fail.",
+    action: "checkEircode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsEircode",
+    property:
+      "`checkEircode` checks the code and records the answer. `keepsEircode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkEircode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkEircode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsEircode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("A65F4E2", "IE");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -37,7 +37,7 @@
+   HT: /^HT\\d{4}$/,
+   HU: fourDigit,
+   ID: fiveDigit,
+-  IE: /^(?!.*(?:o))[A-Za-z]\\d[\\dw]\\s\\w{4}$/i,
++  IE: /^(?!.*(?:o))[A-Za-z]\\d[\\dw][\\s-]?\\w{4}$/i,
+   IL: /^(\\d{5}|\\d{7})$/,
+   IN: /^((?!10|29|35|54|55|65|66|86|87|88|89)[1-9][0-9]{5})$/,
+   IR: /^(?!(\\d)\\1{3})[13-9]{4}[1346-9][013-9]{5}$/,
+`,
+  },
+  {
+    name: "validator",
+    version: "13.15.35",
+    bundle: "node",
+    entry: "src/index.js",
+    file: "src/lib/isPostalCode.js",
+    line: 27,
+    project: "validator.js",
+    slug: "validator-postal-dk-prefix",
+    title: "a Danish postal code with its country prefix was rejected",
+    summary:
+      "`isPostalCode` accepted a bare four-digit Danish code but not the `DK` prefixed form that the same code carries internationally, such as `DK-1120`.",
+    example:
+      "The locale mapped to the plain four-digit pattern, so the country prefix that Danish codes are written with abroad was left out. The fix accepts the optional prefix with or without a separator, and keeps the four-digit requirement.",
+    cause:
+      "The locale pattern described the domestic writing of a Danish code only. The fix allows the country prefix in front of it, with any run of spaces or hyphens.",
+    action: "checkDanishCode()",
+    observation: "accepts",
+    actual: false,
+    expected: true,
+    invariant: "keepsDanishCode",
+    property:
+      "`checkDanishCode` checks the code and records the answer. `keepsDanishCode` requires it to be accepted.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ accepts = FALSE
+
+State 2: <checkDanishCode>
+/\ tested = TRUE
+/\ accepts = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let accepts = false;
+
+export const checkDanishCode = () => {
+  tested = true;
+  accepts = outputs.accepted === true;
+};
+
+export const keepsDanishCode = () => !tested || accepts;`,
+    record: `import validator from "./module.js";
+
+const accepted = validator.isPostalCode("DK-1120", "DK");
+
+console.log(JSON.stringify({ accepted }));`,
+    patch: `diff --git a/src/lib/isPostalCode.js b/src/lib/isPostalCode.js
+--- a/src/lib/isPostalCode.js
++++ b/src/lib/isPostalCode.js
+@@ -24,7 +24,7 @@
+   CO: /^(05|08|11|13|15|17|18|19|20|23|25|27|41|44|47|50|52|54|63|66|68|70|73|76|81|85|86|88|91|94|95|97|99)(\\d{4})$/,
+   CZ: /^\\d{3}\\s?\\d{2}$/,
+   DE: fiveDigit,
+-  DK: fourDigit,
++  DK: /^(?:DK[ -]*)?\\d{4}$/i,
+   DO: fiveDigit,
+   DZ: fiveDigit,
+   EE: fiveDigit,
+`,
+  },
 ];
