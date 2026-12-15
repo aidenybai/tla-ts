@@ -1941,9 +1941,27 @@ const resolveExpression = (
       emptyExpressions.add(expression);
       return;
     }
-    case "OperatorReference":
-      getSymbolArity(expression, expression.operator, scope, unit);
+    case "OperatorReference": {
+      const name = expression.operator;
+      const range = expression.location.range;
+      if (range === undefined) return;
+      // SANY reads an operator fact with Generator#selectorToNode, so it names an unknown one instead of a missing declaration.
+      if (findBinding(name, scope, unit) === undefined) {
+        unit.errors.push({
+          location: formatRange(range),
+          message: `Unknown operator: \`${resolveSynonym(name)}'.`,
+        });
+        return;
+      }
+      const arity = getSymbolArity(expression, name, scope, unit);
+      if (arity !== undefined) {
+        unit.errors.push({
+          location: formatRange(range),
+          message: `The operator ${resolveSynonym(name)} requires ${arity} arguments.`,
+        });
+      }
       return;
+    }
     case "Apply":
       resolveApply(expression, scope, unit);
       return;
