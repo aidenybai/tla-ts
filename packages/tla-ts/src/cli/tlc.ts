@@ -943,17 +943,16 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             );
           }
           const checkFile = async (isLowerable: boolean): Promise<number> => {
-            const entryOptions = {
-              setBound: parsed.maxSetSize,
-              isStrict: parsed.isStrictThrows,
-              heldExports: getHeldExports(),
-              isLowerable,
-            };
-            const compiled = !isTypeScript
-              ? undefined
-              : isService(path)
-                ? await (await import("./typescript")).compileServiceDirectory(path, entryOptions)
-                : await (await import("./typescript")).compileTypeScriptFile(path, entryOptions);
+            const compiled = isTypeScript
+              ? await (
+                  await import("./typescript")
+                )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
+                  setBound: parsed.maxSetSize,
+                  isStrict: parsed.isStrictThrows,
+                  heldExports: getHeldExports(),
+                  isLowerable,
+                })
+              : undefined;
             if (
               held !== undefined &&
               compiled?.isLowered !== true &&
