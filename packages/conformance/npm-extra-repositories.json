@@ -538,5 +538,10 @@
     "name": "next-svg-old",
     "repository": "https://github.com/vercel/next.js.git",
     "commit": "195cd6a714086ee0e442cb551da376ad71f37035"
+  },
+  {
+    "name": "vm2-proto-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "0c5b63a228c0af88d4a0d364ab0b90df278d710e"
   }
 ]
