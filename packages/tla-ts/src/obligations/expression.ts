@@ -268,6 +268,7 @@ export interface Sequent {
 }
 
 export const placeAt = (core: ExprCore, from: ExprProps): Expr => {
+  if (core === from) return core;
   if (from.location !== undefined) {
     return from.isAtomic
       ? { ...core, location: from.location, isAtomic: true }
@@ -798,18 +799,25 @@ export const mapScoped = <State>(
   }
 };
 
+const ignoreBind = () => undefined;
+
 export const mapChildren = (
   expression: Expr,
   map: (inner: Expr) => Expr,
   hyps: "visible" | "all" = "all",
-): Expr =>
-  mapScoped(
-    undefined,
-    expression,
-    (_state, inner) => map(inner),
-    () => undefined,
-    hyps,
-  );
+): Expr => {
+  switch (expression.kind) {
+    case "Ix":
+    case "Internal":
+    case "Opaque":
+    case "String":
+    case "Num":
+    case "At":
+      return expression;
+    default:
+      return mapScoped(undefined, expression, (_state, inner) => map(inner), ignoreBind, hyps);
+  }
+};
 
 export const getChildren = (expression: Expr) => {
   const children: Expr[] = [];
