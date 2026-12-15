@@ -108,6 +108,7 @@ import {
   createNonIntegerKeyError,
   forEachElement,
   isBeyondSetBound,
+  MAXIMUM_JAVA_ARRAY_LENGTH,
   createRecord,
   createConstructedFunction,
   createEnumeratedSet,
@@ -3952,7 +3953,10 @@ export const getFunctionBuilder = (
         body(withScope(context, bindValue(context.scope, name, key)));
       // TLC sizes the domain and evaluates the body at each element of a domain too large to hold.
       if (isBeyondSetBound(domain)) {
-        getCardinality(domain);
+        // TLC's FcnLambdaValue#toFcnRcd allocates the domain before it evaluates the body, which fails past Java's array limit.
+        if (getCardinality(domain) > MAXIMUM_JAVA_ARRAY_LENGTH) {
+          throw new TlaOutOfMemoryError("Requested array size exceeds VM limit");
+        }
         forEachElement(domain, evaluateAt);
         // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
@@ -3960,16 +3964,17 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       return createConstructedFunction(domain, keys, keys.map(evaluateAt));
     }
-    if (
-      bounds.length > 1 &&
-      typeof domain === "object" &&
-      domain.kind === "ProductSet" &&
-      getParametersSize(domain.factors, context.environment.runtime.version) === undefined
-    ) {
-      throw createParametersOverflowError(
-        domain.factors,
-        getLazyFunctionSource(template, bounds, domain),
-      );
+    if (bounds.length > 1 && typeof domain === "object" && domain.kind === "ProductSet") {
+      const size = getParametersSize(domain.factors, context.environment.runtime.version);
+      if (size === undefined) {
+        throw createParametersOverflowError(
+          domain.factors,
+          getLazyFunctionSource(template, bounds, domain),
+        );
+      }
+      if (size > MAXIMUM_JAVA_ARRAY_LENGTH) {
+        throw new TlaOutOfMemoryError("Requested array size exceeds VM limit");
+      }
     }
     const pairs: [Value, Value][] = [];
     const sets = mapBoundSets(bounds, (set, index) =>

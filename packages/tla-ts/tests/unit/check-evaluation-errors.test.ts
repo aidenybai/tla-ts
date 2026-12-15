@@ -239,6 +239,31 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["n \\in 1..2147483647", 39],
+    ["n \\in 1..2147483647, m \\in {1}", 50],
+  ])(
+    "fails to allocate [%s |-> 0] before it evaluates the body, as TLC's FcnLambdaValue#toFcnRcd does",
+    async (bounds, end) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE h\nInit == h = [${bounds} |-> 0]\nNext == UNCHANGED h\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint?.reason,
+        formatCallStackLines(result),
+      ]).toEqual([
+        "Requested array size exceeds VM limit",
+        "Requested array size exceeds VM limit",
+        [
+          `Line 4, column 9 to line 4, column ${end} in M`,
+          `Line 4, column 13 to line 4, column ${end} in M`,
+        ],
+      ]);
+    },
+  );
+
   it("prints UNION {Nat} in the message of a failed Len, where TLC's UnionValue#toString fails to enumerate it", async () => {
     const result = await checkModule("ASSUME Len(UNION {Nat, Nat}) = 0");
     expect(result.violation?.message).toBe(
