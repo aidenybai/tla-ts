@@ -553,5 +553,20 @@
     "name": "vm2-resolver-old",
     "repository": "https://github.com/patriksimek/vm2.git",
     "commit": "45e32a69f09717990e83848a313b817bb758f170"
+  },
+  {
+    "name": "vm2-deny-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "aa146a77f859325e079f3bfbfe6d8309af483daa"
+  },
+  {
+    "name": "vm2-subpath-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "b0f50662dd499ff33544bb42387958c64711af1e"
+  },
+  {
+    "name": "vm2-test-old",
+    "repository": "https://github.com/patriksimek/vm2.git",
+    "commit": "59d35f68e52a9bd229a8a72bcd9274bd4cec2bc5"
   }
 ]

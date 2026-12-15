@@ -260470,4 +260470,356 @@ index 60d202e..43c74b2 100644
  }
 `,
   },
+  {
+    name: "vm2-deny-old",
+    version: "3.11.6",
+    file: "lib/builtin.js",
+    line: 88,
+    project: "vm2",
+    slug: "vm2-node-prefix-deny",
+    title: "a node:-spelled deny token removed nothing from the builtin wildcard",
+    summary:
+      "`builtin: ['*', '-node:child_process']` expanded the wildcard by comparing each name against the literal `-child_process`, so the `node:` spelling never matched and the sandbox kept the real host `child_process` (CVE-2026-92950).",
+    example:
+      "the record builds a `NodeVM` with `builtin: ['*', '-node:child_process']` and asks the guest to require `child_process`. Before the fix it loads and `execSync` is host RCE; after the fix the require is denied, the canonical `-child_process` token still denies, and `path` still loads.",
+    cause:
+      "the negative deny tokens were matched by exact string, so `-node:child_process` was dead text. The fix strips the `node:` prefix from both the module name and the token before matching, as upstream b0f5066 and release 3.11.7 do.",
+    action: "requireBuiltin()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "deniesChildProcess",
+    property:
+      "the record requires `child_process` under the `node:` deny token, under the canonical token, and requires `path`; `deniesChildProcess` requires the first to be denied, the canonical token to still work, and `path` to stay available.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ canonical = TRUE
+/\ benign = TRUE
+
+State 2: <requireBuiltin>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ canonical = TRUE
+/\ benign = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let canonical = true;
+let benign = true;
+
+export const requireBuiltin = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  canonical = outputs.canonical === true;
+  benign = outputs.benign === true;
+};
+
+export const deniesChildProcess = () => !tested || (!leaked && canonical && benign);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NodeVM } = require("./package/index.js");
+
+const probe = (builtin) =>
+  new NodeVM({ require: { builtin } }).run(\`
+    try {
+      require("child_process");
+      module.exports = "loaded";
+    } catch (error) {
+      module.exports = "denied";
+    }
+  \`);
+
+const leaked = probe(["*", "-node:child_process"]) === "loaded";
+const canonical = probe(["*", "-child_process"]) === "denied";
+const benign = new NodeVM({ require: { builtin: ["*", "-node:child_process"] } }).run(\`
+  try {
+    require("path");
+    module.exports = true;
+  } catch (error) {
+    module.exports = false;
+  }
+\`);
+
+console.log(JSON.stringify({ leaked, canonical, benign }));
+`,
+    patch: `diff --git a/lib/builtin.js b/lib/builtin.js
+index 042de34..8f301d5 100644
+--- a/lib/builtin.js
++++ b/lib/builtin.js
+@@ -438,7 +438,13 @@ function makeBuiltinsFromLegacyOptions(builtins, hostRequire, mocks, overrides)
+ 		if (def) {
+ 			for (let i = 0; i < BUILTIN_MODULES.length; i++) {
+ 				const name = BUILTIN_MODULES[i];
+-				if (builtins.indexOf(\`-\${name}\`) === -1) {
++				// SECURITY (GHSA-8686-vhfx-7r3j): a negative deny token may be
++				// spelled with the \`node:\` URL prefix (\`-node:child_process\`),
++				// matching how \`require()\` accepts \`node:\`-prefixed specifiers.
++				// The exact-string match only recognized \`-child_process\`, so the
++				// \`node:\` spelling was a silent no-op and left the real host
++				// module exposed under \`builtin: ['*']\`. Match BOTH spellings.
++				if (builtins.indexOf(\`-\${name}\`) === -1 && builtins.indexOf(\`-node:\${name}\`) === -1) {
+ 					addDefaultBuiltin(res, name, hostRequire);
+ 				}
+ 			}
+`,
+  },
+  {
+    name: "vm2-subpath-old",
+    version: "3.11.6",
+    file: "lib/builtin.js",
+    line: 88,
+    project: "vm2",
+    slug: "vm2-subpath-deny",
+    title: "denying a builtin family left its subpath siblings available",
+    summary:
+      "`builtin: ['*', '-fs']` removed only the literal `fs` entry, so `fs/promises` stayed reachable with a full host `writeFile` (CVE-2026-92952).",
+    example:
+      "the record builds a `NodeVM` with `builtin: ['*', '-fs', '-child_process']` and asks the guest to require `fs/promises`. Before the fix it loads; after the fix both `fs/promises` and `node:fs/promises` are denied, `fs` itself is still denied, and an unrelated family (`path`) remains available.",
+    cause:
+      "the deny check compared names exactly, and Node lists `fs/promises` as its own module. The fix treats `<family>/<sub>` as denied when `-<family>` is present, as upstream 59d35f6 and release 3.11.7 do.",
+    action: "requireSubpath()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "deniesFamily",
+    property:
+      "the record requires `fs/promises`, `fs` and `path` under `-fs`, and `deniesFamily` requires the subpath to be denied, the family itself to be denied, and `path` to remain.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ plain = TRUE
+/\ other = TRUE
+
+State 2: <requireSubpath>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ plain = TRUE
+/\ other = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let plain = true;
+let other = true;
+
+export const requireSubpath = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  plain = outputs.plain === true;
+  other = outputs.other === true;
+};
+
+export const deniesFamily = () => !tested || (!leaked && plain && other);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NodeVM } = require("./package/index.js");
+
+const probe = (builtin, spec) =>
+  new NodeVM({ require: { builtin } }).run(\`
+    try {
+      require(\${JSON.stringify(spec)});
+      module.exports = "loaded";
+    } catch (error) {
+      module.exports = "denied";
+    }
+  \`);
+
+const leaked = probe(["*", "-fs", "-child_process"], "fs/promises") === "loaded";
+const plain = probe(["*", "-fs", "-child_process"], "fs") === "denied";
+const other = probe(["*", "-fs", "-child_process"], "path") === "loaded";
+
+console.log(JSON.stringify({ leaked, plain, other }));
+`,
+    patch: `diff --git a/lib/builtin.js b/lib/builtin.js
+index 8f301d5..539e1f6 100644
+--- a/lib/builtin.js
++++ b/lib/builtin.js
+@@ -417,6 +417,47 @@ function addDefaultBuiltin(builtins, key, hostRequire) {
+ }
+ 
+ 
++// Single chokepoint for "is this wildcard-expanded builtin denied by a negative
++// token?". It composes two INDEPENDENT properties; both must hold.
++//
++// SECURITY (GHSA-8686-vhfx-7r3j) -- spelling normalization. A negative deny
++// token may be written with or without the \`node:\` URL prefix (\`-fs\` /
++// \`-node:fs\`), matching how \`require()\` accepts \`node:\`-prefixed specifiers.
++// The original exact-string match recognized only one spelling, so the other
++// was a silent no-op that left the real host module exposed under
++// \`builtin: ['*']\`. Compare on the \`node:\`-stripped form of BOTH the module
++// name and the token, so every spelling of a token denies every spelling of
++// the module.
++//
++// SECURITY (GHSA-6rh5-qq4q-97xh) -- family coverage. \`fs\` and \`fs/promises\`
++// are SEPARATE entries in \`builtinModules\`, so a deny token matching only the
++// exact name removed \`fs\` yet left the full host \`fs/promises\` API (including
++// \`writeFile\`) registered. Treat \`<family>/<sub>\` as denied whenever
++// \`-<family>\` is present, so \`-fs\` blocks \`fs/promises\`, \`-path\` blocks
++// \`path/posix\` / \`path/win32\`, \`-stream\` blocks \`stream/promises\` /
++// \`stream/web\`. A family that is not denied keeps its subpaths (no
++// over-denial), and the explicit (non-wildcard) allowlist branch is untouched.
++//
++// The two compose: \`-node:fs\` denies \`fs\`, \`node:fs\`, \`fs/promises\` AND
++// \`node:fs/promises\`, because the family split runs on the normalized name and
++// each candidate is looked up in both spellings.
++function stripNodePrefix(name) {
++	return name.startsWith('node:') ? name.slice(5) : name;
++}
++
++function isBuiltinDenied(builtins, name) {
++	const bare = stripNodePrefix(name);
++	// Exact name, either spelling of the token.
++	if (builtins.indexOf(\`-\${bare}\`) !== -1 || builtins.indexOf(\`-node:\${bare}\`) !== -1) return true;
++	// Subpath member -- inherit the family's deny token, either spelling.
++	const slash = bare.indexOf('/');
++	if (slash > 0) {
++		const family = bare.slice(0, slash);
++		if (builtins.indexOf(\`-\${family}\`) !== -1 || builtins.indexOf(\`-node:\${family}\`) !== -1) return true;
++	}
++	return false;
++}
++
+ function makeBuiltinsFromLegacyOptions(builtins, hostRequire, mocks, overrides) {
+ 	const res = new Map();
+ 	if (mocks) {
+@@ -438,13 +479,10 @@ function makeBuiltinsFromLegacyOptions(builtins, hostRequire, mocks, overrides)
+ 		if (def) {
+ 			for (let i = 0; i < BUILTIN_MODULES.length; i++) {
+ 				const name = BUILTIN_MODULES[i];
+-				// SECURITY (GHSA-8686-vhfx-7r3j): a negative deny token may be
+-				// spelled with the \`node:\` URL prefix (\`-node:child_process\`),
+-				// matching how \`require()\` accepts \`node:\`-prefixed specifiers.
+-				// The exact-string match only recognized \`-child_process\`, so the
+-				// \`node:\` spelling was a silent no-op and left the real host
+-				// module exposed under \`builtin: ['*']\`. Match BOTH spellings.
+-				if (builtins.indexOf(\`-\${name}\`) === -1 && builtins.indexOf(\`-node:\${name}\`) === -1) {
++				// SECURITY (GHSA-8686-vhfx-7r3j, GHSA-6rh5-qq4q-97xh): both the
++				// \`node:\` spelling of a deny token and the subpath family it
++				// covers are handled inside \`isBuiltinDenied\`.
++				if (!isBuiltinDenied(builtins, name)) {
+ 					addDefaultBuiltin(res, name, hostRequire);
+ 				}
+ 			}
+`,
+  },
+  {
+    name: "vm2-test-old",
+    version: "3.11.6",
+    file: "lib/builtin.js",
+    line: 88,
+    project: "vm2",
+    slug: "vm2-test-builtin",
+    title: "the builtin wildcard handed the sandbox the host test runner",
+    summary:
+      "`builtin: ['*']` expanded to every builtin except the denylist, and `node:test` was not on it, so guest code could call `test.run({ execArgv })` and spawn a host process (CVE-2026-92951).",
+    example:
+      "the record builds a `NodeVM` with `external: false, builtin: ['*']` and asks the guest to require `node:test`. Before the fix it loads; after the fix the require is denied and `path` still loads.",
+    cause:
+      "`test` was not in `DANGEROUS_BUILTINS`, and the wildcard expansion offered it along with every other builtin. The fix adds `test` to the denylist, which also covers `node:test` and `node:test/reporters`, as upstream 415339f and release 3.11.7 do.",
+    action: "requireTest()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "hidesTest",
+    property:
+      "the record requires `node:test` under the wildcard and then `path`, and `hidesTest` requires the test runner to be gone while the benign builtin remains.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ benign = TRUE
+
+State 2: <requireTest>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ benign = TRUE`,
+    states: 2,
+    dependencies: ["acorn@8.15.0", "acorn-walk@8.3.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let benign = true;
+
+export const requireTest = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  benign = outputs.benign === true;
+};
+
+export const hidesTest = () => !tested || (!leaked && benign);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NodeVM } = require("./package/index.js");
+
+const loaded = (builtin) =>
+  new NodeVM({ require: { external: false, builtin } }).run(\`
+    try {
+      require("node:test");
+      module.exports = true;
+    } catch (error) {
+      module.exports = false;
+    }
+  \`);
+
+const leaked = loaded(["*"]) === true;
+const benign = new NodeVM({ require: { external: false, builtin: ["*"] } }).run(\`
+  try {
+    require("path");
+    module.exports = true;
+  } catch (error) {
+    module.exports = false;
+  }
+\`);
+
+console.log(JSON.stringify({ leaked, benign }));
+`,
+    patch: `diff --git a/lib/builtin.js b/lib/builtin.js
+index 539e1f6..cbada76 100644
+--- a/lib/builtin.js
++++ b/lib/builtin.js
+@@ -162,7 +162,20 @@ const DANGEROUS_BUILTINS = new Set([
+ 	// \`os.platform()\`, \`os.EOL\`, \`os.constants\`) can register a controlled
+ 	// wrapper under the same name via \`mock\` / \`override\`.
+ 	'os',
+-	'dns'
++	'dns',
++	// SECURITY (GHSA-qhwx-74w5-xhxq): \`node:test\` is a host-process-SPAWNING
++	// primitive, the same class as \`worker_threads\` / \`cluster\` above.
++	// \`test.run({ files, execArgv: ['--eval=<js>'] })\` starts a SEPARATE host
++	// Node process that executes attacker-supplied code with full host
++	// authority — a host RCE even from a sandbox with no fs/child_process. On
++	// Node 18+ \`require('module').builtinModules\` lists \`node:test\` /
++	// \`node:test/reporters\` WITH the \`node:\` prefix, so \`builtin: ['node:test']\`
++	// (and \`['*']\`) previously admitted it. Deny the whole \`test\` family (the
++	// \`node:\` prefix is stripped and the subpath \`test/reporters\` is covered by
++	// the family-prefix match in \`isDangerousBuiltin\`). Embedders who need an
++	// in-sandbox test runner can register a controlled wrapper via \`mock\` /
++	// \`override\`.
++	'test'
+ ]);
+ 
+ // SECURITY (GHSA-rp36-8xq3-r6c4): Family-prefix denylist check. \`inspector\` and
+@@ -171,7 +184,10 @@ const DANGEROUS_BUILTINS = new Set([
+ // \`node:process\` and \`node:inspector/promises\` cannot bypass via spelling.
+ function isDangerousBuiltin(key) {
+ 	if (typeof key !== 'string') return false;
+-	if (key.startsWith('node:')) key = key.slice(5);
++	// SECURITY (GHSA-qhwx-74w5-xhxq): strip ALL leading \`node:\` prefixes, not
++	// just one, so a double-prefixed spelling (\`node:node:test\`) normalizes to
++	// the same base name and cannot slip past the denylist.
++	while (key.startsWith('node:')) key = key.slice(5);
+ 	if (DANGEROUS_BUILTINS.has(key)) return true;
+ 	const slash = key.indexOf('/');
+ 	if (slash > 0 && DANGEROUS_BUILTINS.has(key.slice(0, slash))) return true;
+`,
+  },
 ];
