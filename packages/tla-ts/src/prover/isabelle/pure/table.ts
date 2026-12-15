@@ -380,6 +380,16 @@ export const foldTable = <Key, Value, State>(
   state: State,
 ) => foldNode(visit, table.root, state);
 
+const pushValuesDesc = <Key, Value>(node: Node<Key, Value>, out: Value[]): void => {
+  if (!node) return;
+  pushValuesDesc(node.right, out);
+  out.push(node.value);
+  pushValuesDesc(node.left, out);
+};
+
+export const collectTableValuesDesc = <Key, Value>(table: Table<Key, Value>, out: Value[]): void =>
+  pushValuesDesc(table.root, out);
+
 export const tableEntries = <Key, Value>(table: Table<Key, Value>) =>
   foldTable<Key, Value, [Key, Value][]>(
     (key, value, entries) => {
