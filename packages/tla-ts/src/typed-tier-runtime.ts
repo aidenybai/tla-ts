@@ -23,6 +23,11 @@ export interface RecPoolData {
   ranks: Int32Array;
   slots: Int32Array;
   fpExt: Int32Array;
+  fpChunkMode: number;
+  fullLen: Int32Array;
+  fullExt: Int32Array;
+  nibLen: Int32Array;
+  nibExt: Int32Array;
   runLengths: number[];
   runTables: Int32Array[];
   count: number;
@@ -81,6 +86,25 @@ export interface FingerprinterCode {
   recPools: RecPoolData[];
 }
 
+export interface StateTable {
+  hashes: Int32Array;
+  indices: Int32Array;
+  mask: number;
+  zeroIndex: number;
+}
+
+export interface FastEmitContext {
+  table: StateTable;
+  keys: Arena;
+  hasTableIndices: boolean;
+  statistics: { generated: number; distinct: number; depth: number };
+  expansion: { successors: number; newStates: number };
+  level: { depth: number; end: number };
+  expanding: { state: Plain[]; index: number };
+  violations: { state: Plain[]; queued: number; composed: number }[];
+  growTable: (table: StateTable) => void;
+}
+
 export interface CompiledSpec {
   init: ((emit: (state: Plain[]) => void) => void) | undefined;
   next: (state: Plain[], emit: (successor: Plain[], isUnchanged: boolean) => void) => void;
@@ -97,6 +121,9 @@ export interface CompiledSpec {
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
   hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
+  createFastEmit?: (
+    context: FastEmitContext,
+  ) => (successor: Plain[], isUnchanged: boolean) => void;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.
@@ -179,18 +206,43 @@ let activeIntervalSize = (low: number, high: number) => {
 };
 let activeGetMaximumSetSize = () => activeMaximumSetSize;
 let activeGetZeroRunTable: ((length: number) => Int32Array | undefined) | undefined;
+let activeGetZeroRunTableBatch: ((lengths: readonly number[]) => Map<number, Int32Array>) | undefined;
 let activeGetExtension: ((value: unknown) => readonly number[]) | undefined;
+let activeCombineExtensions:
+  | ((
+      firstLen: number,
+      firstHigh: number,
+      firstLow: number,
+      secondLen: number,
+      secondHigh: number,
+      secondLow: number,
+    ) => [number, number, number])
+  | undefined;
+let activeGetSetHeaderExtension: ((length: number) => [number, number, number]) | undefined;
 
 export const configureTypedTierRuntime = (hooks: {
   getMaximumSetSize: () => number;
   getIntervalSize: (low: number, high: number) => number;
   getZeroRunTable: (length: number) => Int32Array | undefined;
+  getZeroRunTableBatch: (lengths: readonly number[]) => Map<number, Int32Array>;
   getExtension: (value: unknown) => readonly number[];
+  combineExtensions: (
+    firstLen: number,
+    firstHigh: number,
+    firstLow: number,
+    secondLen: number,
+    secondHigh: number,
+    secondLow: number,
+  ) => [number, number, number];
+  getSetHeaderExtension: (length: number) => [number, number, number];
 }) => {
   activeGetMaximumSetSize = hooks.getMaximumSetSize;
   activeIntervalSize = hooks.getIntervalSize;
   activeGetZeroRunTable = hooks.getZeroRunTable;
+  activeGetZeroRunTableBatch = hooks.getZeroRunTableBatch;
   activeGetExtension = hooks.getExtension;
+  activeCombineExtensions = hooks.combineExtensions;
+  activeGetSetHeaderExtension = hooks.getSetHeaderExtension;
 };
 
 const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
@@ -239,6 +291,16 @@ export class RecPool {
   rankFpExt: Int32Array;
   rankFpLen: Int32Array;
   rankRuns: (Int32Array | undefined)[];
+  fast2: Int32Array;
+  fast3: Int32Array;
+  fpChunkMode: number;
+  fpDirty: boolean;
+  fullLen: Int32Array;
+  fullExt: Int32Array;
+  fullRuns: (Int32Array | undefined)[];
+  nibLen: Int32Array;
+  nibExt: Int32Array;
+  nibRuns: (Int32Array | undefined)[];
   runLengths: number[];
   runTables: Int32Array[];
   count: number;
@@ -260,6 +322,16 @@ export class RecPool {
     this.rankFpExt = new Int32Array(MASK_BITS * 2);
     this.rankFpLen = new Int32Array(MASK_BITS);
     this.rankRuns = Array.from({ length: MASK_BITS }, () => undefined);
+    this.fast2 = new Int32Array(128);
+    this.fast3 = new Int32Array(1024);
+    this.fpChunkMode = 0;
+    this.fpDirty = false;
+    this.fullLen = new Int32Array(0);
+    this.fullExt = new Int32Array(0);
+    this.fullRuns = [];
+    this.nibLen = new Int32Array(0);
+    this.nibExt = new Int32Array(0);
+    this.nibRuns = [];
     if (data !== undefined) {
       this.records = data.records;
       this.keys = data.keys;
@@ -274,6 +346,45 @@ export class RecPool {
       this.maxLen = data.maxLen;
       this.frozen = data.frozen;
       this.#rebuildRanks(false);
+      for (let id = 0; id < this.count; id++) {
+        const record = this.records[id];
+        if (record.length === 2) {
+          const a = record[0];
+          const b = record[1];
+          if (typeof a === "number" && typeof b === "number" && (a >>> 0) < 4 && (b >>> 0) < 32) {
+            this.fast2[(a << 5) | b] = 1 << id;
+          }
+        } else if (record.length === 3) {
+          const a = record[0];
+          const b = record[1];
+          const c = record[2];
+          if (
+            typeof a === "number" &&
+            typeof b === "number" &&
+            typeof c === "number" &&
+            (a >>> 0) < 4 &&
+            (b >>> 0) < 16 &&
+            (c >>> 0) < 16
+          ) {
+            this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
+          }
+        }
+      }
+      this.fpChunkMode = data.fpChunkMode;
+      this.fullLen = data.fullLen;
+      this.fullExt = data.fullExt;
+      this.nibLen = data.nibLen;
+      this.nibExt = data.nibExt;
+      if (this.fpChunkMode === 1) {
+        this.fullRuns = Array.from({ length: this.fullLen.length }, (_v, idx) =>
+          this.fullLen[idx] >= 8 ? this.#getRunTable(this.fullLen[idx], false) : undefined,
+        );
+      } else if (this.fpChunkMode === 2) {
+        this.nibRuns = Array.from({ length: this.nibLen.length }, (_v, idx) =>
+          this.nibLen[idx] >= 8 ? this.#getRunTable(this.nibLen[idx], false) : undefined,
+        );
+      }
+      this.fpDirty = false;
     } else {
       this.records = [];
       this.maxLen = Math.max(1, maxLen);
@@ -291,6 +402,7 @@ export class RecPool {
   }
 
   toData(frozen: boolean): RecPoolData {
+    if (this.readValue !== undefined && this.fpDirty) this.ensureChunkTables();
     return {
       records: this.records.slice(),
       keys: this.keys.slice(),
@@ -299,12 +411,182 @@ export class RecPool {
       ranks: this.ranks.slice(),
       slots: this.slots.slice(),
       fpExt: this.fpExt.slice(),
+      fpChunkMode: this.fpChunkMode,
+      fullLen: this.fullLen.slice(),
+      fullExt: this.fullExt.slice(),
+      nibLen: this.nibLen.slice(),
+      nibExt: this.nibExt.slice(),
       runLengths: this.runLengths.slice(),
       runTables: this.runTables.slice(),
       count: this.count,
       maxLen: this.maxLen,
       frozen,
     };
+  }
+
+  #ensureRunTablesBatch(lengths: readonly number[]) {
+    if (activeGetZeroRunTableBatch === undefined) return;
+    const missing: number[] = [];
+    for (let index = 0; index < lengths.length; index++) {
+      const length = lengths[index];
+      if (length < 8 || length > 512) continue;
+      let found = false;
+      for (let existing = 0; existing < this.runLengths.length; existing++) {
+        if (this.runLengths[existing] === length) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) missing.push(length);
+    }
+    if (missing.length === 0) return;
+    const batch = activeGetZeroRunTableBatch(missing);
+    for (const [length, table] of batch) {
+      this.runLengths.push(length);
+      this.runTables.push(table);
+    }
+  }
+
+  ensureChunkTables() {
+    this.fpDirty = false;
+    const count = this.count;
+    if (count === 0) {
+      this.fpChunkMode = 0;
+      return;
+    }
+    if (activeCombineExtensions === undefined || activeGetSetHeaderExtension === undefined) {
+      this.fpChunkMode = 3;
+      return;
+    }
+    const combine = activeCombineExtensions;
+    const rankFpLen = this.rankFpLen;
+    const rankFpExt = this.rankFpExt;
+    for (let rank = 0; rank < count; rank++) {
+      if (rankFpLen[rank] === 0) {
+        this.fpChunkMode = 3;
+        return;
+      }
+    }
+    if (count <= 10) {
+      const size = 1 << count;
+      const rankedLen = new Int32Array(size);
+      const rankedExt = new Int32Array(size * 2);
+      const distinct = new Set<number>();
+      let maxTotalLen = 5;
+      for (let rm = 1; rm < size; rm++) {
+        const highBit = 31 - Math.clz32(rm);
+        const prev = rm ^ (1 << highBit);
+        const elemLen = rankFpLen[highBit];
+        const elemHigh = rankFpExt[highBit << 1];
+        const elemLow = rankFpExt[(highBit << 1) | 1];
+        if (prev === 0) {
+          rankedLen[rm] = elemLen;
+          rankedExt[rm << 1] = elemHigh;
+          rankedExt[(rm << 1) | 1] = elemLow;
+        } else {
+          const ext = combine(
+            rankedLen[prev],
+            rankedExt[prev << 1],
+            rankedExt[(prev << 1) | 1],
+            elemLen,
+            elemHigh,
+            elemLow,
+          );
+          rankedLen[rm] = ext[0];
+          rankedExt[rm << 1] = ext[1];
+          rankedExt[(rm << 1) | 1] = ext[2];
+        }
+        const total = 5 + rankedLen[rm];
+        distinct.add(total);
+        if (total > maxTotalLen) maxTotalLen = total;
+      }
+      if (distinct.size <= 64 && maxTotalLen <= 512) {
+        this.#ensureRunTablesBatch([...distinct]);
+        const headers: [number, number, number][] = [];
+        for (let bits = 0; bits <= count; bits++) {
+          headers.push(activeGetSetHeaderExtension(bits));
+        }
+        const fullLen = new Int32Array(size);
+        const fullExt = new Int32Array(size * 2);
+        const fullRuns: (Int32Array | undefined)[] = Array.from({ length: size }, () => undefined);
+        const rankTable0 = this.rankTable0;
+        const rankTable1 = this.rankTable1;
+        for (let raw = 0; raw < size; raw++) {
+          const header = headers[countBits(raw)];
+          const rm = raw < 256 ? rankTable0[raw] : rankTable0[raw & 255] | rankTable1[raw >>> 8];
+          if (rm === 0) {
+            fullLen[raw] = header[0];
+            fullExt[raw << 1] = header[1];
+            fullExt[(raw << 1) | 1] = header[2];
+          } else {
+            const ext = combine(
+              header[0],
+              header[1],
+              header[2],
+              rankedLen[rm],
+              rankedExt[rm << 1],
+              rankedExt[(rm << 1) | 1],
+            );
+            fullLen[raw] = ext[0];
+            fullExt[raw << 1] = ext[1];
+            fullExt[(raw << 1) | 1] = ext[2];
+            fullRuns[raw] = this.#getRunTable(ext[0], false);
+          }
+        }
+        this.fullLen = fullLen;
+        this.fullExt = fullExt;
+        this.fullRuns = fullRuns;
+        this.fpChunkMode = 1;
+        return;
+      }
+    }
+    const nibbleCount = (count + 3) >> 2;
+    const totalSlots = nibbleCount * 16;
+    const nibLen = new Int32Array(totalSlots);
+    const nibExt = new Int32Array(totalSlots * 2);
+    const distinct = new Set<number>();
+    for (let group = 0; group < nibbleCount; group++) {
+      const rankBase = group * 4;
+      const bits = Math.min(4, count - rankBase);
+      const limit = 1 << bits;
+      const slotBase = group * 16;
+      for (let mask = 1; mask < limit; mask++) {
+        const highBit = 31 - Math.clz32(mask);
+        const prev = mask ^ (1 << highBit);
+        const rank = rankBase + highBit;
+        const elemLen = rankFpLen[rank];
+        const elemHigh = rankFpExt[rank << 1];
+        const elemLow = rankFpExt[(rank << 1) | 1];
+        const slot = slotBase + mask;
+        if (prev === 0) {
+          nibLen[slot] = elemLen;
+          nibExt[slot << 1] = elemHigh;
+          nibExt[(slot << 1) | 1] = elemLow;
+        } else {
+          const prevSlot = slotBase + prev;
+          const ext = combine(
+            nibLen[prevSlot],
+            nibExt[prevSlot << 1],
+            nibExt[(prevSlot << 1) | 1],
+            elemLen,
+            elemHigh,
+            elemLow,
+          );
+          nibLen[slot] = ext[0];
+          nibExt[slot << 1] = ext[1];
+          nibExt[(slot << 1) | 1] = ext[2];
+        }
+        if (nibLen[slot] >= 8 && nibLen[slot] <= 512) distinct.add(nibLen[slot]);
+      }
+    }
+    this.#ensureRunTablesBatch([...distinct]);
+    const nibRuns: (Int32Array | undefined)[] = Array.from({ length: totalSlots }, (_v, idx) =>
+      nibLen[idx] >= 8 ? this.#getRunTable(nibLen[idx], false) : undefined,
+    );
+    this.nibLen = nibLen;
+    this.nibExt = nibExt;
+    this.nibRuns = nibRuns;
+    this.fpChunkMode = 2;
   }
 
   #getRunTable(length: number, allowCreate: boolean): Int32Array | undefined {
@@ -355,6 +637,7 @@ export class RecPool {
       if (byteLen > longest.value) longest.value = byteLen;
     }
     this.#rebuildRanks(true);
+    this.fpDirty = true;
   }
 
   #insert(record: Plain[], hash: number): number {
@@ -368,6 +651,27 @@ export class RecPool {
     let slot = hash & REC_POOL_MASK;
     while (this.slots[slot] !== -1) slot = (slot + 1) & REC_POOL_MASK;
     this.slots[slot] = id;
+    if (length === 2) {
+      const a = record[0];
+      const b = record[1];
+      if (typeof a === "number" && typeof b === "number" && (a >>> 0) < 4 && (b >>> 0) < 32) {
+        this.fast2[(a << 5) | b] = 1 << id;
+      }
+    } else if (length === 3) {
+      const a = record[0];
+      const b = record[1];
+      const c = record[2];
+      if (
+        typeof a === "number" &&
+        typeof b === "number" &&
+        typeof c === "number" &&
+        (a >>> 0) < 4 &&
+        (b >>> 0) < 16 &&
+        (c >>> 0) < 16
+      ) {
+        this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
+      }
+    }
     let position = id;
     while (position > 0 && this.#compare(record, this.records[this.order[position - 1]]) < 0) {
       const moved = this.order[position - 1];
@@ -384,6 +688,7 @@ export class RecPool {
       this.fpExt[id * 3 + 2] = ext[2];
     }
     this.#rebuildRanks(true);
+    this.fpDirty = true;
     return id;
   }
 
@@ -464,12 +769,30 @@ export class RecPool {
 
   has2(mask: number, first: Plain, second: Plain): boolean {
     if (mask === 0) return false;
+    if (
+      typeof first === "number" &&
+      typeof second === "number" &&
+      (first >>> 0) < 4 &&
+      (second >>> 0) < 32
+    ) {
+      return (mask & this.fast2[(first << 5) | second]) !== 0;
+    }
     const id = this.lookup2(first, second);
     return id !== -1 && ((mask >>> id) & 1) !== 0;
   }
 
   has3(mask: number, first: Plain, second: Plain, third: Plain): boolean {
     if (mask === 0) return false;
+    if (
+      typeof first === "number" &&
+      typeof second === "number" &&
+      typeof third === "number" &&
+      (first >>> 0) < 4 &&
+      (second >>> 0) < 16 &&
+      (third >>> 0) < 16
+    ) {
+      return (mask & this.fast3[(first << 8) | (second << 4) | third]) !== 0;
+    }
     const id = this.lookup3(first, second, third);
     return id !== -1 && ((mask >>> id) & 1) !== 0;
   }
@@ -480,11 +803,29 @@ export class RecPool {
   }
 
   maskOf2(first: Plain, second: Plain): number {
+    if (
+      typeof first === "number" &&
+      typeof second === "number" &&
+      (first >>> 0) < 4 &&
+      (second >>> 0) < 32
+    ) {
+      return this.fast2[(first << 5) | second];
+    }
     const id = this.lookup2(first, second);
     return id === -1 ? 0 : 1 << id;
   }
 
   maskOf3(first: Plain, second: Plain, third: Plain): number {
+    if (
+      typeof first === "number" &&
+      typeof second === "number" &&
+      typeof third === "number" &&
+      (first >>> 0) < 4 &&
+      (second >>> 0) < 16 &&
+      (third >>> 0) < 16
+    ) {
+      return this.fast3[(first << 8) | (second << 4) | third];
+    }
     const id = this.lookup3(first, second, third);
     return id === -1 ? 0 : 1 << id;
   }
@@ -501,6 +842,15 @@ export class RecPool {
   }
 
   bit2(first: Plain, second: Plain): number {
+    if (
+      typeof first === "number" &&
+      typeof second === "number" &&
+      (first >>> 0) < 4 &&
+      (second >>> 0) < 32
+    ) {
+      const bit = this.fast2[(first << 5) | second];
+      if (bit !== 0) return bit;
+    }
     const existing = this.lookup2(first, second);
     if (existing !== -1) return 1 << existing;
     const hash = Math.imul(
@@ -511,6 +861,17 @@ export class RecPool {
   }
 
   bit3(first: Plain, second: Plain, third: Plain): number {
+    if (
+      typeof first === "number" &&
+      typeof second === "number" &&
+      typeof third === "number" &&
+      (first >>> 0) < 4 &&
+      (second >>> 0) < 16 &&
+      (third >>> 0) < 16
+    ) {
+      const bit = this.fast3[(first << 8) | (second << 4) | third];
+      if (bit !== 0) return bit;
+    }
     const existing = this.lookup3(first, second, third);
     if (existing !== -1) return 1 << existing;
     const hash = Math.imul(
@@ -1453,6 +1814,11 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
   let successors = 0;
   let sentStates = 0;
   let isFailed = false;
+  const hasModelConstraints =
+    compiled.constraints.length > 0 || compiled.actionConstraints.length > 0;
+  const hasActionProperties = compiled.actionProperties !== undefined;
+  const invariantCount = compiled.invariants.length;
+  const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
   const isSent = (low: number, high: number) => {
     if (low === 0 && high === 0) {
       if (sent.hasZero) return true;
@@ -1467,7 +1833,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
       if (storedLow === 0 && storedHigh === 0) {
         slots[base] = low;
         slots[base + 1] = high;
-        if (++sentCount * 4 > (sent.mask + 1) * 3) growHashSetTable(sent);
+        if (++sentCount * 2 > sent.mask + 1) growHashSetTable(sent);
         return false;
       }
       if (storedLow === low && storedHigh === high) return true;
@@ -1476,18 +1842,28 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     if (isFailed) return;
     successors++;
-    if (holdsActionProperties !== undefined && !holdsActionProperties(successor)) {
+    if (hasActionProperties && holdsActionProperties !== undefined && !holdsActionProperties(successor)) {
       isFailed = true;
       return;
     }
-    const isOutOfModel = !isInModel(compiled, successor, parent);
-    if (isOutOfModel || isUnchanged) {
-      if (isOutOfModel && !holdsInvariants(compiled, successor, parent)) isFailed = true;
+    if (hasModelConstraints) {
+      const isOutOfModel = !isInModel(compiled, successor, parent);
+      if (isOutOfModel || isUnchanged) {
+        if (isOutOfModel && !holdsInvariants(compiled, successor, parent)) isFailed = true;
+        return;
+      }
+    } else if (isUnchanged) {
       return;
     }
     hashState(compiled, worker.isEncoded, successor, scratch, hash);
     if (isSent(hash[0], hash[1])) return;
-    if (!holdsInvariants(compiled, successor, parent)) {
+    const isOk =
+      invariantCount === 0
+        ? true
+        : firstInvariant !== undefined
+          ? firstInvariant(successor, parent)
+          : holdsInvariants(compiled, successor, parent);
+    if (!isOk) {
       isFailed = true;
       return;
     }
