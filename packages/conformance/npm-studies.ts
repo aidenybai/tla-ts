@@ -255123,4 +255123,299 @@ console.log(JSON.stringify({ matches }));
    wide: /^(يەكشەنبە|دۈشەنبە|سەيشەنبە|چارشەنبە|پەيشەنبە|جۈمە|شەنبە)/i,
 `,
   },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/bn/_lib/match/index.ts",
+    line: 6,
+    project: "date-fns",
+    slug: "date-fns-bn-bengali-ordinal-parse",
+    title: "Bengali ordinals could be formatted but not parsed",
+    summary:
+      "parsing a Bengali ordinal day returned an invalid date because the ordinal pattern accepted only ASCII digits while the formatter writes Bengali ones.",
+    example:
+      "the locale formats the fifteenth as `\u09e7\u09eb\u0987` and the full date as `\u09ac\u09c3\u09b9\u09b8\u09cd\u09aa\u09a4\u09bf\u09ac\u09be\u09b0 , \u099c\u09c1\u09a8 \u09e7\u09eb\u0987, 2023`. The ordinal match was `^(\\d+)(\u2026)?` and its callback used `parseInt`, both of which stop at the Bengali digit zero, so every localized long date failed to parse.",
+    cause:
+      "the pattern was written for ASCII digits. The fix accepts `[0-9\u09e6-\u09ef]` and converts the Bengali digits to numbers before parsing, so the value the formatter writes is the value the parser reads.",
+    action: "parseOrdinal()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsOrdinal",
+    property:
+      "the record formats the dates with the tokens named in the summary in this locale and parses each text back. `readsOrdinal` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseOrdinal>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseOrdinal = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsOrdinal = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { bn } = await import("./package/pkgs/core/src/locale/bn/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: bn });
+    const back = parse(text, token, reference, { locale: bn });
+    return back.getDate() === 15;
+  } catch {
+    return false;
+  }
+};
+
+const matches = read("do") &&
+  read("PPPP");
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/bn/_lib/match/index.ts b/pkgs/core/src/locale/bn/_lib/match/index.ts
+--- a/pkgs/core/src/locale/bn/_lib/match/index.ts
++++ b/pkgs/core/src/locale/bn/_lib/match/index.ts
+@@ -5,4 +5,4 @@
+ 
+-const matchOrdinalNumberPattern = /^(\\d+)(ম|য়|র্থ|ষ্ঠ|শে|ই|তম)?/i;
+-const parseOrdinalNumberPattern = /\\d+/i;
++const matchOrdinalNumberPattern = /^([0-9০-৯]+)(?:ম|য়|র্থ|ষ্ঠ|শে|ই|তম)?/i;
++const parseOrdinalNumberPattern = /[0-9০-৯]+/i;
+ 
+@@ -109,3 +109,7 @@
+     parsePattern: parseOrdinalNumberPattern,
+-    valueCallback: (value) => parseInt(value, 10),
++    valueCallback: (value) =>
++      parseInt(
++        value.replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6)),
++        10,
++      ),
+   }),
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/eu/_lib/formatLong/index.ts",
+    line: 3,
+    project: "date-fns",
+    slug: "date-fns-eu-duplicate-year",
+    title: "the Basque full date printed the year twice",
+    summary:
+      "the Basque full date pattern contained the year token twice, so it printed `2023ko \u2026 2023ren` and the parser refused the pattern outright.",
+    example:
+      "the pattern was `EEEE, y'ko' MMMM'ren' d'a' y'ren'`. Formatting produced `osteguna, 2023ko ekainaren 15a 2023ren`, repeating the year, and parsing threw `The format string mustn't contain y and y at the same time` because both tokens describe the same field.",
+    cause:
+      "a second year token was left at the end of the pattern. The fix removes `y'ren'`, which restores the Basque long date `2023ko ekainaren 15a` and lets the parser read it.",
+    action: "parseFullDate()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsFullDate",
+    property:
+      "the record formats the dates with the tokens named in the summary in this locale and parses each text back. `readsFullDate` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseFullDate>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseFullDate = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsFullDate = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { eu } = await import("./package/pkgs/core/src/locale/eu/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: eu });
+    const back = parse(text, token, reference, { locale: eu });
+    return back.getDate() === 15;
+  } catch {
+    return false;
+  }
+};
+
+const matches = read("PPPP");
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/eu/_lib/formatLong/index.ts
+@@ -4,3 +4,3 @@
+ const dateFormats = {
+-  full: "EEEE, y'ko' MMMM'ren' d'a' y'ren'",
++  full: "EEEE, y'ko' MMMM'ren' d'a'",
+   long: "y'ko' MMMM'ren' d'a'",
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fa-IR/_lib/match/index.ts",
+    line: 67,
+    project: "date-fns",
+    slug: "date-fns-fa-ir-day-nonjoiner",
+    title: "the Persian Thursday name required a non-joiner the table does not write",
+    summary:
+      "parsing the Persian Thursday name returned an invalid date because the pattern expected a zero-width non-joiner between `\u067e\u0646\u062c` and `\u0634\u0646\u0628\u0647` while the localize table writes the name without one.",
+    example:
+      "the localize table returns `\u067e\u0646\u062c\u0634\u0646\u0628\u0647` as seven code points with no joiner. The day pattern listed `\u067e\u0646\u062c\u200c\u0634\u0646\u0628\u0647` with a joiner, so the match consumed only part of the name and the parse produced an invalid date, while the other six days worked.",
+    cause:
+      "the pattern was copied from a spelling that uses the joiner. The fix makes the joiner optional in the abbreviated pattern, the wide pattern and the Thursday parse entry.",
+    action: "parseThursday()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsThursday",
+    property:
+      "the record formats the dates with the tokens named in the summary in this locale and parses each text back. `readsThursday` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseThursday>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseThursday = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsThursday = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { faIR } = await import("./package/pkgs/core/src/locale/fa-IR/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token, field) => {
+  const text = format(date, token, { locale: faIR });
+  const back = parse(text, token, reference, { locale: faIR });
+  return field === "date" ? back.getDate() === 15 : back.getDay();
+};
+
+const matches = read("EEEE", "day") === 4;
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fa-IR/_lib/match/index.ts b/pkgs/core/src/locale/fa-IR/_lib/match/index.ts
+--- a/pkgs/core/src/locale/fa-IR/_lib/match/index.ts
++++ b/pkgs/core/src/locale/fa-IR/_lib/match/index.ts
+@@ -66,4 +66,4 @@
+   short: /^(ش|ج|1ش|2ش|3ش|4ش|5ش)/i,
+-  abbreviated: /^(یکشنبه|دوشنبه|سه‌شنبه|چهارشنبه|پنج‌شنبه|جمعه|شنبه)/i,
+-  wide: /^(یکشنبه|دوشنبه|سه‌شنبه|چهارشنبه|پنج‌شنبه|جمعه|شنبه)/i,
++  abbreviated: /^(یکشنبه|دوشنبه|سه(?:‌)?شنبه|چهارشنبه|پنج(?:‌)?شنبه|جمعه|شنبه)/i,
++  wide: /^(یکشنبه|دوشنبه|سه(?:‌)?شنبه|چهارشنبه|پنج(?:‌)?شنبه|جمعه|شنبه)/i,
+ };
+@@ -74,3 +74,3 @@
+     /^(د|2ش|دوشنبه)/i,
+-    /^(س|3ش|سه‌شنبه)/i,
++    /^(س|3ش|سه(?:‌)?شنبه)/i,
+     /^(چ|4ش|چهارشنبه)/i,
+`,
+  },
+  {
+    name: "date-fns",
+    version: "4.4.0",
+    file: "pkgs/core/src/locale/fi/_lib/formatLong/index.ts",
+    line: 3,
+    project: "date-fns",
+    slug: "date-fns-fi-local-day-token",
+    title: "the Finnish full date used a day token the parser cannot combine with a date",
+    summary:
+      "the Finnish full date pattern used `eeee`, and the parser refuses that token together with the day number, so every localized full Finnish date threw instead of parsing.",
+    example:
+      "the pattern was `eeee d. MMMM y`. The `eeee` token already describes the day of the week, and the parser rejects it when the same pattern also contains `d`, with the message `The format string mustn't contain eeee and d at the same time`.",
+    cause:
+      "the pattern used the local day-of-week token instead of the day-of-week token. The fix writes `EEEE d. MMMM y`, which formats the same `torstaina 15. kes\u00e4kuuta 2023` and parses.",
+    action: "parseFullDate()",
+    observation: "matches",
+    actual: false,
+    expected: true,
+    invariant: "readsFullDate",
+    property:
+      "the record formats the dates with the tokens named in the summary in this locale and parses each text back. `readsFullDate` requires every value to come back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ matches = FALSE
+
+State 2: <parseFullDate>
+/\ tested = TRUE
+/\ matches = FALSE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let matches = false;
+
+export const parseFullDate = () => {
+  tested = true;
+  matches = outputs.matches === true;
+};
+
+export const readsFullDate = () => !tested || matches;`,
+    record: `const { format } = await import("./package/pkgs/core/src/format/index.ts");
+const { parse } = await import("./package/pkgs/core/src/parse/index.ts");
+const { fi } = await import("./package/pkgs/core/src/locale/fi/index.ts");
+
+const reference = new Date(2000, 0, 1, 12);
+const date = new Date(2023, 5, 15, 14, 30, 0);
+const read = (token) => {
+  try {
+    const text = format(date, token, { locale: fi });
+    const back = parse(text, token, reference, { locale: fi });
+    return back.getDate() === 15;
+  } catch {
+    return false;
+  }
+};
+
+const matches = read("PPPP");
+
+console.log(JSON.stringify({ matches }));
+`,
+    patch: `diff --git a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+--- a/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
++++ b/pkgs/core/src/locale/fi/_lib/formatLong/index.ts
+@@ -4,3 +4,3 @@
+ const dateFormats = {
+-  full: "eeee d. MMMM y",
++  full: "EEEE d. MMMM y",
+   long: "d. MMMM y",
+`,
+  },
 ];
