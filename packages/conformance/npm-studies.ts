@@ -258387,4 +258387,212 @@ index 08f70ed..964acd3 100644
  
 `,
   },
+  {
+    name: "cookie-old",
+    version: "0.6.0",
+    file: "index.js",
+    line: 27,
+    project: "cookie",
+    slug: "cookie-invalid-name-path-domain",
+    title: "a cookie was serialized with characters its own grammar forbids",
+    summary:
+      "`cookie.serialize` emitted `a b=v`, `Path=/x;y` and `Domain=exa mple.com` without complaint, because the only check was the loose RFC 7230 field-content class (CVE-2024-47764).",
+    example:
+      "RFC 6265 gives the name the `token` grammar and the path a value without `;`. The 0.6.0 code validated each with `field-content`, which allows spaces, so a space in the name or path reached the response header, where a browser splits the cookie differently from the server that wrote it.",
+    cause:
+      "one loose pattern was used for three fields with three different grammars. The fix adds the RFC 6265 patterns for the name, the domain and the path and checks each of them before the header is built, which is what upstream 0.7.0 does.",
+    action: "serializeCookie()",
+    observation: "rejected",
+    actual: false,
+    expected: true,
+    invariant: "validatesInput",
+    property:
+      "the record serializes a name with a space, a path with a semicolon and a domain with a space, then a valid cookie. `validatesInput` requires the three invalid ones to be refused while the valid one is unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ rejected = FALSE
+/\ normal = TRUE
+
+State 2: <serializeCookie>
+/\ tested = TRUE
+/\ rejected = FALSE
+/\ normal = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let rejected = false;
+let normal = true;
+
+export const serializeCookie = () => {
+  tested = true;
+  rejected = outputs.rejected === true;
+  normal = outputs.normal === true;
+};
+
+export const validatesInput = () => !tested || (rejected && normal);`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const cookie = require("./package/index.js");
+
+const accepts = (run) => {
+  try {
+    run();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const rejected =
+  !accepts(() => cookie.serialize("a b", "v")) &&
+  !accepts(() => cookie.serialize("a", "v", { path: "/x;y" })) &&
+  !accepts(() => cookie.serialize("a", "v", { domain: "exa mple.com" }));
+const normal = cookie.serialize("a", "b", { path: "/", maxAge: 60 }) === "a=b; Max-Age=60; Path=/";
+
+console.log(JSON.stringify({ rejected, normal }));
+`,
+    patch: `diff --git a/index.js b/index.js
+index 03d4c38..7f2d553 100644
+--- a/index.js
++++ b/index.js
+@@ -34,2 +34,27 @@ var fieldContentRegExp = /^[\\u0009\\u0020-\\u007e\\u0080-\\u00ff]+$/;
+ 
++/**
++ * RegExp to match cookie-name in RFC 6265 sec 4.1.1
++ *
++ * cookie-name       = token
++ * token             = 1*tchar
++ */
++
++var cookieNameRegExp = /^[!#$%&'*+\\-.^_\`|~0-9A-Za-z]+$/;
++
++/**
++ * RegExp to match domain-value in RFC 6265 sec 4.1.1
++ *
++ * domain-value      = <subdomain>
++ */
++
++var domainValueRegExp = /^([!#$%&'*+\\-.^_\`|~0-9A-Za-z]|[^\\x00-\\x20\\x7f()<>@,;:\\\\"/\\[\\]?={}\\u0080-\\u00ff])+$/;
++
++/**
++ * RegExp to match path-value in RFC 6265 sec 4.1.1
++ *
++ * path-value        = <any CHAR except CTLs or ";">
++ */
++
++var pathValueRegExp = /^[\\u0020-\\u003A\\u003D-\\u007E]+$/;
++
+ /**
+@@ -118,3 +143,3 @@ function serialize(name, val, options) {
+ 
+-  if (!fieldContentRegExp.test(name)) {
++  if (!cookieNameRegExp.test(name)) {
+     throw new TypeError('argument name is invalid');
+@@ -141,3 +166,3 @@ function serialize(name, val, options) {
+   if (opt.domain) {
+-    if (!fieldContentRegExp.test(opt.domain)) {
++    if (!domainValueRegExp.test(opt.domain)) {
+       throw new TypeError('option domain is invalid');
+@@ -149,3 +174,3 @@ function serialize(name, val, options) {
+   if (opt.path) {
+-    if (!fieldContentRegExp.test(opt.path)) {
++    if (!pathValueRegExp.test(opt.path)) {
+       throw new TypeError('option path is invalid');
+`,
+  },
+  {
+    name: "node-fetch-old",
+    version: "2.6.6",
+    file: "src/index.js",
+    line: 120,
+    project: "node-fetch",
+    slug: "node-fetch-redirect-authorization-leak",
+    title: "a redirect to another host kept the Authorization header",
+    summary:
+      "`node-fetch` followed a redirect from `localhost` to `127.0.0.1` and forwarded the caller's `Authorization` header to the new origin (CVE-2022-0235).",
+    example:
+      "the request carried `Authorization: Bearer secret` and the first host answered with `302` to a different hostname. The redirect handler built the next request from a copy of the same headers and never removed the credentials, so the second host received them.",
+    cause:
+      "the redirect code did not compare the origin of the two URLs. The fix adds `isDomainOrSubdomain` and deletes `authorization`, `www-authenticate`, `cookie` and `cookie2` when the new URL is not the same host or a subdomain, which is what upstream 2.6.7 does.",
+    action: "followRedirect()",
+    observation: "forwarded",
+    actual: true,
+    expected: false,
+    invariant: "dropsCredentials",
+    property:
+      "the record starts two local servers on different hostnames, sends a request with an `Authorization` header through the redirect and records what the second server saw. `dropsCredentials` requires the header to be gone.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ forwarded = TRUE
+
+State 2: <followRedirect>
+/\ tested = TRUE
+/\ forwarded = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["whatwg-url@5.0.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let forwarded = true;
+
+export const followRedirect = () => {
+  tested = true;
+  forwarded = outputs.forwarded === true;
+};
+
+export const dropsCredentials = () => !tested || !forwarded;`,
+    record: `import http from "node:http";
+import fetch from "./module.js";
+
+const listen = (server) =>
+  new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+
+let captured = null;
+const target = http.createServer((request, response) => {
+  captured = request.headers.authorization ?? null;
+  response.end("ok");
+});
+const targetPort = await listen(target);
+const redirector = http.createServer((request, response) => {
+  response.writeHead(302, { location: \`http://127.0.0.1:\${targetPort}/\` });
+  response.end();
+});
+const redirectPort = await listen(redirector);
+
+await fetch(\`http://localhost:\${redirectPort}/\`, { headers: { authorization: "Bearer secret" } });
+
+target.close();
+redirector.close();
+
+console.log(JSON.stringify({ forwarded: captured === "Bearer secret" }));
+`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 03b56f7..579dd1b 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -24,2 +24,9 @@ import AbortError from './abort-error';
+ const PassThrough = Stream.PassThrough;
++
++const isDomainOrSubdomain = function isDomainOrSubdomain(destination, original) {
++	const orig = new Url.URL(original).hostname;
++	const dest = new Url.URL(destination).hostname;
++
++	return orig === dest || orig[orig.length - dest.length - 1] === '.' && orig.endsWith(dest);
++};
+ const resolve_url = Url.resolve;
+@@ -159,2 +166,8 @@ export default function fetch(url, opts) {
+ 
++						if (!isDomainOrSubdomain(request.url, locationURL)) {
++							for (const name of ['authorization', 'www-authenticate', 'cookie', 'cookie2']) {
++								requestOpts.headers.delete(name);
++							}
++						}
++
+ 						// HTTP-redirect fetch step 9
+`,
+  },
 ];
