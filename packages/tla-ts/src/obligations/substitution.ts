@@ -144,21 +144,24 @@ const shiftAt = (amount: number, cutoff: number, expression: Expr): Expr => {
     case "Num":
     case "At":
       return expression;
-    case "Ix":
-      return expression.index <= cutoff || amount === 0
-        ? expression
-        : placeAt({ kind: "Ix", index: expression.index + amount }, expression);
+    case "Ix": {
+      if (expression.index <= cutoff || amount === 0) return expression;
+      const shifted = expression.index + amount;
+      return expression.location === undefined
+        ? expression.isAtomic
+          ? { kind: "Ix", index: shifted, isAtomic: true }
+          : { kind: "Ix", index: shifted }
+        : expression.isAtomic
+          ? { kind: "Ix", index: shifted, location: expression.location, isAtomic: true }
+          : { kind: "Ix", index: shifted, location: expression.location };
+    }
     case "Apply": {
       const operator = shiftAt(amount, cutoff, expression.operator);
       const args = shiftExprsAt(amount, cutoff, expression.args);
-      if (
-        operator === expression.operator &&
-        args === expression.args &&
-        operator.kind !== "Lambda" &&
-        operator.kind !== "Apply" &&
-        args.length > 0
-      ) {
-        return expression;
+      if (operator.kind !== "Lambda" && operator.kind !== "Apply" && args.length > 0) {
+        return operator === expression.operator && args === expression.args
+          ? expression
+          : { ...expression, operator, args };
       }
       return placeAt(normalizeApply(operator, args), expression);
     }
@@ -431,14 +434,10 @@ export const substituteExpr = (substitution: Substitution, expression: Expr): Ex
     case "Apply": {
       const operator = substituteExpr(substitution, expression.operator);
       const args = substituteExprs(substitution, expression.args);
-      if (
-        operator === expression.operator &&
-        args === expression.args &&
-        operator.kind !== "Lambda" &&
-        operator.kind !== "Apply" &&
-        args.length > 0
-      ) {
-        return expression;
+      if (operator.kind !== "Lambda" && operator.kind !== "Apply" && args.length > 0) {
+        return operator === expression.operator && args === expression.args
+          ? expression
+          : { ...expression, operator, args };
       }
       return placeAt(normalizeApply(operator, args), expression);
     }
