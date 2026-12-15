@@ -186,6 +186,7 @@ export const createIndex = (exprs: Expressions) => {
   const stringEqualities: [Expr, string][] = [];
   const reversedStringEqualities: [Expr, string][] = [];
   const definitions: (Definition | undefined)[] = [];
+  let hasDefinitions = false;
   let lemmaPresent = new Uint8Array(256);
   const lemmaProofs: Suspect[][] = [];
   let lemmaCount = 0;
@@ -499,10 +500,10 @@ export const createIndex = (exprs: Expressions) => {
     getEqualLeftRaw: (term: Expr) => equalRightLeft[term.id],
     findDisequalities: (term: Expr) => [
       ...getLatestFirstIndexed(unequalLeftRight, term.id).map((other) =>
-        exprs.enot(exprs.eapp2("=", term, other)),
+        exprs.enot(exprs.eeq(term, other)),
       ),
       ...getLatestFirstIndexed(unequalRightLeft, term.id).map((other) =>
-        exprs.enot(exprs.eapp2("=", other, term)),
+        exprs.enot(exprs.eeq(other, term)),
       ),
     ],
     getStringEqualities: () => stringEqualities,
@@ -553,8 +554,11 @@ export const createIndex = (exprs: Expressions) => {
     searchLemma,
     addDefinition: (definition: Definition) => {
       definitions[exprs.getSymbolId(definition.symbol)] = definition;
+      hasDefinitions = true;
     },
-    getDefinition: (symbol: string) => definitions[exprs.getSymbolId(symbol)],
+    getDefinition: (symbol: string) =>
+      hasDefinitions ? definitions[exprs.getSymbolId(symbol)] : undefined,
+    getDefinitionById: (symbolId: number) => (hasDefinitions ? definitions[symbolId] : undefined),
     getTopFormulaCount: () => topFormulaCount,
   };
 };

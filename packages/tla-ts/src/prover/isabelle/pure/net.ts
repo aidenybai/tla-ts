@@ -136,6 +136,16 @@ const collectRands = <Item>(
   }
 };
 
+const lookupAtom = <Item>(net: Extract<Net<Item>, { kind: "Net" }>, term: Term): Net<Item> | undefined => {
+  if (term.kind === "Const" || term.kind === "Free") {
+    return lookupFastStringTable(net.atoms, term.name);
+  }
+  if (term.kind === "Bound") {
+    return lookupFastStringTable(net.atoms, boundName(term.index));
+  }
+  return undefined;
+};
+
 const collectMatching = <Item>(
   isUnif: boolean,
   term: Term,
@@ -144,7 +154,59 @@ const collectMatching = <Item>(
   work: Net<Item>[],
 ): void => {
   if (net.kind === "Leaf") return;
-  const head = headOf(term);
+  if (term.kind !== "App") {
+    if (term.kind === "Var" || term.kind === "Abs") {
+      if (isUnif) collectSkip(net, out, work);
+      else if (net.var !== emptyNet) out.push(net.var);
+      return;
+    }
+    const child = lookupAtom(net, term);
+    if (child !== undefined) out.push(child);
+    if (net.var !== emptyNet) out.push(net.var);
+    return;
+  }
+  const fun1 = term.fun;
+  if (fun1.kind !== "App") {
+    if (fun1.kind === "Var" || fun1.kind === "Abs") {
+      if (isUnif) collectSkip(net, out, work);
+      else if (net.var !== emptyNet) out.push(net.var);
+      return;
+    }
+    const c1 = net.comb;
+    if (c1 !== emptyNet && c1.kind === "Net") {
+      const child = lookupAtom(c1, fun1);
+      if (child !== undefined) collectMatching(isUnif, term.arg, child, out, work);
+    }
+    if (net.var !== emptyNet) out.push(net.var);
+    return;
+  }
+  const fun2 = fun1.fun;
+  if (fun2.kind !== "App") {
+    if (fun2.kind === "Var" || fun2.kind === "Abs") {
+      if (isUnif) collectSkip(net, out, work);
+      else if (net.var !== emptyNet) out.push(net.var);
+      return;
+    }
+    const c1 = net.comb;
+    if (c1 !== emptyNet && c1.kind === "Net") {
+      const c2 = c1.comb;
+      if (c2 !== emptyNet && c2.kind === "Net") {
+        const child = lookupAtom(c2, fun2);
+        if (child !== undefined) {
+          const start = work.length;
+          collectMatching(isUnif, fun1.arg, child, work, out);
+          const end = work.length;
+          for (let index = start; index < end; index += 1) {
+            collectMatching(isUnif, term.arg, work[index], out, work);
+          }
+          work.length = start;
+        }
+      }
+    }
+    if (net.var !== emptyNet) out.push(net.var);
+    return;
+  }
+  const head = headOf(fun2);
   if (head.kind === "Var" || head.kind === "Abs") {
     if (isUnif) collectSkip(net, out, work);
     else if (net.var !== emptyNet) out.push(net.var);
@@ -176,13 +238,11 @@ export const matchTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
   const work = scratchWork as Net<Item>[];
   const matchedBase = matched.length;
   const workBase = work.length;
-  try {
-    collectMatching(false, term, net, matched, work);
-    return extractLeafItemsFrom(matched, matchedBase);
-  } finally {
-    matched.length = matchedBase;
-    work.length = workBase;
-  }
+  collectMatching(false, term, net, matched, work);
+  const items = extractLeafItemsFrom(matched, matchedBase);
+  matched.length = matchedBase;
+  work.length = workBase;
+  return items;
 };
 
 export const unifyTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
@@ -190,11 +250,9 @@ export const unifyTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
   const work = scratchWork as Net<Item>[];
   const matchedBase = matched.length;
   const workBase = work.length;
-  try {
-    collectMatching(true, term, net, matched, work);
-    return extractLeafItemsFrom(matched, matchedBase);
-  } finally {
-    matched.length = matchedBase;
-    work.length = workBase;
-  }
+  collectMatching(true, term, net, matched, work);
+  const items = extractLeafItemsFrom(matched, matchedBase);
+  matched.length = matchedBase;
+  work.length = workBase;
+  return items;
 };

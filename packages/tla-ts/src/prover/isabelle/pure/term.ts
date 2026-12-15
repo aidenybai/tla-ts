@@ -509,38 +509,46 @@ export const betapplys = (fun: Term, args: readonly Term[]) => {
 };
 
 export const aconv = (left: Term, right: Term): boolean => {
-  if (left === right) return true;
-  switch (left.kind) {
-    case "App":
-      return (
-        right.kind === "App" &&
-        left.loose === right.loose &&
-        left.flags === right.flags &&
-        left.maxidx === right.maxidx &&
-        aconv(left.fun, right.fun) &&
-        aconv(left.arg, right.arg)
-      );
-    case "Abs":
-      return (
-        right.kind === "Abs" &&
-        left.loose === right.loose &&
-        left.flags === right.flags &&
-        left.maxidx === right.maxidx &&
-        aconv(left.body, right.body) &&
-        eqTyp(left.type, right.type)
-      );
-    case "Const":
-    case "Free":
-      return right.kind === left.kind && left.name === right.name && eqTyp(left.type, right.type);
-    case "Var":
-      return (
-        right.kind === "Var" &&
-        left.name === right.name &&
-        left.index === right.index &&
-        eqTyp(left.type, right.type)
-      );
-    case "Bound":
-      return right.kind === "Bound" && left.index === right.index;
+  let l = left;
+  let r = right;
+  for (;;) {
+    if (l === r) return true;
+    if (l.kind !== r.kind) return false;
+    switch (l.kind) {
+      case "App": {
+        const ra = r as typeof l;
+        if (l.loose !== ra.loose || l.flags !== ra.flags || l.maxidx !== ra.maxidx) return false;
+        if (!aconv(l.arg, ra.arg)) return false;
+        l = l.fun;
+        r = ra.fun;
+        continue;
+      }
+      case "Abs": {
+        const ra = r as typeof l;
+        if (
+          l.loose !== ra.loose ||
+          l.flags !== ra.flags ||
+          l.maxidx !== ra.maxidx ||
+          !eqTyp(l.type, ra.type)
+        ) {
+          return false;
+        }
+        l = l.body;
+        r = ra.body;
+        continue;
+      }
+      case "Const":
+      case "Free": {
+        const ra = r as typeof l;
+        return l.name === ra.name && eqTyp(l.type, ra.type);
+      }
+      case "Var": {
+        const ra = r as typeof l;
+        return l.index === ra.index && l.name === ra.name && eqTyp(l.type, ra.type);
+      }
+      case "Bound":
+        return l.index === (r as typeof l).index;
+    }
   }
 };
 
