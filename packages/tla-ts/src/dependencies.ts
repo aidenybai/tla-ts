@@ -373,16 +373,38 @@ export const isWideString = (text: string) => WIDE_CHARACTER.test(text);
 
 export const isDeserializer = (name: string) => DESERIALIZERS.has(name);
 
-const isWideExpression = (expression: Expression, checked: Set<Expression>): boolean => {
-  if (expression.kind === "Selection") {
-    if (checked.has(expression.expression)) return false;
-    checked.add(expression.expression);
+interface PendingChildren {
+  children: readonly Expression[];
+  next: number;
+  parent: PendingChildren | undefined;
+}
+
+const isWideExpression = (root: Expression, checked: Set<Expression>): boolean => {
+  let expression = root;
+  let pending: PendingChildren | undefined;
+  for (;;) {
+    if (expression.kind === "String") {
+      if (isWideString(expression.value)) return true;
+    } else if (expression.kind === "Selection") {
+      const selected = expression.expression;
+      if (!checked.has(selected)) {
+        checked.add(selected);
+        expression = selected;
+        continue;
+      }
+    } else {
+      if (expression.kind === "Apply" && isDeserializer(expression.operator)) return true;
+      const children = getChildren(expression);
+      if (children.length > 0) {
+        if (children.length > 1) pending = { children, next: 1, parent: pending };
+        expression = children[0];
+        continue;
+      }
+    }
+    if (pending === undefined) return false;
+    expression = pending.children[pending.next++];
+    if (pending.next === pending.children.length) pending = pending.parent;
   }
-  return (
-    (expression.kind === "String" && isWideString(expression.value)) ||
-    (expression.kind === "Apply" && isDeserializer(expression.operator)) ||
-    getChildren(expression).some((child) => isWideExpression(child, checked))
-  );
 };
 
 export const isWideDefinition = (definition: Definition, checked: Set<Expression>) =>
