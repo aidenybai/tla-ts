@@ -24,7 +24,7 @@ import type { RunResult } from "@/lib/run-worker";
 import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useRun } from "@/hooks/use-run";
+import { useRun, type RunState } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
@@ -114,9 +114,7 @@ interface ExampleState {
   tla: Source | undefined;
   view: ModelView;
   setView: (view: ModelView) => void;
-  isRunning: boolean;
-  /** The check's own state, which the tour holds back from the result until its search step. */
-  runState: "idle" | "running" | "done";
+  runState: RunState;
   hasRun: boolean;
   isBugFound: boolean;
   findBug: () => void;
@@ -166,7 +164,8 @@ const ExampleRoot = (props: RootProps) => {
   const fromRectRef = useRef<DOMRect>(undefined);
   const flightRef = useRef<Animation>(undefined);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const isBusy = runner.isRunning || isRunWaiting;
+  const runState = isRunWaiting ? "running" : runner.state;
+  const isBusy = runState === "running";
   const isResultHeld = isFull && (tourStep ?? 0) < FIRST_RESULT_STEP;
   const isRunning = isBusy && !isResultHeld;
   const result = isBusy || isResultHeld ? undefined : runner.result;
@@ -201,8 +200,8 @@ const ExampleRoot = (props: RootProps) => {
       return setIsPreviewHidden(false);
     }
     const nextView = TOUR_VIEWS[step];
-    if (nextView === "tla" && runner.result === undefined && !isBusy) run();
-    else if (nextView === "statechart" && runner.result === undefined && !isBusy) {
+    if (nextView === "tla" && runState === "idle") run();
+    else if (nextView === "statechart" && runState === "idle") {
       setView("statechart");
       run();
     } else setView(nextView);
@@ -303,8 +302,7 @@ const ExampleRoot = (props: RootProps) => {
           setView(next);
           if (next === "statechart" && runner.result === undefined && !isRunning) run();
         },
-        isRunning,
-        runState: isBusy ? "running" : runner.result === undefined ? "idle" : "done",
+        runState,
         hasRun,
         isBugFound,
         findBug: () => setIsBugFound(true),
@@ -519,8 +517,7 @@ const ExampleSource = (props: SourceProps) => {
             )}
           </output>
           <Code.Run
-            isRunning={state.runState === "running"}
-            isDone={state.runState === "done"}
+            state={state.runState}
             isSuggested={state.isBugFound && !state.hasRun}
             onRun={state.press}
           />

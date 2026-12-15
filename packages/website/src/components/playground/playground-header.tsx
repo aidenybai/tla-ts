@@ -141,7 +141,7 @@ export const PlaygroundRun = () => {
           else if (event.detail < 2) playground.stop();
         }}
       >
-        <RunIcon isRunning={playground.isRunning} isDone={false} />
+        <RunIcon state={playground.isRunning ? "running" : "idle"} />
         <span className="grid">
           <span className={cn("[grid-area:1/1]", playground.isRunning && "invisible")}>Run</span>
           <span className={cn("[grid-area:1/1]", !playground.isRunning && "invisible")}>Stop</span>
