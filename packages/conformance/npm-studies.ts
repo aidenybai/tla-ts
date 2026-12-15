@@ -249633,4 +249633,333 @@ delete Object.prototype.polluted;
      }
 `,
   },
+  {
+    name: "minimist",
+    version: "1.2.0",
+    file: "index.js",
+    line: 73,
+    project: "minimist",
+    slug: "minimist-prototype-pollution",
+    title: "a dotted __proto__ argument polluted Object.prototype",
+    summary:
+      '`minimist` of `["--__proto__.polluted=yes"]` wrote the value into `Object.prototype` instead of the returned object.',
+    example:
+      "The parser splits each `--key` at its dots and walks the segments from the result object. For a segment named `__proto__` the read returns the inherited `Object.prototype`, so the last assignment lands there and every object in the process sees the new property.",
+    cause:
+      "`setKey` dereferenced each segment with a plain property read, which also finds inherited properties. The fix returns before walking when a segment is `__proto__`, or `constructor` while it still holds the inherited function, and leaves every other path on the original code.",
+    action: "checkPrototypeKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`checkPrototypeKey` runs the parse and records whether `Object.prototype` gained a property. `keepsPrototype` requires the prototype to stay clean while ordinary input still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <checkPrototypeKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const checkPrototypeKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const minimist = require("./package/index.js");
+
+delete Object.prototype.polluted;
+minimist(["--__proto__.polluted=yes"]);
+
+console.log(JSON.stringify({ polluted: {}.polluted === "yes" }));
+delete Object.prototype.polluted;
+`,
+    patch: `diff --git a/index.js b/index.js
+index 6a0559d..e5e1945 100644
+--- a/index.js
++++ b/index.js
+@@ -69,2 +69,6 @@ module.exports = function (args, opts) {
+     function setKey (obj, keys, value) {
++        if (keys.some(function (key) {
++            return key === '__proto__' || (key === 'constructor' && typeof obj[key] === 'function');
++        })) return;
++
+         var o = obj;
+diff --git a/test/proto.js b/test/proto.js
+new file mode 100644
+index 0000000..4ac62df
+--- /dev/null
++++ b/test/proto.js
+@@ -0,0 +1,60 @@
++var parse = require('../');
++var test = require('tape');
++
++test('proto pollution', function (t) {
++    var argv = parse(['--__proto__.x','123']);
++    t.equal({}.x, undefined);
++    t.equal(argv.__proto__.x, undefined);
++    t.equal(argv.x, undefined);
++    t.end();
++});
++
++test('proto pollution (array)', function (t) {
++    var argv = parse(['--x','4','--x','5','--x.__proto__.z','789']);
++    t.equal({}.z, undefined);
++    t.deepEqual(argv.x, [4,5]);
++    t.equal(argv.x.z, undefined);
++    t.equal(argv.x.__proto__.z, undefined);
++    t.end();
++});
++
++test('proto pollution (number)', function (t) {
++    var argv = parse(['--x','5','--x.__proto__.z','100']);
++    t.equal({}.z, undefined);
++    t.equal((4).z, undefined);
++    t.equal(argv.x, 5);
++    t.equal(argv.x.z, undefined);
++    t.end();
++});
++
++test('proto pollution (string)', function (t) {
++    var argv = parse(['--x','abc','--x.__proto__.z','def']);
++    t.equal({}.z, undefined);
++    t.equal('...'.z, undefined);
++    t.equal(argv.x, 'abc');
++    t.equal(argv.x.z, undefined);
++    t.end();
++});
++
++test('proto pollution (constructor)', function (t) {
++    var argv = parse(['--constructor.prototype.y','123']);
++    t.equal({}.y, undefined);
++    t.equal(argv.y, undefined);
++    t.end();
++});
++
++test('proto pollution (constructor function)', function (t) {
++    var argv = parse(['--_.concat.constructor.prototype.y', '123']);
++    function fnToBeTested() {}
++    t.equal(fnToBeTested.y, undefined);
++    t.equal(argv.y, undefined);
++    t.end();
++});
++
++// powered by snyk - https://github.com/backstage/backstage/issues/10343
++test('proto pollution (constructor function) snyk', function (t) {
++    var argv = parse('--_.constructor.constructor.prototype.foo bar'.split(' '));
++    t.equal((function(){}).foo, undefined);
++    t.equal(argv.y, undefined);
++    t.end();
++})
+`,
+  },
+  {
+    name: "ini",
+    version: "1.3.5",
+    file: "ini.js",
+    line: 83,
+    project: "ini",
+    slug: "ini-prototype-pollution",
+    title: "a __proto__ section polluted Object.prototype",
+    summary:
+      '`ini.parse` of a file whose section is named `__proto__` wrote its keys into `Object.prototype`, so `parse("[__proto__]\\npolluted=yes")` returned an empty object and the key appeared on every other object.',
+    example:
+      "The decoder keeps the current section in a variable and stores its keys there. For the section name `__proto__` the lookup finds the inherited `Object.prototype` instead of a fresh object, so the section keys are assigned to the prototype.",
+    cause:
+      "The section lookup treated an inherited value as an existing section. The fix gives a section named `__proto__` a detached object and keeps parsing the rest of the file, while an ordinary section still attaches to the result.",
+    action: "checkPrototypeKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`checkPrototypeKey` runs the parse and records whether `Object.prototype` gained a property. `keepsPrototype` requires the prototype to stay clean while ordinary input still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <checkPrototypeKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const checkPrototypeKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const ini = require("./package/ini.js");
+
+delete Object.prototype.polluted;
+ini.parse("[__proto__]\\npolluted=yes");
+
+console.log(JSON.stringify({ polluted: {}.polluted === "yes" }));
+delete Object.prototype.polluted;
+`,
+    patch: `diff --git a/ini.js b/ini.js
+index 590195d..0401258 100644
+--- a/ini.js
++++ b/ini.js
+@@ -82,2 +82,8 @@ function decode (str) {
+       section = unsafe(match[1])
++      if (section === '__proto__') {
++        // not allowed
++        // keep parsing the section, but don't attach it.
++        p = {}
++        return
++      }
+       p = out[section] = out[section] || {}
+@@ -96,2 +102,3 @@ function decode (str) {
+       key = key.substring(0, key.length - 2)
++      if (key === '__proto__') return
+       if (!p[key]) {
+@@ -127,2 +134,3 @@ function decode (str) {
+     parts.forEach(function (part, _, __) {
++      if (part === '__proto__') return
+       if (!p[part] || typeof p[part] !== 'object') p[part] = {}
+diff --git a/test/proto.js b/test/proto.js
+new file mode 100644
+index 0000000..ab35533
+--- /dev/null
++++ b/test/proto.js
+@@ -0,0 +1,45 @@
++var ini = require('../')
++var t = require('tap')
++
++var data = \`
++__proto__ = quux
++foo = baz
++[__proto__]
++foo = bar
++[other]
++foo = asdf
++[kid.__proto__.foo]
++foo = kid
++[arrproto]
++hello = snyk
++__proto__[] = you did a good job
++__proto__[] = so you deserve arrays
++thanks = true
++\`
++var res = ini.parse(data)
++t.deepEqual(res, {
++  foo: 'baz',
++  other: {
++    foo: 'asdf',
++  },
++  kid: {
++    foo: {
++      foo: 'kid',
++    },
++  },
++  arrproto: {
++    hello: 'snyk',
++    thanks: true,
++  },
++})
++t.equal(res.__proto__, Object.prototype)
++t.equal(res.kid.__proto__, Object.prototype)
++t.equal(res.kid.foo.__proto__, Object.prototype)
++t.equal(res.arrproto.__proto__, Object.prototype)
++t.equal(Object.prototype.foo, undefined)
++t.equal(Object.prototype[0], undefined)
++t.equal(Object.prototype['0'], undefined)
++t.equal(Object.prototype[1], undefined)
++t.equal(Object.prototype['1'], undefined)
++t.equal(Array.prototype[0], undefined)
++t.equal(Array.prototype[1], undefined)
+`,
+  },
+  {
+    name: "set-value",
+    version: "2.0.0",
+    file: "index.js",
+    line: 28,
+    project: "set-value",
+    slug: "set-value-prototype-pollution",
+    title: "a __proto__ path polluted Object.prototype and lost the value",
+    summary:
+      '`setValue({}, "__proto__.polluted", "yes")` returned `{}` and added the property to `Object.prototype`, because the path walked the inherited prototype instead of the object.',
+    example:
+      "The path is split into segments and each one is read from the previous value. A segment named `__proto__` reads the inherited `Object.prototype`, so the next assignment writes to the prototype and the result keeps no own property.",
+    cause:
+      "The segment list was used as written, so a name that exists on every object resolved to the prototype. The fix drops `__proto__`, `constructor` and `prototype` from the path, which leaves the value on the object itself and keeps ordinary dotted paths and brackets as they were.",
+    action: "checkPrototypeKey()",
+    observation: "polluted",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`checkPrototypeKey` runs the parse and records whether `Object.prototype` gained a property. `keepsPrototype` requires the prototype to stay clean while ordinary input still parses.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ polluted = TRUE
+
+State 2: <checkPrototypeKey>
+/\ tested = TRUE
+/\ polluted = TRUE`,
+    states: 2,
+    dependencies: [
+      "extend-shallow@2.0.1",
+      "is-extendable@0.1.1",
+      "is-plain-object@2.0.4",
+      "split-string@3.1.0",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let polluted = true;
+
+export const checkPrototypeKey = () => {
+  tested = true;
+  polluted = outputs.polluted === true;
+};
+
+export const keepsPrototype = () => !tested || !polluted;`,
+    record: `import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const setValue = require("./package/index.js");
+
+delete Object.prototype.polluted;
+setValue({}, "__proto__.polluted", "yes");
+
+console.log(JSON.stringify({ polluted: {}.polluted === "yes" }));
+delete Object.prototype.polluted;
+`,
+    patch: `diff --git a/index.js b/index.js
+index 000a77e..0b32e8f 100644
+--- a/index.js
++++ b/index.js
+@@ -27,3 +27,3 @@ module.exports = function(obj, prop, val) {
+ 
+-  var keys = split(prop, {sep: '.', brackets: true});
++  var keys = split(prop, {sep: '.', brackets: true}).filter(isValidKey);
+   var len = keys.length;
+@@ -51 +51,5 @@ module.exports = function(obj, prop, val) {
+ };
++
++function isValidKey(key) {
++  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
++}
+`,
+  },
 ];

@@ -308,5 +308,20 @@
     "name": "unflatten",
     "repository": "https://github.com/vigour-io/unflatten.git",
     "commit": "90ff41bc6542eb2147d0bc7cac08eda004f8a0c2"
+  },
+  {
+    "name": "minimist",
+    "repository": "https://github.com/minimistjs/minimist.git",
+    "commit": "dc624482fcfec5bc669c68cdb861f00573ed4e64"
+  },
+  {
+    "name": "ini",
+    "repository": "https://github.com/npm/ini.git",
+    "commit": "738eca59d77d8cfdddf5c477c17a0d8f8fbfe0fd"
+  },
+  {
+    "name": "set-value",
+    "repository": "https://github.com/jonschlinkert/set-value.git",
+    "commit": "ede8cbe0aab4877518e60edc80ca5401768e9f74"
   }
 ]
