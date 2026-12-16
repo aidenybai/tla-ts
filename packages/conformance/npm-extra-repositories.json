@@ -1998,5 +1998,20 @@
     "name": "luxon-hour12-old",
     "repository": "https://github.com/moment/luxon.git",
     "commit": "4262a38ded7762e22608a9feb9f117b40d338ced"
+  },
+  {
+    "name": "ajv-proto-old",
+    "repository": "https://github.com/ajv-validator/ajv.git",
+    "commit": "0fba0b8e649909613cfce0999b149cd08f4a4987"
+  },
+  {
+    "name": "yup-proto-old",
+    "repository": "https://github.com/jquense/yup.git",
+    "commit": "ff31eee8a2b10c938bb3a22544d9e33957a8cf01"
+  },
+  {
+    "name": "zod-proto-old",
+    "repository": "https://github.com/colinhacks/zod.git",
+    "commit": "b500a2ee95134f81d74da7911d7378dd2853d042"
   }
 ]

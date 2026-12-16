@@ -295458,4 +295458,338 @@ index c1049e26..be29d4bb 100644
          return null;
 `,
   },
+  {
+    name: "ajv-proto-old",
+    version: "8.20.0",
+    file: "lib/vocabularies/code.ts",
+    line: 66,
+    project: "ajv",
+    slug: "ajv-proto-property",
+    title: "a property schema named for the object prototype is ignored",
+    summary:
+      "the compiler drops any property whose name is the object prototype name from the list of schema properties, so a value under that key passes a number check, a schema that forbids unknown properties rejects the valid value, and a required list that names it accepts an object without it. A request body can therefore carry an unvalidated field, or a valid body can be refused. No CVE covers 8.20.0.",
+    example:
+      "the record compiles one schema whose only property is named for the prototype, then validates a valid value, a string value and a missing value, and compiles a plain schema as a control. On 8.20.0 the valid value is refused and the string value is accepted; with the record's patch the valid value is accepted, the string and missing values are refused, and the plain schema keeps its results.",
+    cause:
+      "the property list filters out that name to protect plain-object bookkeeping, which drops the schema entry itself. The patch keeps every own key of the property map.",
+    action: "ValidateProtoProperty()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "checksProtoProperty",
+    property:
+      "the record validates six values, and `checksProtoProperty` requires the named property to be type checked while the plain schema keeps its results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ValidateProtoProperty>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/ajv.ts",
+    dependencies: [
+      "fast-deep-equal@3.1.3",
+      "fast-uri@3.1.4",
+      "json-schema-traverse@1.0.0",
+      "require-from-string@2.0.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ValidateProtoProperty = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const checksProtoProperty = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const Ajv = loaded.default ?? loaded;
+
+const ajv = new Ajv({ strict: false });
+const schema = JSON.parse(
+  '{"type":"object","properties":{"__proto__":{"type":"number"}},"required":["__proto__"],"additionalProperties":false}',
+);
+const validate = ajv.compile(schema);
+
+const validInput = JSON.parse('{"__proto__":1}');
+const invalidInput = JSON.parse('{"__proto__":"x"}');
+const missingInput = JSON.parse("{}");
+
+const acceptsValid = validate(validInput) === true;
+const rejectsInvalid = validate(invalidInput) === false;
+const rejectsMissing = validate(missingInput) === false;
+
+const leaked = acceptsValid === false || rejectsInvalid === false;
+const fixed = acceptsValid === true && rejectsInvalid === true && rejectsMissing === true;
+
+const plain = new Ajv({ strict: false }).compile({
+  type: "object",
+  properties: { a: { type: "number" } },
+  required: ["a"],
+  additionalProperties: false,
+});
+const controls =
+  plain({ a: 1 }) === true && plain({ a: "x" }) === false && plain({}) === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/lib/vocabularies/code.ts b/lib/vocabularies/code.ts
+index 92cdd5b0..6d76c339 100644
+--- a/lib/vocabularies/code.ts
++++ b/lib/vocabularies/code.ts
+@@ -65,3 +65,3 @@ export function noPropertyInData(
+ export function allSchemaProperties(schemaMap?: SchemaMap): string[] {
+-  return schemaMap ? Object.keys(schemaMap).filter((p) => p !== "__proto__") : []
++  return schemaMap ? Object.keys(schemaMap) : []
+ }
+`,
+  },
+  {
+    name: "yup-proto-old",
+    version: "1.7.1",
+    file: "src/object.ts",
+    line: 182,
+    project: "yup",
+    slug: "yup-proto-key-crash",
+    title: "an input key named for an object prototype member throws instead of validating",
+    summary:
+      "the object validator looks each input key up in its field map with a plain property read, so a key named for an object prototype member finds the inherited function instead of a schema and the call throws a type error. A json body can carry such a key, so a handler that maps validation errors to a client error answers with a server error instead. No CVE covers 1.7.1.",
+    example:
+      "the record validates a normal object, then the same object with a key named for two different prototype members, then a wrong type and a shape check. On 1.7.1 the two extra keys throw; with the record's patch they are ignored as unknown keys, and the normal, wrong type and shape checks keep their results.",
+    cause:
+      "the field lookup reads the inherited member from the field map, whose prototype is the object prototype. The patch looks the key up only when the map owns it.",
+    action: "ValidateProtoKey()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "ignoresUnknownProtoKeys",
+    property:
+      "the record validates four objects, and `ignoresUnknownProtoKeys` requires the two prototype named keys to be accepted while the normal, wrong type and shape checks keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ValidateProtoKey>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["property-expr@2.0.6", "tiny-case@1.0.3", "toposort@2.0.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ValidateProtoKey = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const ignoresUnknownProtoKeys = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const yup = loaded.default ?? loaded;
+
+const schema = yup.object({ a: yup.number() });
+
+const acceptsNormal = () => {
+  try {
+    schema.validateSync(JSON.parse('{"a":1}'));
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+const acceptsPrototypeKey = () => {
+  try {
+    schema.validateSync(JSON.parse('{"a":1,"toString":"x"}'));
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+const acceptsConstructorKey = () => {
+  try {
+    schema.validateSync(JSON.parse('{"a":1,"constructor":"x"}'));
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+const leaked = acceptsPrototypeKey() === false || acceptsConstructorKey() === false;
+const fixed = acceptsPrototypeKey() === true && acceptsConstructorKey() === true;
+
+let rejectsWrongType = false;
+try {
+  schema.validateSync(JSON.parse('{"a":"x"}'));
+} catch (error) {
+  rejectsWrongType = true;
+}
+
+const controls = acceptsNormal() === true && rejectsWrongType === true && typeof schema.validateSync === "function";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/object.ts b/src/object.ts
+index 94dc817..415fc37 100644
+--- a/src/object.ts
++++ b/src/object.ts
+@@ -181,3 +181,5 @@ export default class ObjectSchema<
+     for (const prop of props) {
+-      let field = fields[prop];
++      let field = Object.prototype.hasOwnProperty.call(fields, prop)
++        ? fields[prop]
++        : undefined;
+       let exists = prop in (value as {})!;
+`,
+  },
+  {
+    name: "zod-proto-old",
+    version: "4.6.7",
+    file: "packages/zod/src/v4/core/schemas.ts",
+    line: 3363,
+    project: "zod",
+    slug: "zod-record-proto-key",
+    title: "a record skips the value schema for a key named for the object prototype",
+    summary:
+      "the record parser skips a key named for the object prototype so that writing it into the result cannot replace the result prototype, but the skip also runs before the value schema and before the key is stored. A value under that key is therefore never checked and never appears in the output, so a record reports success while carrying a value its schema forbids. No CVE covers 4.6.7.",
+    example:
+      "the record parses a record containing the prototype keyed value once with a number and once with a string, then a plain record and a wrong value. On 4.6.7 the string value is accepted and the key is missing from the output; with the record's patch the string value is refused, the number is kept under its key, and the plain and wrong value checks keep their results.",
+    cause:
+      "the guard skips the key before the key and value schemas run. The patch keeps the key, runs both schemas, and writes the result with the helper that defines an own property.",
+    action: "ParseProtoRecord()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "checksProtoRecord",
+    property:
+      "the record parses four inputs, and `checksProtoRecord` requires the number under the prototype key to be kept and the string to be refused while the plain and wrong value checks keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseProtoRecord>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/zod/src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseProtoRecord = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const checksProtoRecord = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const z = loaded.z ?? loaded.default ?? loaded;
+
+const schema = z.record(z.string(), z.number());
+const validInput = JSON.parse('{"alpha":1,"__proto__":2}');
+const invalidInput = JSON.parse('{"alpha":1,"__proto__":"not a number"}');
+
+const valid = schema.safeParse(validInput);
+const invalid = schema.safeParse(invalidInput);
+
+const leaked = invalid.success === true && Object.prototype.hasOwnProperty.call(invalid.data, "__proto__") === false;
+const fixed =
+  invalid.success === false &&
+  valid.success === true &&
+  Object.prototype.hasOwnProperty.call(valid.data, "__proto__") === true &&
+  valid.data["__proto__"] === 2 &&
+  valid.data.alpha === 1;
+
+const plain = schema.safeParse(JSON.parse('{"a":1,"b":2}'));
+const wrong = schema.safeParse(JSON.parse('{"a":"x"}'));
+const controls =
+  plain.success === true && plain.data.a === 1 && plain.data.b === 2 && wrong.success === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/packages/zod/src/v4/core/schemas.ts b/packages/zod/src/v4/core/schemas.ts
+index 2991ecb2..9a9c0d5d 100644
+--- a/packages/zod/src/v4/core/schemas.ts
++++ b/packages/zod/src/v4/core/schemas.ts
+@@ -3294,4 +3294,2 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+           recordKeys.add(typeof key === "number" ? key.toString() : key);
+-          // A declared __proto__ is stripped but is not an unrecognized key.
+-          if (key === "__proto__") continue;
+           const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
+@@ -3312,3 +3310,2 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+           const outKey = keyResult.value as PropertyKey;
+-          if (outKey === "__proto__") continue;
+           const result = def.valueType._zod.run({ value: input[key], issues: [] }, ctx);
+@@ -3321,3 +3318,3 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+                 }
+-                payload.value[outKey] = result.value;
++                util.assignProp(payload.value, outKey, result.value);
+               })
+@@ -3328,3 +3325,3 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+             }
+-            payload.value[outKey] = result.value;
++            util.assignProp(payload.value, outKey, result.value);
+           }
+@@ -3362,3 +3359,2 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+       for (const key of Reflect.ownKeys(input)) {
+-        if (key === "__proto__") continue;
+         if (!Object.prototype.propertyIsEnumerable.call(input, key)) continue;
+@@ -3402,5 +3398,3 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+ 
+-        // the guard above tests the raw input key, but the key schema can normalize an ordinary key into __proto__; re-check the key we actually write under
+         const outKey = keyResult.value as PropertyKey;
+-        if (outKey === "__proto__") continue;
+ 
+@@ -3414,3 +3408,3 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+               }
+-              payload.value[outKey] = result.value;
++              util.assignProp(payload.value, outKey, result.value);
+             })
+@@ -3421,3 +3415,3 @@ export const $ZodRecord: core.$constructor<$ZodRecord> = /*@__PURE__*/ core.$con
+           }
+-          payload.value[outKey] = result.value;
++          util.assignProp(payload.value, outKey, result.value);
+         }
+`,
+  },
 ];
