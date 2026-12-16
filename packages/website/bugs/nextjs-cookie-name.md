@@ -24,9 +24,9 @@ $ curl -D- "$U/sc?name=a%3Db"                  -> set-cookie: a=b=v; Path=/
 
 Three different corruptions of the same call:
 
-* `a; Path=/evil` — the name ends at `;`, so the browser stores cookie `a` with the attributes `Path=/evil=v` and `Path=/` (the intended value `v` is gone);
-* `a b` — a space in a cookie name is not a token (RFC 6265 §4.1.1), so the header is invalid;
-* `a=b` — the browser reads the name as `a` and the value as `b=v`.
+- `a; Path=/evil` — the name ends at `;`, so the browser stores cookie `a` with the attributes `Path=/evil=v` and `Path=/` (the intended value `v` is gone);
+- `a b` — a space in a cookie name is not a token (RFC 6265 §4.1.1), so the header is invalid;
+- `a=b` — the browser reads the name as `a` and the value as `b=v`.
 
 The `cookie` package Next also ships was fixed for this shape in 0.7.0 — `serialize("userName=<script>…; Max-Age=2592000; a", value)` used to set the wrong cookie name. That fix never reached the writer `cookies().set()` actually calls, and `cookie` is still pinned at 0.4.1 here.
 
