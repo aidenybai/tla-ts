@@ -3313,6 +3313,61 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "is initial and deadlocks",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "FALSE /\\ UNCHANGED <<x, y>>",
+      "y < 9",
+      [],
+    ],
+    [
+      "is initial and its successor violates Inv",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "y' = y + 1 /\\ x' = {}",
+      "y < 1",
+      [],
+    ],
+    [
+      "is initial and its successor leaves y undefined",
+      "x = {Ku2, Kc1, Ka3, Kc2} /\\ y = 0",
+      "x' = x",
+      "y < 9",
+      [],
+    ],
+    [
+      "is second and its successor violates Inv",
+      "x = {} /\\ y = 0",
+      "y' = y + 1 /\\ x' = IF y = 0 THEN {Ku2, Kc1, Ka3, Kc2} ELSE {}",
+      "y < 2",
+      ["/\\ x = {}\n/\\ y = 0\n"],
+    ],
+    [
+      "is second and its successor leaves y undefined",
+      "x = {} /\\ y = 0",
+      "IF y = 0 THEN y' = 1 /\\ x' = {Ku2, Kc1, Ka3, Kc2} ELSE x' = {}",
+      "y < 9",
+      ["/\\ x = {}\n/\\ y = 0\n"],
+    ],
+  ])(
+    "stops the trace at the state whose set fails to sort when it %s, as TLC's TLCTrace#printTrace fingerprints that state before it prints it",
+    async (_description, init, next, invariant, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLES x, y\nSym == Permutations({Ka1, Ka3})\nInv == ${invariant}\nInit == ${init}\nNext == ${next}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym\nINVARIANT Inv",
+      });
+      const behavior = result.violation ?? result.failure;
+      expect([
+        behavior?.trace.map((step) => formatState(step.state)),
+        behavior?.traceFailure?.message,
+      ]).toEqual([
+        printed,
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+      ]);
+    },
+  );
+
+  it.each([
+    [
       "tests inequality",
       "\\E t \\in {<<k>> : k \\in Keys} : t # x",
       [
