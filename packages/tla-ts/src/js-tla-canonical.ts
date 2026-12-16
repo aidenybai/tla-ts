@@ -725,6 +725,7 @@ const NAMED_BUILTINS = new Set([
   "Module domGet",
   "Module domSet",
   "Module domHas",
+  "Module domExceptionGet",
 ]);
 
 const isNamedBuiltin = (slots: Value) =>

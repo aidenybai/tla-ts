@@ -93,12 +93,13 @@ BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* host method's name and length, whose data is a name,
 \* a CommonJS module's require, whose data is its file's number, the reads of process.stdin,
 \* process.stdout and process.stderr, whose data is the stream's name, and the RegExp constructor, whose
-\* data is the strings of its last match, as RegExp.$1 reads, and the DOM model's traps, whose data
-\* names the objects they trap for.
+\* data is the strings of its last match, as RegExp.$1 reads, the DOM model's traps, whose data
+\* names the objects they trap for, and a DOMException's trap, whose data is its name, message, and
+\* code.
 NamedBuiltins ==
   {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
    <<"Module", "streamGet">>, <<"RegExp", "constructor">>, <<"Module", "domGet">>, <<"Module", "domSet">>,
-   <<"Module", "domHas">>}
+   <<"Module", "domHas">>, <<"Module", "domExceptionGet">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
 DefaultConstructorSlots == BuiltinSlots \cup {"ctorKind", "sourceText", "privateMethods", "fields", "initializers"}
 SlotRefs(o, r) ==
