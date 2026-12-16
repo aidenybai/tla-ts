@@ -245,7 +245,7 @@ export const readJsTlaTexts = (directory: string): JsTlaTexts => {
   };
 };
 
-const isAsciiBuffer = (buffer: Uint8Array) => {
+const isAsciiBufferFallback = (buffer: Uint8Array) => {
   for (let index = 0; index < buffer.length; index++) {
     if (buffer[index] >= 128) return false;
   }
@@ -256,6 +256,7 @@ export const getJsTlaDirectoryHash = (directory: string) => {
   const files = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const hash = process.getBuiltinModule("node:crypto").createHash("sha256");
+  const isAsciiBuffer = process.getBuiltinModule("node:buffer")?.isAscii ?? isAsciiBufferFallback;
   const updateBuffer = (buffer: Buffer) => {
     if (isAsciiBuffer(buffer)) {
       hash.update(`${buffer.byteLength}:`).update(buffer);
