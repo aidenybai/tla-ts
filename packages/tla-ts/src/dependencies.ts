@@ -205,6 +205,88 @@ const collectLocalFacts = (
     substitutes: ReadonlyMap<string, Substitute> | undefined,
   ) => {
     const kind = node.kind;
+    if (
+      kind === "Number" ||
+      kind === "String" ||
+      kind === "Decimal" ||
+      kind === "ExceptAt"
+    ) {
+      if (hasVariables && hasSubstitutedName(node, environment.variableIndex)) {
+        if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
+        if (isLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
+      }
+      return;
+    }
+    if (
+      kind === "Record" ||
+      kind === "RecordSet" ||
+      kind === "Tuple" ||
+      kind === "SetEnumeration" ||
+      kind === "And" ||
+      kind === "Or" ||
+      kind === "If" ||
+      kind === "FieldAccess" ||
+      kind === "FunctionApplication" ||
+      kind === "Case"
+    ) {
+      if (hasVariables && hasSubstitutedName(node, environment.variableIndex)) {
+        if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
+        if (isLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
+      }
+      switch (kind) {
+        case "Record":
+        case "RecordSet": {
+          const fields = node.fields;
+          for (let index = 0; index < fields.length; index++) {
+            visit(fields[index].value, isLevelCounted, isOperatorArgument, substitutes);
+          }
+          return;
+        }
+        case "Tuple":
+        case "SetEnumeration": {
+          const elements = node.elements;
+          for (let index = 0; index < elements.length; index++) {
+            visit(elements[index], isLevelCounted, isOperatorArgument, substitutes);
+          }
+          return;
+        }
+        case "And":
+        case "Or": {
+          const operands = node.operands;
+          for (let index = 0; index < operands.length; index++) {
+            visit(operands[index], isLevelCounted, isOperatorArgument, substitutes);
+          }
+          return;
+        }
+        case "If":
+          visit(node.condition, isLevelCounted, isOperatorArgument, substitutes);
+          visit(node.consequent, isLevelCounted, isOperatorArgument, substitutes);
+          visit(node.alternative, isLevelCounted, isOperatorArgument, substitutes);
+          return;
+        case "FieldAccess":
+          visit(node.record, isLevelCounted, isOperatorArgument, substitutes);
+          return;
+        case "FunctionApplication": {
+          visit(node.function, isLevelCounted, isOperatorArgument, substitutes);
+          const args = node.args;
+          for (let index = 0; index < args.length; index++) {
+            visit(args[index], isLevelCounted, isOperatorArgument, substitutes);
+          }
+          return;
+        }
+        case "Case": {
+          const arms = node.arms;
+          for (let index = 0; index < arms.length; index++) {
+            visit(arms[index].condition, isLevelCounted, isOperatorArgument, substitutes);
+            visit(arms[index].body, isLevelCounted, isOperatorArgument, substitutes);
+          }
+          if (node.other !== undefined) {
+            visit(node.other, isLevelCounted, isOperatorArgument, substitutes);
+          }
+          return;
+        }
+      }
+    }
     if (kind === "Except") row[0] |= HAS_EXCEPT;
     if (kind === "Selection") {
       const seen = contexts.get(node.expression) ?? 0;
@@ -316,6 +398,14 @@ const collectLocalFacts = (
     const substitute = isLocal && substitutes !== undefined ? substitutes.get(name) : undefined;
     if (substitute) {
       visit(substitute.body, isInnerLevelCounted, isOperatorArgument, substitute.substitutes);
+    }
+    if (kind === "Identifier" || kind === "OperatorReference") return;
+    if (kind === "Apply") {
+      const args = node.args;
+      for (let index = 0; index < args.length; index++) {
+        visit(args[index], isInnerLevelCounted, isOperatorArgument, substitutes);
+      }
+      return;
     }
     // TLC's SubstInNode binds an instance's substitute lazily, so its level counts only where the instanced definition reads it.
     if (

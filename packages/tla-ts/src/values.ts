@@ -7054,6 +7054,27 @@ export const isUnfingerprintableHash = (hash: number) => hash === UNFINGERPRINTA
 
 const computeValueHash = (value: SetValue | FunctionValue) => {
   if (value instanceof CanonicalPage) return getPageHash(value);
+  if (value instanceof TextUnits) {
+    const text = value.text;
+    const length = text.length;
+    let hash = FUNCTION_HASH_SEED;
+    if (length <= TUPLE_KEY_LIMIT) {
+      for (let index = 0; index < length; index++) {
+        hash =
+          (hash +
+            getEntryContribution(TUPLE_KEY_HASHES[index], getNumberHash(text.charCodeAt(index)))) |
+          0;
+      }
+    } else {
+      for (let index = 0; index < length; index++) {
+        hash =
+          (hash +
+            getEntryContribution(getNumberHash(index + 1), getNumberHash(text.charCodeAt(index)))) |
+          0;
+      }
+    }
+    return hash;
+  }
   if (value.kind === "Set") {
     const elements = value.elements;
     let hash = SET_HASH_SEED;
@@ -7256,6 +7277,33 @@ const getPageFingerprint = (page: CanonicalPage) => {
 
 const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   if (value instanceof CanonicalPage) return getPageFingerprint(value);
+  if (value instanceof TextUnits) {
+    const text = value.text;
+    const length = text.length;
+    let fingerprint = FUNCTION_FINGERPRINT_SEED;
+    if (length <= TUPLE_KEY_LIMIT) {
+      for (let index = 0; index < length; index++) {
+        fingerprint =
+          (fingerprint +
+            getEntryFingerprintOf(
+              TUPLE_KEY_FINGERPRINTS[index],
+              finalizeFingerprint(text.charCodeAt(index) ^ 0x68e31da4),
+            )) |
+          0;
+      }
+    } else {
+      for (let index = 0; index < length; index++) {
+        fingerprint =
+          (fingerprint +
+            getEntryFingerprintOf(
+              finalizeFingerprint((index + 1) ^ 0x68e31da4),
+              finalizeFingerprint(text.charCodeAt(index) ^ 0x68e31da4),
+            )) |
+          0;
+      }
+    }
+    return fingerprint;
+  }
   if (value.kind === "Set") {
     const elements = value.elements;
     let fingerprint = SET_FINGERPRINT_SEED;
