@@ -203,9 +203,6 @@ const TLAPM_ATOM_STARTS = new Set([
   "SF_",
 ]);
 
-// The brackets whose contents tlapm reads without committing, so a failure in them backtracks.
-const TLAPM_OPEN_BRACKETS = new Set(["(", "{", "<<"]);
-
 const POSTFIX_OPERATORS = new Set(["^+", "^*", "^#"]);
 
 const DEFINABLE_POSTFIX_OPERATORS = new Set([...POSTFIX_OPERATORS, "'"]);
@@ -846,6 +843,9 @@ export const parse = (
     return items;
   };
 
+  const parseRequiredList = <Item>(parseItem: () => Item) =>
+    isTlapm ? parseTlapmList(commit(parseItem), parseItem) : parseSeparated(parseItem);
+
   const isBindableAt = (offset: number) => peek(offset).kind === "Identifier" && !isAt("@", offset);
 
   const isBoundAhead = (start = 0) => {
@@ -1089,9 +1089,7 @@ export const parse = (
     withBracketLayout(() => {
       const start = cursor;
       expect("(");
-      const args = isTlapm
-        ? parseTlapmList(commit(parseArgument), parseArgument)
-        : parseSeparated(parseArgument);
+      const args = parseRequiredList(parseArgument);
       expect(")");
       lastArgumentsRange = getRange(start);
       return args;
@@ -1131,7 +1129,7 @@ export const parse = (
         (isRecord || isTlapm ? isFieldName(peek()) : peek().kind === "Identifier")
       ) {
         const first = cursor;
-        const fields = parseSeparated(() => {
+        const fields = parseRequiredList(() => {
           const fieldStart = cursor;
           const token = peek();
           const fieldLocation = getLocation(token);
@@ -1142,7 +1140,8 @@ export const parse = (
           openModules[openModules.length - 1].recordFields.push(name);
           setRange(fieldLocation, fieldStart);
           expect(isRecord ? "|->" : ":");
-          return { name, value: parseExpression(), location: fieldLocation };
+          const value = isRecord ? commit(parseExpression) : parseExpression();
+          return { name, value, location: fieldLocation };
         });
         expect("]");
         return { kind: isRecord ? "Record" : "RecordSet", fields, location };
@@ -1152,7 +1151,7 @@ export const parse = (
         const bounds = parseBounds();
         if (!isTlapm || isAt("|->")) {
           expect("|->");
-          const body = parseExpression();
+          const body = commit(parseExpression);
           expect("]");
           return { kind: "FunctionConstruction", bounds, body, location };
         }
@@ -1160,12 +1159,12 @@ export const parse = (
       }
       const expression = parseExpression();
       if (accept("->")) {
-        const range = parseExpression();
+        const range = commit(parseExpression);
         expect("]");
         return { kind: "FunctionSet", domain: expression, range, location };
       }
       if (accept("EXCEPT")) {
-        const updates = parseSeparated(() => {
+        const updates = parseRequiredList(() => {
           const heirStarts = [cursor];
           expect("!");
           const components: (string | Expression[])[] = [];
@@ -1896,7 +1895,7 @@ export const parse = (
       );
     }
     if (!isTlapmAtomStart(token)) return undefined;
-    const isTransparent = token.kind === "Operator" && TLAPM_OPEN_BRACKETS.has(token.text);
+    const isTransparent = token.kind === "Operator" && OPENING_BRACKETS.has(token.text);
     return getTlapmOperand(isTransparent ? parsePrimary() : commit(parsePrimary), start);
   };
 
@@ -2401,9 +2400,7 @@ export const parse = (
     if (isBoxed) advance();
     expect("ASSUME");
     const parseSequent = (): AssumeProve => {
-      const assumptions = isTlapm
-        ? parseTlapmList(parseHypothesis(), parseHypothesis)
-        : parseSeparated(parseHypothesis);
+      const assumptions = parseRequiredList(parseHypothesis);
       const isProveBoxed = isBoxAt("PROVE");
       if (isProveBoxed) advance();
       expect("PROVE");

@@ -72,6 +72,23 @@ describe("tlapm reads a proof up to the next declaration", () => {
   });
 });
 
+describe("tlapm checks bracketed expressions", () => {
+  it.each([
+    ["a |-> 1, DOMAIN |-> 2", "Unexpected ["],
+    ["a |-> 1, b |->", "required expressions(s) missing before ']'"],
+    ["a : {1}, b :", "Unexpected ["],
+    ["r EXCEPT !._ = 1", "Unexpected _"],
+  ])("reports the failing token in [%s]", (body, diagnostic) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nTHEOREM [${body}] = {} OBVIOUS\n====\n`,
+    );
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(`File "./Test.tla", line 2, character 8\n${diagnostic}\n`);
+  });
+});
+
 describe("tlapm reads subexpression selectors", () => {
   it("reports a quoted colon after a selector bang", () => {
     const directory = writeModule(
