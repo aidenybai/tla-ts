@@ -2178,5 +2178,35 @@
     "name": "sql-escaper-named-placeholder-prototype",
     "repository": "https://github.com/mysqljs/sql-escaper.git",
     "commit": "1fb42c4542a76df03956d2b1abdbf5b1fbdffea5"
+  },
+  {
+    "name": "clock-tolerance-type",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
+  },
+  {
+    "name": "critical-header-ignored",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
+  },
+  {
+    "name": "empty-hmac-secret",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
+  },
+  {
+    "name": "comment-json-proto-property",
+    "repository": "https://github.com/kaelzhang/node-comment-json.git",
+    "commit": "7032c691b4f94a2107144fc6deee008c819c5c82"
+  },
+  {
+    "name": "json-source-map-stringify-control-character",
+    "repository": "https://github.com/epoberezkin/json-source-map.git",
+    "commit": "3e5886187624d662370a52a7e5e5e0d8d4aa4c05"
+  },
+  {
+    "name": "nanoid-hangs-on-a-wide-alphabet",
+    "repository": "https://github.com/ai/nanoid.git",
+    "commit": "ca08cb09b1ef3f1a87373f9fc0ebe5d132326e38"
   }
 ]

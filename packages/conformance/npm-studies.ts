@@ -297830,41 +297830,51 @@ index e1bcfb7..2b42f6f 100644
 `,
   },
   {
-    name: "sql-escaper-named-placeholder-prototype",
-    version: "1.10.5",
-    file: "src/to-positional.ts",
-    line: 91,
-    project: "mysqljs/sql-escaper",
-    slug: "sql-escaper-named-placeholder-prototype",
-    title:
-      "a named placeholder named after an object prototype key takes the inherited member as its value",
+    name: "clock-tolerance-type",
+    version: "9.0.3",
+    file: "verify.js",
+    line: 189,
+    project: "auth0/node-jsonwebtoken",
+    slug: "clock-tolerance-type",
+    title: "verify adds a non-numeric clockTolerance as a string and stops enforcing exp and nbf",
     summary:
-      'sql-escaper 1.10.5 reads the value of a named placeholder with a plain property lookup, so a name that Object.prototype defines, such as constructor, toString or hasOwnProperty, resolves to that member when the caller object does not hold it. mysql2 escapes that member and binds its source text, so the value that reaches MySQL is the string "function Object() { [native code] }" instead of NULL. No CVE covers sql-escaper 1.10.5.',
+      "verify checks the type of clockTimestamp, nonce and allowInvalidAsymmetricKeyTypes but never of clockTolerance, so a tolerance read from a config file or environment variable as a string reaches the exp and nbf comparisons as a string. Number plus string concatenates, the bound becomes larger than any real timestamp, and an expired token or a token that is not valid yet is accepted. No CVE covers 9.0.3.",
     example:
-      'node ev-escaper.cjs        (mysql2 3.27.0 on sql-escaper 1.10.5, MySQL 26.10)\n"select :a as x" {"a":5} -> 5\n"select :a as x" {} -> null\n"select :constructor as x" {} -> "function Object() { [native code] }"\n"select :toString as x" {} -> "function toString() { [native code] }"\n"select :hasOwnProperty as x" {} -> "function hasOwnProperty() { [native code] }"\n"select :constructor as x" {"constructor":7} -> 7',
+      "const jwt = require('jsonwebtoken');\n\n// a token that expired 100000 seconds before clockTimestamp\nconst token = jwt.sign({ sub: 'user', exp: 900000 }, 'secret', { noTimestamp: true });\n\njwt.verify(token, 'secret', { clockTimestamp: 1000000 });\n// TokenExpiredError: jwt expired\n\njwt.verify(token, 'secret', { clockTimestamp: 1000000, clockTolerance: '5' });\n// { sub: 'user', exp: 900000 }   <- accepted, the tolerance became infinite",
     cause:
-      'src/to-positional.ts line 94 indexes the caller values object with the placeholder name and tests nothing, while every other lookup in the package calls hasOwnProperty first (expand.ts line 36, escaping/value.ts line 42). The positional branch keeps undefined for a value that is absent, and test/named-placeholders.test.ts pins the named case to undefined under the case name "a missing name", so only the inherited names deviate.',
-    action: "Resolve()",
+      'The option reaches the comparisons at verify.js:180 for nbf, :189 for exp and :246 for maxAge as clockTimestamp + (options.clockTolerance || 0), and unlike clockTimestamp at :45 it has no type check anywhere. When it is a string the plus concatenates, so 900000 + "5" is "9000005" and the comparison against it is false for every realistic clock; an array takes the same path through its string form, and Infinity, which a computed limit can reach, leaves the comparison false in the same way. The nbf, exp and maxAge guards are all lost at once and without a word.',
+    action: "VerifyClockTolerance()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "MissingNameResolvesToUndefined",
-    property:
-      "a placeholder that the caller values object does not hold resolves to undefined, whatever its name",
+    invariant: "ExpiredTokenIsRejected",
+    property: "Always(ExpiredTokenIsRejected)",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE
 
-State 2: <Resolve>
+State 2: <VerifyClockTolerance>
 /\ tested = TRUE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE`,
     states: 2,
     bundle: "node",
-    entry: "src/index.ts",
+    entry: "index.js",
+    dependencies: [
+      "jws@4.0.1",
+      "lodash.includes@4.3.0",
+      "lodash.isboolean@3.0.3",
+      "lodash.isinteger@4.0.4",
+      "lodash.isnumber@3.0.3",
+      "lodash.isplainobject@4.0.6",
+      "lodash.isstring@4.0.1",
+      "lodash.once@4.1.1",
+      "ms@2.1.3",
+      "semver@7.8.6",
+    ],
     model: `import { outputs } from "./outputs.ts";
 
 let tested = false;
@@ -297872,72 +297882,462 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const Resolve = () => {
+export const VerifyClockTolerance = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const MissingNameResolvesToUndefined = () =>
+export const ExpiredTokenIsRejected = () =>
   !tested || (!leaked && fixed && controls);
 `,
-    record: `async function main() {
-  const mod = await import('./module.js')
-  const ns = mod && mod.default ? mod.default : mod
-  const toPositional = ns.toPositional || (ns.default && ns.default.toPositional)
-  const hostile = toPositional('select :constructor as x', {})
-  const inherited = toPositional('select :hasOwnProperty as x', {})
-  const leaked =
-    hostile.values.length === 1 &&
-    hostile.values[0] === Object &&
-    inherited.values.length === 1 &&
-    inherited.values[0] === Object.prototype.hasOwnProperty
-  const fixed =
-    hostile.values.length === 1 &&
-    hostile.values[0] === undefined &&
-    inherited.values.length === 1 &&
-    inherited.values[0] === undefined
-  const own = toPositional('select :toString as x', { toString: 'own' })
-  const missing = toPositional('select :missing as x', {})
-  const ordinary = toPositional('select :id, :name', { id: 7, name: 'ana' })
-  const positional = toPositional('select ?, ?', ['a', 'b'])
-  const controls =
-    own.values[0] === 'own' &&
-    missing.values.length === 1 &&
-    missing.values[0] === undefined &&
-    ordinary.sql === 'select ?, ?' &&
-    ordinary.values[0] === 7 &&
-    ordinary.values[1] === 'ana' &&
-    positional.values[0] === 'a' &&
-    positional.values[1] === 'b'
-  console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }))
-}
-main()
-`,
-    patch: `diff --git a/src/to-positional.ts b/src/to-positional.ts
-index b8aa7fd..e6489ad 100644
---- a/src/to-positional.ts
-+++ b/src/to-positional.ts
-@@ -19,2 +19,3 @@ import { charCode } from './scanning/characters.js';
- import { executableOpenersScanned } from './scanning/sql-context.js';
-+import { hasOwnProperty } from './value-kinds.js';
+    record: `const run = async () => {
+  const crypto = await import('node:crypto');
+  const mod = await import('./module.js');
+  const jwt = mod.default || mod;
+
+  const secret = 'proof-secret';
+  const clockTimestamp = 1000000;
+  const expiredExp = 900000;
+  const futureNbf = 1100000;
+
+  const craft = (payload) => {
+    const header = Buffer.from(JSON.stringify({alg: 'HS256', typ: 'JWT'})).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const signature = crypto.createHmac('sha256', secret).update(header + '.' + body).digest('base64url');
+    return header + '.' + body + '.' + signature;
+  };
+
+  const attempt = (token, options) => {
+    try {
+      return {isAccepted: true, name: null, payload: jwt.verify(token, secret, options)};
+    } catch (error) {
+      return {isAccepted: false, name: error.name, payload: null};
+    }
+  };
+
+  const expiredToken = craft({sub: 'user', exp: expiredExp});
+  const futureToken = craft({sub: 'user', nbf: futureNbf});
+
+  const stringToleranceOnExpired = attempt(expiredToken, {clockTimestamp: clockTimestamp, clockTolerance: '5'});
+  const stringToleranceOnFuture = attempt(futureToken, {clockTimestamp: clockTimestamp, clockTolerance: '5'});
+
+  const leaked = stringToleranceOnExpired.isAccepted || stringToleranceOnFuture.isAccepted;
+  const fixed = !stringToleranceOnExpired.isAccepted && stringToleranceOnExpired.name === 'JsonWebTokenError'
+    && !stringToleranceOnFuture.isAccepted && stringToleranceOnFuture.name === 'JsonWebTokenError';
+
+  const freshToken = craft({sub: 'user', exp: clockTimestamp + 1});
+  const noTolerance = attempt(expiredToken, {clockTimestamp: clockTimestamp});
+  const numericTolerance = attempt(expiredToken, {clockTimestamp: clockTimestamp, clockTolerance: 5});
+  const wideTolerance = attempt(expiredToken, {clockTimestamp: clockTimestamp, clockTolerance: 200000});
+  const futureNumericTolerance = attempt(futureToken, {clockTimestamp: clockTimestamp, clockTolerance: 5});
+
+  const controls = attempt(freshToken, {clockTimestamp: clockTimestamp}).isAccepted
+    && !noTolerance.isAccepted && noTolerance.name === 'TokenExpiredError'
+    && !numericTolerance.isAccepted && numericTolerance.name === 'TokenExpiredError'
+    && wideTolerance.isAccepted
+    && !futureNumericTolerance.isAccepted && futureNumericTolerance.name === 'NotBeforeError';
+
+  console.log(JSON.stringify({leaked: leaked, fixed: fixed, controls: controls}));
+};
+
+run();`,
+    patch: `diff --git a/verify.js b/verify.js
+index cdbfdc4..576270e 100644
+--- a/verify.js
++++ b/verify.js
+@@ -56,2 +56,6 @@ module.exports = function (jwtString, secretOrPublicKey, options, callback) {
  
-@@ -90,6 +91,12 @@ export const toPositional = (
- 
-+    const name = isQuestionMark
-+      ? undefined
-+      : sql.slice(position + 1, placeholderEnd);
++  if (options.clockTolerance !== undefined && (typeof options.clockTolerance !== 'number' || !Number.isFinite(options.clockTolerance))) {
++    return done(new JsonWebTokenError('clockTolerance must be a finite number of seconds'));
++  }
 +
-     positionalValues.push(
--      isQuestionMark
-+      name === undefined
-         ? valuesByName[questionMarks++]
--        : valuesByName[sql.slice(position + 1, placeholderEnd)]
-+        : hasOwnProperty.call(valuesByName, name)
-+          ? valuesByName[name]
-+          : undefined
-     );
+   const clockTimestamp = options.clockTimestamp || Math.floor(Date.now() / 1000);
+`,
+  },
+  {
+    name: "critical-header-ignored",
+    version: "9.0.3",
+    file: "verify.js",
+    line: 170,
+    project: "auth0/node-jsonwebtoken",
+    slug: "critical-header-ignored",
+    title:
+      "verify ignores the crit header and accepts tokens whose extension it does not understand",
+    summary:
+      "RFC 7515 section 4.1.11 says a JWS whose crit list names an extension the recipient does not understand must be rejected, and verify never reads the field, though the library understands no extension at all. A signer that binds a token to header parameters through crit, for example a proof-of-possession key id, gets no enforcement from a jsonwebtoken verifier, so a token the signer required to be checked is accepted. No CVE covers 9.0.3.",
+    example:
+      "const jwt = require('jsonwebtoken');\nconst crypto = require('crypto');\n\nconst header = { alg: 'HS256', typ: 'JWT', crit: ['x-tenant-binding'], 'x-tenant-binding': 'tenant-a' };\nconst encode = function (value) { return Buffer.from(JSON.stringify(value)).toString('base64url'); };\nconst input = encode(header) + '.' + encode({ sub: 'admin' });\nconst token = input + '.' + crypto.createHmac('sha256', 'secret').update(input).digest('base64url');\n\njwt.verify(token, 'secret');\n// { sub: 'admin' }   <- accepted, though the declared parameter is never read",
+    cause:
+      "verify.js parses the JOSE header at :76 and reads only alg, typ and kid from it. crit is never consulted, and no extension header is implemented, so no listed parameter can ever be supported. The check belongs after the signature guard at :170 and before the payload at :174 is trusted, since crit is a condition the signer places on the whole token: with the b64 encoding of RFC 7797 the same silence makes the payload read under rules the signer did not declare.",
+    action: "VerifyCriticalHeader()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "UnsupportedCriticalHeaderIsRejected",
+    property: "Always(UnsupportedCriticalHeaderIsRejected)",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <VerifyCriticalHeader>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "jws@4.0.1",
+      "lodash.includes@4.3.0",
+      "lodash.isboolean@3.0.3",
+      "lodash.isinteger@4.0.4",
+      "lodash.isnumber@3.0.3",
+      "lodash.isplainobject@4.0.6",
+      "lodash.isstring@4.0.1",
+      "lodash.once@4.1.1",
+      "ms@2.1.3",
+      "semver@7.8.6",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const VerifyCriticalHeader = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const UnsupportedCriticalHeaderIsRejected = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `const run = async () => {
+  const crypto = await import('node:crypto');
+  const mod = await import('./module.js');
+  const jwt = mod.default || mod;
+
+  const secret = 'proof-secret';
+
+  const craft = (header, payload, key) => {
+    const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url');
+    const encodedBody = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const signature = crypto.createHmac('sha256', key).update(encodedHeader + '.' + encodedBody).digest('base64url');
+    return encodedHeader + '.' + encodedBody + '.' + signature;
+  };
+
+  const attempt = (token, key) => {
+    try {
+      return {isAccepted: true, name: null, payload: jwt.verify(token, key)};
+    } catch (error) {
+      return {isAccepted: false, name: error.name};
+    }
+  };
+
+  const critHeader = {alg: 'HS256', typ: 'JWT', crit: ['x-tenant-binding'], 'x-tenant-binding': 'tenant-a'};
+  const plainHeader = {alg: 'HS256', typ: 'JWT'};
+
+  const critToken = craft(critHeader, {sub: 'admin', tenant: 'tenant-b'}, secret);
+  const plainToken = craft(plainHeader, {sub: 'admin'}, secret);
+  const tampered = critToken.split('.')[0] + '.' + Buffer.from(JSON.stringify({sub: 'root'})).toString('base64url') + '.' + critToken.split('.')[2];
+
+  const withCrit = attempt(critToken, secret);
+  const leaked = withCrit.isAccepted;
+  const fixed = !withCrit.isAccepted && withCrit.name === 'JsonWebTokenError';
+
+  const plainAccepted = attempt(plainToken, secret);
+  const controls = plainAccepted.isAccepted === true && plainAccepted.payload.sub === 'admin'
+    && attempt(plainToken, 'not-the-secret').isAccepted === false
+    && attempt(tampered, secret).isAccepted === false
+    && attempt(critToken, 'not-the-secret').isAccepted === false;
+
+  console.log(JSON.stringify({leaked: leaked, fixed: fixed, controls: controls}));
+};
+
+run();`,
+    patch: `diff --git a/verify.js b/verify.js
+index cdbfdc4..66203c2 100644
+--- a/verify.js
++++ b/verify.js
+@@ -173,2 +173,9 @@ module.exports = function (jwtString, secretOrPublicKey, options, callback) {
+ 
++    if (header.crit !== undefined) {
++      if (!Array.isArray(header.crit) || header.crit.length === 0) {
++        return done(new JsonWebTokenError('"crit" header must be a non-empty array of header parameter names'));
++      }
++      return done(new JsonWebTokenError('critical header parameter "' + header.crit[0] + '" is not understood'));
++    }
++
+     const payload = decodedToken.payload;
+`,
+  },
+  {
+    name: "empty-hmac-secret",
+    version: "9.0.3",
+    file: "verify.js",
+    line: 112,
+    project: "auth0/node-jsonwebtoken",
+    slug: "empty-hmac-secret",
+    title: "verify and sign accept a zero-length HMAC secret from a Buffer or a KeyObject",
+    summary:
+      'An empty string secret is refused with "secret or public key must be provided", but a zero-length Buffer, or the secret KeyObject made from one, is truthy and passes the same guard, so tokens are signed and verified with an empty HMAC key. That key is then public knowledge, and anyone can mint tokens for a service that read an empty file or decoded an unset variable. No CVE covers 9.0.3.',
+    example:
+      "const jwt = require('jsonwebtoken');\n\nconst secret = Buffer.alloc(0);      // e.g. fs.readFileSync of an empty file\n\njwt.sign({ sub: 'admin' }, secret);  // signs with an empty HMAC key\njwt.verify(jwt.sign({ sub: 'admin' }, secret), secret);\n// { sub: 'admin', iat: 1797390184 }   <- accepted\n\njwt.verify(jwt.sign({ sub: 'admin' }, secret), '');\n// JsonWebTokenError: secret or public key must be provided",
+    cause:
+      'verify.js:108 and :112 test the resolved key for truthiness, which rejects "" and admits Buffer.alloc(0); the buffer then reaches :125, createSecretKey accepts it, and the KeyObject keeps a key of size 0. sign.js:110 and :119 repeat both steps. HS256 has no minimum key length, so crypto.createHmac runs on an empty key whose value every reader of the source can compute. The guard that refuses an empty string and the conversion that accepts an empty buffer contradict each other.',
+    action: "VerifyEmptySecret()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "EmptySecretIsRejected",
+    property: "Always(EmptySecretIsRejected)",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <VerifyEmptySecret>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "jws@4.0.1",
+      "lodash.includes@4.3.0",
+      "lodash.isboolean@3.0.3",
+      "lodash.isinteger@4.0.4",
+      "lodash.isnumber@3.0.3",
+      "lodash.isplainobject@4.0.6",
+      "lodash.isstring@4.0.1",
+      "lodash.once@4.1.1",
+      "ms@2.1.3",
+      "semver@7.8.6",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const VerifyEmptySecret = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const EmptySecretIsRejected = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `const run = async () => {
+  const crypto = await import('node:crypto');
+  const mod = await import('./module.js');
+  const jwt = mod.default || mod;
+
+  const emptySecret = Buffer.alloc(0);
+  const emptyKeyObject = crypto.createSecretKey(Buffer.alloc(0));
+
+  const craft = (key, payload) => {
+    const header = Buffer.from(JSON.stringify({alg: 'HS256', typ: 'JWT'})).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const signature = crypto.createHmac('sha256', key).update(header + '.' + body).digest('base64url');
+    return header + '.' + body + '.' + signature;
+  };
+
+  const attemptVerify = (token, key) => {
+    try {
+      return {isAccepted: true, name: null, payload: jwt.verify(token, key)};
+    } catch (error) {
+      return {isAccepted: false, name: error.name};
+    }
+  };
+
+  const attemptSign = (key) => {
+    try {
+      jwt.sign({sub: 'admin'}, key);
+      return {isAccepted: true, name: null};
+    } catch (error) {
+      return {isAccepted: false, name: error.name};
+    }
+  };
+
+  const emptyToken = craft(emptySecret, {sub: 'admin'});
+
+  const verifyBuffer = attemptVerify(emptyToken, emptySecret);
+  const verifyKeyObject = attemptVerify(emptyToken, emptyKeyObject);
+  const signBuffer = attemptSign(emptySecret);
+
+  const leaked = verifyBuffer.isAccepted && verifyKeyObject.isAccepted && signBuffer.isAccepted;
+  const fixed = !verifyBuffer.isAccepted && verifyBuffer.name === 'JsonWebTokenError'
+    && !verifyKeyObject.isAccepted && verifyKeyObject.name === 'JsonWebTokenError'
+    && !signBuffer.isAccepted;
+
+  const emptyStringVerify = attemptVerify(emptyToken, '');
+  const wrongKeyVerify = attemptVerify(emptyToken, 'not-the-secret');
+  const goodToken = craft('k', {sub: 'admin'});
+
+  const controls = !emptyStringVerify.isAccepted && emptyStringVerify.name === 'JsonWebTokenError'
+    && !wrongKeyVerify.isAccepted && wrongKeyVerify.name === 'JsonWebTokenError'
+    && attemptVerify(goodToken, 'k').isAccepted === true
+    && attemptVerify(goodToken, 'z').isAccepted === false
+    && attemptVerify(goodToken, Buffer.from('k')).isAccepted === true
+    && attemptSign('k').isAccepted === true;
+
+  console.log(JSON.stringify({leaked: leaked, fixed: fixed, controls: controls}));
+};
+
+run();`,
+    patch: `diff --git a/sign.js b/sign.js
+index 82bf526..285eb34 100644
+--- a/sign.js
++++ b/sign.js
+@@ -125,2 +125,6 @@ module.exports = function (payload, secretOrPrivateKey, options, callback) {
+ 
++  if (secretOrPrivateKey != null && secretOrPrivateKey.type === 'secret' && secretOrPrivateKey.symmetricKeySize === 0) {
++    return failure(new Error('secretOrPrivateKey must have a value'));
++  }
++
+   if (header.alg.startsWith('HS') && secretOrPrivateKey.type !== 'secret') {
+diff --git a/verify.js b/verify.js
+index cdbfdc4..bcc2097 100644
+--- a/verify.js
++++ b/verify.js
+@@ -131,2 +131,6 @@ module.exports = function (jwtString, secretOrPublicKey, options, callback) {
+ 
++    if (secretOrPublicKey != null && secretOrPublicKey.type === 'secret' && secretOrPublicKey.symmetricKeySize === 0) {
++      return done(new JsonWebTokenError('secret or public key must be provided'));
++    }
++
+     if (!options.algorithms) {
+`,
+  },
+  {
+    name: "comment-json-proto-property",
+    version: "5.0.0",
+    file: "src/parse.js",
+    line: 361,
+    project: "kaelzhang/node-comment-json",
+    slug: "comment-json-proto-key",
+    title: "comment-json drops a property named __proto__ from the document it parses",
+    summary:
+      "parse_object stores each property with obj[name] = value, so the name __proto__ reaches the prototype setter on Object.prototype instead of adding a key. A primitive value is discarded and an object value becomes the prototype of the returned document, so the property is missing from the result and stringify writes the document back without it. No CVE covers 5.0.0.",
+    example:
+      'parse(\'{"__proto__": 1, "a": 2}\') returns an object whose only key is a, and stringify of that object returns \'{"a":2}\'. parse(\'{"__proto__": {"x": 1}}\') returns an object with no own keys whose prototype is the parsed object. After the patch both results keep __proto__ as an own property, and stringify returns \'{"__proto__":1,"a":2}\' and \'{"__proto__":{"x":1}}\'.',
+    cause:
+      "parse_object creates the result with {} and assigns each parsed property with obj[name] = transform(name, walk()). Object.prototype defines __proto__ as an accessor, so that assignment sets the prototype when the value is an object and does nothing when the value is a primitive. Object.defineProperty writes an own data property instead, which is what JSON.parse does.",
+    action: "ParseProtoKey()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "KeepsProtoKey",
+    property:
+      "parse returns every property of the document as an own property of the result, including one named __proto__, and stringify writes each of them back.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseProtoKey>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["array-timsort@1.0.3", "esprima@4.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseProtoKey = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const KeepsProtoKey = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import * as namespace from './module.js';
+
+const commentJson = namespace.parse ? namespace : namespace.default;
+
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const isPlain = (object) => Object.getPrototypeOf(object) === Object.prototype;
+
+const scalar = commentJson.parse('{"__proto__": 1, "a": 2}');
+const nested = commentJson.parse('{"__proto__": {"x": 1}}');
+const inner = commentJson.parse('{"o": {"__proto__": 1}}');
+
+const leaked =
+	!hasOwn(scalar, '__proto__') ||
+	scalar['__proto__'] !== 1 ||
+	!hasOwn(nested, '__proto__') ||
+	nested.x !== undefined ||
+	!hasOwn(inner.o, '__proto__');
+
+const fixed =
+	hasOwn(scalar, '__proto__') &&
+	scalar['__proto__'] === 1 &&
+	isPlain(scalar) &&
+	Object.keys(scalar).length === 2 &&
+	JSON.stringify(scalar) === '{"__proto__":1,"a":2}' &&
+	hasOwn(nested, '__proto__') &&
+	nested['__proto__'].x === 1 &&
+	nested.x === undefined &&
+	isPlain(nested) &&
+	JSON.stringify(nested) === '{"__proto__":{"x":1}}' &&
+	hasOwn(inner.o, '__proto__') &&
+	inner.o['__proto__'] === 1 &&
+	commentJson.stringify(scalar, null, 2) === '{\\n  "__proto__": 1,\\n  "a": 2\\n}';
+
+const controls =
+	JSON.stringify(commentJson.parse('{"a": 1, "b": [1, 2]}')) === '{"a":1,"b":[1,2]}' &&
+	isPlain(commentJson.parse('{"a": 1}')) &&
+	hasOwn(commentJson.parse('{"constructor": 1}'), 'constructor') &&
+	commentJson.parse('{"a": 1, "a": 2}').a === 2 &&
+	commentJson.stringify(commentJson.parse('{\\n  // keep\\n  "a": 1\\n}'), null, 2) === '{\\n  // keep\\n  "a": 1\\n}' &&
+	commentJson.stringify(commentJson.parse('{"q": "a\\\\"b"}')) === '{"q":"a\\\\"b"}';
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+`,
+    patch: `diff --git a/src/parse.js b/src/parse.js
+index 00c50cb..10921af 100644
+--- a/src/parse.js
++++ b/src/parse.js
+@@ -358,7 +358,12 @@ const parse_object = () => {
+     next()
+     parse_comments(PREFIX_AFTER_COLON)
+ 
+-    obj[name] = transform(name, walk())
++    const value = transform(name, walk())
++    if (name === '__proto__') {
++      Object.defineProperty(obj, name, {value, writable: true, enumerable: true, configurable: true})
++    } else {
++      obj[name] = value
++    }
+     parse_comments()
+   }
+ 
 `,
   },
 ];
