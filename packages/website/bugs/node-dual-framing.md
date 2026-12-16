@@ -56,9 +56,38 @@ Real clients disagree on the pair, which is why the boundary matters:
 
 An intermediary that prefers `Content-Length` reframes the leftover bytes as a new message, which is request smuggling in the request direction and response splitting in the response direction. The RFC puts the reconciliation on the intermediary, so a proxy that does not reconcile the pair frames the message the wrong way. A hop from Node to Node does not get that far: it fails outright.
 
-Next.js never emits the pair itself. A route handler that returns `new Response("hello", { headers: { "Content-Length": "5" } })` comes back as `Transfer-Encoding: chunked` with no `Content-Length`, so the trigger is a `node:http` app that writes its own headers, such as one forwarding an upstream's header object.
+## Whose bytes they become
 
-Measured on Node v26.15.0 (llhttp 9.5.0, tag `v26.15.0`), with no flags. `undici` neither emits both headers nor accepts a response that has both.
+A proxy pools one connection to the app and serves every user from it, so the leftover bytes are read as the start of the **next user's** response. `audit/repro/node-cross-principal.mjs` builds the smallest version of that: an app whose first response declares a forwarded 9-byte `Content-Length` on a 25-byte body, and an intermediary that prefers `Content-Length` and keeps one upstream connection.
+
+```console
+$ node audit/repro/node-cross-principal.mjs
+node v26.13.1, llhttp 9.4.4
+
+$ # the app answers /a with Content-Length only
+  upstream /a: the proxy read Content-Length: 24 and sent "ALICE-SESSION-TOKEN-4242"
+  upstream /b: the proxy read Content-Length: 11 and sent "BOB-PROFILE"
+  user A asks /a: HTTP/1.1 200 OK
+    body "ALICE-SESSION-TOKEN-4242"
+  user B asks /b: HTTP/1.1 200 OK
+    body "BOB-PROFILE"
+  verdict: B got its own body
+
+$ # the app answers /a with Content-Length and Transfer-Encoding
+  upstream /a: the proxy read Content-Length: 9 and sent "18\r\nALICE"
+  upstream /b: the proxy expected a status line and read "-SESSION-TOKEN-4242\r\n0\r\n\r\n"
+  user A asks /a: HTTP/1.1 200 OK
+    body "18\r\nALICE"
+  user B asks /b: HTTP/1.1 502 Bad Gateway
+    body "-SESSION-TOKEN-4242\r\n0\r\n\r\n"
+  verdict: B never saw its own body, and A's token reached B
+```
+
+The first run is the control: with one framing header, A and B both get their own body. The second is the bug. A's body arrives with the chunk header still on it (`18\r\nALICE`), and the 23 bytes A left behind — `-SESSION-TOKEN-4242` and the terminator — are read as the head of B's response. B's client gets `502` instead of its profile, and the error body contains A's token. One bug, three impacts, and the third party is a different user.
+
+That is what the pair costs when an app writes its own headers: the app's own response is corrupted, and every later user on the pool either fails or reads the previous user's bytes. Measured on Node v26.13.1 (llhttp 9.4.4) with no flags; `undici` neither emits both headers nor accepts a response that has both, which is why a Node-only hop fails closed instead.
+
+Next.js never emits the pair itself. A route handler that returns `new Response("hello", { headers: { "Content-Length": "5" } })` comes back as `Transfer-Encoding: chunked` with no `Content-Length`, so the trigger is a `node:http` app that writes its own headers, such as one forwarding an upstream's header object.
 
 ## The model
 
