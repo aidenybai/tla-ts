@@ -1819,12 +1819,25 @@ export const parse = (
     isAt("(", 1) && hasNonfixComma()
       ? attempt(() =>
           withBracketLayout((): Expression => {
+            const start = cursor;
             advance();
             advance();
             const left = parseExpression();
             expect(",");
             const right = parseExpression();
+            const end = cursor - 1;
             expect(")");
+            if (token.text === "\\X") {
+              const product = getInfixApplication(
+                token,
+                left,
+                right,
+                !parenthesizedRanges.has(left),
+                end,
+              );
+              setRange(product.location, start, end);
+              return product;
+            }
             return {
               kind: "Apply",
               operator: token.text,

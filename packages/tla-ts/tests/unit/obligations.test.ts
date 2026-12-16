@@ -8,6 +8,24 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("uses the same product grouping for nonfix and infix operators", () => {
+    expect(
+      getTexts(String.raw`THEOREM \X({0}, {1}) \times {2} OBVIOUS
+THEOREM \times({0} \X {1}, {2}) OBVIOUS
+THEOREM \times(({0} \X {1}), {2}) OBVIOUS
+THEOREM \X(\X({0}, {1}), {2}) OBVIOUS
+THEOREM (\X({0}, {1})) \times {2} OBVIOUS
+THEOREM \X({0}, {1})[1] OBVIOUS`),
+    ).toEqual([
+      "{0} \\X {1} \\X {2}\n",
+      "{0} \\X {1} \\X {2}\n",
+      "({0} \\X {1}) \\X {2}\n",
+      "{0} \\X {1} \\X {2}\n",
+      "({0} \\X {1}) \\X {2}\n",
+      "({0} \\X {1})[1]\n",
+    ]);
+  });
+
   it("keeps a bulleted conjunction together when the next operator is inline", () => {
     expect(
       getTexts(String.raw`THEOREM    /\ TRUE
