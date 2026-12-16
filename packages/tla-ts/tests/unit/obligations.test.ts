@@ -8,6 +8,27 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("reads keyword fields in records, record sets, selections and updates", () => {
+    expect(
+      getTexts(`THEOREM [TRUE |-> 1, THEOREM |-> 2].THEOREM = 2 OBVIOUS
+THEOREM [CASE : {1}, FALSE : {2}] = {} OBVIOUS
+THEOREM [ [LET |-> 2] EXCEPT !.LET = 1].LET = 1 OBVIOUS`),
+    ).toEqual([
+      "[TRUE |-> 1, THEOREM |-> 2].THEOREM = 2\n",
+      "[CASE : {1}, FALSE : {2}] = {}\n",
+      "[[LET |-> 2] EXCEPT !.LET = 1].LET = 1\n",
+    ]);
+  });
+
+  it.each(["[_ |-> 1]", "r._", "[r EXCEPT !._ = 0]"])(
+    "rejects the placeholder as a field name in %s",
+    (expression) => {
+      expect(() => getTexts(`CONSTANT r\nTHEOREM ${expression} = r OBVIOUS`)).toThrow(
+        'Could not parse "M.tla" successfully.',
+      );
+    },
+  );
+
   it("prints binary, octal and hexadecimal literals in decimal", () => {
     expect(
       getTexts(

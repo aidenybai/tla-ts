@@ -709,11 +709,12 @@ export const parse = (
   };
 
   // Deviation from SANY: TLAplusParser#belchDEF reads a field named THEOREM, AXIOM, DOMAIN or a like keyword as that keyword, so SANY rejects the definition after it.
-  const isFieldName = (token: Token) =>
-    (token.kind === "Identifier" ||
-      token.kind === "Keyword" ||
-      (token.kind === "Operator" && token.text === "_")) &&
-    !isTlapmKeyword(token);
+  const isFieldName = (token: Token) => {
+    if (token.kind === "Identifier") return true;
+    if (token.kind !== "Keyword")
+      return !isTlapm && token.kind === "Operator" && token.text === "_";
+    return !isTlapm || (!TLAPM_PUNCTUATION.has(token.text) && !PREFIX_PRECEDENCE.has(token.text));
+  };
 
   const isAt = (text: string, offset = 0) => {
     const token = peek(offset);
@@ -809,7 +810,7 @@ export const parse = (
 
   let isKeywordModuleName = false;
   const expectModuleName = () => {
-    if (peek().kind === "Identifier" || !isFieldName(peek())) return expectIdentifier();
+    if (isTlapm || peek().kind === "Identifier" || !isFieldName(peek())) return expectIdentifier();
     isKeywordModuleName = true;
     return advance().text;
   };
@@ -1124,25 +1125,27 @@ export const parse = (
   const parseBracket = (start: Token): Expression =>
     withBracketLayout(() => {
       const location = getLocation(start);
-      const isIdentifier = peek().kind === "Identifier";
-      const isRecord = isAt("|->", 1) && (isIdentifier || isFieldName(peek()));
-      if (isRecord || (isIdentifier && isAt(":", 1))) {
-        const kind = isRecord ? "Record" : "RecordSet";
-        const parseField = (readName: () => string) => {
+      const isRecord = isAt("|->", 1);
+      if (
+        (isRecord || isAt(":", 1)) &&
+        (isRecord || isTlapm ? isFieldName(peek()) : peek().kind === "Identifier")
+      ) {
+        const first = cursor;
+        const fields = parseSeparated(() => {
           const fieldStart = cursor;
-          const fieldLocation = getLocation(peek());
-          const name = readName();
+          const token = peek();
+          const fieldLocation = getLocation(token);
+          const isIdentifierRequired = isTlapm
+            ? !isFieldName(token)
+            : fieldStart !== first || token.kind === "Identifier";
+          const name = isIdentifierRequired ? expectIdentifier() : advance().text;
           openModules[openModules.length - 1].recordFields.push(name);
           setRange(fieldLocation, fieldStart);
           expect(isRecord ? "|->" : ":");
           return { name, value: parseExpression(), location: fieldLocation };
-        };
-        const fields = [
-          parseField(() => (isIdentifier ? expectIdentifier() : advance().text)),
-          ...(accept(",") ? parseSeparated(() => parseField(expectIdentifier)) : []),
-        ];
+        });
         expect("]");
-        return { kind, fields, location };
+        return { kind: isRecord ? "Record" : "RecordSet", fields, location };
       }
       if (isTlapm ? isBoundAhead() : isFunctionConstructorAhead()) {
         const checkpoint = cursor;
@@ -2775,7 +2778,7 @@ export const parse = (
     const moduleStart = cursor;
     const location = getLocation(expect("----"));
     expect("MODULE");
-    const name = expectModuleName();
+    const name = isTlapm && isFieldName(peek()) ? advance().text : expectModuleName();
     expect("----");
     const module: Module = {
       name,
