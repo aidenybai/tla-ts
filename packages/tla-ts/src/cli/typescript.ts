@@ -1,5 +1,4 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
-import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
 import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
@@ -16,7 +15,7 @@ import {
   UNSETTLED_AWAIT_EXIT_CODE,
   UNSETTLED_AWAIT_WARNING,
 } from "../exit-codes";
-import { getJsTlaRuntime } from "../compile";
+import { getJsTlaRuntime, type CompiledSpec } from "../compile";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -31,25 +30,15 @@ import { printCode } from "../typescript/spec/code-tree";
 import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
-import type { JsTlaSpec } from "../typescript/spec/compile";
-import type { Value } from "../values";
 import type { ExportCounts } from "../typescript/spec/frame";
+import type { ServiceVariables } from "../typescript/spec/linearize";
 
 interface NodeWarning {
   message: string;
   code: string | undefined;
 }
 
-export interface LearnedInput {
-  source: string;
-  config: string;
-  loadModule: (name: string) => string | undefined;
-  preparedModules: PreparedModule[];
-  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedInput;
-  answerHost?: (key: Value) => string | undefined;
-}
-
-export interface CompiledInput extends LearnedInput {
+export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   path: string;
   specPath: string;
   isScript: boolean;
@@ -60,6 +49,7 @@ export interface CompiledInput extends LearnedInput {
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
+  serviceVariables?: ServiceVariables;
 }
 
 // The escapes of a TLA+ string literal, which TLC reads and prints.
@@ -535,15 +525,6 @@ const getTypelessWarnings = async (
   );
 };
 
-const getLearned = (learned: JsTlaSpec): LearnedInput => ({
-  source: learned.source,
-  config: learned.config,
-  loadModule: learned.loadModule,
-  preparedModules: learned.preparedModules,
-  learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
-  answerHost: learned.answerHost,
-});
-
 interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
@@ -554,8 +535,7 @@ interface EntryOptions {
 const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
-  const { isScript } = await import("../typescript/context");
-  const { getExportCounts } = await import("../typescript/spec/frame");
+  const { getScriptEntry } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const system = (await import("../typescript/system")).getHostSystem();
   const { getCompiledText, parseFile } = await import("../typescript/program");
@@ -648,42 +628,46 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
-  if (!isScript(sourceFile)) rejectModuleEntry(source, path, system);
-  const model = isScript(sourceFile)
-    ? undefined
-    : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
-        ...options,
+  const script = getScriptEntry(sourceFile);
+  if (script === undefined) rejectModuleEntry(source, path, system);
+  const model =
+    script ??
+    (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
+      ...options,
+      system,
+    });
+  const spec = model.isScript
+    ? compileToJsTla(source, path, runtime, {
+        isModule: true,
+        model: {
+          steps: (files, fileIds) =>
+            getJsTlaScriptSteps(
+              files,
+              files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
+              unsettledText,
+            ),
+          entries: [],
+        },
         system,
-      });
-  const isScriptFile = model === undefined || model.isScript;
-  const spec =
-    model !== undefined && !model.isScript
-      ? model
-      : compileToJsTla(source, path, runtime, {
-          isModule: true,
-          model: {
-            steps: (files, fileIds) =>
-              getJsTlaScriptSteps(
-                files,
-                files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
-                unsettledText,
-              ),
-            entries: [],
-          },
-          system,
-        });
+      })
+    : model;
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    ...getLearned(spec),
-    isScript: isScriptFile,
-    notes: model?.notes ?? [],
+    source: spec.source,
+    config: spec.config,
+    loadModule: spec.loadModule,
+    preparedModules: spec.preparedModules,
+    learnKeys: spec.learnKeys,
+    answerHost: spec.answerHost,
+    isScript: model.isScript,
+    notes: model.notes,
     warnings: await getTypelessWarnings(path, text, spec.typelessModules, system),
-    exportCounts: getExportCounts(sourceFile, model),
-    frame: model?.isScript === false ? model.frame : undefined,
-    exportTables: model?.isScript === false ? model.exportTables : undefined,
-    shownNames: model?.isScript === false ? model.shownNames : undefined,
-    isLowered: model?.isScript === false && model.isLowered,
+    exportCounts: model.exportCounts,
+    frame: model.isScript ? undefined : model.frame,
+    exportTables: model.isScript ? undefined : model.exportTables,
+    shownNames: model.isScript ? undefined : model.shownNames,
+    isLowered: !model.isScript && model.isLowered,
   };
 };
 
@@ -903,12 +887,18 @@ export const compileServiceDirectory = async (
   return {
     path,
     specPath: join(dirname(path), `${model.name}.tla`),
-    ...getLearned(model),
+    source: model.source,
+    config: model.config,
+    loadModule: model.loadModule,
+    preparedModules: model.preparedModules,
+    learnKeys: model.learnKeys,
+    answerHost: model.answerHost,
     isScript: false,
     notes: model.notes,
     frame: model.frame,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
     isLowered: model.isLowered,
+    serviceVariables: model.serviceVariables,
   };
 };

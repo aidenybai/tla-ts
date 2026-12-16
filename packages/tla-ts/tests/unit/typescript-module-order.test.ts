@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
+import { check } from "../../src/parallel";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
 import {
   checkModuleKeys,
@@ -95,6 +96,24 @@ beforeAll(() => {
 });
 
 describe("name a module's definitions the same way in every program", () => {
+  it("looks up the entry path when the file id ends in a printable UTF-16 unit", async () => {
+    const fileName = "math1362.ts";
+    const source = "export const value = 321;\n";
+    const compiled = compileToJsTla(source, fileName, runtime, {
+      isModule: true,
+      system: createMemorySystem(new Map(), { fileName, source }),
+    });
+    const result = await check({
+      ...compiled,
+      source: compiled.source.replace(
+        "====",
+        'ASSUME ProgramHostFilePath(HostEntryFile) = StringUnits("/math1362.ts")\n====',
+      ),
+      workers: 1,
+    });
+    expect(result.status).toBe("success");
+  });
+
   const files = new Map([
     [
       "tax.ts",

@@ -210,7 +210,8 @@ const getLevelOnly = (
             return 2;
           }
           if (builtin === "ENABLED") {
-            if (getLevelOnly(scope, argument, paramsOut) > 2) throw new TlapmBugError();
+            // Deviation from tlapm: SANY gives ENABLED's argument weight zero, even through user-defined operators.
+            if (getLevelOnly(scope, argument, undefined) > 2) throw new TlapmBugError();
             return 1;
           }
           if (builtin === "UNCHANGED") {

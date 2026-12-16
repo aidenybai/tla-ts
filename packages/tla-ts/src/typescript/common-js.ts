@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { isImportOrExport } from "./context";
 import type { ProgramSystem } from "./system";
 
 // The modules that Node builds in, which a specifier names before any package does.
@@ -379,8 +380,6 @@ export const resolveImport = (system: ProgramSystem, specifier: string, fileName
   return found === undefined ? undefined : system.realpath(found);
 };
 
-export const isJavaScriptFile = (fileName: string) => /\.[cm]?js$/.test(fileName);
-
 // A call of the require that Node passes a CommonJS module, with a string.
 const isRequireCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) &&
@@ -420,13 +419,7 @@ export const findPackageDirectory = (system: ProgramSystem, path: string): strin
 };
 
 const hasModuleSyntax = (node: ts.Node): boolean =>
-  ts.isImportDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  (ts.canHaveModifiers(node) &&
-    (ts.getModifiers(node) ?? []).some(
-      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-    )) ||
+  isImportOrExport(node) ||
   (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
   ts.isAwaitExpression(node) ||
   (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||

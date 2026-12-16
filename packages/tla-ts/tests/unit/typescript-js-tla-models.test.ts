@@ -21,6 +21,8 @@ import { runStepsInNode } from "./node-steps";
 
 interface ModelResult {
   status: string;
+  /** The invariant that a violation breaks. */
+  name: string | undefined;
   /** How many canonical forms reused the walk of their step's start, and why the others didn't. */
   reused: number;
   fallbacks: [string, number][];
@@ -43,8 +45,10 @@ const worker = new Worker(
     import(workerData.source + "/typescript/spec/model.ts"),
     import(workerData.source + "/typescript/spec/prepare.ts"),
     import(workerData.source + "/js-tla-canonical.ts"),
-  ]).then(([parallel, values, model, prepare, canonical]) => ({
+    import(workerData.source + "/typescript/spec/linearize.ts"),
+  ]).then(([parallel, values, model, prepare, canonical, linearize]) => ({
     check: parallel.check,
+    createCallGraph: linearize.createCallGraph,
     canonicalCounts: canonical.canonicalCounts,
     formatValue: values.formatValue,
     compileModelToJsTla: model.compileModelToJsTla,
@@ -141,8 +145,10 @@ const worker = new Worker(
       loaded.canonicalCounts.reused = 0;
       loaded.canonicalCounts.full = 0;
       loaded.canonicalCounts.fallbacks.clear();
-      const result = await loaded.check({
+      const callGraph = compiled.serviceVariables && loaded.createCallGraph(compiled.serviceVariables);
+      const checked = await loaded.check({
         ...compiled,
+        stateGraph: callGraph?.stateGraph,
         // ESCanonicalPlain reads the program's types of its suspended calls' captures as ESCanonical does.
         config: isCompared
           ? compiled.config.replace("CONSTANT CodeArgs <- ProgramCodeArgs", "$&\\nCONSTANT PlainCodeArgs <- ProgramCodeArgs")
@@ -161,9 +167,11 @@ const worker = new Worker(
         workers: 1,
         onPrint: () => {},
       });
+      const result = callGraph ? callGraph.getResult(checked) : checked;
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
+        name: result.violation?.name,
         distinct: result.distinctStates,
         generated: result.generatedStates,
         message: result.failure?.message ?? result.violation?.message,
@@ -235,6 +243,14 @@ const SERVICE = join(import.meta.dirname, "../fixtures/typescript/cli/service");
 interface ServiceOptions {
   calls?: number;
   isStrict?: boolean;
+  invariant?: string;
+}
+
+interface NodeRun {
+  seen: string[][];
+  results: string[];
+  status: string;
+  holds?: boolean;
 }
 
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
@@ -599,6 +615,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     copyFileSync(join(SERVICE, "store.ts"), join(directory, "store.ts"));
     const getRuns = (
       cancel: string,
+      invariant: string,
     ) => `import { isCompletedKept, select, update, updateUnless } from "../store.ts";
 export const cancel = async (id: "a") => {
   ${cancel}
@@ -606,13 +623,12 @@ export const cancel = async (id: "a") => {
 export const complete = async (id: "a") => {
   await update(id, "completed");
 };
-export const staysCompleted = () => isCompletedKept();
-`;
+${invariant}`;
     const racing = `const status = await select(id);
   if (status === "completed") throw new Error("The run is already complete");
   await update(id, "cancelling");`;
-    const checkService = (cancel: string, options: ServiceOptions = {}) => {
-      writeFileSync(join(directory, "src", "runs.ts"), getRuns(cancel));
+    const checkRuns = (source: string, options: ServiceOptions = {}) => {
+      writeFileSync(join(directory, "src", "runs.ts"), source);
       return checkModel(
         'export * as runs from "./runs.ts";\n',
         join(directory, "src", "tla-ts-service.ts"),
@@ -623,25 +639,66 @@ export const staysCompleted = () => isCompletedKept();
         options.calls ?? 2,
       );
     };
-    const runInNode = (steps: (["start", string] | ["complete", number])[]) => {
-      const ioUrl = `data:text/javascript,${encodeURIComponent(IO_MODEL)}`;
-      const script = `import { registerHooks } from "node:module";
+    const checkService = (cancel: string, options: ServiceOptions = {}) =>
+      checkRuns(
+        getRuns(
+          cancel,
+          options.invariant ?? "export const staysCompleted = () => isCompletedKept();\n",
+        ),
+        options,
+      );
+    const ioUrl = `data:text/javascript,${encodeURIComponent(IO_MODEL)}`;
+    const runsUrl = pathToFileURL(join(directory, "src", "runs.ts")).href;
+    const runScript = <Result>(body: string): Result =>
+      JSON.parse(
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { registerHooks } from "node:module";
 registerHooks({ resolve: (specifier, context, next) => specifier === "tla-ts:io" ? { url: ${JSON.stringify(ioUrl)}, shortCircuit: true } : next(specifier, context) });
 const io = await import(${JSON.stringify(ioUrl)});
-const runs = await import(${JSON.stringify(pathToFileURL(join(directory, "src", "runs.ts")).href)});
+${body}`,
+          ],
+          { encoding: "utf8" },
+        ).stdout,
+      );
+    const runInNode = (steps: (["start", string] | ["complete", number])[]): NodeRun => {
+      const script = `const runs = await import(${JSON.stringify(runsUrl)});
+const store = await import(${JSON.stringify(pathToFileURL(join(directory, "store.ts")).href)});
 const seen = [];
+const results = [];
 for (const [kind, step] of ${JSON.stringify(steps)}) {
-  if (kind === "start") runs[step]("a").catch(() => {});
+  if (kind === "start") runs[step]("a").then((value) => results.push(\`runs.\${step}("a") returns \${value}\`), (error) => results.push(\`runs.\${step}("a") throws \${error.message}\`));
   else io.complete(step);
   await new Promise((resolve) => setImmediate(resolve));
   seen.push(io.getLabels());
 }
-console.log(JSON.stringify({ seen, holds: runs.staysCompleted() }));`;
-      return JSON.parse(
-        spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" })
-          .stdout,
-      );
+const holds = runs.staysCompleted?.();
+const read = store.select("a");
+io.complete(io.getLabels().length - 1);
+console.log(JSON.stringify({ seen, results, status: await read, holds }));`;
+      return runScript<NodeRun>(script);
     };
+    const getOutcome = (run: NodeRun) => ({ results: run.results.toSorted(), status: run.status });
+    const orders: (["start", string] | ["complete", number])[][] = [
+      [
+        ["start", "cancel"],
+        ["complete", 0],
+        ["complete", 0],
+        ["start", "complete"],
+        ["complete", 0],
+      ],
+      [
+        ["start", "complete"],
+        ["complete", 0],
+        ["start", "cancel"],
+        ["complete", 0],
+      ],
+    ];
+    const getTraceTexts = (labels: string[]) =>
+      `<<${labels.map((label) => JSON.stringify(label)).join(", ")}>>`;
 
     it("finds the trace where cancel reads running, complete writes completed, then cancel writes cancelling", async () => {
       const result = await checkService(racing);
@@ -654,9 +711,7 @@ console.log(JSON.stringify({ seen, holds: runs.staysCompleted() }));`;
         ["update a cancelling"],
         [],
       ];
-      expect(result.trace?.map((state) => state.openRequests)).toEqual(
-        trace.map((labels) => `<<${labels.map((label) => JSON.stringify(label)).join(", ")}>>`),
-      );
+      expect(result.trace?.map((state) => state.openRequests)).toEqual(trace.map(getTraceTexts));
       expect(
         runInNode([
           ["start", "cancel"],
@@ -665,25 +720,139 @@ console.log(JSON.stringify({ seen, holds: runs.staysCompleted() }));`;
           ["complete", 0],
           ["complete", 0],
         ]),
-      ).toEqual({ seen: trace.slice(1), holds: false });
+      ).toEqual({
+        seen: trace.slice(1),
+        results: ['runs.complete("a") returns undefined', 'runs.cancel("a") returns undefined'],
+        status: "cancelling",
+        holds: false,
+      });
+    });
+
+    it("reports the same trace with no invariant, as no order of the calls run one at a time gives its results and state", async () => {
+      const result = await checkService(racing, { invariant: "", calls: 1 });
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      const racingRun = runInNode([
+        ["start", "cancel"],
+        ["start", "complete"],
+        ["complete", 0],
+        ["complete", 0],
+        ["complete", 0],
+      ]);
+      expect(
+        result.trace?.map((state) => [state.openRequests, state.running, state.returned]),
+      ).toEqual(
+        [[], ...racingRun.seen].map((labels, index) => [
+          getTraceTexts(labels),
+          getTraceTexts(
+            [[], ["cancel"], ["cancel", "complete"], ["cancel", "complete"], ["cancel"], []][
+              index
+            ].map((name) => `runs.${name}("a")`),
+          ),
+          getTraceTexts(
+            index === 4 ? [racingRun.results[0]] : index === 5 ? [racingRun.results[1]] : [],
+          ),
+        ]),
+      );
+      expect(getOutcome(racingRun)).toEqual({
+        results: ['runs.cancel("a") returns undefined', 'runs.complete("a") returns undefined'],
+        status: "cancelling",
+      });
+      expect(orders.map((order) => getOutcome(runInNode(order)))).toEqual([
+        {
+          results: ['runs.cancel("a") returns undefined', 'runs.complete("a") returns undefined'],
+          status: "completed",
+        },
+        {
+          results: [
+            'runs.cancel("a") throws The run is already complete',
+            'runs.complete("a") returns undefined',
+          ],
+          status: "completed",
+        },
+      ]);
+    });
+
+    it("passes with no invariant where cancel checks and writes in one request, whose runs each give what an order gives", async () => {
+      expectCounts(
+        await checkService(`await updateUnless(id, "cancelling", "completed");`, {
+          invariant: "",
+          calls: 1,
+        }),
+      ).toEqual(["success", 19, 60]);
+      const sequential = [
+        runInNode([
+          ["start", "cancel"],
+          ["complete", 0],
+          ["start", "complete"],
+          ["complete", 0],
+        ]),
+        runInNode([
+          ["start", "complete"],
+          ["complete", 0],
+          ["start", "cancel"],
+          ["complete", 0],
+        ]),
+      ].map(getOutcome);
+      for (const first of [0, 1]) {
+        expect(sequential).toContainEqual(
+          getOutcome(
+            runInNode([
+              ["start", "cancel"],
+              ["start", "complete"],
+              ["complete", first],
+              ["complete", 0],
+            ]),
+          ),
+        );
+      }
+    });
+
+    it("reports a result that no order of the calls gives while a call still runs", async () => {
+      const result = await checkRuns(`import { request } from "tla-ts:io";
+let isBusy = false;
+export const work = async () => {
+  isBusy = true;
+  await request("work", () => {});
+  isBusy = false;
+};
+export const isWorking = async () => isBusy;
+`);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(result.trace?.map((state) => [state.running, state.returned])).toEqual([
+        ["<<>>", "<<>>"],
+        ['<<"runs.work()">>', "<<>>"],
+        ['<<"runs.work()">>', '<<"runs.isWorking() returns TRUE">>'],
+      ]);
+      expect(
+        runScript(`const concurrent = await import(${JSON.stringify(`${runsUrl}?concurrent`)});
+concurrent.work();
+const whileWorking = await concurrent.isWorking();
+io.complete(0);
+const alone = await (await import(${JSON.stringify(`${runsUrl}?alone`)})).isWorking();
+const after = await import(${JSON.stringify(`${runsUrl}?after`)});
+const working = after.work();
+io.complete(0);
+await working;
+console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
+      ).toEqual([true, false, false]);
     });
 
     it("passes where cancel checks and writes in one request", async () => {
       expectCounts(
         await checkService(`await updateUnless(id, "cancelling", "completed");`),
-      ).toEqual(["success", 57, 211]);
+      ).toEqual(["success", 82, 372]);
     });
 
     it("starts at most the given number of calls of each function at once", async () => {
       expectCounts(await checkService(racing, { calls: 1 })).toEqual([
         "invariant-violation",
-        19,
-        27,
+        23,
+        44,
       ]);
       expectCounts(await checkService(racing, { calls: 2 })).toEqual([
         "invariant-violation",
-        70,
-        126,
+        86,
+        156,
       ]);
     });
 
@@ -1225,6 +1394,44 @@ console.log(JSON.stringify({ seen, holds: runs.staysCompleted() }));`;
       expect(result.message).toContain(
         "tla-ts can't check a model whose states never end: an action counts count on at each step",
       );
+    });
+  });
+
+  describe("stops at a function that returns a boolean and writes state, as both an action and an invariant do", () => {
+    const getSource = (read: string) => `
+      let count = 0;
+      let listener = "none";
+      const untrack = (read: () => number) => {
+        const previous = listener;
+        listener = "untracked";
+        try {
+          return read();
+        } finally {
+          listener = previous;
+        }
+      };
+      export const increment = () => {
+        if (count < 3) count += 1;
+      };
+      export const isSmall = () => ${read} < 2;
+    `;
+
+    it("stops where it restores what it writes", async () => {
+      const result = await checkModel(getSource("untrack(() => count)"));
+      expect(result.status).not.toBe("success");
+      expect(result.message).toContain(
+        "tla-ts can't tell whether isSmall is an action or an invariant: it returns a boolean, as an invariant does, and writes listener, as an action does",
+      );
+    });
+
+    it("finds Node's violation where it writes no state", async () => {
+      const explored = await exploreInNode(getSource("count"), "spec.ts");
+      expect(explored.status).toBe("invariant-violation");
+      expectCounts(await checkModel(getSource("count"))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
     });
   });
 

@@ -558,6 +558,53 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     });
   });
 
+  describe("constructs a class as deep as the construction where it first found it allows", () => {
+    const CLASSES =
+      "export class Leaf {\n  readonly value: 0 | 1;\n  constructor(value: 0 | 1) {\n    this.value = value;\n  }\n}\nexport class Middle {\n  readonly leaf: Leaf;\n  constructor(leaf: Leaf) {\n    this.leaf = leaf;\n  }\n}\nexport class Top {\n  readonly middle: Middle;\n  constructor(middle: Middle) {\n    this.middle = middle;\n  }\n}\n";
+    const getModel = (isTopFirst: boolean, last: number) => {
+      const readMiddle = `export const readMiddle = (middle: Middle) => {\n  if (middle.leaf.value === ${last}) throw new Error("readMiddle");\n  return middle.leaf.value;\n};\n`;
+      const readTop = "export const readTop = (top: Top) => top.middle.leaf.value;\n";
+      return CLASSES + (isTopFirst ? readTop + readMiddle : readMiddle + readTop);
+    };
+    const NOTES = [
+      "tla-ts calls readMiddle with Leaf := new Leaf(value); Middle := new Middle(leaf)",
+      "tla-ts calls no readTop: its parameter top is an instance of a class, whose values tla-ts can't list",
+    ];
+
+    for (const isTopFirst of [false, true]) {
+      const order = isTopFirst ? "readTop" : "readMiddle";
+
+      it(`agrees with Node when ${order} comes first`, () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "chain.ts"), getModel(isTopFirst, 3));
+        expect(runNode(directory, "chain.ts").status).toBe(0);
+        const result = runCli(directory, ["-strictThrows", "chain.ts"]);
+        expect(result.status).toBe(0);
+        for (const note of NOTES) expect(result.stdout).toContain(note);
+        expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      });
+
+      it(`rejects another result when ${order} comes first`, () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "chain.ts"), getModel(isTopFirst, 1));
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            'import { Leaf, Middle, readMiddle } from "./chain.ts"; readMiddle(new Middle(new Leaf(1)));',
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stderr).toContain("Error: readMiddle");
+        const result = runCli(directory, ["-strictThrows", "chain.ts"]);
+        expect(result.status).not.toBe(0);
+        for (const note of NOTES) expect(result.stdout).toContain(note);
+        expect(result.stdout).toContain('"readMiddle throws: readMiddle"');
+      });
+    }
+  });
+
   describe("calls an export only where its argument lists fit in a set", () => {
     const getModel = (last: number) =>
       `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;\ntype Small = 0 | 1 | 2 | 3 | 4;\nexport const pair = (a: Digit, b: Digit) => {\n  if (a === 9 && b === ${last}) throw new Error("pair " + a + b);\n  return a + b;\n};\nexport const triple = (a: Small, b: Small, c: Small) => {\n  throw new Error("triple " + a + b + c);\n};\n`;
@@ -3171,6 +3218,10 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     it.each([
       ["exports.tick = tick;\nexports.isBounded = isBounded;"],
       ["module.exports = { tick, isBounded };"],
+      ["exports.tick = () => 0;\nmodule.exports = { tick, isBounded };\nexports.tick = () => 0;"],
+      [
+        "module.exports.tick = tick;\nexports = {};\nexports.tick = () => 0;\nmodule.exports.isBounded = isBounded;",
+      ],
       ["module.exports = { tick: tick, isBounded: isBounded };"],
       ["exports.tick = () => tick();\nexports.isBounded = isBounded;"],
       ["module.exports = { tick() {\n  tick();\n}, isBounded };"],

@@ -47,6 +47,25 @@ const getOverrideMessages = (cases: string[][]) =>
   );
 
 describe("evaluation errors match TLC", () => {
+  it.each([undefined, 1])(
+    "checks each record field's name before its value with coverage %j",
+    async (coverage) => {
+      const printed: string[] = [];
+      const result = await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == /\\ x = 0\n        /\\ PrintT([first |-> 7, later |-> "v"] \\in [later : 1..2, last : {0}])\n        /\\ PrintT([first |-> "v", later |-> 7] \\in [first : 1..2, last : {0}])\nNext == UNCHANGED x\n====',
+        config: "INIT Init\nNEXT Next",
+        coverage,
+        onPrint: (line) => printed.push(line),
+      });
+      expect(printed).toEqual(["FALSE"]);
+      expect(result.failure?.message).toBe(
+        'Attempted to check if the value:\n"v"\nis in the integer interval 1..2',
+      );
+      expect(result.failure?.trailingOutput).toEqual(["FALSE"]);
+    },
+  );
+
   it.each([
     ['IF "a" :> 1 THEN 1 ELSE 2', "(a function  of the form (d1 :> e1 @@ ... @@ dN :> eN))"],
     [
@@ -1620,6 +1639,121 @@ describe("evaluation errors match TLC", () => {
         },
       });
       expect([result.status, warnings]).toEqual(["success", expectedWarnings]);
+    },
+  );
+
+  it.each([
+    "A == c' = 1 - c /\\ f' = f /\\ UNCHANGED <<b, c, f[3]>>",
+    "U == <<b, c, f[3]>>\nA == c' = 1 - c /\\ f' = f /\\ UNCHANGED U",
+    "A == c' = 1 - c /\\ f' = f /\\ (LET t == <<b, c, f[3]>> IN UNCHANGED t)",
+    "A == c' = 1 - c /\\ f' = f /\\ UNCHANGED <<b, <<b, c, f[3]>>>>",
+    "Keep == UNCHANGED <<b, c, f[3]>>\nA == c' = 1 - c /\\ f' = f /\\ Keep",
+  ])(
+    "evaluates the fairness condition of a step of Next whose UNCHANGED TLC's Tool#enabledUnchanged fails on but its next-state relation doesn't reach: %s",
+    async (action) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES b, c, f\nvars == <<b, c, f>>\nInit == b = 0 /\\ c = 0 /\\ f = <<1, 2>>\n${action}\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to access index 3 of tuple\n<<1, 2>>\nwhich is out of bounds.`,
+      );
+    },
+  );
+
+  it.each([
+    "A == [FALSE]_<<b, f, f[2]>> /\\ c' = 1 - c",
+    "Keep == [FALSE]_<<b, f, f[2]>>\nA == Keep /\\ c' = 1 - c",
+    "A == [FALSE]_<<b, <<f>>, f[2]>> /\\ c' = 1 - c",
+  ])(
+    "evaluates the fairness condition of a step of Next whose [A]_v TLC's Tool#enabledUnchanged fails on: %s",
+    async (action) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES b, c, f\nvars == <<b, c, f>>\nInit == b = 0 /\\ c = 0 /\\ f = <<1, 2>>\n${action}\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.exitCode,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual([
+        expect.stringContaining(
+          "The action formula A appearing in a WF_v(A) or SF_v(A) operator does not specify the primed value of the variable f occurring in the state formula v.\n",
+        ),
+        255,
+        3,
+        2,
+      ]);
+    },
+  );
+
+  it("warns about a changed variable in the fairness condition of a step of Next whose UNCHANGED holds an expression, as TLC's Tool#enabledUnchanged does", async () => {
+    const warnings: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES b, c, f\nvars == <<b, c, f>>\nInit == b = 0 /\\ c = 0 /\\ f = <<1, 2>>\nA == b' = 1 - b /\\ c' = 1 /\\ f' = f /\\ UNCHANGED <<f[1], b>>\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect([result.status, warnings]).toEqual([
+      "liveness-violation",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 6, col 58 to line 6, col 58 of module M",
+      ],
+    ]);
+  });
+
+  it("warns about the changed variable that ENABLED of a fair step reaches first in Tool#enabledUnchanged's order, after the one the step reaches first", async () => {
+    const warnings: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES b, c, e\nvars == <<b, c, e>>\n\nInit == b = 0 /\\ c = 0 /\\ e = 0\nA == b' = 1 - b /\\ c' = 1 - c /\\ UNCHANGED <<e, b, c>>\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect([result.status, warnings]).toEqual([
+      "liveness-violation",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 7, col 49 to line 7, col 49 of module M",
+        "The variable c was changed while it is specified as UNCHANGED at\nline 7, col 52 to line 7, col 52 of module M",
+      ],
+    ]);
+  });
+
+  it.each([
+    [
+      "a step that assigns through a definition whose body is a LET",
+      "Lb == LET k == b IN k\nA == Lb' = 0 /\\ UNCHANGED <<a, <<a, b>>, <<c, b>>>>",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 6, col 37 to line 6, col 37 of module M",
+        "The variable b was changed while it is specified as UNCHANGED at\nline 6, col 47 to line 6, col 47 of module M",
+      ],
+    ],
+    [
+      "a step that assigns a variable after its UNCHANGED",
+      "A == b' = 0 /\\ UNCHANGED <<a, <<a, b>>, <<c, b>>>> /\\ a' = a",
+      [
+        "The variable b was changed while it is specified as UNCHANGED at\nline 5, col 36 to line 5, col 36 of module M",
+        "The variable b was changed while it is specified as UNCHANGED at\nline 5, col 46 to line 5, col 46 of module M",
+      ],
+    ],
+  ])(
+    "warns about the changed variable that ENABLED of a fair step reaches first in Tool#enabledUnchanged's order for %s",
+    async (_title, definitions, expected) => {
+      const warnings: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES a, b, c\nvars == <<a, b, c>>\n${definitions}\nInit == a = 0 /\\ b \\in {0, 1} /\\ c = 0\nNext == A \\/ UNCHANGED vars\nSpec == Init /\\ [][Next]_vars /\\ WF_vars(A)\nProp == <>(c = 1)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "warning") warnings.push(progress.text);
+        },
+      });
+      expect([result.status, warnings]).toEqual(["liveness-violation", expected]);
     },
   );
 
@@ -4361,6 +4495,27 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "[v \\in {Kc1, Ku1, Ka1} |-> 0]",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_1"],
+    ],
+    [
+      "[v \\in {Kc1, Ku1, Ka1}, w \\in {1} |-> 0]",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_1"],
+    ],
+    ["{Kc1, Ku1, Ka1}", ["success", undefined]],
+  ])(
+    "compares the first key of %s with each other key as TLC's FcnRcdValue#sort does",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANTS Kc1, Ku1, Ka1\nVARIABLE x\nInit == x = ${value}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKc1 = c_1\nKu1 = u1\nKa1 = a_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "<<C, D>> # (C :> 1) @@ (D :> 2)",
       "CONSTANTS C = zz D = m3",
       "Attempted to compare an integer with non-integer:\nzz.",
@@ -4676,6 +4831,73 @@ describe("evaluation errors match TLC", () => {
       );
     },
   );
+
+  it.each([
+    "x' = x /\\ PrintT(RandomElement([{} -> {x, FALSE}]))",
+    "x' = x /\\ PrintT(RandomElement([l:Nat, r:{x,FALSE}]))",
+    "x' = x /\\ PrintT(RandomElement(Nat \\X {x,FALSE}))",
+    "x' = x /\\ PrintT(RandomElement([l:[{} -> {x,FALSE}],r:Nat]))",
+    "x' = x /\\ PrintT(RandomElement([{} -> [l:{x, FALSE}]]))",
+  ])("normalizes all components before drawing a random element in %s", async (next) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 0n,
+    });
+    expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+      `${UNEXPECTED_EXCEPTION}${getJavaError(
+        "value.impl.Value tlc2.module.TLC.RandomElement(tlc2.value.impl.Value)",
+        "Attempted to compare boolean FALSE with non-boolean:\n0",
+      )}`,
+      ["error", ["0"], [1, 1, 0, 1], 75],
+    ]);
+  });
+
+  it.each([
+    [
+      "x' = x /\\ PrintT(IsFiniteSet(Permutations(((SUBSET (x..30)) \\X Nat))))",
+      "Attempted to enumerate a set of the form s1 \\X s2 ... \\X sn,\nbut can't enumerate s1:\nNat",
+    ],
+    [
+      "x' = x /\\ PrintT(IsFiniteSet(Permutations(([l:SUBSET (x..30),r:Nat]))))",
+      "Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the `r' field:\nNat",
+    ],
+    [
+      "x' = x /\\ PrintT(IsFiniteSet(Permutations(([Nat -> SUBSET (x..30)]))))",
+      "Attempted to enumerate a set of the form [D -> R],but the domain D:\nNat\ncannot be enumerated.",
+    ],
+  ])(
+    "reports the invalid product component before sizing a power set in %s",
+    async (next, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        `${UNEXPECTED_EXCEPTION}${getJavaError(
+          "value.impl.Value tlc2.module.TLC.Permutations(tlc2.value.impl.Value)",
+          reason,
+        )}`,
+        ["error", ["0"], [1, 1, 0, 1], 75],
+      ]);
+    },
+  );
+
+  it("reports the allocation failure when the permutations cannot fit in a value array", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ PrintT(Cardinality(Permutations(1..12)))\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+      `${UNEXPECTED_EXCEPTION}${getJavaError(
+        "value.impl.Value tlc2.module.TLC.Permutations(tlc2.value.impl.Value)",
+        "Java heap space",
+      )}`,
+      ["error", ["0"], [1, 1, 0, 1], 75],
+    ]);
+  });
 
   it.each([
     "[a : 1..2147483647, b : 1..10]",

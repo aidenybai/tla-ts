@@ -28,7 +28,8 @@ export const LiveCheck = (props: LiveCheckProps) => {
   const worker = jsTlaWorkerContext.useParts();
   const runner = useRun();
   const [view, setView] = useState<View>("typescript");
-  const result = runner.isRunning ? undefined : runner.result;
+  const isRunning = runner.state === "running";
+  const result = isRunning ? undefined : runner.result;
   const search = result?.search;
   const failing = search?.checkedStates.find((state) => state.isFailing);
   const run = () =>
@@ -52,7 +53,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
       onPointerDown={worker.start}
       onFocus={worker.start}
       onKeyDown={(event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !runner.isRunning) run();
+        if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !isRunning) run();
       }}
       className="w-full"
     >
@@ -65,8 +66,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
               value={view}
               onValueChange={(value) => {
                 setView(value === "statechart" ? value : "typescript");
-                if (value === "statechart" && runner.result === undefined && !runner.isRunning)
-                  run();
+                if (value === "statechart" && runner.state === "idle") run();
               }}
               className="mr-1 -ml-1.5 max-sm:justify-self-start"
             >
@@ -79,7 +79,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
               </span>
             )}
           </output>
-          <Code.Run isRunning={runner.isRunning} isDone={result !== undefined} onRun={run} />
+          <Code.Run state={runner.state} onRun={run} />
         </Code.Header>
         {view !== "statechart" && <Code.Content />}
         <div
@@ -88,7 +88,7 @@ export const LiveCheck = (props: LiveCheckProps) => {
         >
           {search === undefined ? (
             <div role="status" className="absolute inset-0 grid place-items-center">
-              {runner.isRunning ? (
+              {isRunning ? (
                 <>
                   <span className="sr-only">Checking…</span>
                   <Spinner className="size-5 text-muted-foreground transition-opacity delay-150 duration-150 ease-out starting:opacity-0" />

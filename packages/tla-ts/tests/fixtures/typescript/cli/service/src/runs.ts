@@ -1,4 +1,4 @@
-import { isCompletedKept, select, update } from "../store.ts";
+import { select, update } from "../store.ts";
 
 export const cancel = async (id: "a") => {
   const status = await select(id);
@@ -9,5 +9,3 @@ export const cancel = async (id: "a") => {
 export const complete = async (id: "a") => {
   await update(id, "completed");
 };
-
-export const staysCompleted = () => isCompletedKept();

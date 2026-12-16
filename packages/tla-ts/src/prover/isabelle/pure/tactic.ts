@@ -115,29 +115,6 @@ export const insertTaggedBrl = <Tagged extends BiresRule>(
 
 const compareTag = (left: { tag: number }, right: { tag: number }) => left.tag - right.tag;
 
-export const orderList = <Item>(items: readonly { tag: number; item: Item }[]): Item[] => {
-  const count = items.length;
-  if (count === 0) return [];
-  if (count === 1) return [items[0].item];
-  const sorted = items.slice();
-  if (count <= 16) {
-    for (let index = 1; index < count; index += 1) {
-      const entry = sorted[index];
-      let position = index;
-      for (; position > 0 && sorted[position - 1].tag > entry.tag; position -= 1)
-        sorted[position] = sorted[position - 1];
-      sorted[position] = entry;
-    }
-  } else {
-    sorted.sort(compareTag);
-  }
-  const result: Item[] = [];
-  for (let index = 0; index < count; index += 1)
-    if (index + 1 === count || sorted[index + 1].tag !== sorted[index].tag)
-      result.push(sorted[index].item);
-  return result;
-};
-
 export const orderTagged = (rules: readonly TaggedRule[]): TaggedRule[] => {
   const count = rules.length;
   if (count <= 1) return count === 0 ? [] : [rules[0]];

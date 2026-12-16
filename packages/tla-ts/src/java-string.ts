@@ -1,4 +1,42 @@
-export const trimJava = (text: string) => text.replace(/^[\0-\x20]+|[\0-\x20]+$/g, "");
+const DECIMAL_DIGIT = /^\p{Nd}$/u;
+
+const getDigitValue = (code: number) => {
+  let zero = code;
+  while (DECIMAL_DIGIT.test(String.fromCharCode(zero - 1))) zero--;
+  return (code - zero) % 10;
+};
+
+export const parseJavaInt = (text: string) => {
+  const isNegative = text[0] === "-";
+  const start = isNegative || text[0] === "+" ? 1 : 0;
+  if (text.length === start) return undefined;
+  const limit = isNegative ? 2 ** 31 : 2 ** 31 - 1;
+  let result = 0;
+  for (let index = start; index < text.length; index++) {
+    if (!DECIMAL_DIGIT.test(text[index])) return undefined;
+    result = result * 10 + getDigitValue(text.charCodeAt(index));
+    if (result > limit) return undefined;
+  }
+  return isNegative && result > 0 ? -result : result;
+};
+
+export const parseJavaLong = (text: string) => {
+  // TLC reads one UTF-16 unit per digit, so supplementary digits are invalid.
+  const digits = text.replace(/\p{Nd}/gu, (digit) =>
+    digit.length === 1 ? String(getDigitValue(digit.charCodeAt(0))) : digit,
+  );
+  if (!/^[+-]?\d+$/.test(digits)) return undefined;
+  const value = BigInt(digits);
+  return BigInt.asIntN(64, value) === value ? value : undefined;
+};
+
+export const trimJava = (text: string) => {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text.charCodeAt(start) <= 0x20) start++;
+  while (start < end && text.charCodeAt(end - 1) <= 0x20) end--;
+  return text.slice(start, end);
+};
 
 const JAVA_DECIMAL = /^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const JAVA_HEXADECIMAL = /^([+-]?)0[xX]([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?[pP]([+-]?\d+)[fFdD]?$/;

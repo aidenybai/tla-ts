@@ -270,6 +270,86 @@
     "commit": "0f5c9095c38db71180a175990c73407db4a0db70"
   },
   {
+    "name": "bezier-js",
+    "repository": "https://github.com/Pomax/bezierjs.git",
+    "commit": "a41f3e08e9724c9973eca0eb5c1304120e72fc70"
+  },
+  {
+    "name": "complex.js",
+    "repository": "https://github.com/rawify/Complex.js.git",
+    "commit": "fe13869913d52939ba5fc23e39fb4b17835e47a9"
+  },
+  {
+    "name": "culori",
+    "repository": "https://github.com/Evercoder/culori.git",
+    "commit": "5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29"
+  },
+  {
+    "name": "d3-chord",
+    "repository": "https://github.com/d3/d3-chord.git",
+    "commit": "487069552ef1c0c21c8b663a0d9f1f13ab9a8041"
+  },
+  {
+    "name": "d3-force",
+    "repository": "https://github.com/d3/d3-force.git",
+    "commit": "6ed9384be17da10b1711a8b01b745948d23751d4"
+  },
+  {
+    "name": "d3-geo",
+    "repository": "https://github.com/d3/d3-geo.git",
+    "commit": "bcfc112de60605429a9e9397109ae4de5b0674fa"
+  },
+  {
+    "name": "d3-interpolate",
+    "repository": "https://github.com/d3/d3-interpolate.git",
+    "commit": "979398cca6a94144d4fa5ba17ccae3fcb123163a"
+  },
+  {
+    "name": "d3-path",
+    "repository": "https://github.com/d3/d3-path.git",
+    "commit": "b9ab34592535861e44ce9db03de4db2c2c9c866a"
+  },
+  {
+    "name": "d3-polygon",
+    "repository": "https://github.com/d3/d3-polygon.git",
+    "commit": "cde6c67cb8e8638b3f77219c4316f38457937d34"
+  },
+  {
+    "name": "d3-quadtree",
+    "repository": "https://github.com/d3/d3-quadtree.git",
+    "commit": "3dcc6fa10198186ad60e7460c56190c37b45863d"
+  },
+  {
+    "name": "d3-time",
+    "repository": "https://github.com/d3/d3-time.git",
+    "commit": "9831a9355322c09188a50b00665f0a3e984c77ac"
+  },
+  {
+    "name": "@dagrejs/graphlib",
+    "repository": "https://github.com/dagrejs/graphlib.git",
+    "commit": "f05e62cbd5d49cd0ebddab893e0ae636796cacf7"
+  },
+  {
+    "name": "fuse.js",
+    "repository": "https://github.com/krisk/Fuse.git",
+    "commit": "457fe762c6418357896d78311f7def8c937a64f8"
+  },
+  {
+    "name": "gl-matrix",
+    "repository": "https://github.com/toji/gl-matrix.git",
+    "commit": "6f96d577ee0217b5cfce334e2cad92a6ac3572d2"
+  },
+  {
+    "name": "@js-joda/core",
+    "repository": "https://github.com/js-joda/js-joda.git",
+    "commit": "2364adefa7985123ce6d17d4181bf93d0e179351"
+  },
+  {
+    "name": "@tweenjs/tween.js",
+    "repository": "https://github.com/tweenjs/tween.js.git",
+    "commit": "eb07dd2012862269e652129230a71baa4d3608ae"
+  },
+  {
     "name": "ip",
     "repository": "https://github.com/indutny/node-ip.git",
     "commit": "3b0994a74eca51df01f08c40d6a65ba0e1845d04"
@@ -1998,5 +2078,230 @@
     "name": "luxon-hour12-old",
     "repository": "https://github.com/moment/luxon.git",
     "commit": "4262a38ded7762e22608a9feb9f117b40d338ced"
+  },
+  {
+    "name": "ajv-proto-old",
+    "repository": "https://github.com/ajv-validator/ajv.git",
+    "commit": "0fba0b8e649909613cfce0999b149cd08f4a4987"
+  },
+  {
+    "name": "yup-proto-old",
+    "repository": "https://github.com/jquense/yup.git",
+    "commit": "ff31eee8a2b10c938bb3a22544d9e33957a8cf01"
+  },
+  {
+    "name": "zod-proto-old",
+    "repository": "https://github.com/colinhacks/zod.git",
+    "commit": "b500a2ee95134f81d74da7911d7378dd2853d042"
+  },
+  {
+    "name": "expresssession-cookie-old",
+    "repository": "https://github.com/expressjs/session.git",
+    "commit": "c10b2a383841766899f6dcf53c8aff8c7fd3d2e7"
+  },
+  {
+    "name": "expresssession-secret-old",
+    "repository": "https://github.com/expressjs/session.git",
+    "commit": "c10b2a383841766899f6dcf53c8aff8c7fd3d2e7"
+  },
+  {
+    "name": "cookiesession-empty-old",
+    "repository": "https://github.com/expressjs/cookie-session.git",
+    "commit": "beb3ece1bacf56b4e9970bce628f8831855560d6"
+  },
+  {
+    "name": "immer-set-old",
+    "repository": "https://github.com/immerjs/immer.git",
+    "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9"
+  },
+  {
+    "name": "immer-payload-old",
+    "repository": "https://github.com/immerjs/immer.git",
+    "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9"
+  },
+  {
+    "name": "json2csv-quoted-old",
+    "repository": "https://github.com/mrodrig/json-2-csv.git",
+    "commit": "2a1a0657768648cf4479479d7578798b90e3145e"
+  },
+  {
+    "name": "json2csv-eol-old",
+    "repository": "https://github.com/mrodrig/json-2-csv.git",
+    "commit": "2a1a0657768648cf4479479d7578798b90e3145e"
+  },
+  {
+    "name": "eta-regex-old",
+    "repository": "https://github.com/bgub/eta.git",
+    "commit": "5d3122d8b0cdda1c1a9eb8f6a1085d4e9d5836e2"
+  },
+  {
+    "name": "punycode",
+    "repository": "https://github.com/mathiasbynens/punycode.js.git",
+    "commit": "9e1b2cda98d215d3a73fcbfe93c62e021f4ba768"
+  },
+  {
+    "name": "fast-glob-base",
+    "repository": "https://github.com/mrmlnc/fast-glob.git",
+    "commit": "48687898dd26d4e935a0e5ecf6720e7c5aeac15d"
+  },
+  {
+    "name": "fast-glob-ignore",
+    "repository": "https://github.com/mrmlnc/fast-glob.git",
+    "commit": "48687898dd26d4e935a0e5ecf6720e7c5aeac15d"
+  },
+  {
+    "name": "fs-extra",
+    "repository": "https://github.com/jprichardson/node-fs-extra.git",
+    "commit": "1e223d3b1e26b7ebef7f402acf0e3b5533cc5833"
+  },
+  {
+    "name": "marked-blockquote-stack-overflow",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "26199fe769c96a33b4c0fc4c9a490b87a7c20220"
+  },
+  {
+    "name": "remarkable-nested-label-rescan",
+    "repository": "https://github.com/jonschlinkert/remarkable.git",
+    "commit": "58b6945f203ca7a0bb5a0785df90a3a6a8b9e59c"
+  },
+  {
+    "name": "remarkable-table-escaped-pipe",
+    "repository": "https://github.com/jonschlinkert/remarkable.git",
+    "commit": "58b6945f203ca7a0bb5a0785df90a3a6a8b9e59c"
+  },
+  {
+    "name": "commander-electron-argv",
+    "repository": "https://github.com/tj/commander.js.git",
+    "commit": "a5a7dc084d4d2b7932e85ca049c5204e50a2c721"
+  },
+  {
+    "name": "commander-variadic-global",
+    "repository": "https://github.com/tj/commander.js.git",
+    "commit": "a5a7dc084d4d2b7932e85ca049c5204e50a2c721"
+  },
+  {
+    "name": "compression-end-callback-old",
+    "repository": "https://github.com/expressjs/compression.git",
+    "commit": "0f9707417bd53d41a319fce8bdb80dfa08b435c8"
+  },
+  {
+    "name": "cors-wildcard-credentials-old",
+    "repository": "https://github.com/expressjs/cors.git",
+    "commit": "f00a8c1f0af727ffe5ed35f3b2d0b1a7eb4b65bb"
+  },
+  {
+    "name": "fs-extra-symlink-copy-over-a-regular-file",
+    "repository": "https://github.com/jprichardson/node-fs-extra.git",
+    "commit": "1e223d3b1e26b7ebef7f402acf0e3b5533cc5833"
+  },
+  {
+    "name": "hono-formdata",
+    "repository": "https://github.com/honojs/hono.git",
+    "commit": "046600606d8022e313104beba4afcc04a25ec2d3"
+  },
+  {
+    "name": "hono-redirect",
+    "repository": "https://github.com/honojs/hono.git",
+    "commit": "046600606d8022e313104beba4afcc04a25ec2d3"
+  },
+  {
+    "name": "http-errors-nan-status-old",
+    "repository": "https://github.com/jshttp/http-errors.git",
+    "commit": "61aee5769e92678ff25a2da8e3a2dd1504762432"
+  },
+  {
+    "name": "marked-stack-overflow-on-a-nested-block-quote",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "26199fe769c96a33b4c0fc4c9a490b87a7c20220"
+  },
+  {
+    "name": "pg-pool-end-drops-waiters",
+    "repository": "https://github.com/brianc/node-postgres.git",
+    "commit": "544b1ce8152bc280e398dc1e8a66920abe6a640e"
+  },
+  {
+    "name": "pg-statement-name-prototype",
+    "repository": "https://github.com/brianc/node-postgres.git",
+    "commit": "0980cefebe0ae461da8883703be049fe13ca96cf"
+  },
+  {
+    "name": "postcss-selector-parser-unclosed-pseudo-crash",
+    "repository": "https://github.com/postcss/postcss-selector-parser.git",
+    "commit": "8d6323abe05e7b9405696e2d679a05f8097dae97"
+  },
+  {
+    "name": "punycode-codepoint",
+    "repository": "https://github.com/mathiasbynens/punycode.js.git",
+    "commit": "9e1b2cda98d215d3a73fcbfe93c62e021f4ba768"
+  },
+  {
+    "name": "punycode-mailbox",
+    "repository": "https://github.com/mathiasbynens/punycode.js.git",
+    "commit": "9e1b2cda98d215d3a73fcbfe93c62e021f4ba768"
+  },
+  {
+    "name": "punycode-uppercase",
+    "repository": "https://github.com/mathiasbynens/punycode.js.git",
+    "commit": "9e1b2cda98d215d3a73fcbfe93c62e021f4ba768"
+  },
+  {
+    "name": "remarkable-nested-brackets-rescanned-per-label",
+    "repository": "https://github.com/jonschlinkert/remarkable.git",
+    "commit": "58b6945f203ca7a0bb5a0785df90a3a6a8b9e59c"
+  },
+  {
+    "name": "remarkable-table-cell-split-on-an-escaped-pipe",
+    "repository": "https://github.com/jonschlinkert/remarkable.git",
+    "commit": "58b6945f203ca7a0bb5a0785df90a3a6a8b9e59c"
+  },
+  {
+    "name": "sql-escaper-named-placeholder-prototype",
+    "repository": "https://github.com/mysqljs/sql-escaper.git",
+    "commit": "1fb42c4542a76df03956d2b1abdbf5b1fbdffea5"
+  },
+  {
+    "name": "clock-tolerance-type",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
+  },
+  {
+    "name": "critical-header-ignored",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
+  },
+  {
+    "name": "empty-hmac-secret",
+    "repository": "https://github.com/auth0/node-jsonwebtoken.git",
+    "commit": "ed59e76ea37a80f54b833668c02a5271984dcba3"
+  },
+  {
+    "name": "comment-json-proto-property",
+    "repository": "https://github.com/kaelzhang/node-comment-json.git",
+    "commit": "7032c691b4f94a2107144fc6deee008c819c5c82"
+  },
+  {
+    "name": "json-source-map-stringify-control-character",
+    "repository": "https://github.com/epoberezkin/json-source-map.git",
+    "commit": "3e5886187624d662370a52a7e5e5e0d8d4aa4c05"
+  },
+  {
+    "name": "nanoid-hangs-on-a-wide-alphabet",
+    "repository": "https://github.com/ai/nanoid.git",
+    "commit": "ca08cb09b1ef3f1a87373f9fc0ebe5d132326e38"
+  },
+  {
+    "name": "readdirp-alwaysstat-skips-the-recursive-symlink-check",
+    "repository": "https://github.com/paulmillr/readdirp.git",
+    "commit": "5dba3694a1de891ea6edb0301240326f8f8c81f1"
+  },
+  {
+    "name": "readdirp-recursive-symlink-check-under-a-symlinked-root",
+    "repository": "https://github.com/paulmillr/readdirp.git",
+    "commit": "5dba3694a1de891ea6edb0301240326f8f8c81f1"
+  },
+  {
+    "name": "ulid-accepts-a-timestamp-past-the-range",
+    "repository": "https://github.com/ulid/javascript.git",
+    "commit": "11c2067821ee19e4dc787ca4e0125a025485edc6"
   }
 ]

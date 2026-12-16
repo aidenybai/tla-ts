@@ -1,9 +1,8 @@
 import type { Expression, Module } from "./ast";
-import { parseConfig, type ModelConfig } from "./config";
+import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
-  createCoverage,
-  createCoverageEnvironment,
+  getCoverageEnvironment,
   getCoverageReport,
   runUncounted,
   type Coverage,
@@ -88,6 +87,8 @@ import {
   createSearch,
   createTraceSpecWriter,
   getIncompleteSuccessorMessage,
+  getModelConfig,
+  getTraceState,
   findAssumptionViolation,
   reportInitialStatesProgress,
   reportStartup,
@@ -109,11 +110,13 @@ import {
   type SpecDescription,
 } from "./spec-description";
 import {
+  createGraphWriter,
   createLivenessDump,
   createStateWriter,
   type GraphState,
   type LivenessDump,
   type StateDump,
+  type StateGraph,
   type StateWriter,
 } from "./state-graph";
 import {
@@ -136,7 +139,12 @@ import {
   type FailureMessage,
 } from "./tlc/messages";
 import { createTautologyError } from "./liveness";
-import { replayInitialStates, replaySuccessors, walkSuccessors } from "./tlc/replay";
+import {
+  getReplayedSuccessors,
+  isLiteralAction,
+  replayInitialStates,
+  walkSuccessors,
+} from "./tlc/replay";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
@@ -154,7 +162,6 @@ import type { TypedResult } from "./typed-tier";
 type TypedTierModule = typeof import("./typed-tier");
 import {
   createCanonicalizer,
-  createModelValue,
   getValueHash,
   isEqualLikeTlc,
   isSameValue,
@@ -188,6 +195,8 @@ export interface CheckOptions {
   maxSetSize?: number;
   /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile. */
   dump?: StateDump;
+  /** Receives the state graph, which the check of a service's calls reads after the search. */
+  stateGraph?: StateGraph;
   /** TLC's -tool, which changes the messages of TLC's errors. */
   isTool?: boolean;
   /** TLC's -continue: reports each violation through onProgress and goes on. */
@@ -497,8 +506,11 @@ export const checkSequentially = (
   sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
   const run = (typedTier: TypedTierModule | undefined) => {
-    const stateWriter =
+    const dumpWriter =
       options.dump && createStateWriter(options.dump, options.writeFile, options.version);
+    const stateWriter = options.stateGraph
+      ? createGraphWriter(options.stateGraph, dumpWriter)
+      : dumpWriter;
     const livenessDump = options.dump?.dot
       ? createLivenessDump(options.dump, options.writeFile, options.version)
       : undefined;
@@ -565,10 +577,7 @@ const searchStates = (
   clock: Clock,
   typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
-  const config =
-    typeof options.config === "string"
-      ? parseConfig(options.config, options.version)
-      : options.config;
+  const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
   const loadedModules = new Map<string, string | undefined>();
@@ -613,6 +622,7 @@ const searchStates = (
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
     options.dump === undefined &&
+    options.stateGraph === undefined &&
     !options.isContinued
       ? () =>
           launcher.launch(
@@ -655,13 +665,8 @@ const searchStates = (
       : undefined,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
-  const coverage =
-    options.coverage === undefined
-      ? undefined
-      : createCoverage(specification.environment.variables.length);
-  const environment = coverage
-    ? createCoverageEnvironment(specification.environment, coverage)
-    : specification.environment;
+  const environment = getCoverageEnvironment(specification.environment, options.coverage);
+  const coverage = environment.coverage;
   const runtime = environment.runtime;
   const is174 = runtime.version === "1.7.4";
   let description: SpecDescription | undefined;
@@ -825,6 +830,7 @@ const searchStates = (
       ...(checked.postcondition && { postcondition: checked.postcondition }),
     });
   };
+  const violatingStates = options.isContinued ? new WeakSet<Value[]>() : undefined;
   // Deviation from TLC: -continue ends with the status of the first violation, not a success.
   let continuedStatus: CheckStatus | undefined;
   const reportContinuedViolation = (
@@ -1039,14 +1045,17 @@ const searchStates = (
           search.properties.liveness.length > 0
             ? createReplayedSuccessorSet(tracing.callStack, search.getTlcOrder())
             : undefined;
-        replaySuccessors(
-          coverage ? coverageActions : nextActions,
-          state,
-          tracing,
-          (next, action, node) => {
+        const actions = coverage ? coverageActions : nextActions;
+        if (actions.some(isLiteralAction)) return;
+        for (let actionIndex = 0; actionIndex < actions.length; actionIndex++) {
+          const action = actions[actionIndex];
+          const successors = getReplayedSuccessors(action, state, tracing);
+          for (let position = 0; position < successors.length; position++) {
+            const next = successors[position];
             const addFingerprint = () => {
               const replayed = addReplayed(next);
-              if (coverage && replayed.isUnseen) coverage.secondary[node]++;
+              if (coverage && replayed.isUnseen)
+                coverage.secondary[coverageActions[actionIndex].node]++;
               if (sourceState) {
                 stateWriter?.writeSuccessor(
                   sourceState,
@@ -1080,8 +1089,8 @@ const searchStates = (
             );
             if (!isGoingOn) throw STOP_REPLAY;
             runtime.queueSize += runtime.distinctStates - distinctStates;
-          },
-        );
+          }
+        }
       }),
     );
   const tlcFingerprints: number[] = [];
@@ -1592,6 +1601,7 @@ const searchStates = (
   const getGraphAction = (action: SpecAction) => ({
     name: action.name,
     signature: getActionSignature(action),
+    label: getActionLabel(action, { version: options.version }),
   });
   const getGraphState = (state: Value[], level: number) =>
     search.getGraphState(state, runtime.getFingerprint(state), level);
@@ -1620,15 +1630,16 @@ const searchStates = (
       liveness?.addInitialState(states.length, state);
       stateWriter?.writeInitialState(getGraphState(state, 1));
     }
-    if (options.isContinued) {
-      search.forEachViolatedInvariant(state, (invariant) =>
+    if (violatingStates) {
+      search.forEachViolatedInvariant(state, (invariant) => {
+        violatingStates.add(state);
         reportContinuedViolation("invariant-violation", {
           name: invariant.name,
           ...traces.toTrace([{ action: undefined, state }], []),
-        }),
-      );
+        });
+      });
     }
-    const violated = options.isContinued ? undefined : search.findViolatedInvariant(state);
+    const violated = violatingStates ? undefined : search.findViolatedInvariant(state);
     if (violated) {
       return reportViolation(
         "invariant-violation",
@@ -1736,15 +1747,20 @@ const searchStates = (
     }
     if (!found.isSeen) {
       try {
-        const violated = search.findViolatedInvariant(successor.state, state);
-        const violation = violated && {
-          name: violated.name,
-          ...getViolationTrace(index, successor, isNew),
-        };
-        if (violation && !options.isContinued) {
-          return withOutDegrees(reportViolation("invariant-violation", violation));
+        const violated = search.findViolatedInvariant(
+          successor.state,
+          violatingStates?.has(state) ? "unchecked" : state,
+        );
+        if (violated) {
+          violatingStates?.add(successor.state);
+          const violation = {
+            name: violated.name,
+            ...getViolationTrace(index, successor, isNew),
+          };
+          if (!violatingStates)
+            return withOutDegrees(reportViolation("invariant-violation", violation));
+          reportContinuedViolation("invariant-violation", violation);
         }
-        if (violation) reportContinuedViolation("invariant-violation", violation);
       } catch (error) {
         if (isVirtualMachineError(error)) throw error;
         const behavior = traces.getTrace(index, successor, {
@@ -1902,6 +1918,7 @@ const searchStates = (
     !(config.checkDeadlock && isStepless) &&
     !sequential.isTypedTierSkipped &&
     options.dump === undefined &&
+    options.stateGraph === undefined &&
     isTierBounded &&
     isTypedSearchable &&
     !getDescription().isNextOverlapping
@@ -2074,7 +2091,7 @@ const searchStates = (
         reportInitialStatesProgress(runtime.initialStates, onInitialProgress);
         runtime.generatedStates++;
         runtime.initialStates++;
-        const state = error.state.map((value) => value ?? createModelValue("null"));
+        const state = getTraceState(error.state);
         // Deviation from TLC: CounterExample holds a Java null for an unassigned variable and leaks a NullPointerException, where tla-ts binds the model value null.
         const checked = checkTracePostconditions(
           [{ action: undefined, label: undefined, state: toRecord(state) }],
@@ -2122,7 +2139,8 @@ const searchStates = (
     return createSuccess();
   }
   const isNamingEdges = Boolean(
-    options.dump?.dot && (options.dump.actionLabels || options.dump.colorize),
+    options.stateGraph ||
+    (options.dump?.dot && (options.dump.actionLabels || options.dump.colorize)),
   );
   const isNextSplit =
     isNamingEdges ||

@@ -17,12 +17,15 @@ export interface ObligationWarning {
 
 export type Warn = (warning: ObligationWarning) => void;
 
+export const getLocusStart = (locus: Locus) =>
+  `line ${locus.startLine}, character ${locus.startColumn}`;
+
 export const getLocusPosition = (locus: Locus) => {
   const end = locus.endColumn - 1;
   if (locus.startLine !== locus.endLine)
     return `line ${locus.startLine}, character ${locus.startColumn} to line ${locus.endLine}, character ${end}`;
   return locus.startColumn >= end
-    ? `line ${locus.startLine}, character ${locus.startColumn}`
+    ? getLocusStart(locus)
     : `line ${locus.startLine}, characters ${locus.startColumn}-${end}`;
 };
 
@@ -230,7 +233,7 @@ export type Defn = DefnCore & { location?: Locus };
 
 type DefnCore =
   | { kind: "Recursive"; name: string; shape: Shape }
-  | { kind: "Operator"; name: string; body: Expr }
+  | { kind: "Operator"; name: string; body: Expr; shouldBindSelf?: true }
   | { kind: "Instance"; name: string; instance: InstanceDefinition }
   | { kind: "Bpragma"; name: string; body: Expr; methods: PragmaSetting[][] };
 
@@ -280,6 +283,13 @@ export const placeAt = (core: ExprCore, from: ExprProps): Expr => {
 export const AT_NOWHERE: Expr = { kind: "At", isExcept: false };
 
 export const getTrue = (from: ExprProps) => placeAt({ kind: "Internal", builtin: "TRUE" }, from);
+
+export const getCitedDefinition = (context: Hyp[], index: number, expression: Expr) => {
+  const operator = expression.kind === "Apply" ? expression.operator : expression;
+  if (operator.kind !== "Ix" || operator.index < 1) return undefined;
+  const target = context[index - operator.index];
+  return target?.kind === "Defn" ? target : undefined;
+};
 
 export const getHypName = (hyp: Hyp) => {
   switch (hyp.kind) {
@@ -343,15 +353,15 @@ export const adjoinAll = (scope: Scope | undefined, hyps: Hyp[]) =>
 
 export const getScopeHyps = (scope: Scope | undefined): Hyp[] => {
   const hyps: Hyp[] = [];
-  for (let current = scope; current; current = current.rest) hyps.push(current.hyp);
-  return hyps.reverse();
+  hyps.length = scope?.size ?? 0;
+  for (let current = scope; current; current = current.rest) hyps[current.size - 1] = current.hyp;
+  return hyps;
 };
 
 export const findNamed = (scope: Scope | undefined, name: string) => {
-  let depth = 0;
+  const size = scope?.size ?? 0;
   for (let current = scope; current; current = current.rest) {
-    if (getHypName(current.hyp) === name) return { depth, hyp: current.hyp };
-    depth++;
+    if (getHypName(current.hyp) === name) return { depth: size - current.size, hyp: current.hyp };
   }
   return undefined;
 };
@@ -845,6 +855,17 @@ export const mapChildren = (
   }
 };
 
+export const getHypExpression = (hyp: Hyp) => {
+  if (hyp.kind === "Fresh") return hyp.domain;
+  if (hyp.kind === "Fact") return hyp.expression;
+  if (
+    hyp.kind === "Defn" &&
+    (hyp.definition.kind === "Operator" || hyp.definition.kind === "Bpragma")
+  )
+    return hyp.definition.body;
+  return undefined;
+};
+
 export const getChildren = (expression: Expr) => {
   const children: Expr[] = [];
   switch (expression.kind) {
@@ -862,16 +883,8 @@ export const getChildren = (expression: Expr) => {
     case "Sequent": {
       const context = expression.sequent.context;
       for (let index = 0; index < context.length; index++) {
-        const hyp = context[index];
-        if (hyp.kind === "Fresh") {
-          if (hyp.domain) children.push(hyp.domain);
-        } else if (hyp.kind === "Defn") {
-          if (hyp.definition.kind === "Operator" || hyp.definition.kind === "Bpragma") {
-            children.push(hyp.definition.body);
-          }
-        } else if (hyp.kind === "Fact") {
-          children.push(hyp.expression);
-        }
+        const child = getHypExpression(context[index]);
+        if (child) children.push(child);
       }
       children.push(expression.sequent.active);
       return children;

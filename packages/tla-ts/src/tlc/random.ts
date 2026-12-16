@@ -1,4 +1,4 @@
-import { toEnumeratedSet } from "../builtins";
+import { getSetArgumentElements } from "../builtins";
 import { TlaEvaluationError } from "../errors";
 import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
@@ -10,10 +10,13 @@ import {
   getFunctionDomain,
   getIntervalSize,
   type IntervalValue,
+  isCartesianProduct,
   isEmptySet,
   isOverriddenSet,
   isTlcEnumerable,
+  markSortedSet,
   MAXIMUM_INTEGER,
+  normalizeShallowly,
   toFiniteSet,
   type Value,
 } from "../values";
@@ -289,12 +292,21 @@ interface Product {
   create: (elements: Value[]) => Value;
 }
 
+// TLC's SetEnumValue#size and SetEnumValue#elements(k) sort the set in place before they read it.
+export const getNormalizedElements = (set: Value) => {
+  markSortedSet(set);
+  return toFiniteSet(set).elements;
+};
+
 const getProduct = (set: Value): Product | undefined => {
   if (typeof set !== "object") return undefined;
   if (set.kind === "FunctionSet") {
     // Deviation from TLC: SetOfFcnsValue#FcnProduct normalizes the null that toSetEnum gives for a domain such as Nat and throws a NullPointerException, where tla-ts enumerates [D -> R] and reports the domain as that enumeration does.
     if (isOverriddenSet(set.domain)) return undefined;
     const domain = getFunctionDomain(set.domain);
+    // TLC's FcnProduct sorts the domain, and SetOfFcnsValue#size sorts the range once the domain is nonempty.
+    markSortedSet(set.domain);
+    if (domain.length > 0) markSortedSet(set.range);
     const range = isTlcEnumerable(set.range) ? toFiniteSet(set.range).elements : [];
     return {
       lists: domain.map(() => range),
@@ -303,14 +315,14 @@ const getProduct = (set: Value): Product | undefined => {
   }
   if (set.kind === "RecordSet") {
     return {
-      lists: set.sets.map((field) => toFiniteSet(field).elements),
+      lists: set.sets.map(getNormalizedElements),
       create: (elements) =>
         createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
     };
   }
   if (set.kind === "ProductSet") {
     return {
-      lists: set.factors.map((factor) => toFiniteSet(factor).elements),
+      lists: set.factors.map(getNormalizedElements),
       create: createTuple,
     };
   }
@@ -350,7 +362,7 @@ export const getRandomSubset = (
         : getSubsetIndices(createSubsetEnumerator(count, Number(size), random, version));
     return indices.map((index) => product.create(getProductElements(product.lists, index)));
   }
-  const elements = toFiniteSet(set).elements;
+  const elements = getNormalizedElements(set);
   return getSubsetIndices(createSubsetEnumerator(count, elements.length, random, version)).map(
     (index) => elements[Number(index)],
   );
@@ -380,23 +392,26 @@ export const createRandomInterval = (
 };
 
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {
-  if (typeof set === "object" && set.kind === "FunctionSet") {
-    // TLC builds the chosen function without the interval its domain came from.
-    const domain = [...toEnumeratedSet(set.domain, "RandomElement", "a finite set", set).elements];
-    return createSortedFunction(
-      domain,
-      domain.map(() => getRandomElement(set.range, random)),
-    );
-  }
-  if (typeof set === "object" && set.kind === "RecordSet") {
-    return createRecord(
-      set.names.map((name, index): [string, Value] => [
-        name,
-        getRandomElement(set.sets[index], random),
-      ]),
-    );
-  }
-  if (typeof set === "object" && set.kind === "ProductSet") {
+  if (typeof set === "object" && isCartesianProduct(set)) {
+    normalizeShallowly(set);
+    if (set.kind === "FunctionSet") {
+      // TLC builds the chosen function without the interval its domain came from.
+      const domain = Array.from(
+        getSetArgumentElements(set.domain, "RandomElement", "a finite set", set),
+      );
+      return createSortedFunction(
+        domain,
+        domain.map(() => getRandomElement(set.range, random)),
+      );
+    }
+    if (set.kind === "RecordSet") {
+      return createRecord(
+        set.names.map((name, index): [string, Value] => [
+          name,
+          getRandomElement(set.sets[index], random),
+        ]),
+      );
+    }
     return createTuple(set.factors.map((factor) => getRandomElement(factor, random)));
   }
   if (typeof set === "object" && set.kind === "Interval") {
@@ -409,7 +424,7 @@ export const getRandomElement = (set: Value, random: JavaRandom): Value => {
     }
     return set.low + offset;
   }
-  const elements = toEnumeratedSet(set, "RandomElement", "a finite set").elements;
+  const elements = getSetArgumentElements(set, "RandomElement", "a finite set");
   const index = Math.floor(random.nextDouble() * elements.length);
   if (index >= elements.length) {
     throw new TlaEvaluationError(`Index ${index} out of bounds for length ${elements.length}`);

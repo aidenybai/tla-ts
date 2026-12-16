@@ -25,9 +25,15 @@ export interface GraphState {
   getAlias: () => Record<string, Value> | undefined;
 }
 
-interface GraphAction {
+export interface GraphAction {
   name: string;
   signature: string;
+  label: string;
+}
+
+export interface StateGraph {
+  addInitialState: (state: GraphState) => void;
+  addStep: (state: GraphState, successor: GraphState, action: GraphAction | undefined) => void;
 }
 
 export interface StateWriter {
@@ -137,16 +143,16 @@ const createDotWriter = (
     [
       `subgraph cluster_legend {graph[style=bold];label = "Next State Actions" style="solid"\n`,
       `node [ labeljust="l",colorscheme="${COLOR_SCHEME}",style=filled,shape=record ]\n`,
-      ...getHashMapOrder([...colors.keys()], getJavaHashCode).map(
+      ...getHashMapOrder(colors.keys(), getJavaHashCode).map(
         (name) => `${name.replaceAll("!", ":")} [label="${name}",fillcolor=${colors.get(name)}]\n`,
       ),
       "}",
     ].join("");
   const getEnding = () =>
     [
-      ...getHashMapOrder([...ranks], (rank) => rank[0]).map(
+      ...getHashMapOrder(ranks, (rank) => rank[0]).map(
         (rank) =>
-          `{rank = same; ${getHashMapOrder([...rank[1]], getLongHash)
+          `{rank = same; ${getHashMapOrder(rank[1], getLongHash)
             .map((fingerprint) => `${fingerprint};`)
             .join("")}}\n`,
       ),
@@ -220,6 +226,28 @@ const createDotWriter = (
     },
   };
 };
+
+export const createGraphWriter = (
+  graph: StateGraph,
+  writer: StateWriter | undefined,
+): StateWriter => ({
+  writeInitialState: (state) => {
+    graph.addInitialState(state);
+    writer?.writeInitialState(state);
+  },
+  writeSuccessor: (state, successor, isSeen, action) => {
+    graph.addStep(state, successor, action);
+    writer?.writeSuccessor(state, successor, isSeen, action);
+  },
+  writeUnlabeledSuccessor: (state, successor, isSeen) => {
+    graph.addStep(state, successor, undefined);
+    writer?.writeUnlabeledSuccessor(state, successor, isSeen);
+  },
+  writeConstrained: (state, successor, action, constraint) =>
+    writer?.writeConstrained(state, successor, action, constraint),
+  writeStuttering: (state) => writer?.writeStuttering(state),
+  close: () => writer?.close(),
+});
 
 export const createStateWriter = (
   dump: StateDump,

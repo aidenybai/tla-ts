@@ -1213,36 +1213,78 @@ export const measure = (box: Box) => {
   });
 
   describe("checks a directory as one service", () => {
-    it("reports the trace where cancel reads running, complete writes completed, then cancel writes cancelling", () => {
-      const result = runCli(copyFixtures("service"), ["src"]);
-      expect(result.status).toBe(12);
-      expect(
-        result.stdout.replaceAll(
-          / line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g,
-          "",
-        ),
-      ).toContain(`Error: Invariant runs.staysCompleted is violated.
-Error: The behavior up to this point is:
-State 1: <Initial predicate>
-openRequests = <<>>
+    const getTraceOutput = (stdout: string) =>
+      stdout.replaceAll(/ line \d+, col \d+ to line \d+, col \d+ of module ProgramCode/g, "");
+    const trace = `State 1: <Initial predicate>
+/\\ openRequests = <<>>
+/\\ running = <<>>
+/\\ returned = <<>>
 
 State 2: <runs_cancel("a")>
-openRequests = <<"select a">>
+/\\ openRequests = <<"select a">>
+/\\ running = <<"runs.cancel(\\"a\\")">>
+/\\ returned = <<>>
 
 State 3: <runs_complete("a")>
-openRequests = <<"select a", "update a completed">>
+/\\ openRequests = <<"select a", "update a completed">>
+/\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
+/\\ returned = <<>>
 
 State 4: <CompleteRequest>
-openRequests = <<"update a completed", "update a cancelling">>
+/\\ openRequests = <<"update a completed", "update a cancelling">>
+/\\ running = <<"runs.cancel(\\"a\\")", "runs.complete(\\"a\\")">>
+/\\ returned = <<>>
 
 State 5: <CompleteRequest>
-openRequests = <<"update a cancelling">>
+/\\ openRequests = <<"update a cancelling">>
+/\\ running = <<"runs.cancel(\\"a\\")">>
+/\\ returned = <<"runs.complete(\\"a\\") returns undefined">>
 
 State 6: <CompleteRequest>
-openRequests = <<>>
+/\\ openRequests = <<>>
+/\\ running = <<>>
+/\\ returned = <<"runs.cancel(\\"a\\") returns undefined">>
+`;
 
-126 states generated, 70 distinct states found`);
+    it("reports the trace where cancel reads running, complete writes completed, then cancel writes cancelling, as no order of the calls gives its results", () => {
+      const result = runCli(copyFixtures("service"), ["src"]);
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout)).toContain(`Error: Invariant Linearizable is violated.
+Error: The behavior up to this point is:
+${trace}
+No order of the calls after state 1, run one at a time, gives these results and ends in state 6:
+runs.complete("a") returns undefined
+runs.cancel("a") returns undefined
+1346 states generated, 275 distinct states found, 0 states left on queue.`);
     });
+
+    it("reports a service's own invariant before the calls' order", () => {
+      const directory = copyFixtures("service");
+      const runs = join(directory, "src", "runs.ts");
+      writeFileSync(
+        runs,
+        `${readFileSync(runs, "utf8").replace("import { select, update }", "import { isCompletedKept, select, update }")}
+export const staysCompleted = () => isCompletedKept();
+`,
+      );
+      const result = runCli(directory, ["src"]);
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout))
+        .toContain(`Error: Invariant runs.staysCompleted is violated.
+Error: The behavior up to this point is:
+${trace}
+156 states generated, 86 distinct states found, 47 states left on queue.`);
+    });
+
+    it.each([["-simulate"], ["-dfid", "3"]])(
+      "stops where %j would check part of the state graph",
+      (...flags) => {
+        expect(getExit(runCli(copyFixtures("service"), [...flags, "src"]))).toEqual([
+          255,
+          "TlaTypeScriptError: tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph\n",
+        ]);
+      },
+    );
 
     it.each([
       [["a/b.ts", "a_b.ts"], "tla-ts can't name both a/b.ts and a_b.ts a_b in a service's entry"],

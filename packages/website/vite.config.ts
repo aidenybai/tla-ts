@@ -22,6 +22,7 @@ import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "
 import { getBugReplay } from "./scripts/bug-replay";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
 import type {
@@ -296,6 +297,33 @@ const FEATURED_BUGS = [
     name: "typescript",
     file: "packages/typescript/src/api/path.ts",
   },
+  { slug: "nextjs-cookie-matcher", project: "Next.js", name: "next" },
+  { slug: "nextjs-image-cache", project: "Next.js", name: "next" },
+  { slug: "nextjs-avif-memory", project: "Next.js", name: "next" },
+  { slug: "nextjs-edge-undici", project: "Next.js", name: "next" },
+  { slug: "nextjs-cookie-crlf", project: "Next.js", name: "next" },
+  { slug: "nextjs-cookie-name", project: "Next.js", name: "next" },
+  { slug: "nextjs-cookie-presence", project: "Next.js", name: "next" },
+  { slug: "nextjs-image-redirect", project: "Next.js", name: "next" },
+  { slug: "nextjs-image-local-redirect", project: "Next.js", name: "next" },
+  { slug: "nextjs-image-key-collision", project: "Next.js", name: "next" },
+  { slug: "nextjs-remote-pattern-port", project: "Next.js", name: "next" },
+  { slug: "nextjs-csrf-origin-matcher", project: "Next.js", name: "next" },
+  { slug: "nextjs-image-backslash", project: "Next.js", name: "next" },
+  { slug: "nextjs-cookie-quoted", project: "Next.js", name: "next" },
+  { slug: "nextjs-setcookie-roundtrip", project: "Next.js", name: "next" },
+  { slug: "vite-css-import-fs-bypass", project: "Vite", name: "vite" },
+  { slug: "nextjs-cookie-attributes", project: "Next.js", name: "next" },
+  { slug: "nextjs-invocation-id", project: "Next.js", name: "next" },
+  { slug: "nextjs-revalidatetag-cache", project: "Next.js", name: "next" },
+  { slug: "vite-symlink-fs-escape", project: "Vite", name: "vite" },
+  { slug: "vite-preview-dotfiles", project: "Vite", name: "vite" },
+  { slug: "t3code-terminal-tabs", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-graphemes", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-cost", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-csi", project: "t3code", name: "t3code" },
+  { slug: "t3code-asset-dotdot", project: "t3code", name: "t3code" },
+  { slug: "t3code-browser-session-origin", project: "t3code", name: "t3code" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
@@ -331,9 +359,7 @@ const getBugListing = (
   const hunks = getPatchFiles(patch).flatMap((file) => file.hunks);
   return {
     ...bug,
-    category: NPM_BUGS.get(bug.slug)?.proof
-      ? "performance"
-      : (BUG_CATEGORIES.get(bug.slug) ?? "correctness"),
+    category: NPM_BUGS.get(bug.slug)?.category ?? BUG_CATEGORIES.get(bug.slug) ?? "correctness",
     downloads: bug.downloads ?? 0,
     stars: bug.stars ?? 0,
     title: chapter.title,
@@ -426,7 +452,10 @@ const bugs = (): Plugin => ({
         stars: entry[1].stars,
       }),
     );
-    return `export const npmBugs = ${JSON.stringify(listings)};`;
+    const logos = Object.fromEntries(
+      [...PROJECT_LOGOS].filter((logo) => listings.some((bug) => bug.project === logo[0])),
+    );
+    return `const logos = ${JSON.stringify(logos)};\nexport const npmBugs = ${JSON.stringify(listings)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`;
   },
   configureServer(server) {
     const highlighter = createHighlighter();
@@ -450,7 +479,7 @@ const siteData = (): Plugin => ({
     return [
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const bugsHead = ${JSON.stringify(BUGS_HEAD)};`,
-      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] })))};`,
+      `export const featuredBugs = ${JSON.stringify(FEATURED_BUGS.map((bug) => ({ ...getBugListing({ slug: bug.slug, project: bug.project, ...POPULARITY[bug.name] }), logo: PROJECT_LOGOS.get(bug.project) })))};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,

@@ -13,10 +13,11 @@ import {
   isFingerprintedSince,
   isOverriddenSet,
   isSetValue,
+  markSortedSet,
   MAXIMUM_INTEGER,
   MINIMUM_INTEGER,
   setTrace,
-  toChargedFiniteSet,
+  toSetEnumLikeTlc,
   type OperatorValue,
   type Value,
 } from "./values";
@@ -67,11 +68,18 @@ export const createWrongValueError = (name: string, expected: string, value: Val
     `Applying ${name} to the following value,\nwhich is not ${expected}:\n${prettyPrint(formatValue(value))}`,
   );
 
-export const toEnumeratedSet = (value: Value, name: string, expected: string, reported = value) => {
+export const getSetArgumentElements = (
+  value: Value,
+  name: string,
+  expected: string,
+  reported = value,
+) => {
   if (!isSetValue(value) || isOverriddenSet(value)) {
     throw createWrongValueError(name, expected, reported);
   }
-  return toChargedFiniteSet(value);
+  const set = toSetEnumLikeTlc(value);
+  markSortedSet(set);
+  return set.elements;
 };
 
 const isOperatorValue = (argument: Value): argument is OperatorValue =>

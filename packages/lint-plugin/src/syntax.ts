@@ -26,6 +26,11 @@ export const getMethodName = (call: ESTree.CallExpression): string | null =>
 export const isReassigned = (variable: Variable): boolean =>
   variable.references.some((reference) => reference.isWrite() && !reference.init);
 
+export const isSpreadOf = (member: ESTree.Node | null, name: string): boolean =>
+  member?.type === "SpreadElement" &&
+  member.argument.type === "Identifier" &&
+  member.argument.name === name;
+
 export const getEnclosingFunction = (node: ESTree.Node): FunctionNode | null => {
   let ancestor: ESTree.Node | null = node.parent;
   while (ancestor && !isFunctionNode(ancestor)) ancestor = ancestor.parent;

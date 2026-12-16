@@ -1058,5 +1058,381 @@
   "yargs": {
     "downloads": 421752443,
     "stars": 11513
+  },
+  "@iarna/toml": {
+    "downloads": 13994844,
+    "stars": 343
+  },
+  "@jridgewell/gen-mapping": {
+    "downloads": 322201306,
+    "stars": 66
+  },
+  "@ldapjs/dn": {
+    "downloads": 197321,
+    "stars": 2
+  },
+  "@ldapjs/filter": {
+    "downloads": 197486,
+    "stars": 0
+  },
+  "ai/nanoid": {
+    "downloads": 430498587,
+    "stars": 27148
+  },
+  "auth0/node-jsonwebtoken": {
+    "downloads": 91448269,
+    "stars": 18178
+  },
+  "aws4": {
+    "downloads": 36755027,
+    "stars": 714
+  },
+  "basic-ftp": {
+    "downloads": 34498682,
+    "stars": 739
+  },
+  "bmp-js": {
+    "downloads": 9929329,
+    "stars": 93
+  },
+  "bowser": {
+    "downloads": 116996167,
+    "stars": 5772
+  },
+  "brianc/node-postgres": {
+    "downloads": 115766522,
+    "stars": 13254
+  },
+  "csv-stringify": {
+    "downloads": 13526699,
+    "stars": 4289
+  },
+  "diff": {
+    "downloads": 217870132,
+    "stars": 9233
+  },
+  "diff-match-patch": {
+    "downloads": 14458169,
+    "stars": 268
+  },
+  "dot-prop": {
+    "downloads": 87529266,
+    "stars": 867
+  },
+  "elliptic": {
+    "downloads": 17545920,
+    "stars": 1764
+  },
+  "enhanced-resolve": {
+    "downloads": 218765221,
+    "stars": 989
+  },
+  "expressjs/compression": {
+    "downloads": 68284468,
+    "stars": 2809
+  },
+  "expressjs/cors": {
+    "downloads": 140734949,
+    "stars": 6201
+  },
+  "fast-csv": {
+    "downloads": 33929865,
+    "stars": 1790
+  },
+  "fast-png": {
+    "downloads": 22535448,
+    "stars": 459
+  },
+  "fastify": {
+    "downloads": 25426322,
+    "stars": 37523
+  },
+  "find-my-way": {
+    "downloads": 36335478,
+    "stars": 1637
+  },
+  "formidable": {
+    "downloads": 38970128,
+    "stars": 7176
+  },
+  "fuse.js": {
+    "downloads": 21859732,
+    "stars": 20553
+  },
+  "gifenc": {
+    "downloads": 1563851,
+    "stars": 554
+  },
+  "glob-parent": {
+    "downloads": 460006577,
+    "stars": 85
+  },
+  "happy-dom": {
+    "downloads": 41327484,
+    "stars": 4797
+  },
+  "highlight.js": {
+    "downloads": 60688785,
+    "stars": 25035
+  },
+  "honojs/hono": {
+    "downloads": 127590657,
+    "stars": 33386
+  },
+  "hosted-git-info": {
+    "downloads": 150360890,
+    "stars": 245
+  },
+  "http-cache-semantics": {
+    "downloads": 75340599,
+    "stars": 265
+  },
+  "i18next": {
+    "downloads": 41199979,
+    "stars": 8674
+  },
+  "intl-messageformat": {
+    "downloads": 35910182,
+    "stars": 14770
+  },
+  "is-glob": {
+    "downloads": 280909886,
+    "stars": 97
+  },
+  "jonschlinkert/remarkable": {
+    "downloads": 1902482,
+    "stars": 5846
+  },
+  "jprichardson/node-fs-extra": {
+    "downloads": 340483499,
+    "stars": 9591
+  },
+  "js-cookie": {
+    "downloads": 49750831,
+    "stars": 22552
+  },
+  "jshttp/http-errors": {
+    "downloads": 275528206,
+    "stars": 1559
+  },
+  "jws": {
+    "downloads": 148005700,
+    "stars": 724
+  },
+  "katex": {
+    "downloads": 52262021,
+    "stars": 20615
+  },
+  "libmime": {
+    "downloads": 17590596,
+    "stars": 32
+  },
+  "markedjs/marked": {
+    "downloads": 150789543,
+    "stars": 37365
+  },
+  "mathiasbynens/punycode.js": {
+    "downloads": 319432716,
+    "stars": 1694
+  },
+  "micromark": {
+    "downloads": 110506671,
+    "stars": 2253
+  },
+  "mqtt-packet": {
+    "downloads": 4629516,
+    "stars": 218
+  },
+  "npm-package-arg": {
+    "downloads": 52007911,
+    "stars": 137
+  },
+  "nunjucks": {
+    "downloads": 5156500,
+    "stars": 9016
+  },
+  "oauth-1.0a": {
+    "downloads": 1556840,
+    "stars": 326
+  },
+  "oauth4webapi": {
+    "downloads": 31379530,
+    "stars": 813
+  },
+  "omggif": {
+    "downloads": 6458534,
+    "stars": 742
+  },
+  "on-headers": {
+    "downloads": 76625057,
+    "stars": 165
+  },
+  "pac-proxy-agent": {
+    "downloads": 35220252,
+    "stars": 1177
+  },
+  "passport-http-bearer": {
+    "downloads": 666085,
+    "stars": 958
+  },
+  "passport-jwt": {
+    "downloads": 6180411,
+    "stars": 1980
+  },
+  "passport-local": {
+    "downloads": 2998139,
+    "stars": 2756
+  },
+  "paulmillr/readdirp": {
+    "downloads": 305503373,
+    "stars": 422
+  },
+  "pdf-lib": {
+    "downloads": 38753411,
+    "stars": 8722
+  },
+  "postcss/postcss-selector-parser": {
+    "downloads": 195394383,
+    "stars": 217
+  },
+  "postgres-array": {
+    "downloads": 136772753,
+    "stars": 24
+  },
+  "prismjs": {
+    "downloads": 53704034,
+    "stars": 13117
+  },
+  "resolve.exports": {
+    "downloads": 57248767,
+    "stars": 405
+  },
+  "router": {
+    "downloads": 134199736,
+    "stars": 450
+  },
+  "serialize-javascript": {
+    "downloads": 62596824,
+    "stars": 2927
+  },
+  "serve-handler": {
+    "downloads": 9721853,
+    "stars": 618
+  },
+  "shell-quote": {
+    "downloads": 106161292,
+    "stars": 71
+  },
+  "sirv": {
+    "downloads": 65325122,
+    "stars": 1176
+  },
+  "socket.io": {
+    "downloads": 27699905,
+    "stars": 63287
+  },
+  "source-map-support": {
+    "downloads": 205463919,
+    "stars": 2196
+  },
+  "speakeasy": {
+    "downloads": 1289662,
+    "stars": 2745
+  },
+  "ssh2": {
+    "downloads": 24760706,
+    "stars": 5835
+  },
+  "superagent": {
+    "downloads": 36964761,
+    "stars": 16640
+  },
+  "tj/commander.js": {
+    "downloads": 843474950,
+    "stars": 28469
+  },
+  "ua-parser-js": {
+    "downloads": 51032283,
+    "stars": 10219
+  },
+  "ulid/javascript": {
+    "downloads": 19280182,
+    "stars": 3450
+  },
+  "universal-cookie": {
+    "downloads": 3279853,
+    "stars": 215
+  },
+  "url-join": {
+    "downloads": 30780005,
+    "stars": 370
+  },
+  "url-parse": {
+    "downloads": 52963872,
+    "stars": 1030
+  },
+  "xml-crypto": {
+    "downloads": 10104436,
+    "stars": 214
+  },
+  "bezier-js": {
+    "downloads": 1905419,
+    "stars": 1877
+  },
+  "complex.js": {
+    "downloads": 5302979,
+    "stars": 253
+  },
+  "culori": {
+    "downloads": 7994881,
+    "stars": 1271
+  },
+  "d3-chord": {
+    "downloads": 37660485,
+    "stars": 130
+  },
+  "d3-geo": {
+    "downloads": 63439258,
+    "stars": 1129
+  },
+  "d3-interpolate": {
+    "downloads": 121534331,
+    "stars": 511
+  },
+  "d3-path": {
+    "downloads": 145345340,
+    "stars": 199
+  },
+  "d3-polygon": {
+    "downloads": 38357529,
+    "stars": 102
+  },
+  "d3-quadtree": {
+    "downloads": 44668928,
+    "stars": 240
+  },
+  "d3-time": {
+    "downloads": 115849551,
+    "stars": 241
+  },
+  "@dagrejs/graphlib": {
+    "downloads": 10825894,
+    "stars": 1754
+  },
+  "gl-matrix": {
+    "downloads": 18072731,
+    "stars": 5709
+  },
+  "@js-joda/core": {
+    "downloads": 8542197,
+    "stars": 1663
+  },
+  "@tweenjs/tween.js": {
+    "downloads": 28408300,
+    "stars": 10184
+  },
+  "d3-force": {
+    "downloads": 43781602,
+    "stars": 2022
   }
 }
