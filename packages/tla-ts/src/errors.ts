@@ -334,6 +334,18 @@ export class TlaStepEngineDifferenceError extends TlaError {
   }
 }
 
+export class TlaWithheldValueError extends TlaError {
+  definition: string;
+
+  constructor(definition: string) {
+    super(
+      `tla-ts didn't send the startup value of ${definition} to the workers, and a worker read it`,
+    );
+    this.name = "TlaWithheldValueError";
+    this.definition = definition;
+  }
+}
+
 export class TlaFeatureUnsupportedError extends TlaEvaluationError {
   constructor(message: string) {
     super(message);

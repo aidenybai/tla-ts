@@ -12,6 +12,7 @@ import {
 
 export interface VarRef {
   value: BlastTerm | undefined;
+  stamp: number;
 }
 
 // Every prototerm lists every field in this order, unused ones undefined, so V8 sees one object layout.
@@ -24,6 +25,8 @@ interface Fields {
   readonly body: BlastTerm;
   readonly fun: BlastTerm;
   readonly arg: BlastTerm;
+  readonly flags: number;
+  readonly loose: number;
 }
 
 type Prototerm<Kind extends string, Used extends keyof Fields> = { readonly kind: Kind } & Pick<
@@ -32,13 +35,20 @@ type Prototerm<Kind extends string, Used extends keyof Fields> = { readonly kind
 > & { readonly [Key in Exclude<keyof Fields, Used>]: undefined };
 
 export type BlastTerm =
-  | Prototerm<"Const", "name" | "typargs">
-  | Prototerm<"Skolem", "name" | "args">
-  | Prototerm<"Free", "name">
-  | Prototerm<"Var", "ref">
-  | Prototerm<"Bound", "index">
-  | Prototerm<"Abs", "name" | "body">
-  | Prototerm<"App", "fun" | "arg">;
+  | Prototerm<"Const", "name" | "typargs" | "flags" | "loose">
+  | Prototerm<"Skolem", "index" | "args" | "flags" | "loose">
+  | Prototerm<"Free", "name" | "flags" | "loose">
+  | Prototerm<"Var", "ref" | "flags" | "loose">
+  | Prototerm<"Bound", "index" | "flags" | "loose">
+  | Prototerm<"Abs", "name" | "body" | "flags" | "loose">
+  | Prototerm<"App", "fun" | "arg" | "flags" | "loose">;
+
+const BLAST_HAS_VAR = 1;
+const BLAST_HAS_SKOLEM = 2;
+const BLAST_HAS_REDEX = 4;
+const BLAST_HAS_SKOLEM_VARS = 8;
+const BLAST_VAR_OR_SKOLEM_VARS = BLAST_HAS_VAR | BLAST_HAS_SKOLEM_VARS;
+const BLAST_NORM_MASK = BLAST_HAS_VAR | BLAST_HAS_SKOLEM_VARS | BLAST_HAS_REDEX;
 
 export interface ConstType {
   readonly typargs: readonly TypargPosition[];
@@ -49,27 +59,40 @@ export const FALSE_NAME = "*False*";
 
 const NO_TYPARGS: readonly BlastTerm[] = [];
 
-export const mkBlastConst = (name: string, innerTypargs = NO_TYPARGS): BlastTerm => ({
-  kind: "Const",
-  name,
-  typargs: innerTypargs,
-  args: undefined,
-  ref: undefined,
-  index: undefined,
-  body: undefined,
-  fun: undefined,
-  arg: undefined,
-});
-export const mkBlastSkolem = (name: string, args: readonly VarRef[]): BlastTerm => ({
+export const mkBlastConst = (name: string, innerTypargs = NO_TYPARGS): BlastTerm => {
+  let flags = 0;
+  let loose = 0;
+  for (let index = 0; index < innerTypargs.length; index++) {
+    const arg = innerTypargs[index];
+    flags |= arg.flags;
+    if (arg.loose > loose) loose = arg.loose;
+  }
+  return {
+    kind: "Const",
+    name,
+    typargs: innerTypargs,
+    args: undefined,
+    ref: undefined,
+    index: undefined,
+    body: undefined,
+    fun: undefined,
+    arg: undefined,
+    flags,
+    loose,
+  };
+};
+export const mkBlastSkolem = (index: number, args: readonly VarRef[]): BlastTerm => ({
   kind: "Skolem",
-  name,
+  name: undefined,
   typargs: undefined,
   args,
   ref: undefined,
-  index: undefined,
+  index,
   body: undefined,
   fun: undefined,
   arg: undefined,
+  flags: args.length > 0 ? BLAST_HAS_SKOLEM | BLAST_HAS_SKOLEM_VARS : BLAST_HAS_SKOLEM,
+  loose: 0,
 });
 export const mkBlastFree = (name: string): BlastTerm => ({
   kind: "Free",
@@ -81,6 +104,8 @@ export const mkBlastFree = (name: string): BlastTerm => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
+  flags: 0,
+  loose: 0,
 });
 export const mkBlastVar = (ref: VarRef): BlastTerm => ({
   kind: "Var",
@@ -92,9 +117,12 @@ export const mkBlastVar = (ref: VarRef): BlastTerm => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
+  flags: BLAST_HAS_VAR,
+  loose: 0,
 });
-export const mkBlastBound = (index: number): BlastTerm => ({
-  kind: "Bound",
+
+const BOUND_TERMS: readonly BlastTerm[] = Array.from({ length: 32 }, (_value, index) => ({
+  kind: "Bound" as const,
   name: undefined,
   typargs: undefined,
   args: undefined,
@@ -103,7 +131,26 @@ export const mkBlastBound = (index: number): BlastTerm => ({
   body: undefined,
   fun: undefined,
   arg: undefined,
-});
+  flags: 0,
+  loose: index + 1,
+}));
+
+export const mkBlastBound = (index: number): BlastTerm =>
+  index >= 0 && index < BOUND_TERMS.length
+    ? BOUND_TERMS[index]
+    : {
+        kind: "Bound",
+        name: undefined,
+        typargs: undefined,
+        args: undefined,
+        ref: undefined,
+        index,
+        body: undefined,
+        fun: undefined,
+        arg: undefined,
+        flags: 0,
+        loose: index + 1,
+      };
 export const mkBlastAbs = (name: string, body: BlastTerm): BlastTerm => ({
   kind: "Abs",
   name,
@@ -114,6 +161,8 @@ export const mkBlastAbs = (name: string, body: BlastTerm): BlastTerm => ({
   body,
   fun: undefined,
   arg: undefined,
+  flags: body.flags,
+  loose: body.loose > 0 ? body.loose - 1 : 0,
 });
 export const mkBlastApp = (fun: BlastTerm, arg: BlastTerm): BlastTerm => ({
   kind: "App",
@@ -125,6 +174,8 @@ export const mkBlastApp = (fun: BlastTerm, arg: BlastTerm): BlastTerm => ({
   body: undefined,
   fun,
   arg,
+  flags: fun.flags | arg.flags | (fun.kind === "Abs" ? BLAST_HAS_REDEX : 0),
+  loose: fun.loose > arg.loose ? fun.loose : arg.loose,
 });
 
 export const listBlastComb = (head: BlastTerm, args: readonly BlastTerm[]) =>
@@ -138,82 +189,198 @@ export const mkGoal = (term: BlastTerm) => mkBlastApp(mkBlastConst(GOAL_NAME), t
 export const isGoal = (term: BlastTerm) => destConstApp(term, GOAL_NAME) !== undefined;
 
 export const blastAconv = (left: BlastTerm, right: BlastTerm): boolean => {
-  if (left === right) return true;
-  if (left.kind === "Const" && right.kind === "Const")
-    return left.name === right.name && blastAconvs(left.typargs, right.typargs);
-  if (left.kind === "Skolem" && right.kind === "Skolem") return left.name === right.name;
-  if (left.kind === "Free" && right.kind === "Free") return left.name === right.name;
-  if (left.kind === "Var" && left.ref.value !== undefined) return blastAconv(left.ref.value, right);
-  if (right.kind === "Var" && right.ref.value !== undefined)
-    return blastAconv(left, right.ref.value);
-  if (left.kind === "Var" && right.kind === "Var") return left.ref === right.ref;
-  if (left.kind === "Bound" && right.kind === "Bound") return left.index === right.index;
-  if (left.kind === "Abs" && right.kind === "Abs") return blastAconv(left.body, right.body);
-  if (left.kind === "App" && right.kind === "App")
-    return blastAconv(left.fun, right.fun) && blastAconv(left.arg, right.arg);
-  return false;
-};
-
-const blastAconvs = (lefts: readonly BlastTerm[], rights: readonly BlastTerm[]) =>
-  lefts.length === rights.length && lefts.every((left, index) => blastAconv(left, rights[index]));
-
-export const insTerm = (term: BlastTerm, terms: readonly BlastTerm[]) =>
-  terms.some((other) => blastAconv(term, other)) ? terms : [term, ...terms];
-
-export const sameVars = (left: readonly VarRef[], right: readonly VarRef[]) =>
-  left.length === right.length && left.every((ref, index) => ref === right[index]);
-
-const insVar = (ref: VarRef, refs: readonly VarRef[]) =>
-  refs.includes(ref) ? refs : [ref, ...refs];
-
-export const addTermVars = (term: BlastTerm, refs: readonly VarRef[]): readonly VarRef[] => {
-  switch (term.kind) {
-    case "Skolem":
-      return addVarsVars(term.args, refs);
-    case "Var":
-      return term.ref.value === undefined
-        ? insVar(term.ref, refs)
-        : addTermVars(term.ref.value, refs);
+  let l = left;
+  let r = right;
+  while (l.kind === "Var" && l.ref.value !== undefined) l = l.ref.value;
+  while (r.kind === "Var" && r.ref.value !== undefined) r = r.ref.value;
+  if (l === r) return true;
+  if (l.kind !== r.kind) return false;
+  switch (l.kind) {
     case "Const":
-      return addTermsVars(term.typargs, refs);
+      return r.kind === "Const" && l.name === r.name && blastAconvs(l.typargs, r.typargs);
+    case "Skolem":
+      return r.kind === "Skolem" && l.index === r.index;
+    case "Free":
+      return r.kind === "Free" && l.name === r.name;
+    case "Var":
+      return r.kind === "Var" && l.ref === r.ref;
+    case "Bound":
+      return r.kind === "Bound" && l.index === r.index;
     case "Abs":
-      return addTermVars(term.body, refs);
+      return r.kind === "Abs" && blastAconv(l.body, r.body);
     case "App":
-      return addTermVars(term.fun, addTermVars(term.arg, refs));
-    default:
-      return refs;
+      return r.kind === "App" && blastAconv(l.fun, r.fun) && blastAconv(l.arg, r.arg);
   }
 };
 
-export const addTermsVars = (terms: readonly BlastTerm[], refs: readonly VarRef[]) =>
-  terms.reduce((result, term) => addTermVars(term, result), refs);
+const blastAconvs = (lefts: readonly BlastTerm[], rights: readonly BlastTerm[]) => {
+  if (lefts.length !== rights.length) return false;
+  for (let index = 0; index < lefts.length; index++) {
+    if (!blastAconv(lefts[index], rights[index])) return false;
+  }
+  return true;
+};
 
-const addVarsVars = (vars: readonly VarRef[], refs: readonly VarRef[]) =>
-  vars.reduce(
-    (result, ref) =>
-      ref.value === undefined ? insVar(ref, result) : addTermVars(ref.value, result),
-    refs,
-  );
+export const insTerm = (term: BlastTerm, terms: readonly BlastTerm[]) => {
+  for (let index = 0; index < terms.length; index++) {
+    if (blastAconv(term, terms[index])) return terms;
+  }
+  return [term, ...terms];
+};
 
-export const varsInVars = (refs: readonly VarRef[]) => addVarsVars(refs, []);
+export const sameVars = (left: readonly VarRef[], right: readonly VarRef[]) => {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+};
+
+const collectTermVars = (term: BlastTerm, added: VarRef[]): void => {
+  if ((term.flags & BLAST_VAR_OR_SKOLEM_VARS) === 0) return;
+  switch (term.kind) {
+    case "Skolem":
+      collectVarsVars(term.args, added);
+      return;
+    case "Var": {
+      const ref = term.ref;
+      if (ref.value === undefined) {
+        if (ref.stamp === 0) {
+          ref.stamp = 1;
+          added.push(ref);
+        }
+      } else {
+        collectTermVars(ref.value, added);
+      }
+      return;
+    }
+    case "Const":
+      for (let index = 0; index < term.typargs.length; index++) {
+        collectTermVars(term.typargs[index], added);
+      }
+      return;
+    case "Abs":
+      collectTermVars(term.body, added);
+      return;
+    case "App":
+      collectTermVars(term.arg, added);
+      collectTermVars(term.fun, added);
+      return;
+    default:
+      return;
+  }
+};
+
+const collectVarsVars = (vars: readonly VarRef[], added: VarRef[]): void => {
+  for (let index = 0; index < vars.length; index++) {
+    const ref = vars[index];
+    if (ref.value === undefined) {
+      if (ref.stamp === 0) {
+        ref.stamp = 1;
+        added.push(ref);
+      }
+    } else {
+      collectTermVars(ref.value, added);
+    }
+  }
+};
+
+const finalizeAddedVars = (base: readonly VarRef[], added: VarRef[]): readonly VarRef[] => {
+  for (let index = 0; index < base.length; index++) base[index].stamp = 0;
+  if (added.length === 0) return base;
+  for (let index = 0; index < added.length; index++) added[index].stamp = 0;
+  added.reverse();
+  for (let index = 0; index < base.length; index++) added.push(base[index]);
+  return added;
+};
+
+export const addTermVars = (term: BlastTerm, refs: readonly VarRef[]): readonly VarRef[] => {
+  if ((term.flags & BLAST_VAR_OR_SKOLEM_VARS) === 0) return refs;
+  for (let index = 0; index < refs.length; index++) refs[index].stamp = 1;
+  const added: VarRef[] = [];
+  collectTermVars(term, added);
+  return finalizeAddedVars(refs, added);
+};
+
+export const addTermsVars = (terms: readonly BlastTerm[], refs: readonly VarRef[]) => {
+  const length = terms.length;
+  if (length === 0) return refs;
+  let hasVars = false;
+  for (let index = 0; index < length; index++) {
+    if ((terms[index].flags & BLAST_VAR_OR_SKOLEM_VARS) !== 0) {
+      hasVars = true;
+      break;
+    }
+  }
+  if (!hasVars) return refs;
+  for (let index = 0; index < refs.length; index++) refs[index].stamp = 1;
+  const added: VarRef[] = [];
+  for (let index = 0; index < length; index++) collectTermVars(terms[index], added);
+  return finalizeAddedVars(refs, added);
+};
+
+export const addPremsVarsList = (
+  prems: readonly (readonly BlastTerm[])[],
+  refs: readonly VarRef[],
+): readonly VarRef[] => {
+  if (prems.length === 0) return refs;
+  let hasVars = false;
+  for (let premIndex = prems.length - 1; premIndex >= 0 && !hasVars; premIndex--) {
+    const prem = prems[premIndex];
+    for (let index = 0; index < prem.length; index++) {
+      if ((prem[index].flags & BLAST_VAR_OR_SKOLEM_VARS) !== 0) {
+        hasVars = true;
+        break;
+      }
+    }
+  }
+  if (!hasVars) return refs;
+  for (let index = 0; index < refs.length; index++) refs[index].stamp = 1;
+  const added: VarRef[] = [];
+  for (let premIndex = prems.length - 1; premIndex >= 0; premIndex--) {
+    const prem = prems[premIndex];
+    for (let index = 0; index < prem.length; index++) collectTermVars(prem[index], added);
+  }
+  return finalizeAddedVars(refs, added);
+};
+
+const EMPTY_VAR_REFS: readonly VarRef[] = [];
+
+export const varsInVars = (refs: readonly VarRef[]): readonly VarRef[] => {
+  if (refs.length === 0) return EMPTY_VAR_REFS;
+  const added: VarRef[] = [];
+  collectVarsVars(refs, added);
+  for (let index = 0; index < added.length; index++) added[index].stamp = 0;
+  added.reverse();
+  return added;
+};
+
+export const hasBlastSkolem = (term: BlastTerm): boolean => (term.flags & BLAST_HAS_SKOLEM) !== 0;
 
 const incrBv = (increment: number, level: number, term: BlastTerm): BlastTerm => {
+  if (term.loose <= level) return term;
   switch (term.kind) {
     case "Bound":
-      return term.index >= level ? mkBlastBound(term.index + increment) : term;
-    case "Abs":
-      return mkBlastAbs(term.name, incrBv(increment, level + 1, term.body));
-    case "App":
-      return mkBlastApp(incrBv(increment, level, term.fun), incrBv(increment, level, term.arg));
+      return mkBlastBound(term.index + increment);
+    case "Abs": {
+      const body = incrBv(increment, level + 1, term.body);
+      return body === term.body ? term : mkBlastAbs(term.name, body);
+    }
+    case "App": {
+      const fun = incrBv(increment, level, term.fun);
+      const arg = incrBv(increment, level, term.arg);
+      return fun === term.fun && arg === term.arg ? term : mkBlastApp(fun, arg);
+    }
     default:
       return term;
   }
 };
 
 export const incrBlastBoundvars = (increment: number, term: BlastTerm) =>
-  increment === 0 ? term : incrBv(increment, 0, term);
+  increment === 0 || term.loose === 0 ? term : incrBv(increment, 0, term);
 
 export const hasLooseBound0 = (term: BlastTerm, level = 0): boolean => {
+  if (term.loose <= level) return false;
   switch (term.kind) {
     case "Bound":
       return term.index === level;
@@ -227,33 +394,45 @@ export const hasLooseBound0 = (term: BlastTerm, level = 0): boolean => {
 };
 
 const substBoundAt = (arg: BlastTerm, level: number, term: BlastTerm): BlastTerm => {
+  if (term.loose <= level) return term;
   switch (term.kind) {
     case "Bound":
-      if (term.index < level) return term;
       return term.index === level ? incrBlastBoundvars(level, arg) : mkBlastBound(term.index - 1);
-    case "Abs":
-      return mkBlastAbs(term.name, substBoundAt(arg, level + 1, term.body));
-    case "App":
-      return mkBlastApp(substBoundAt(arg, level, term.fun), substBoundAt(arg, level, term.arg));
+    case "Abs": {
+      const body = substBoundAt(arg, level + 1, term.body);
+      return body === term.body ? term : mkBlastAbs(term.name, body);
+    }
+    case "App": {
+      const fun = substBoundAt(arg, level, term.fun);
+      const argTerm = substBoundAt(arg, level, term.arg);
+      return fun === term.fun && argTerm === term.arg ? term : mkBlastApp(fun, argTerm);
+    }
     default:
       return term;
   }
 };
 
-export const blastSubstBound = (arg: BlastTerm, body: BlastTerm) => substBoundAt(arg, 0, body);
+export const blastSubstBound = (arg: BlastTerm, body: BlastTerm) =>
+  body.loose === 0 ? body : substBoundAt(arg, 0, body);
 
 export const norm = (term: BlastTerm): BlastTerm => {
+  if ((term.flags & BLAST_NORM_MASK) === 0) return term;
   switch (term.kind) {
     case "Skolem": {
       const args = varsInVars(term.args);
-      return sameVars(args, term.args) ? term : mkBlastSkolem(term.name, args);
+      return sameVars(args, term.args) ? term : mkBlastSkolem(term.index, args);
     }
     case "Const": {
       if (term.typargs.length === 0) return term;
-      const innerTypargs = term.typargs.map(norm);
-      return innerTypargs.every((arg, index) => arg === term.typargs[index])
-        ? term
-        : mkBlastConst(term.name, innerTypargs);
+      let innerTypargs: BlastTerm[] | undefined;
+      for (let index = 0; index < term.typargs.length; index++) {
+        const mapped = norm(term.typargs[index]);
+        if (mapped !== term.typargs[index]) {
+          if (innerTypargs === undefined) innerTypargs = term.typargs.slice();
+          innerTypargs[index] = mapped;
+        }
+      }
+      return innerTypargs === undefined ? term : mkBlastConst(term.name, innerTypargs);
     }
     case "Var":
       return term.ref.value === undefined ? term : norm(term.ref.value);
@@ -282,14 +461,18 @@ const wkNormAux = (term: BlastTerm): BlastTerm => {
       const fun = wkNormAux(term.fun);
       return fun.kind === "Abs"
         ? wkNorm(blastSubstBound(term.arg, fun.body))
-        : mkBlastApp(fun, term.arg);
+        : fun === term.fun
+          ? term
+          : mkBlastApp(fun, term.arg);
     }
     case "Abs": {
       const body = wkNormAux(term.body);
-      if (body.kind !== "App") return mkBlastAbs(term.name, body);
+      if (body.kind !== "App") return body === term.body ? term : mkBlastAbs(term.name, body);
       const arg = wkNorm(body.arg);
-      return hasLooseBound0(body.fun) || arg.kind !== "Bound" || arg.index !== 0
-        ? mkBlastAbs(term.name, body)
+      return arg.kind !== "Bound" || arg.index !== 0 || hasLooseBound0(body.fun)
+        ? body === term.body
+          ? term
+          : mkBlastAbs(term.name, body)
         : wkNorm(incrBlastBoundvars(-1, body.fun));
     }
     default:
@@ -305,15 +488,18 @@ export const wkNorm = (term: BlastTerm): BlastTerm => {
 };
 
 const occurs = (ref: VarRef, level: number, term: BlastTerm): boolean => {
+  if ((term.flags & BLAST_VAR_OR_SKOLEM_VARS) === 0 && term.loose <= level) return false;
   switch (term.kind) {
     case "Var":
       return (
         ref === term.ref || (term.ref.value !== undefined && occurs(ref, level, term.ref.value))
       );
     case "Skolem":
-      return term.args.some(
-        (arg) => ref === arg || (arg.value !== undefined && occurs(ref, level, arg.value)),
-      );
+      for (let index = 0; index < term.args.length; index++) {
+        const arg = term.args[index];
+        if (ref === arg || (arg.value !== undefined && occurs(ref, level, arg.value))) return true;
+      }
+      return false;
     case "Bound":
       return level <= term.index;
     case "Abs":
@@ -336,7 +522,7 @@ export interface VarEntry {
 const lookupVar = (entries: VarEntry[], name: string, index: number): BlastTerm => {
   const known = entries.find((entry) => entry.index === index && entry.name === name);
   if (known !== undefined) return known.term;
-  const fresh = mkBlastVar({ value: undefined });
+  const fresh = mkBlastVar({ value: undefined, stamp: 0 });
   entries.push({ name, index, term: fresh });
   return fresh;
 };
@@ -416,6 +602,7 @@ export const toTemplate = (
   skolems: readonly BlastTerm[],
   term: BlastTerm,
 ): Template => {
+  if ((term.flags & (BLAST_HAS_VAR | BLAST_HAS_SKOLEM)) === 0) return { kind: "ground", term };
   switch (term.kind) {
     case "Var": {
       const index = refs.indexOf(term.ref);
@@ -475,13 +662,15 @@ export const instantiateTemplate = (
 };
 
 const dummyVar = mkVar("etc", 0, dummyT);
+const skolemConst = mkConst("\0skolem", dummyT);
 
 export const toTerm = (depth: number, term: BlastTerm): Term => {
   if (depth === 0) return dummyVar;
   switch (term.kind) {
     case "Const":
-    case "Skolem":
       return mkConst(term.name, dummyT);
+    case "Skolem":
+      return skolemConst;
     case "Free":
       return mkFree(term.name, dummyT);
     case "Bound":

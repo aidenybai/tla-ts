@@ -36,17 +36,10 @@ import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { formatValue, getSequenceElements, type Value } from "../../values";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
-import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
+import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
 import { type HostRealm, isBuiltinModule } from "./realm";
-import {
-  getHostCalendars,
-  getHostDateFormat,
-  getHostLocale,
-  getHostRealmFacts,
-  getLocaleEntry,
-  getHostTimeZone,
-  LOCALE_METHODS,
-} from "./runtime";
+import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
+import { getHostIntlDataSync } from "./host-intl-loader";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -79,15 +72,15 @@ import {
   recordOf,
   ref,
   StoredShapes,
-  string,
   tuple,
   walkStoredCode,
   withInnerLines,
 } from "./code-store";
 import { layOutProgramCode } from "./program-code";
-import { getPatchedUnits, getUnitsOf, isTlaString } from "./units";
+import { getEncodedUnits, getUnitsOf } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { DOM_MODEL, DOM_MODULE } from "./react";
+import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
 import {
   type FileWarning,
@@ -144,11 +137,14 @@ interface JsTlaSteps {
   // Defines Node's process where a script reads it, as a model that runs as a script needs.
   hasProcess?: boolean;
   isStrict?: boolean;
+  // The entry's source is the JavaScript that Node runs, compiled and with its types stripped.
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
   domDefinitions?: readonly CodeDefinition[];
+  /** Resolves tla-ts:io, whose requests a service's model completes. */
+  isService?: boolean;
 }
 
 const AGENT_CALLS = new Map([
@@ -161,57 +157,14 @@ const MOST_BROWSER_CODE_CHARACTERS = 55_000_000;
 const CODE_CHARACTERS_PER_HEAP_MB = 13_120;
 const CHARACTERS_PER_NODE = 5;
 
-const getStringUnits = (units: readonly number[]) => {
-  const text = units.map((unit) => String.fromCharCode(unit)).join("");
-  return isTlaString(text) ? apply("StringUnits", [string(text)]) : undefined;
-};
-
-const getUnitRuns = (units: readonly number[]) => {
-  if (units.length < 4096 || units.some((unit) => unit > 0xffff)) return undefined;
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let position = 0;
-  let previous = -2;
-  while (position < units.length) {
-    const unit = units[position];
-    const next = units[position + 1];
-    const isPair = unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
-    const codePoint = isPair ? (unit - 0xd800) * 1024 + (next - 0xdc00) + 0x10000 : unit;
-    position += isPair ? 2 : 1;
-    if (codePoint === previous + 1 && codePoint !== 0x10000) ends[ends.length - 1] = position;
-    else {
-      starts.push(codePoint);
-      ends.push(position);
-    }
-    previous = codePoint;
-  }
-  return starts.length * 16 > units.length
-    ? undefined
-    : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
-};
-
-const getLongUnits = (units: readonly number[], sequence: string | undefined) => {
-  if (units.length < 4096) return undefined;
-  const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
-  return printCode(patched).length < (sequence ?? `<<${units.join(", ")}>>`).length
-    ? patched
-    : undefined;
-};
-
-interface UnitsSequence {
-  key: string;
-  isUnits: boolean;
-}
-
-const getSequenceNumbers = (sequence: UnitsSequence) =>
-  sequence.isUnits
-    ? Array.from({ length: sequence.key.length }, (_value, index) => sequence.key.charCodeAt(index))
-    : (sequence.key.match(/\d+/g) ?? []).map(Number);
+type UnitsSequence =
+  | { kind: "units"; key: string }
+  | { kind: "numbers"; key: string; texts: readonly string[] };
 
 const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
   texts.every(isCodeUnitText)
-    ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
-    : { key: `<<${texts.join(", ")}>>`, isUnits: false };
+    ? { kind: "units", key: texts.map((text) => String.fromCharCode(Number(text))).join("") }
+    : { kind: "numbers", key: texts.join(","), texts };
 
 const MAX_INLINE_UNITS = 3;
 
@@ -223,32 +176,28 @@ interface SequenceCounts {
 const createSequenceCounts = (): SequenceCounts => ({ units: new Map(), numbers: new Map() });
 
 const countSequence = (counts: SequenceCounts, sequence: UnitsSequence) => {
-  const byKey = sequence.isUnits ? counts.units : counts.numbers;
+  const byKey = counts[sequence.kind];
   byKey.set(sequence.key, (byKey.get(sequence.key) ?? 0) + 1);
 };
 
 const isInlined = (sequence: UnitsSequence, counts: SequenceCounts) =>
-  (sequence.isUnits ? sequence.key.length : getSequenceNumbers(sequence).length) <=
-    MAX_INLINE_UNITS && (sequence.isUnits ? counts.units : counts.numbers).get(sequence.key) === 1;
+  (sequence.kind === "units" ? sequence.key.length : sequence.texts.length) <= MAX_INLINE_UNITS &&
+  counts[sequence.kind].get(sequence.key) === 1;
 
-const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
-  const units = getSequenceNumbers(sequence);
-  return defineOperator(
-    unitsName,
+const getStoredUnitsDefinition = (name: string, sequence: UnitsSequence) =>
+  defineOperator(
+    name,
     [],
-    getStringUnits(units) ??
-      getUnitRuns(units) ??
-      getLongUnits(units, sequence.isUnits ? undefined : sequence.key) ??
-      tuple(units.map(numeral)),
+    sequence.kind === "numbers"
+      ? tuple(sequence.texts.map((text) => numeral(Number(text))))
+      : getEncodedUnits(sequence.key),
   );
-};
 
 const createUnitsNames = () => {
-  const byUnits = new Map<string, string>();
-  const byText = new Map<string, string>();
+  const namesByKind = { units: new Map<string, string>(), numbers: new Map<string, string>() };
   const sequences: { name: string; sequence: UnitsSequence }[] = [];
   const getName = (sequence: UnitsSequence) => {
-    const names = sequence.isUnits ? byUnits : byText;
+    const names = namesByKind[sequence.kind];
     const known = names.get(sequence.key);
     if (known !== undefined) return known;
     const name = `Units${sequences.length + 1}`;
@@ -561,7 +510,7 @@ export const compactCode = (
   const unitsNames = createUnitsNames();
   const getStoredSequence = (node: CodeNode): UnitsSequence =>
     store.kinds[node] === CODE_KINDS.Units
-      ? { key: store.getName(node), isUnits: true }
+      ? { kind: "units", key: store.getName(node) }
       : getUnitsSequence(
           Array.from({ length: store.counts[node] }, (_value, position) =>
             store.getName(store.getOperand(node, position)),
@@ -917,22 +866,28 @@ const parseCode = (code: string, fileName: string, isModule: boolean, isImported
   );
 };
 
+interface TranspileOptions {
+  wrapper?: string[];
+  isImported?: boolean;
+  isStripped?: boolean;
+}
+
 const transpile = (
   source: string,
   fileName: string,
   isModule: boolean,
-  wrapper = ["", ""],
-  isImported = false,
+  options: TranspileOptions = {},
 ) => {
+  const wrapper = options.wrapper ?? ["", ""];
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
   const parsed = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
-    isImported,
+    options.isImported ?? false,
   );
   return {
-    code: `${wrapper[0]}${isTypeScript ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
+    code: `${wrapper[0]}${isTypeScript && options.isStripped !== true ? stripTypes(parsed.sourceFile) : source}${wrapper[1]}`,
     sourceFile: parsed.sourceFile,
     isRespelled: parsed.isRespelled,
   };
@@ -1695,14 +1650,18 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
 
 const isInnerModuleKind = (kind: ProgramFile["kind"]) => kind !== "script" && kind !== "commonjs";
 
-const transpileFile = (path: string, text: string, kind: ProgramFile["kind"], isEntry: boolean) =>
+const transpileFile = (
+  path: string,
+  text: string,
+  kind: ProgramFile["kind"],
+  options: TranspileOptions = {},
+) =>
   transpile(
     // Node reads a hashbang as a comment.
     text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
     path,
     isInnerModuleKind(kind),
-    kind === "commonjs" ? WRAPPER : undefined,
-    !isEntry,
+    { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
 const prepareFile = (
@@ -1753,7 +1712,7 @@ export const rejectModuleEntry = (source: string, fileName: string, system = get
     const text = getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind, true);
+    const transpiled = transpileFile(path, text, kind);
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -1770,7 +1729,7 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled"
+    "isTest262Host" | "candidates" | "domDefinitions" | "isStrict" | "isCompiled" | "isService"
   >,
   names: ParsedNames,
   system: ProgramSystem,
@@ -1792,7 +1751,7 @@ const loadFiles = (
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
-      wrapper,
+      { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
       parse(transpiled.code, fileName, false, transpiled.isRespelled),
@@ -1887,18 +1846,20 @@ const loadFiles = (
         ? builtin.text
         : path === DOM_MODULE
           ? DOM_MODEL
-          : original !== undefined
-            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-            : path === entry
-              ? host.isCompiled === true
-                ? source
-                : getCompiledText(path, source, system)
-              : readCompiled(path);
+          : path === IO_MODULE
+            ? IO_MODEL
+            : original !== undefined
+              ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+              : path === entry
+                ? host.isCompiled === true
+                  ? source
+                  : getCompiledText(path, source, system)
+                : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
         ? builtin.kind
-        : path === DOM_MODULE
+        : path === DOM_MODULE || path === IO_MODULE
           ? "module"
           : path !== entry
             ? getKind(path, text)
@@ -1907,7 +1868,16 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    return prepareFile(path, text, kind, transpileFile(path, text, kind, path === entry), names);
+    return prepareFile(
+      path,
+      text,
+      kind,
+      transpileFile(path, text, kind, {
+        isImported: path !== entry,
+        isStripped: path === entry && host.isCompiled === true,
+      }),
+      names,
+    );
   };
   const warnings = new Map<string, FileWarning>();
   const warn = (path: string, warning: FileWarning) => {
@@ -1996,13 +1966,18 @@ const loadFiles = (
                   path === entry &&
                   host.domDefinitions !== undefined
                 ? DOM_MODULE
-                : (
-                      ts.isCallExpression(literal.parent)
-                        ? kind === "commonjs" && !isImportCall(literal.parent)
-                        : kind === "module"
-                    )
-                  ? getBuiltinSpecifier(literal, system)
-                  : undefined;
+                : kind === "module" &&
+                    !ts.isCallExpression(literal.parent) &&
+                    literal.text === IO_MODULE &&
+                    host.isService === true
+                  ? IO_MODULE
+                  : (
+                        ts.isCallExpression(literal.parent)
+                          ? kind === "commonjs" && !isImportCall(literal.parent)
+                          : kind === "module"
+                      )
+                    ? getBuiltinSpecifier(literal, system)
+                    : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
             return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
@@ -2589,7 +2564,7 @@ export const compileToJsTla = (
       name: "HostTimeZone",
       arity: 1,
       ...(words.has("Temporal") || files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
-        ? getHostTimeZone(
+        ? getHostIntlDataSync().getHostTimeZone(
             [
               ...files.map((file) => file.sourceFile.text),
               ...(typeof model.steps === "string"
@@ -2605,7 +2580,13 @@ export const compileToJsTla = (
     {
       name: "HostDateFormat",
       arity: 1,
-      text: getHostDateFormat(words, runtime.realm),
+      text:
+        runtime.realm.locale === "en-US" &&
+        runtime.realm.timeZone === "UTC" &&
+        ((words.has("Temporal") && words.has("toLocaleString")) ||
+          (words.has("DateTimeFormat") && words.has("format")))
+          ? getHostIntlDataSync().getHostDateFormat(words, runtime.realm)
+          : `HostDateFormat(key) == [found |-> "unknown"]`,
     },
     {
       name: "HostRealmFact",
@@ -2622,7 +2603,23 @@ export const compileToJsTla = (
       ),
     },
     ...intl.definitions,
-    ...getHostCalendars(files.map((file) => file.sourceFile.text).join("\n"), words),
+    ...(words.has("Temporal")
+      ? getHostIntlDataSync().getHostCalendars(
+          files.map((file) => file.sourceFile.text).join("\n"),
+          words,
+        )
+      : [
+          {
+            name: "HostCalendarYear",
+            arity: 1,
+            text: `HostCalendarYear(key) == [found |-> "unknown"]`,
+          },
+          {
+            name: "HostCalendarMonthDay",
+            arity: 1,
+            text: `HostCalendarMonthDay(key) == [found |-> "unknown"]`,
+          },
+        ]),
     {
       name: "HostLocale",
       arity: 1,
@@ -2729,12 +2726,13 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
-  const suspended = suspendDefinitions(
+  const suspension = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
     program.loopNames,
     suspendingCalls,
   );
+  const suspended = suspension.definitions;
   const heapMb = getHeapLimitMb();
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
@@ -2855,6 +2853,7 @@ export const compileToJsTla = (
   const hostLearn = isHostLearned
     ? `ProgramHostLearn(key) == Assert(FALSE, "tla-ts can't learn more than ${MOST_LEARNED_HOST_KEYS} answers of the host's Intl as the program runs")`
     : `ProgramHostLearn(key) == [found |-> "unknown"]`;
+  const codeArgs = model.extensions?.includes("ESCanonical") ? suspension.codeArgs : undefined;
   const getParts = <Tree>(
     blocks: readonly DefinitionBlock[],
     getTree: (definition: CodeDefinition) => Tree | undefined,
@@ -2878,6 +2877,7 @@ export const compileToJsTla = (
     steps,
     ...(model.assumptions ?? []),
     hostLearn,
+    ...(codeArgs === undefined ? [] : [codeArgs]),
     "====",
     "",
   ];
@@ -2889,12 +2889,8 @@ export const compileToJsTla = (
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(
-      suspendDefinitions(
-        referenceTrees,
-        runtime.resumableSteps,
-        program.loopNames,
-        suspendingCalls,
-      ),
+      suspendDefinitions(referenceTrees, runtime.resumableSteps, program.loopNames, suspendingCalls)
+        .definitions,
     );
     checkReferenceLayout(
       laidOut,
@@ -2916,6 +2912,7 @@ export const compileToJsTla = (
     config: [
       config,
       ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+      ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
       ...(program.evals === undefined
         ? []
         : [

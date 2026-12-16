@@ -101,6 +101,18 @@ describe("the record of an action keeps the field order of TLC's RecordValue, wh
     ]);
   });
 
+  it("puts the coverage of a variable after its location", async () => {
+    expect(
+      await getPrinted(
+        '---- MODULE V ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x\' = x + 1\nPost == PrintT(ToString(TLCGet("spec").variables))\n====',
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nPOSTCONDITION Post",
+        1,
+      ),
+    ).toEqual([
+      '"{[name |-> \\"x\\", location |-> [beginLine |-> 3, beginColumn |-> 10, endLine |-> 3, endColumn |-> 10, module |-> \\"V\\"], coverage |-> [distinct |-> 1]]}"',
+    ]);
+  });
+
   it("puts the coverage of an action after its location and its context in the order of its parameters", async () => {
     expect(
       await getPrinted(

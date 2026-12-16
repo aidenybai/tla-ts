@@ -1,6 +1,8 @@
+import { getPresent } from "../../get-present";
 import {
   apply,
   boundIn,
+  codeUnits,
   defineOperator,
   functionOf,
   ifThen,
@@ -28,16 +30,24 @@ export const CHARACTERS = new Map([
   ),
 ]);
 
-export const isTlaString = (text: string) =>
-  [...text].every((character) => CHARACTERS.has(character.charCodeAt(0)));
+export const isTlaString = (text: string) => !/[^\t\n\f\r\x20-\x7e]/.test(text);
 
-export const getSourceString = (text: string) => {
-  const patches: number[][] = [];
-  const value = text.replace(/[^\t\n\f\r\x20-\x7e]/g, (character, position: number) => {
-    patches.push([position + 1, character.charCodeAt(0)]);
-    return "?";
-  });
-  return { value, patches };
+const getUnitRuns = (text: string) => {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let previous = -2;
+  for (let offset = 0; offset < text.length;) {
+    const point = getPresent(text.codePointAt(offset));
+    offset += point < 0x10000 ? 1 : 2;
+    if (point === previous + 1 && point !== 0x10000) ends[ends.length - 1] = offset;
+    else {
+      if ((starts.length + 1) * 16 > text.length) return undefined;
+      starts.push(point);
+      ends.push(offset);
+    }
+    previous = point;
+  }
+  return apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
 };
 
 const joinRange = <Item>(
@@ -63,12 +73,16 @@ export const getPatches = (patches: number[][]): CodeNode =>
   ) ?? tuple([]);
 
 export const getPatchedUnits = (text: string) => {
-  const source = getSourceString(text);
-  const units = apply("StringUnits", [string(source.value)]);
-  return source.patches.length === 0
+  const patches: number[][] = [];
+  const plain = text.replace(/[^\t\n\f\r\x20-\x7e]/g, (character, position: number) => {
+    patches.push([position + 1, character.charCodeAt(0)]);
+    return "?";
+  });
+  const units = apply("StringUnits", [string(plain)]);
+  return patches.length === 0
     ? units
     : letIn(
-        [defineOperator("u", [], units), defineOperator("p", [], getPatches(source.patches))],
+        [defineOperator("u", [], units), defineOperator("p", [], getPatches(patches))],
         functionOf(
           [boundIn("i", apply("DOMAIN", ["u"]))],
           ifThen(
@@ -78,6 +92,38 @@ export const getPatchedUnits = (text: string) => {
           ),
         ),
       );
+};
+
+const HEX = "0123456789abcdef";
+
+const getHexUnits = (text: string) => {
+  const digits = new Uint8Array(text.length * 4);
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    for (let digit = 0; digit < 4; digit++) {
+      digits[index * 4 + digit] = HEX.charCodeAt((unit >>> (12 - digit * 4)) & 15);
+    }
+  }
+  return apply("HexUnits", [string(new TextDecoder().decode(digits))]);
+};
+
+export const getEncodedUnits = (text: string) =>
+  text.length < 4096 && !isTlaString(text) ? codeUnits(text) : getSourceUnits(text);
+
+export const getSourceUnits = (text: string) => {
+  if (isTlaString(text)) return apply("StringUnits", [string(text)]);
+  if (text.length < 4096) return getHexUnits(text);
+  const runs = getUnitRuns(text);
+  if (runs !== undefined) return runs;
+
+  const maxPatches = text.length / 32;
+  let patches = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (CHARACTERS.has(text.charCodeAt(index))) continue;
+    patches++;
+    if (patches > maxPatches) return getHexUnits(text);
+  }
+  return getPatchedUnits(text);
 };
 
 export const getUnitsOf = (text: string) =>

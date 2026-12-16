@@ -1,17 +1,16 @@
 import { isIsabelleError, TlaIsabelleError } from "../../../../errors";
 import { selectGoal } from "../../pure/goal";
 import { destImplies, isAllAbs, stripParams } from "../../pure/logic";
-import { makeNameContext } from "../../pure/name";
 import { emptySeq, ofCell, type Seq } from "../../pure/seq";
 import { every, orElse, thenTac, type GoalTactic, type Tactic } from "../../pure/tactical";
-import { addFreeNames, stripComb, type Term } from "../../pure/term";
+import { stripComb, type Term } from "../../pure/term";
 import { nprems, type Thm } from "../../pure/thm";
 import { atomizePremsTac } from "../../pure/object-logic";
 import { prove, type Continuation } from "./prove";
 import {
-  Backtrack,
-  gensym,
-  isBacktrackTo,
+  BACKTRACK,
+  backtrackTo,
+  nextSkolemId,
   type BlastContext,
   type BlastState,
   type Branch,
@@ -38,11 +37,11 @@ const DEPTH_LIMIT = 20;
 
 class Trans extends Error {}
 
-const initialize = (context: BlastContext, state: Thm): BlastState => {
+const initialize = (context: BlastContext): BlastState => {
   for (const name of [GOAL_NAME, FALSE_NAME])
     if (context.consts.has(name))
       throw new TlaIsabelleError("ERROR", `blast: theory contains reserved constant "${name}"`);
-  return { context, names: new Map(makeNameContext(addFreeNames(state.prop, []))), trail: [] };
+  return { context, nextSkolem: 0, trail: [] };
 };
 
 const discardForalls = (term: Term): Term =>
@@ -82,7 +81,7 @@ const fromSubgoal = (state: BlastState, term: Term): BlastTerm => {
         const key = `${head.name}.${head.index}`;
         const known = vars.find((entry) => entry.key === key);
         if (known === undefined) {
-          const entry = { key, ref: { value: undefined }, bounds: getBounds() };
+          const entry = { key, ref: { value: undefined, stamp: 0 }, bounds: getBounds() };
           vars.unshift(entry);
           return mkBlastVar(entry.ref);
         }
@@ -105,7 +104,7 @@ const fromSubgoal = (state: BlastState, term: Term): BlastTerm => {
   let result = convert(0, discardForalls(term));
   for (let index = 0; index < npars; index += 1) {
     const args = vars.filter((entry) => !entry.bounds.includes(index)).map((entry) => entry.ref);
-    result = blastSubstBound(mkBlastSkolem(gensym(state, "T"), args), result);
+    result = blastSubstBound(mkBlastSkolem(nextSkolemId(state), args), result);
   }
   return result;
 };
@@ -120,7 +119,7 @@ const initBranch = (terms: readonly BlastTerm[], lim: number): Branch => ({
 const rawBlast =
   (context: BlastContext, lim: number): Tactic =>
   (goalState) => {
-    const state = initialize(context, goalState);
+    const state = initialize(context);
     const cont: Continuation = (tactics, choices) => {
       const cell = (() => {
         try {
@@ -129,18 +128,24 @@ const rawBlast =
             replay.push(current.head(1));
           return every(replay.reverse())(goalState).pull();
         } catch (error) {
-          if (isIsabelleError(error, "TERM")) throw new Backtrack(choices);
+          if (isIsabelleError(error, "TERM")) return undefined;
           throw error;
         }
       })();
-      if (cell === undefined) throw new Backtrack(choices);
+      if (cell === undefined) return backtrackTo(choices);
       return ofCell(cell);
     };
     try {
       const skoprem = fromSubgoal(state, destImplies(goalState.prop)[0]);
-      return prove(state, [initBranch(splitGoalPrems(context.data.trueprop, skoprem), lim)], cont);
+      const outcome = prove(
+        state,
+        [initBranch(splitGoalPrems(context.data.trueprop, skoprem), lim)],
+        cont,
+      );
+      if (outcome === BACKTRACK || !("pull" in outcome)) return emptySeq;
+      return outcome;
     } catch (error) {
-      if (isBacktrackTo(error, undefined) || error instanceof Trans) return emptySeq;
+      if (error instanceof Trans) return emptySeq;
       throw error;
     }
   };

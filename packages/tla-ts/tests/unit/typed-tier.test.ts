@@ -512,6 +512,26 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("infers the type of a sequence applied at index 2147483647 without a type slot for each position, then fails as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          '---- MODULE M ----\nEXTENDS Naturals\nVARIABLES msgs\nInit == msgs = {[kind |-> "start", n |-> 0]}\nTally ==\n  \\E m \\in msgs :\n    /\\ m.kind = "vote"\n    /\\ m.votes[2147483647] = 1\n    /\\ msgs\' = msgs \\cup {[votes |-> "start", n |-> 1]}\nVote == \\E k \\in 0..2 : msgs\' = msgs \\cup {[kind |-> "vote", votes |-> [i \\in 1..3 |-> k]]}\nNext == Tally \\/ Vote\n====',
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({
+      isTierDeclined: true,
+      counts: [4, 4, 2],
+      message: `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n<<0, 0, 0>>\nto argument 2147483647, which is not in the domain of the function.`,
+    });
+  });
+
+  it("checks a spec under -continue on the typed tier when nothing fails, with TLC's counts", async () => {
+    expect(
+      await checkOnTier({ ...readFixture(FIXTURES, "MixedKeyMaps"), isContinued: true }),
+    ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
+  });
+
   it.each([
     [
       "MismatchedFilter",
@@ -676,6 +696,10 @@ describe("typed tier matches TLC", () => {
     ["", "x < 0 /\\ <<x>> \\in [1..2147483647 -> Int] /\\ x' = 1"],
     ["S == 1..2147483647", "x < 0 /\\ x' = Cardinality(S \\cup {x})"],
     ["S == SUBSET (1..30)", "x < 0 /\\ x' = Cardinality(S \\cup {{x}})"],
+    [
+      "S == UNION ([a: [1..12 -> 0..3]] \\cup [b: 1..3])",
+      "x < 0 /\\ x' = IF {} \\in S THEN 1 ELSE 2",
+    ],
   ])(
     "compiles no constant set too large to enumerate, which TLC never enumerates in a disabled action: %s Next == %s",
     async (definition, next) => {
@@ -1203,6 +1227,16 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("binds each record of a set whose loop adds a record that sorts before the others", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE net\nInit == net = {[k |-> 2], [k |-> 3]}\nNext == \\E m \\in net : m.k >= 2 /\\ net' = (net \\ {m}) \\cup {[k |-> m.k - 2]}\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [5, 4, 3] });
+  });
+
   it("compiles application, EXCEPT and @@ on functions of tuples and of more than 16 integers past a mask", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "KeyedFunctions"))).toEqual({
       isTierDeclined: false,
@@ -1307,6 +1341,16 @@ describe("typed tier matches TLC", () => {
         config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
       }),
     ).toEqual({ isTierDeclined: true, counts: [2, 2, 2], message: undefined });
+  });
+
+  it("enumerates the SUBSET of a set whose element type a later disjunct widens to model values", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE WidenedSubset ----\nEXTENDS Naturals\nCONSTANTS N\nVARIABLES c, v\nInit == c = {} /\\ v = {}\nNext ==\n  \\/ \\E S \\in SUBSET ({1, 2} \\ c) : c' = v \\cup S /\\ UNCHANGED v\n  \\/ v' = N /\\ UNCHANGED c\n====",
+        config: "CONSTANTS N = {n1}\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [40, 12, 3], message: undefined });
   });
 
   it("declines a state that holds a SUBSET past -maxSetSize, which TLC stores in a ValueVec of its size", async () => {

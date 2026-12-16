@@ -1,6 +1,8 @@
 import { getBuiltBody } from "./lazy-body";
 import {
+  forEachChild,
   getChildren,
+  someChild,
   isLocallyResolved,
   type ApplyExpression,
   type AssumeProve,
@@ -1190,15 +1192,21 @@ const resolveBounds = (bounds: Bound[], scope: LocalName | undefined, unit: Unit
   );
 };
 
-const isReferenced = (expression: Expression, name: string): boolean =>
-  (expression.kind === "Identifier" && expression.name === name && isLocallyResolved(expression)) ||
-  getChildren(expression).some((child) => isReferenced(child, name));
+const isReferenced = (expression: Expression, name: string): boolean => {
+  const visit = (node: Expression): boolean =>
+    (node.kind === "Identifier" && node.name === name && isLocallyResolved(node)) ||
+    someChild(node, visit);
+  return visit(expression);
+};
 
 const markRecursiveConstructions = (expression: Expression, name: string): void => {
-  if (expression.kind === "FunctionConstruction" && isReferenced(expression.body, name)) {
-    expression.isRecursive = true;
-  }
-  for (const child of getChildren(expression)) markRecursiveConstructions(child, name);
+  const visit = (node: Expression): void => {
+    if (node.kind === "FunctionConstruction" && isReferenced(node.body, name)) {
+      node.isRecursive = true;
+    }
+    forEachChild(node, visit);
+  };
+  visit(expression);
 };
 
 const resolveDefinition = (
@@ -1651,6 +1659,10 @@ const matchArgument = (
     resolveExpression(innerArgument, scope, unit);
     return false;
   }
+  if (innerArgument.kind === "ExceptAt") {
+    reportAt(unit, innerArgument.location.range, "Unknown operator: `@'.");
+    return false;
+  }
   if (innerArgument.kind !== "Identifier" && innerArgument.kind !== "OperatorReference") {
     reportAt(
       unit,
@@ -1929,9 +1941,27 @@ const resolveExpression = (
       emptyExpressions.add(expression);
       return;
     }
-    case "OperatorReference":
-      getSymbolArity(expression, expression.operator, scope, unit);
+    case "OperatorReference": {
+      const name = expression.operator;
+      const range = expression.location.range;
+      if (range === undefined) return;
+      // SANY reads an operator fact with Generator#selectorToNode, so it names an unknown one instead of a missing declaration.
+      if (findBinding(name, scope, unit) === undefined) {
+        unit.errors.push({
+          location: formatRange(range),
+          message: `Unknown operator: \`${resolveSynonym(name)}'.`,
+        });
+        return;
+      }
+      const arity = getSymbolArity(expression, name, scope, unit);
+      if (arity !== undefined) {
+        unit.errors.push({
+          location: formatRange(range),
+          message: `The operator ${resolveSynonym(name)} requires ${arity} arguments.`,
+        });
+      }
       return;
+    }
     case "Apply":
       resolveApply(expression, scope, unit);
       return;

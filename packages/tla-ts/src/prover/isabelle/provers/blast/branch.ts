@@ -12,6 +12,7 @@ import {
   GOAL_NAME,
   blastAconv,
   destConstApp,
+  hasBlastSkolem,
   hasLooseBound0,
   incrBlastBoundvars,
   insTerm,
@@ -110,11 +111,6 @@ const orientEquality = (state: BlastState, term: BlastTerm): [BlastTerm, BlastTe
   return undefined;
 };
 
-interface Substituted {
-  readonly changed: readonly Formula[];
-  readonly kept: readonly Formula[];
-}
-
 export const equalSubst = (
   state: BlastState,
   formula: BlastTerm,
@@ -122,43 +118,43 @@ export const equalSubst = (
 ): Branch | undefined => {
   const oriented = orientEquality(state, formula);
   if (oriented === undefined) return undefined;
-  const subst = (term: BlastTerm) => substAtomic(oriented[0], oriented[1], term);
-  const subForms = (forms: readonly Formula[], changed: readonly Formula[]): Substituted =>
-    forms.reduceRight<Substituted>(
-      (result, form) => {
-        const substituted = subst(form.term);
-        return blastAconv(substituted, form.term)
-          ? { changed: result.changed, kept: [form, ...result.kept] }
-          : { changed: [{ term: substituted, md: form.md }, ...result.changed], kept: result.kept };
-      },
-      { changed, kept: [] },
-    );
-  const lits = branch.lits.reduceRight<{ changed: readonly Formula[]; lits: readonly BlastTerm[] }>(
-    (result, lit) => {
-      const substituted = subst(lit);
-      return blastAconv(substituted, lit)
-        ? { changed: result.changed, lits: [substituted, ...result.lits] }
-        : { changed: [{ term: substituted, md: true }, ...result.changed], lits: result.lits };
-    },
-    { changed: [], lits: [] },
-  );
-  const frames = branch.pairs.reduceRight<{
-    changed: readonly Formula[];
-    frames: readonly Level[];
-  }>(
-    (result, level) => {
-      const safe = subForms(level.safe, result.changed);
-      const unsafe = subForms(level.unsafe, safe.changed);
-      return {
-        changed: unsafe.changed,
-        frames: [{ safe: safe.kept, unsafe: unsafe.kept }, ...result.frames],
-      };
-    },
-    { changed: lits.changed, frames: [] },
-  );
+  const old = oriented[0];
+  const replacement = oriented[1];
+  const changedRev: Formula[] = [];
+  const litsRev: BlastTerm[] = [];
+  const branchLits = branch.lits;
+  for (let index = branchLits.length - 1; index >= 0; index--) {
+    const lit = branchLits[index];
+    const substituted = substAtomic(old, replacement, lit);
+    if (blastAconv(substituted, lit)) litsRev.push(substituted);
+    else changedRev.push({ term: substituted, md: true });
+  }
+  litsRev.reverse();
+  const subFormsInto = (forms: readonly Formula[]): Formula[] => {
+    const keptRev: Formula[] = [];
+    for (let index = forms.length - 1; index >= 0; index--) {
+      const form = forms[index];
+      const substituted = substAtomic(old, replacement, form.term);
+      if (blastAconv(substituted, form.term)) keptRev.push(form);
+      else changedRev.push({ term: substituted, md: form.md });
+    }
+    keptRev.reverse();
+    return keptRev;
+  };
+  const pairs = branch.pairs;
+  const framesRev: Level[] = [];
+  for (let index = pairs.length - 1; index >= 0; index--) {
+    const level = pairs[index];
+    const safeKept = subFormsInto(level.safe);
+    const unsafeKept = subFormsInto(level.unsafe);
+    framesRev.push({ safe: safeKept, unsafe: unsafeKept });
+  }
+  changedRev.reverse();
+  framesRev.push({ safe: changedRev, unsafe: [] });
+  framesRev.reverse();
   return {
-    pairs: [{ safe: frames.changed, unsafe: [] }, ...frames.frames],
-    lits: lits.lits,
+    pairs: framesRev,
+    lits: litsRev,
     vars: branch.vars,
     lim: branch.lim,
   };
@@ -194,6 +190,7 @@ export const tryClose = (
 };
 
 const hasSkolem = (term: BlastTerm): boolean => {
+  if (!hasBlastSkolem(term)) return false;
   switch (term.kind) {
     case "Skolem":
       return true;

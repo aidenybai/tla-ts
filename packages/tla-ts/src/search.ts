@@ -1,11 +1,12 @@
 import {
-  getChildren,
+  someChild,
   getOpDefBody,
   isLocallyResolved,
   type Assumption,
   type Definition,
   type Expression,
   type Module,
+  type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
 import type { PlainRecord } from "./plain-module";
@@ -59,6 +60,7 @@ import {
   evaluateStartupDefinitions,
   type StartupEnumerator,
   getStartupValue,
+  hasStartupValue,
   hasReplayedConstant,
   hasReplayedDefinition,
   hasReplayedStartupValue,
@@ -117,7 +119,7 @@ import {
   type SpecAction,
   type SpecDescription,
 } from "./spec-description";
-import { getRepresentative, getSymmetryGroup, type Images } from "./symmetry";
+import { getRepresentative, getSymmetryGroup, isPermutation, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
 import {
   formatInnerMessage,
@@ -412,7 +414,7 @@ const getConjuncts = (expression: Expression, environment: Environment): Express
     const isUnfolded =
       definition?.kind === "Operator" &&
       definition.params.length === 0 &&
-      getStartupValue(definition, environment) === undefined;
+      !hasStartupValue(definition, environment);
     if (isUnfolded) return getConjuncts(definition.body, environment);
   }
   return [expression];
@@ -430,7 +432,15 @@ const isTrueValue = (
   environment: Environment,
   usage: string,
 ) => {
-  if (value === undefined) return false;
+  const builtin = getValueBuiltin(key, environment);
+  // TLC's SpecProcessor binds every Java override in defns, so a state-level one such as Trace has a value there too.
+  const description =
+    builtin?.signature !== undefined
+      ? formatBuiltin(builtin)
+      : value === undefined
+        ? undefined
+        : formatValue(value);
+  if (description === undefined) return false;
   const name =
     getReferenceName(reference, key, environment) ?? getKeyName(reference.writtenKey ?? key);
   if (value === false) {
@@ -438,7 +448,7 @@ const isTrueValue = (
   }
   if (value !== true) {
     throw new TlaConfigError(
-      `The operator ${name}, which equals ${formatValue(value)},\ncannot be used as a ${usage}`,
+      `The operator ${name}, which equals ${description},\ncannot be used as a ${usage}`,
     );
   }
   return true;
@@ -797,12 +807,16 @@ const getNamedExpressions = (
   );
 
 // SANY locates a parenthesized body at the expression inside the parentheses.
-const getBodyRange = (name: string, environment: Environment) => {
-  const definition = getDefinition(name, environment);
-  if (definition?.kind !== "Operator") return definition?.location.range;
-  return parenthesizedRanges.has(definition.body)
+const getOperatorBodyRange = (definition: OperatorDefinition) =>
+  parenthesizedRanges.has(definition.body)
     ? (definition.body.location.range ?? definition.bodyRange)
     : definition.bodyRange;
+
+const getBodyRange = (name: string, environment: Environment) => {
+  const definition = getDefinition(name, environment);
+  return definition?.kind === "Operator"
+    ? getOperatorBodyRange(definition)
+    : definition?.location.range;
 };
 
 const getPossiblePredicates = (names: string[], environment: Environment) => {
@@ -897,18 +911,19 @@ const isWideExpression = (
   environment: Environment,
   checked: Set<Expression>,
 ): boolean => {
-  if (expression.kind === "Selection") {
-    if (checked.has(expression.expression)) return false;
-    checked.add(expression.expression);
-  }
-  return (
-    (expression.kind === "String" && isWideString(expression.value)) ||
-    (expression.kind === "Apply" &&
-      isDeserializer(getBuiltinName(expression.operator, environment))) ||
-    (expression.kind === "Identifier" &&
-      isDeserializer(getBuiltinName(expression.name, environment))) ||
-    getChildren(expression).some((child) => isWideExpression(child, environment, checked))
-  );
+  const visit = (node: Expression): boolean => {
+    if (node.kind === "Selection") {
+      if (checked.has(node.expression)) return false;
+      checked.add(node.expression);
+    }
+    return (
+      (node.kind === "String" && isWideString(node.value)) ||
+      (node.kind === "Apply" && isDeserializer(getBuiltinName(node.operator, environment))) ||
+      (node.kind === "Identifier" && isDeserializer(getBuiltinName(node.name, environment))) ||
+      someChild(node, visit)
+    );
+  };
+  return visit(expression);
 };
 // TLC fingerprints a string by the low byte of each character, so it merges states whose strings differ only above U+00FF.
 const hasWideString = (config: ModelConfig, environment: Environment) => {
@@ -1049,7 +1064,7 @@ const getExpectedValue = (kind: string, expression: Expression, environment: Env
       ? getDefinition(expression.name, environment)
       : undefined;
   const body = definition ? getOpDefBody(definition) : expression;
-  const range = definition?.kind === "Operator" ? definition.bodyRange : undefined;
+  const range = definition?.kind === "Operator" ? getOperatorBodyRange(definition) : undefined;
   const location =
     range && body.kind !== "Number" ? formatRange(range) : describeNode(getActionPredicate(body));
   return `TLC expected a ${kind} value, but did not find one. ${location}`;
@@ -1172,7 +1187,6 @@ export const createCheckEnvironment = (
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
-    isCovered: options.coverage !== undefined,
   });
   return { order, specification };
 };
@@ -1311,7 +1325,8 @@ export const addActionCoverage = (
     }));
   const inits = addRelations("init", description.inits);
   const actions = addRelations("next", description.actions);
-  buildCoverage(coverage, environment, getPrimedRanges(actions, environment));
+  // TLC's Spec#getPrimedLocs walks the next-state relation, not its split actions, so it skips the body of a RECURSIVE operator that an action applies.
+  buildCoverage(coverage, environment, getPrimedRanges(description.nextRelations, environment));
   return { inits, actions };
 };
 
@@ -1505,6 +1520,7 @@ export const createSearch = (
       coveredInvariants[index],
     ]),
   );
+  // Deviation from TLC: CostModelCreator replaces the tool object of a constraint's definition with an Action, so under -coverage TLC reports any other use of the operator as undefined, and crashes on the cast when one operator is both kinds of constraint.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
   const coveredConstraintChecks = new Map(
@@ -1685,6 +1701,9 @@ export const createSearch = (
       try {
         const value = evaluateCovered(coverage, covered, state, undefined);
         if (typeof value === "boolean") return !value;
+        if (predicate.expression === predicate.predicate) {
+          throw new TlaEvaluationError(getExpectedBoolean(predicate.expression, environment));
+        }
       } catch (error) {
         throw getInvariantError(error, predicate.name, parent);
       }
@@ -1842,7 +1861,7 @@ export const createSearch = (
         ? isImpure(environment)
         : [...environment.facts.ids.keys()].some(
             (definition) =>
-              getStartupValue(definition, environment) !== undefined &&
+              hasStartupValue(definition, environment) &&
               isImpureDefinition(definition, environment),
           ) ||
             isExpressionImpure(
@@ -1912,7 +1931,7 @@ export const createSearch = (
               environment,
               "replayed",
             ));
-      return hasReplayedEffects
+      return hasReplayedEffects || symmetryGroup?.some((images) => !isPermutation(images))
         ? undefined
         : {
             init: spec.init,
@@ -2117,8 +2136,7 @@ export const createSearch = (
             return `TLC requires post condition not to take any argument, but one was given: ${name}`;
           }
           const isConstant =
-            !hasBodyValue(definition, environment) &&
-            getStartupValue(definition, environment) !== undefined;
+            !hasBodyValue(definition, environment) && hasStartupValue(definition, environment);
           return isConstant ? `The post condition ${name} cannot be a constant.` : undefined;
         })
         .find((message) => message !== undefined);

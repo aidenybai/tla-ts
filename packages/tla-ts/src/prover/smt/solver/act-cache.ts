@@ -230,19 +230,31 @@ export class ActCache {
   }
 
   reset() {
-    for (let slot = 0; slot < this.slots && this.size > 0; slot++) {
-      if (this.nexts[slot] === FREE_CELL) continue;
-      for (let cell = slot; cell !== NO_CELL; cell = this.nexts[cell]) {
-        this.manager.decRef(this.keys[cell]);
-        this.manager.decRef(this.values[cell]);
+    if (this.size > 0) {
+      const slots = this.slots;
+      const nexts = this.nexts;
+      const keys = this.keys;
+      const values = this.values;
+      const manager = this.manager;
+      for (let slot = 0; slot < slots; slot++) {
+        if (nexts[slot] === FREE_CELL) continue;
+        for (let cell = slot; cell !== NO_CELL; cell = nexts[cell]) {
+          manager.decRef(keys[cell]);
+          manager.decRef(values[cell]);
+        }
+      }
+      if (slots === INIT_SLOTS && this.capacity === INIT_SLOTS + INIT_CELLAR) {
+        nexts.fill(FREE_CELL);
+        this.nextCell = INIT_SLOTS;
+        this.freeCell = NO_CELL;
+        this.size = 0;
+      } else {
+        this.retireTable();
+        this.initTable(INIT_SLOTS, INIT_CELLAR);
       }
     }
-    if (this.size > 0) {
-      this.retireTable();
-      this.initTable(INIT_SLOTS, INIT_CELLAR);
-    }
-    shrink(this.queueKeys, 0);
-    shrink(this.queueOffsets, 0);
+    this.queueKeys.length = 0;
+    this.queueOffsets.length = 0;
     this.qhead = 0;
     this.numUnused = 0;
   }
