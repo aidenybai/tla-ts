@@ -2013,5 +2013,20 @@
     "name": "zod-proto-old",
     "repository": "https://github.com/colinhacks/zod.git",
     "commit": "b500a2ee95134f81d74da7911d7378dd2853d042"
+  },
+  {
+    "name": "expresssession-cookie-old",
+    "repository": "https://github.com/expressjs/session.git",
+    "commit": "c10b2a383841766899f6dcf53c8aff8c7fd3d2e7"
+  },
+  {
+    "name": "expresssession-secret-old",
+    "repository": "https://github.com/expressjs/session.git",
+    "commit": "c10b2a383841766899f6dcf53c8aff8c7fd3d2e7"
+  },
+  {
+    "name": "cookiesession-empty-old",
+    "repository": "https://github.com/expressjs/cookie-session.git",
+    "commit": "beb3ece1bacf56b4e9970bce628f8831855560d6"
   }
 ]

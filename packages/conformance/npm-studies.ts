@@ -295792,4 +295792,349 @@ index 2991ecb2..9a9c0d5d 100644
          }
 `,
   },
+  {
+    name: "expresssession-cookie-old",
+    version: "1.19.0",
+    file: "session/cookie.js",
+    line: 36,
+    project: "express-session",
+    slug: "express-session-undefined-cookie",
+    title: "an absent cookie option erases the default path and http only flag",
+    summary:
+      "a cookie option whose value is absent, which is what an unset environment variable or an omitted config field produces, is copied over the documented default, so the first response of a new session writes the cookie without a path and without the http only flag. A browser then scopes the cookie to the request directory instead of the whole site, so the session disappears on the next sibling path, and page script can read the session id. No CVE covers 1.19.0.",
+    example:
+      "the record logs in with a path and http only option left absent, then with both set explicitly. On 1.19.0 the first cookie carries neither attribute; with the record's patch it carries both, and the explicit cookie keeps its attributes and body.",
+    cause:
+      "the constructor copies every own key of the caller options object, including keys whose value is absent, and the serializer skips absent values. The patch skips an absent value when copying.",
+    action: "CheckCookieOptions()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsCookieDefaults",
+    property:
+      "the record inspects two cookies, and `keepsCookieDefaults` requires the absent options cookie to carry the path and http only attributes while the explicit cookie keeps its attributes and body.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckCookieOptions>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-express-session-cookie.mjs",
+    dependencies: [
+      "cookie@0.7.2",
+      "cookie-signature@1.0.7",
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "on-headers@1.1.0",
+      "parseurl@1.3.3",
+      "safe-buffer@5.2.1",
+      "uid-safe@2.1.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckCookieOptions = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsCookieDefaults = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { login } from "./module.js";
+
+const names = (header) =>
+  header
+    .toLowerCase()
+    .split(";")
+    .map((part) => part.trim().split("=")[0]);
+
+const unset = await login({ path: undefined, httpOnly: undefined });
+const explicit = await login({ path: "/", httpOnly: true });
+
+const unsetNames = names(unset.setCookies[0] || "");
+const explicitNames = names(explicit.setCookies[0] || "");
+
+const leaked = !unsetNames.includes("httponly") && !unsetNames.includes("path");
+const fixed = unsetNames.includes("httponly") && unsetNames.includes("path");
+
+const controls =
+  explicitNames.includes("httponly") &&
+  explicitNames.includes("path") &&
+  unset.body === "alice" &&
+  explicit.body === "alice" &&
+  unset.setCookies.length === 1 &&
+  explicit.setCookies.length === 1 &&
+  unset.setCookies[0].startsWith("connect.sid=s") &&
+  explicit.setCookies[0].startsWith("connect.sid=s");
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/session/cookie.js b/session/cookie.js
+index 8bb5907..4abe239 100644
+--- a/session/cookie.js
++++ b/session/cookie.js
+@@ -35,3 +35,3 @@ var Cookie = module.exports = function Cookie(options) {
+     for (var key in options) {
+-      if (key !== 'data') {
++      if (key !== 'data' && options[key] !== undefined) {
+         this[key] = options[key]
+`,
+  },
+  {
+    name: "expresssession-secret-old",
+    version: "1.19.0",
+    file: "index.js",
+    line: 485,
+    project: "express-session",
+    slug: "express-session-retired-secret",
+    title: "a cookie signed with a retired secret is never signed again",
+    summary:
+      "when the secret list holds a retired key after the current one, a request whose cookie was signed with the retired key is accepted and answered without any cookie, so the client keeps presenting the retired signature for the life of the session. The retired secret must then stay configured forever, and a leaked retired secret keeps authenticating session ids. No CVE covers 1.19.0.",
+    example:
+      "the record logs in with a retired secret, the current secret and a stranger secret, then visits with a secret list that holds both known secrets. On 1.19.0 the retired cookie is accepted with no cookie in the reply; with the record's patch it is re-signed, and the current, stranger and identity checks keep their results.",
+    cause:
+      "the cookie reader tries each secret and returns only the session id, so the middleware cannot tell which secret matched, and the write decision never considers the matched position. The patch reports the matched index and writes a cookie when it is not the first secret.",
+    action: "CheckRetiredSecret()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "resignsRetiredSecret",
+    property:
+      "the record performs six requests, and `resignsRetiredSecret` requires the retired cookie to be re-signed while the current secret, stranger secret and identity checks keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckRetiredSecret>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-express-session-secret.mjs",
+    dependencies: [
+      "cookie@0.7.2",
+      "cookie-signature@1.0.7",
+      "debug@2.6.9",
+      "depd@2.0.0",
+      "on-headers@1.1.0",
+      "parseurl@1.3.3",
+      "safe-buffer@5.2.1",
+      "uid-safe@2.1.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckRetiredSecret = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const resignsRetiredSecret = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { login, visit, cookieValue } from "./module.js";
+
+const retired = await login("oldsecret");
+const primary = await login("newsecret");
+const stranger = await login("stranger");
+
+const visitingRetired = await visit(["newsecret", "oldsecret"], retired.cookie);
+const visitingPrimary = await visit(["newsecret", "oldsecret"], primary.cookie);
+const visitingStranger = await visit(["newsecret", "oldsecret"], stranger.cookie);
+
+const leaked = visitingRetired.id === retired.id && visitingRetired.sessionCookies.length === 0;
+
+const fixed =
+  visitingRetired.id === retired.id &&
+  visitingRetired.sessionCookies.length === 1 &&
+  cookieValue(visitingRetired.sessionCookies) !== retired.cookie;
+
+const controls =
+  visitingPrimary.id === primary.id &&
+  visitingPrimary.sessionCookies.length === 0 &&
+  visitingStranger.id !== stranger.id &&
+  visitingStranger.sessionCookies.length === 0 &&
+  visitingRetired.user === "alice" &&
+  retired.id !== primary.id;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index 1a50931..fcdd7fb 100644
+--- a/index.js
++++ b/index.js
+@@ -227,3 +227,4 @@ function session(options) {
+     // get the session ID from the cookie
+-    var cookieId = req.sessionID = getcookie(req, name, secrets);
++    var cookieSecret = { index: 0 };
++    var cookieId = req.sessionID = getcookie(req, name, secrets, cookieSecret);
+ 
+@@ -486,3 +487,3 @@ function session(options) {
+         ? saveUninitializedSession || isModified(req.session)
+-        : rollingSessions || req.session.cookie.expires != null && isModified(req.session);
++        : cookieSecret.index > 0 || rollingSessions || req.session.cookie.expires != null && isModified(req.session);
+     }
+@@ -543,3 +544,3 @@ function generateSessionId() {
+ 
+-function getcookie(req, name, secrets) {
++function getcookie(req, name, secrets, cookieSecret) {
+   var header = req.headers.cookie;
+@@ -556,3 +557,3 @@ function getcookie(req, name, secrets) {
+       if (raw.substr(0, 2) === 's:') {
+-        val = unsigncookie(raw.slice(2), secrets);
++        val = unsigncookie(raw.slice(2), secrets, cookieSecret);
+ 
+@@ -583,3 +584,3 @@ function getcookie(req, name, secrets) {
+       if (raw.substr(0, 2) === 's:') {
+-        val = unsigncookie(raw.slice(2), secrets);
++        val = unsigncookie(raw.slice(2), secrets, cookieSecret);
+ 
+@@ -689,3 +690,3 @@ function setcookie(res, name, val, secret, options) {
+  */
+-function unsigncookie(val, secrets) {
++function unsigncookie(val, secrets, cookieSecret) {
+   for (var i = 0; i < secrets.length; i++) {
+@@ -694,2 +695,3 @@ function unsigncookie(val, secrets) {
+     if (result !== false) {
++      cookieSecret.index = i;
+       return result;
+`,
+  },
+  {
+    name: "cookiesession-empty-old",
+    version: "2.1.1",
+    file: "index.js",
+    line: 107,
+    project: "cookie-session",
+    slug: "cookie-session-empty-replace",
+    title: "assigning an empty session object keeps the old session data",
+    summary:
+      "on a request that carries a session, assigning an empty object is accepted by the setter but writes no cookie, because the replacement counts as new and empty, so the browser keeps the payload it already had and the next request sees the previous user again. A handler that resets a session this way reports success while the logged out user stays logged in. No CVE covers 2.1.1.",
+    example:
+      "the record logs in, resets the session by assigning an empty object, and reads the session back, then clears the keys and logs out as controls. On 2.1.1 no cookie is written on the reset and the next read still shows the user; with the record's patch the empty session is written, and the clear and logout controls keep their behaviour.",
+    cause:
+      "the replacement is built as a brand new session, and the write rule only writes a new session when it has data, without knowing whether the request carried one. The patch carries the previous session state into the replacement so it is written back.",
+    action: "CheckEmptyReplacement()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "writesEmptyReplacement",
+    property:
+      "the record reads six responses, and `writesEmptyReplacement` requires the reset to write the empty session while the login, clear, logout and plain read controls keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CheckEmptyReplacement>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "entry-cookie-session.mjs",
+    dependencies: [
+      "cookies@0.9.1",
+      "keygrip@1.1.0",
+      "debug@3.2.7",
+      "on-headers@1.1.0",
+      "safe-buffer@5.2.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CheckEmptyReplacement = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const writesEmptyReplacement = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `import { start, cookie } from "./module.js";
+
+const app = await start();
+
+const login = await app.read("/login");
+const jar = cookie(login.setCookies);
+const reset = await app.read("/reset", jar);
+const afterReset = await app.read("/", reset.setCookies.length > 0 ? cookie(reset.setCookies) : jar);
+const clear = await app.read("/clear", jar);
+const afterClear = await app.read("/", clear.setCookies.length > 0 ? cookie(clear.setCookies) : jar);
+const logout = await app.read("/logout", jar);
+const afterLogout = await app.read("/", logout.setCookies.length > 0 ? cookie(logout.setCookies) : jar);
+const plainRead = await app.read("/", jar);
+app.close();
+
+const leaked = reset.setCookies.length === 0 && afterReset.body === '{"user":"alice"}';
+const fixed = reset.setCookies.length > 0 && afterReset.body === "{}";
+
+const controls =
+  login.body === "ok" &&
+  plainRead.body === '{"user":"alice"}' &&
+  clear.setCookies.length > 0 &&
+  afterClear.body === "{}" &&
+  logout.setCookies.length > 0 &&
+  afterLogout.body === "{}" &&
+  login.setCookies.length === 2;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/index.js b/index.js
+index ea2b04e..e2da896 100644
+--- a/index.js
++++ b/index.js
+@@ -106,3 +106,4 @@ function cookieSession (options) {
+         // create a new session
+-        sess = Session.create(val)
++        var previous = getSession()
++        sess = Session.create(val, previous)
+         return sess
+@@ -165,4 +166,11 @@ function Session (ctx, obj) {
+ 
+-Session.create = function create (obj) {
++Session.create = function create (obj, previous) {
+   var ctx = new SessionContext()
++
++  if (previous && !previous.isNew) {
++    // the request carried a session, so this replacement must be written back
++    ctx._new = false
++    ctx._val = previous._ctx._val
++  }
++
+   return new Session(ctx, obj)
+`,
+  },
 ];
