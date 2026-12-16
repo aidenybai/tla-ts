@@ -7,7 +7,7 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
-import { BugCards, FixLink, ProjectLogo } from "@/components/found-bugs";
+import { BugCards, BugSource } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
@@ -35,14 +35,7 @@ const Page = (props: PageProps) => {
       <div id="content">
         {study ? (
           <>
-            <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              <span className="flex items-center gap-2 text-foreground">
-                <ProjectLogo bug={study} className="h-4 w-6" />
-                {study.project}
-              </span>
-              <BugIndex.Stats bug={study} />
-              <FixLink bug={study} />
-            </p>
+            <BugSource bug={study} />
             <Docs.Title>{study.title}</Docs.Title>
             <Docs.Summary>
               <ContentBlocks blocks={[{ kind: "paragraph", text: study.summary }]} />
