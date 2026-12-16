@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Builds the Next.js lab used by the ledger rows and the repros next to it.
-# Usage: ./audit/lab.sh [dir]   (default /tmp/opencode/nextlab, port 3200)
+# Usage: ./audit/lab.sh [dir] [port]   (default /tmp/opencode/nextlab on port 3200)
 # Requires network for the first install.
 set -euo pipefail
 LAB=${1:-/tmp/opencode/nextlab}
-mkdir -p "$LAB/app/admin/auth" "$LAB/app/admin" "$LAB/app/api/secret" "$LAB/app/api/echo"
+PORT=${2:-3200}
+mkdir -p "$LAB/app/admin/auth" "$LAB/app/admin" "$LAB/app/api/secret" "$LAB/app/api/echo" \
+  "$LAB/app/who" "$LAB/app/both" "$LAB/app/gated" "$LAB/app/deep" "$LAB/app/echo-wrap"
 cd "$LAB"
 [ -d node_modules/next ] || npm i next@16.5.2 react@19.2.0 react-dom@19.2.0 --no-audit --no-fund
 cat > package.json <<'JSON'
@@ -43,18 +45,86 @@ cat > app/api/echo/route.ts <<'TS'
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) { return Response.json(Object.fromEntries(req.headers)); }
 TS
+cat > app/who/page.tsx <<'TSX'
+import { cookies } from "next/headers";
+export const dynamic = "force-dynamic";
+export default async function Who({ searchParams }: { searchParams: Promise<{ u?: string }> }) {
+  const { u } = await searchParams;
+  const jar = await cookies();
+  return <main>who.{u ?? "none"}.session.{jar.get("session")?.value ?? "none"}.</main>;
+}
+TSX
+# A route handler that sets Content-Length itself, for the dual-framing probe.
+cat > app/both/route.ts <<'TS'
+export function GET() {
+  return new Response("hello", { headers: { "Content-Length": "5", "Content-Type": "text/plain" } });
+}
+TS
+# A cookie-conditioned matcher and the page that reads the same cookie.
+cat > app/gated/page.tsx <<'TSX'
+import { cookies, headers } from "next/headers";
+export const dynamic = "force-dynamic";
+export default async function Gated() {
+  const jar = await cookies();
+  const h = await headers();
+  return <main>role.[{jar.get("role")?.value ?? "none"}]. gate.[{h.get("x-gate") ?? "skipped"}].</main>;
+}
+TSX
+# A Server Action that takes one argument, for the deep-nesting probe.
+cat > app/deep/page.tsx <<'TSX'
+import { deepAction } from "./actions";
+export default function Deep() {
+  return <main>deep page<button formAction={deepAction}>go</button></main>;
+}
+TSX
+cat > app/deep/actions.ts <<'TS'
+"use server";
+export async function deepAction(value: unknown): Promise<void> {
+  console.log("ACTION RAN", typeof value);
+}
+TS
+# A Server Action that takes a FormData argument, for the part-order probe.
+cat > app/echo-wrap/page.tsx <<'TSX'
+"use client";
+import { useState } from "react";
+import { echoAction } from "./actions";
+export default function Wrap() {
+  const [state, setState] = useState<unknown>(null);
+  return (
+    <main>
+      echo wrap
+      <form
+        action={async (form: FormData) => {
+          setState(await echoAction(form));
+        }}
+      >
+        <button>go</button>
+      </form>
+      <pre>{JSON.stringify(state)}</pre>
+    </main>
+  );
+}
+TSX
+cat > app/echo-wrap/actions.ts <<'TS'
+"use server";
+export async function echoAction(form: FormData) {
+  return { polluted: "clean", _kind: "FormData", entries: [...form.entries()] };
+}
+TS
 # The matcher under test. Swap this file for the other repros.
 cat > proxy.ts <<'TS'
 import { NextResponse, type NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set("x-proxy-ran", "yes");
+  headers.set("x-gate", "ran");
   return NextResponse.next({ request: { headers } });
 }
 export const config = {
   matcher: [
     { source: "/admin/auth", has: [{ type: "cookie", key: "constructor" }] },
     { source: "/api/secret", has: [{ type: "cookie", key: "toString", value: "1" }] },
+    { source: "/gated", has: [{ type: "cookie", key: "role", value: "admin" }] },
   ],
 };
 TS
@@ -64,7 +134,10 @@ const config: NextConfig = {};
 export default config;
 TS
 npx next build >/dev/null
-(fuser -k 3200/tcp 2>/dev/null || true) || true
-npx next start -p 3200 >server.log 2>&1 &
+(fuser -k "$PORT"/tcp 2>/dev/null || true) || true
+npx next start -p "$PORT" >server.log 2>&1 &
 sleep 4
-echo "lab up on :3200"
+action_id() { grep -roh '"[0-9a-f]\{40,\}"' ".next/server/app/$1" | head -1 | tr -d '"'; }
+echo "lab up on :$PORT"
+echo "deep action id: $(action_id deep)"
+echo "echo-wrap action id: $(action_id echo-wrap)"

@@ -26,7 +26,8 @@ reconciles the body with the declared length. `node:http`'s own parser rejects t
 (`UND_ERR_RES_CONTENT_LENGTH_MISMATCH`), and a `Content-Length` reader stops mid-chunk, so the
 leftover bytes become the head of the next message. Reproduced end to end on Node v26.15.0 with
 no flags: `audit/repro/node-framing.txt`, and the two-responses-on-one-connection case:
-`audit/repro/node-desync.txt`. Clients split: `curl`, Python `http.client` and Go `net/http` pick
+`audit/repro/node-desync.txt`. Every published page reproduces from `audit/lab.sh` alone:
+`audit/repro/lab-verify.txt`. Clients split: `curl`, Python `http.client` and Go `net/http` pick
 chunked and read `hello`, undici rejects, a `Content-Length` reader reads `5\r\nhe`. Next.js is not
 a trigger: it rewrites an explicit `Content-Length` to `Transfer-Encoding: chunked` (lab probe
 `/both`). Status: **open upstream**, `MUST NOT` sender rule, real trigger is a `node:http` app that
@@ -38,7 +39,8 @@ level with no bound, so a 24 KB action body at depth 4,000 answers `500` with
 `RangeError: Maximum call stack size exceeded` and the action never runs; depth 3,000 on the same
 server answers `200` and runs it. The 1 MB action body limit allows ~170,000 levels. `decodeReply`
 alone overflows at 10,000 in both 16.5.2 and canary.21, and `main` still has no depth bound.
-Evidence: `audit/repro/deep-argument.txt`, `audit/repro/deep-decode.txt`. Status: **open upstream**,
+Evidence: `audit/repro/deep-argument.txt`, `audit/repro/deep-decode.txt`, and a fresh lab built
+by `audit/lab.sh` on another port (`audit/repro/lab-verify.txt`). Status: **open upstream**,
 availability (fail-closed 500), no side effect committed.
 
 **`packages/website/bugs/nextjs-cookie-prototype.md`** — _A cookie named after an `Object.prototype`

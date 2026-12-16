@@ -25,7 +25,7 @@ $ grep -c 'ACTION RAN' /tmp/opencode/nextlab/server3.log
 1
 ```
 
-The request is well formed and well inside the limits: a 24 KB body under a 1 MB cap, one argument, no cycles. The `500` carries a digest and no reason, and the only trace is the `RangeError` in the server log. An action that commits a side effect does not run at all, so the client cannot tell a rejected argument from a failed action.
+The request is well formed and well inside the limits: a 24 KB body under a 1 MB cap, one argument, no cycles. The `500` carries a digest and no reason, and the only trace is the `RangeError` in the server log. An action that commits a side effect does not run at all, so the client cannot tell a rejected argument from a failed action. The digest is a hash of the error, so it changes per build; the status and the `RangeError` do not.
 
 The decoder alone reaches a little further than the server does, because a live request already has frames on the stack:
 
