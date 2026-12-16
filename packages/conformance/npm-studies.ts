@@ -289957,7 +289957,7 @@ index 28f38a294..0bf9ac1f5 100644
   },
   {
     name: "validator-hostregex-old",
-    version: "__VERSION__",
+    version: "13.15.35",
     file: "src/lib/util/checkHost.js",
     line: 8,
     project: "validator",
