@@ -7170,7 +7170,7 @@ export const createUnfingerprintableError = (value: Value) =>
     `TLC has found a state in which the value of a variable contains ${prettyPrint(formatValue(value))}`,
   );
 
-const fingerprintValue = (value: Value): void => {
+export const fingerprintValue = (value: Value): void => {
   if (typeof value !== "object" || value.kind === "ModelValue") return;
   callTracedMethod(value, () => {
     if (value.kind === "InfiniteSet" || value.kind === "SequenceSet") {
@@ -7199,12 +7199,15 @@ export const getFingerprintError = (value: Value) => {
   }
 };
 
-export const getFingerprintReceivers = (value: Value) => {
+export const getFingerprintReceivers = <Input>(
+  fingerprint: (input: Input) => unknown,
+  input: Input,
+) => {
   const outerSets = setTrace.sets;
   const sets: Value[] = [];
   setTrace.sets = sets;
   try {
-    fingerprintValue(value);
+    fingerprint(input);
   } catch (error) {
     if (!(error instanceof TlaEvaluationError)) throw error;
   } finally {

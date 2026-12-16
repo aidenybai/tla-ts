@@ -3381,6 +3381,18 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("permutes a state before it normalizes the state for the VIEW, as TLC's TLCStateMut#fingerPrint does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka2, Ka3, Kc1, Ku1\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = 1 /\\ x' = {Ku1, Kc1}\nSym == Permutations({Ka3, Ku1})\nView == x\n====",
+      config:
+        "CONSTANTS\nKa1 = a_1\nKc1 = c_1\nKa2 = a_2\nKu1 = u1\nKa3 = a_3\nINIT Init\nNEXT Next\nSYMMETRY Sym\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values c_1 and a_3`,
+    );
+  });
+
   it.each([
     [
       "tests inequality",

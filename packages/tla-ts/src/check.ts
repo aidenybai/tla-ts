@@ -47,6 +47,7 @@ import {
   getFailureExitCode,
   getReplayFailure,
   getTraceFailure,
+  traceFingerprintFailure,
   type FailureOptions,
 } from "./check-failure";
 import {
@@ -941,9 +942,10 @@ const searchStates = (
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
     const viewTracing = createViewTracingEnvironment(tracing);
+    const getViewTracedState = (state: Value[]) => getFingerprintState(state, viewTracing);
     const getReplayedFingerprintState = (state: Value[]) => {
       try {
-        return getFingerprintState(state, viewTracing);
+        return getViewTracedState(state);
       } catch (error) {
         const fingerprint = viewTracing.callStack.fingerprint;
         if (fingerprint) {
@@ -952,6 +954,10 @@ const searchStates = (
           callStack.fingerprint = fingerprint;
         }
         if (!viewTracing.callStack.isFrozen) {
+          // TLC's TLCStateMut#fingerPrint fails as it sorts the values a symmetry permuted, and a value a permutation moved has no source.
+          if (search.isSymmetric && error instanceof TlaEvaluationError) {
+            throw traceFingerprintFailure(error, getViewTracedState, state, callStack, coverage);
+          }
           fingerprintReplayed(state, search.getTlcOrder(), callStack, coverage);
         }
         throw error;
