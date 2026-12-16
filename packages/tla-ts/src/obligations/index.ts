@@ -200,7 +200,7 @@ export const formatSummary = (result: ModuleObligations) => {
 };
 
 export const getObligations = (
-  mains: ObligationSource[],
+  mains: Iterable<ObligationSource>,
   loadModule: (name: string) => ObligationSource | undefined,
   options: ObligationOptions = {},
 ): ModuleObligations[] => {
@@ -208,7 +208,9 @@ export const getObligations = (
   const onWarning = options.onWarning ?? (() => {});
   const counter = { value: 0 };
   const modules = new Map<string, Mule>(STANDARD_MODULES);
+  const inputFiles = new Set<string>();
   for (const main of mains) {
+    inputFiles.add(main.file);
     const module = {
       ...loadMule(main, counter, true, onWarning, 'File "<unknown>":\n'),
       isImportant: true,
@@ -268,7 +270,7 @@ export const getObligations = (
   const order = schedule(modules, dependencies).map((module) =>
     module.isStandard ? module : flatten(modules, module, new Set()),
   );
-  const generateModule = createGenerator(new Set(mains.map((main) => main.file)), lines, onWarning);
+  const generateModule = createGenerator(inputFiles, lines, onWarning);
   const normalized = new Map(order.map((module) => [module.name, module]));
   return order.flatMap((module): ModuleObligations[] => {
     if (module.isStandard) return [];

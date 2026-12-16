@@ -134,6 +134,80 @@ describe("tlapm -N prints obligations as tlapm does", () => {
     );
   });
 
+  it.each<[string, string, string[]]>([
+    ["current directory", ".", ["-I", "sub"]],
+    ["current directory alone", ".", []],
+    ["only include", "inc", ["-I", "inc"]],
+    ["first include", "inc", ["-I", "inc", "-I", "sub"]],
+  ])("uses the definition from the %s before the input directory", (_place, selected, args) => {
+    const directory = copyFixtures("obligations");
+    mkdirSync(join(directory, "sub"));
+    mkdirSync(join(directory, "inc"));
+    writeFileSync(
+      join(directory, "sub/Test.tla"),
+      "---- MODULE Test ----\nEXTENDS Dep\nTHEOREM Flag BY DEF Flag\n====\n",
+    );
+    writeFileSync(join(directory, "sub/Dep.tla"), "---- MODULE Dep ----\nFlag == TRUE\n====\n");
+    writeFileSync(
+      join(directory, selected, "Dep.tla"),
+      "---- MODULE Dep ----\nFlag == FALSE\n====\n",
+    );
+    const result = runTlapmIn(directory, [
+      "-N",
+      "--toolbox",
+      "0",
+      "0",
+      "--printallobs",
+      ...args,
+      "sub/Test.tla",
+    ]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("@!!obl:ASSUME Flag == FALSE\nPROVE  Flag\n");
+  });
+
+  it("reports a parse error in the last argument before looking up a missing earlier file", () => {
+    const directory = copyFixtures("obligations");
+    const file = join(directory, "Bad.tla");
+    writeFileSync(file, "---- MODULE Bad ----\nX == [r EXCEPT ! = TRUE]\n====\n");
+    const result = runTlapmIn(directory, ["-N", "Missing", file]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(`File "${file}", line 2, character 5\nUnexpected operator =`);
+  });
+
+  it("keeps the first input when two directories contain the same module", () => {
+    const directory = copyFixtures("obligations");
+    mkdirSync(join(directory, "sub"));
+    writeFileSync(
+      join(directory, "sub/Main.tla"),
+      "---- MODULE Main ----\nTHEOREM Unbound OBVIOUS\n====\n",
+    );
+    writeFileSync(
+      join(directory, "Main.tla"),
+      "---- MODULE Main ----\nTHEOREM TRUE OBVIOUS\n====\n",
+    );
+    const result = runTlapmIn(directory, ["-N", "./sub/Main", "Main"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(
+      'File "./sub/Main.tla", line 2, characters 9-15:\nError: Operator "Unbound" not found',
+    );
+  });
+
+  it("searches -I for an implicit input and reports a missing explicit path", () => {
+    const directory = copyFixtures("obligations");
+    mkdirSync(join(directory, "inc"));
+    writeFileSync(
+      join(directory, "inc/Test.tla"),
+      "---- MODULE Test ----\nTHEOREM TRUE OBVIOUS\n====\n",
+    );
+    const args = ["-N", "--toolbox", "0", "0", "-I", "inc"];
+    expect(runTlapmIn(directory, [...args, "Test"]).status).toBe(0);
+    const missing = runTlapmIn(directory, [...args, "./Test"]);
+    expect(missing.status).toBe(3);
+    expect(missing.stderr).toContain(
+      '@!!type:warning\n@!!msg:File "<unknown>"\n\nFile ./Test not found\n',
+    );
+  });
+
   it("names a module it cannot find", () => {
     const result = runTlapm("obligations", ["-N", "Missing.tla"]);
     expect(result.status).toBe(3);
