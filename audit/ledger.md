@@ -72,7 +72,7 @@ matcher validates the first copy and `request.cookies.get` injects the last, so 
 bypassed without skipping it. The tenant data now lives in a second process (`ops-service.mjs`, started by
 `audit/lab.sh`), so the rows carry two ids: `pid` is the service that owns the data, `appPid` is Next. A POST with
 `Cookie: tenant=evil; tenant=acme` and `x-tenant: victim` answers
-`{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"],"appPid":1359422}` and the
+`{"service":"ops-service","pid":1366587,"tenant":"victim","list":["forged-for-victim"],"appPid":1366970}` and the
 victim's own read returns that row, so the gate bypass moves integrity as well as confidentiality, across a process
 boundary. Same output on 16.5.2 and canary.21. Evidence: `audit/repro/tenant-escalation.txt`
 (`audit/repro/tenant-escalation.sh` against `audit/lab.sh`). Vectors: `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = 9.1
@@ -116,7 +116,7 @@ Scores are computed, not recalled: `node audit/repro/cvss.mjs <vector>` implemen
 
 **`S:U` cannot reach 10.0.** The cap at `S:U` is 9.8, so every 10.0 in CVSS 3.1 is `S:C`. The `S:C` multiplier is what closes the last 0.2, and it also means availability stops mattering: `S:C` with `C:H/I:H/A:N`, and even `C:H/I:H/A:L`, computes to 10.0. So the only question between 9.1 and 10.0 for the matcher bypass is whether the Proxy and the data it protects are the same security authority.
 
-For the matcher bypass that question is now answered by the lab rather than by an interpretation. `audit/lab.sh` runs the tenant data in a separate process (`ops-service.mjs`) that owns the rows and believes the `x-tenant` header it is handed, and the route handler in Next forwards that header to it. Every row of `audit/repro/tenant-escalation.txt` carries both ids, and they differ on both versions: `pid` (the data) is not `appPid` (the matcher). A duplicate cookie makes the matcher in one process admit a request that the other process then serves as whatever the client claimed. That is `S:C` by the definition — different components, different authorities, and the second one cannot check the first one's work — so the same bytes score **10.0**. The 9.1 row stays in the table because scoring the two as one authority is the conservative reading, not because the boundary is in doubt.
+For the matcher bypass that question is now answered by the lab rather than by an interpretation. `audit/lab.sh` runs the tenant data in a separate process (`ops-service.mjs`) that owns the rows, refuses any caller without its own key, and believes the `x-tenant` header it is handed; the route handler in Next forwards that header and holds the key. Every row of `audit/repro/tenant-escalation.txt` carries both ids, and they differ on both versions: `pid` (the data) is not `appPid` (the matcher). A duplicate cookie makes the matcher in one process admit a request that the other process then serves as whatever the client claimed. That is `S:C` by the definition — different components, different authorities, and the second one cannot check the first one's work — so the same bytes score **10.0**. The 9.1 row stays in the table because scoring the two as one authority is the conservative reading, not because the boundary is in doubt.
 
 The only bug on the branch whose boundary is a different user rather than a different route is `node-dual-framing`, and it pays `AC:H` for it (8.1 at `S:U`, 9.0 at `S:C`).
 

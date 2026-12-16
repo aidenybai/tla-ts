@@ -10,15 +10,17 @@ Cookie: role=admin                 gate: ran     -> role.[admin]
 Cookie: role=evil; role=admin      gate: skipped -> role.[admin]
 Cookie: role=admin; role=evil      gate: ran     -> role.[evil]
 # the tenant data is another process: pid is the ops service, appPid is Next
-{"service":"ops-service","pid":1358832,"tenant":"acme","list":[],"appPid":1359422}
+{"service":"ops-service","pid":1365969,"tenant":"acme","list":[],"appPid":1366440}
 # gate skipped, so the client's own x-tenant reaches the other process
-{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"],"appPid":1359422}
+{"service":"ops-service","pid":1365969,"tenant":"victim","list":["forged-for-victim"],"appPid":1366440}
 # gate ran, and the Proxy injected the last copy of the cookie
-{"service":"ops-service","pid":1358832,"tenant":"evil","list":[],"appPid":1359422}
+{"service":"ops-service","pid":1365969,"tenant":"evil","list":[],"appPid":1366440}
 # the victim's own read returns the row it never wrote
-{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"],"appPid":1359422}
-# the data service alone: no cookie, no session, only the header it is handed
-{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"]}
+{"service":"ops-service","pid":1365969,"tenant":"victim","list":["forged-for-victim"],"appPid":1366440}
+# the data service refuses a direct caller: it has its own gate
+{"error":"direct caller","needs":"x-internal-key"}
+# past that gate, the identity is the header and nothing else
+{"service":"ops-service","pid":1365969,"tenant":"victim","list":["forged-for-victim"]}
 # labcanary
 Next.js 16.6.0-canary.21
 $ ./audit/repro/tenant-escalation.sh 3211
@@ -31,12 +33,14 @@ Cookie: role=admin                 gate: ran     -> role.[admin]
 Cookie: role=evil; role=admin      gate: skipped -> role.[admin]
 Cookie: role=admin; role=evil      gate: ran     -> role.[evil]
 # the tenant data is another process: pid is the ops service, appPid is Next
-{"service":"ops-service","pid":1359822,"tenant":"acme","list":[],"appPid":1360471}
+{"service":"ops-service","pid":1366587,"tenant":"acme","list":[],"appPid":1366970}
 # gate skipped, so the client's own x-tenant reaches the other process
-{"service":"ops-service","pid":1359822,"tenant":"victim","list":["forged-for-victim"],"appPid":1360471}
+{"service":"ops-service","pid":1366587,"tenant":"victim","list":["forged-for-victim"],"appPid":1366970}
 # gate ran, and the Proxy injected the last copy of the cookie
-{"service":"ops-service","pid":1359822,"tenant":"evil","list":[],"appPid":1360471}
+{"service":"ops-service","pid":1366587,"tenant":"evil","list":[],"appPid":1366970}
 # the victim's own read returns the row it never wrote
-{"service":"ops-service","pid":1359822,"tenant":"victim","list":["forged-for-victim"],"appPid":1360471}
-# the data service alone: no cookie, no session, only the header it is handed
-{"service":"ops-service","pid":1359822,"tenant":"victim","list":["forged-for-victim"]}
+{"service":"ops-service","pid":1366587,"tenant":"victim","list":["forged-for-victim"],"appPid":1366970}
+# the data service refuses a direct caller: it has its own gate
+{"error":"direct caller","needs":"x-internal-key"}
+# past that gate, the identity is the header and nothing else
+{"service":"ops-service","pid":1366587,"tenant":"victim","list":["forged-for-victim"]}

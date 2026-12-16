@@ -113,12 +113,20 @@ TSX
 # Per-tenant state that the Proxy's identity header writes into, for the write probe.
 cat > ops-service.mjs <<'JS'
 // The tenant data lives in this process, not in the Next server, so the Proxy
-// and the data it protects are two components with two authorities.
+// and the data it protects are two components with two authorities. The key
+// below is this process's own gate: only the app can call it. The identity is
+// still the x-tenant header, which the app is trusted to have set.
 import http from "node:http";
 const port = Number(process.argv[2]);
+const key = process.argv[3];
 const orders = new Map();
 http
   .createServer(async (request, response) => {
+    if (request.headers["x-internal-key"] !== key) {
+      response.writeHead(401, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "direct caller", needs: "x-internal-key" }));
+      return;
+    }
     if (request.url === "/reset") {
       orders.clear();
       response.writeHead(204);
@@ -143,7 +151,10 @@ export const dynamic = "force-dynamic";
 const forward = async (request: Request) => {
   const response = await fetch(`${process.env.OPS_URL}/orders`, {
     method: request.method,
-    headers: { "x-tenant": request.headers.get("x-tenant") ?? "none" },
+    headers: {
+      "x-tenant": request.headers.get("x-tenant") ?? "none",
+      "x-internal-key": process.env.OPS_KEY!,
+    },
     body: request.method === "POST" ? await request.text() : undefined,
   });
   const data: Record<string, unknown> = await response.json();
@@ -210,10 +221,11 @@ export default config;
 TS
 OPS_PORT=$((PORT + 50))
 (fuser -k "$OPS_PORT"/tcp 2>/dev/null || true) || true
-node ops-service.mjs "$OPS_PORT" >ops.log 2>&1 &
+OPS_KEY=${OPS_KEY:-inner-zone-9f2c}
+node ops-service.mjs "$OPS_PORT" "$OPS_KEY" >ops.log 2>&1 &
 npx next build >/dev/null
 (fuser -k "$PORT"/tcp 2>/dev/null || true) || true
-OPS_URL="http://127.0.0.1:$OPS_PORT" npx next start -p "$PORT" >server.log 2>&1 &
+OPS_URL="http://127.0.0.1:$OPS_PORT" OPS_KEY="$OPS_KEY" npx next start -p "$PORT" >server.log 2>&1 &
 sleep 4
 action_id() { grep -roh '"[0-9a-f]\{40,\}"' ".next/server/app/$1" | head -1 | tr -d '"'; }
 cat ops.log

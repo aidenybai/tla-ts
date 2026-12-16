@@ -15,7 +15,8 @@ probe() {
   printf 'Cookie: %-26s x-tenant: %-7s -> %s\n' "$cookie" "${header:-<none>}" \
     "$(echo "$body" | grep -o '<main>.*</main>' | sed 's/<!-- -->//g')"
 }
-curl -s -X POST "http://127.0.0.1:$((PORT + 50))/reset" >/dev/null
+OPS_KEY=${OPS_KEY:-inner-zone-9f2c}
+curl -s -X POST -H "x-internal-key: $OPS_KEY" "http://127.0.0.1:$((PORT + 50))/reset" >/dev/null
 probe "tenant=acme" "victim"
 probe "tenant=evil; tenant=acme" "victim"
 probe "tenant=acme; tenant=evil" "victim"
@@ -41,5 +42,8 @@ echo
 echo "# the victim's own read returns the row it never wrote"
 curl -s -H "Cookie: tenant=acme; tenant=victim" "http://127.0.0.1:$PORT/api/orders"
 echo
-echo "# the data service alone: no cookie, no session, only the header it is handed"
+echo "# the data service refuses a direct caller: it has its own gate"
 curl -s -H "x-tenant: victim" "http://127.0.0.1:$((PORT + 50))/orders"
+echo
+echo "# past that gate, the identity is the header and nothing else"
+curl -s -H "x-internal-key: $OPS_KEY" -H "x-tenant: victim" "http://127.0.0.1:$((PORT + 50))/orders"
