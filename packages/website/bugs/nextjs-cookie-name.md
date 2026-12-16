@@ -1,10 +1,12 @@
-# `cookies().set()` accepts any cookie name, so a name from the request sets the wrong cookie
+# `cookies().set()` accepted any cookie name in Next.js
 
-Next's `Set-Cookie` writer never validates the name. `res.cookies.set('a; Path=/evil', 'v')` emits `a; Path=/evil=v; Path=/`, so the semicolon in the name ends the pair and turns the rest into attributes. The `cookie` package Next also pins was patched for exactly this (CVE-2024-47764); the writer Next actually uses was not.
+`cookies().set()` never validates the cookie name. A `;` in a name from the request makes the browser store a different cookie and lose the value.
 
 ## The bug
 
-`ResponseCookies.set` (from the `@edge-runtime/cookies` 6.0.0 bundle pinned at `packages/next/package.json:168`) passes `name` straight to the serializer:
+The `Set-Cookie` writer in Next.js never validates the name. `res.cookies.set('a; Path=/evil', 'v')` emits `a; Path=/evil=v; Path=/`. The semicolon in the name ends the pair and turns the rest into attributes.
+
+`ResponseCookies.set` comes from the `@edge-runtime/cookies` 6.0.0 bundle pinned at `packages/next/package.json:168`. It passes `name` unchanged to the serializer:
 
 ```js
 set(name, value, ...args) {
@@ -13,7 +15,7 @@ set(name, value, ...args) {
 }
 ```
 
-No token check, no `;`/`=`/whitespace rejection. On a deployed app that names the cookie from the query string:
+It does not check that the name is a token. It does not reject `;`, `=` or whitespace. A deployed app that names the cookie from the query string returns these headers:
 
 ```text
 $ curl -D- "$U/sc?name=ok"                     -> set-cookie: ok=v; Path=/
@@ -22,19 +24,26 @@ $ curl -D- "$U/sc?name=a%20b"                  -> set-cookie: a b=v; Path=/
 $ curl -D- "$U/sc?name=a%3Db"                  -> set-cookie: a=b=v; Path=/
 ```
 
-Three different corruptions of the same call:
+The same call corrupts the header in three different ways:
 
-- `a; Path=/evil` — the name ends at `;`, so the browser stores cookie `a` with the attributes `Path=/evil=v` and `Path=/` (the intended value `v` is gone);
-- `a b` — a space in a cookie name is not a token (RFC 6265 §4.1.1), so the header is invalid;
-- `a=b` — the browser reads the name as `a` and the value as `b=v`.
+- With `a; Path=/evil`, the name ends at `;`. The browser stores cookie `a` with the attributes `Path=/evil=v` and `Path=/`. The intended value `v` is gone.
+- With `a b`, the header is invalid. A cookie name that contains a space is not a token (RFC 6265 §4.1.1).
+- With `a=b`, the browser reads the name as `a` and the value as `b=v`.
 
-The `cookie` package Next also ships was fixed for this shape in 0.7.0 — `serialize("userName=<script>…; Max-Age=2592000; a", value)` used to set the wrong cookie name. That fix never reached the writer `cookies().set()` actually calls, and `cookie` is still pinned at 0.4.1 here.
+Next.js also ships the `cookie` package, which fixed this shape in 0.7.0. The advisory for that fix is CVE-2024-47764. Before it, `serialize("userName=<script>…; Max-Age=2592000; a", value)` set the wrong cookie name. That fix never reached the writer that `cookies().set()` calls, and `cookie` is still pinned at 0.4.1 here.
 
-Reach: any app that derives a cookie **name** from input — locale, plan, experiment, a cursor — rather than from a constant. Names from code are fine, which is why this survives.
+The bug reaches any app that derives a cookie name from input instead of from a constant. The input can be:
+
+- A locale
+- A plan
+- An experiment
+- A cursor
+
+Names from code are fine, which is why the bug is still there.
 
 ## The model
 
-A cookie name must be a token; the writer must not emit a name that can end the pair. The invariant: whatever is written, the name contains no delimiter.
+A cookie name must be a token. The writer must not emit a name that can end the pair. `nameStaysAToken` says that a name the writer emits contains no delimiter.
 
 ```ts
 let tested = false;
@@ -71,7 +80,7 @@ State 2: <setCookie("user-supplied")>
 
 ## The fix
 
-Reject a name that is not an RFC 6265 token before serializing, so a bad name fails loudly instead of silently rewriting the header:
+The fix rejects a name that is not an RFC 6265 token before it serializes the cookie. A bad name then throws an error instead of silently rewriting the header:
 
 ```diff
 --- a/packages/cookies/src/response-cookies.ts

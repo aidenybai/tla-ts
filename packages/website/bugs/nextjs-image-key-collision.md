@@ -1,10 +1,10 @@
-# Two different images shared one optimizer cache entry
+# Two different images share one cache entry in the Next.js image optimizer
 
-`ImageOptimizerCache.getCacheKey` hashes `[CACHE_VERSION, href, width, quality, mimeType]` by concatenating the fields with no separator, so `/a` at width 64 and `/a6` at width 4 hash to the same key. Whichever image is cached first is served for the other, at the wrong width, for the cache lifetime.
+The image optimizer builds its cache key with no separator between fields. Two different images can get the same key, and the optimizer serves one for the other at the wrong width.
 
 ## The bug
 
-`getHash` feeds each item into one SHA-256 with nothing between them:
+`ImageOptimizerCache.getCacheKey` hashes `[CACHE_VERSION, href, width, quality, mimeType]`. `getHash` feeds each item into one SHA-256 with nothing between them:
 
 ```js
 for (let item of items) {
@@ -15,9 +15,11 @@ for (let item of items) {
 }
 ```
 
-`('/a', 64)` and `('/a6', 4)` therefore hash the same byte string `8/a6475image/png` and produce one cache entry. Both widths only have to be configured (`imageSizes` / `deviceSizes`), and the `href` is whatever the client puts in `url=`.
+`('/a', 64)` and `('/a6', 4)` therefore hash the same byte string, `8/a6475image/png`, and produce one cache entry. The optimizer serves whichever image it caches first for the other, at the wrong width, for the cache lifetime.
 
-Measured end to end on a build with `imageSizes: [4, 64]` and two local routes that return solid red and solid blue:
+The config only needs both widths in `imageSizes` or `deviceSizes`. The `href` is whatever the client puts in `url=`.
+
+This end to end measurement uses a build with `imageSizes: [4, 64]`. Two local routes return solid red and solid blue:
 
 ```text
 # the two sources, fetched directly
@@ -29,7 +31,7 @@ Measured end to end on a build with `imageSizes: [4, 64]` and two local routes t
 /_next/image?url=%2Fimg%2Fa6&w=4&q=75     -> 200  cache=HIT   md5 3214ac43aaa205cc64c9467925b5cb6d
 ```
 
-The second request asked for the blue image at width 4 and got the red image at width 64, from cache. The same pair is reproducible from the exported function alone:
+The second request asked for the blue image at width 4. It got the red image at width 64 from the cache. The exported function alone reproduces the same pair:
 
 ```text
 $ node -e "ImageOptimizerCache.getCacheKey({href:'/a6',width:4,quality:75,mimeType:'image/png'}) ..."
@@ -38,11 +40,11 @@ key(/a,  w=64): 9nzlREy2iUZ-p6d3q4FTvJhs8NtHNUwVLS4eGoYb8CM
 collision: true
 ```
 
-Because `href` is chosen by the client, an attacker can aim a URL of their own at an existing entry — the served bytes are somebody else's image, and they stay that way for `max(minimumCacheTTL, upstream max-age)`.
+The client chooses `href`, so an attacker can build a URL whose key matches an existing entry. The optimizer then serves somebody else's image for that URL. It keeps doing so for `max(minimumCacheTTL, upstream max-age)`.
 
 ## The model
 
-Two different images must never share a cache entry. The invariant: whatever a URL is served came from that URL.
+Two different images must never share a cache entry. `request` asks for `/a` or `/a6` when the cache holds the entry for `/a`. `eachUrlGetsItsOwnBytes` says the bytes served for a URL came from that URL.
 
 ```ts
 let tested = false;
@@ -80,7 +82,7 @@ State 2: <request("/a6")>
 
 ## The fix
 
-Length-prefix every field before hashing, so no two tuples can run together:
+The fix writes the length of each field before the field in the hash input. Two different tuples can no longer produce the same bytes.
 
 ```diff
 --- a/packages/next/src/server/image-optimizer/extract-etag.ts

@@ -1,10 +1,10 @@
-# A backslash in the image URL bypasses `localPatterns`
+# A backslash in the image URL bypasses localPatterns in Next.js
 
-`/_next/image` parses the `url` parameter twice: once to check the allowlist, once to fetch. The two parsers disagree about a literal backslash, so a path the allowlist rejects is fetched anyway — and a raw `%` throws out of the same check as an uncaught 500.
+When the image URL contains a backslash, `/_next/image` checks one path against `localPatterns` and fetches another. The optimizer serves a local path that the allowlist rejects.
 
 ## The bug
 
-The local branch validates with a WHATWG relative parse — `new URL(url, 'http://n')`, where a leading `\` starts an authority — and then returns the raw string:
+`/_next/image` parses the `url` parameter twice, once to check the allowlist and once to fetch. The two parsers disagree about a literal backslash. The local branch validates with a WHATWG relative parse, `new URL(url, 'http://n')`, where a leading `\` starts an authority. Then it returns the raw string:
 
 ```js
 if (!isRedirect && !hasLocalMatch(localPatterns, url)) {
@@ -13,7 +13,7 @@ if (!isRedirect && !hasLocalMatch(localPatterns, url)) {
 return { href: url, isAbsolute: false };
 ```
 
-`fetchInternalImage` re-parses that raw string with `parseRelativeUrl`, which concatenates (`http://n` + url) and keeps it as a **path**. So:
+`fetchInternalImage` parses that raw string again with `parseRelativeUrl`. That function concatenates `http://n` and the URL, and keeps the value as a path:
 
 ```
 url param            = "/\x/assets/logo.png"
@@ -21,7 +21,7 @@ validator pathname   = "/assets/logo.png"     -> allowed by { pathname: '/assets
 fetched pathname     = "//x/assets/logo.png"  -> 308 -> "/x/assets/logo.png"  (not allowed)
 ```
 
-End to end, with `localPatterns: ['/p.png', '/assets/**', …]` and one solid-colour file per path (the probe reads the pixel back, so the body identifies the file):
+This end to end run uses `localPatterns: ['/p.png', '/assets/**', …]` and one file of a solid colour per path. The probe reads the pixel back, so the body identifies the file:
 
 ```text
 url="/assets/logo.png"       HTTP 200  png YELLOW=assets/logo.png
@@ -33,16 +33,16 @@ url="/img/p.png"             HTTP 400  "url" parameter is not allowed
 url="/\img/p.png"            HTTP 200  png GREEN=img/p.png               <- even with an exact pattern
 ```
 
-`curl` equivalents:
+The same requests with `curl`:
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:3111/_next/image?url=%2F%5Cx%2Fassets%2Flogo.png&w=64&q=75'   # 200
 curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:3111/_next/image?url=%2Fx%2Fassets%2Flogo.png&w=64&q=75'      # 400
 ```
 
-With `localPatterns: [{ pathname: '/assets/**' }]` the reachable set becomes `/<any-one-segment>/assets/**`; with an exact pattern it becomes `/<any-one-segment>/p.png`.
+With `localPatterns: [{ pathname: '/assets/**' }]`, the reachable set becomes `/<any-one-segment>/assets/**`. With an exact pattern, it becomes `/<any-one-segment>/p.png`.
 
-The same branch also decodes the pathname with `decodeURIComponent` and no `try`, so a legal filename containing `%` throws `URIError` out of the request:
+The same branch also decodes the pathname with `decodeURIComponent` and no `try`. A legal filename that contains `%` throws `URIError`, and the request fails with an uncaught 500:
 
 ```text
 url="/100%.png"              HTTP 500  Internal Server Error
@@ -52,11 +52,13 @@ url="/100%.png"              HTTP 500  Internal Server Error
     at validateUrlParam (…/next/dist/server/image-optimizer.js:175:41)
 ```
 
-A related cell of the redirect hole (already filed for remote targets) applies here too: an allowlisted route that redirects serves a local path the allowlist excludes. `localPatterns` has no `/secret/**`, `/_next/image?url=/secret/s.png` is 400, but `/_next/image?url=/api/redir` — a 307 to `/secret/s.png` — returns 200 with those bytes, because redirect targets are validated with `isRedirect = true`.
+A related case of the redirect hole applies here too. That hole is already filed for remote targets. An allowlisted route that redirects serves a local path that the allowlist excludes.
+
+In this test, `localPatterns` has no `/secret/**`, and `/_next/image?url=/secret/s.png` returns 400. `/api/redir` answers with a 307 to `/secret/s.png`. `/_next/image?url=/api/redir` returns 200 with those bytes, because the optimizer validates redirect targets with `isRedirect = true`.
 
 ## The model
 
-The URL that is validated must be the URL that is fetched. The invariant: they are the same string.
+The optimizer must fetch the URL that it validated. `request` sends the URL with the backslash. `theValidatedUrlIsTheFetchedUrl` says the validated path and the fetched path are the same string.
 
 ```ts
 let tested = false;
@@ -94,7 +96,11 @@ State 2: <request("/\\x/assets/logo.png")>
 
 ## The fix
 
-Canonicalise once and use that string for the check, the recursion test and the fetch:
+The fix canonicalises the URL once and uses that string in three places:
+
+- The allowlist check
+- The recursion test
+- The fetch
 
 ```diff
 --- a/packages/next/src/server/image-optimizer.ts

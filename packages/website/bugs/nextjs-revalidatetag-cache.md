@@ -1,10 +1,20 @@
-# `revalidateTag()` cannot purge the minimal-mode response cache
+# `revalidateTag()` does not purge the response cache in Next.js minimal mode
 
-After a mutation plus `revalidateTag()`, every request that hits the shared LRU keeps receiving the pre-purge response for the full TTL, and a client that pins `x-invocation-id` keeps it indefinitely. The purge reaches the `use cache` entry — a request with a _fresh_ id shows the new value — but the response cache has no tag metadata and never asks.
+After `revalidateTag()`, the response cache in minimal mode still returns the old response for the full TTL. Users see a stale page after their own mutation for up to ten seconds.
 
 ## The bug
 
-In minimal mode `previousIncrementalCacheEntry` is `null` (`response-cache/index.ts:390`), so the tag/`cacheLife` staleness path that the comment below it describes is never reached; the only expiry is the fixed `expiresAt` (10 s by default). Measured with `NEXT_PRIVATE_MINIMAL_MODE=1`, a `'use cache'` page tagged `poc-tagpage` that reads a file, and a POST route that rewrites the file and calls `revalidateTag('poc-tagpage', 'max')`:
+After a mutation and `revalidateTag()`, every request that reads the shared LRU still gets the response from before the purge. This lasts for the full TTL. A client that pins `x-invocation-id` gets it indefinitely.
+
+The purge does reach the `use cache` entry, and a request with a new id shows the new value. The response cache has no tag metadata and never checks for a purge.
+
+In minimal mode `previousIncrementalCacheEntry` is `null` (`response-cache/index.ts:390`). The code never reaches the staleness path for tags and `cacheLife` that the comment below it describes. The only expiry is the fixed `expiresAt`, which is 10 s by default.
+
+The measurement used this setup:
+
+- `NEXT_PRIVATE_MINIMAL_MODE=1`
+- A `'use cache'` page tagged `poc-tagpage` that reads a file
+- A POST route that rewrites the file and calls `revalidateTag('poc-tagpage', 'max')`
 
 ```text
 Error: Invariant aPurgedEntryIsNotServed is violated.
@@ -20,11 +30,17 @@ State 2: <afterPurge(TRUE)>
 /\ servedOld = TRUE
 ```
 
-Step 4 proves the invalidation landed; step 6 proves the stale answer came from the TTL-bounded LRU; steps 5 and 7 show the pinned entry outliving the purge entirely. Users see a stale page after their own mutation for up to ten seconds, and any client reusing an id longer than that.
+The steps of the measurement prove three things:
+
+- Step 4 proves that the invalidation took effect.
+- Step 6 proves that the stale answer came from the LRU, which the TTL bounds.
+- Steps 5 and 7 show that the pinned entry stays after the purge.
+
+Users see a stale page after their own mutation for up to ten seconds. A client that reuses an id for longer than that sees the stale page for longer.
 
 ## The model
 
-A purged entry must not be served from a cache that cannot see the purge. The invariant: after a purge, the old response is gone.
+A cache that cannot see the purge must not serve a purged entry. `aPurgedEntryIsNotServed` says the old response is gone after a purge.
 
 ```ts
 let tested = false;
@@ -62,7 +78,7 @@ State 2: <afterPurge(TRUE)>
 
 ## The fix
 
-Give the response cache a way to drop entries, and call it when tags are purged:
+Give the response cache a method that drops its entries, and call it on a tag purge:
 
 ```diff
 --- a/packages/next/src/server/response-cache/index.ts
