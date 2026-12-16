@@ -318,6 +318,11 @@ const FEATURED_BUGS = [
   { slug: "nextjs-revalidatetag-cache", project: "Next.js", name: "next" },
   { slug: "vite-symlink-fs-escape", project: "Vite", name: "vite" },
   { slug: "vite-preview-dotfiles", project: "Vite", name: "vite" },
+  { slug: "t3code-terminal-tabs", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-graphemes", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-cost", project: "t3code", name: "t3code" },
+  { slug: "t3code-terminal-csi", project: "t3code", name: "t3code" },
+  { slug: "t3code-asset-dotdot", project: "t3code", name: "t3code" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
