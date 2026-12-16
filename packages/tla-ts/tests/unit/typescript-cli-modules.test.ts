@@ -526,6 +526,39 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe("loads a relative specifier without an extension from a bundler project that the entry imports, as Vite's build runs it", () => {
+    const getRun = (two: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, "lib"), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "lib/tsconfig.json":
+          '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "strict": true, "allowImportingTsExtensions": true, "noEmit": true } }\n',
+        "lib/one.ts": "export const one = (): number => 1;\n",
+        "lib/two.ts": 'import { one } from "./one";\nexport const two = (): number => one() + 1;\n',
+        "main.ts": `import { two } from "./lib/two.ts";\nif (two() !== ${two}) {\n    throw new Error("two");\n}\n`,
+      };
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      return directory;
+    };
+
+    it("agrees with Node", async () => {
+      const directory = getRun("2");
+      expect(getExit(await runViteBuild(directory))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", async () => {
+      const directory = getRun("3");
+      const node = await runViteBuild(directory);
+      const cli = runCli(directory, ["main.ts"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("Error: two");
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Error: two");
+    });
+  });
+
   it.each([
     ["./foo", { "foo.ts": "ts", "foo.js": "js" }, "foo.ts, foo.js", "js"],
     ["./foo", { "foo.ts": "ts", "foo.tsx": "tsx" }, "foo.ts, foo.tsx", "ts"],

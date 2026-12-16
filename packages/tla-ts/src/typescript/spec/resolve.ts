@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import { isNodeModule } from "../common-js";
-import { getProjectCompilerOptions } from "../program";
+import { getProject, getProjectOptions } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
 
@@ -597,23 +597,37 @@ const resolvePackage = (
   return { file: undefined, isMissing: !isRequire };
 };
 
+interface ModuleResolution {
+  options: ts.CompilerOptions;
+  cache: ts.ModuleResolutionCache;
+}
+
 export const createModuleResolver = (entry: string, system: ProgramSystem) => {
-  const options: ts.CompilerOptions = {
-    ...(getProjectCompilerOptions(entry, system) ?? NODE_OPTIONS),
-    allowJs: true,
-    resolveJsonModule: true,
-    allowImportingTsExtensions: true,
-    noDtsResolution: true,
+  const entryProject = getProject(entry, system);
+  const resolutions = new Map<ts.ParsedCommandLine | undefined, ModuleResolution>();
+  const getResolution = (project: ts.ParsedCommandLine | undefined) => {
+    const found = resolutions.get(project);
+    if (found !== undefined) return found;
+    const options: ts.CompilerOptions = {
+      ...(project === undefined ? NODE_OPTIONS : getProjectOptions(project.options)),
+      allowJs: true,
+      resolveJsonModule: true,
+      allowImportingTsExtensions: true,
+      noDtsResolution: true,
+    };
+    const resolution = {
+      options,
+      cache: ts.createModuleResolutionCache(system.getCurrentDirectory(), (name) => name, options),
+    };
+    resolutions.set(project, resolution);
+    return resolution;
   };
-  const cache = ts.createModuleResolutionCache(
-    system.getCurrentDirectory(),
-    (name) => name,
-    options,
-  );
   const module = system.isHost ? getNodeModule() : undefined;
   return (literal: ts.StringLiteralLike, isRequire: boolean) => {
     const specifier = literal.text;
     const containingFile = literal.getSourceFile().fileName;
+    const resolution = getResolution(getProject(containingFile, system) ?? entryProject);
+    const options = resolution.options;
     const manifest = specifier.startsWith("#")
       ? getPackageManifest(system.resolvePath(containingFile), system)
       : undefined;
@@ -626,7 +640,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
             containingFile,
             options,
             system,
-            cache,
+            resolution.cache,
             undefined,
             isRequire ? ts.ModuleKind.CommonJS : ts.ModuleKind.ESNext,
           ).resolvedModule;
