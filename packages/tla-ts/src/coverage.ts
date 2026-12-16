@@ -1699,7 +1699,8 @@ const isChargedUnenumerable = (coverage: Coverage, set: Value): boolean => {
   if (computeOnFailure(isChargedEmpty, () => true, coverage, set)) return true;
   for (const component of components) {
     if (!isTlcEnumerable(component) || isChargedUnenumerable(coverage, component)) break;
-    createEnumerator(coverage, component, getCardinality(component), false).next();
+    const size = getComponentDrawCount(component) ?? getCardinality(component);
+    createEnumerator(coverage, component, size, false).next();
   }
   return true;
 };
