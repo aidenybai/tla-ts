@@ -432,7 +432,10 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         case "Theorem": {
           const binding = bindTheoremName(unit.name, unit.sequent, unit.location);
           for (const hyp of binding.hyps) current.push(hyp);
-          const innerContext = current.concat(binding.sequent.context);
+          const innerContext =
+            unit.proof.kind === "Omitted"
+              ? binding.sequent.context
+              : current.concat(binding.sequent.context);
           const theorem: TheoremSummary = {
             total: 0,
             absent: [],

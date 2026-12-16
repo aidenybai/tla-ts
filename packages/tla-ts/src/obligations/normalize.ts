@@ -515,8 +515,11 @@ export const normalize = (
           binding.sequent.context,
         );
         const anonymized = pipeline.anonymizer.proof(proofScope, proof);
-        const proofContext = getScopeHyps(proofScope);
-        const simplified = module.isImportant
+        const proofContext =
+          module.isImportant && anonymized.kind !== "Omitted" && anonymized.kind !== "Error"
+            ? getScopeHyps(proofScope)
+            : undefined;
+        const simplified = proofContext
           ? checkEnabledAxioms(
               proofContext,
               pipeline.simplify(
