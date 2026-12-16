@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { getObligations } from "../../src/obligations";
+import { findMethods } from "../../src/prover/prep/methods";
 
 const getTexts = (body: string) =>
   getObligations(
@@ -8,6 +9,15 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps every prover when a pragma has 150,000 by groups", () => {
+    const groups = 'by(prover:"zenon") '.repeat(150_000);
+    const source = `---- MODULE Test ----\nM == TRUE (*{ ${groups}}*)\nTHEOREM TRUE BY M\n====`;
+    const modules = getObligations([{ file: "Test.tla", source }], () => undefined);
+    const methods = findMethods(modules[0].obligations[0]);
+    expect(methods.provers).toHaveLength(150_000);
+    expect(methods.provers.at(-1)).toEqual({ prover: "zenon", timeLimitMs: 10_000 });
+  });
+
   it("keeps later declarations out of USE and theorem obligations", () => {
     expect(
       getTexts(`USE TRUE

@@ -233,48 +233,40 @@ const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | und
 
 const getOldMethod = (method: OldMethod) => getProverMethod(method.name, method);
 
-type Cited =
-  | { kind: "Premeth"; groups: PragmaSetting[][] }
-  | { kind: "Meth"; method: OldMethod }
-  | undefined;
-
 const getCitedMethods = (sequent: Sequent) => {
-  const cited: Cited[] = [];
   let methods: Method[] = [];
   let useLocation: Locus | undefined | null = null;
-  for (const [index, hyp] of sequent.context.entries()) {
-    const expression = hyp.kind === "Fact" && hyp.visibility === "Visible" && hyp.expression;
-    if (expression && expression.kind === "With") {
+  for (let index = 0; index < sequent.context.length; index++) {
+    const hyp = sequent.context[index];
+    if (hyp.kind !== "Fact" || hyp.visibility !== "Visible") continue;
+    const expression = hyp.expression;
+    if (expression.kind === "With") {
       methods.push(getOldMethod(expression.method));
-      cited.push(undefined);
       continue;
     }
-    if (hyp.kind === "Defn" && hyp.definition.kind === "Bpragma") {
-      cited.push({ kind: "Premeth", groups: hyp.definition.methods });
-      continue;
-    }
-    if (hyp.kind === "Defn" && hyp.definition.kind === "Operator" && hyp.visibility === "Visible") {
-      const body = hyp.definition.body;
-      cited.push(body.kind === "With" ? { kind: "Meth", method: body.method } : undefined);
-      continue;
-    }
-    cited.push(undefined);
-    if (!expression || hyp.kind !== "Fact") continue;
     const operator = expression.kind === "Apply" ? expression.operator : expression;
-    if (operator.kind !== "Ix") continue;
-    const entry = cited[index - operator.index];
-    if (entry?.kind === "Premeth") {
+    if (operator.kind !== "Ix" || operator.index < 1) continue;
+    const cited = sequent.context[index - operator.index];
+    if (cited?.kind !== "Defn") continue;
+    const definition = cited.definition;
+    if (definition.kind === "Bpragma") {
       if (hyp.useLocation !== useLocation) {
         methods = [];
         useLocation = hyp.useLocation;
       }
       const args = expression.kind === "Apply" ? expression.args : [];
-      methods.push(...entry.groups.map((group) => computeMethod(group, args, expression.location)));
+      for (const group of definition.methods)
+        methods.push(computeMethod(group, args, expression.location));
       continue;
     }
-    if (entry?.kind !== "Meth") continue;
+    if (
+      cited.visibility !== "Visible" ||
+      definition.kind !== "Operator" ||
+      definition.body.kind !== "With"
+    )
+      continue;
     if (expression.kind === "Apply") throw new TlapmBugError();
-    methods.push(getOldMethod(entry.method));
+    methods.push(getOldMethod(definition.body.method));
   }
   return methods;
 };
@@ -289,13 +281,13 @@ export const findMethods = (obligation: MethodObligation, defaultMethods = DEFAU
     obligation.method === undefined
       ? getCitedMethods(obligation.sequent)
       : [getOldMethod(obligation.method)];
-  const provers = methods.filter((method) => !FRONTENDS.has(method.prover));
-  return {
-    frontends: new Set(
-      methods.flatMap((method) => (FRONTENDS.has(method.prover) ? [method.prover] : [])),
-    ),
-    provers: provers.length > 0 ? provers : defaultMethods,
-  };
+  const frontends = new Set<Prover>();
+  const provers: Method[] = [];
+  for (const method of methods) {
+    if (FRONTENDS.has(method.prover)) frontends.add(method.prover);
+    else provers.push(method);
+  }
+  return { frontends, provers: provers.length > 0 ? provers : defaultMethods };
 };
 
 const DEFAULT_METHOD_NAMES = new Map([
