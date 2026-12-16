@@ -488,7 +488,7 @@ const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
     }
     if (
       ts.isVariableDeclarationList(node) &&
-      (node.flags & (ts.NodeFlags.Using | ts.NodeFlags.AwaitUsing)) !== 0
+      (node.flags & ts.NodeFlags.Using) !== 0
     ) {
       isSupported = false;
       return;
