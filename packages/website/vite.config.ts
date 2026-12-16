@@ -296,6 +296,9 @@ const FEATURED_BUGS = [
     name: "typescript",
     file: "packages/typescript/src/api/path.ts",
   },
+  { slug: "nextjs-cookie-matcher", project: "Next.js", name: "next" },
+  { slug: "nextjs-image-cache", project: "Next.js", name: "next" },
+  { slug: "nextjs-avif-memory", project: "Next.js", name: "next" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
