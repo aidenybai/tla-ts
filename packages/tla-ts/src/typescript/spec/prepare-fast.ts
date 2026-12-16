@@ -12,7 +12,7 @@ import {
   type LazyCell,
 } from "../../graph-codec";
 import { createModuleView } from "../../module-view";
-import { foldNames, type Family, getJsTlaTextsHash, HOOKS, readJsTlaTexts } from "./library";
+import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
 import { getRuntimeRealmKey, type HostRealm, type RealmQuery, recordHostRealm } from "./realm";
 
@@ -623,7 +623,7 @@ export const readPreparedHost = (
 export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefined => {
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
-  if (prepared?.textsHash !== getJsTlaTextsHash(readJsTlaTexts(directory))) return undefined;
+  if (prepared?.textsHash !== getJsTlaDirectoryHash(directory)) return undefined;
   const realm = recordNodeRealm(prepared.realmQuery);
   if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
   return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
