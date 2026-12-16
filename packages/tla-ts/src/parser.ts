@@ -1825,7 +1825,8 @@ export const parse = (
     if (!isStart) {
       if (isAt("[")) {
         const location = getLocation(token);
-        const args = parseFunctionArguments();
+        const args = attempt(parseFunctionArguments);
+        if (!args) return undefined;
         return getTlapmOperator(start, "Postfix", TLAPM_SELECTION_PRECEDENCE, (operands) => ({
           kind: "FunctionApplication",
           function: operands[0].expression,
@@ -1875,7 +1876,10 @@ export const parse = (
         getPostfixApplication(token, operands[0].expression),
       );
     }
-    if (isBullet(token)) return getTlapmOperand(parseJunctionList(), start);
+    if (isBullet(token)) {
+      const junction = attempt(parseJunctionList);
+      return junction && getTlapmOperand(junction, start);
+    }
     const nonfix = infix ? parseTlapmNonfixInfix(token) : undefined;
     if (nonfix) return getTlapmOperand(nonfix, start);
     const nonfixPostfix = parseTlapmNonfixPostfix(token);
@@ -1897,7 +1901,8 @@ export const parse = (
     }
     if (!isTlapmAtomStart(token)) return undefined;
     const isTransparent = token.kind === "Operator" && OPENING_BRACKETS.has(token.text);
-    return getTlapmOperand(isTransparent ? parsePrimary() : commit(parsePrimary), start);
+    const atom = isTransparent ? attempt(parsePrimary) : commit(parsePrimary);
+    return atom && getTlapmOperand(atom, start);
   };
 
   const isTlapmOperator = (item: TlapmItem | undefined): item is TlapmOperator =>
@@ -1934,7 +1939,7 @@ export const parse = (
 
   const parseTlapmExpression = (): Expression =>
     withRestorePoint(() => {
-      const first = attempt(() => parseTlapmItem(true));
+      const first = parseTlapmItem(true);
       if (first === undefined) {
         const token = peekRaw();
         throw token.kind === "End"
@@ -1944,7 +1949,7 @@ export const parse = (
       return commit(() => {
         const stack = [first];
         while (true) {
-          const item = attempt(() => parseTlapmItem(isTlapmOperator(stack[stack.length - 1])));
+          const item = parseTlapmItem(isTlapmOperator(stack[stack.length - 1]));
           if (item === undefined) break;
           if (isTlapmOperand(item) || item.fixity === "Prefix") {
             stack.push(item);
