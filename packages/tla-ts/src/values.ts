@@ -2135,7 +2135,10 @@ export const hasLazyKeys = (domain: Value) =>
   (typeof domain === "object" && domain.kind === "ProductSet" && domain.factors.some(isMixedSet));
 
 export const createConstructedFunction = (domain: Value, keys: Value[], range: Value[]) =>
-  isMixedSet(domain) ? sortLikeFcnRcdValue([...keys], range) : createSortedFunction(keys, range);
+  isMixedSet(domain) ||
+  (hasTypedModelValues() && (typeof domain !== "object" || domain.kind !== "Interval"))
+    ? sortLikeFcnRcdValue([...keys], range)
+    : createSortedFunction(keys, range);
 
 const searchLikeTlc = (element: Value, sorted: Value[]) => {
   let low = 0;
