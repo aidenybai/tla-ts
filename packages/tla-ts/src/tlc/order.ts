@@ -28,7 +28,7 @@ import {
   TLC_STARTUP_STRINGS,
 } from "./jar-data";
 import type { Value } from "../values";
-import type { LetOwners, PreparedFacts } from "../dependencies";
+import type { LetOwners, PackedPreparedFacts } from "../dependencies";
 
 type SymbolKind = "builtin" | "constant" | "variable" | "definition" | "theorem" | "module";
 
@@ -79,7 +79,7 @@ export interface PreparedModule {
   /** @internal */
   values?: ReadonlyMap<Definition, Value>;
   /** @internal */
-  facts?: ReadonlyMap<string, PreparedFacts>;
+  facts?: PackedPreparedFacts;
   /** @internal */
   letOwners?: LetOwners;
   /** @internal Whether a LET of the module instantiates a module, as the build found. */

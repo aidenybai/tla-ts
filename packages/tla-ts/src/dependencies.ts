@@ -430,84 +430,140 @@ const LEVEL_EDGE = 2;
 const BOUND_EDGE = 4;
 const SUBSTITUTE_EDGE = 8;
 
-export interface PreparedFacts {
-  row: Uint32Array;
-  names: string[];
+export interface PackedPreparedFacts {
+  words: number;
+  definitionSlots: ReadonlyMap<string, number>;
+  rows: Uint32Array;
+  isWide: Uint8Array;
+  calleeNames: readonly string[];
+  edgeStarts: Int32Array;
+  edgeNameIds: Int32Array;
   edgeFlags: Uint8Array;
   owners: Int32Array;
+  letStarts: Int32Array;
   letParents: Int32Array;
   letEffects: Uint32Array;
-  isWide: boolean;
 }
 
-export const getPreparedFacts = (
-  definition: Definition,
+export interface PreparedFactsTable {
+  packs: readonly PackedPreparedFacts[];
+  entries: ReadonlyMap<Definition, number>;
+}
+
+const PACK_SLOT_BITS = 20;
+const PACK_SLOT_MASK = (1 << PACK_SLOT_BITS) - 1;
+
+export const packPreparedFacts = (
+  definitions: readonly Definition[],
   environment: DefinitionNames,
   words: number,
-): PreparedFacts => {
-  const lets: LetColumns = { numbers: new Map(), parents: [], effects: [] };
-  const local = collectLocalFacts(
-    getFactExpressions(definition, environment),
-    environment,
-    words,
-    lets,
-  );
-  const replaced = local.replacedReferences;
+): PackedPreparedFacts => {
+  const count = definitions.length;
+  const definitionSlots = new Map<string, number>();
+  const rows = new Uint32Array(count * words);
+  const isWide = new Uint8Array(count);
+  const calleeNames: string[] = [];
+  const calleeNameIds = new Map<string, number>();
+  const edgeStarts = new Int32Array(count + 1);
+  const edgeNameIds: number[] = [];
+  const edgeFlags: number[] = [];
+  const owners: number[] = [];
+  const letStarts = new Int32Array(count + 1);
+  const letParents: number[] = [];
+  const letEffects: number[] = [];
+  const getCalleeNameId = (name: string) => {
+    const known = calleeNameIds.get(name);
+    if (known !== undefined) return known;
+    const nextId = calleeNames.length;
+    calleeNameIds.set(name, nextId);
+    calleeNames.push(name);
+    return nextId;
+  };
+  for (let slot = 0; slot < count; slot++) {
+    const definition = definitions[slot];
+    definitionSlots.set(definition.name, slot);
+    edgeStarts[slot] = edgeNameIds.length;
+    letStarts[slot] = letParents.length;
+    const lets: LetColumns = { numbers: new Map(), parents: [], effects: [] };
+    const local = collectLocalFacts(
+      getFactExpressions(definition, environment),
+      environment,
+      words,
+      lets,
+    );
+    rows.set(local.row, slot * words);
+    isWide[slot] = isWideDefinition(definition, new Set()) ? 1 : 0;
+    for (let index = 0; index < local.names.length; index++) {
+      edgeNameIds.push(getCalleeNameId(local.names[index]));
+      edgeFlags.push(local.edgeFlags[index] & (LEVEL_EDGE | BOUND_EDGE));
+      owners.push(local.owners[index]);
+    }
+    const replaced = local.replacedReferences;
+    for (let index = 0; index < replaced.length; index++) {
+      const reference = replaced[index];
+      edgeNameIds.push(getCalleeNameId(reference.name));
+      edgeFlags.push(reference.flags);
+      owners.push(reference.owner);
+    }
+    for (let index = 0; index < lets.parents.length; index++) {
+      letParents.push(lets.parents[index]);
+      letEffects.push(lets.effects[index]);
+    }
+  }
+  edgeStarts[count] = edgeNameIds.length;
+  letStarts[count] = letParents.length;
   return {
-    row: local.row,
-    names: [...local.names, ...replaced.map((reference) => reference.name)],
-    edgeFlags: Uint8Array.from([
-      ...local.edgeFlags.map((flags) => flags & (LEVEL_EDGE | BOUND_EDGE)),
-      ...replaced.map((reference) => reference.flags),
-    ]),
-    owners: Int32Array.from([...local.owners, ...replaced.map((reference) => reference.owner)]),
-    letParents: Int32Array.from(lets.parents),
-    letEffects: Uint32Array.from(lets.effects),
-    isWide: isWideDefinition(definition, new Set()),
+    words,
+    definitionSlots,
+    rows,
+    isWide,
+    calleeNames,
+    edgeStarts,
+    edgeNameIds: Int32Array.from(edgeNameIds),
+    edgeFlags: Uint8Array.from(edgeFlags),
+    owners: Int32Array.from(owners),
+    letStarts,
+    letParents: Int32Array.from(letParents),
+    letEffects: Uint32Array.from(letEffects),
   };
 };
 
-const readPreparedFacts = (
-  prepared: PreparedFacts,
+interface ResolvedPack {
+  calleeIds: Int32Array;
+  extraFlags: Uint8Array;
+}
+
+const resolvePreparedPack = (
+  pack: PackedPreparedFacts,
   environment: DefinitionNames,
-  lets: LetColumns,
-  addEdge: (callee: Definition, flags: number, owner: number) => void,
-  addReplacedEdge?: (callee: Definition) => void,
-) => {
-  const base = lets.parents.length;
-  const letParents = prepared.letParents;
-  const letEffects = prepared.letEffects;
-  for (let index = 0; index < letParents.length; index++) {
-    const parent = letParents[index];
-    lets.parents.push(parent === -1 ? -1 : base + parent);
-    lets.effects.push(letEffects[index]);
-  }
-  const names = prepared.names;
-  const owners = prepared.owners;
-  const edgeFlags = prepared.edgeFlags;
+  ids: ReadonlyMap<Definition, number>,
+  extraIds: ReadonlyMap<Definition, number>,
+  hasExtraReplaced: boolean,
+): ResolvedPack => {
+  const names = pack.calleeNames;
+  const count = names.length;
+  const calleeIds = new Int32Array(count);
+  const extraFlags = new Uint8Array(count);
   const hasSubstitutions = environment.substitutions.size > 0;
   const hasConstants = environment.constants.size > 0;
-  for (let index = 0; index < names.length; index++) {
-    const name = names[index];
+  for (let nameIndex = 0; nameIndex < count; nameIndex++) {
+    const name = names[nameIndex];
     const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
     const callee = getAnalyzedDefinition(environment, target);
-    if (callee === undefined) {
-      if (addReplacedEdge !== undefined) {
-        const replaced = environment.replacedDefinitions.get(target);
-        if (replaced !== undefined) addReplacedEdge(replaced);
-      }
-      continue;
-    }
-    const owner = owners[index];
-    addEdge(
-      callee,
-      edgeFlags[index] |
+    if (callee !== undefined) {
+      calleeIds[nameIndex] = ids.get(callee) ?? -1;
+      extraFlags[nameIndex] =
         (hasConstants && environment.constants.has(name) ? OVERRIDDEN_EDGE : 0) |
-        (hasSubstitutions && environment.substitutions.has(name) ? SUBSTITUTE_EDGE : 0),
-      owner === -1 ? -1 : base + owner,
-    );
+        (hasSubstitutions && environment.substitutions.has(name) ? SUBSTITUTE_EDGE : 0);
+    } else if (hasExtraReplaced) {
+      const replaced = environment.replacedDefinitions.get(target);
+      const extraId = replaced === undefined ? undefined : extraIds.get(replaced);
+      calleeIds[nameIndex] = extraId === undefined ? -1 : -(extraId + 2);
+    } else {
+      calleeIds[nameIndex] = -1;
+    }
   }
-  return prepared.row;
+  return { calleeIds, extraFlags };
 };
 
 interface EdgeLists {
@@ -777,7 +833,7 @@ export interface LocalFacts {
 export const createDefinitionFacts = (
   environment: DefinitionNames,
   assumptions: Expression[],
-  prepared: ReadonlyMap<Definition, PreparedFacts> = new Map(),
+  prepared?: PreparedFactsTable,
   letOwners: readonly LetOwners[] = [],
   shared?: LocalFacts,
   onLocalFacts?: (local: LocalFacts) => void,
@@ -817,6 +873,21 @@ export const createDefinitionFacts = (
   }
   const extraCallers: number[] = [];
   const extraTargets: number[] = [];
+  const resolvedPacks: ResolvedPack[] = [];
+  if (shared === undefined && prepared !== undefined && prepared.packs.length > 0) {
+    const hasExtraReplaced = extraReplaced.length > 0;
+    for (let packIndex = 0; packIndex < prepared.packs.length; packIndex++) {
+      resolvedPacks.push(
+        resolvePreparedPack(
+          prepared.packs[packIndex],
+          environment,
+          ids,
+          extraIds,
+          hasExtraReplaced,
+        ),
+      );
+    }
+  }
   const collectLocalEdges = () => {
     const letFirsts = new Int32Array(definitions.length);
     const edgeStarts = new Int32Array(definitions.length + 1);
@@ -828,27 +899,70 @@ export const createDefinitionFacts = (
       edgeFlags.push(flags);
       owners.push(owner);
     };
+    const hasExtraReplaced = extraReplaced.length > 0;
+    const preparedEntries = prepared?.entries;
+    const preparedPacks = prepared?.packs;
     for (let id = 0; id < definitions.length; id++) {
       const definition = definitions[id];
 
       edgeStarts[id] = callees.length;
       letFirsts[id] = lets.parents.length;
-      const preparedFacts = prepared.get(definition);
-      const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
-      if (isPrepared) letStarts[id] = lets.parents.length;
-      const addReplacedEdge =
-        extraReplaced.length === 0
-          ? undefined
-          : (callee: Definition) => {
-              const targetId = extraIds.get(callee);
-              if (targetId !== undefined) {
-                extraCallers.push(id);
-                extraTargets.push(targetId);
-              }
-            };
-      const row = isPrepared
-        ? readPreparedFacts(preparedFacts, environment, lets, addEdge, addReplacedEdge)
-        : collectEdges(definition, environment, words, lets, addEdge, addReplacedEdge);
+      const entry = preparedEntries?.get(definition);
+      const packIndex = entry === undefined ? -1 : entry >>> PACK_SLOT_BITS;
+      const pack = packIndex === -1 || preparedPacks === undefined ? undefined : preparedPacks[packIndex];
+      if (pack !== undefined && pack.words === words && entry !== undefined) {
+        const slot = entry & PACK_SLOT_MASK;
+        const base = lets.parents.length;
+        letStarts[id] = base;
+        const letStart = pack.letStarts[slot];
+        const letEnd = pack.letStarts[slot + 1];
+        const packLetParents = pack.letParents;
+        const packLetEffects = pack.letEffects;
+        for (let letIndex = letStart; letIndex < letEnd; letIndex++) {
+          const parent = packLetParents[letIndex];
+          lets.parents.push(parent === -1 ? -1 : base + parent);
+          lets.effects.push(packLetEffects[letIndex]);
+        }
+        const resolved = resolvedPacks[packIndex];
+        const resolvedIds = resolved.calleeIds;
+        const resolvedFlags = resolved.extraFlags;
+        const edgeStart = pack.edgeStarts[slot];
+        const edgeEnd = pack.edgeStarts[slot + 1];
+        const packEdgeNameIds = pack.edgeNameIds;
+        const packEdgeFlags = pack.edgeFlags;
+        const packOwners = pack.owners;
+        for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
+          const nameId = packEdgeNameIds[edgeIndex];
+          const targetId = resolvedIds[nameId];
+          if (targetId >= 0) {
+            callees.push(targetId);
+            edgeFlags.push(packEdgeFlags[edgeIndex] | resolvedFlags[nameId]);
+            const owner = packOwners[edgeIndex];
+            owners.push(owner === -1 ? -1 : base + owner);
+          } else if (targetId <= -2) {
+            extraCallers.push(id);
+            extraTargets.push(-targetId - 2);
+          }
+        }
+        const rowOffset = slot * words;
+        const localOffset = id * words;
+        const packRows = pack.rows;
+        for (let word = 0; word < words; word++) {
+          local[localOffset + word] = packRows[rowOffset + word];
+        }
+        localImpurity[localOffset] = local[localOffset] & PURITY_MASK;
+        continue;
+      }
+      const addReplacedEdge = !hasExtraReplaced
+        ? undefined
+        : (callee: Definition) => {
+            const targetId = extraIds.get(callee);
+            if (targetId !== undefined) {
+              extraCallers.push(id);
+              extraTargets.push(targetId);
+            }
+          };
+      const row = collectEdges(definition, environment, words, lets, addEdge, addReplacedEdge);
       local.set(row, id * words);
       localImpurity[id * words] = row[0] & PURITY_MASK;
     }
@@ -1012,23 +1126,26 @@ export const createDefinitionFacts = (
       const hasSubstitutions = environment.substitutions.size > 0;
       for (let index = 0; index < extraReplaced.length && isEveryReady; index++) {
         const replaced = extraReplaced[index];
-        const preparedFacts = prepared.get(replaced);
+        const entry = prepared?.entries.get(replaced);
         const callerId = definitions.length + index;
-        if (preparedFacts !== undefined) {
-          if ((preparedFacts.row[0] & HAS_EXCEPT_READY) === 0) {
+        if (entry !== undefined && prepared !== undefined) {
+          const packIndex = entry >>> PACK_SLOT_BITS;
+          const slot = entry & PACK_SLOT_MASK;
+          const pack = prepared.packs[packIndex];
+          const rowFlags = pack.rows[slot * pack.words];
+          if ((rowFlags & HAS_EXCEPT_READY) === 0) {
             isEveryReady = false;
             break;
           }
-          extraRows[index] = preparedFacts.row[0];
-          const names = preparedFacts.names;
-          for (let nameIndex = 0; nameIndex < names.length; nameIndex++) {
-            const name = names[nameIndex];
-            const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
-            const callee =
-              environment.definitions.get(target) ?? environment.replacedDefinitions.get(target);
-            if (callee === undefined) continue;
-            const targetId = ids.get(callee) ?? extraIds.get(callee);
-            if (targetId !== undefined) {
+          extraRows[index] = rowFlags;
+          const resolvedIds = resolvedPacks[packIndex].calleeIds;
+          const edgeStart = pack.edgeStarts[slot];
+          const edgeEnd = pack.edgeStarts[slot + 1];
+          const packEdgeNameIds = pack.edgeNameIds;
+          for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
+            const resolved = resolvedIds[packEdgeNameIds[edgeIndex]];
+            const targetId = resolved >= 0 ? resolved : resolved <= -2 ? -resolved - 2 : -1;
+            if (targetId !== -1) {
               extraOutCallers.push(callerId);
               extraOutTargets.push(targetId);
               extraEdgeCounts[callerId]++;

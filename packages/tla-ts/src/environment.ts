@@ -149,7 +149,8 @@ import {
   createDefinitionFacts,
   type LetOwners,
   type LocalFacts,
-  type PreparedFacts,
+  type PackedPreparedFacts,
+  type PreparedFactsTable,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
 import { createTlcOrder, type PreparedModule, type TlcOrder } from "./tlc/order";
@@ -424,7 +425,12 @@ export const createEnvironment = (
   };
   const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
-  const preparedFacts = new Map<Definition, PreparedFacts>();
+  const preparedFactPacks: PackedPreparedFacts[] = [];
+  const preparedFactEntries = new Map<Definition, number>();
+  const preparedFacts: PreparedFactsTable = {
+    packs: preparedFactPacks,
+    entries: preparedFactEntries,
+  };
   const letOwners = new Set<LetOwners>();
   const narrowDefinitions = new Set<Definition>();
   const theorems = new Map<string, SourceRange>();
@@ -2271,11 +2277,23 @@ export const createEnvironment = (
     if (accepted?.values) preparedValues.push(accepted.values);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = accepted?.facts;
-    if (acceptedFacts) {
-      for (const definition of module.definitions) {
-        const facts = acceptedFacts.get(definition.name);
-        if (facts) preparedFacts.set(definition, facts);
-        if (facts && !facts.isWide) narrowDefinitions.add(definition);
+    if (acceptedFacts !== undefined) {
+      let packIndex = preparedFactPacks.indexOf(acceptedFacts);
+      if (packIndex === -1) {
+        packIndex = preparedFactPacks.length;
+        preparedFactPacks.push(acceptedFacts);
+      }
+      const packBits = packIndex << 20;
+      const slots = acceptedFacts.definitionSlots;
+      const isWide = acceptedFacts.isWide;
+      const moduleDefinitions = module.definitions;
+      for (let index = 0; index < moduleDefinitions.length; index++) {
+        const definition = moduleDefinitions[index];
+        const slot = slots.get(definition.name);
+        if (slot !== undefined) {
+          preparedFactEntries.set(definition, packBits | slot);
+          if (isWide[slot] === 0) narrowDefinitions.add(definition);
+        }
       }
     }
     if (acceptedLevels !== undefined) {

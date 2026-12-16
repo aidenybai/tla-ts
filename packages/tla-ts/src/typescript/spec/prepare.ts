@@ -10,7 +10,7 @@ import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, type Value } from "../../values";
-import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
+import { noteLetOwners, packPreparedFacts, type LetOwners } from "../../dependencies";
 import {
   convertStreamToBinary,
   encodeGraph,
@@ -218,12 +218,7 @@ const prepareModules = (
   evaluateStartupDefinitions(started.startupModules, started.environment);
   const strings = getRankedStrings();
   const getFacts = (definitions: readonly Definition[]) =>
-    new Map(
-      definitions.map((definition) => [
-        definition.name,
-        getPreparedFacts(definition, started.environment, started.environment.facts.words),
-      ]),
-    );
+    packPreparedFacts(definitions, started.environment, started.environment.facts.words);
   const letOwners: LetOwners = new WeakMap();
   for (const prepared of accepted) {
     for (const definition of prepared.module.definitions) noteLetOwners(definition, letOwners);
@@ -267,10 +262,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       levels: prepared.levels?.map((levels) => lazyValue(levels)),
       texts: prepared.texts,
       values: new Map(entries[index].map((entry) => [entry[0], lazyValue(plain[position++])])),
-      facts:
-        prepared.facts === undefined
-          ? undefined
-          : new Map([...prepared.facts].map(([name, facts]) => [name, lazyValue(facts)])),
+      facts: prepared.facts,
       hasLetInstances: prepared.hasLetInstances,
       hasRuntimeVariables: prepared.hasRuntimeVariables,
       viewTables: prepared.viewTables,
@@ -440,11 +432,20 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     prepared.extensions.tables[3],
     prepared.extensions.tables[5],
   );
+  const encodeInt32Chunk = (values: number[] | undefined): [number, number] => {
+    if (values === undefined || values.length === 0) return [0, 0];
+    const array = Int32Array.from(values);
+    return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength), true);
+  };
   const binaryLayout: [number, number][] = [
     pushChunk(graphBinary.bytes, false),
     pushChunk(decodeBase64(prepared.graph.bytes), true),
     pushChunk(extBinary.bytes, false),
     pushChunk(decodeBase64(prepared.extensions.bytes), true),
+    encodeInt32Chunk(graphBinary.starts),
+    encodeInt32Chunk(graphBinary.lazyStarts),
+    encodeInt32Chunk(extBinary.starts),
+    encodeInt32Chunk(extBinary.lazyStarts),
   ];
   const graphStrings = prepared.graph.tables[0].slice();
   const textSlices: [stringIndex: number, offset: number, length: number][] = [];
@@ -457,22 +458,26 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
       graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
     }
   }
-  const graphTables: EncodedGraph["tables"] = [
-    graphStrings,
-    prepared.graph.tables[1],
-    prepared.graph.tables[2],
-    ...(graphBinary.starts !== undefined ? [graphBinary.starts] : []),
-    ...(prepared.graph.tables[4] !== undefined ? [prepared.graph.tables[4]] : []),
-    ...(graphBinary.lazyStarts !== undefined ? [graphBinary.lazyStarts] : []),
-  ] as EncodedGraph["tables"];
-  const extTables: EncodedGraph["tables"] = [
-    prepared.extensions.tables[0],
-    prepared.extensions.tables[1],
-    prepared.extensions.tables[2],
-    ...(extBinary.starts !== undefined ? [extBinary.starts] : []),
-    ...(prepared.extensions.tables[4] !== undefined ? [prepared.extensions.tables[4]] : []),
-    ...(extBinary.lazyStarts !== undefined ? [extBinary.lazyStarts] : []),
-  ] as EncodedGraph["tables"];
+  const graphDeferred = prepared.graph.tables[4];
+  const graphTables: EncodedGraph["tables"] =
+    graphDeferred !== undefined
+      ? [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2], [], graphDeferred]
+      : [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2]];
+  const extDeferred = prepared.extensions.tables[4];
+  const extTables: EncodedGraph["tables"] =
+    extDeferred !== undefined
+      ? [
+          prepared.extensions.tables[0],
+          prepared.extensions.tables[1],
+          prepared.extensions.tables[2],
+          [],
+          extDeferred,
+        ]
+      : [
+          prepared.extensions.tables[0],
+          prepared.extensions.tables[1],
+          prepared.extensions.tables[2],
+        ];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
