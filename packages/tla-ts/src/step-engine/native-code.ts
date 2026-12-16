@@ -640,7 +640,8 @@ const getRawEquand = (slot: Slot) => {
   return typeof value === "object" ? fromTla(value) : value;
 };
 
-const unwrapRaw = (value: Slot) => (value instanceof Raw ? value.value : value);
+const unwrapRaw = (value: Slot) =>
+  typeof value === "object" && value !== null && value instanceof Raw ? value.value : value;
 
 const getRecordField = (made: Slot, field: string) => {
   if (!(made instanceof NRecord) || !Object.hasOwn(made.fields, field)) {
@@ -650,33 +651,35 @@ const getRecordField = (made: Slot, field: string) => {
 };
 
 const readField = (value: Slot, field: Field, isRaw: boolean) => {
-  if (value instanceof NCtx) {
-    switch (field.name) {
-      case "lex":
-        return value.lex;
-      case "var":
-        return value.var;
-      case "priv":
-        return value.priv;
-      case "fn":
-        return value.func;
-      default:
-        return value.gen;
+  if (typeof value === "object" && value !== null) {
+    if (value instanceof NCtx) {
+      switch (field.name) {
+        case "lex":
+          return value.lex;
+        case "var":
+          return value.var;
+        case "priv":
+          return value.priv;
+        case "fn":
+          return value.func;
+        default:
+          return value.gen;
+      }
     }
-  }
-  if (value instanceof NCallee) return field.name === "f" ? value.func : value.this;
-  if (value instanceof NRef) {
-    if (field.name === "base") return value.base;
-    if (field.name === "name") return value.name;
-    throw new TlaStepEngineFallback(`a reference's ${field.name}`);
-  }
-  if (value instanceof Raw) {
-    const found = getFieldOf(value.value, field);
-    return isRaw ? found : fromTla(found);
-  }
-  if (typeof value === "object" && value !== null && "kind" in value && value.kind === "Function") {
-    const found = getFieldOf(value, field);
-    return isRaw ? found : fromTla(found);
+    if (value instanceof NCallee) return field.name === "f" ? value.func : value.this;
+    if (value instanceof NRef) {
+      if (field.name === "base") return value.base;
+      if (field.name === "name") return value.name;
+      throw new TlaStepEngineFallback(`a reference's ${field.name}`);
+    }
+    if (value instanceof Raw) {
+      const found = getFieldOf(value.value, field);
+      return isRaw ? found : fromTla(found);
+    }
+    if ("kind" in value && value.kind === "Function") {
+      const found = getFieldOf(value, field);
+      return isRaw ? found : fromTla(found);
+    }
   }
   const found = getFieldOf(toTla(toNative(value)), field);
   return isRaw ? found : fromTla(found);

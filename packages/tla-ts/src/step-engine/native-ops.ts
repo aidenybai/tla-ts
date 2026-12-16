@@ -1167,25 +1167,32 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
 
   const getValue = (reference: NativeValue): Result => {
-    if (!(reference instanceof NRef)) return reference;
+    if (typeof reference !== "object" || reference === null || !(reference instanceof NRef)) {
+      return reference;
+    }
     const base = reference.base;
-    if (base instanceof NLocalBase) {
-      const found = heap().getFrame()[base.slot - 1];
-      if (!isUninitialized(found)) return found;
-    } else if (base instanceof NObj) {
-      const descriptor = getOwnNamedData(base.id, reference.name, GET_EXOTIC);
-      if (descriptor !== undefined) return descriptor.value;
-      const key = toKey(reference.name);
-      if (key !== undefined) return getV(base, key, getThisValue(reference));
-    } else if (isWrapped(base) && toKey(reference.name) !== undefined) {
-      return getPrimitive(base, toKey(reference.name), getThisValue(reference));
-    } else if (base instanceof NEnvBase && typeof reference.name === "string") {
-      const kind = heap().getKind(base.env);
-      const binding = getBinding(base.env, kind, reference.name);
-      if (binding !== undefined) {
-        const value = readBinding(binding, kind, reference.name);
-        if (value !== NONE) return value;
+    if (typeof base === "object" && base !== null) {
+      if (base instanceof NLocalBase) {
+        const currentHeap = registers.nativeHeap;
+        const frame = currentHeap.frame ?? currentHeap.getFrame();
+        const found = frame[base.slot - 1];
+        if (!isUninitialized(found)) return found;
+      } else if (base instanceof NObj) {
+        const descriptor = getOwnNamedData(base.id, reference.name, GET_EXOTIC);
+        if (descriptor !== undefined) return descriptor.value;
+        const key = toKey(reference.name);
+        if (key !== undefined) return getV(base, key, getThisValue(reference));
+      } else if (base instanceof NEnvBase && typeof reference.name === "string") {
+        const kind = heap().getKind(base.env);
+        const binding = getBinding(base.env, kind, reference.name);
+        if (binding !== undefined) {
+          const value = readBinding(binding, kind, reference.name);
+          if (value !== NONE) return value;
+        }
       }
+    } else if (isWrapped(base)) {
+      const key = toKey(reference.name);
+      if (key !== undefined) return getPrimitive(base, key, getThisValue(reference));
     }
     return crossing("GetValue", ["state", "n"], [STATE, reference]);
   };
@@ -1213,45 +1220,52 @@ export const createNativePorts = (program: Program): NativePorts => {
     return true;
   };
   const putValue = (reference: NativeValue, value: NativeValue): Result => {
-    if (reference instanceof NRef) {
+    if (typeof reference === "object" && reference !== null && reference instanceof NRef) {
       const base = reference.base;
       const name = reference.name;
-      if (base instanceof NLocalBase) {
-        const frame = heap().getFrame();
-        if (
-          base.slot >= 1 &&
-          base.slot <= frame.length &&
-          !isUninitialized(frame[base.slot - 1]) &&
-          !base.constant
-        ) {
-          frame[base.slot - 1] = value;
-          heap().frameTla = undefined;
-          return EMPTY;
-        }
-      } else if (base instanceof NObj) {
-        if (reference.this === EMPTY && typeof name === "string" && putOwnData(base, name, value)) {
-          return EMPTY;
-        }
-        const key = toKey(name);
-        if (key !== undefined) {
-          const written = setV(base, key, value, getThisValue(reference));
-          if (written === ABRUPT) return ABRUPT;
-          return written === false && reference.strict
-            ? crossing("SetFailure", ["state", "n", "n"], [STATE, base, key])
-            : EMPTY;
-        }
-      } else if (base instanceof NEnvBase && typeof name === "string") {
-        const kind = heap().getKind(base.env);
-        const binding = getBinding(base.env, kind, name);
-        if (binding instanceof NObj) {
-          if (putOwnData(binding, name, value)) return EMPTY;
-        } else if (binding?.init && binding.mutable) {
-          heap().setBinding(
-            kind === "global" ? getGlobalDeclarations(base.env) : base.env,
-            name,
-            new NBinding(value, true, true, binding.strict, binding.deletable),
-          );
-          return EMPTY;
+      if (typeof base === "object" && base !== null) {
+        if (base instanceof NLocalBase) {
+          const currentHeap = registers.nativeHeap;
+          const frame = currentHeap.frame ?? currentHeap.getFrame();
+          if (
+            base.slot >= 1 &&
+            base.slot <= frame.length &&
+            !isUninitialized(frame[base.slot - 1]) &&
+            !base.constant
+          ) {
+            frame[base.slot - 1] = value;
+            currentHeap.frameTla = undefined;
+            return EMPTY;
+          }
+        } else if (base instanceof NObj) {
+          if (
+            reference.this === EMPTY &&
+            typeof name === "string" &&
+            putOwnData(base, name, value)
+          ) {
+            return EMPTY;
+          }
+          const key = toKey(name);
+          if (key !== undefined) {
+            const written = setV(base, key, value, getThisValue(reference));
+            if (written === ABRUPT) return ABRUPT;
+            return written === false && reference.strict
+              ? crossing("SetFailure", ["state", "n", "n"], [STATE, base, key])
+              : EMPTY;
+          }
+        } else if (base instanceof NEnvBase && typeof name === "string") {
+          const kind = heap().getKind(base.env);
+          const binding = getBinding(base.env, kind, name);
+          if (binding instanceof NObj) {
+            if (putOwnData(binding, name, value)) return EMPTY;
+          } else if (binding?.init && binding.mutable) {
+            heap().setBinding(
+              kind === "global" ? getGlobalDeclarations(base.env) : base.env,
+              name,
+              new NBinding(value, true, true, binding.strict, binding.deletable),
+            );
+            return EMPTY;
+          }
         }
       }
     }
