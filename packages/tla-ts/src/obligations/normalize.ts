@@ -37,7 +37,6 @@ import { getUnique, type Counter, type Proof } from "./proof";
 import type { createSimplifier } from "./simplify";
 import {
   bumpBy,
-  consAll,
   consSubstitution,
   shift,
   shiftExpr,
@@ -131,17 +130,11 @@ const getLocalSubstitution = (
   argumentCount: number,
   location: Locus | undefined,
 ): Substitution => {
+  if (count === 0 && argumentCount === 0) return shift(0);
   const args = Array.from({ length: argumentCount }, (_item, index) =>
     placeAt({ kind: "Ix", index: argumentCount - index }, { location }),
   );
-  const parameters = Array.from({ length: argumentCount }, (_item, index) =>
-    placeAt({ kind: "Ix", index: index + 1 }, { location }),
-  );
-  const locals = Array.from({ length: count }, (_item, index): Expr => {
-    const operator = placeAt({ kind: "Ix", index: index + argumentCount + 1 }, { location });
-    return argumentCount > 0 ? placeAt({ kind: "Apply", operator, args }, { location }) : operator;
-  });
-  return consAll([...locals, ...parameters].reverse(), shift(count + argumentCount));
+  return { kind: "Local", count, args, location };
 };
 
 const addParameters = (expression: Expr, args: string[]): Expr => {

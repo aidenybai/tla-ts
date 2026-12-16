@@ -9,6 +9,22 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("resolves an imported definition 12,000 theorems before its use", () => {
+    const source =
+      "---- MODULE Test ----\nI == INSTANCE Inner\nTHEOREM I!Z BY DEF I!A, I!Z\n====\n";
+    const inner = `---- MODULE Inner ----
+A == TRUE
+${"THEOREM TRUE OMITTED\n".repeat(12_000)}Z == A
+====
+`;
+    const modules = getObligations([{ file: "Test.tla", source }], (name) =>
+      name === "Inner" ? { file: "Inner.tla", source: inner } : undefined,
+    );
+    expect(modules[0].obligations.map((obligation) => obligation.text)).toEqual([
+      "ASSUME I!A == TRUE,\n       I!Z == I!A\nPROVE  I!Z\n",
+    ]);
+  });
+
   it("keeps the LET instance bound to the quantified variable after omitting a theorem", () => {
     const source = String.raw`---- MODULE M ----
 EXTENDS Naturals

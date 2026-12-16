@@ -12,11 +12,13 @@ import {
   type Expr,
   type ExprCore,
   type Hyp,
+  type Locus,
   type Sequent,
 } from "./expression";
 
 export type Substitution =
   | { kind: "Shift"; amount: number }
+  | { kind: "Local"; count: number; args: Expr[]; location: Locus | undefined }
   | { kind: "Cons"; expression: Expr; rest: Substitution }
   | { kind: "Compose"; outer: Substitution; inner: Substitution }
   | { kind: "Bump"; amount: number; rest: Substitution };
@@ -39,13 +41,25 @@ export const bumpBy = (amount: number, substitution: Substitution): Substitution
       ? { kind: "Bump", amount: substitution.amount + amount, rest: substitution.rest }
       : { kind: "Bump", amount, rest: substitution };
 
-const applyIndex = (substitution: Substitution, index: number, from: Expr): Expr => {
+const getIndexAt = (index: number, from: Extract<Expr, { kind: "Ix" }>) =>
+  from.index === index ? from : placeAt({ kind: "Ix", index }, from);
+
+const applyIndex = (
+  substitution: Substitution,
+  index: number,
+  from: Extract<Expr, { kind: "Ix" }>,
+): Expr => {
   switch (substitution.kind) {
-    case "Shift": {
-      const shifted = substitution.amount + index;
-      return from.kind === "Ix" && from.index === shifted
-        ? from
-        : placeAt({ kind: "Ix", index: shifted }, from);
+    case "Shift":
+      return getIndexAt(index + substitution.amount, from);
+    case "Local": {
+      const args = substitution.args;
+      const parameter = index - substitution.count;
+      if (index < 1 || parameter > args.length) return getIndexAt(index, from);
+      if (parameter > 0) return placeAt({ kind: "Ix", index: parameter }, from);
+      if (args.length === 0) return placeAt({ kind: "Ix", index }, from);
+      const operator = placeAt({ kind: "Ix", index: index + args.length }, substitution);
+      return placeAt({ kind: "Apply", operator, args }, from);
     }
     case "Cons":
       return index === 1
@@ -55,9 +69,7 @@ const applyIndex = (substitution: Substitution, index: number, from: Expr): Expr
       return substituteExpr(substitution.outer, applyIndex(substitution.inner, index, from));
     case "Bump":
       return index <= substitution.amount
-        ? from.kind === "Ix" && from.index === index
-          ? from
-          : placeAt({ kind: "Ix", index }, from)
+        ? getIndexAt(index, from)
         : shiftAt(
             substitution.amount,
             0,
