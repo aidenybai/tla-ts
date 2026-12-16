@@ -1,6 +1,6 @@
 # A present-but-empty cookie skipped a presence matcher on self-hosted Next
 
-A matcher that gates on cookie *presence* is skipped by `Cookie: auth=; auth=<session>` on a self-hosted `next start`: the matcher reads the first copy, `''` counts as absent, and the page still reads the session from the last copy. The same request on Vercel keeps the gate running, so the two runtimes disagree about the same header.
+A matcher that gates on cookie _presence_ is skipped by `Cookie: auth=; auth=<session>` on a self-hosted `next start`: the matcher reads the first copy, `''` counts as absent, and the page still reads the session from the last copy. The same request on Vercel keeps the gate running, so the two runtimes disagree about the same header.
 
 ## The bug
 
@@ -8,8 +8,8 @@ Presence conditions (`has: [{ type: 'cookie', key: 'auth' }]`, no `value`) are t
 
 ```ts
 if (!hasItem.value && value) {
-  params[getSafeParamName(key!)] = value
-  return true
+  params[getSafeParamName(key!)] = value;
+  return true;
 }
 ```
 
@@ -79,7 +79,7 @@ A present-but-empty value is still present. Treat it as such, which is also what
 @@ -127,7 +127,10 @@ export function matchHas(
        }
      }
- 
+
 -    if (!hasItem.value && value) {
 +    // A present-but-empty value is still present: the platform matcher and a
 +    // handler reading `cookies()` both see the name, so `''` must satisfy a
