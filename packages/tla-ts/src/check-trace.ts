@@ -10,7 +10,6 @@ import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
 import { isEvalException } from "./tlc/messages";
 import {
-  createModelValue,
   getFingerprintError,
   formatValue,
   getPrintedCopy,
@@ -790,7 +789,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     step: Omit<TraceStep, "state">,
     action: SpecAction | undefined,
   ): TraceStep => {
-    const state = toRecord(incomplete.map((value) => value ?? createModelValue("null")));
+    const state = toRecord(incomplete);
     const alias = config.alias;
     const aliased =
       alias === undefined

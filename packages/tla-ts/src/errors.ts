@@ -365,6 +365,9 @@ export class TlaMissingCheckpointError extends TlaEvaluationError {
 
 export class TlaAliasFormatError extends TlaEvaluationError {}
 
+export const isTraceStateFailure = (error: unknown): error is TlaEvaluationError =>
+  error instanceof TlaEvaluationError && !(error instanceof TlaAliasFormatError);
+
 export const getTracePrintFailure = (error: unknown) => {
   // Deviation from TLC: it reports an overflow while it prints a trace as "TLC threw an unexpected exception" with a Java stack trace.
   if (isStackOverflow(error)) return STACK_OVERFLOW_MESSAGE;

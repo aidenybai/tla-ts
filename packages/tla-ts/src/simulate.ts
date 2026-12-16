@@ -10,6 +10,7 @@ import type { CoverageOutput } from "./coverage";
 import {
   FILE_NOT_FOUND_EXCEPTION,
   getTracePrintFailure,
+  isTraceStateFailure,
   isStackOverflow,
   TlaEvaluationError,
   TlaHeadedError,
@@ -508,8 +509,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     evaluatedNode = node;
     return node;
   };
-  const toRecord = (state: (Value | undefined)[]) =>
-    search.toRecord(state.map((value) => value ?? createModelValue("null")));
+  const toRecord = search.toRecord;
   const toTraceSteps = (
     trace: TraceNode[],
     positions = trace.map((_node, index) => index),
@@ -525,7 +525,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         }),
         state:
           config.alias === undefined
-            ? toRecord(node.state)
+            ? toRecord(node.incomplete ?? node.state)
             : search.evaluateAlias(
                 config.alias,
                 node.incomplete ?? node.state,
@@ -1027,13 +1027,18 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (traceDepth === INFINITE_DEPTH) {
       // TLC prints the error state of an unbounded behavior alone, as TLCState#toString does, without the alias.
       const last = trace[trace.length - 1];
-      output({ kind: "error-state", state: toRecord(last.state), level: last.level });
+      output({
+        kind: "error-state",
+        state: toRecord(last.incomplete ?? last.state),
+        level: last.level,
+      });
       return;
     }
     const steps: TraceStep[] = [];
     const printedStates: string[] = [];
     const traceSpecStates: Record<string, string>[] = [];
     let printFailure: string | undefined;
+    let stateFailure: WorkerError | undefined;
     for (const [index, position] of positions.entries()) {
       const node = trace[position];
       const compared = comparisons.slice((positions[index - 1] ?? -1) + 1, position + 1).flat();
@@ -1058,7 +1063,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           ),
         );
       } catch (error) {
-        printFailure = getTracePrintFailure(error);
+        if (isTraceStateFailure(error)) stateFailure = toException(error, node);
+        else printFailure = getTracePrintFailure(error);
         break;
       }
       const viewOutput = isFingerprinted ? getPrintedViewOutput(node, step.state) : [];
@@ -1087,6 +1093,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       undefined,
     );
     if (traceSpec !== undefined) output({ kind: "trace-spec", text: traceSpec });
+    return stateFailure;
   };
 
   const printError = (error: WorkerError) => {
@@ -1109,8 +1116,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       options.isDiffTrace && traceDepth !== INFINITE_DEPTH
         ? getDiffTracePositions(trace)
         : { positions: trace.map((_node, index) => index), comparisons: [], failure: undefined };
-    printBehavior(trace, shown.positions, shown.comparisons);
-    const failure = shown.failure;
+    const failure = printBehavior(trace, shown.positions, shown.comparisons) ?? shown.failure;
     if (failure) {
       reportMessage(failure.code, failure.message, failure.toolMessage);
       return getMessageExitStatus(failure.code);

@@ -21,7 +21,8 @@ import type {
   Violation,
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
-import { getTracePrintFailure } from "../errors";
+import { getTraceFailure } from "../check-failure";
+import { getTracePrintFailure, isTraceStateFailure } from "../errors";
 import type { SimulationOutput, SimulationStatistics } from "../simulate";
 import {
   formatProbability,
@@ -143,7 +144,8 @@ const printTrace = (
       );
     }
   } catch (error) {
-    printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, getTracePrintFailure(error));
+    if (isTraceStateFailure(error)) printTraceFailure(printer, getTraceFailure(error, []));
+    else printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, getTracePrintFailure(error));
   }
 };
 
