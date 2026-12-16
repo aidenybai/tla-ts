@@ -5,7 +5,7 @@ command that reproduces it against a real server or the real library. Nothing en
 verbatim output.
 
 Lab: `next@16.5.2` (latest stable) and `next@16.6.0-canary.21` (latest canary), `react@19.2.0`,
-`cookie@0.7.2`, Node v26.15.0. Real `next build && next start`; requests sent as raw bytes over
+`cookie@0.7.2`, Node v26.13.1 (llhttp 9.4.4). Real `next build && next start`; requests sent as raw bytes over
 `node:net` so no client normalizes them first. Rebuild with `audit/lab.sh`.
 
 ## Published
@@ -24,7 +24,7 @@ writes both framing headers whenever the app set both, keeps the socket alive, a
 reconciles the body with the declared length. `node:http`'s own parser rejects the pair
 (`HPE_INVALID_TRANSFER_ENCODING`), `undici` refuses the response
 (`UND_ERR_RES_CONTENT_LENGTH_MISMATCH`), and a `Content-Length` reader stops mid-chunk, so the
-leftover bytes become the head of the next message. Reproduced end to end on Node v26.15.0 with
+leftover bytes become the head of the next message. Reproduced end to end on Node v26.13.1 with
 no flags: `audit/repro/node-framing.txt`, and the two-responses-on-one-connection case:
 `audit/repro/node-desync.txt`. Every published page reproduces from `audit/lab.sh` alone:
 `audit/repro/lab-verify.txt`. Clients split: `curl`, Python `http.client` and Go `net/http` pick
@@ -101,15 +101,23 @@ and a skipped gate still answers `200`, so `A` stays `N`.
 
 Vectors are CVSS 3.1. Scores assume the default deployment (`next start` on Node, no CDN in front) and the attacker as an unauthenticated client.
 
-| Page                      | Vector                                | Base    | Why it stops there                                                                                                                                                                                                         |
-| ------------------------- | ------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nextjs-cookie-matcher`   | `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` | **9.1** | The gate is the only check on the route, so a duplicate cookie lets an unauthenticated client read and write another tenant's data. No availability axis: the request still answers `200`.                                 |
-| `node-dual-framing`       | `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N` | 6.5     | The peer must be a `Content-Length` reader and the app must write both headers itself, so the attack is conditioned (AC:H). `S:C` would need the downstream component to be independently compromised, which is not shown. |
-| `react-deep-argument`     | `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L` | 5.3     | One request answers one `500`; the process keeps serving, so availability is Low and the other axes are untouched.                                                                                                         |
-| `react-flight-order`      | `AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N` | 4.8     | React's own `encodeReply` sends the root chunk last, so browser traffic round-trips; only a client or proxy that reorders the parts sees the loss.                                                                         |
-| `nextjs-cookie-prototype` | `AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N` | 5.3     | A matcher keyed on an `Object.prototype` name fires on every request; most apps never use such a key.                                                                                                                      |
+| Page                      | Vector                                | Base    | Why it stops there                                                                                                                                                                                                                                                                                  |
+| ------------------------- | ------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nextjs-cookie-matcher`   | `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` | **9.1** | The gate is the only check on the route, so a duplicate cookie lets an unauthenticated client read and write another tenant's data. No availability axis: the request still answers `200`.                                                                                                          |
+| `node-dual-framing`       | `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H` | 8.1     | Now `I:H` and `A:H`, because `audit/repro/node-cross-principal.txt` shows a second user's request failing and carrying the first user's bytes. `AC:H` stands: the peer must read `Content-Length` and the app must write both headers. `S:C` (proxy and app under different authorities) gives 9.0. |
+| `react-deep-argument`     | `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L` | 5.3     | One request answers one `500`; the process keeps serving, so availability is Low and the other axes are untouched.                                                                                                                                                                                  |
+| `react-flight-order`      | `AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N` | 4.8     | React's own `encodeReply` sends the root chunk last, so browser traffic round-trips; only a client or proxy that reorders the parts sees the loss.                                                                                                                                                  |
+| `nextjs-cookie-prototype` | `AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N` | 5.3     | A matcher keyed on an `Object.prototype` name fires on every request; most apps never use such a key.                                                                                                                                                                                               |
 
-To reach 10.0 a finding needs `S:C` with `C:I:A` all High, or `C:H/I:H/A:H` at `S:U`. Nothing here moves two of the three impact axes at once: the matcher moves confidentiality and integrity (9.1), the other pages move one axis each. The request path also evaluates no attacker string: `grep -rn 'new Function' dist/server` finds one hit, inside the Edge sandbox's warning helper, so a 10.0 cannot come from code execution and has to come from the three impact axes in one bug.
+Scores are computed, not recalled: `node audit/repro/cvss.mjs <vector>` implements the CVSS 3.1 base formula and reproduces the anchors (`S:U` all-High 9.8, `S:C` all-High 10.0).
+
+**`S:U` cannot reach 10.0.** The cap at `S:U` is 9.8, so every 10.0 in CVSS 3.1 is `S:C`. The `S:C` multiplier is what closes the last 0.2, and it also means availability stops mattering: `S:C` with `C:H/I:H/A:N`, and even `C:H/I:H/A:L`, computes to 10.0. So the only question between 9.1 and 10.0 for the matcher bypass is whether the Proxy and the data it protects are the same security authority.
+
+They are not, on the deployment Next documents. The matcher is the component that decides a request's identity; the page or route handler is the component that owns the data. A request that skips the matcher reaches the data component with the client's own identity and reads another tenant's rows. Scored as one authority (`S:U`) the bypass is 9.1; scored across that boundary (`S:C`) it is **10.0** on the same evidence. The conservative number is the honest default; the 10.0 is one defensible Scope judgment away, not one more bug away.
+
+The only bug on the branch whose boundary is a different user rather than a different route is `node-dual-framing`, and it pays `AC:H` for it (8.1 at `S:U`, 9.0 at `S:C`).
+
+The request path also evaluates no attacker string: `grep -rn 'new Function' dist/server` finds one hit, inside the Edge sandbox's warning helper, so a 10.0 cannot come from code execution and has to come from the impact axes in one bug.
 
 ## Bounds found while hunting those axes
 

@@ -1,0 +1,22 @@
+$ node audit/repro/node-cross-principal.mjs
+node v26.13.1, llhttp 9.4.4
+
+$ # the app answers /a with Content-Length only
+  upstream /a: the proxy read Content-Length: 24 and sent "ALICE-SESSION-TOKEN-4242"
+  upstream /b: the proxy read Content-Length: 11 and sent "BOB-PROFILE"
+  user A asks /a: HTTP/1.1 200 OK
+    body "ALICE-SESSION-TOKEN-4242"
+  user B asks /b: HTTP/1.1 200 OK
+    body "BOB-PROFILE"
+  verdict: B got its own body
+
+
+$ # the app answers /a with Content-Length and Transfer-Encoding
+  upstream /a: the proxy read Content-Length: 9 and sent "18\r\nALICE"
+  upstream /b: the proxy expected a status line and read "-SESSION-TOKEN-4242\r\n0\r\n\r\n"
+  user A asks /a: HTTP/1.1 200 OK
+    body "18\r\nALICE"
+  user B asks /b: HTTP/1.1 502 Bad Gateway
+    body "-SESSION-TOKEN-4242\r\n0\r\n\r\n"
+  verdict: B never saw its own body, and A's token reached B
+
