@@ -100,11 +100,6 @@ type Ident =
   | { kind: "Pragma" }
   | { kind: "None" };
 
-interface Entry {
-  ident: Ident;
-  isUsed: boolean;
-}
-
 interface Counters {
   hyp: number;
   variable: number;
@@ -151,23 +146,22 @@ const quoteString = (value: string) => {
 };
 
 const getFingerprintText = (sequent: Sequent) => {
-  const stack: Entry[] = [];
+  const stack: Ident[] = [];
   const getEntry = (index: number) => {
     const entry = stack[stack.length - index];
     if (!entry) throw new TlapmBugError();
     return entry;
   };
-  const push = (ident: Ident) => stack.push({ ident, isUsed: false });
   const pop = () => {
     const entry = stack.pop();
     if (!entry) throw new TlapmBugError();
     return entry;
   };
   const pushVariables = (count: number) => {
-    for (let index = 0; index < count; index++) push({ kind: "Var" });
+    for (let index = 0; index < count; index++) stack.push({ kind: "Var" });
   };
   const popVariables = (count: number, isReversed: boolean) => {
-    const entries: Entry[] = [];
+    const entries: Ident[] = [];
     if (isReversed) {
       for (let index = count - 1; index >= 0; index--) entries[index] = pop();
     } else {
@@ -175,16 +169,11 @@ const getFingerprintText = (sequent: Sequent) => {
     }
     return entries;
   };
-  const getVariableNumber = (entry: Entry) => {
-    if (entry.ident.kind === "VarIndex") return entry.ident.index;
-    if (entry.ident.kind === "Var") return 0;
+  const getVariableNumber = (entry: Ident) => {
+    if (entry.kind === "VarIndex") return entry.index;
+    if (entry.kind === "Var") return 0;
     throw new TlapmBugError();
   };
-  const getHypNumber = (entry: Entry) => {
-    if (entry.ident.kind !== "HypIndex") throw new TlapmBugError();
-    return entry.ident.index;
-  };
-
   const printList = (counters: Counters, items: Expr[]) => {
     if (items.length === 0) return "";
     let result = printExpr(counters, items[0]);
@@ -194,7 +183,7 @@ const getFingerprintText = (sequent: Sequent) => {
     return result;
   };
 
-  const printBounds = (counters: Counters, entries: Entry[], bounds: Bound[]) => {
+  const printBounds = (counters: Counters, entries: Ident[], bounds: Bound[]) => {
     let result = "";
     for (let index = 0; index < bounds.length; index++) {
       const domain = bounds[index].domain;
@@ -211,7 +200,7 @@ const getFingerprintText = (sequent: Sequent) => {
     return { text, entries: popVariables(count, isReversed) };
   };
 
-  const printNumbers = (entries: Entry[]) => {
+  const printNumbers = (entries: Ident[]) => {
     let result = "";
     for (let index = 0; index < entries.length; index++) {
       result += `${getVariableNumber(entries[index])}.`;
@@ -222,20 +211,18 @@ const getFingerprintText = (sequent: Sequent) => {
   const printExpr = (counters: Counters, expression: Expr): string => {
     switch (expression.kind) {
       case "Ix": {
-        const entry = getEntry(expression.index);
-        entry.isUsed = true;
-        const ident = entry.ident;
+        const ident = getEntry(expression.index);
         switch (ident.kind) {
           case "None":
             return `$V(${expression.index}SHOULD_NOT_APPEAR)`;
           case "Hyp": {
             const index = counters.hyp++;
-            entry.ident = { kind: "HypIndex", index };
+            stack[stack.length - expression.index] = { kind: "HypIndex", index };
             return `$${ident.label}(${index})`;
           }
           case "Var": {
             const index = counters.variable++;
-            entry.ident = { kind: "VarIndex", index };
+            stack[stack.length - expression.index] = { kind: "VarIndex", index };
             return `$PRM(${index})`;
           }
           case "HypIndex":
@@ -258,7 +245,7 @@ const getFingerprintText = (sequent: Sequent) => {
         return printSequent(expression.sequent);
       case "Apply": {
         const operator = expression.operator;
-        if (operator.kind === "Ix" && getEntry(operator.index).ident.kind === "Pragma") return "";
+        if (operator.kind === "Ix" && getEntry(operator.index).kind === "Pragma") return "";
         return `$OpApp(${printExpr(counters, operator)};${printList(counters, expression.args)})`;
       }
       case "With":
@@ -275,7 +262,7 @@ const getFingerprintText = (sequent: Sequent) => {
           if (definition.kind !== "Operator" && definition.kind !== "Bpragma")
             throw new TlapmBugError();
           definitionsText += `${printExpr(counters, definition.body)}.`;
-          push({ kind: "Var" });
+          stack.push({ kind: "Var" });
         }
         const body = printExpr(counters, expression.body);
         for (let index = 0; index < expression.definitions.length; index++) pop();
@@ -382,25 +369,27 @@ const getFingerprintText = (sequent: Sequent) => {
       const hyp = context[index];
       switch (hyp.kind) {
         case "Fresh":
-          push(
+          stack.push(
             hyp.domain
               ? { kind: "Hyp", label: "CON" }
               : { kind: "Hyp", label: LEVEL_PREFIXES[hyp.level] },
           );
           break;
         case "Flex":
-          push({ kind: "Hyp", label: "VAR" });
+          stack.push({ kind: "Hyp", label: "VAR" });
           break;
         case "Defn": {
           const definition = hyp.definition;
-          if (definition.kind === "Recursive") push({ kind: "Hyp", label: "CON" });
-          else if (definition.kind === "Bpragma") push({ kind: "Pragma" });
+          if (definition.kind === "Recursive") stack.push({ kind: "Hyp", label: "CON" });
+          else if (definition.kind === "Bpragma") stack.push({ kind: "Pragma" });
           else if (definition.kind === "Instance") throw new TlapmBugError();
-          else push({ kind: "Hyp", label: "HYP" });
+          else stack.push({ kind: "Hyp", label: "HYP" });
           break;
         }
         case "Fact":
-          push(hyp.visibility === "Hidden" ? { kind: "None" } : { kind: "Hyp", label: "HYP" });
+          stack.push(
+            hyp.visibility === "Hidden" ? { kind: "None" } : { kind: "Hyp", label: "HYP" },
+          );
           break;
       }
     }
@@ -423,11 +412,11 @@ const getFingerprintText = (sequent: Sequent) => {
       switch (hyp.kind) {
         case "Fresh": {
           if (!hyp.domain) {
-            if (entry.isUsed) parts.push(`${LEVEL_PREFIXES[hyp.level]}${hyp.name}`);
+            if (entry.kind === "HypIndex") parts.push(`${LEVEL_PREFIXES[hyp.level]}${hyp.name}`);
             break;
           }
           if (hyp.domainVisibility === "Hidden") break;
-          const number = entry.isUsed ? String(getHypNumber(entry)) : "_";
+          const number = entry.kind === "HypIndex" ? String(entry.index) : "_";
           parts.push(`$Dom(${number};${printExpr(counters, hyp.domain)})`);
           break;
         }
@@ -435,12 +424,11 @@ const getFingerprintText = (sequent: Sequent) => {
           break;
         case "Defn": {
           const definition = hyp.definition;
-          if (definition.kind !== "Operator" || !entry.isUsed) break;
-          const number = getHypNumber(entry);
+          if (definition.kind !== "Operator" || entry.kind !== "HypIndex") break;
           parts.push(
             hyp.visibility === "Hidden"
-              ? `$Def(${number},${isConstantDefinition(definition.body, () => getScope(index)) ? 0 : 3})`
-              : `$Def(${number};${printExpr(counters, definition.body)})`,
+              ? `$Def(${entry.index},${isConstantDefinition(definition.body, () => getScope(index)) ? 0 : 3})`
+              : `$Def(${entry.index};${printExpr(counters, definition.body)})`,
           );
           break;
         }
