@@ -1229,6 +1229,42 @@ describe("printing matches TLC", () => {
   });
 
   it.each([
+    "Permutations(S) # {}",
+    "RandomElement(S) \\in Nat",
+    "RandomElement([S -> {1}]) # <<>>",
+    "RandomElement([{} -> S]) = <<>>",
+    "RandomElement([a : S]).a \\in Nat",
+    "RandomElement({1} \\X S)[2] \\in Nat",
+    "SetToBag(S) # <<>>",
+    "RandomSubset(1, S) # {}",
+    "RandomSubset(0, S) = {}",
+    "RandomSubset(1, [S -> {1}]) # {}",
+    "RandomSubset(1, [a : S]) # {}",
+    "RandomSubset(1, {1} \\X S) # {}",
+    "RandomSetOfSubsets(1, 1, S) # {}",
+    "RandomSetOfSubsets(1, 1, {S}) # {}",
+  ])(
+    'searches S == {2, 0} for "b" by halves after %s, as the TLC, Bags and Randomization operators normalize the set they enumerate',
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC, Bags, Randomization\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(sortedSearch);
+    },
+  );
+
+  it('searches a set of bags for "b" by halves after BagUnion, as Bags#BagUnion normalizes it', async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS TLC, Bags\nASSUME LET T == {(2 :> 1), (1 :> 1)} IN (BagUnion(T) # <<>>) /\\ "b" \\in T\n====`,
+      config: "",
+    });
+    expect(result.violation?.message).toBe(
+      'Attempted to compare string "b" with non-string:\n(2 :> 1)',
+    );
+  });
+
+  it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],
     ["{F(k) : k \\in {5, 3, 1, 4, 2}}", ["2  0", "1  0", "3  0", "4  0", "5  0"]],
