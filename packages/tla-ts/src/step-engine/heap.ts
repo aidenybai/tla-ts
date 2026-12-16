@@ -203,6 +203,7 @@ export const FIELDS = {
   newTarget: createField("newTarget"),
   next: createField("next"),
   node: createField("node"),
+  nodes: createField("nodes"),
   obj: createField("obj"),
   objects: createField("objects"),
   objRec: createField("objRec"),
