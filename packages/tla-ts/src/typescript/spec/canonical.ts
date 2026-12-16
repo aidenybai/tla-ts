@@ -102,6 +102,14 @@ NamedBuiltins ==
    <<"Module", "domHas">>, <<"Module", "domExceptionGet">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
 DefaultConstructorSlots == BuiltinSlots \cup {"ctorKind", "sourceText", "privateMethods", "fields", "initializers"}
+\* The element functions of Promise.all and its siblings, whose data is the combinator's record and
+\* the cell of whether the element settled.
+CombinatorElementBuiltins ==
+  {<<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>,
+   <<"Promise", "anyReject">>, <<"Promise", "allKeyedResolve">>, <<"Promise", "allSettledKeyedResolve">>,
+   <<"Promise", "allSettledKeyedReject">>}
+CombinatorRefs(comb, r) ==
+  ObjectRef(comb.c, r) \o CapabilityRefs(comb.cap, r) \o ObjectRef(comb.resolve, r) \o ObjectRef(comb.cell, r)
 SlotRefs(o, r) ==
   CASE o.class \in PlainClasses ->
          IF "initializers" \in DOMAIN o.slots THEN ValueRefs(o.slots.initializers, r) ELSE <<>>
@@ -129,11 +137,16 @@ SlotRefs(o, r) ==
     [] o.class = "cell" /\ DOMAIN o.slots = {"promise"} -> MaybeRef(o.slots.promise, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"resolve", "reject"} -> MaybeRef(o.slots.resolve, r) \o MaybeRef(o.slots.reject, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"value"} -> MaybeRef(o.slots.value, r)
+    \* A combinator's cell of its values, and of a keyed combinator's keys, which are strings and symbols.
+    [] o.class = "cell" /\ DOMAIN o.slots \in {{"values", "remaining"}, {"values", "keys", "remaining"}} -> ValueRefs(o.slots.values, r)
+    [] o.class = "cell" /\ DOMAIN o.slots = {"called"} -> <<>>
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in ObjectDataBuiltins -> ObjectRef(o.slots.data, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in AsyncResourceBuiltins ->
          ObjectRef(o.slots.data.run, r) \o ObjectRef(o.slots.data.destroy, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in AwaitBuiltins ->
          OwnerRefs(o.slots.data.owner, r) \o FramesRefs(o.slots.data.frames, r)
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in CombinatorElementBuiltins ->
+         CombinatorRefs(o.slots.data.comb, r) \o ObjectRef(o.slots.data.called, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ (o.slots.data = Empty \/ o.slots.id \in NamedBuiltins) -> <<>>
     [] o.class = "builtin" /\ DOMAIN o.slots = DefaultConstructorSlots /\ o.slots.id = <<"Class", "default">> ->
          ConcatMap(o.slots.fields, LAMBDA e : ElementRefs(e, r))
@@ -307,6 +320,8 @@ RenameSlots(o, number, r) ==
     [] o.class = "cell" ->
          CASE DOMAIN o.slots = {"promise"} -> [o.slots EXCEPT !.promise = RenameMaybe(@, number, r)]
            [] DOMAIN o.slots = {"value"} -> [o.slots EXCEPT !.value = RenameMaybe(@, number, r)]
+           [] "values" \in DOMAIN o.slots -> [o.slots EXCEPT !.values = RenameValues(@, number, r)]
+           [] DOMAIN o.slots = {"called"} -> o.slots
            [] OTHER -> [o.slots EXCEPT !.resolve = RenameMaybe(@, number, r), !.reject = RenameMaybe(@, number, r)]
     [] o.class = "builtin" /\ o.slots.id = <<"Class", "default">> /\ "fields" \in DOMAIN o.slots ->
          [o.slots EXCEPT !.fields = RenameElements(@, number, r), !.privateMethods = RenameElements(@, number, r),
@@ -319,6 +334,10 @@ RenameSlots(o, number, r) ==
                 [o.slots EXCEPT !.data.owner = IF @.kind = "async" THEN [@ EXCEPT !.capability = RenameCapability(@, number, r)]
                                                ELSE [@ EXCEPT !.generator = RenameValue(@, number, r)],
                                 !.data.frames = RenameFrames(@, number, r)]
+           [] o.slots.id \in CombinatorElementBuiltins ->
+                [o.slots EXCEPT !.data.comb = [@ EXCEPT !.c = RenameValue(@, number, r), !.cap = RenameCapability(@, number, r),
+                                                        !.resolve = RenameValue(@, number, r), !.cell = RenameValue(@, number, r)],
+                                !.data.called = RenameValue(@, number, r)]
            [] OTHER -> o.slots
 RenameObject(o, number, r) ==
   [o EXCEPT !.proto = RenameMaybe(@, number, r),
