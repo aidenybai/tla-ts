@@ -164,7 +164,8 @@ const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | und
   let prover: string | undefined;
   let proverLocus: Locus | undefined;
   let argumentIndex = 0;
-  for (const setting of settings) {
+  for (let index = 0; index < settings.length; index++) {
+    const setting = settings[index];
     const argument = setting.value.kind === "Default" ? args[argumentIndex++] : undefined;
     if (setting.hint !== "prover" && setting.hint !== "tactic" && setting.hint !== "timeout")
       throw new TlaMethodError(
@@ -232,8 +233,8 @@ const getCitedMethods = (sequent: Sequent) => {
         useLocation = hyp.useLocation;
       }
       const args = expression.kind === "Apply" ? expression.args : [];
-      for (const group of definition.methods)
-        methods.push(computeMethod(group, args, expression.location));
+      for (let group = 0; group < definition.methods.length; group++)
+        methods.push(computeMethod(definition.methods[group], args, expression.location));
       continue;
     }
     if (
@@ -260,7 +261,8 @@ export const findMethods = (obligation: MethodObligation, defaultMethods = DEFAU
       : [getOldMethod(obligation.method)];
   const frontends = new Set<Prover>();
   const provers: Method[] = [];
-  for (const method of methods) {
+  for (let index = 0; index < methods.length; index++) {
+    const method = methods[index];
     if (FRONTENDS.has(method.prover)) frontends.add(method.prover);
     else provers.push(method);
   }
