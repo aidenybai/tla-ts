@@ -1,4 +1,5 @@
 import { TlapmBugError } from "../../errors";
+import type { PrintedObligation } from "../../obligations";
 import {
   adjoin,
   type Builtin,
@@ -6,9 +7,11 @@ import {
   type Scope,
   type Sequent,
 } from "../../obligations/expression";
+import { getLevelInfo } from "../../obligations/levels";
 import { isConstantDefinition } from "../../obligations/temporal";
 import { LEVEL_PREFIXES } from "./action";
 import { getMd5 } from "./md5";
+import { FRONTENDS } from "./methods";
 
 const BUILTIN_NUMBERS: Builtin[] = [
   "TRUE",
@@ -93,7 +96,7 @@ const FAIRNESS = { Weak: 0, Strong: 1 };
 
 type Ident =
   | { kind: "Hyp"; label: string }
-  | { kind: "HypIndex"; index: number }
+  | { kind: "HypIndex"; index: number; isEnabledOnly: boolean }
   | { kind: "Var" }
   | { kind: "VarIndex"; index: number }
   | { kind: "None" };
@@ -145,7 +148,12 @@ interface ProofFingerprint {
   legacyResults: "all" | "failures" | "none";
 }
 
-export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
+export const getFingerprint = (
+  obligation: PrintedObligation,
+  frontends?: ReadonlySet<string>,
+): ProofFingerprint => {
+  const hasFrontends = frontends !== undefined && frontends.size > 0;
+  const isEnabledAlone = frontends?.size === 1 && frontends.has("expandenabled");
   let legacyResults: ProofFingerprint["legacyResults"] = "all";
   const stack: Ident[] = [];
   let nextHyp = 1;
@@ -174,13 +182,13 @@ export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
     if (entry.kind === "Var") return 0;
     throw new TlapmBugError();
   };
-  const printList = (items: Expr[]) => {
+  const printList = (items: Expr[], operator?: Expr) => {
     // tlapm prints a singleton pragma like an empty list.
     if (items.length === 0) {
       legacyResults = "none";
       return "";
     }
-    let result = printExpr(items[0]);
+    let result = printExpr(items[0], operator);
     for (let index = 1; index < items.length; index++) {
       result += `,${printExpr(items[index])}`;
     }
@@ -217,7 +225,7 @@ export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
     return result;
   };
 
-  const printExpr = (expression: Expr): string => {
+  const printExpr = (expression: Expr, operator?: Expr): string => {
     switch (expression.kind) {
       case "Ix": {
         const ident = getEntry(expression.index);
@@ -226,7 +234,12 @@ export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
             return `$V(${expression.index}SHOULD_NOT_APPEAR)`;
           case "Hyp": {
             const index = nextHyp++;
-            stack[stack.length - expression.index] = { kind: "HypIndex", index };
+            stack[stack.length - expression.index] = {
+              kind: "HypIndex",
+              index,
+              isEnabledOnly:
+                isEnabledAlone && operator?.kind === "Internal" && operator.builtin === "ENABLED",
+            };
             return `$${ident.label}(${index})`;
           }
           case "Var": {
@@ -235,6 +248,7 @@ export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
             return `$PRM(${index})`;
           }
           case "HypIndex":
+            ident.isEnabledOnly = false;
             return `$HYP(${ident.index})`;
           case "VarIndex":
             return `$PRM(${ident.index})`;
@@ -252,7 +266,7 @@ export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
         // Deviation from tlapm: Nested sequents share the outer scope and its numbering.
         return `$Sequent(${printSequent(expression.sequent)})`;
       case "Apply":
-        return `$OpApp(${printExpr(expression.operator)};${printList(expression.args)})`;
+        return `$OpApp(${printExpr(expression.operator)};${printList(expression.args, expression.operator)})`;
       case "With":
       case "Parens":
         return printExpr(expression.expression);
@@ -450,10 +464,20 @@ export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
             (definition.kind !== "Operator" && definition.kind !== "Bpragma")
           )
             break;
+          if (hyp.visibility !== "Hidden" || definition.kind === "Bpragma") {
+            parts.push(`$Def(${entry.index};${printExpr(definition.body)})`);
+            break;
+          }
+          // Deviation from tlapm: Level changes can invalidate an action expansion.
+          if (isEnabledAlone && !entry.isEnabledOnly) {
+            const info = getLevelInfo(getScope(index), definition.body);
+            parts.push(`$Level(${entry.index};${info.level};${info.weights.join(",")})`);
+            break;
+          }
           parts.push(
-            hyp.visibility === "Hidden" && definition.kind === "Operator"
+            !hasFrontends || entry.isEnabledOnly
               ? `$Def(${entry.index},${isConstantDefinition(definition.body, () => getScope(index)) ? 0 : 3})`
-              : `$Def(${entry.index};${printExpr(definition.body)})`,
+              : `$Hidden(${entry.index};${printExpr(definition.body)})`,
           );
           break;
         }
@@ -470,6 +494,11 @@ export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
     return parts.join("");
   };
 
-  const key = getMd5(printSequent(sequent));
+  let prefix = "";
+  if (hasFrontends) {
+    for (const frontend of FRONTENDS) if (frontends.has(frontend)) prefix += `${frontend};`;
+    if (frontends.has("enabledaxioms")) prefix += String(obligation.isEnabledAxiomsSound);
+  }
+  const key = getMd5(prefix + printSequent(obligation.sequent));
   return { key, legacyResults };
 };

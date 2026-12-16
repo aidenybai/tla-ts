@@ -26,7 +26,7 @@ for (const record of readProofRecords()) {
   for (const expected of record.obligations) {
     const obligation = byId.get(expected.id);
     if (!obligation || (expected.status !== "proved" && expected.status !== "failed")) continue;
-    const fingerprint = getFingerprint(obligation.sequent).key;
+    const fingerprint = getFingerprint(obligation).key;
     const prior = seen.get(fingerprint);
     const isShared = prior?.provers.has(expected.prover) ?? false;
     if (expected.status === "proved" && expected.timeUsed === undefined) {

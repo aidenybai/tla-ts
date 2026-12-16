@@ -11,7 +11,7 @@ const getFingerprints = (theorems: string[]) =>
       },
     ],
     () => undefined,
-  )[0].obligations.map((obligation) => getFingerprint(obligation.sequent).key);
+  )[0].obligations.map((obligation) => getFingerprint(obligation).key);
 
 describe("fingerprints match tlapm's fp_sequent", () => {
   it.each([

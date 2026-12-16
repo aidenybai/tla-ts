@@ -114,6 +114,49 @@ describe("tlapm reaches a tab while looking ahead", () => {
 });
 
 describe("tlapm proof reuse", () => {
+  it("shares expansion proofs for opaque state predicates at the same level", () => {
+    const source =
+      "---- MODULE Test ----\nEXTENDS TLAPS\nVARIABLE x\nA == x = 1\nTHEOREM ENABLED A => A BY ExpandENABLED, Zenon\n====\n";
+    const directory = writeModule("Test", source);
+    const args = [...PROVE, "Test.tla"];
+    expect(runTlapmIn(directory, args).stderr).toContain("@!!status:proved\n");
+    writeFileSync(join(directory, "Test.tla"), source.replace("x = 1", "x = 2"));
+    const reused = runTlapmIn(directory, args);
+    expect(reused.stderr).toContain("@!!status:proved\n@!!prover:zenon\n");
+    expect(reused.stderr).toContain("@!!already:true\n");
+  });
+
+  it.each([
+    ["A == x = 1", "A == x' = 1", "ENABLED A => A BY ExpandENABLED, Zenon"],
+    [
+      "H == x' = x\nA == H",
+      "H == x' = x /\\ x' /= x\nA == H",
+      "ENABLED A BY ExpandENABLED, AutoUSE, Zenon",
+    ],
+    ["A == x = 1", "A == x' /= 1", "ENABLED (A <=> (x' = 1)) BY ExpandENABLED, SMT"],
+  ])("rechecks %s changed to %s for %s", (before, after, theorem) => {
+    const source = `---- MODULE Test ----\nEXTENDS Naturals, TLAPS\nVARIABLE x\n${before}\nTHEOREM ${theorem}\n====\n`;
+    const directory = writeModule("Test", source);
+    const args = [...PROVE, "Test.tla"];
+    expect(runTlapmIn(directory, args).stderr).toContain("@!!status:proved\n");
+    writeFileSync(join(directory, "Test.tla"), source.replace(before, after));
+    const result = runTlapmIn(directory, args);
+    expect(result.stderr).toContain("@!!status:failed\n");
+    expect(result.stderr).not.toContain("@!!status:proved\n");
+  });
+
+  it("does not reuse an automatic expansion after removing AutoUSE", () => {
+    const source =
+      "---- MODULE Test ----\nEXTENDS TLAPS\nVARIABLE x\nA == x' = x\nTHEOREM ENABLED A BY ExpandENABLED, AutoUSE, Zenon\n====\n";
+    const directory = writeModule("Test", source);
+    const args = [...PROVE, "Test.tla"];
+    expect(runTlapmIn(directory, args).stderr).toContain("@!!status:proved\n");
+    writeFileSync(join(directory, "Test.tla"), source.replace("AutoUSE", "Zenon"));
+    expect(runTlapmIn(directory, args).stderr).toContain(
+      "@!!status:failed\n@!!prover:expandenabled\n",
+    );
+  });
+
   it("checks the arguments of a pragma even after proving another application", () => {
     const directory = writeModule(
       "Test",

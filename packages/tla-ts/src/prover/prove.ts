@@ -321,7 +321,7 @@ export const encodeForBackend = (
     obligation,
     sequent,
     getShipped: () => shipFirstOrder(sequent, DEFAULT_SETTINGS),
-    fingerprint: getFingerprint(obligation.sequent).key,
+    fingerprint: getFingerprint(obligation, methods.frontends).key,
     method,
     session,
     name: getTemporaryName(),
@@ -361,7 +361,7 @@ const proveWithBackends = async (
       timeLimitMs: method.timeLimitMs * run.settings.stretch,
     })),
   };
-  const fingerprint = getFingerprint(obligation.sequent);
+  const fingerprint = getFingerprint(obligation, methods.frontends);
   const earlier = run.lastByFingerprint.get(fingerprint.key);
   run.lastByFingerprint.set(fingerprint.key, index);
   await (earlier === undefined ? undefined : run.running.get(earlier));
