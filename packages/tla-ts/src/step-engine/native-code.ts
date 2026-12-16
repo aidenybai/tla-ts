@@ -86,9 +86,14 @@ export type Slot =
 type Run = (locals: Slot[]) => Slot;
 
 export const toNative = (slot: Slot): NativeValue => {
+  if (typeof slot !== "object") {
+    if (slot === ABRUPT || slot === STATE) {
+      throw new TlaStepEngineFallback("a value of another rep");
+    }
+    return slot;
+  }
+  if (slot === null) return null;
   if (
-    slot === ABRUPT ||
-    slot === STATE ||
     slot instanceof NCompletion ||
     slot instanceof NRecord ||
     slot instanceof NIterated ||
@@ -658,6 +663,14 @@ const readField = (value: Slot, field: Field, isRaw: boolean) => {
     if (field.name === "base") return value.base;
     if (field.name === "name") return value.name;
     throw new TlaStepEngineFallback(`a reference's ${field.name}`);
+  }
+  if (value instanceof Raw) {
+    const found = getFieldOf(value.value, field);
+    return isRaw ? found : fromTla(found);
+  }
+  if (typeof value === "object" && value !== null && "kind" in value && value.kind === "Function") {
+    const found = getFieldOf(value, field);
+    return isRaw ? found : fromTla(found);
   }
   const found = getFieldOf(toTla(toNative(value)), field);
   return isRaw ? found : fromTla(found);

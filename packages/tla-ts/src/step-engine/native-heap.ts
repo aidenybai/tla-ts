@@ -124,13 +124,30 @@ export const getFrameTla = (frame: NFrame | Value): Value => {
 };
 
 const bindingFromTla = (record: Value) => {
-  const binding = new NBinding(
-    fromTla(getFieldOf(record, FIELDS.value)),
-    getField(record, FIELDS.mutable) === true,
-    getField(record, FIELDS.init) === true,
-    getField(record, FIELDS.strict) === true,
-    getField(record, FIELDS.deletable) === true,
-  );
+  const constants = registers.constants;
+  let binding: NBinding;
+  if (
+    typeof record === "object" &&
+    record.kind === "Function" &&
+    record.shape === constants.makeBinding.shape
+  ) {
+    const range = record.range;
+    binding = new NBinding(
+      fromTla(range[constants.bindingSlotValue]),
+      range[constants.bindingSlotMutable] === true,
+      range[constants.bindingSlotInit] === true,
+      range[constants.bindingSlotStrict] === true,
+      range[constants.bindingSlotDeletable] === true,
+    );
+  } else {
+    binding = new NBinding(
+      fromTla(getFieldOf(record, FIELDS.value)),
+      getField(record, FIELDS.mutable) === true,
+      getField(record, FIELDS.init) === true,
+      getField(record, FIELDS.strict) === true,
+      getField(record, FIELDS.deletable) === true,
+    );
+  }
   binding.tla = record;
   return binding;
 };

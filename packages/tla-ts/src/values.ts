@@ -6326,6 +6326,9 @@ const findKeyIndexLikeTlc = (
   argument: Value,
   describeWrongKey: (functionValue: FunctionValue, argument: Value) => string,
 ) => {
+  if (typeof argument === "string" && functionValue.shape > 0) {
+    return getFieldSlots(argument)[functionValue.shape];
+  }
   const domain = functionValue.domain;
   if (typeof argument !== typeof domain[0]) {
     const functionClass = getFunctionClass(functionValue);

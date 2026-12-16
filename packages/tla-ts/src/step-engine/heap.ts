@@ -25,15 +25,18 @@ export const createShape = (written: string[]) => {
   const names = order.map((index) => written[index]);
   const shape = getRecordShape(names);
   const writtenKeys = names.some((name, index) => name !== written[index]) ? written : undefined;
-  const make = (values: Value[]) => {
-    const record = createSortedRecord(
-      names,
-      order.map((index) => values[index]),
-      shape,
-    );
-    if (writtenKeys !== undefined) record.writtenKeys = writtenKeys;
-    return record;
-  };
+  const length = order.length;
+  const make =
+    writtenKeys === undefined
+      ? (values: Value[]) => createSortedRecord(names, values.slice(), shape)
+      : (values: Value[]) => {
+          const range: Value[] = [];
+          range.length = length;
+          for (let index = 0; index < length; index++) range[index] = values[order[index]];
+          const record = createSortedRecord(names, range, shape);
+          record.writtenKeys = writtenKeys;
+          return record;
+        };
   return Object.assign(make, { names, shape, writtenKeys });
 };
 
@@ -265,9 +268,10 @@ export const FIELDS = {
 };
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
-  if (!isFunctionValue(record)) return undefined;
-  if (getShape(record) > 0) {
-    const slot = field.slots[record.shape];
+  if (typeof record !== "object" || record.kind !== "Function") return undefined;
+  const shape = record.shape > 0 ? record.shape : getShape(record);
+  if (shape > 0) {
+    const slot = field.slots[shape];
     return slot >= 0 ? record.range[slot] : undefined;
   }
   if (record.functionClass === "tuple") return undefined;

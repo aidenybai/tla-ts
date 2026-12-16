@@ -1719,6 +1719,13 @@ export const createEnvironment = (
     const extendsReport: ModuleReport = { location: MODULE_START, errors: [], warnings: [] };
     const reports = [extendsReport];
     const mergeExtended = (symbols: Symbols) => {
+      if (exported.size === 0) {
+        for (const [name, symbol] of symbols) {
+          visible.set(name, symbol);
+          exported.set(name, symbol);
+        }
+        return;
+      }
       for (const [name, symbol] of symbols) {
         const current = exported.get(name);
         if (!current) {
@@ -1726,12 +1733,14 @@ export const createEnvironment = (
           exported.set(name, symbol);
           continue;
         }
+        if (current === symbol || !current.range || !symbol.range) {
+          continue;
+        }
+        const currentRange = current.sourceRange ?? current.range;
+        const symbolRange = symbol.sourceRange ?? symbol.range;
         if (
-          current === symbol ||
-          !current.range ||
-          !symbol.range ||
-          formatRange(current.sourceRange ?? current.range) ===
-            formatRange(symbol.sourceRange ?? symbol.range)
+          isSameRange(currentRange, symbolRange) ||
+          formatRange(currentRange) === formatRange(symbolRange)
         ) {
           continue;
         }
@@ -2269,10 +2278,14 @@ export const createEnvironment = (
         if (facts && !facts.isWide) narrowDefinitions.add(definition);
       }
     }
-    const definitionPositions =
-      acceptedLevels !== undefined
-        ? new Map(module.definitions.map((definition, position) => [definition, position]))
-        : undefined;
+    if (acceptedLevels !== undefined) {
+      for (let position = 0; position < module.definitions.length; position++) {
+        const definition = module.definitions[position];
+        if (unit.definitions.get(definition.name) === definition) {
+          lazyPreparedLevels.set(getKey(definition), [acceptedLevels, position]);
+        }
+      }
+    }
     const definitionLevels =
       acceptedLevels === undefined && leadingPlain !== undefined
         ? new Map(
@@ -2282,10 +2295,6 @@ export const createEnvironment = (
     for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
-      if (acceptedLevels !== undefined) {
-        const position = definitionPositions?.get(definition);
-        if (position !== undefined) lazyPreparedLevels.set(key, [acceptedLevels, position]);
-      }
       parameterized.set(key, !isParameterFree);
       // SANY's checks resolved every body of a module they accepted.
       if (
