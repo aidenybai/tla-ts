@@ -532,7 +532,11 @@ interface EntryOptions {
   isLowerable?: boolean;
 }
 
-const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
+const compileJsTlaEntry = async (
+  path: string,
+  options: EntryOptions,
+  releaseParsedFiles: (() => void) | undefined,
+): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { getScriptEntry } = await import("../typescript/spec/frame");
@@ -635,6 +639,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
       ...options,
       system,
+      releaseParsedFiles,
     });
   const spec = model.isScript
     ? compileToJsTla(source, path, runtime, {
@@ -817,7 +822,9 @@ export const compileTypeScriptFile = (
     const realPath = fileSystem.realpathSync(path);
     const resolvedPath = realPath === resolve(path) ? path : realPath;
     return program
-      .shareParsedFiles(() => compileJsTlaEntry(resolvedPath, options))
+      .shareParsedFiles((releaseParsedFiles) =>
+        compileJsTlaEntry(resolvedPath, options, releaseParsedFiles),
+      )
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
           ? compileRejection(resolvedPath, error)
