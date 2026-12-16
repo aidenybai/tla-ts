@@ -2679,7 +2679,9 @@ const planModel = (
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
-      "ModelStartState == ApplyTo(StartState, InitialState)",
+      lowered === undefined
+        ? "ModelStartState == ApplyTo(StartState, InitialState)"
+        : "ModelStartState == ModelRun",
       STEP_OF,
       ...(options.isService === true
         ? [`IoStops(e) == ${isStrict ? "TRUE" : "IsFault(e, {})"}`, IO_STEPS]

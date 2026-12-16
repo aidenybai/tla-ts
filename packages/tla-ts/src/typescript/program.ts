@@ -1115,12 +1115,7 @@ const createRootsProgram = (
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
-  if (
-    libraries === undefined &&
-    project !== undefined &&
-    roots.length === 1 &&
-    project.projectReferences === undefined
-  ) {
+  if (libraries === undefined && roots.length === 1 && project?.projectReferences === undefined) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
     if (rootText !== undefined) {
