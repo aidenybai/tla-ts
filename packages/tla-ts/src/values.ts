@@ -2432,10 +2432,16 @@ const compareReceiver = (left: Value, right: Value) => {
   return comparison;
 };
 
-// TLC's ValueVec#sort compares each element with the ones before it, which orders what lazy elements evaluate.
+// TLC's ValueVec#sort binary-searches the elements before each one, and only typed model values compare with a neighbor but throw against an element further back.
 const isStrictlySorted = (elements: Value[]) => {
+  const isTyped = hasTypedModelValues();
   for (let index = 1; index < elements.length; index++) {
-    if (compareValues(elements[index], elements[index - 1]) <= 0) return false;
+    let low = isTyped ? 0 : index - 1;
+    while (low < index) {
+      const middle = (low + index) >>> 1;
+      if (compareValues(elements[index], elements[middle]) <= 0) return false;
+      low = middle + 1;
+    }
   }
   return true;
 };
@@ -2455,7 +2461,7 @@ const MAXIMUM_INSERTION_SORT_LENGTH = 32;
 
 export const createSet = (elements: Value[]): SetValue => {
   if (elements.length < 2 || isStrictlySorted(elements)) return createSortedSet(elements);
-  if (elements.length > MAXIMUM_INSERTION_SORT_LENGTH) {
+  if (elements.length > MAXIMUM_INSERTION_SORT_LENGTH && !hasTypedModelValues()) {
     const sorted = [...elements].sort(compareValues);
     // TLC makes each element after the first a compareTo receiver, which keeps a set it converts.
     for (let index = 1; index < elements.length; index++) cacheSet(elements[index]);
