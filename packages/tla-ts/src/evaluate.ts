@@ -1715,10 +1715,14 @@ export const evaluateStartupDefinitions = (
 const isStateWithin = (state: State | undefined, cached: State | undefined) => {
   if (cached === undefined || state === cached) return true;
   try {
-    return cached.every(
-      (value, index) =>
-        value === undefined || (state?.[index] !== undefined && valuesEqual(state[index], value)),
-    );
+    for (let index = 0; index < cached.length; index++) {
+      const value = cached[index];
+      if (value === undefined) continue;
+      if (state === undefined) return false;
+      const current = state[index];
+      if (current === undefined || !valuesEqual(current, value)) return false;
+    }
+    return true;
   } catch (error) {
     if (error instanceof TlaEvaluationError) return false;
     throw error;

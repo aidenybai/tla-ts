@@ -1430,6 +1430,47 @@ const compileExcept = (
   throw new TlaStepEngineFallback("an EXCEPT of another form");
 };
 
+const getMutableLocalReference = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  expression: Expression,
+): { index: number; reference: NRef } | undefined => {
+  if (
+    expression.kind !== "Apply" ||
+    expression.operator !== "LocalReference@ESRuntime" ||
+    expression.args.length !== 4
+  ) {
+    return undefined;
+  }
+  const refArgs = expression.args;
+  if (refArgs.some((argument) => argument.kind === "Identifier" && isLocal(argument))) {
+    return undefined;
+  }
+  const slotVal = compileExpression(unit, scope, refArgs[0]).constant;
+  const constVal = compileExpression(unit, scope, refArgs[1]).constant;
+  const nameVal = compileExpression(unit, scope, refArgs[2]).constant;
+  const strictVal = compileExpression(unit, scope, refArgs[3]).constant;
+  if (
+    slotVal === undefined ||
+    constVal !== false ||
+    nameVal === undefined ||
+    strictVal === undefined
+  ) {
+    return undefined;
+  }
+  const slotNumber = getNumber(slotVal);
+  if (slotNumber < 1) return undefined;
+  return {
+    index: slotNumber - 1,
+    reference: new NRef(
+      new NLocalBase(slotNumber, false),
+      unitsToString(nameVal),
+      strictVal === true,
+      EMPTY,
+    ),
+  };
+};
+
 const compileApply = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1579,71 +1620,178 @@ const compileApply = (
       return { rep: "result", js: `${read}(L)` };
     }
     case "PutValue": {
-      if (args.length === 3 && args[1].kind === "Apply" && args[1].operator === "LocalReference@ESRuntime" && args[1].args.length === 4) {
-        const refArgs = args[1].args;
-        if (refArgs.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
-          const refValues = refArgs.map((argument) => compileExpression(unit, scope, argument).constant);
-          if (refValues.every((value) => value !== undefined) && refValues[1] === false) {
-            const slotNumber = getNumber(refValues[0]);
-            if (slotNumber >= 1) {
-              const index = slotNumber - 1;
-              const reference = new NRef(
-                new NLocalBase(slotNumber, false),
-                unitsToString(refValues[2]),
-                refValues[3] === true,
-                EMPTY,
-              );
-              const putPort = unit.natives.ports.get("PutValue");
-              if (putPort !== undefined) {
-                const state = convert(unit, compileArg(0), "state");
-                const written = convert(unit, compileArg(2), "n");
-                const refId = addReference(unit, reference);
-                const portId = addReference(unit, putPort.run);
-                nextVersion(unit);
-                const write = addFunction(
-                  unit,
-                  (functionName) =>
-                    `function ${functionName}(L) { ${state}; const value = ${written}; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = value; heap.frameTla = undefined; return EMPTY; } return ${portId}(STATE, ${refId}, value); }`,
-                );
-                return { rep: "result", js: `${write}(L)` };
-              }
-            }
-          }
+      if (args.length === 3) {
+        const localRef = getMutableLocalReference(unit, scope, args[1]);
+        const putPort = localRef === undefined ? undefined : unit.natives.ports.get("PutValue");
+        if (localRef !== undefined && putPort !== undefined) {
+          const state = convert(unit, compileArg(0), "state");
+          const written = convert(unit, compileArg(2), "n");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, putPort.run);
+          const index = localRef.index;
+          nextVersion(unit);
+          const write = addFunction(
+            unit,
+            (functionName) =>
+              `function ${functionName}(L) { ${state}; const value = ${written}; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = value; heap.frameTla = undefined; return EMPTY; } return ${portId}(STATE, ${refId}, value); }`,
+          );
+          return { rep: "result", js: `${write}(L)` };
         }
       }
       break;
     }
     case "PutValueThen": {
-      if (args.length === 2 && args[0].kind === "Apply" && args[0].operator === "LocalReference@ESRuntime" && args[0].args.length === 4) {
-        const refArgs = args[0].args;
-        if (refArgs.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
-          const refValues = refArgs.map((argument) => compileExpression(unit, scope, argument).constant);
-          if (refValues.every((value) => value !== undefined) && refValues[1] === false) {
-            const slotNumber = getNumber(refValues[0]);
-            if (slotNumber >= 1) {
-              const index = slotNumber - 1;
-              const reference = new NRef(
-                new NLocalBase(slotNumber, false),
-                unitsToString(refValues[2]),
-                refValues[3] === true,
-                EMPTY,
-              );
-              const putPort = unit.natives.ports.get("PutValueThen");
-              if (putPort !== undefined) {
-                const written = convert(unit, compileArg(1), "result");
-                const refId = addReference(unit, reference);
-                const portId = addReference(unit, putPort.run);
-                nextVersion(unit);
-                const write = addFunction(
-                  unit,
-                  (functionName) =>
-                    `function ${functionName}(L) { const value = ${written}; if (value === ABRUPT) return ABRUPT; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = value; heap.frameTla = undefined; return value; } return ${portId}(${refId}, value); }`,
-                );
-                return { rep: "result", js: `${write}(L)` };
-              }
-            }
-          }
+      if (args.length === 2) {
+        const localRef = getMutableLocalReference(unit, scope, args[0]);
+        const putPort = localRef === undefined ? undefined : unit.natives.ports.get("PutValueThen");
+        if (localRef !== undefined && putPort !== undefined) {
+          const written = convert(unit, compileArg(1), "result");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, putPort.run);
+          const index = localRef.index;
+          nextVersion(unit);
+          const write = addFunction(
+            unit,
+            (functionName) =>
+              `function ${functionName}(L) { const value = ${written}; if (value === ABRUPT) return ABRUPT; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = value; heap.frameTla = undefined; return value; } return ${portId}(${refId}, value); }`,
+          );
+          return { rep: "result", js: `${write}(L)` };
         }
+      }
+      break;
+    }
+    case "UpdateValueThen": {
+      if (
+        args.length === 3 &&
+        args[2].kind === "Apply" &&
+        args[2].operator === "Ok@ESRuntime" &&
+        args[2].args.length === 2
+      ) {
+        const isIncrement = compileArg(0).constant;
+        const isPostfix = compileArg(1).constant;
+        const localRef =
+          typeof isIncrement === "boolean" && typeof isPostfix === "boolean"
+            ? getMutableLocalReference(unit, scope, args[2].args[1])
+            : undefined;
+        const updatePort =
+          localRef === undefined ? undefined : unit.natives.ports.get("UpdateValueThen");
+        if (
+          typeof isIncrement === "boolean" &&
+          typeof isPostfix === "boolean" &&
+          localRef !== undefined &&
+          updatePort !== undefined
+        ) {
+          const state = convert(unit, compileExpression(unit, scope, args[2].args[0]), "state");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, updatePort.run);
+          const index = localRef.index;
+          const delta = isIncrement ? "+ 1" : "- 1";
+          const returned = isPostfix ? "old" : "updated";
+          nextVersion(unit);
+          const update = addFunction(
+            unit,
+            (functionName) =>
+              `function ${functionName}(L) { ${state}; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length) { const old = frame[${index}]; if (typeof old === "number") { const updated = old ${delta}; frame[${index}] = updated; heap.frameTla = undefined; return ${returned}; } } return ${portId}(${isIncrement}, ${isPostfix}, ${refId}); }`,
+          );
+          return { rep: "result", js: `${update}(L)` };
+        }
+      }
+      break;
+    }
+    case "CompoundThen": {
+      if (args.length === 4 && args[2].kind === "String" && INLINE_BINARY_OPS.has(args[2].value)) {
+        const localRef = getMutableLocalReference(unit, scope, args[0]);
+        const compoundPort =
+          localRef === undefined ? undefined : unit.natives.ports.get("CompoundThen");
+        if (localRef !== undefined && compoundPort !== undefined) {
+          const operator = args[2].value;
+          const oldExpr = convert(unit, compileArg(1), "n");
+          const rightExpr = convert(unit, compileArg(3), "result");
+          const refId = addReference(unit, localRef.reference);
+          const portId = addReference(unit, compoundPort.run);
+          const index = localRef.index;
+          nextVersion(unit);
+          const compound = addFunction(
+            unit,
+            (functionName) =>
+              `function ${functionName}(L) { const old = ${oldExpr}; const right = ${rightExpr}; if (right === ABRUPT) return ABRUPT; if (typeof old === "number" && typeof right === "number") { const updated = old ${operator} right; const heap = registers.nativeHeap; const frame = heap.frame ?? heap.getFrame(); if (${index} < frame.length && frame[${index}] !== EMPTY) { frame[${index}] = updated; heap.frameTla = undefined; return updated; } } return ${portId}(${refId}, old, ${JSON.stringify(operator)}, right); }`,
+          );
+          return { rep: "result", js: `${compound}(L)` };
+        }
+      }
+      break;
+    }
+    case "ToBooleanValue": {
+      if (args.length === 1) {
+        const boolPort = unit.natives.ports.get("ToBooleanValue");
+        if (boolPort !== undefined) {
+          const value = convert(unit, compileArg(0), "n");
+          const portId = addReference(unit, boolPort.run);
+          const check = addFunction(
+            unit,
+            (functionName) =>
+              `function ${functionName}(L) { const value = ${value}; return typeof value === "boolean" ? value : ${portId}(value); }`,
+          );
+          return { rep: "raw", js: `${check}(L)` };
+        }
+      }
+      break;
+    }
+    case "IsStrictlyEqual": {
+      if (args.length === 2) {
+        const eqPort = unit.natives.ports.get("IsStrictlyEqual");
+        if (eqPort !== undefined) {
+          const left = convert(unit, compileArg(0), "n");
+          const right = convert(unit, compileArg(1), "n");
+          const portId = addReference(unit, eqPort.run);
+          const compare = addFunction(
+            unit,
+            (functionName) =>
+              `function ${functionName}(L) { const left = ${left}; const right = ${right}; if ((typeof left === "number" && typeof right === "number") || (typeof left === "string" && typeof right === "string") || (typeof left === "boolean" && typeof right === "boolean")) return left === right; return ${portId}(left, right); }`,
+          );
+          return { rep: "raw", js: `${compare}(L)` };
+        }
+      }
+      break;
+    }
+    case "UnaryThen": {
+      if (args.length === 2 && args[0].kind === "String") {
+        const operator = args[0].value;
+        const unaryPort = unit.natives.ports.get("UnaryThen");
+        if (
+          unaryPort !== undefined &&
+          (operator === "!" ||
+            operator === "-" ||
+            operator === "+" ||
+            operator === "~" ||
+            operator === "void")
+        ) {
+          const value = convert(unit, compileArg(1), "result");
+          const portId = addReference(unit, unaryPort.run);
+          nextVersion(unit);
+          const body =
+            operator === "void"
+              ? `const value = ${value}; return value === ABRUPT ? ABRUPT : undefined;`
+              : operator === "!"
+                ? `const value = ${value}; if (value === ABRUPT) return ABRUPT; return typeof value === "boolean" ? !value : ${portId}("!", value);`
+                : `const value = ${value}; if (value === ABRUPT) return ABRUPT; return typeof value === "number" ? ${operator}value : ${portId}(${JSON.stringify(operator)}, value);`;
+          const compute = addFunction(unit, (functionName) => `function ${functionName}(L) { ${body} }`);
+          return { rep: "result", js: `${compute}(L)` };
+        }
+      }
+      break;
+    }
+    case "UpdateEmptyThen": {
+      if (args.length === 2) {
+        const value = convert(unit, compileArg(0), "n");
+        const result = convert(unit, compileArg(1), "result");
+        nextVersion(unit);
+        const update = addFunction(
+          unit,
+          (functionName) =>
+            `function ${functionName}(L) { const value = ${value}; const result = ${result}; if (result !== ABRUPT) return result === EMPTY ? value : result; const completion = registers.nativeHeap.completion; return completion.value === EMPTY ? abrupt(new NCompletion(completion.type, toNative(value), completion.target)) : ABRUPT; }`,
+        );
+        return { rep: "result", js: `${update}(L)` };
       }
       break;
     }
