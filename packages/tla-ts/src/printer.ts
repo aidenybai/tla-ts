@@ -2,11 +2,6 @@ import type { Bound, BoundPattern, Definition, ExceptPathStep, Expression } from
 import { TlaUnsupportedError } from "./errors";
 import { INFIX_OPERATORS } from "./parser";
 
-interface Precedence {
-  low: number;
-  high: number;
-}
-
 const PREFIX_OPERATORS = new Map([
   ["~", { text: "~", precedence: 4 }],
   ["-.", { text: "-", precedence: 12 }],
@@ -15,9 +10,9 @@ const PREFIX_OPERATORS = new Map([
   ["UNION", { text: "UNION ", precedence: 8 }],
 ]);
 
-const JUNCTION: Precedence = { low: 3, high: 3 };
+const JUNCTION_PRECEDENCE = 3;
 
-const PRODUCT: Precedence = { low: 10, high: 13 };
+const PRODUCT = { low: 10, high: 13 };
 
 const ESCAPES = new Map([
   ["\\", "\\\\"],
@@ -48,12 +43,6 @@ const join = (items: string[][], separator: string) =>
   items.length === 0
     ? [""]
     : concat(...items.flatMap((item, index) => (index === 0 ? [item] : [separator, item])));
-
-const isBulletedJunction = (expression: Expression, operands: string[][]) =>
-  (expression.kind === "And" || expression.kind === "Or") &&
-  (operands.length === 1 ||
-    expression.isBulleted === true ||
-    operands.some((operand) => operand.length > 1));
 
 const getInfix = (expression: Expression) =>
   expression.kind === "Apply" && expression.args.length === 2
@@ -115,16 +104,15 @@ const parenthesize = (lines: string[]) => concat("(", lines, ")");
 
 const printOperand = (
   expression: Expression,
-  parent: Precedence,
-  isLeftOfSame = false,
+  parentPrecedence: number,
+  lines = print(expression),
 ): string[] => {
-  const lines = print(expression);
   if (isAtomic(expression)) return lines;
   const infix = getInfix(expression);
-  if (infix !== undefined && (infix.low > parent.high || isLeftOfSame)) return lines;
+  if (infix !== undefined && infix.low > parentPrecedence) return lines;
   const prefix = getPrefix(expression);
-  if (prefix !== undefined && prefix.precedence > parent.high) return lines;
-  if (expression.kind === "Product" && PRODUCT.low > parent.high) return lines;
+  if (prefix !== undefined && prefix.precedence > parentPrecedence) return lines;
+  if (expression.kind === "Product" && PRODUCT.low > parentPrecedence) return lines;
   return parenthesize(lines);
 };
 
@@ -171,21 +159,16 @@ const print = (expression: Expression): string[] => {
       const infix = getInfix(expression);
       if (infix !== undefined) {
         return concat(
-          printOperand(
-            expression.args[0],
-            infix,
-            infix.isAssociative && getInfix(expression.args[0]) === infix,
-          ),
+          infix.isAssociative && getInfix(expression.args[0]) === infix
+            ? print(expression.args[0])
+            : printOperand(expression.args[0], infix.high),
           ` ${expression.operator} `,
-          printOperand(expression.args[1], infix),
+          printOperand(expression.args[1], infix.high),
         );
       }
       const prefix = getPrefix(expression);
       if (prefix !== undefined) {
-        return concat(
-          prefix.text,
-          printOperand(expression.args[0], { low: prefix.precedence, high: prefix.precedence }),
-        );
+        return concat(prefix.text, printOperand(expression.args[0], prefix.precedence));
       }
       return concat(`${expression.operator}(`, join(expression.args.map(print), ", "), ")");
     }
@@ -195,11 +178,17 @@ const print = (expression: Expression): string[] => {
     case "Or": {
       const operands = expression.operands.map(print);
       const symbol = expression.kind === "And" ? "/\\" : "\\/";
-      if (isBulletedJunction(expression, operands)) {
+      if (
+        operands.length === 1 ||
+        expression.isBulleted === true ||
+        operands.some((operand) => operand.length > 1)
+      ) {
         return operands.flatMap((operand) => concat(`${symbol} `, operand));
       }
       return join(
-        expression.operands.map((operand) => printOperand(operand, JUNCTION)),
+        operands.map((lines, index) =>
+          printOperand(expression.operands[index], JUNCTION_PRECEDENCE, lines),
+        ),
         ` ${symbol} `,
       );
     }
@@ -317,7 +306,7 @@ const print = (expression: Expression): string[] => {
       return concat(printAtom(expression.record), `.${expression.field}`);
     case "Product":
       return join(
-        expression.factors.map((factor) => printOperand(factor, PRODUCT)),
+        expression.factors.map((factor) => printOperand(factor, PRODUCT.high)),
         " \\X ",
       );
     case "BoxAction":
