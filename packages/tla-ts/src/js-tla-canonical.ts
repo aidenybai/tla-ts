@@ -985,10 +985,33 @@ const combinatorElementRefs = (data: Value, realm: Realm, refs: number[], path: 
   fieldRefs(data, FIELDS.called, realm, refs, path, objectRef);
 };
 
+const concatItemRefs = (item: Value, realm: Realm, refs: number[], path: Path) => {
+  fieldRefs(item, FIELDS.method, realm, refs, path, objectRef);
+  fieldRefs(item, FIELDS.iterable, realm, refs, path, objectRef);
+};
+
+const concatItemListRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
+  tupleRefs(list, realm, refs, path, concatItemRefs);
+
+const helperRefs = (slots: Value, realm: Realm, refs: number[], path: Path) => {
+  const kind = getString(slots, FIELDS.kind);
+  if (kind === "concat") {
+    fieldRefs(slots, FIELDS.items, realm, refs, path, concatItemListRefs);
+    fieldRefs(slots, FIELDS.inner, realm, refs, path, iteratorRefs);
+  } else {
+    fieldRefs(slots, FIELDS.iterated, realm, refs, path, iteratorRefs);
+    fieldRefs(slots, FIELDS.fn, realm, refs, path, maybeRef);
+    fieldRefs(slots, FIELDS.inner, realm, refs, path, iteratorRefs);
+    fieldRefs(slots, FIELDS.buffer, realm, refs, path, valueRefs);
+  }
+};
+
 const finallyRefs = (data: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(data, FIELDS.onFinally, realm, refs, path, objectRef);
   fieldRefs(data, FIELDS.c, realm, refs, path, objectRef);
 };
+
+const CLASSES_WITHOUT_REFS = new Set(["weakMap", "weakSet", "weakRef", "stringIterator"]);
 
 const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   const objectClass = getString(object, FIELDS.class);
@@ -1023,6 +1046,14 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, FIELDS.iterated, realm, refs, path, maybeRef);
   } else if (objectClass === "asyncFromSync") {
     fieldRefs(slots, FIELDS.sync, realm, refs, path, iteratorRefs);
+  } else if (objectClass === "regexpStringIterator") {
+    fieldRefs(slots, FIELDS.r, realm, refs, path, objectRef);
+  } else if (objectClass === "forInIterator") {
+    fieldRefs(slots, FIELDS.object, realm, refs, path, objectRef);
+  } else if (objectClass === "wrapForValidIterator") {
+    fieldRefs(slots, FIELDS.iterated, realm, refs, path, iteratorRefs);
+  } else if (objectClass === "iteratorHelper") {
+    helperRefs(slots, realm, refs, path);
   } else if (objectClass === "promise") {
     fieldRefs(slots, FIELDS.result, realm, refs, path, maybeRef);
     if (getString(slots, FIELDS.state) === "pending") {
@@ -1047,7 +1078,6 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     for (const field of FROM_ASYNC_VALUE_SLOTS) {
       if (hasField(slots, field)) fieldRefs(slots, field, realm, refs, path, maybeRef);
     }
-  } else if (objectClass === "weakMap" || objectClass === "weakSet" || objectClass === "weakRef") {
   } else if (
     objectClass === "finalizationRegistry" &&
     getList(get(slots, FIELDS.cells)).length === 0
@@ -1075,7 +1105,7 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     getDomain(slots).join() === DEFAULT_CONSTRUCTOR_SLOTS.join()
   ) {
     classElementRefs(slots, realm, refs, path);
-  } else {
+  } else if (!CLASSES_WITHOUT_REFS.has(objectClass)) {
     throw createUnkeptError(`an object of class ${objectClass}`);
   }
   path.steps.pop();
@@ -1370,6 +1400,9 @@ interface SuspendedChanges {
   combinatorElementData: Record<string, (inner: Value) => Value>;
   asyncFromSync: Record<string, (inner: Value) => Value>;
   asyncFromSyncClose: Record<string, (inner: Value) => Value>;
+  wrapForValidIterator: Record<string, (inner: Value) => Value>;
+  concatHelper: Record<string, (inner: Value) => Value>;
+  helper: Record<string, (inner: Value) => Value>;
 }
 
 const createSuspendedChanges = (
@@ -1490,6 +1523,7 @@ const createSuspendedChanges = (
       ),
     frames: renameFrames,
   };
+  const concatItemChanges = { method: renameValue, iterable: renameValue };
   const combinatorChanges = {
     c: renameValue,
     cap: renameCapability,
@@ -1502,6 +1536,17 @@ const createSuspendedChanges = (
     awaitData: awaitDataChanges,
     asyncFromSync: { sync: renameIterator },
     asyncFromSyncClose: { data: renameIterator },
+    wrapForValidIterator: { iterated: renameIterator },
+    concatHelper: {
+      items: (items: Value) => mapTuple(items, (item) => except(item, concatItemChanges)),
+      inner: renameIterator,
+    },
+    helper: {
+      iterated: renameIterator,
+      fn: renameMaybe,
+      inner: renameIterator,
+      buffer: renameValues,
+    },
     combinatorElementData: {
       comb: (comb: Value) => except(comb, combinatorChanges),
       called: renameValue,
@@ -2139,6 +2184,21 @@ const canonicalStateOf = (
         return except(slots, { iterated: renameMaybe });
       case "asyncFromSync":
         return except(slots, getSuspendedChanges().asyncFromSync);
+      case "stringIterator":
+        return slots;
+      case "regexpStringIterator":
+        return except(slots, { r: renameValue });
+      case "forInIterator":
+        return except(slots, { object: renameValue });
+      case "wrapForValidIterator":
+        return except(slots, getSuspendedChanges().wrapForValidIterator);
+      case "iteratorHelper":
+        return except(
+          slots,
+          getString(slots, FIELDS.kind) === "concat"
+            ? getSuspendedChanges().concatHelper
+            : getSuspendedChanges().helper,
+        );
       case "promise":
         return getString(slots, FIELDS.state) === "pending"
           ? except(slots, getSuspendedChanges().pendingPromise)

@@ -1484,6 +1484,149 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     );
   });
 
+  describe("keeps an iterator across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-iterator-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const SOURCES = {
+      string: (expected: string) => `
+        let iterator: StringIterator<string> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = "ab"[Symbol.iterator]();
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      regExpString: (expected: string) => `
+        let iterator: RegExpStringIterator<RegExpExecArray> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = "a1b2".matchAll(/\\d/g);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next().value?.[0]);
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      forIn: (expected: string) => `
+        const object = { a: 1, b: 2 };
+        function* getKeys() {
+          for (const key in object) yield key;
+        }
+        let iterator: Generator<string> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = getKeys();
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      wrapForValid: (expected: string) => `
+        let count = 0;
+        const source = {
+          next: () => ({ value: ++count, done: false }),
+        };
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = Iterator.from(source);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      helperMap: (expected: string) => `
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = [1, 2, 3].values().map((value) => value * 2);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      helperFlatMap: (expected: string) => `
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = [1, 2].values().flatMap((value) => [value, value * 10]);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      helperConcat: (expected: string) => `
+        let iterator: IteratorObject<number> | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (iterator !== undefined) return;
+          iterator = Iterator.concat([1, 2], [3]);
+          iterator.next();
+        };
+        export const finish = () => {
+          if (iterator === undefined || result !== "") return;
+          result = JSON.stringify(iterator.next());
+        };
+        export const isRead = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+    };
+    const CASES = [
+      ["string", '{"value":"b","done":false}', 3],
+      ["regExpString", '"2"', 3],
+      ["forIn", '{"value":"b","done":false}', 3],
+      ["wrapForValid", '{"value":2,"done":false}', 3],
+      ["helperMap", '{"value":4,"done":false}', 3],
+      ["helperFlatMap", '{"value":10,"done":false}', 3],
+      ["helperConcat", '{"value":2,"done":false}', 3],
+    ] as const;
+
+    it.each(CASES)("agrees with Node (%s)", async (name, expected, states) => {
+      const path = join(directory, `${name}.ts`);
+      writeFileSync(path, SOURCES[name](expected));
+      expect(runStepsInNode(path, ["start", "finish"])).toEqual(
+        Array.from({ length: 3 }, () => ({ isRead: true })),
+      );
+      expectCounts(await checkModel(SOURCES[name](expected), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        states,
+        states,
+      ]);
+    });
+
+    it.each(CASES)("rejects another result (%s)", async (name, _expected, states) => {
+      expectCounts(await checkModel(SOURCES[name]("wrong"), "spec.ts", "compared")).toEqual([
+        "invariant-violation",
+        states,
+        states,
+      ]);
+    });
+  });
+
   describe("runs the step after a job outside the job, as Node does", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
