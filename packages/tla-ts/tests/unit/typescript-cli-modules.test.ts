@@ -632,6 +632,29 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it.each([
+    ["a target before ES2022", '"target": "es2020"'],
+    ["useDefineForClassFields off", '"target": "esnext", "useDefineForClassFields": false'],
+  ])(
+    "keeps the method that a field without an initializer redeclares, as tsc does for %s",
+    (_name, options) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { "module": "nodenext", ${options}, "strict": true, "outDir": "out" } }\n`,
+      );
+      writeFileSync(
+        join(directory, "main.ts"),
+        'class Base {\n  read() {\n    return 1;\n  }\n}\nclass Sub extends Base {\n  override read!: () => number;\n}\nif (typeof new Sub().read !== "function") {\n  throw new Error("read");\n}\nexport {};\n',
+      );
+      const [node, cli] = runTscOutput(directory);
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    },
+  );
+
   describe("reports the syntax that Node's stripping rejects as Node does", () => {
     const getRun = (files: Record<string, string>) => {
       const directory = copyFixtures("passing");
