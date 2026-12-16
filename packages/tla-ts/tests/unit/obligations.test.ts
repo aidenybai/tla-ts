@@ -9,6 +9,71 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps the LET instance bound to the quantified variable after omitting a theorem", () => {
+    const source = String.raw`---- MODULE M ----
+EXTENDS Naturals
+---- MODULE Inner ----
+VARIABLE y
+A == y'
+THEOREM B == []TRUE
+====
+VARIABLE z
+M == INSTANCE Inner WITH y <- z
+THEOREM \EE x: LET Q == INSTANCE Inner WITH y <- x IN Q!A OBVIOUS
+====
+`;
+    const modules = getObligations([{ file: "M.tla", source }], () => undefined);
+    expect(modules[1].obligations.at(-1)?.text).toBe(
+      "ASSUME NEW VARIABLE z\nPROVE  \\EE x : LET Q!A == x'\n               IN  Q!A\n",
+    );
+  });
+
+  it("distinguishes instance arguments from outer variables and operator arguments", () => {
+    const source = String.raw`---- MODULE M ----
+EXTENDS Naturals
+---- MODULE Inner ----
+CONSTANTS C, D
+VARIABLES x, y
+X == C = x
+Y(z) == X /\ (z = D) /\ (y = x)
+====
+VARIABLES r, s
+Outer == TRUE
+I(a,b) == INSTANCE Inner WITH C <- Outer, D <- a, x <- b, y <- s
+J == INSTANCE Inner WITH C <- s, D <- r, x <- r, y <- s
+THEOREM I(r,s)!Y(r) BY DEF I!Y, I!X
+THEOREM J!Y(r) BY DEF J!Y, J!X
+====
+`;
+    const modules = getObligations([{ file: "M.tla", source }], () => undefined);
+    expect(modules[1].obligations.map((obligation) => obligation.text)).toEqual([
+      "ASSUME NEW VARIABLE r,\n       NEW VARIABLE s,\n       I!X(a, b) == Outer = b,\n       I!Y(a, b, z) == I!X(a, b) /\\ z = a /\\ s = b\nPROVE  I!Y(r, s, r)\n",
+      "ASSUME NEW VARIABLE r,\n       NEW VARIABLE s,\n       J!X == s = r,\n       J!Y(z) == J!X /\\ z = r /\\ s = r\nPROVE  J!Y(r)\n",
+    ]);
+  });
+
+  it("accounts for USE and named axioms when localizing a cited theorem", () => {
+    const source = String.raw`---- MODULE M ----
+EXTENDS Naturals
+---- MODULE Inner ----
+CONSTANT C
+X == C
+USE X
+Y == X
+AXIOM A == Y
+THEOREM T == A OBVIOUS
+Z == X /\ Y
+====
+I == INSTANCE Inner WITH C <- FALSE
+THEOREM I!Z BY I!T DEF I!Z, I!X, I!Y
+====
+`;
+    const modules = getObligations([{ file: "M.tla", source }], () => undefined);
+    expect(modules[1].obligations.at(-1)?.text).toBe(
+      "ASSUME I!X == FALSE,\n       I!Y == I!X,\n       I!Z == I!X /\\ I!Y\nPROVE  I!T\n",
+    );
+  });
+
   it("hides 12,000 facts without losing the following theorem", () => {
     const facts = "TRUE, ".repeat(11_999);
     expect(getTexts(`USE TRUE\nHIDE ${facts}TRUE\nTHEOREM TRUE OBVIOUS`)).toEqual([
