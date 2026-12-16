@@ -3434,6 +3434,47 @@ const CALL_GOTO_MISSING_ERROR = joinLines([
 ]);
 
 describe("getSanyReport on PlusCal", () => {
+  it("checks the expanded body of a nested macro against the translator's checksum", async () => {
+    const report = await getReport({
+      Macros: `---- MODULE Macros ----
+(* --algorithm Macros {
+  variable x = 0;
+  macro assign(value) { x := value }
+  macro wrap() { assign(42) }
+  { a: wrap() }
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) = "c5cd8d6a" /\\ chksum(tla) \\in STRING)
+VARIABLE x
+\\* END TRANSLATION
+====
+`,
+    });
+    expect(report).toEqual({ text: "", isFailed: false });
+  });
+
+  it("reports the first macro whose name appears again", async () => {
+    const report = await getReport({
+      Duplicate: `---- MODULE Duplicate ----
+(* --algorithm Duplicate {
+  variable x = 0;
+  macro first() { x := 1 }
+  macro second() { x := 2 }
+  macro second() { x := 3 }
+  macro first() { x := 4 }
+  { first() }
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) \\in STRING /\\ chksum(tla) \\in STRING)
+VARIABLE x
+\\* END TRANSLATION
+====
+`,
+    });
+    expect(report).toEqual({
+      text: "\nUnrecoverable error:\n -- Multiple definitions of macro name `first'.\n\n",
+      isFailed: false,
+    });
+  });
+
   it("reports the labels the translator adds to an algorithm that matches its checksums", async () => {
     expect(await getReport({ Counter: COUNTER })).toEqual({
       text: "Labels added.\n",

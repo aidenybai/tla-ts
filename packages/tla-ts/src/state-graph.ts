@@ -143,16 +143,16 @@ const createDotWriter = (
     [
       `subgraph cluster_legend {graph[style=bold];label = "Next State Actions" style="solid"\n`,
       `node [ labeljust="l",colorscheme="${COLOR_SCHEME}",style=filled,shape=record ]\n`,
-      ...getHashMapOrder([...colors.keys()], getJavaHashCode).map(
+      ...getHashMapOrder(colors.keys(), getJavaHashCode).map(
         (name) => `${name.replaceAll("!", ":")} [label="${name}",fillcolor=${colors.get(name)}]\n`,
       ),
       "}",
     ].join("");
   const getEnding = () =>
     [
-      ...getHashMapOrder([...ranks], (rank) => rank[0]).map(
+      ...getHashMapOrder(ranks, (rank) => rank[0]).map(
         (rank) =>
-          `{rank = same; ${getHashMapOrder([...rank[1]], getLongHash)
+          `{rank = same; ${getHashMapOrder(rank[1], getLongHash)
             .map((fingerprint) => `${fingerprint};`)
             .join("")}}\n`,
       ),

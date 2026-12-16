@@ -1397,6 +1397,44 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("stops at a function that returns a boolean and writes state, as both an action and an invariant do", () => {
+    const getSource = (read: string) => `
+      let count = 0;
+      let listener = "none";
+      const untrack = (read: () => number) => {
+        const previous = listener;
+        listener = "untracked";
+        try {
+          return read();
+        } finally {
+          listener = previous;
+        }
+      };
+      export const increment = () => {
+        if (count < 3) count += 1;
+      };
+      export const isSmall = () => ${read} < 2;
+    `;
+
+    it("stops where it restores what it writes", async () => {
+      const result = await checkModel(getSource("untrack(() => count)"));
+      expect(result.status).not.toBe("success");
+      expect(result.message).toContain(
+        "tla-ts can't tell whether isSmall is an action or an invariant: it returns a boolean, as an invariant does, and writes listener, as an action does",
+      );
+    });
+
+    it("finds Node's violation where it writes no state", async () => {
+      const explored = await exploreInNode(getSource("count"), "spec.ts");
+      expect(explored.status).toBe("invariant-violation");
+      expectCounts(await checkModel(getSource("count"))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("stops where a function whose return type may be a boolean returns false", () => {
     const getSource = (returned: string, isZ = true) => `
       let text = "abc";
@@ -1560,6 +1598,38 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("keeps an aborted AbortController across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-abort-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (name: string) =>
+      `let controller: AbortController | undefined = undefined;\nlet count = 0;\nexport const open = () => {\n  if (controller !== undefined) return;\n  controller = new AbortController();\n  controller.signal.addEventListener("abort", () => {\n    count += 1;\n  });\n};\nexport const abort = () => {\n  controller?.abort();\n};\nexport const isAborted = () =>\n  controller === undefined ||\n  (controller.signal.aborted ? count === 1 && controller.signal.reason.name === "${name}" : count === 0);\n`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "abort.ts");
+      writeFileSync(path, getSource("AbortError"));
+      expect(runStepsInNode(path, ["open", "abort", "abort"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isAborted: true })),
+      );
+      expectCounts(await checkModel(getSource("AbortError"))).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource("TimeoutError"))).toEqual([
+        "invariant-violation",
+        3,
+        3,
+      ]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await checkModel(getSource("AbortError"), "spec.ts", "compared")).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+  });
+
   describe("stops where a step uses AsyncResource other than to make its objects", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-resource-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -1594,6 +1664,34 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await innerCheck('typeof AsyncResource === "function"', "compared")).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+  });
+
+  describe("keeps an AsyncResource across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-resource-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (most: number) =>
+      `import { AsyncResource } from "node:async_hooks";\nlet resource: AsyncResource | undefined = undefined;\nlet count = 0;\nexport const keep = () => {\n  resource ??= new AsyncResource("task");\n};\nexport const run = () => {\n  if (count < 1) {\n    resource?.runInAsyncScope(() => {\n      count += 1;\n    });\n  }\n};\nexport const isSmall = () => count <= ${most};\n`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "resource.ts");
+      writeFileSync(path, getSource(1));
+      expect(runStepsInNode(path, ["keep", "run", "run"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isSmall: true })),
+      );
+      expectCounts(await checkModel(getSource(1))).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["invariant-violation", 3, 3]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await checkModel(getSource(1), "spec.ts", "compared")).toEqual([
         "deadlock",
         3,
         3,

@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { hasModifier } from "../context";
 
 interface Parsed {
   sourceFile: ts.SourceFile;
@@ -129,10 +130,6 @@ const restoreNames = (sourceFile: ts.SourceFile, respellings: readonly Respellin
   return restored === names.size;
 };
 
-const isAsync = (node: ts.Node) =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
-
 // V8 reads a script's <!--, a non-async await and for (let; as a comment and names, unlike TypeScript.
 const getMisreads = (sourceFile: ts.SourceFile) => {
   const text = sourceFile.text;
@@ -156,7 +153,9 @@ const getMisreads = (sourceFile: ts.SourceFile) => {
     ) {
       found.push({ kind: "name", start, end: start + 3, name: "let" });
     }
-    const isChildInAsync = ts.isFunctionLike(node) ? isAsync(node) : isInAsync;
+    const isChildInAsync = ts.isFunctionLike(node)
+      ? hasModifier(node, ts.SyntaxKind.AsyncKeyword)
+      : isInAsync;
     ts.forEachChild(node, (child) => visit(child, isChildInAsync));
   };
   visit(sourceFile, false);

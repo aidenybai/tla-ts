@@ -17,6 +17,7 @@ import { check } from "../src/parallel";
 import type { CheckResult } from "../src/check";
 import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
+import { parsePrintedUnits } from "../src/values";
 import {
   AGENT_CONFIG,
   getAgentSteps,
@@ -776,8 +777,7 @@ const getThrownRun = (
   if (isEnded) return { id, outcome: "wrong", reason: `tla-ts throws nothing, not ${thrownType}` };
   const message = result.failure?.message ?? result.status;
   if (!message.includes(THREW)) return getFailedRun(id, message);
-  const units = /^\[\s*name \|->\s*<<([^>]*)>>/.exec(prints.at(-1) ?? "")?.[1] ?? "";
-  const name = String.fromCharCode(...(units.match(/\d+/g) ?? []).map(Number));
+  const name = parsePrintedUnits(/^\[\s*name \|->\s*<<([^>]*)>>/.exec(prints.at(-1) ?? "")?.[1]);
   return name === thrownType
     ? { id, outcome: "pass", reason: "" }
     : name === ""

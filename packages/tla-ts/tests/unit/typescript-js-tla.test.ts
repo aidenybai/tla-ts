@@ -6991,6 +6991,14 @@ Atomics.waitAsync(a, 0, 0);`;
     );
   });
 
+  it("reports the whole exception when a race throws a long message", () => {
+    const message = "A".repeat(200_000);
+    const printed = `[name |-> <<69, 114, 114, 111, 114>>, message |-> <<${Array(message.length).fill(65).join(", ")}>>]`;
+    expect(getSchedulingReason("error", THREW, [printed])).toBe(
+      `tla-ts can't tell whether the test throws ${message}, which the host's scheduling decides`,
+    );
+  });
+
   const getUnthrown = (source: string) =>
     checkSpec({
       source: `"use strict";\n${source}`,

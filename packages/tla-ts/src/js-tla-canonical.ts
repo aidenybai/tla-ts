@@ -674,7 +674,6 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module createTask",
   "Module hostGlobal",
   "Module hrtimeGet",
-  "Module asyncResourceGet",
   "Module textEncoderGet",
   "Module performanceNow",
   "Module replaceableGet",
@@ -697,8 +696,10 @@ const getDomain = (record: Value) =>
 const isObjectDataBuiltin = (slots: Value) =>
   OBJECT_DATA_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
 
+const ASYNC_RESOURCE_BUILTINS = new Set(["Module asyncResource", "Module asyncResourceGet"]);
+
 const isAsyncResourceBuiltin = (slots: Value) =>
-  getList(get(slots, FIELDS.id)).map(String).join(" ") === "Module asyncResource";
+  ASYNC_RESOURCE_BUILTINS.has(getList(get(slots, FIELDS.id)).map(String).join(" "));
 
 const DEFAULT_CONSTRUCTOR_SLOTS = [
   ...BUILTIN_SLOTS,
@@ -724,6 +725,7 @@ const NAMED_BUILTINS = new Set([
   "Module domGet",
   "Module domSet",
   "Module domHas",
+  "Module domExceptionGet",
 ]);
 
 const isNamedBuiltin = (slots: Value) =>

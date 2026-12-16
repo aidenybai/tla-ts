@@ -2,6 +2,8 @@ import { getBuiltBody } from "./lazy-body";
 import {
   forEachChild,
   getChildren,
+  getRecursiveDeclarations,
+  hasSameSetAsPrevious,
   someChild,
   isLocallyResolved,
   type ApplyExpression,
@@ -140,7 +142,7 @@ export const SUBSTITUTE_RESOLUTION = { kind: "Local", isSubstitute: true } as co
 
 const SELF_RESOLUTION = { kind: "Local", isSelf: true } as const;
 
-const DEFINITION_RESOLUTION = { kind: "Local", isDefinition: true } as const;
+export const DEFINITION_RESOLUTION = { kind: "Local", isDefinition: true } as const;
 
 // SANY names the operator that a selection with arguments applies LAMBDA.
 export const SELECTION_NAME = "LAMBDA";
@@ -499,9 +501,7 @@ const getSelectors = (reference: Reference): Selector[] =>
       : getNameSelectors(reference.operator, reference.args, reference.argumentCounts);
 
 export const getBoundSets = (bounds: Bound[]) =>
-  bounds
-    .filter((bound, index) => index === 0 || bounds[index - 1].set !== bound.set)
-    .map((bound) => bound.set);
+  bounds.filter((_bound, index) => !hasSameSetAsPrevious(bounds, index)).map((bound) => bound.set);
 
 export const getBinder = (
   expression: Expression,
@@ -3375,9 +3375,7 @@ export const resolveModule = (
     recursive.add(binding);
   }
   const nestedDefinitions = unit.nestedRecursion.flatMap((item) => item.definitions);
-  const recursiveDeclarations = module.units.flatMap((item) =>
-    item.kind === "Recursive" ? item.declarations : [],
-  );
+  const recursiveDeclarations = getRecursiveDeclarations(module);
   const recursiveDefinitions = getRecursiveDefinitions(
     module,
     [

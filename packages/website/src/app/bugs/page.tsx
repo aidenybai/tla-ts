@@ -7,12 +7,11 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
-import { BugCards, BugSource } from "@/components/found-bugs";
+import { BugCards, BugSource, topBugs } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import type { ContentSection } from "@/lib/site-data";
 import { BUGS_ROUTE, getCurrentRoute, type PageProps } from "@/router";
 
-const PINNED_COUNT = 3;
 const listings = [...featuredBugs, ...npmBugs];
 const route = import.meta.env.SSR ? undefined : getCurrentRoute();
 const getSlug = (bugRoute: string) => bugRoute.slice(BUGS_ROUTE.length + 1);
@@ -53,7 +52,7 @@ const Page = (props: PageProps) => {
               <p>{bugsHead.summary}</p>
             </Docs.Summary>
             <Docs.Body>
-              <BugCards bugs={featuredBugs.slice(0, PINNED_COUNT)} />
+              <BugCards bugs={topBugs} />
               <BugIndex.Root bugs={listings}>
                 <BugIndex.Tabs />
                 <BugIndex.Search />

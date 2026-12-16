@@ -1,8 +1,9 @@
 import { fileSystem } from "../file-system";
 import { availableParallelism } from "node:os";
 import type { CheckOptions, ModuleOperator } from "../check";
-import { parseJavaDouble } from "../java-string";
+import { parseJavaDouble, parseJavaInt, parseJavaLong, trimJava } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
+import { FINGERPRINT_POLYNOMIAL_COUNT } from "../tlc/fingerprint";
 import { MAXIMUM_INTEGER } from "../values";
 import { getErrorCode } from "../errors";
 
@@ -80,8 +81,6 @@ interface MessageCodes {
   tlc: number[];
   sany: number[];
 }
-
-const FINGERPRINT_POLYNOMIALS = 131;
 
 const MAXIMUM_LONG = (1n << 63n) - 1n;
 
@@ -201,23 +200,6 @@ const getOverlap = (suppressed: number[], errors: number[]) =>
   [...new Set(suppressed.filter((code) => errors.includes(code)))].sort(
     (left, right) => left - right,
   );
-
-const DECIMAL_DIGIT = /\p{Nd}/u;
-
-const getDigitValue = (code: number) => {
-  let offset = 0;
-  while (DECIMAL_DIGIT.test(String.fromCharCode(code - offset - 1))) offset++;
-  return offset % 10;
-};
-
-const parseJavaInteger = (text: string, bits: 32 | 64) => {
-  const digits = text.replace(/\p{Nd}/gu, (digit) =>
-    digit.length === 1 ? String(getDigitValue(digit.charCodeAt(0))) : digit,
-  );
-  if (!/^[+-]?\d+$/.test(digits)) return undefined;
-  const value = BigInt(digits);
-  return BigInt.asIntN(bits, value) === value ? value : undefined;
-};
 
 const createDefaults = (): TlcArguments => ({
   specs: [],
@@ -342,13 +324,13 @@ interface ValueFlag {
 }
 
 const applyInteger =
-  (
-    bits: 32 | 64,
+  <Integer extends number | bigint>(
+    parse: (text: string) => Integer | undefined,
     malformed: string,
-    apply: (parsed: TlcArguments, value: bigint, text: string) => string | undefined,
+    apply: (parsed: TlcArguments, value: Integer, text: string) => string | undefined,
   ) =>
   (parsed: TlcArguments, text: string) => {
-    const value = parseJavaInteger(text, bits);
+    const value = parse(text);
     return value === undefined
       ? `${malformed} But encountered ${text}`
       : apply(parsed, value, text);
@@ -361,11 +343,11 @@ const getIntervalFlag = (
   assign: (parsed: TlcArguments, minutes: number) => void,
 ): ValueFlag => ({
   missing,
-  apply: applyInteger(32, malformed, (parsed, minutes) => {
+  apply: applyInteger(parseJavaInt, malformed, (parsed, minutes) => {
     // TLC multiplies the minutes into an int of milliseconds.
-    const milliseconds = BigInt.asIntN(32, minutes * 60_000n);
-    if (milliseconds < 0n) return `Error: expect a nonnegative integer for -${name} option.`;
-    assign(parsed, Number(milliseconds) / 60_000);
+    const milliseconds = Math.imul(minutes, 60_000);
+    if (milliseconds < 0) return `Error: expect a nonnegative integer for -${name} option.`;
+    assign(parsed, milliseconds / 60_000);
   }),
 });
 
@@ -441,16 +423,20 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     "-depth",
     {
       missing: "Error: trace length required.",
-      apply: applyInteger(32, "Error: An integer for trace length required.", (parsed, depth) => {
-        parsed.traceDepth = Number(depth);
-      }),
+      apply: applyInteger(
+        parseJavaInt,
+        "Error: An integer for trace length required.",
+        (parsed, depth) => {
+          parsed.traceDepth = depth;
+        },
+      ),
     },
   ],
   [
     "-seed",
     {
       missing: "Error: seed required.",
-      apply: applyInteger(64, "Error: An integer for seed required.", (parsed, seed) => {
+      apply: applyInteger(parseJavaLong, "Error: An integer for seed required.", (parsed, seed) => {
         parsed.seed = seed;
       }),
     },
@@ -459,7 +445,7 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     "-aril",
     {
       missing: "Error: aril required.",
-      apply: applyInteger(64, "Error: An integer for aril required.", (parsed, aril) => {
+      apply: applyInteger(parseJavaLong, "Error: An integer for aril required.", (parsed, aril) => {
         parsed.aril = aril;
       }),
     },
@@ -469,13 +455,13 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     {
       missing: "Error: maxSetSize required.",
       apply: applyInteger(
-        32,
+        parseJavaInt,
         "Error: An integer for maxSetSize required.",
         (parsed, bound, text) => {
-          if (bound < 1n) {
+          if (bound < 1) {
             return `Error: Value in interval [0, ${MAXIMUM_INTEGER}] for maxSetSize required. But encountered ${text}`;
           }
-          parsed.maxSetSize = Number(bound);
+          parsed.maxSetSize = bound;
         },
       ),
     },
@@ -504,14 +490,12 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
       missing: "Error: expect an integer or 'auto' for -workers option.",
       apply: (parsed, text) => {
         const count =
-          text.trim().toLowerCase() === "auto"
-            ? BigInt(availableParallelism())
-            : parseJavaInteger(text, 32);
+          trimJava(text).toLowerCase() === "auto" ? availableParallelism() : parseJavaInt(text);
         if (count === undefined) {
           return `Error: worker number or 'auto' required. But encountered ${text}`;
         }
-        if (count < 1n) return "Error: at least one worker required.";
-        parsed.workers = Number(count);
+        if (count < 1) return "Error: at least one worker required.";
+        parsed.workers = count;
       },
     },
   ],
@@ -520,11 +504,11 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     {
       missing: "Error: expect a nonnegative integer for -dfid option.",
       apply: applyInteger(
-        32,
+        parseJavaInt,
         "Error: expect a nonnegative integer for -dfid option.",
         (parsed, depth) => {
-          if (depth < 0n) return "Error: expect a nonnegative integer for -dfid option.";
-          parsed.dfidDepth = Number(depth);
+          if (depth < 0) return "Error: expect a nonnegative integer for -dfid option.";
+          parsed.dfidDepth = depth;
         },
       ),
     },
@@ -533,11 +517,11 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     "-fp",
     {
       missing: "Error: expect an integer for -fp option.",
-      apply: applyInteger(32, "Error: A number for -fp is required.", (parsed, index) => {
-        if (index < 0n || index >= FINGERPRINT_POLYNOMIALS) {
-          return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIALS - 1} (inclusive).`;
+      apply: applyInteger(parseJavaInt, "Error: A number for -fp is required.", (parsed, index) => {
+        if (index < 0 || index >= FINGERPRINT_POLYNOMIAL_COUNT) {
+          return `Error: The number for -fp must be between 0 and ${FINGERPRINT_POLYNOMIAL_COUNT - 1} (inclusive).`;
         }
-        parsed.fingerprintIndex = Number(index);
+        parsed.fingerprintIndex = index;
       }),
     },
   ],
@@ -562,10 +546,13 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
     "-fpbits",
     {
       missing: "Error: fpbits required.",
-      apply: applyInteger(32, "Error: An integer for fpbits required.", (_parsed, bits, text) =>
-        bits < 0n || bits > 30n
-          ? `Error: Value in interval [0, 30] for fpbits required. But encountered ${text}`
-          : undefined,
+      apply: applyInteger(
+        parseJavaInt,
+        "Error: An integer for fpbits required.",
+        (_parsed, bits, text) =>
+          bits < 0 || bits > 30
+            ? `Error: Value in interval [0, 30] for fpbits required. But encountered ${text}`
+            : undefined,
       ),
     },
   ],
@@ -655,7 +642,7 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       }
       for (const option of simulateOptions.filter((item) => item.startsWith("num="))) {
         const count = option.replaceAll("num=", "");
-        parsed.traceCount = parseJavaInteger(count, 64);
+        parsed.traceCount = parseJavaLong(count);
         if (parsed.traceCount === undefined) {
           return {
             kind: "uncaught",
@@ -682,10 +669,9 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       }
       const codes = flag === "-suppressMessages" ? suppressedCodes : errorCodes;
       for (const item of splitLikeJava(text, ",")) {
-        const trimmed = item.replace(/^[^!-\uffff]+|[^!-\uffff]+$/g, "");
-        const parsedCode = parseJavaInteger(trimmed, 32);
-        if (parsedCode === undefined) return reject(`Error: For input string: "${trimmed}"`);
-        const code = Number(parsedCode);
+        const trimmed = trimJava(item);
+        const code = parseJavaInt(trimmed);
+        if (code === undefined) return reject(`Error: For input string: "${trimmed}"`);
         if (isInRanges(TLC_MESSAGE_CODES, code)) {
           codes.tlc.push(code);
           continue;
@@ -714,7 +700,7 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
     if (flag === "-invlevel") {
       const text = take();
       if (text === undefined) return getMissing();
-      if (parseJavaInteger(text, 32) === undefined) {
+      if (parseJavaInt(text) === undefined) {
         return reject(`Error: An integer for -invlevel required. But encountered ${text}`);
       }
       parsed.invariants.push({
@@ -849,7 +835,8 @@ const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
   workers: args.workers ?? workers,
-  fingerprintIndex: args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIALS),
+  fingerprintIndex:
+    args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIAL_COUNT),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),
   // TLC seeds the simulator it draws a seed for without -aril.
   aril: args.seed === undefined ? 0n : args.aril,
