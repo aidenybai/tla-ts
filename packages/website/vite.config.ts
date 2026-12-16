@@ -311,6 +311,7 @@ const FEATURED_BUGS = [
   { slug: "nextjs-image-backslash", project: "Next.js", name: "next" },
   { slug: "nextjs-cookie-quoted", project: "Next.js", name: "next" },
   { slug: "nextjs-setcookie-roundtrip", project: "Next.js", name: "next" },
+  { slug: "vite-css-import-fs-bypass", project: "Vite", name: "vite" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
