@@ -930,25 +930,25 @@ export const frameModel = (
     return { name: getName(declared, "state variable"), symbol, declared };
   });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
-  const writesState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
+  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
     const written = getWritten(node);
-    if (
-      written !== undefined &&
-      getWrittenRoots(written).some((root) => {
-        const symbol = ts.isIdentifier(root) ? getSymbol(root) : undefined;
-        return symbol !== undefined && stateSymbols.has(symbol);
-      })
-    ) {
-      return true;
-    }
+    const root =
+      written === undefined
+        ? undefined
+        : getWrittenRoots(written).find((candidate): candidate is ts.Identifier => {
+            const symbol = ts.isIdentifier(candidate) ? getSymbol(candidate) : undefined;
+            return symbol !== undefined && stateSymbols.has(symbol);
+          });
+    if (root !== undefined) return root;
     if (ts.isCallExpression(node)) {
       const helper = getTopLevelDeclaration(getSymbol(node.expression));
       if (helper !== undefined && !visited.has(helper)) {
         visited.add(helper);
-        if (writesState(helper, visited)) return true;
+        const found = findWrittenState(helper, visited);
+        if (found !== undefined) return found;
       }
     }
-    return ts.forEachChild(node, (child) => writesState(child, visited) || undefined) ?? false;
+    return ts.forEachChild(node, (child) => findWrittenState(child, visited));
   };
   const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
     if (ts.isIdentifier(node)) {
@@ -3195,8 +3195,21 @@ export const frameModel = (
   const isStepExport = (definition: Exported) => {
     if (isStarted(definition.node)) return true;
     if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
-    if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
+    const written = findWrittenState(definition.body, new Set());
+    if (
+      written !== undefined &&
+      definition.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      (returnType.flags & ts.TypeFlags.BooleanLike) !== 0 &&
+      getTag(definition) === undefined
+    ) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't tell whether ${getShownName(definition)} is an action or an invariant: it returns a boolean, as an invariant does, and writes ${written.text}, as an action does. Return nothing from an action, and write no state in an invariant`,
+        written,
+      );
+    }
+    if (written !== undefined) return true;
     return (
       returnType === undefined ||
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
