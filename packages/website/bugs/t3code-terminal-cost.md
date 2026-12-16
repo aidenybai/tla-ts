@@ -59,7 +59,7 @@ Clamp the pad to the budget the caller actually passed:
 --- a/packages/shared/src/terminalOutput.ts
 +++ b/packages/shared/src/terminalOutput.ts
 @@ -628,8 +628,10 @@ class Terminal {
- 
+
    moveTo(row: number, col: number): void {
      this.row = Math.max(0, Math.min(this.lines.length - 1, row));
 -    // A huge column (ESC[999999999C) would otherwise pad a line past any string limit.
@@ -69,6 +69,6 @@ Clamp the pad to the budget the caller actually passed:
 +    // 1 MiB stream of `ESC[999999999C` + text blocked for four seconds.
 +    this.col = Math.max(0, Math.min(this.maxChars, col));
    }
- 
+
    csi(params: string, final: string): void {
 ```
