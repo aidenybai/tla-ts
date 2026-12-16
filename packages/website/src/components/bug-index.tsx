@@ -1,8 +1,8 @@
-import { IconChevronSm, IconSearch } from "@pierre/icons";
+import { IconChevronSm, IconDownload, IconSearch, IconStar } from "@pierre/icons";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
-import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
+import { BugName, FixLink, ProjectLogo } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -137,6 +137,38 @@ const getIndexRows = (
   return rows;
 };
 
+const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+interface ProjectStatsProps {
+  bug: BugListing;
+  className?: string;
+}
+
+const ProjectStats = (props: ProjectStatsProps) => (
+  <span
+    className={cn(
+      "flex shrink-0 items-center gap-2.5 text-xs text-faint tabular-nums",
+      props.className,
+    )}
+  >
+    {props.bug.stars > 0 && (
+      <span className="flex items-center gap-1" title="GitHub stars">
+        <IconStar className="size-3" />
+        {COUNT_FORMAT.format(props.bug.stars)}
+      </span>
+    )}
+    {props.bug.downloads > 0 && (
+      <span className="flex items-center gap-1" title="npm downloads per week">
+        <IconDownload className="size-3" />
+        {COUNT_FORMAT.format(props.bug.downloads)}
+      </span>
+    )}
+  </span>
+);
+
 const STATS_CLASS_NAME = "w-32 gap-0 max-sm:hidden [&>span]:w-16";
 
 interface ChevronProps {
@@ -253,4 +285,5 @@ export const BugIndex = {
   Tabs: BugIndexTabs,
   Search: BugIndexSearch,
   List: BugIndexList,
+  Stats: ProjectStats,
 };

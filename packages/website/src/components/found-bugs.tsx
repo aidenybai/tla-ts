@@ -1,4 +1,3 @@
-import { IconDownload, IconStar } from "@pierre/icons";
 import { cn } from "cn";
 import { featuredBugs, npmBugCount } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
@@ -169,49 +168,6 @@ export const FixLink = (props: BugProps) => (
     <span className="text-success">+{props.bug.additions}</span>{" "}
     <span className="text-destructive">−{props.bug.deletions}</span>
   </a>
-);
-
-const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
-interface ProjectStatsProps {
-  bug: BugListing;
-  className?: string;
-}
-
-export const ProjectStats = (props: ProjectStatsProps) => (
-  <span
-    className={cn(
-      "flex shrink-0 items-center gap-2.5 text-xs text-faint tabular-nums",
-      props.className,
-    )}
-  >
-    {props.bug.stars > 0 && (
-      <span className="flex items-center gap-1" title="GitHub stars">
-        <IconStar className="size-3" />
-        {COUNT_FORMAT.format(props.bug.stars)}
-      </span>
-    )}
-    {props.bug.downloads > 0 && (
-      <span className="flex items-center gap-1" title="npm downloads per week">
-        <IconDownload className="size-3" />
-        {COUNT_FORMAT.format(props.bug.downloads)}
-      </span>
-    )}
-  </span>
-);
-
-export const BugSource = (props: BugProps) => (
-  <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-    <span className="flex items-center gap-2 text-foreground">
-      <ProjectLogo bug={props.bug} className="h-4 w-6" />
-      {props.bug.project}
-    </span>
-    <ProjectStats bug={props.bug} />
-    <FixLink bug={props.bug} />
-  </p>
 );
 
 export const BugName = (props: BugProps) => (
