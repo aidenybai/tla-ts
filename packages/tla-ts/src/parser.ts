@@ -168,17 +168,18 @@ const NEGATION_PRECEDENCE = 12;
 const isTlapmLeft = (text: string, infix: InfixOperator) =>
   infix.isAssociative || text === "%" || text === "\\X";
 
-const TLAPM_PREFIX_OPERATORS = new Map<string, Precedence>([
+const PREFIX_PRECEDENCE = new Map<string, Precedence>([
   ["~", { low: 4, high: 4 }],
   ["[]", { low: 4, high: 15 }],
   ["<>", { low: 4, high: 15 }],
   ["ENABLED", { low: 4, high: 15 }],
   ["UNCHANGED", { low: 4, high: 15 }],
+  // Deviation from SANY 1.7.4: it gives SUBSET, UNION and DOMAIN precedence 10-13, not the documented 8-8 and 9-9, so it reads SUBSET 1..2 as (SUBSET 1)..2.
   ["SUBSET", { low: 8, high: 8 }],
   ["UNION", { low: 8, high: 8 }],
   ["DOMAIN", { low: 9, high: 9 }],
-  ["-", { low: 12, high: 12 }],
-  ["-.", { low: 12, high: 12 }],
+  ["-", { low: NEGATION_PRECEDENCE, high: NEGATION_PRECEDENCE }],
+  ["-.", { low: NEGATION_PRECEDENCE, high: NEGATION_PRECEDENCE }],
 ]);
 
 const TLAPM_SELECTION_PRECEDENCE = { low: 17, high: 17 };
@@ -210,32 +211,6 @@ const POSTFIX_OPERATORS = new Set(["^+", "^*", "^#"]);
 const DEFINABLE_POSTFIX_OPERATORS = new Set([...POSTFIX_OPERATORS, "'"]);
 
 const PREFIX_OPERATOR_REFERENCES = new Set(["-", "~", "-."]);
-
-const DEFINABLE_PREFIX_OPERATORS = new Set([
-  "-.",
-  "~",
-  "[]",
-  "<>",
-  "ENABLED",
-  "UNCHANGED",
-  "SUBSET",
-  "UNION",
-  "DOMAIN",
-]);
-
-const EXPRESSION_PREFIXES = new Set([
-  "-",
-  "~",
-  "/\\",
-  "\\/",
-  "SUBSET",
-  "UNION",
-  "DOMAIN",
-  "ENABLED",
-  "UNCHANGED",
-  "[]",
-  "<>",
-]);
 
 const CIRCLED_OPERATORS = new Set(["+", "-", "/", "\\X"]);
 
@@ -450,11 +425,20 @@ const isOperatorExpression = (expression: Expression) =>
       ? INFIX_OPERATORS.has(expression.operator)
       : POSTFIX_OPERATORS.has(expression.operator)));
 
+const isJunction = (text: string) => text === "/\\" || text === "\\/";
+
 const isBullet = (token: Token) =>
   token.kind === "Operator" &&
-  (token.text === "/\\" || token.text === "\\/") &&
+  isJunction(token.text) &&
   token.spelling !== "\\land" &&
   token.spelling !== "\\lor";
+
+const isPrefixName = (text: string) => text !== "-" && PREFIX_PRECEDENCE.has(text);
+
+const getExpressionPrefix = (token: Token) =>
+  (token.kind === "Operator" || token.kind === "Keyword") && token.text !== "-."
+    ? PREFIX_PRECEDENCE.get(token.text)
+    : undefined;
 
 const isOperatorName = (text: string) =>
   INFIX_OPERATORS.has(text) || POSTFIX_OPERATORS.has(text) || text === "-.";
@@ -661,8 +645,7 @@ export const parse = (
       token.kind === "Step"
     )
       return spelling;
-    if (isTlapmKeyword(token) && !TLAPM_PREFIX_OPERATORS.has(token.text))
-      return `keyword ${token.text}`;
+    if (isTlapmKeyword(token) && !PREFIX_PRECEDENCE.has(token.text)) return `keyword ${token.text}`;
     return token.kind === "Identifier" ? `identifier ${token.text}` : `operator ${spelling}`;
   };
 
@@ -821,8 +804,8 @@ export const parse = (
   const isDefinablePrefix = (token: Token) =>
     token.kind !== "String" &&
     (isTlapm
-      ? TLAPM_PREFIX_OPERATORS.has(token.text) || token.text === "\\X"
-      : DEFINABLE_PREFIX_OPERATORS.has(token.text));
+      ? PREFIX_PRECEDENCE.has(token.text) || token.text === "\\X"
+      : isPrefixName(token.text));
 
   const expectSubstitutionTarget = () => {
     const token = peek();
@@ -1042,7 +1025,7 @@ export const parse = (
     const isTlapmIncomplete =
       isTlapm &&
       token.kind !== "String" &&
-      (TLAPM_PREFIX_OPERATORS.has(token.text) ||
+      (PREFIX_PRECEDENCE.has(token.text) ||
         (CIRCLED_OPERATORS.has(token.text) &&
           peek(-1).text === "(" &&
           peek(-1).line === token.line &&
@@ -1372,10 +1355,7 @@ export const parse = (
         DEFINABLE_POSTFIX_OPERATORS.has(next.text))
     )
       return true;
-    if (
-      (next.kind === "Operator" || next.kind === "Keyword") &&
-      DEFINABLE_PREFIX_OPERATORS.has(next.text)
-    )
+    if ((next.kind === "Operator" || next.kind === "Keyword") && isPrefixName(next.text))
       return true;
     if (isTlapm) throw createUnexpected("Expected a selector", peekRaw(1));
     return false;
@@ -1642,67 +1622,25 @@ export const parse = (
     throw createUnexpected(`Unexpected ${describeToken(token)}`, token);
   };
 
-  const parsePrefixOperand = (operator: Token, low: number, high: number) => {
-    lastOperator = precedingOperator = { low, high };
-    const operand = parseExpression(high + 1);
-    const next = peek();
-    const nextHigh = DEFINABLE_POSTFIX_OPERATORS.has(next.text)
-      ? POSTFIX_PRECEDENCE.high
-      : INFIX_OPERATORS.get(next.text)?.high;
-    if (next.kind === "Operator" && nextHigh !== undefined && nextHigh >= low) {
-      throw createError(`Precedence conflict between ${operator.text} and ${next.text}`, next);
-    }
-    return operand;
-  };
-
   const parsePrefix = (): Expression => {
     const preceding = precedingOperator;
     precedingOperator = undefined;
     const token = peek();
+    if (isBullet(token)) return parseJunctionList();
+    const prefix = getExpressionPrefix(token);
+    if (!prefix) return parsePrimary(preceding);
     const location = getLocation(token);
-    if (isBullet(token)) {
-      return parseJunctionList();
+    advance();
+    lastOperator = precedingOperator = prefix;
+    const operand = parseExpression(prefix.high + 1);
+    const next = peek();
+    const nextHigh = DEFINABLE_POSTFIX_OPERATORS.has(next.text)
+      ? POSTFIX_PRECEDENCE.high
+      : INFIX_OPERATORS.get(next.text)?.high;
+    if (next.kind === "Operator" && nextHigh !== undefined && nextHigh >= prefix.low) {
+      throw createError(`Precedence conflict between ${token.text} and ${next.text}`, next);
     }
-    if (token.kind === "Operator" || token.kind === "Keyword") {
-      switch (token.text) {
-        case "~":
-          advance();
-          return {
-            kind: "Apply",
-            operator: "~",
-            args: [parsePrefixOperand(token, 4, 4)],
-            location,
-          };
-        case "-":
-          advance();
-          return {
-            kind: "Apply",
-            operator: "-.",
-            args: [parsePrefixOperand(token, NEGATION_PRECEDENCE, NEGATION_PRECEDENCE)],
-            location,
-          };
-        case "[]":
-        case "<>":
-        case "ENABLED":
-        case "UNCHANGED":
-          advance();
-          return getOperatorApplication(token.text, parsePrefixOperand(token, 4, 15), location);
-        case "SUBSET":
-        case "UNION":
-        case "DOMAIN": {
-          advance();
-          // Deviation from SANY 1.7.4: it gives SUBSET, UNION and DOMAIN precedence 10-13, not the documented 8-8 and 9-9, so it reads SUBSET 1..2 as (SUBSET 1)..2.
-          const precedence = token.text === "DOMAIN" ? 9 : 8;
-          return {
-            kind: "Apply",
-            operator: token.text,
-            args: [parsePrefixOperand(token, precedence, precedence)],
-            location,
-          };
-        }
-      }
-    }
-    return parsePrimary(preceding);
+    return getOperatorApplication(token.text === "-" ? "-." : token.text, operand, location);
   };
 
   const getInfixApplication = (
@@ -1713,7 +1651,7 @@ export const parse = (
     prefixEnd: Point,
   ): Expression => {
     const location = getLocation(token);
-    if (token.text === "/\\" || token.text === "\\/") {
+    if (isJunction(token.text)) {
       const kind = token.text === "/\\" ? "And" : "Or";
       if (isChained && left.kind === kind) {
         left.operands.push(right);
@@ -1898,11 +1836,11 @@ export const parse = (
   const parseTlapmItem = (isStart: boolean): TlapmItem | undefined => {
     const start = cursor;
     const token = peek();
-    const location = getLocation(token);
     const isOperator = token.kind === "Operator" || token.kind === "Keyword";
     const infix = isOperator ? INFIX_OPERATORS.get(token.text) : undefined;
     if (!isStart) {
       if (isAt("[")) {
+        const location = getLocation(token);
         const args = parseFunctionArguments();
         return getTlapmOperator(start, "Postfix", TLAPM_SELECTION_PRECEDENCE, (operands) => ({
           kind: "FunctionApplication",
@@ -1912,6 +1850,7 @@ export const parse = (
         }));
       }
       if (isAt(".") && isFieldName(peek(1))) {
+        const location = getLocation(token);
         advance();
         const field = advance().text;
         return getTlapmOperator(start, "Postfix", TLAPM_SELECTION_PRECEDENCE, (operands) => ({
@@ -1960,8 +1899,9 @@ export const parse = (
       setRange(nonfixPostfix.expression.location, start, nonfixPostfix.end);
       return { start, end: nonfixPostfix.end, expression: nonfixPostfix.expression };
     }
-    const prefix = isOperator ? TLAPM_PREFIX_OPERATORS.get(token.text) : undefined;
+    const prefix = isOperator ? PREFIX_PRECEDENCE.get(token.text) : undefined;
     if (prefix) {
+      const location = getLocation(token);
       advance();
       return getTlapmOperator(start, "Prefix", prefix, (operands) =>
         getOperatorApplication(
@@ -2310,7 +2250,8 @@ export const parse = (
     const token = peek();
     if (
       token.kind === "Operator" &&
-      !EXPRESSION_PREFIXES.has(token.text) &&
+      !isJunction(token.text) &&
+      !getExpressionPrefix(token) &&
       isOperatorName(token.text)
     ) {
       cursor++;
