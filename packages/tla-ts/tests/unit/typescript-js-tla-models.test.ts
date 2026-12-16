@@ -1316,6 +1316,174 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     );
   });
 
+  describe("keeps the functions that a pending built-in leaves across a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-kept-builtin-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const SOURCES = {
+      finally: (expected: string) => `
+        let resolveFirst: ((value: number) => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (resolveFirst !== undefined) return;
+          void new Promise<number>((resolve) => {
+            resolveFirst = resolve;
+          })
+            .finally(() => {})
+            .then((value) => {
+              result = String(value);
+            });
+        };
+        export const finish = () => {
+          resolveFirst?.(1);
+        };
+        export const isSettled = () => result === "" || result === "${expected}";
+      `,
+      finallyAwaiting: (expected: string) => `
+        let settleFirst: ((isFulfilled: boolean) => void) | undefined = undefined;
+        let release: (() => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (settleFirst !== undefined) return;
+          void new Promise<number>((resolve, reject) => {
+            settleFirst = (isFulfilled) => (isFulfilled ? resolve(1) : reject(2));
+          })
+            .finally(
+              () =>
+                new Promise<void>((resolve) => {
+                  release = resolve;
+                }),
+            )
+            .then(
+              (value) => {
+                result = \`fulfilled \${value}\`;
+              },
+              (reason: number) => {
+                result = \`rejected \${reason}\`;
+              },
+            );
+        };
+        export const fulfill = () => {
+          settleFirst?.(true);
+        };
+        export const reject = () => {
+          settleFirst?.(false);
+        };
+        export const finish = () => {
+          release?.();
+        };
+        export const isSettled = () => result === "" || result === "fulfilled 1" || result === "${expected}";
+      `,
+      messageEvent: (expected: string) => `
+        let event: MessageEvent<number> | undefined = undefined;
+        export const send = () => {
+          if (event !== undefined) return;
+          const channel = new MessageChannel();
+          channel.port1.onmessage = (received: MessageEvent<number>) => {
+            event = received;
+            channel.port1.close();
+          };
+          channel.port2.postMessage(1);
+        };
+        export const isSettled = () => event === undefined || String(event.data) === "${expected}";
+      `,
+      revocable: (expected: string) => `
+        let revocable: { proxy: { count: number }; revoke: () => void } | undefined = undefined;
+        let result = "";
+        export const make = () => {
+          revocable ??= Proxy.revocable({ count: 1 }, {});
+        };
+        export const revoke = () => {
+          if (revocable === undefined || result !== "") return;
+          revocable.revoke();
+          try {
+            result = String(revocable.proxy.count);
+          } catch (error) {
+            result = (error as Error).name;
+          }
+        };
+        export const isSettled = () => result === "" || result === "${expected}";
+      `,
+      fromAsync: (expected: string) => `
+        let resolveFirst: ((value: number) => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (resolveFirst !== undefined) return;
+          void Array.fromAsync([
+            new Promise<number>((resolve) => {
+              resolveFirst = resolve;
+            }),
+            2,
+          ]).then((values) => {
+            result = JSON.stringify(values);
+          });
+        };
+        export const finish = () => {
+          resolveFirst?.(1);
+        };
+        export const isSettled = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+      generatorReturn: (expected: string) => `
+        async function* numbers() {
+          yield 1;
+        }
+        let resolveFirst: ((value: number) => void) | undefined = undefined;
+        let result = "";
+        export const start = () => {
+          if (resolveFirst !== undefined) return;
+          void numbers()
+            .return(
+              new Promise<number>((resolve) => {
+                resolveFirst = resolve;
+              }),
+            )
+            .then((step) => {
+              result = JSON.stringify(step);
+            });
+        };
+        export const finish = () => {
+          resolveFirst?.(2);
+        };
+        export const isSettled = () => result === "" || result === ${JSON.stringify(expected)};
+      `,
+    };
+    const CASES = [
+      ["finally", ["start", "finish"], "1", 3],
+      ["finallyAwaiting", ["start", "reject", "finish"], "rejected 2", 6],
+      ["messageEvent", ["send"], "1", 2],
+      ["revocable", ["make", "revoke"], "TypeError", 3],
+      ["fromAsync", ["start", "finish"], "[1,2]", 3],
+      ["generatorReturn", ["start", "finish"], '{"value":2,"done":true}', 3],
+    ] as const;
+
+    it.each(CASES)("agrees with Node (%s)", async (name, steps, expected, states) => {
+      const path = join(directory, `${name}.ts`);
+      writeFileSync(path, SOURCES[name](expected));
+      expect(runStepsInNode(path, [...steps])).toEqual(
+        Array.from({ length: steps.length + 1 }, () => ({ isSettled: true })),
+      );
+      expectCounts(await checkModel(SOURCES[name](expected))).toEqual(["deadlock", states, states]);
+    });
+
+    it.each(CASES)("rejects another result (%s)", async (name, _steps, _expected, states) => {
+      expectCounts(await checkModel(SOURCES[name]("wrong"))).toEqual([
+        "invariant-violation",
+        states,
+        states,
+      ]);
+    });
+
+    it.each(CASES)(
+      "numbers the state natively as ESCanonical does (%s)",
+      async (name, _steps, expected, states) => {
+        expectCounts(await checkModel(SOURCES[name](expected), "spec.ts", "compared")).toEqual([
+          "deadlock",
+          states,
+          states,
+        ]);
+      },
+    );
+  });
+
   describe("runs the step after a job outside the job, as Node does", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
