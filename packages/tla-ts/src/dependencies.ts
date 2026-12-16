@@ -993,60 +993,125 @@ export const createDefinitionFacts = (
   const callees = localEdges.callees;
   const edgeFlags = localEdges.edgeFlags;
   const owners = localEdges.owners;
-  const sccScratch = createSccScratch(definitions.length);
-  const getEdgeLists = (isIncluded: (edge: number) => boolean): EdgeLists => {
-    const starts = new Int32Array(definitions.length + 1);
-    const targets = new Int32Array(callees.length);
-    let out = 0;
-    for (let id = 0; id < definitions.length; id++) {
-      starts[id] = out;
-      const end = edgeStarts[id + 1];
-      for (let edge = edgeStarts[id]; edge < end; edge++) {
-        if (isIncluded(edge)) targets[out++] = callees[edge];
+  const definitionCount = definitions.length;
+  const sccScratch = createSccScratch(definitionCount);
+  const readStarts = new Int32Array(definitionCount + 1);
+  const readTargets = new Int32Array(callees.length);
+  let readOut = 0;
+  let hasLevelExcluded = false;
+  let hasBoundExcluded = false;
+  for (let id = 0; id < definitionCount; id++) {
+    readStarts[id] = readOut;
+    const end = edgeStarts[id + 1];
+    for (let edge = edgeStarts[id]; edge < end; edge++) {
+      const flags = edgeFlags[edge];
+      if ((flags & OVERRIDDEN_EDGE) === 0) {
+        readTargets[readOut++] = callees[edge];
+        if ((flags & LEVEL_EDGE) === 0) hasLevelExcluded = true;
+        if ((flags & BOUND_EDGE) === 0) hasBoundExcluded = true;
       }
     }
-    starts[definitions.length] = out;
-    return { starts, targets: targets.subarray(0, out) };
-  };
-  const readEdges = getEdgeLists((edge) => (edgeFlags[edge] & OVERRIDDEN_EDGE) === 0);
+  }
+  readStarts[definitionCount] = readOut;
+  const readEdges: EdgeLists = { starts: readStarts, targets: readTargets.subarray(0, readOut) };
   const readScc = computeSccOrder(readEdges, sccScratch, false);
   const reads = closeMultiWord(local, words, readEdges, readScc, READ_MASK);
-  const levelEdges = getEdgeLists(
-    (edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | LEVEL_EDGE)) === LEVEL_EDGE,
-  );
-  const levels = closeSingleWord(
-    local,
-    words,
-    levelEdges,
-    computeSccOrder(levelEdges, sccScratch, true),
-    TEMPORAL_LEVEL_FLAGS,
-  );
-  const startupEdges = getEdgeLists(
-    (edge) => (edgeFlags[edge] & (OVERRIDDEN_EDGE | BOUND_EDGE)) === BOUND_EDGE,
-  );
-  const startup = closeSingleWord(
-    local,
-    words,
-    startupEdges,
-    computeSccOrder(startupEdges, sccScratch, true),
-    ABOVE_CONSTANT_BOUND,
-  );
+  const scratchStarts = new Int32Array(definitionCount + 1);
+  const scratchTargets = new Int32Array(callees.length);
+  let hasAnyLevel = false;
+  let hasAnyStartup = false;
+  for (let id = 0; id < definitionCount; id++) {
+    const word = local[id * words];
+    if ((word & TEMPORAL_LEVEL_FLAGS) !== 0) hasAnyLevel = true;
+    if ((word & ABOVE_CONSTANT_BOUND) !== 0) hasAnyStartup = true;
+  }
+  let levels: Uint32Array;
+  if (!hasAnyLevel) {
+    levels = new Uint32Array(definitionCount);
+  } else if (!hasLevelExcluded) {
+    levels = closeSingleWord(local, words, readEdges, readScc, TEMPORAL_LEVEL_FLAGS);
+  } else {
+    let out = 0;
+    for (let id = 0; id < definitionCount; id++) {
+      scratchStarts[id] = out;
+      const end = edgeStarts[id + 1];
+      for (let edge = edgeStarts[id]; edge < end; edge++) {
+        if ((edgeFlags[edge] & (OVERRIDDEN_EDGE | LEVEL_EDGE)) === LEVEL_EDGE) {
+          scratchTargets[out++] = callees[edge];
+        }
+      }
+    }
+    scratchStarts[definitionCount] = out;
+    const levelEdges: EdgeLists = {
+      starts: scratchStarts,
+      targets: scratchTargets.subarray(0, out),
+    };
+    levels = closeSingleWord(
+      local,
+      words,
+      levelEdges,
+      computeSccOrder(levelEdges, sccScratch, true),
+      TEMPORAL_LEVEL_FLAGS,
+    );
+  }
+  let startup: Uint32Array;
+  if (!hasAnyStartup) {
+    startup = new Uint32Array(definitionCount);
+  } else if (!hasBoundExcluded) {
+    startup = closeSingleWord(local, words, readEdges, readScc, ABOVE_CONSTANT_BOUND);
+  } else {
+    let out = 0;
+    for (let id = 0; id < definitionCount; id++) {
+      scratchStarts[id] = out;
+      const end = edgeStarts[id + 1];
+      for (let edge = edgeStarts[id]; edge < end; edge++) {
+        if ((edgeFlags[edge] & (OVERRIDDEN_EDGE | BOUND_EDGE)) === BOUND_EDGE) {
+          scratchTargets[out++] = callees[edge];
+        }
+      }
+    }
+    scratchStarts[definitionCount] = out;
+    const startupEdges: EdgeLists = {
+      starts: scratchStarts,
+      targets: scratchTargets.subarray(0, out),
+    };
+    startup = closeSingleWord(
+      local,
+      words,
+      startupEdges,
+      computeSccOrder(startupEdges, sccScratch, true),
+      ABOVE_CONSTANT_BOUND,
+    );
+  }
   let closedShown: Uint32Array;
   if (environment.substitutions.size > 0) {
     closedShown = closeSingleWord(localImpurity, words, readEdges, readScc, SHOWN_MASK);
   } else {
-    closedShown = new Uint32Array(definitions.length);
-    for (let id = 0; id < definitions.length; id++) closedShown[id] = localImpurity[id * words];
+    closedShown = new Uint32Array(definitionCount);
+    for (let id = 0; id < definitionCount; id++) closedShown[id] = localImpurity[id * words];
   }
-  const purityEdges = getEdgeLists(
-    (edge) =>
-      !isEvaluatedOnce(
-        definitions[callees[edge]],
-        reads[callees[edge] * words] | startup[callees[edge]],
-      ) ||
-      ((edgeFlags[edge] & SUBSTITUTE_EDGE) !== 0 &&
-        (closedShown[callees[edge]] & SHOWN_MASK) !== 0),
-  );
+  let purityOut = 0;
+  for (let id = 0; id < definitionCount; id++) {
+    scratchStarts[id] = purityOut;
+    const end = edgeStarts[id + 1];
+    for (let edge = edgeStarts[id]; edge < end; edge++) {
+      const calleeId = callees[edge];
+      if (
+        !isEvaluatedOnce(
+          definitions[calleeId],
+          reads[calleeId * words] | startup[calleeId],
+        ) ||
+        ((edgeFlags[edge] & SUBSTITUTE_EDGE) !== 0 && (closedShown[calleeId] & SHOWN_MASK) !== 0)
+      ) {
+        scratchTargets[purityOut++] = calleeId;
+      }
+    }
+  }
+  scratchStarts[definitionCount] = purityOut;
+  const purityEdges: EdgeLists = {
+    starts: scratchStarts,
+    targets: scratchTargets.subarray(0, purityOut),
+  };
   const purity = closeSingleWord(
     localImpurity,
     words,

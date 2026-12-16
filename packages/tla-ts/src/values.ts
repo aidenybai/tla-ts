@@ -686,17 +686,23 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
       : leftDomain.length - rightDomain.length;
   }
-  if (leftDomain !== rightDomain && !(getShape(left) > 0 && getShape(left) === getShape(right))) {
+  const leftShape = left.shape > 0 ? left.shape : getShape(left);
+  const isSameRecordShape =
+    leftShape > 0 && leftShape === (right.shape > 0 ? right.shape : getShape(right));
+  if (!isSameRecordShape && leftDomain !== rightDomain) {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
       const rightKey = rightDomain[index];
       if (typeof leftKey !== typeof rightKey) {
         return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
       }
+      if (leftKey === rightKey && typeof leftKey !== "object") continue;
       const keyComparison = isEquality
-        ? valuesEqual(leftKey, rightKey)
-          ? 0
-          : 1
+        ? typeof leftKey !== "object"
+          ? 1
+          : valuesEqual(leftKey, rightKey)
+            ? 0
+            : 1
         : compareValues(leftKey, rightKey);
       if (keyComparison === 0) continue;
       // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
@@ -704,7 +710,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
         ? keyComparison
         : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
     }
-  } else if (hasCompoundKeys(leftDomain)) {
+  } else if (!isSameRecordShape && hasCompoundKeys(leftDomain)) {
     for (let index = 0; index < leftDomain.length; index++) {
       const key = leftDomain[index];
       if (
@@ -721,15 +727,28 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
   for (let index = 0; index < leftRange.length; index++) {
     const leftValue = leftRange[index];
     const rightValue = rightRange[index];
-    // V8 can't inline the recursive compareValues here, so two numbers skip the call.
-    const valueComparison =
-      typeof leftValue === "number" && typeof rightValue === "number"
-        ? leftValue - rightValue
-        : isEquality
-          ? valuesEqual(leftValue, rightValue)
-            ? 0
-            : 1
-          : compareValues(leftValue, rightValue);
+    if (leftValue === rightValue) {
+      if (
+        typeof leftValue !== "object" ||
+        leftValue.kind === "ModelValue" ||
+        ((leftValue.kind === "Function" || leftValue.kind === "Set") &&
+          (leftValue.flags & VALUE_SELF_COMPARED) !== 0)
+      ) {
+        continue;
+      }
+      compareWithItself(leftValue, isEquality);
+      continue;
+    }
+    const leftType = typeof leftValue;
+    if (leftType === typeof rightValue && leftType !== "object") {
+      if (isEquality) return 1;
+      if (leftType === "number") return Number(leftValue) - Number(rightValue);
+    }
+    const valueComparison = isEquality
+      ? valuesEqual(leftValue, rightValue)
+        ? 0
+        : 1
+      : compareValues(leftValue, rightValue);
     if (valueComparison !== 0) return valueComparison;
   }
   return 0;
@@ -1475,7 +1494,14 @@ const normalizeCachedSet = (value: Value) => {
 
 export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left === right) {
-    compareWithItself(left, true);
+    if (
+      typeof left === "object" &&
+      left.kind !== "ModelValue" &&
+      !((left.kind === "Function" || left.kind === "Set") &&
+        (left.flags & VALUE_SELF_COMPARED) !== 0)
+    ) {
+      compareWithItself(left, true);
+    }
     return true;
   }
   if (typeof left !== "object" || typeof right !== "object") {
