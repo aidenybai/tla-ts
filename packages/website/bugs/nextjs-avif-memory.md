@@ -4,7 +4,7 @@ The optimizer's pixel budget assumes four bytes per pixel, but libheif decodes A
 
 ## The bug
 
-`experimental.imgOptMaxInputPixels` defaults to sharp's 268,402,689 pixels and is passed straight to `limitInputPixels` (`server/image-optimizer/sharp.ts:85`). That number is an *area* cap that implicitly assumes about four bytes per source pixel — roughly 1 GB worst case.
+`experimental.imgOptMaxInputPixels` defaults to sharp's 268,402,689 pixels and is passed straight to `limitInputPixels` (`server/image-optimizer/sharp.ts:85`). That number is an _area_ cap that implicitly assumes about four bytes per source pixel — roughly 1 GB worst case.
 
 `VipsForeignLoadHeif` decodes a full AVIF raster before the resize, and this build spends 23–34 bytes of memory per source pixel doing it. `w=48` does not help: there is no shrink-on-load for HEIF here.
 

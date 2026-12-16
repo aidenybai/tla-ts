@@ -7,7 +7,8 @@ The image optimizer fetches the upstream URL with no cookies and caches the byte
 `/_next/image?url=/api/avatar&w=64&q=75` describes one image, not one viewer. The optimizer resolves it by calling `fetchExternalImage(href, …)`, which requests the upstream with
 
 ```ts
-headers: {}
+headers: {
+}
 ```
 
 (`server/image-optimizer.ts:1014`). No `Cookie`, no `Authorization`. The result is stored in an entry keyed on `(href, width, quality, mimeType)` — `href` only, no user dimension — and the TTL is `Math.max(minimumCacheTTL, getMaxAge(upstream))` (`server/image-optimizer/transform.ts:131`), so an upstream that says `private, no-store` still gets the 4 hour floor.

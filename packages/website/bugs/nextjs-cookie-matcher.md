@@ -8,8 +8,8 @@ A Proxy matcher can gate on a cookie value:
 
 ```ts
 export const config = {
-  matcher: [{ source: '/guarded/:path*', has: [{ type: 'cookie', key: 'auth', value: '1' }] }],
-}
+  matcher: [{ source: "/guarded/:path*", has: [{ type: "cookie", key: "auth", value: "1" }] }],
+};
 ```
 
 The condition is evaluated by `matchHas` (`shared/lib/router/utils/prepare-destination.ts`), which parses cookies through `getCookieParser` → `compiled/cookie`. That parser keeps the **first** occurrence of a name (`if (undefined == t[v])`).
@@ -33,7 +33,7 @@ Cookie: auth=1; auth=0  -> 200  x-proxy=ran    secret=DENIED
 
 The missing `x-proxy` header is the Proxy not running; `SECRET-VISIBLE` is the value `cookies()` returned. A browser produces the duplicate whenever another host under the same registrable domain sets `Domain=.example.com; Path=/` (RFC 6265 orders the longest path first), and any non-browser client can just send both.
 
-The same file already fixed this for repeated query keys (`repeatedValues: 'every-value'`, "*so that a duplicate can't skip the Proxy for a handler that reads a different value*"). The cookie branch kept the single-value path.
+The same file already fixed this for repeated query keys (`repeatedValues: 'every-value'`, "_so that a duplicate can't skip the Proxy for a handler that reads a different value_"). The cookie branch kept the single-value path.
 
 ## The model
 
