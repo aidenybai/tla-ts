@@ -113,6 +113,14 @@ describe("parseModule reads operators like SANY", () => {
     });
   });
 
+  it("keeps the digits and underscores before the first letter in an identifier", () => {
+    const module = parseModule("---- MODULE M ----\nF(1_A, _1x_0) == <<1_A, _1x_0>>\n====");
+    expect(module.definitions[0].body).toMatchObject({
+      kind: "Tuple",
+      elements: [{ name: "1_A" }, { name: "_1x_0" }],
+    });
+  });
+
   const INNER = "---- MODULE Inner ----\nVARIABLE x\nFoo == x\n====\nM(x) == INSTANCE Inner";
 
   it.each(["7 * -2", "7 \\div -2", "2 ^ -1", "<<1>> \\o -1"])(

@@ -431,7 +431,6 @@ const BASED_NUMBER_DIGITS = new Map([
 
 // tlapm's lexer reads only \b, \o and \h, and SANY's their capitals too.
 const matchBasedNumber = (source: string, index: number, isTlapm: boolean) => {
-  if (source.charCodeAt(index) !== CODE_BACKSLASH) return 0;
   const base = source.charAt(index + 1);
   const digits = BASED_NUMBER_DIGITS.get(isTlapm ? base : base.toLowerCase());
   if (digits === undefined) return 0;
@@ -549,11 +548,24 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
       lexer.advanceOver(1);
       continue;
     }
-    if (code === CODE_BACKSLASH && source.charCodeAt(index + 1) === CODE_STAR) {
-      lineRest.lastIndex = index;
-      lineRest.test(source);
-      lexer.index = lineRest.lastIndex;
-      continue;
+    if (code === CODE_BACKSLASH) {
+      if (source.charCodeAt(index + 1) === CODE_STAR) {
+        lineRest.lastIndex = index;
+        lineRest.test(source);
+        lexer.index = lineRest.lastIndex;
+        continue;
+      }
+      const basedLength = matchBasedNumber(source, index, isTlapm);
+      if (basedLength > 0) {
+        const numeral = source.slice(index, index + basedLength);
+        // Deviation from tlapm: int_of_string wraps based integers above 2^62 − 1 or fails.
+        lexer.pushToken(
+          "Number",
+          isTlapm ? BigInt(getBasedLiteral(numeral)).toString() : numeral,
+          basedLength,
+        );
+        continue;
+      }
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
       if (isTlapm && source[index + 2] === "{") {
@@ -654,38 +666,31 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
       });
       continue;
     }
-    const basedLength = matchBasedNumber(source, index, isTlapm);
-    if (basedLength > 0) {
-      const numeral = source.slice(index, index + basedLength);
-      // Deviation from tlapm: int_of_string wraps based integers above 2^62 − 1 or fails.
-      lexer.pushToken(
-        "Number",
-        isTlapm ? BigInt(getBasedLiteral(numeral)).toString() : numeral,
-        basedLength,
-      );
-      continue;
-    }
     if (isInClass(code, IDENTIFIER)) {
-      const wordEnd = skipClass(source, index, IDENTIFIER);
-      const word = source.slice(index, wordEnd);
-      const digitsEnd = skipClass(source, index, DIGIT);
-      if (digitsEnd === wordEnd) {
-        const fractionEnd =
-          source.charCodeAt(wordEnd) === CODE_DOT ? skipClass(source, wordEnd + 1, DIGIT) : wordEnd;
-        const isDecimal = isTlapm && fractionEnd > wordEnd + 1;
-        const number = isDecimal ? source.slice(index, fractionEnd) : word;
-        lexer.pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
+      const firstLetter = skipClass(source, index, DIGIT | UNDERSCORE);
+      if (!isInClass(source.charCodeAt(firstLetter), LETTER)) {
+        while (lexer.index < firstLetter) {
+          const start = lexer.index;
+          if (source.charCodeAt(start) === CODE_UNDERSCORE) {
+            lexer.pushToken("Operator", "_", 1);
+            continue;
+          }
+          const end = skipClass(source, start, DIGIT);
+          const fractionEnd =
+            isTlapm && source.charCodeAt(end) === CODE_DOT
+              ? skipClass(source, end + 1, DIGIT)
+              : end;
+          const isDecimal = fractionEnd > end + 1;
+          const number = source.slice(start, isDecimal ? fractionEnd : end);
+          lexer.pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
+        }
         continue;
       }
-      if (!/[A-Za-z]/.test(word)) {
-        const part = code === CODE_UNDERSCORE ? "_" : source.slice(index, digitsEnd);
-        lexer.pushToken(part === "_" ? "Operator" : "Number", part, part.length);
+      if (source.startsWith("WF_", index) || source.startsWith("SF_", index)) {
+        lexer.pushToken("Keyword", source.slice(index, index + 3), 3);
         continue;
       }
-      if (word.startsWith("WF_") || word.startsWith("SF_")) {
-        lexer.pushToken("Keyword", word.slice(0, 3), 3);
-        continue;
-      }
+      const word = source.slice(index, skipClass(source, firstLetter + 1, IDENTIFIER));
       const known = names.get(word);
       const name = known ?? word;
       if (known === undefined) names.set(word, word);
