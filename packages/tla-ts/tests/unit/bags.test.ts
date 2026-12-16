@@ -301,6 +301,10 @@ describe("the Bags module matches TLC", () => {
   it.each([
     ["((Ku1 :> 5 @@ Ka1 :> 1) \\sqsubseteq SetToBag({Kd1}))", ["success", undefined]],
     [
+      '((Ka1 :> "s") \\sqsubseteq SetToBag({Kd1}))',
+      ["error", 'Applying \\sqsubseteq to the following value,\nwhich is not a bag:\n(a_1 :> "s")'],
+    ],
+    [
       "CopiesIn(Kd1, (Ka2 :> 2 @@ Ka1 :> 1))",
       [
         "error",
