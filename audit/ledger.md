@@ -58,7 +58,14 @@ canary.21 — `matchHas` is byte-identical between them. The matcher reads the f
 `auth` and `cookies()` reads the last, so `Cookie: auth=0; auth=1` renders the page while the
 gate never runs. Evidence: `audit/repro/cookie-duplicate.txt` (`cookie.1. proxy.absent.`).
 Already published as `nextjs-cookie-matcher`; re-verified today, so it is a live vulnerability,
-not history.
+not history. The page now also carries the impact proof: a Proxy that writes the tenant into
+`x-tenant` protects the page only while the gate runs. `Cookie: tenant=acme` plus
+`x-tenant: victim` renders `tenant.[acme]` (header rewritten), while `Cookie: tenant=evil;
+tenant=acme` plus `x-tenant: victim` renders `tenant.[victim]` — the gate is skipped and the
+client's header is believed. `Cookie: tenant=acme; tenant=evil` renders `tenant.[evil]`: the
+matcher validates the first copy and `request.cookies.get` injects the last, so the Proxy can be
+bypassed without skipping it. Same output on 16.5.2 and canary.21. Evidence:
+`audit/repro/tenant-escalation.txt` (`audit/repro/tenant-escalation.sh` against `audit/lab.sh`).
 
 ## Ruled out — do not re-report
 

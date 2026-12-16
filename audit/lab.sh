@@ -7,11 +7,12 @@ LAB=${1:-/tmp/opencode/nextlab}
 PORT=${2:-3200}
 mkdir -p "$LAB/app/admin/auth" "$LAB/app/admin" "$LAB/app/api/secret" "$LAB/app/api/echo" \
   "$LAB/app/who" "$LAB/app/both" "$LAB/app/gated" "$LAB/app/deep" "$LAB/app/echo-wrap" \
-  "$LAB/app/override" "$LAB/app/boom"
+  "$LAB/app/override" "$LAB/app/boom" "$LAB/app/tenant"
 cd "$LAB"
-[ -d node_modules/next ] || npm i next@16.5.2 react@19.2.0 react-dom@19.2.0 --no-audit --no-fund
-cat > package.json <<'JSON'
-{ "name": "nextlab", "private": true, "dependencies": { "next": "16.5.2", "react": "19.2.0", "react-dom": "19.2.0" } }
+NEXT=${NEXT:-16.5.2}
+[ -d node_modules/next ] || npm i "next@$NEXT" react@19.2.0 react-dom@19.2.0 --no-audit --no-fund
+cat > package.json <<JSON
+{ "name": "nextlab", "private": true, "dependencies": { "next": "$NEXT", "react": "19.2.0", "react-dom": "19.2.0" } }
 JSON
 cat > app/layout.tsx <<'TSX'
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -100,6 +101,15 @@ export default function Boom() {
   throw new Error("boom");
 }
 TSX
+# A page that trusts the identity header the Proxy sets, for the escalation probe.
+cat > app/tenant/page.tsx <<'TSX'
+import { headers } from "next/headers";
+export const dynamic = "force-dynamic";
+export default async function Tenant() {
+  const h = await headers();
+  return <main>tenant.[{h.get("x-tenant") ?? "headers-from-client"}].</main>;
+}
+TSX
 # A Server Action that takes a FormData argument, for the part-order probe.
 cat > app/echo-wrap/page.tsx <<'TSX'
 "use client";
@@ -136,6 +146,8 @@ export function proxy(request: NextRequest) {
   headers.set("x-proxy-ran", "yes");
   headers.set("x-gate", "ran");
   headers.set("x-user", "real-user");
+  const tenant = request.cookies.get("tenant")?.value ?? "unset";
+  headers.set("x-tenant", tenant);
   return NextResponse.next({ request: { headers } });
 }
 export const config = {
@@ -144,6 +156,7 @@ export const config = {
     { source: "/api/secret", has: [{ type: "cookie", key: "toString", value: "1" }] },
     { source: "/gated", has: [{ type: "cookie", key: "role", value: "admin" }] },
     { source: "/override" },
+    { source: "/tenant", has: [{ type: "cookie", key: "tenant", value: "acme" }] },
   ],
 };
 TS
