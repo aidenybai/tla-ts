@@ -251,10 +251,19 @@ export const BugCards = (props: BugCardsProps) => (
 );
 
 const blogBugs = featuredBugs.slice(0, 5);
+const TOP_BUG_SLUGS = ["nextjs-cookie-matcher", "nextjs-image-cache", "vite-css-import-fs-bypass"];
+const topBugs = TOP_BUG_SLUGS.flatMap((slug) => featuredBugs.filter((bug) => bug.slug === slug));
 
 export const FoundBugs = () => (
   <>
     <BugCards bugs={blogBugs} />
     <BugsLink count={featuredBugs.length + npmBugCount - blogBugs.length} />
+  </>
+);
+
+export const TopBugs = () => (
+  <>
+    <BugCards bugs={topBugs} />
+    <BugsLink count={featuredBugs.length + npmBugCount - topBugs.length} />
   </>
 );
