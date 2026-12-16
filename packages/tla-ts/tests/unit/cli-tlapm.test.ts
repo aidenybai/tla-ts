@@ -365,6 +365,29 @@ describe("tlapm shares its cache with tlapm", () => {
     );
   });
 
+  it("rejects old results that erased a pragma from the claim, assumptions, set or tuple", () => {
+    const directory = copyFixtures("tlapm-cli");
+    const cache = join(directory, ".tlacache/Test.tlaps");
+    mkdirSync(cache, { recursive: true });
+    cpSync(join(directory, "Pragmas.fingerprints"), join(cache, "fingerprints"));
+    writeFileSync(
+      join(directory, "Test.tla"),
+      '---- MODULE Test ----\nM == TRUE (*{ by (prover:"zenon") }*)\nTHEOREM FALSE BY M\nTHEOREM TRUE \\in {} OBVIOUS\nTHEOREM <<TRUE>> = <<>> OBVIOUS\nTHEOREM M OBVIOUS\n====\n',
+    );
+    const args = ["--threads", "1", "--toolbox", "0", "0", "--method", "zenon", "Test.tla"];
+    const result = runTlapmIn(directory, args);
+    expect(result.stderr.match(/^@!!status:(?:proved|failed|trivial)$/gm)).toEqual([
+      "@!!status:failed",
+      "@!!status:trivial",
+      "@!!status:failed",
+      "@!!status:failed",
+      "@!!status:proved",
+    ]);
+    expect(result.stderr).not.toContain("@!!already:true\n");
+    const repeated = runTlapmIn(directory, args);
+    expect(repeated.stderr.match(/^@!!already:true$/gm)).toHaveLength(5);
+  });
+
   it("reuses what tlapm concluded", () => {
     const result = runTlapmIn(copyWithCache(), [
       "--threads",

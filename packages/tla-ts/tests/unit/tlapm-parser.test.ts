@@ -114,6 +114,30 @@ describe("tlapm reaches a tab while looking ahead", () => {
 });
 
 describe("tlapm proof reuse", () => {
+  it("checks the arguments of a pragma even after proving another application", () => {
+    const directory = writeModule(
+      "Test",
+      '---- MODULE Test ----\nP(x) == TRUE (*{ by (prover:"zenon") }*)\nTHEOREM P(1) OBVIOUS\nTHEOREM P(P(TRUE, FALSE)) OBVIOUS\n====\n',
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("Arity mismatch");
+  });
+
+  it("rechecks the claim when a cited prover directive stops assuming FALSE", () => {
+    const source =
+      '---- MODULE Test ----\nM == FALSE (*{ by (prover:"zenon") }*)\nTHEOREM FALSE BY M\n====\n';
+    const directory = writeModule("Test", source);
+    const args = [...PROVE, "Test.tla"];
+    const first = runTlapmIn(directory, args);
+    expect(first.stderr).toContain("@!!status:proved\n@!!prover:zenon\n");
+    writeFileSync(join(directory, "Test.tla"), source.replace("M == FALSE", "M == TRUE"));
+    const second = runTlapmIn(directory, args);
+    expect(second.stderr).toContain("@!!status:failed\n@!!prover:zenon\n");
+    expect(second.stderr).toContain("@!!status:trivial\n");
+    expect(second.stderr).not.toContain("@!!already:true\n");
+  });
+
   it("rechecks a theorem when it uses a different LET definition", () => {
     const directory = writeModule(
       "Test",

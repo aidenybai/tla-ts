@@ -96,7 +96,6 @@ type Ident =
   | { kind: "HypIndex"; index: number }
   | { kind: "Var" }
   | { kind: "VarIndex"; index: number }
-  | { kind: "Pragma" }
   | { kind: "None" };
 
 const OCAML_ESCAPES: Record<number, string> = {
@@ -139,7 +138,15 @@ const quoteString = (value: string) => {
   return `${result}"`;
 };
 
-const getFingerprintText = (sequent: Sequent) => {
+const isMethodArgument = (argument: Expr) => argument.kind === "Num" || argument.kind === "String";
+
+interface ProofFingerprint {
+  key: string;
+  legacyResults: "all" | "failures" | "none";
+}
+
+export const getFingerprint = (sequent: Sequent): ProofFingerprint => {
+  let legacyResults: ProofFingerprint["legacyResults"] = "all";
   const stack: Ident[] = [];
   let nextHyp = 1;
   let nextVariable = 1;
@@ -168,7 +175,11 @@ const getFingerprintText = (sequent: Sequent) => {
     throw new TlapmBugError();
   };
   const printList = (items: Expr[]) => {
-    if (items.length === 0) return "";
+    // tlapm prints a singleton pragma like an empty list.
+    if (items.length === 0) {
+      legacyResults = "none";
+      return "";
+    }
     let result = printExpr(items[0]);
     for (let index = 1; index < items.length; index++) {
       result += `,${printExpr(items[index])}`;
@@ -227,8 +238,6 @@ const getFingerprintText = (sequent: Sequent) => {
             return `$HYP(${ident.index})`;
           case "VarIndex":
             return `$PRM(${ident.index})`;
-          case "Pragma":
-            return "";
         }
       }
       case "Opaque":
@@ -242,11 +251,8 @@ const getFingerprintText = (sequent: Sequent) => {
       case "Sequent":
         // Deviation from tlapm: Nested sequents share the outer scope and its numbering.
         return `$Sequent(${printSequent(expression.sequent)})`;
-      case "Apply": {
-        const operator = expression.operator;
-        if (operator.kind === "Ix" && getEntry(operator.index).kind === "Pragma") return "";
-        return `$OpApp(${printExpr(operator)};${printList(expression.args)})`;
-      }
+      case "Apply":
+        return `$OpApp(${printExpr(expression.operator)};${printList(expression.args)})`;
       case "With":
       case "Parens":
         return printExpr(expression.expression);
@@ -339,6 +345,7 @@ const getFingerprintText = (sequent: Sequent) => {
       case "Fair":
         return `$Fair(${FAIRNESS[expression.fairness]},${printExpr(expression.subscript)},${printExpr(expression.action)})`;
       case "Case": {
+        if (!expression.other) legacyResults = "none";
         let armsText = "";
         for (let index = 0; index < expression.arms.length; index++) {
           const arm = expression.arms[index];
@@ -356,6 +363,24 @@ const getFingerprintText = (sequent: Sequent) => {
       case "Bang":
         throw new TlapmBugError();
     }
+  };
+
+  // Deviation from tlapm: Only a standalone TRUE pragma can be erased without changing a claim.
+  const printAssertion = (context: Sequent["context"], index: number, expression: Expr) => {
+    const operator = expression.kind === "Apply" ? expression.operator : expression;
+    if (operator.kind !== "Ix") return printExpr(expression);
+    const cited = context[index - operator.index];
+    if (cited?.kind !== "Defn" || cited.definition.kind !== "Bpragma") return printExpr(expression);
+    const body = cited.definition.body;
+    const value =
+      expression.kind !== "Apply"
+        ? body
+        : body.kind === "Lambda" &&
+            expression.args.length === body.params.length &&
+            expression.args.every(isMethodArgument)
+          ? body.body
+          : undefined;
+    return value?.kind === "Internal" && value.builtin === "TRUE" ? "" : printExpr(expression);
   };
 
   const printSequent = (inner: Sequent): string => {
@@ -376,7 +401,6 @@ const getFingerprintText = (sequent: Sequent) => {
         case "Defn": {
           const definition = hyp.definition;
           if (definition.kind === "Recursive") stack.push({ kind: "Hyp", label: "CON" });
-          else if (definition.kind === "Bpragma") stack.push({ kind: "Pragma" });
           else if (definition.kind === "Instance") throw new TlapmBugError();
           else stack.push({ kind: "Hyp", label: "HYP" });
           break;
@@ -388,7 +412,9 @@ const getFingerprintText = (sequent: Sequent) => {
           break;
       }
     }
-    const parts: string[] = [`$Goal(${printExpr(inner.active)})`];
+    const goal = printAssertion(context, context.length, inner.active);
+    const parts: string[] = [`$Goal(${goal})`];
+    if (goal === "") legacyResults = "none";
     let scopes: (Scope | undefined)[] | undefined;
     const getScope = (limit: number) => {
       if (scopes === undefined) {
@@ -419,9 +445,13 @@ const getFingerprintText = (sequent: Sequent) => {
           break;
         case "Defn": {
           const definition = hyp.definition;
-          if (definition.kind !== "Operator" || entry.kind !== "HypIndex") break;
+          if (
+            entry.kind !== "HypIndex" ||
+            (definition.kind !== "Operator" && definition.kind !== "Bpragma")
+          )
+            break;
           parts.push(
-            hyp.visibility === "Hidden"
+            hyp.visibility === "Hidden" && definition.kind === "Operator"
               ? `$Def(${entry.index},${isConstantDefinition(definition.body, () => getScope(index)) ? 0 : 3})`
               : `$Def(${entry.index};${printExpr(definition.body)})`,
           );
@@ -429,7 +459,10 @@ const getFingerprintText = (sequent: Sequent) => {
         }
         case "Fact": {
           if (hyp.visibility === "Hidden") break;
-          parts.push(`$Fact(${printExpr(hyp.expression)},${hyp.time.toLowerCase()})`);
+          const fact = printAssertion(context, index, hyp.expression);
+          if (fact === "" && goal !== BUILTIN_LABELS.TRUE && legacyResults === "all")
+            legacyResults = "failures";
+          parts.push(`$Fact(${fact},${hyp.time.toLowerCase()})`);
           break;
         }
       }
@@ -437,7 +470,6 @@ const getFingerprintText = (sequent: Sequent) => {
     return parts.join("");
   };
 
-  return printSequent(sequent);
+  const key = getMd5(printSequent(sequent));
+  return { key, legacyResults };
 };
-
-export const getFingerprint = (sequent: Sequent) => getMd5(getFingerprintText(sequent));

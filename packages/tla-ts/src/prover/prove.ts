@@ -87,7 +87,7 @@ export type ProofAttempt =
   // Cooper's method, which tlapm warns it no longer has.
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
   | { kind: "skipped"; method: Method; reason: string }
-  | { kind: "stored"; method: Method; isProved: boolean; reason?: string }
+  | { kind: "stored"; method: Method; isLegacy: boolean; isProved: boolean; reason?: string }
   | { kind: "reused"; method: Method; isProved: boolean; reason?: string; shipped?: string };
 
 interface ProofResult {
@@ -321,7 +321,7 @@ export const encodeForBackend = (
     obligation,
     sequent,
     getShipped: () => shipFirstOrder(sequent, DEFAULT_SETTINGS),
-    fingerprint: getFingerprint(obligation.sequent),
+    fingerprint: getFingerprint(obligation.sequent).key,
     method,
     session,
     name: getTemporaryName(),
@@ -362,8 +362,8 @@ const proveWithBackends = async (
     })),
   };
   const fingerprint = getFingerprint(obligation.sequent);
-  const earlier = run.lastByFingerprint.get(fingerprint);
-  run.lastByFingerprint.set(fingerprint, index);
+  const earlier = run.lastByFingerprint.get(fingerprint.key);
+  run.lastByFingerprint.set(fingerprint.key, index);
   await (earlier === undefined ? undefined : run.running.get(earlier));
   const attempts: ProofAttempt[] = [];
   const failures: MethodFailure[] = [];
@@ -372,8 +372,15 @@ const proveWithBackends = async (
     attempts,
   });
   const getPrior = (method: Method) => {
-    if (!run.isFingerprinted(obligation)) run.results.delete(fingerprint);
-    const prior = run.results.get(fingerprint)?.get(method.prover);
+    if (!run.isFingerprinted(obligation)) run.results.delete(fingerprint.key);
+    const prior = run.results.get(fingerprint.key)?.get(method.prover);
+    if (
+      prior?.kind === "stored" &&
+      prior.isLegacy &&
+      (fingerprint.legacyResults === "none" ||
+        (fingerprint.legacyResults === "failures" && prior.isProved))
+    )
+      return undefined;
     return prior?.method.tactic === method.tactic ? prior : undefined;
   };
   const reuse = (prior: ProofAttempt, shipped = "shipped" in prior ? prior.shipped : undefined) =>
@@ -387,8 +394,8 @@ const proveWithBackends = async (
   const record = (attempt: ProofAttempt) => {
     attempts.push(attempt);
     run.results.set(
-      fingerprint,
-      (run.results.get(fingerprint) ?? new Map()).set(attempt.method.prover, attempt),
+      fingerprint.key,
+      (run.results.get(fingerprint.key) ?? new Map()).set(attempt.method.prover, attempt),
     );
   };
   const recordEncodingFailure = (method: Method, error: TlaProverError) => {
@@ -448,7 +455,7 @@ const proveWithBackends = async (
   }
   const sequent = expanded;
   if (obligation.kind.kind === "Support" && isTrivial(sequent)) {
-    run.results.set(fingerprint, run.results.get(fingerprint) ?? new Map());
+    run.results.set(fingerprint.key, run.results.get(fingerprint.key) ?? new Map());
     return { obligation: { ...getObligationBase(obligation), status: "trivial" }, attempts };
   }
   let numberedSession: Promise<EncodingSession> | undefined;
@@ -528,7 +535,7 @@ const proveWithBackends = async (
             obligation,
             sequent,
             getShipped,
-            fingerprint,
+            fingerprint: fingerprint.key,
             method,
             session,
             name,

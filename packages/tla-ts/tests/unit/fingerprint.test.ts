@@ -11,9 +11,27 @@ const getFingerprints = (theorems: string[]) =>
       },
     ],
     () => undefined,
-  )[0].obligations.map((obligation) => getFingerprint(obligation.sequent));
+  )[0].obligations.map((obligation) => getFingerprint(obligation.sequent).key);
 
 describe("fingerprints match tlapm's fp_sequent", () => {
+  it.each([
+    ["P", "Q"],
+    ["~Q", "~P"],
+    ["Id(TRUE)", "Id(FALSE)"],
+    ["Id(FALSE) = FALSE", "Id(TRUE) = FALSE"],
+    ["TRUE \\in {P}", "TRUE \\in {}"],
+  ])("keeps the values of definitions with pragmas in %s and %s", (valid, invalid) => {
+    const fingerprints = getFingerprints([
+      'P == TRUE (*{ by (prover:"zenon") }*)',
+      'Q == FALSE (*{ by (prover:"zenon") }*)',
+      'Id(x) == x (*{ by (prover:"zenon") }*)',
+      `THEOREM ${valid} OBVIOUS`,
+      `THEOREM ${invalid} OBVIOUS`,
+    ]);
+    expect(fingerprints).toHaveLength(2);
+    expect(fingerprints[0]).not.toBe(fingerprints[1]);
+  });
+
   it.each([
     ["LET A == TRUE B == FALSE IN A", "LET A == TRUE B == FALSE IN B"],
     ["LET A == TRUE B == FALSE IN A", "LET B == LET A == TRUE IN FALSE IN B"],
