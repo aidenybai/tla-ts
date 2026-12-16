@@ -71,10 +71,12 @@ import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } fro
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
+  hasShownExcept,
   isActionLevel,
   isBodyVarying,
   isConstantLevel,
   isDefinitionStreamed,
+  isDefinitionTlcEval,
   isDefinitionVarying,
   isEvaluatedAtStartup,
   isExpressionImpure,
@@ -82,7 +84,6 @@ import {
   isNonconstant,
   isPureStateOperator,
   isReevaluationShown,
-  isTlcEvalReached,
   type DefinitionFacts,
 } from "./dependencies";
 import {
@@ -1416,7 +1417,7 @@ const getDefinitionEvaluator = (definition: Definition, environment: Environment
   const isInCallerContext =
     definition.kind === "Operator" &&
     definition.params.length === 0 &&
-    isTlcEvalReached(definition.body, environment);
+    isDefinitionTlcEval(definition, environment);
   const evaluator: Evaluator = isInCallerContext
     ? (context) =>
         (definitionId === undefined ? undefined : getStartupValue(definition, environment)) ??
@@ -1609,6 +1610,12 @@ const createStartupShown = (environment: Environment) => {
   const isShown = (definition: Definition): boolean => {
     const known = decided.get(definition);
     if (known !== undefined) return known;
+    const fastShown = hasShownExcept(definition, environment);
+    if (fastShown !== undefined) {
+      const result = fastShown || isImpureDefinition(definition, environment, "varying");
+      decided.set(definition, result);
+      return result;
+    }
     if (walking.has(definition)) {
       isCut = true;
       return false;
@@ -2251,16 +2258,30 @@ type TailStep =
     }
   | { kind: "Other"; evaluator: Evaluator };
 
+const EMPTY_TAIL_OPERATORS: ReadonlyMap<string, Definition> = new Map();
+
+const hasLetDefinitionNamed = (definitions: readonly Definition[], name: string) => {
+  for (let index = 0; index < definitions.length; index++) {
+    if (definitions[index].name === name) return true;
+  }
+  return false;
+};
+
 const withLetOperators = (
   operators: ReadonlyMap<string, Definition>,
   expression: Expression & { kind: "Let" },
-) =>
-  new Map([
-    ...operators,
-    ...expression.definitions
-      .filter((definition) => definition.kind === "Operator" && definition.params.length > 0)
-      .map((definition): [string, Definition] => [definition.name, definition]),
-  ]);
+): ReadonlyMap<string, Definition> => {
+  const definitions = expression.definitions;
+  let updated: Map<string, Definition> | undefined;
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
+    if (definition.kind === "Operator" && definition.params.length > 0) {
+      updated ??= new Map(operators);
+      updated.set(definition.name, definition);
+    }
+  }
+  return updated ?? operators;
+};
 
 const collectTailOperators = (
   expression: Expression,
@@ -2283,7 +2304,7 @@ const collectTailOperators = (
     return;
   }
   if (expression.kind === "Let") {
-    if (expression.definitions.some((definition) => definition.name === name)) return;
+    if (hasLetDefinitionNamed(expression.definitions, name)) return;
     collectTailOperators(
       expression.body,
       name,
@@ -2293,7 +2314,8 @@ const collectTailOperators = (
     );
     return;
   }
-  const operator = expression.kind === "Apply" ? operators.get(expression.operator) : undefined;
+  if (operators.size === 0 || expression.kind !== "Apply") return;
+  const operator = operators.get(expression.operator);
   if (operator === undefined || visited.has(operator)) return;
   visited.add(operator);
   collectTailOperators(operator.body, name, operators, collected, visited);
@@ -2361,7 +2383,7 @@ const compileTailStep = (
     };
   }
   if (expression.kind === "Let") {
-    if (expression.definitions.some((definition) => definition.name === name)) return undefined;
+    if (hasLetDefinitionNamed(expression.definitions, name)) return undefined;
     const body = compileTailStep(
       expression.body,
       name,
@@ -2390,17 +2412,31 @@ const compileTailStep = (
   };
 };
 
+const EMPTY_TAIL_ENTRIES: ReadonlyMap<Definition, TailStep | undefined> = new Map();
+
 const compileTailCalls = (name: string, body: Expression, environment: Environment) => {
+  const kind = body.kind;
+  if (kind !== "If" && kind !== "Case" && kind !== "Let" && kind !== "Apply") return undefined;
   const isRuntime = isRuntimeBody(body, environment);
   const collected = new Map<Definition, ReadonlyMap<string, Definition>>();
-  collectTailOperators(body, name, new Map(), collected, new Set());
+  collectTailOperators(body, name, EMPTY_TAIL_OPERATORS, collected, new Set());
+  if (collected.size === 0) {
+    return compileTailStep(
+      body,
+      name,
+      EMPTY_TAIL_OPERATORS,
+      environment,
+      EMPTY_TAIL_ENTRIES,
+      isRuntime,
+    );
+  }
   const entries = new Map<Definition, TailStep | undefined>();
   for (const [operator, operators] of collected)
     entries.set(
       operator,
       compileTailStep(operator.body, name, operators, environment, entries, isRuntime),
     );
-  return compileTailStep(body, name, new Map(), environment, entries, isRuntime);
+  return compileTailStep(body, name, EMPTY_TAIL_OPERATORS, environment, entries, isRuntime);
 };
 
 export const isRuntimeBody = (body: Expression, environment: Environment) =>
@@ -3331,8 +3367,11 @@ export const compileArgumentScope = (
   };
 };
 
-const getInterpretedCall = (closure: Closure, environment: Environment) => {
-  const tail = compileTailCalls(closure.name, closure.body, environment);
+const getInterpretedCall = (
+  closure: Closure,
+  environment: Environment,
+  tail: TailStep | undefined = compileTailCalls(closure.name, closure.body, environment),
+) => {
   const body: Evaluator = tail
     ? (bodyContext) => evaluateTailCalls(closure, tail, bodyContext)
     : getEntryEvaluator(closure.body, environment);
@@ -3363,11 +3402,15 @@ const hasEnteredCall = (step: TailStep | undefined): boolean => {
   return step.kind === "Call" && step.entered !== undefined;
 };
 
-const isGeneratedOperator = (closure: Closure, environment: Environment) =>
+const isGeneratedOperator = (
+  closure: Closure,
+  environment: Environment,
+  tail: TailStep | undefined = compileTailCalls(closure.name, closure.body, environment),
+) =>
   isPureStateOperator(closure, environment) &&
   !environment.bodyValues.has(closure.body) &&
   !environment.boundSubstitutions.lets.has(closure.body) &&
-  !hasEnteredCall(compileTailCalls(closure.name, closure.body, environment));
+  !hasEnteredCall(tail);
 
 export const isArgumentBinding = (argument: StrictArgument): argument is ArgumentBinding =>
   typeof argument === "object" &&
@@ -3383,9 +3426,10 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
     );
   const code: OperatorCode = {
     call: (context, ...bindings) => {
-      const interpreted = getInterpretedCall(closure, environment);
+      const tail = compileTailCalls(closure.name, closure.body, environment);
+      const interpreted = getInterpretedCall(closure, environment, tail);
       code.call = (laterContext, ...laterBindings) => {
-        const generated = isGeneratedOperator(closure, environment)
+        const generated = isGeneratedOperator(closure, environment, tail)
           ? environment.compiler.generateOperator(closure, environment)
           : undefined;
         code.isInterpreted = generated === undefined;

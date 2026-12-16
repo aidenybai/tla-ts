@@ -8,7 +8,7 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import { isPureStateOperator, isTlcEvalReached } from "./dependencies";
+import { isDefinitionTlcEval, isPureStateOperator, isTlcEvalReached } from "./dependencies";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -112,6 +112,7 @@ interface Generator {
   helpers: string[];
   counter: number;
   hasEmptied: boolean;
+  hasTlcEval: boolean;
   isUnsupported: boolean;
   inlined: Expression[];
 }
@@ -279,7 +280,8 @@ const getFreeNames = (expression: Expression, names = new Set<string>()) => {
 const getDelegateContext = (generator: Generator, expression: Expression, frame: Frame) => {
   if (frame.locals.size === 0 && !frame.isDetached) return frame.context;
   // TLC caches a constant TLCEval only where no name is bound, so a delegate that reaches one sees every local.
-  const isEveryLocalCaptured = isTlcEvalReached(expression, generator.environment);
+  const isEveryLocalCaptured =
+    generator.hasTlcEval && isTlcEvalReached(expression, generator.environment);
   const freeNames = getFreeNames(expression);
   const isCaptured = (entry: [string, unknown]) => isEveryLocalCaptured || freeNames.has(entry[0]);
   const captured = [...frame.locals].filter(isCaptured);
@@ -985,7 +987,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
         frame.isDetached &&
         global?.kind === "Definition" &&
         getCalledBody(expression, global.definition.body, generator.environment) === undefined &&
-        !isTlcEvalReached(expression, generator.environment)
+        !isDefinitionTlcEval(global.definition, generator.environment)
       ) {
         return `${addReference(generator, getEvaluator(expression, generator.environment))}(${frame.context})`;
       }
@@ -1192,6 +1194,7 @@ const generateEvaluator = (
     helpers: [],
     counter: 0,
     hasEmptied: false,
+    hasTlcEval: environment.facts.hasTlcEval || isTlcEvalReached(expression, environment),
     isUnsupported: false,
     inlined: [],
   };
@@ -1407,12 +1410,17 @@ export const generateOperator = (
 ): ((context: Context, ...args: (Value | ArgumentBinding)[]) => Value) | undefined => {
   if (!OPERATOR_KINDS.has(closure.body.kind)) return undefined;
   if (!environment.isCodeGenerationAllowed) return undefined;
+  const hasTlcEval =
+    closure.definition !== undefined && !environment.bodyValues.has(closure.body)
+      ? isDefinitionTlcEval(closure.definition, environment)
+      : environment.facts.hasTlcEval || isTlcEvalReached(closure.body, environment);
   const generator: Generator = {
     environment,
     references: [],
     helpers: [],
     counter: 0,
     hasEmptied: false,
+    hasTlcEval,
     isUnsupported: false,
     inlined: [],
   };

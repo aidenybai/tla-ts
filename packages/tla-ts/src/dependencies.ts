@@ -58,6 +58,8 @@ export interface DefinitionFacts {
   ids: Map<Definition, number>;
   rows: Uint32Array;
   words: number;
+  hasTlcEval: boolean;
+  getShownExcept: (definition: Definition) => boolean | undefined;
   getLetEffects: (definition: Definition) => number | undefined;
   getReplayedDefinitions: () => readonly Definition[];
   isVaryingBody: (body: Expression) => boolean;
@@ -96,6 +98,9 @@ const TLC_EVAL = 1024;
 const REEVALUATION_SHOWN = 2048;
 const LEVEL_READ = 4096;
 const TRACE_READ = 8192;
+const HAS_EXCEPT = 16384;
+const HAS_EXCEPT_READY = 32768;
+const SHOWN_EXCEPT_MASK = HAS_EXCEPT | REPEATED_EFFECT | RANDOM;
 
 const PARAMETER_REACH = 1;
 const EFFECT_REACH = 2;
@@ -173,6 +178,7 @@ const collectLocalFacts = (
   lets?: LetColumns,
 ) => {
   const row = new Uint32Array(words);
+  row[0] = HAS_EXCEPT_READY;
   const names: string[] = [];
   const callees: Definition[] = [];
   const edgeFlags: number[] = [];
@@ -198,6 +204,7 @@ const collectLocalFacts = (
     substitutes: ReadonlyMap<string, Substitute> | undefined,
   ) => {
     const kind = node.kind;
+    if (kind === "Except") row[0] |= HAS_EXCEPT;
     if (kind === "Selection") {
       const seen = contexts.get(node.expression) ?? 0;
       const context = isLevelCounted ? (isOperatorArgument ? 1 : 2) : isOperatorArgument ? 4 : 8;
@@ -465,6 +472,7 @@ const readPreparedFacts = (
   environment: DefinitionNames,
   lets: LetColumns,
   addEdge: (callee: Definition, flags: number, owner: number) => void,
+  addReplacedEdge?: (callee: Definition) => void,
 ) => {
   const base = lets.parents.length;
   const letParents = prepared.letParents;
@@ -483,7 +491,13 @@ const readPreparedFacts = (
     const name = names[index];
     const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
     const callee = getAnalyzedDefinition(environment, target);
-    if (callee === undefined) continue;
+    if (callee === undefined) {
+      if (addReplacedEdge !== undefined) {
+        const replaced = environment.replacedDefinitions.get(target);
+        if (replaced !== undefined) addReplacedEdge(replaced);
+      }
+      continue;
+    }
     const owner = owners[index];
     addEdge(
       callee,
@@ -689,6 +703,7 @@ const collectEdges = (
   words: number,
   lets: LetColumns,
   addEdge: (callee: Definition, flags: number, owner: number) => void,
+  addReplacedEdge?: (callee: Definition) => void,
 ) => {
   const facts = collectLocalFacts(
     getFactExpressions(definition, environment),
@@ -698,6 +713,15 @@ const collectEdges = (
   );
   for (let edge = 0; edge < facts.callees.length; edge++)
     addEdge(facts.callees[edge], facts.edgeFlags[edge], facts.owners[edge]);
+  if (addReplacedEdge !== undefined && facts.replacedReferences.length > 0) {
+    const hasSubstitutions = environment.substitutions.size > 0;
+    for (let index = 0; index < facts.replacedReferences.length; index++) {
+      const name = facts.replacedReferences[index].name;
+      const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+      const replaced = environment.replacedDefinitions.get(target);
+      if (replaced !== undefined) addReplacedEdge(replaced);
+    }
+  }
   return facts.row;
 };
 const READ_MASK = NONCONSTANT | READS_IMPURE;
@@ -781,6 +805,18 @@ export const createDefinitionFacts = (
     effects: shared === undefined ? [] : Array.from(shared.letEffects),
   };
   const letStarts = shared?.letStarts ?? new Int32Array(definitions.length).fill(-1);
+  const extraReplaced: Definition[] = [];
+  const extraIds = new Map<Definition, number>();
+  if (shared === undefined) {
+    for (const replaced of environment.replacedDefinitions.values()) {
+      if (!ids.has(replaced) && !extraIds.has(replaced)) {
+        extraIds.set(replaced, definitions.length + extraReplaced.length);
+        extraReplaced.push(replaced);
+      }
+    }
+  }
+  const extraCallers: number[] = [];
+  const extraTargets: number[] = [];
   const collectLocalEdges = () => {
     const letFirsts = new Int32Array(definitions.length);
     const edgeStarts = new Int32Array(definitions.length + 1);
@@ -800,9 +836,19 @@ export const createDefinitionFacts = (
       const preparedFacts = prepared.get(definition);
       const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
       if (isPrepared) letStarts[id] = lets.parents.length;
+      const addReplacedEdge =
+        extraReplaced.length === 0
+          ? undefined
+          : (callee: Definition) => {
+              const targetId = extraIds.get(callee);
+              if (targetId !== undefined) {
+                extraCallers.push(id);
+                extraTargets.push(targetId);
+              }
+            };
       const row = isPrepared
-        ? readPreparedFacts(preparedFacts, environment, lets, addEdge)
-        : collectEdges(definition, environment, words, lets, addEdge);
+        ? readPreparedFacts(preparedFacts, environment, lets, addEdge, addReplacedEdge)
+        : collectEdges(definition, environment, words, lets, addEdge, addReplacedEdge);
       local.set(row, id * words);
       localImpurity[id * words] = row[0] & PURITY_MASK;
     }
@@ -931,8 +977,139 @@ export const createDefinitionFacts = (
     return position === -1 ? undefined : letStarts[id] + position;
   };
   const getLetEffects = (definition: Definition) => {
+    if (ids.has(definition)) return undefined;
     const number = lets.numbers.get(definition) ?? getPreparedLetNumber(definition);
     return number === undefined ? undefined : lets.effects[number];
+  };
+  let hasTlcEval = false;
+  for (let id = 0; id < definitions.length; id++) {
+    if ((rows[id * words] & TLC_EVAL) !== 0) {
+      hasTlcEval = true;
+      break;
+    }
+  }
+  let shownExceptCache: Uint32Array | null | undefined;
+  const getShownExcept = (definition: Definition): boolean | undefined => {
+    if (shared !== undefined) return undefined;
+    const id = ids.get(definition);
+    if (id === undefined) return undefined;
+    if (shownExceptCache === undefined) {
+      let isEveryReady = true;
+      for (let index = 0; index < definitions.length; index++) {
+        if ((local[index * words] & HAS_EXCEPT_READY) === 0) {
+          isEveryReady = false;
+          break;
+        }
+      }
+      const totalCount = definitions.length + extraReplaced.length;
+      const extraRows = new Uint32Array(extraReplaced.length);
+      const extraEdgeCounts = new Int32Array(totalCount);
+      for (let index = 0; index < extraCallers.length; index++) {
+        extraEdgeCounts[extraCallers[index]]++;
+      }
+      const extraOutCallers: number[] = [];
+      const extraOutTargets: number[] = [];
+      const hasSubstitutions = environment.substitutions.size > 0;
+      for (let index = 0; index < extraReplaced.length && isEveryReady; index++) {
+        const replaced = extraReplaced[index];
+        const preparedFacts = prepared.get(replaced);
+        const callerId = definitions.length + index;
+        if (preparedFacts !== undefined) {
+          if ((preparedFacts.row[0] & HAS_EXCEPT_READY) === 0) {
+            isEveryReady = false;
+            break;
+          }
+          extraRows[index] = preparedFacts.row[0];
+          const names = preparedFacts.names;
+          for (let nameIndex = 0; nameIndex < names.length; nameIndex++) {
+            const name = names[nameIndex];
+            const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+            const callee =
+              environment.definitions.get(target) ?? environment.replacedDefinitions.get(target);
+            if (callee === undefined) continue;
+            const targetId = ids.get(callee) ?? extraIds.get(callee);
+            if (targetId !== undefined) {
+              extraOutCallers.push(callerId);
+              extraOutTargets.push(targetId);
+              extraEdgeCounts[callerId]++;
+            }
+          }
+        } else {
+          const collected = collectLocalFacts(
+            getFactExpressions(replaced, environment),
+            environment,
+            words,
+          );
+          extraRows[index] = collected.row[0];
+          for (let edge = 0; edge < collected.callees.length; edge++) {
+            const targetId = ids.get(collected.callees[edge]);
+            if (targetId !== undefined) {
+              extraOutCallers.push(callerId);
+              extraOutTargets.push(targetId);
+              extraEdgeCounts[callerId]++;
+            }
+          }
+          for (let edge = 0; edge < collected.replacedReferences.length; edge++) {
+            const name = collected.replacedReferences[edge].name;
+            const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+            const callee = environment.replacedDefinitions.get(target);
+            const targetId = callee === undefined ? undefined : extraIds.get(callee);
+            if (targetId !== undefined) {
+              extraOutCallers.push(callerId);
+              extraOutTargets.push(targetId);
+              extraEdgeCounts[callerId]++;
+            }
+          }
+        }
+      }
+      if (!isEveryReady) {
+        shownExceptCache = null;
+      } else {
+        const starts = new Int32Array(totalCount + 1);
+        for (let index = 0; index < totalCount; index++) {
+          const baseCount = index < definitions.length ? edgeStarts[index + 1] - edgeStarts[index] : 0;
+          starts[index + 1] = starts[index] + baseCount + extraEdgeCounts[index];
+        }
+        const targets = new Int32Array(starts[totalCount]);
+        const cursors = starts.slice(0, totalCount);
+        for (let index = 0; index < definitions.length; index++) {
+          const start = edgeStarts[index];
+          const end = edgeStarts[index + 1];
+          let cursor = cursors[index];
+          for (let edge = start; edge < end; edge++) {
+            targets[cursor++] = callees[edge];
+          }
+          cursors[index] = cursor;
+        }
+        for (let index = 0; index < extraCallers.length; index++) {
+          const caller = extraCallers[index];
+          targets[cursors[caller]++] = extraTargets[index];
+        }
+        for (let index = 0; index < extraOutCallers.length; index++) {
+          const caller = extraOutCallers[index];
+          targets[cursors[caller]++] = extraOutTargets[index];
+        }
+        const exceptLocal = new Uint32Array(totalCount);
+        for (let index = 0; index < definitions.length; index++) {
+          exceptLocal[index] = local[index * words] & SHOWN_EXCEPT_MASK;
+        }
+        for (let index = 0; index < extraReplaced.length; index++) {
+          exceptLocal[definitions.length + index] = extraRows[index] & SHOWN_EXCEPT_MASK;
+        }
+        const allEdges: EdgeLists = { starts, targets };
+        const scratch =
+          totalCount === definitions.length ? sccScratch : createSccScratch(totalCount);
+        shownExceptCache = closeSingleWord(
+          exceptLocal,
+          1,
+          allEdges,
+          computeSccOrder(allEdges, scratch, true),
+          SHOWN_EXCEPT_MASK,
+        );
+      }
+    }
+    if (shownExceptCache === null) return undefined;
+    return (shownExceptCache[id] & SHOWN_EXCEPT_MASK) !== 0;
   };
   const effects = closeSingleWord(localImpurity, words, readEdges, readScc, EFFECT_MASK);
   const varying = collectReachedBodies(definitions, assumptions, environment, {
@@ -947,6 +1124,8 @@ export const createDefinitionFacts = (
     ids,
     rows,
     words,
+    hasTlcEval,
+    getShownExcept,
     getLetEffects,
     getReplayedDefinitions: () =>
       (replayed ??= definitions.filter(
@@ -1314,6 +1493,7 @@ const EFFECT_FLAGS = {
   rethrown: REPEATED_EFFECT | RANDOM | TLC_EVAL | LEVEL_READ,
   traced: TRACE_READ,
   leveled: LEVEL_READ,
+  tlcEval: TLC_EVAL,
 };
 
 export const isExpressionImpure = (
@@ -1356,6 +1536,12 @@ export const isDefinitionStreamed = (definition: Definition, environment: Enviro
 
 export const isTlcEvalReached = (expression: Expression, environment: Environment) =>
   (getExpressionsRow([expression], environment)[0] & TLC_EVAL) !== 0;
+
+export const isDefinitionTlcEval = (definition: Definition, environment: Environment) =>
+  isImpureDefinition(definition, environment, "tlcEval");
+
+export const hasShownExcept = (definition: Definition, environment: Environment) =>
+  environment.facts.getShownExcept(definition);
 
 export const getDefinitionLevel = (definition: Definition, environment: Environment) => {
   const flags = getRow(definition, environment)[0] & TEMPORAL_LEVEL_FLAGS;

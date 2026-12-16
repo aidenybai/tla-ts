@@ -296,10 +296,17 @@ export const STREAMS_FILE = "js-tla-runtime.streams";
 
 class DecodedFacts extends Map<string, PreparedFacts> {
   readonly #holders: ReadonlyMap<string, LazyCell<PreparedFacts>>;
+  #definitions: ReadonlyMap<string, Definition> | undefined;
+  #letFree: WeakSet<object> | undefined;
 
   constructor(holders: ReadonlyMap<string, LazyCell<PreparedFacts>>) {
     super();
     this.#holders = holders;
+  }
+
+  trackLetFree(definitions: ReadonlyMap<string, Definition>, letFree: WeakSet<object>) {
+    this.#definitions = definitions;
+    this.#letFree = letFree;
   }
 
   override get size() {
@@ -311,7 +318,17 @@ class DecodedFacts extends Map<string, PreparedFacts> {
   }
 
   override get(name: string) {
-    return this.#holders.get(name)?.get();
+    const facts = this.#holders.get(name)?.get();
+    if (
+      facts !== undefined &&
+      facts.letParents.length === 0 &&
+      this.#letFree !== undefined &&
+      this.#definitions !== undefined
+    ) {
+      const definition = this.#definitions.get(name);
+      if (definition !== undefined) this.#letFree.add(definition);
+    }
+    return facts;
   }
 
   #getAll() {
@@ -410,15 +427,21 @@ const createLazyLevels = (
     },
   });
 
+const isDecodedDefinition = (value: object): value is Definition =>
+  "kind" in value && "name" in value && "body" in value;
+
 export const readPreparedModules = (
   encoded: EncodedGraph,
   oobTexts?: readonly (() => string)[],
 ): PreparedModule[] => {
   const letOwners: LetOwners = new WeakMap();
+  const letFree = new WeakSet<object>();
   const deferredObjects = new Set<object>();
   const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER, {
     onDeferred: (object, key) => {
-      if (key === "body") noteLetOwners(object as Definition, letOwners);
+      if (key === "body" && !letFree.has(object) && isDecodedDefinition(object)) {
+        noteLetOwners(object, letOwners);
+      }
     },
     deferredObjects,
   });
@@ -436,6 +459,12 @@ export const readPreparedModules = (
       prepared.facts === undefined
         ? undefined
         : new DecodedFacts(prepared.facts as ReadonlyMap<string, LazyCell<PreparedFacts>>);
+    if (facts !== undefined) {
+      facts.trackLetFree(
+        new Map(prepared.module.definitions.map((definition) => [definition.name, definition])),
+        letFree,
+      );
+    }
     const module: PreparedModule = { ...prepared, letOwners, tokens: [], levels, values, facts };
     if (oobTexts !== undefined && prepared.text.startsWith(OOB_TEXT_PREFIX)) {
       const sliceIndex = Number(prepared.text.slice(OOB_TEXT_PREFIX.length));

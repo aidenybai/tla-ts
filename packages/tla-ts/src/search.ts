@@ -34,6 +34,7 @@ import {
   type CoverageKind,
 } from "./coverage";
 import {
+  getDefinitionLevel,
   getReadVariables,
   isExpressionImpure,
   isImpureDefinition,
@@ -389,6 +390,7 @@ export const reportStartup = (
       onProgress?.({ kind: "constant-level-invariant", name });
       continue;
     }
+    if (getDefinitionLevel(definition, environment) < ACTION_LEVEL) continue;
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =
