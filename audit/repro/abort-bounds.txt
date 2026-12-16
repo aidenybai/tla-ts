@@ -1,0 +1,14 @@
+# labesc
+Next.js 16.5.2
+$ node audit/repro/abort-storm.mjs 3210 402b2e14062e811723aa3177b404187e3137f14506 800
+action: 800 hangups in 2175ms, server=up
+render: 800 hangups in 485ms, server=up
+partial: 800 hangups in 1574ms, server=up
+
+# labcanary
+Next.js 16.6.0-canary.21
+$ node audit/repro/abort-storm.mjs 3211 40074059a45a459772552e35ac35ecccacf97530e6 800
+action: 800 hangups in 2329ms, server=up
+render: 800 hangups in 603ms, server=up
+partial: 800 hangups in 1533ms, server=up
+

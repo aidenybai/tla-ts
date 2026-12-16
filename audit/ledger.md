@@ -118,7 +118,14 @@ To reach 10.0 a finding needs `S:C` with `C:I:A` all High, or `C:H/I:H/A:H` at `
 - React's own `encodeReply` emits every `_<n>_<field>` part before `0` for all six argument shapes tried (one FormData, one nested in an object, one nested two deep, two FormDatas, string-then-FormData, FormData-then-string), and `decodeReplyFromBusboy` round-trips each one. The part-order bug needs a client that reorders.
 - A client-sent `x-middleware-rewrite`, `x-middleware-next` or absolute-URL rewrite is ignored: `/who`, `/tenant` and `/override` render themselves for all three headers. Only the Proxy's own response headers move a request.
 - 39 malformed requests (empty multipart, `0` not JSON, missing and duplicate chunks, `$@` cycles, wrong content types, chunk extensions, oversized paths, 2000 cookies, bare LF, pipelined requests) leave the server answering `/who` after every case: no crash, no wedge. Two report `none` only because the client stops at 3 s while the server waits for the `Content-Length` the request promised, which `/who` answers `200` for in 18 ms once the socket closes. Evidence: `audit/repro/request-bounds.txt`.
+- 4,800 clients that hang up mid-action, mid-render and mid-body (800 of each shape per version) leave the server answering `/who`: an aborted request on `next start` raises no unhandled rejection, so availability is not lost to a client that disconnects. Evidence: `audit/repro/abort-bounds.txt`.
 - 960 concurrent requests per version, half against `/tenant` with a distinct `x-tenant` per request, produce 0 cross-request mismatches on 16.5.2 and on canary.21: the per-request store does not bleed headers between concurrent renders. Evidence: `audit/repro/request-bounds.txt`.
+
+## ARTEX lanes
+
+- Task 2 `nextjs-normalization`: path normalization on `https://nextjs.org`, the class 100+ local variants already ruled out. 0 findings after 1.4M input tokens, which matches the local null.
+- Task 3 `flight-decode`: the Server Action decoder. 0 findings after 1.4M input tokens; `audit/repro/request-fuzz.mjs` and `abort-storm.mjs` reproduce the same null locally with exact bytes, so the lane is corroboration, not evidence of a gap. The brief assumed a live target exposes actions: `https://nextjs.org/` renders 0 `$ACTION_ID_` inputs, so a black-box agent has little to decode.
+- Task 4 `duplicate-cookie-wild`: the finding on this branch, asked as a black-box question against live Next sites (`cal.com`, `turbo.build`, `clerk.com`, `prisma.io`, `payloadcms.com`, `nextjs.org/docs`): does any page change when a cookie name appears twice? A hit there would show the 9.1 in the wild rather than in the lab.
 
 ## Verification of this branch
 
