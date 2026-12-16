@@ -1212,21 +1212,35 @@ const createGenerator = (
   inlined: [],
 });
 
+const GENERATED_HELPERS = createGeneratedHelpers();
+const GENERATED_HELPER_NAMES = Object.keys(GENERATED_HELPERS);
+const GENERATED_HELPER_PARAM_STRING = GENERATED_HELPER_NAMES.join(",");
+const GENERATED_HELPER_VALUES = Object.values(GENERATED_HELPERS);
+
 const createGeneratedFunction = (
   generator: Generator,
   body: string,
   signature?: string[],
 ): OperatorCode["strict"] | undefined => {
-  const generatedHelpers = createGeneratedHelpers();
   if (signature !== undefined && generator.isUnsupported) return undefined;
-  const helperNames = Object.keys(generatedHelpers);
-  if (helperNames.length + generator.references.length > MAX_PARAMETERS) return undefined;
-  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
-  const parameters =
-    signature === undefined ? "" : signature.map((parameter) => `, ${parameter}`).join("");
-  const source = `${generator.helpers.join("\n")}\nreturn (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
-  const factory = new Function(...helperNames, ...referenceNames, source);
-  return factory(...Object.values(generatedHelpers), ...generator.references);
+  const referenceCount = generator.references.length;
+  if (GENERATED_HELPER_NAMES.length + referenceCount > MAX_PARAMETERS) return undefined;
+  let paramList = GENERATED_HELPER_PARAM_STRING;
+  for (let index = 0; index < referenceCount; index++) {
+    paramList += `,reference${index}`;
+  }
+  let parameters = "";
+  if (signature !== undefined) {
+    for (let index = 0; index < signature.length; index++) {
+      parameters += `, ${signature[index]}`;
+    }
+  }
+  const helpersSource = generator.helpers.length > 0 ? `${generator.helpers.join("\n")}\n` : "";
+  const source = `${helpersSource}return (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
+  const factory = new Function(paramList, source);
+  return referenceCount === 0
+    ? factory.apply(undefined, GENERATED_HELPER_VALUES)
+    : factory.apply(undefined, [...GENERATED_HELPER_VALUES, ...generator.references]);
 };
 
 const generateEvaluator = (
