@@ -2208,5 +2208,20 @@
     "name": "nanoid-hangs-on-a-wide-alphabet",
     "repository": "https://github.com/ai/nanoid.git",
     "commit": "ca08cb09b1ef3f1a87373f9fc0ebe5d132326e38"
+  },
+  {
+    "name": "readdirp-alwaysstat-skips-the-recursive-symlink-check",
+    "repository": "https://github.com/paulmillr/readdirp.git",
+    "commit": "5dba3694a1de891ea6edb0301240326f8f8c81f1"
+  },
+  {
+    "name": "readdirp-recursive-symlink-check-under-a-symlinked-root",
+    "repository": "https://github.com/paulmillr/readdirp.git",
+    "commit": "5dba3694a1de891ea6edb0301240326f8f8c81f1"
+  },
+  {
+    "name": "ulid-accepts-a-timestamp-past-the-range",
+    "repository": "https://github.com/ulid/javascript.git",
+    "commit": "11c2067821ee19e4dc787ca4e0125a025485edc6"
   }
 ]

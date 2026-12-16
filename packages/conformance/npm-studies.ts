@@ -298225,41 +298225,40 @@ index cdbfdc4..bcc2097 100644
 `,
   },
   {
-    name: "comment-json-proto-property",
-    version: "5.0.0",
-    file: "src/parse.js",
-    line: 361,
-    project: "kaelzhang/node-comment-json",
-    slug: "comment-json-proto-key",
-    title: "comment-json drops a property named __proto__ from the document it parses",
+    name: "nanoid-hangs-on-a-wide-alphabet",
+    version: "6.0.2",
+    file: "index.js",
+    line: 37,
+    project: "ai/nanoid",
+    slug: "nanoid-wide-alphabet-hang",
+    title: "a custom alphabet longer than 256 symbols never returns an id",
     summary:
-      "parse_object stores each property with obj[name] = value, so the name __proto__ reaches the prototype setter on Object.prototype instead of adding a key. A primitive value is discarded and an object value becomes the prototype of the returned document, so the property is missing from the result and stringify writes the document back without it. No CVE covers 5.0.0.",
+      "customRandom rejects every byte that is not below a multiple of the alphabet length, and that multiple is 0 when the alphabet holds more than 256 symbols and NaN when it holds none, so the draw size becomes Infinity or NaN and the filling loop can never accept a symbol. customAlphabet hands any alphabet above 256 symbols to customRandom, and the test suite advertises that case as supported while only checking size 0, which returns before the loop. An empty alphabet is the same fault one branch over and freezes the caller just as hard. No CVE covers 6.0.2.",
     example:
-      'parse(\'{"__proto__": 1, "a": 2}\') returns an object whose only key is a, and stringify of that object returns \'{"a":2}\'. parse(\'{"__proto__": {"x": 1}}\') returns an object with no own keys whose prototype is the parsed object. After the patch both results keep __proto__ as an own property, and stringify returns \'{"__proto__":1,"a":2}\' and \'{"__proto__":{"x":1}}\'.',
+      'import { customAlphabet } from "nanoid"\n\nconst id = customAlphabet("abcdefghijklmnopqrstuvwxyz0123456789".repeat(8))()\n// never returns, the process spins on one zero length draw\n\ncustomAlphabet("")()\n// also never returns, and asks the random source for NaN bytes forever',
     cause:
-      "parse_object creates the result with {} and assigns each parsed property with obj[name] = transform(name, walk()). Object.prototype defines __proto__ as an accessor, so that assignment sets the prototype when the value is an object and does nothing when the value is a primitive. Object.defineProperty writes an own data property instead, which is what JSON.parse does.",
-    action: "ParseProtoKey()",
+      "customRandom computes safeByteCutoff as 256 minus 256 modulo the alphabet length and then asks for Math.ceil((1.6 * 256 * size) / safeByteCutoff) bytes. A length above 256 leaves a remainder of 256, so the cutoff is 0 and the size is Infinity, and random turns Infinity into a zero byte buffer while the inner loop counts down from Infinity. A length of 0 makes the cutoff and the size NaN, the inner loop skips, and the outer loop redraws zero bytes forever. customAlphabet routes an empty alphabet and any alphabet above 256 symbols straight to this function.",
+    action: "SampleWideAlphabet()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "KeepsProtoKey",
+    invariant: "WideAlphabetAlwaysReturns",
     property:
-      "parse returns every property of the document as an own property of the result, including one named __proto__, and stringify writes each of them back.",
+      "A generator built from any alphabet returns an id of the requested size, and an alphabet that cannot produce one is refused, whatever the alphabet length is.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE
 
-State 2: <ParseProtoKey>
+State 2: <SampleWideAlphabet>
 /\ tested = TRUE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE`,
     states: 2,
     bundle: "node",
-    entry: "src/index.js",
-    dependencies: ["array-timsort@1.0.3", "esprima@4.0.1"],
+    entry: "index.js",
     model: `import { outputs } from "./outputs.ts";
 
 let tested = false;
@@ -298267,77 +298266,611 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const ParseProtoKey = () => {
+export const SampleWideAlphabet = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const KeepsProtoKey = () =>
+export const WideAlphabetAlwaysReturns = () =>
   !tested || (!leaked && fixed && controls);
 `,
-    record: `import * as namespace from './module.js';
+    record: `import { customAlphabet, customRandom, nanoid, random, urlAlphabet } from './module.js'
 
-const commentJson = namespace.parse ? namespace : namespace.default;
+// random turns a non-finite size into a zero length buffer, so this watchdog
+// hands the generator the same bytes it would get, counts the draws and the
+// indexed reads, and stops the run once nothing can be accepted.
+const LIMIT = 1000
 
-const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-const isPlain = (object) => Object.getPrototypeOf(object) === Object.prototype;
+const watch = (alphabet, size) => {
+  let calls = 0
+  let reads = 0
+  const getRandom = (n) => {
+    calls += 1
+    if (calls + reads > LIMIT) throw new RangeError('no progress')
+    const bytes = random(n)
+    return new Proxy(bytes, {
+      get(target, key) {
+        reads += 1
+        if (calls + reads > LIMIT) throw new RangeError('no progress')
+        return target[key]
+      }
+    })
+  }
+  try {
+    const id = customRandom(alphabet, size, getRandom)()
+    return { id: id, calls: calls, reads: reads }
+  } catch (error) {
+    return { error: error.message, calls: calls, reads: reads }
+  }
+}
 
-const scalar = commentJson.parse('{"__proto__": 1, "a": 2}');
-const nested = commentJson.parse('{"__proto__": {"x": 1}}');
-const inner = commentJson.parse('{"o": {"__proto__": 1}}');
+const wide = 'abcdefghijklmnopqrstuvwxyz0123456789'.repeat(8) + '+-*/'
+const wideResult = watch(wide, 5)
+const emptyResult = watch('', 5)
 
-const leaked =
-	!hasOwn(scalar, '__proto__') ||
-	scalar['__proto__'] !== 1 ||
-	!hasOwn(nested, '__proto__') ||
-	nested.x !== undefined ||
-	!hasOwn(inner.o, '__proto__');
+const wideId = typeof wideResult.id === 'string' ? wideResult.id : ''
+const wideSpins = wideResult.error === 'no progress'
+const emptySpins = emptyResult.error === 'no progress'
 
-const fixed =
-	hasOwn(scalar, '__proto__') &&
-	scalar['__proto__'] === 1 &&
-	isPlain(scalar) &&
-	Object.keys(scalar).length === 2 &&
-	JSON.stringify(scalar) === '{"__proto__":1,"a":2}' &&
-	hasOwn(nested, '__proto__') &&
-	nested['__proto__'].x === 1 &&
-	nested.x === undefined &&
-	isPlain(nested) &&
-	JSON.stringify(nested) === '{"__proto__":{"x":1}}' &&
-	hasOwn(inner.o, '__proto__') &&
-	inner.o['__proto__'] === 1 &&
-	commentJson.stringify(scalar, null, 2) === '{\\n  "__proto__": 1,\\n  "a": 2\\n}';
+const fakeRandom = (size) => {
+  let sequence = [2, 255, 3, 7, 7, 7, 7, 7, 0, 1]
+  let bytes = []
+  for (let i = 0; i < size; i += sequence.length) {
+    bytes = bytes.concat(sequence.slice(0, size - i))
+  }
+  return bytes
+}
+
+const defaultId = nanoid()
+const largeId = nanoid(1000)
 
 const controls =
-	JSON.stringify(commentJson.parse('{"a": 1, "b": [1, 2]}')) === '{"a":1,"b":[1,2]}' &&
-	isPlain(commentJson.parse('{"a": 1}')) &&
-	hasOwn(commentJson.parse('{"constructor": 1}'), 'constructor') &&
-	commentJson.parse('{"a": 1, "a": 2}').a === 2 &&
-	commentJson.stringify(commentJson.parse('{\\n  // keep\\n  "a": 1\\n}'), null, 2) === '{\\n  // keep\\n  "a": 1\\n}' &&
-	commentJson.stringify(commentJson.parse('{"q": "a\\\\"b"}')) === '{"q":"a\\\\"b"}';
+  defaultId.length === 21 &&
+  [...defaultId].every((char) => urlAlphabet.includes(char)) &&
+  nanoid(0) === '' &&
+  largeId.length === 1000 &&
+  customAlphabet('abcde', 4)().length === 4 &&
+  [...customAlphabet('abcde', 4)()].every((char) => 'abcde'.includes(char)) &&
+  customAlphabet('a'.repeat(256))() === 'a'.repeat(21) &&
+  customAlphabet('абв', 8)().length === 8 &&
+  customRandom('abcde', 4, fakeRandom)() === 'cccc' &&
+  customRandom('abcd', 4, fakeRandom)() === 'dddc' &&
+  customRandom('abc', 5, (size) => new Uint8Array(size))(0) === ''
 
-console.log(JSON.stringify({ leaked, fixed, controls }));
+const leaked = wideSpins || emptySpins
+const fixed =
+  !wideSpins &&
+  !emptySpins &&
+  wideId.length === 5 &&
+  [...wideId].every((char) => wide.includes(char))
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }))
 `,
-    patch: `diff --git a/src/parse.js b/src/parse.js
-index 00c50cb..10921af 100644
---- a/src/parse.js
-+++ b/src/parse.js
-@@ -358,7 +358,12 @@ const parse_object = () => {
-     next()
-     parse_comments(PREFIX_AFTER_COLON)
+    patch: `diff --git a/index.js b/index.js
+index c3b67ba..09029ee 100644
+--- a/index.js
++++ b/index.js
+@@ -24,6 +24,34 @@ export function random(bytes) {
+ }
  
--    obj[name] = transform(name, walk())
-+    const value = transform(name, walk())
-+    if (name === '__proto__') {
-+      Object.defineProperty(obj, name, {value, writable: true, enumerable: true, configurable: true})
-+    } else {
-+      obj[name] = value
+ export function customRandom(alphabet, defaultSize, getRandom) {
++  // A code unit is not a symbol, so an alphabet of multi-byte characters is
++  // split into characters first.
++  let chars = Array.from(alphabet)
++  let alphabetLen = chars.length
++
++  // A byte cannot index an alphabet longer than 256 symbols. Two bytes give a
++  // value in 0-65535, and the cutoff keeps the distribution flat.
++  if (alphabetLen > 256) {
++    let safeValueCutoff = 65536 - (65536 % alphabetLen)
++
++    return (size = defaultSize) => {
++      size |= 0
++      if (size < 0) throw new RangeError('Wrong ID size')
++      if (size === 0) return ''
++      let id = ''
++      while (id.length < size) {
++        let bytes = getRandom(Math.ceil(2.4 * size) + 1)
++        for (let i = 0; i + 1 < bytes.length; i += 2) {
++          let value = bytes[i] * 256 + bytes[i + 1]
++          if (value < safeValueCutoff) {
++            id += chars[value % alphabetLen]
++            if (id.length >= size) return id
++          }
++        }
++      }
 +    }
-     parse_comments()
-   }
++  }
++
+   // Random bytes are 0-255. \`random % alphabet.length\` can waste
+   // that entropy by making some symbols more likely.
+   //
+@@ -34,11 +62,11 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+   // Bytes 0-254 preserve entropy evenly: each symbol gets 15 source bytes.
+   // Byte 255 would map to \`0\` again, making one symbol slightly more likely.
+   // So we reject 255.
+-  let safeByteCutoff = 256 - (256 % alphabet.length)
++  let safeByteCutoff = 256 - (256 % alphabetLen)
  
+   // Power-of-two alphabets can use \`& mask\` instead of modulo.
+   if (safeByteCutoff === 256) {
+-    let mask = alphabet.length - 1
++    let mask = alphabetLen - 1
+ 
+     return (size = defaultSize) => {
+       if (!size) return ''
+@@ -50,7 +78,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+         let i = (size |= 0)
+         while (i--) {
+           // Here, \`& mask\` is equivalent to \`% alphabet.length\`, but faster
+-          id += alphabet[bytes[i] & mask]
++          id += chars[bytes[i] & mask]
+           if (id.length >= size) return id
+         }
+       }
+@@ -59,6 +87,8 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+ 
+   return (size = defaultSize) => {
+     if (!size) return ''
++    // An empty alphabet can never accept a byte, so it must not loop.
++    if (alphabetLen === 0) throw new RangeError('Empty alphabet')
+     let id = ''
+     // Secure random calls are expensive because system calls
+     // for entropy collection take time. To avoid extra calls,
+@@ -75,7 +105,7 @@ export function customRandom(alphabet, defaultSize, getRandom) {
+         // Reject bytes >= \`safeByteCutoff\` to avoid modulo bias
+         // and give each symbol an equal chance.
+         if (bytes[i] < safeByteCutoff) {
+-          id += alphabet[bytes[i] % alphabet.length]
++          id += chars[bytes[i] % alphabetLen]
+           if (id.length >= size) return id
+         }
+       }
+`,
+  },
+  {
+    name: "readdirp-alwaysstat-skips-the-recursive-symlink-check",
+    version: "5.1.1",
+    file: "index.ts",
+    line: 189,
+    project: "paulmillr/readdirp",
+    slug: "readdirp-alwaysstat-symlink-loop",
+    title: "readdirp's alwaysStat option hides the dirent that marks a recursive symlink",
+    summary:
+      "With alwaysStat the constructor asks readdir for names instead of dirents, and the stat kept for the entry follows the link. A link to a directory then reports isDirectory, so _getEntryType returns directory before the isSymbolicLink branch, and _getSymlinkEntryType with its realpath cycle test never runs. A directory link that points at an ancestor is walked until the operating system returns ELOOP, even when the root is a fully resolved path that the default mode handles. A tree with two files returns 65 entries. lstat alone avoids it because that stat reports the link. No CVE covers 5.1.1.",
+    example:
+      "A resolved root with a.txt, an alias link to a sibling directory and a self link back to the root returns a.txt and alias/b.txt with one READDIRP_RECURSIVE_ERROR warning under the default options and under lstat. The same root read with alwaysStat returns 65 entries beginning with a.txt, self/a.txt, self/self/a.txt and only ELOOP warnings. After the patch alwaysStat returns the two entries and the RECURSIVE warning.",
+    cause:
+      "_rdOptions.withFileTypes is set to the inverse of alwaysStat, so in alwaysStat mode readdir returns bare names and the Dirent that says an entry is a symlink is discarded. The stat that fills the entry follows the link, _getEntryType sees a directory and never reaches its isSymbolicLink branch. Reading dirents in both modes and recording which entries are links lets _getEntryType send those entries through _getSymlinkEntryType before the stats, so the cycle test runs for every mode.",
+    action: "WalkWithAlwaysStat()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "RecursiveSymlinkStaysBounded",
+    property:
+      "Every option combination that lists a tree reports a directory link to an ancestor as one recursive symlink instead of walking it to the operating system limit.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WalkWithAlwaysStat>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["readdirp@5.1.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WalkWithAlwaysStat = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const RecursiveSymlinkStaysBounded = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import readdirp from './module.js'
+
+const collect = (root, options) => new Promise((resolve) => {
+  const entries = []
+  const warnings = []
+  let error = null
+  const stream = readdirp(root, options)
+  stream.on('data', (entry) => entries.push(entry.path))
+  stream.on('warn', (err) => warnings.push(err.code))
+  stream.on('error', (err) => { error = err.code })
+  stream.on('end', () => resolve({ entries: entries.sort(), warnings, error }))
+  stream.on('error', () => resolve({ entries: entries.sort(), warnings, error }))
+})
+
+const isLoopFree = (result) =>
+  result.error === null &&
+  result.entries.length === 2 &&
+  result.entries[0] === 'a.txt' &&
+  result.entries[1] === 'alias/b.txt' &&
+  result.warnings.length === 1 &&
+  result.warnings[0] === 'READDIRP_RECURSIVE_ERROR'
+
+const base = realpathSync(mkdtempSync(join(tmpdir(), 'readdirp-stat-')))
+const root = join(base, 'root')
+const sibling = join(base, 'sibling')
+mkdirSync(root)
+mkdirSync(sibling)
+writeFileSync(join(root, 'a.txt'), 'a')
+writeFileSync(join(sibling, 'b.txt'), 'b')
+symlinkSync(sibling, join(root, 'alias'), 'dir')
+symlinkSync(root, join(root, 'self'), 'dir')
+
+const plain = join(base, 'plain')
+mkdirSync(plain)
+writeFileSync(join(plain, 'c.txt'), 'c')
+
+const viaStat = await collect(root, { alwaysStat: true })
+const viaDirent = await collect(root, {})
+const viaLstat = await collect(root, { lstat: true })
+const plainStat = await collect(plain, { alwaysStat: true })
+
+const aliasRoot = join(base, 'aliasroot')
+mkdirSync(aliasRoot)
+writeFileSync(join(aliasRoot, 'a.txt'), 'a')
+symlinkSync(sibling, join(aliasRoot, 'alias'), 'dir')
+const viaAliasStat = await collect(aliasRoot, { alwaysStat: true })
+
+const controls =
+  isLoopFree(viaDirent) &&
+  isLoopFree(viaLstat) &&
+  plainStat.error === null &&
+  plainStat.entries.length === 1 &&
+  plainStat.entries[0] === 'c.txt' &&
+  plainStat.warnings.length === 0 &&
+  viaAliasStat.error === null &&
+  viaAliasStat.entries.length === 2 &&
+  viaAliasStat.entries[0] === 'a.txt' &&
+  viaAliasStat.entries[1] === 'alias/b.txt' &&
+  viaAliasStat.warnings.length === 0
+
+const leaked = !isLoopFree(viaStat)
+const fixed = isLoopFree(viaStat)
+console.log(JSON.stringify({ leaked, fixed, controls }))
+rmSync(base, { recursive: true, force: true })
+`,
+    patch: `diff --git a/index.ts b/index.ts
+--- a/index.ts
++++ b/index.ts
+@@ -148,6 +148,7 @@
+   _isDirent: boolean;
+   _statsProp: 'dirent' | 'stats';
+   _rdOptions: { encoding: 'utf8'; withFileTypes: boolean };
++  _symlinkEntries: WeakSet<EntryInfo>;
+   _fileFilter: Tester;
+   _directoryFilter: Tester;
+   _relStart: number;
+@@ -186,7 +187,8 @@
+     this._relStart = this._root.endsWith(psep) ? this._root.length : this._root.length + 1;
+     this._isDirent = !opts.alwaysStat;
+     this._statsProp = this._isDirent ? 'dirent' : 'stats';
+-    this._rdOptions = { encoding: 'utf8', withFileTypes: this._isDirent };
++    this._rdOptions = { encoding: 'utf8', withFileTypes: true };
++    this._symlinkEntries = new WeakSet();
+ 
+     // Launch stream with one parent, the root dir, whose readdir starts
+     // right away. Explore the resolved root so all parent paths stay
+@@ -295,7 +297,7 @@
+     dirent: PathOrDirent,
+     path: Path
+   ): EntryInfo | undefined | Promise<EntryInfo | undefined> {
+-    const basename = this._isDirent ? (dirent as Dirent).name : (dirent as string);
++    const basename = (dirent as Dirent).name;
+     // \`path\` is always an absolute, normalized parent dir (see _exploreDir
+     // seeding in the constructor), so a plain join is enough — resolve()
+     // would re-read cwd on every entry.
+@@ -307,6 +309,7 @@
+       entry.dirent = dirent as Dirent;
+       return entry;
+     }
++    if ((dirent as Dirent).isSymbolicLink()) this._symlinkEntries.add(entry);
+     return this._stat(fullPath).then(
+       (stats: Stats) => {
+         entry.stats = stats;
+@@ -335,6 +338,7 @@
+     if (!entry || !(this._statsProp in entry)) {
+       return '';
+     }
++    if (!this._isDirent && this._symlinkEntries.has(entry)) return this._getSymlinkEntryType(entry);
+     const stats = entry[this._statsProp]!;
+     if (stats.isFile()) return 'file';
+     if (stats.isDirectory()) return 'directory';
+`,
+  },
+  {
+    name: "readdirp-recursive-symlink-check-under-a-symlinked-root",
+    version: "5.1.1",
+    file: "index.ts",
+    line: 355,
+    project: "paulmillr/readdirp",
+    slug: "readdirp-symlink-root-loop",
+    title: "readdirp walks a recursive symlink to the loop limit when the root is a symlink",
+    summary:
+      "_getSymlinkEntryType decides whether a directory link points back at an ancestor by comparing the link path built from the root with realpath of the target. When the root itself is a symlink, or sits below one, every link path keeps the symlink spelling and the prefix test never matches, so the link is treated as an ordinary directory and walked until the operating system returns ELOOP. One file below such a link yields dozens of entries such as self/self/a.txt and only ELOOP warnings instead of one RECURSIVE warning. On macOS os.tmpdir returns a path below the /var symlink, so a plain temp root reaches it. No CVE covers 5.1.1.",
+    example:
+      "A root with a.txt, an alias link to a sibling directory and a self link back to the root, read through its real path, returns a.txt and alias/b.txt with one READDIRP_RECURSIVE_ERROR warning. The same tree read through link -> root returns 63 entries beginning with a.txt, self/a.txt, self/self/a.txt and only ELOOP warnings. After the patch the linked root returns the same two entries and the RECURSIVE warning.",
+    cause:
+      "full is _root plus a separator plus the relative path, so it carries the spelling of the root, while entryRealPath comes from realpath and carries the resolved spelling. Any symlinked component above the root, including the root itself and /var on macOS, makes full.startsWith(entryRealPath) false even when the link points at an ancestor. A link points at an ancestor of its parent when the real path of that parent lies inside the target, so the test has to compare realpath of the parent with the target instead of the logical link path.",
+    action: "WalkSymlinkedRoot()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "RecursiveSymlinkStaysBounded",
+    property:
+      "A directory link that points at an ancestor of its own parent is reported once as a recursive symlink, and a scan of a tree with a fixed number of files returns that many entries, whatever spelling the root has.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <WalkSymlinkedRoot>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: ["readdirp@5.1.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const WalkSymlinkedRoot = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const RecursiveSymlinkStaysBounded = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import readdirp from './module.js'
+
+const collect = (root, options) => new Promise((resolve) => {
+  const entries = []
+  const warnings = []
+  let error = null
+  const stream = readdirp(root, options)
+  stream.on('data', (entry) => entries.push(entry.path))
+  stream.on('warn', (err) => warnings.push(err.code))
+  stream.on('error', (err) => { error = err.code })
+  stream.on('end', () => resolve({ entries: entries.sort(), warnings, error }))
+  stream.on('error', () => resolve({ entries: entries.sort(), warnings, error }))
+})
+
+const isLoopFree = (result) =>
+  result.error === null &&
+  result.entries.length === 2 &&
+  result.entries[0] === 'a.txt' &&
+  result.entries[1] === 'alias/b.txt' &&
+  result.warnings.length === 1 &&
+  result.warnings[0] === 'READDIRP_RECURSIVE_ERROR'
+
+const base = realpathSync(mkdtempSync(join(tmpdir(), 'readdirp-link-')))
+const root = join(base, 'root')
+const sibling = join(base, 'sibling')
+mkdirSync(root)
+mkdirSync(sibling)
+writeFileSync(join(root, 'a.txt'), 'a')
+writeFileSync(join(sibling, 'b.txt'), 'b')
+symlinkSync(sibling, join(root, 'alias'), 'dir')
+symlinkSync(root, join(root, 'self'), 'dir')
+symlinkSync(root, join(base, 'link'), 'dir')
+
+const plain = join(base, 'plain')
+mkdirSync(plain)
+writeFileSync(join(plain, 'c.txt'), 'c')
+
+const viaLink = await collect(join(base, 'link'), {})
+const viaRoot = await collect(root, {})
+const viaPlain = await collect(plain, {})
+
+const controls =
+  isLoopFree(viaRoot) &&
+  viaPlain.error === null &&
+  viaPlain.entries.length === 1 &&
+  viaPlain.entries[0] === 'c.txt' &&
+  viaPlain.warnings.length === 0
+
+const leaked = !isLoopFree(viaLink)
+const fixed = isLoopFree(viaLink)
+console.log(JSON.stringify({ leaked, fixed, controls }))
+rmSync(base, { recursive: true, force: true })
+`,
+    patch: `diff --git a/index.ts b/index.ts
+--- a/index.ts
++++ b/index.ts
+@@ -15,7 +15,7 @@
+ /*! readdirp - MIT License (c) 2012-2019 Thorsten Lorenz, Paul Miller (https://paulmillr.com) */
+ import type { Dirent, Stats } from 'node:fs';
+ import { lstat, readdir, realpath, stat } from 'node:fs/promises';
+-import { join as pjoin, resolve as presolve, sep as psep } from 'node:path';
++import { join as pjoin, resolve as presolve, sep as psep, relative as prelative, isAbsolute as pisAbsolute } from 'node:path';
+ import { Readable } from 'node:stream';
+ 
+ // We can't use statSync, lstatSync, because some users may want to
+@@ -351,8 +351,16 @@
+         return 'file';
+       }
+       if (entryRealPathStats.isDirectory()) {
+-        const len = entryRealPath.length;
+-        if (full.startsWith(entryRealPath) && full[len] === psep) {
++        const parentReal = await realpath(pjoin(full, '..'));
++        const relativeParent = prelative(entryRealPath, parentReal);
++        const isAncestor =
++          relativeParent === '' ||
++          !(
++            relativeParent === '..' ||
++            relativeParent.startsWith('..' + psep) ||
++            pisAbsolute(relativeParent)
++          );
++        if (isAncestor) {
+           const recursiveError = new Error(
+             \`Circular symlink detected: "\${full}" points to "\${entryRealPath}"\`
+           );
+`,
+  },
+  {
+    name: "ulid-accepts-a-timestamp-past-the-range",
+    version: "3.0.2",
+    file: "source/ulid.ts",
+    line: 135,
+    project: "ulid/javascript",
+    slug: "ulid-isvalid-range",
+    title: "an id past the 48 bit timestamp range passes the validator",
+    summary:
+      "isValid only asks whether the string holds 26 symbols of the Crockford alphabet, so it approves the 26 character strings from 80000000000000000000000000 up to ZZZZZZZZZZZZZZZZZZZZZZZZZZ, whose timestamp is above the 48 bit maximum. The package rejects those same strings two functions over, through ULID_REGEX in ulidToUUID and through the range test in decodeTime, and its own tests check generated ids against that regex. A caller that gates an id on isValid, as the doc comment shows, stores a value that later throws in decodeTime or ulidToUUID. No CVE covers 3.0.2.",
+    example:
+      'import { decodeTime, isValid, ulidToUUID } from "ulid"\n\nconst id = "ZZZZZZZZZZZZZZZZZZZZZZZZZZ"\nisValid(id) // true, and the id goes into the database\ndecodeTime(id) // throws Malformed ULID: timestamp too large\nulidToUUID(id) // throws Invalid ULID',
+    cause:
+      "isValid checks the length and then that each symbol is in ENCODING, which holds 32 symbols, but the first of the ten time symbols carries three bits that do not fit, so its index must stay at 7 or below. ULID_REGEX in source/constants.ts encodes that bound and the rest of the alphabet, and ulidToUUID already relies on it, but isValid does not. Two validators in one release disagree about the same string.",
+    action: "ValidateId()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "AcceptedIdsDecode",
+    property:
+      "Every string that isValid accepts can be decoded by decodeTime and by ulidToUUID without throwing.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ValidateId>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "dist/node/index.js",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ValidateId = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const AcceptedIdsDecode = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { decodeTime, isValid, ulid, ulidToUUID } from './module.js'
+
+const NORMAL = '01ARYZ6S41TSV4RRFFQ69G5FAV'
+const MAX = '7ZZZZZZZZZZZZZZZZZZZZZZZZZ'
+const OVER = 'ZZZZZZZZZZZZZZZZZZZZZZZZZZ'
+
+const throws = (fn) => {
+  try {
+    fn()
+    return false
+  } catch (error) {
+    return true
+  }
+}
+
+const hostileAccepted = isValid(OVER)
+const hostileDecodable = !throws(() => decodeTime(OVER)) || !throws(() => ulidToUUID(OVER))
+
+const controls =
+  isValid(NORMAL) === true &&
+  isValid(NORMAL.toLowerCase()) === true &&
+  isValid(MAX) === true &&
+  isValid('00000000000000000000000000') === true &&
+  isValid('') === false &&
+  isValid(NORMAL.slice(0, 25)) === false &&
+  isValid(NORMAL + '0') === false &&
+  isValid('01ARZ3NDEKTSV4RRFFQ69G5FAU') === false &&
+  isValid('01ARZ3NDEKTSV4RRFFQ69G5FAI') === false &&
+  decodeTime(NORMAL) === 1469918176385 &&
+  /^[0-9A-HJKMNP-TV-Z]{26}$/.test(ulid(1469918176385)) &&
+  throws(() => ulidToUUID(OVER)) &&
+  throws(() => decodeTime(OVER))
+
+const leaked = hostileAccepted === true && hostileDecodable === false
+const fixed =
+  hostileAccepted === false &&
+  hostileDecodable === false &&
+  isValid(MAX) === true &&
+  isValid(NORMAL) === true &&
+  isValid('81ARZ3NDEKTSV4RRFFQ69G5FAV') === false
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }))
+`,
+    patch: `diff --git a/source/ulid.ts b/source/ulid.ts
+index a270724..2d979bd 100644
+--- a/source/ulid.ts
++++ b/source/ulid.ts
+@@ -1,6 +1,13 @@
+ import crypto from "node:crypto";
+ import { incrementBase32 } from "./crockford.js";
+-import { ENCODING, ENCODING_LEN, RANDOM_LEN, TIME_LEN, TIME_MAX } from "./constants.js";
++import {
++    ENCODING,
++    ENCODING_LEN,
++    RANDOM_LEN,
++    TIME_LEN,
++    TIME_MAX,
++    ULID_REGEX,
++} from "./constants.js";
+ import { ULIDError, ULIDErrorCode } from "./error.js";
+ import { PRNG, ULID, ULIDFactory } from "./types.js";
+ import { randomChar } from "./utils.js";
+@@ -133,14 +140,7 @@ function inWebWorker(): boolean {
+  *   isValid(""); // false
+  */
+ export function isValid(id: string): boolean {
+-    return (
+-        typeof id === "string" &&
+-        id.length === TIME_LEN + RANDOM_LEN &&
+-        id
+-            .toUpperCase()
+-            .split("")
+-            .every(char => ENCODING.indexOf(char) !== -1)
+-    );
++    return typeof id === "string" && ULID_REGEX.test(id);
+ }
+ 
+ /**
 `,
   },
 ];
