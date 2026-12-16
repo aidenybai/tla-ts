@@ -296137,4 +296137,426 @@ index ea2b04e..e2da896 100644
    return new Session(ctx, obj)
 `,
   },
+  {
+    name: "immer-set-old",
+    version: "11.2.14",
+    file: "src/plugins/mapset.ts",
+    line: 215,
+    project: "immer",
+    slug: "immer-set-union",
+    title: "set drafts compute union and intersection from an empty set",
+    summary:
+      "a draft set inherits the set composition methods from the native prototype, but a draft keeps its members in an internal copy rather than the native slot those methods read, so a recipe that calls union, intersection, difference, subset or disjoint on a draft gets an answer about an empty set. Members that only the original set held are silently dropped from the produced value. No CVE covers 11.2.14.",
+    example:
+      "the record takes a union of two sets inside a recipe, then checks intersection, disjointness and membership on a drafted set, and runs four controls. On 11.2.14 the union drops the original members and the intersection is empty; with the record's patch both follow the drafted members, and the controls keep their results.",
+    cause:
+      "the draft overrides add, delete, has and the iterators but not the composition methods, which read the native internal slot the constructor leaves empty. The patch defines the composition methods over the drafted members.",
+    action: "ProbeSetUnion()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsDraftSetMembers",
+    property:
+      "the record runs three composition calls and four controls, and `keepsDraftSetMembers` requires the union and intersection to include the drafted members while the membership and identity controls keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ProbeSetUnion>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/immer.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ProbeSetUnion = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsDraftSetMembers = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { enableMapSet, produce } = loaded;
+
+enableMapSet();
+
+const base = new Set(["a", "b"]);
+const incoming = new Set(["b", "c"]);
+const next = produce(base, (draft) => draft.union(incoming));
+const members = Array.from(next).sort().join(",");
+
+const item = { id: 1 };
+let intersectionSize = -1;
+let isDisjoint = null;
+let hasItem = false;
+produce(new Set([item]), (draft) => {
+  hasItem = draft.has(item);
+  intersectionSize = draft.intersection(new Set([item])).size;
+  isDisjoint = draft.isDisjointFrom(new Set([item]));
+});
+
+const native = new Set(["a", "b"]);
+const nativeUnion = Array.from(native.union(incoming)).sort().join(",");
+
+const addBase = new Set(["x"]);
+const added = produce(addBase, (draft) => {
+  draft.add("y");
+  draft.delete("x");
+});
+
+const leaked = members === "b,c" && intersectionSize === 0 && isDisjoint === true;
+const fixed = members === "a,b,c" && intersectionSize === 1 && isDisjoint === false;
+const controls =
+  hasItem === true &&
+  Array.from(base).sort().join(",") === "a,b" &&
+  nativeUnion === "a,b,c" &&
+  Array.from(added).join(",") === "y" &&
+  Array.from(addBase).join(",") === "x" &&
+  next instanceof Set;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/plugins/mapset.ts b/src/plugins/mapset.ts
+index ecb1a42..2840979 100644
+--- a/src/plugins/mapset.ts
++++ b/src/plugins/mapset.ts
+@@ -323,2 +323,62 @@ export function enableMapSet() {
+ 		}
++
++		union(other: AnySet) {
++			assertUnrevoked(this[DRAFT_STATE])
++			const result = new Set(this.values())
++			for (const value of other) {
++				if (!this.has(value)) result.add(value)
++			}
++			return result
++		}
++
++		intersection(other: AnySet) {
++			assertUnrevoked(this[DRAFT_STATE])
++			const result = new Set<any>()
++			for (const value of this.values()) {
++				if (other.has(value) || other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) result.add(value)
++			}
++			return result
++		}
++
++		difference(other: AnySet) {
++			assertUnrevoked(this[DRAFT_STATE])
++			const result = new Set<any>()
++			for (const value of this.values()) {
++				if (!other.has(value) && !other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) result.add(value)
++			}
++			return result
++		}
++
++		symmetricDifference(other: AnySet) {
++			assertUnrevoked(this[DRAFT_STATE])
++			const result = new Set(this.difference(other))
++			for (const value of other) {
++				if (!this.has(value)) result.add(value)
++			}
++			return result
++		}
++
++		isSubsetOf(other: AnySet) {
++			assertUnrevoked(this[DRAFT_STATE])
++			for (const value of this.values()) {
++				if (!other.has(value) && !other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) return false
++			}
++			return true
++		}
++
++		isSupersetOf(other: AnySet) {
++			assertUnrevoked(this[DRAFT_STATE])
++			for (const value of other) {
++				if (!this.has(value)) return false
++			}
++			return true
++		}
++
++		isDisjointFrom(other: AnySet) {
++			assertUnrevoked(this[DRAFT_STATE])
++			for (const value of this.values()) {
++				if (other.has(value) || other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) return false
++			}
++			return true
++		}
+ 	}
+`,
+  },
+  {
+    name: "immer-payload-old",
+    version: "11.2.14",
+    file: "src/core/finalize.ts",
+    line: 111,
+    project: "immer",
+    slug: "immer-discarded-payload-freeze",
+    title: "a caller object the recipe discards stays frozen",
+    summary:
+      "the finalization pass freezes the copy of every draft a recipe modified, even when the finished recipe no longer references that draft, so an object the caller assigned into a child draft that the recipe then deleted stays frozen after the call returns. The caller's next write throws in strict mode or is dropped, although the result contains no reference to the object. No CVE covers 11.2.14.",
+    example:
+      "the record assigns a payload into a child draft, deletes the child, and tries to write to the payload, then keeps a payload as a control and repeats the discarded case with auto freezing off. On 11.2.14 the discarded payload is frozen and refuses the write; with the record's patch it stays writable, and the kept and unfrozen controls keep their results.",
+    cause:
+      "the pass walks every modified draft copy, including drafts finalization detached from the result, while auto freezing is documented as a side effect for objects that end up in the produced value. The patch freezes the result itself, which reaches only the values it holds.",
+    action: "ProbeDiscardedPayload()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "freezesOnlyResultPayloads",
+    property:
+      "the record runs three produce calls, and `freezesOnlyResultPayloads` requires the discarded payload to stay writable while the kept payload stays frozen and the auto freezing off case stays unfrozen.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ProbeDiscardedPayload>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/immer.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ProbeDiscardedPayload = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const freezesOnlyResultPayloads = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { produce, setAutoFreeze } = loaded;
+
+const discarded = { value: 1 };
+const next = produce({ child: {} }, (draft) => {
+  draft.child.payload = discarded;
+  delete draft.child;
+});
+
+const keptPayload = { value: 1 };
+const kept = produce({ child: {} }, (draft) => {
+  draft.child.payload = keptPayload;
+});
+
+setAutoFreeze(false);
+const unfrozenCase = { value: 1 };
+produce({ child: {} }, (draft) => {
+  draft.child.payload = unfrozenCase;
+  delete draft.child;
+});
+setAutoFreeze(true);
+
+let isWritable = false;
+try {
+  discarded.value = 2;
+  isWritable = discarded.value === 2;
+} catch (error) {
+  isWritable = false;
+}
+
+const leaked = Object.isFrozen(discarded) === true && isWritable === false;
+const fixed = Object.isFrozen(discarded) === false && isWritable === true;
+const controls =
+  JSON.stringify(next) === "{}" &&
+  kept.child.payload === keptPayload &&
+  Object.isFrozen(kept.child.payload) === true &&
+  Object.isFrozen(unfrozenCase) === false;
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/core/finalize.ts b/src/core/finalize.ts
+index bf225a9..28c4ee0 100644
+--- a/src/core/finalize.ts
++++ b/src/core/finalize.ts
+@@ -55,3 +55,2 @@ export function processResult(result: any, scope: ImmerScope) {
+ 	if (shouldAutoFreeze(scope)) {
+-		freezeDraftCopies(scope)
+ 		freeze(result, true)
+`,
+  },
+  {
+    name: "json2csv-quoted-old",
+    version: "5.6.0",
+    file: "src/csv2json.ts",
+    line: 169,
+    project: "json-2-csv",
+    slug: "json-2-csv-quoted-comma",
+    title: "a quoted last field that ends with the delimiter is cut short",
+    summary:
+      "a last column value written as a quoted string ending in the delimiter is read back without its closing quote, and a value that is only the delimiter is read back empty. The other columns and every following record still parse, so the wrong value reaches the caller with no error, and the document this library wrote itself does not survive a round trip. No CVE covers 5.6.0.",
+    example:
+      "the record reads back a document whose last field is a quoted value ending in a comma, then two ordinary records. On 5.6.0 the quoted value loses its tail; with the record's patch it round trips, and the ordinary records keep their values.",
+    cause:
+      "the branch for a quoted field that starts after the delimiter and ends at the line end also runs for a field that is closing, because it never checks whether the scan is already inside a wrapped field. The patch requires the scan to be outside one.",
+    action: "ReadQuotedComma()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsQuotedComma",
+    property:
+      "the record parses two documents, and `keepsQuotedComma` requires the quoted trailing delimiter to round trip while the plain records keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadQuotedComma>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/converter.ts",
+    dependencies: ["deeks@3.2.1", "doc-path@4.1.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadQuotedComma = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsQuotedComma = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { csv2json } = loaded;
+
+const doc = 'id,note\\n1,"x,"\\n2,"y"';
+const rows = csv2json(doc);
+const isCorrect = rows.length === 2 && rows[0].note === "x," && rows[1].note === "y";
+const controlRows = csv2json("id,note\\n1,x\\n2,y");
+const controls = controlRows.length === 2 && controlRows[0].note === "x" && controlRows[1].note === "y";
+
+console.log(JSON.stringify({ leaked: !isCorrect, fixed: isCorrect, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/csv2json.ts b/src/csv2json.ts
+index 99976cc..5c89323 100644
+--- a/src/csv2json.ts
++++ b/src/csv2json.ts
+@@ -168,3 +168,3 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
+                 }
+-            } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap && charAfter === options.delimiter.eol) {
++            } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap && charAfter === options.delimiter.eol && !stateVariables.insideWrapDelimiter) {
+                 // We reached the start of a wrapped new field that begins with an EOL delimiter
+`,
+  },
+  {
+    name: "json2csv-eol-old",
+    version: "5.6.0",
+    file: "src/csv2json.ts",
+    line: 386,
+    project: "json-2-csv",
+    slug: "json-2-csv-trailing-eol",
+    title: "a document that ends with a line break keeps the break inside its last value",
+    summary:
+      "a document that ends with a line break, which is how spreadsheets and writers terminate a file, gives back the last field with that break inside the value, and a carriage return document with a matched end of line option gains an extra empty record. The caller sees a value that no longer equals the cell, or a record the file does not contain. No CVE covers 5.6.0.",
+    example:
+      "the record reads a line feed document that ends with a break, a carriage return document with a matched option, and two ordinary documents. On 5.6.0 the last value carries the break and the carriage return form gains a phantom record; with the record's patch both read correctly, and the ordinary documents keep their values.",
+    cause:
+      "the last character of the input reaches the field builder with no end index, so the slice runs to the end of the string, and an empty remainder still emits a line. The patch removes the single terminator of the last record before splitting.",
+    action: "ReadTrailingEol()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "keepsLastValue",
+    property:
+      "the record parses four documents, and `keepsLastValue` requires the trailing break forms to read without it while the ordinary documents keep their values.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ReadTrailingEol>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/converter.ts",
+    dependencies: ["deeks@3.2.1", "doc-path@4.1.4"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ReadTrailingEol = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const keepsLastValue = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { csv2json } = loaded;
+
+const lfRows = csv2json("id,note\\n1,alice\\n");
+const crlfRows = csv2json("id,note\\r\\n1,alice\\r\\n", { delimiter: { field: ",", wrap: '"', eol: "\\r\\n" } });
+const isCorrect = lfRows.length === 1 && lfRows[0].note === "alice" && crlfRows.length === 1 && crlfRows[0].note === "alice";
+const controlRows = csv2json("id,note\\n1,x\\n2,y");
+const controls =
+  controlRows.length === 2 &&
+  controlRows[0].note === "x" &&
+  controlRows[1].note === "y" &&
+  csv2json("id,note\\n1,alice").length === 1;
+
+console.log(JSON.stringify({ leaked: !isCorrect, fixed: isCorrect, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/csv2json.ts b/src/csv2json.ts
+index 99976cc..5c89323 100644
+--- a/src/csv2json.ts
++++ b/src/csv2json.ts
+@@ -385,3 +385,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
+         const stripped = stripExcelBOM(data);
+-        const split = splitLines(stripped);
++        const eolDelimiter = options.delimiter.eol;
++        const withoutTrailingEol = stripped.length > eolDelimiter.length && stripped.substring(stripped.length - eolDelimiter.length) === eolDelimiter
++            ? stripped.substring(0, stripped.length - eolDelimiter.length)
++            : stripped;
++        const split = splitLines(withoutTrailingEol);
+         const heading = retrieveHeading(split); // Retrieve the headings from the CSV, unless the user specified the keys
+`,
+  },
 ];

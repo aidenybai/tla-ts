@@ -2028,5 +2028,25 @@
     "name": "cookiesession-empty-old",
     "repository": "https://github.com/expressjs/cookie-session.git",
     "commit": "beb3ece1bacf56b4e9970bce628f8831855560d6"
+  },
+  {
+    "name": "immer-set-old",
+    "repository": "https://github.com/immerjs/immer.git",
+    "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9"
+  },
+  {
+    "name": "immer-payload-old",
+    "repository": "https://github.com/immerjs/immer.git",
+    "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9"
+  },
+  {
+    "name": "json2csv-quoted-old",
+    "repository": "https://github.com/mrodrig/json-2-csv.git",
+    "commit": "2a1a0657768648cf4479479d7578798b90e3145e"
+  },
+  {
+    "name": "json2csv-eol-old",
+    "repository": "https://github.com/mrodrig/json-2-csv.git",
+    "commit": "2a1a0657768648cf4479479d7578798b90e3145e"
   }
 ]
