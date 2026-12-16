@@ -1,10 +1,12 @@
-# A symlink inside `server.fs.allow` reads a file outside it
+# Vite serves files outside `server.fs.allow` through a symlink
 
-Vite's file guard compares the request path against `server.fs.allow` as a string prefix and never resolves the path, so a symlink that lives inside the allowed root but points elsewhere is served with its target's contents — while asking for the target directly is 403.
+Vite serves a symlink inside `server.fs.allow` with the contents of its target, even when the target is outside. A direct request for the same target returns 403.
 
 ## The bug
 
-`isFileLoadingAllowed` calls `isFileInTargetPath(filePathWithoutTrailingSlash, allowDir)`, a prefix test, and then `fs.readFile`, which follows symlinks. Measured on `vite@8.4.2` with the app's real config (allowed root `/private/tmp/tla-ts`, canary target `/private/tmp/outside-canary.txt`):
+Vite's file guard compares the request path with `server.fs.allow` as a string prefix and never resolves the path. `isFileLoadingAllowed` calls `isFileInTargetPath(filePathWithoutTrailingSlash, allowDir)`, which is a prefix test. It then calls `fs.readFile`, which follows symlinks.
+
+The measurement ran on `vite@8.4.2` with the app's real config. The allowed root is `/private/tmp/tla-ts` and the canary target is `/private/tmp/outside-canary.txt`:
 
 ```console
 $ ls -l packages/website/src/canary-link.txt
@@ -19,11 +21,23 @@ $ curl -s -o /dev/null -w '%{http_code}\n' \
 403
 ```
 
-Same through the static path (`/src/canary-link.txt` → 200) and with `?raw`, and reproduced on the repo's own `pnpm exec vp dev`. `resolve.preserveSymlinks: false` only affects module-id resolution, not the read; `fs.allow` itself is realpath-normalised at startup, so only the request side is unresolved. Realistic triggers: `npm link`/`pnpm link` dependencies, a symlinked asset directory, or any repo where a file is linked in from outside the workspace.
+Three other cases give the same result:
+
+- The static path, where `/src/canary-link.txt` returns 200
+- A request with `?raw`
+- The repo's own `pnpm exec vp dev`
+
+`resolve.preserveSymlinks: false` only affects the resolution of module ids, not the read. Vite normalizes `fs.allow` with realpath at startup, so only the request side is unresolved.
+
+Realistic triggers are:
+
+- `npm link` or `pnpm link` dependencies
+- A symlinked asset directory
+- Any repo where a file is linked in from outside the workspace
 
 ## The model
 
-A served file must live inside the allowlist after resolution, not just by string. The invariant: the bytes come from inside.
+A served file must be inside the allowlist after Vite resolves the path, not only as a string prefix. `servedFilesLiveInsideTheAllowlist` says the bytes come from inside the allowlist.
 
 ```ts
 let read = "";
