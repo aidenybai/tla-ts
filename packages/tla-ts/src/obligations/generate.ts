@@ -418,8 +418,8 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
       switch (unit.kind) {
         case "Theorem": {
           const binding = bindTheoremName(unit.name, unit.sequent, unit.location);
-          const named = [...current, ...binding.hyps];
-          const innerContext = [...named, ...binding.sequent.context];
+          for (const hyp of binding.hyps) current.push(hyp);
+          const innerContext = current.concat(binding.sequent.context);
           const proof = generate(
             { context: innerContext, active: binding.sequent.active },
             unit.proof,
@@ -433,11 +433,11 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
             unit.name === undefined
               ? placeAt(exprifySequent(unit.sequent), unit)
               : { kind: "Ix", index: 1, location: unit.location };
-          current = [...named, getFact(fact, "Hidden", "Always", unit.location)];
+          current.push(getFact(fact, "Hidden", "Always", unit.location));
           continue;
         }
         case "Submod": {
-          const generated = generateModule(current, unit.module);
+          const generated = generateModule(current.slice(), unit.module);
           obligations.push(...generated.obligations);
           summary = joinSummaries(summary, generated.summary);
           continue;
@@ -449,7 +449,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           continue;
         }
         default:
-          current = [...current, ...getUnitHyps(unit)];
+          for (const hyp of getUnitHyps(unit)) current.push(hyp);
       }
     }
     return { obligations, summary: { ...summary, theorems } };

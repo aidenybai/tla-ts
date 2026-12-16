@@ -8,6 +8,49 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps later declarations out of USE and theorem obligations", () => {
+    expect(
+      getTexts(`USE TRUE
+THEOREM TRUE OBVIOUS
+VARIABLE x
+THEOREM x = x OBVIOUS
+VARIABLE y
+THEOREM x = y OBVIOUS`),
+    ).toEqual([
+      "TRUE\n",
+      "ASSUME TRUE \nPROVE  TRUE\n",
+      "ASSUME TRUE ,\n       NEW VARIABLE x\nPROVE  x = x\n",
+      "ASSUME TRUE ,\n       NEW VARIABLE x,\n       NEW VARIABLE y\nPROVE  x = y\n",
+    ]);
+  });
+
+  it("keeps a nested module's hypotheses out of the parent", () => {
+    const modules = getObligations(
+      [
+        {
+          file: "Test.tla",
+          source: `---- MODULE Test ----
+EXTENDS Naturals
+THEOREM TRUE OBVIOUS
+---- MODULE Child ----
+VARIABLE y
+THEOREM y = y OBVIOUS
+====
+VARIABLE x
+THEOREM x = x OBVIOUS
+====`,
+        },
+      ],
+      () => undefined,
+    );
+    expect(modules.flatMap((module) => module.obligations.map((proof) => proof.text))).toEqual([
+      "ASSUME NEW VARIABLE y\nPROVE  y = y\n",
+      "TRUE\n",
+      "ASSUME NEW VARIABLE y\nPROVE  y = y\n",
+      "ASSUME NEW VARIABLE x\nPROVE  x = x\n",
+    ]);
+  });
+
   it("uses the same product grouping for nonfix and infix operators", () => {
     expect(
       getTexts(String.raw`THEOREM \X({0}, {1}) \times {2} OBVIOUS
