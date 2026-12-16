@@ -84,6 +84,31 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "F /= 4",
+      "Attempted to check equality of the function (<<0, 0>> :> 0 @@ <<0, 1>> :> 0 @@ <<1, 0>> :> 1 @@ <<1, 1>> :> 1) with the value:\n4",
+    ],
+    [
+      "{4, F} /= {}",
+      "Attempted to compare the function (<<0, 0>> :> 0 @@ <<0, 1>> :> 0 @@ <<1, 0>> :> 1 @@ <<1, 1>> :> 1) with the value:\n4",
+    ],
+    [
+      "{F, 4} /= {}",
+      "Attempted to compare integer 4 with non-integer:\n[<<x, y>> \\in (0..1 \\X 0..1) |-> <expression line 4, col 37 to line 4, col 41 of module M>]",
+    ],
+  ])(
+    "prints the function in the failed comparison of %s with -terse as TLC does",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE n\nF[<<x, y>> \\in (0..1) \\X (0..1)] == x + n\nInit == n = 0\nNext == n' = n\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        isLazyValueExpanded: false,
+      });
+      expect(result.failure?.message).toBe(message);
+    },
+  );
+
   it.each(["PrintT(SUBSET Nat)", "Print([Nat -> {1}], TRUE)", 'ToString(Nat \\X {1}) = ""'])(
     "fails to print a set that it can't enumerate in %s",
     async (expression) => {
