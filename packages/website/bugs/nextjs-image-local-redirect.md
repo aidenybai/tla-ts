@@ -10,10 +10,10 @@
 // Note - We intentionally skip validation for local/remotePatterns when
 // validating redirect locations so that we don't break a src img redirect
 // to a new domain (e.g. github.com => githubusercontent.com).
-const urlResult = validateUrlParam(locationHeader, imagesConfig, true)
+const urlResult = validateUrlParam(locationHeader, imagesConfig, true);
 ```
 
-So the allowlist applies to the URL the client sent and nothing after it. Measured on a build whose only `remotePatterns` entry is `127.0.0.1:9300` — i.e. Google is *not* allowed:
+So the allowlist applies to the URL the client sent and nothing after it. Measured on a build whose only `remotePatterns` entry is `127.0.0.1:9300` — i.e. Google is _not_ allowed:
 
 ```text
 # ask for Google directly: correct
@@ -25,7 +25,7 @@ GET /_next/image?url=%2Fimg%2Fr&w=64&q=75
   -> 200  image/png  1000 bytes
 ```
 
-The route is the shape every app has when it proxies a CDN (`/api/avatar` → signed URL, `/img/cover` → storage bucket). Because the redirect is *relative* at the point of the request, `localPatterns` admits it (or admits everything when unset), and the `302` is followed without consulting `remotePatterns` at all. The pinned-DNS guard still refuses literal private addresses, so what escapes is the public allowlist — the same conclusion as the remote-to-remote case, but here it needs no allowlisted remote host to begin with.
+The route is the shape every app has when it proxies a CDN (`/api/avatar` → signed URL, `/img/cover` → storage bucket). Because the redirect is _relative_ at the point of the request, `localPatterns` admits it (or admits everything when unset), and the `302` is followed without consulting `remotePatterns` at all. The pinned-DNS guard still refuses literal private addresses, so what escapes is the public allowlist — the same conclusion as the remote-to-remote case, but here it needs no allowlisted remote host to begin with.
 
 ## The model
 
@@ -36,7 +36,10 @@ let tested = false;
 let requested = "";
 let fetched = "";
 
-export function optimize(url: "local-route" | "external", localRouteRedirectsToExternal: false | true): void {
+export function optimize(
+  url: "local-route" | "external",
+  localRouteRedirectsToExternal: false | true,
+): void {
   if (tested) return;
   requested = url;
   if (url === "external") {
@@ -81,7 +84,7 @@ Treat an absolute redirect as the remote fetch it is, and only keep the lenient 
 @@ -1054,7 +1054,15 @@ export async function fetchInternalImage(
          )
        }
- 
+
 -      const urlResult = validateUrlParam(locationHeader, imagesConfig, true)
 +      // An absolute redirect leaves the app, so the target is a remote image and
 +      // has to satisfy remotePatterns. A relative one stays inside and keeps the
