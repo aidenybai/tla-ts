@@ -1,6 +1,6 @@
-# `remotePatterns` is checked on the URL, not on where it redirects
+# The Next.js image optimizer follows redirects to hosts that remotePatterns rejects
 
-The image optimizer validates the host in `url=` against `remotePatterns` and then follows redirects without checking the new host, so any allowlisted host can point the optimizer at any other host.
+The image optimizer checks the host in `url=` against `remotePatterns` but does not check the host of a redirect target. Any allowlisted host can make the optimizer fetch from any other host.
 
 ## The bug
 
@@ -11,7 +11,7 @@ $ GET /_next/image?url=http://127.0.0.1:9301/pic.png&w=48&q=75
   http=400  "url" parameter is not allowed
 ```
 
-But once the request is allowed, `fetchExternalImage` follows a `302` by recursing on the redirect target — with no pattern check on that hop:
+Once the request is allowed, `fetchExternalImage` follows a `302` by recursing on the redirect target. That hop has no pattern check:
 
 ```js
 const redirect = new URL(locationHeader, href).href;
@@ -24,22 +24,30 @@ return fetchExternalImage(
 );
 ```
 
-With `remotePatterns: [{ protocol: 'http', hostname: '127.0.0.1', port: '9300' }]` and a `302` from `:9300` to `:9301`:
+This run uses `remotePatterns: [{ protocol: 'http', hostname: '127.0.0.1', port: '9300' }]` and a `302` from `:9300` to `:9301`:
 
 ```text
 $ GET /_next/image?url=http://127.0.0.1:9300/a.png&w=48&q=75
   http=200  content-type: image/png  103 bytes
 ```
 
-The optimizer fetched `:9301`, which it rejects when asked for it directly. The same path skips the allowlist for `localPatterns` redirects (`validateUrlParam(..., true)` sets `isRedirect` and skips `hasRemoteMatch`), by design — the comment says so:
+The optimizer fetched `:9301`, which it rejects when asked for it directly. The same path skips the allowlist for `localPatterns` redirects by design. `validateUrlParam(..., true)` sets `isRedirect` and skips `hasRemoteMatch`. The comment says so:
 
 > we intentionally skip validation for local/remotePatterns when validating redirect locations so that we don't break a src img redirect to a new domain (e.g. github.com => githubusercontent.com)
 
-The intent is reasonable; the consequence is that `remotePatterns` is a first-hop filter, not an allowlist. For an app that allowlists a host it trusts (its own CDN, an S3 bucket, a partner domain), that host's `Location` header decides what the origin fetches next. The pinned-DNS guard still applies, so a redirect to a literal private address is refused unless `dangerouslyAllowLocalIP` is set — measured earlier: `hostname resolved to private IP ["127.0.0.1"]`. What escapes is the _public_ allowlist.
+The intent is reasonable. The consequence is that `remotePatterns` filters only the first hop and is not an allowlist. An app can allowlist a host it trusts, such as one of these:
+
+- Its own CDN
+- An S3 bucket
+- A partner domain
+
+That host's `Location` header then decides what the origin fetches next.
+
+The pinned DNS guard still applies. It refuses a redirect to a literal private address unless `dangerouslyAllowLocalIP` is set. An earlier measurement returned `hostname resolved to private IP ["127.0.0.1"]`. The redirect escapes only the public allowlist.
 
 ## The model
 
-The optimizer checks the host it was given, then fetches wherever that host points. The invariant: every host actually fetched is allowlisted.
+The optimizer checks the host in the URL, then fetches the host that the redirect names. `fetchImage` picks an allowed host or another host, and an optional redirect to the other host. `onlyAllowlistedHostsAreFetched` says every fetched host is allowlisted.
 
 ```ts
 let tested = false;
@@ -82,7 +90,7 @@ State 2: <fetchImage("allowed","other")>
 
 ## The fix
 
-Check the hop, not only the entry point: thread `remotePatterns` into the fetch and reject a redirect target that does not match.
+The fix checks every hop, not only the first URL. It passes `remotePatterns` into the fetch and rejects a redirect target that does not match.
 
 ```diff
 --- a/packages/next/src/server/image-optimizer.ts

@@ -1,10 +1,12 @@
-# `cookies()` hands back a CRLF, so echoing a cookie into a header returns 500
+# An echoed cookie with `%0D%0A` returned a 500 in Next.js
 
-Next's cookie parser percent-decodes values, so `x=a%0D%0AX-Injected:%20yes` becomes `a\r\nX-Injected: yes` inside the app. Any handler that puts that value into a response header gets a control character where the wire had none — on the tested deployment the whole response becomes a 500.
+`cookies()` decodes `%0D%0A` in a cookie value into a real CRLF. On the tested deployment, a handler that copies that value into a response header returns a 500.
 
 ## The bug
 
-`RequestCookies` (from the `@edge-runtime/cookies` 6.0.0 bundle Next ships) decodes percent escapes in cookie values. RFC 6265 §5.4 does not specify any decoding and browsers do not decode, so the app ends up with a value that never appeared on the wire:
+The Next.js cookie parser decodes percent escapes in values, so `x=a%0D%0AX-Injected:%20yes` becomes `a\r\nX-Injected: yes` inside the app. Any handler that puts that value into a response header gets a control character that was not on the wire.
+
+`RequestCookies` comes from the `@edge-runtime/cookies` 6.0.0 bundle that Next.js ships. It decodes percent escapes in cookie values. RFC 6265 §5.4 does not specify any decoding, and browsers do not decode. The app therefore gets a value that never appeared on the wire:
 
 ```text
 $ node -e 'const {RequestCookies}=require("next/dist/compiled/@edge-runtime/cookies"); ...'
@@ -12,9 +14,16 @@ RequestCookies : {"name":"x","value":"a\r\nX-Injected: yes"}
 value has CRLF : true
 ```
 
-A browser sends `%0D%0A` for a CRLF value (`document.cookie = 'x=' + encodeURIComponent('a\r\nX-Injected: yes')`), so the attacker chooses whether the app sees a control character.
+A browser sends `%0D%0A` for a CRLF value, for example after `document.cookie = 'x=' + encodeURIComponent('a\r\nX-Injected: yes')`. The attacker therefore chooses whether the app sees a control character.
 
-That matters wherever the value is forwarded into a header — response headers set from a cookie, `Set-Cookie` re-emission, `Location`, CORS. Reproduced on a deployed app whose middleware echoes the parsed cookie straight into a header:
+That matters wherever the app forwards the value into a header:
+
+- Response headers set from a cookie
+- `Set-Cookie` re-emission
+- `Location`
+- CORS
+
+A deployed app whose middleware copies the parsed cookie into a header reproduces the failure:
 
 ```text
 $ curl -D- "$U/echo" -H 'Cookie: x=hello'
@@ -26,11 +35,11 @@ HTTP/2 500
 server: Vercel
 ```
 
-Same code, same route: a plain value round-trips, a value with `%0D%0A` kills the response. Where the writer is lenient instead of strict, the same byte splits the header in two — the injection the value was supposed to be.
+Both requests run the same code on the same route. The plain value returns in the `x-echo` header, and the value with `%0D%0A` makes the whole response a 500. Where the header writer is lenient instead of strict, the same byte splits the header in two. That split is the injection the value was written to cause.
 
 ## The model
 
-The app echoes the cookie it parsed into a header. The invariant: a header the app writes is still a single line.
+The app copies the cookie it parsed into a header. `headerStaysOnOneLine` says a header the app writes is still a single line.
 
 ```ts
 let tested = false;
@@ -67,7 +76,7 @@ State 2: <echo("escaped-crlf")>
 
 ## The fix
 
-Stop decoding escapes the wire never had: keep the value byte-for-byte as the client sent it, which is what the browser's own `document.cookie` reports and what RFC 6265 says to do. The pinned cookie bundle is the vehicle:
+The fix stops decoding escapes and keeps the value byte for byte as the client sent it. The browser's own `document.cookie` reports that value, and RFC 6265 says to keep it. The change is a new version of the pinned cookie bundle:
 
 ```diff
 --- a/packages/next/package.json

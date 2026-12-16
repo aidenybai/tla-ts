@@ -245,6 +245,44 @@ export const readJsTlaTexts = (directory: string): JsTlaTexts => {
   };
 };
 
+const isAsciiBuffer = (buffer: Uint8Array) => {
+  for (let index = 0; index < buffer.length; index++) {
+    if (buffer[index] >= 128) return false;
+  }
+  return true;
+};
+
+export const getJsTlaDirectoryHash = (directory: string) => {
+  const files = process.getBuiltinModule("node:fs");
+  const path = process.getBuiltinModule("node:path");
+  const hash = process.getBuiltinModule("node:crypto").createHash("sha256");
+  const updateBuffer = (buffer: Buffer) => {
+    if (isAsciiBuffer(buffer)) {
+      hash.update(`${buffer.byteLength}:`).update(buffer);
+    } else {
+      const text = buffer.toString("utf8");
+      hash.update(`${text.length}:`).update(text);
+    }
+  };
+  const updateString = (text: string) => {
+    hash.update(`${text.length}:`).update(text);
+  };
+  updateBuffer(files.readFileSync(path.join(directory, "JS.tla")));
+  const partsDirectory = path.join(directory, "parts");
+  const partNames = files.readdirSync(partsDirectory);
+  for (let index = 0; index < partNames.length; index++) {
+    const name = partNames[index];
+    if (!name.endsWith(".tla")) continue;
+    updateString(name);
+    updateBuffer(files.readFileSync(path.join(partsDirectory, name)));
+  }
+  updateString("ESNumber");
+  updateBuffer(files.readFileSync(path.join(directory, "ESNumber.tla")));
+  updateString("ESBigNat");
+  updateBuffer(files.readFileSync(path.join(directory, "ESBigNat.tla")));
+  return hash.digest("hex");
+};
+
 export const getJsTlaTextsHash = (texts: JsTlaTexts) => {
   const hash = process.getBuiltinModule("node:crypto").createHash("sha256");
   for (const text of [texts.core, ...[...texts.parts, ...texts.modules].flat()]) {

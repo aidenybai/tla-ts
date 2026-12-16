@@ -7,6 +7,7 @@ import {
   type SourceLocation,
 } from "./ast";
 import type { Token } from "./lexer";
+import type { OperatorLevels } from "./levels";
 import { parseModule } from "./parser";
 import { getUnitTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
 import type { Value } from "./values";
@@ -313,6 +314,32 @@ const getKeptUnits = (tables: ViewTables, names: readonly string[], leaves: read
   return keptUnits;
 };
 
+export const LAZY_LEVELS = Symbol("lazyLevels");
+
+const createLazyViewLevels = (
+  source: readonly (OperatorLevels | undefined)[],
+  positions: Int32Array,
+): (OperatorLevels | undefined)[] => {
+  const cache: (OperatorLevels | undefined)[] = Array.from({ length: positions.length });
+  const isDecoded = new Uint8Array(positions.length);
+  return new Proxy(cache, {
+    get(target, property, receiver) {
+      if (property === LAZY_LEVELS) return true;
+      if (typeof property === "string") {
+        const index = Number(property);
+        if (Number.isInteger(index) && index >= 0 && index < target.length) {
+          if (isDecoded[index] === 0) {
+            isDecoded[index] = 1;
+            target[index] = source[positions[index]];
+          }
+          return target[index];
+        }
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+};
+
 export const createModuleView = (prepared: PreparedModule) => {
   const tables = prepared.viewTables ?? getViewTables(prepared);
   const isStoodIn = tables.isStoodIn;
@@ -377,7 +404,9 @@ export const createModuleView = (prepared: PreparedModule) => {
   const hasValues = values.size > 0;
   const hasTokens = prepared.tokens.length > 0;
   const name = prepared.name;
-  const levels = prepared.levels;
+  const sourceLevels = prepared.levels;
+  const isLazyLevels =
+    sourceLevels !== undefined && Reflect.get(sourceLevels, LAZY_LEVELS) === true;
   const hasLetInstances = prepared.hasLetInstances;
   const hasRuntimeVariables = prepared.hasRuntimeVariables;
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
@@ -391,6 +420,22 @@ export const createModuleView = (prepared: PreparedModule) => {
         const end = unitTokenStarts[unit + 1];
         for (let index = unitTokenStarts[unit]; index < end; index++) {
           tokens.push(sourceTokens[index]);
+        }
+      }
+    }
+    let levels: (OperatorLevels | undefined)[] | undefined;
+    if (sourceLevels !== undefined) {
+      const definitions = module.definitions;
+      if (isLazyLevels) {
+        const keptPositions: number[] = [];
+        for (let position = 0; position < definitions.length; position++) {
+          if (isKept(definitions[position].location)) keptPositions.push(position);
+        }
+        levels = createLazyViewLevels(sourceLevels, Int32Array.from(keptPositions));
+      } else {
+        levels = [];
+        for (let position = 0; position < definitions.length; position++) {
+          if (isKept(definitions[position].location)) levels.push(sourceLevels[position]);
         }
       }
     }
@@ -409,11 +454,7 @@ export const createModuleView = (prepared: PreparedModule) => {
               keptUnits[unit] === 1 ? texts.strings : [],
             ),
           },
-      levels:
-        levels &&
-        module.definitions.flatMap((definition, position) =>
-          isKept(definition.location) ? [levels[position]] : [],
-        ),
+      levels,
       values: getValues(isKept),
       facts,
       letOwners,

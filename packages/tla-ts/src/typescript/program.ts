@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../errors";
 import { createJavaScriptFile, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
-import { getHostSystem, type ProgramSystem } from "./system";
+import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
   strict: true,
@@ -293,6 +293,286 @@ type Awaited<T> = T extends null | undefined ? T : T extends object & { then(onf
 const FAST_PRELUDE_DISQUALIFIER =
   /\/\/\/\s*<reference\b|\bimport\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b/;
 
+const CORE_PRELUDE_GLOBALS = new Set([
+  "Object",
+  "Boolean",
+  "Number",
+  "String",
+  "Symbol",
+  "Array",
+  "Map",
+  "Set",
+  "Error",
+  "Math",
+  "JSON",
+  "console",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "isNaN",
+  "isFinite",
+  "parseInt",
+  "parseFloat",
+  "arguments",
+  "Promise",
+]);
+
+const CORE_PRELUDE_TYPES = new Set([
+  "Object",
+  "ObjectConstructor",
+  "Function",
+  "Boolean",
+  "BooleanConstructor",
+  "Number",
+  "NumberConstructor",
+  "String",
+  "StringConstructor",
+  "RegExp",
+  "RegExpExecArray",
+  "Symbol",
+  "SymbolConstructor",
+  "BigInt",
+  "IArguments",
+  "ArrayLike",
+  "IteratorYieldResult",
+  "IteratorReturnResult",
+  "IteratorResult",
+  "Iterator",
+  "Iterable",
+  "IterableIterator",
+  "Array",
+  "ReadonlyArray",
+  "ArrayConstructor",
+  "Map",
+  "ReadonlyMap",
+  "MapConstructor",
+  "Set",
+  "ReadonlySet",
+  "SetConstructor",
+  "Promise",
+  "PromiseLike",
+  "Error",
+  "ErrorConstructor",
+  "Math",
+  "JSON",
+  "Console",
+  "PropertyKey",
+  "Partial",
+  "Required",
+  "Readonly",
+  "Pick",
+  "Record",
+  "Exclude",
+  "Extract",
+  "Omit",
+  "NonNullable",
+  "Parameters",
+  "ReturnType",
+  "Awaited",
+]);
+
+const CORE_PRELUDE_MEMBERS = new Set([
+  "keys",
+  "values",
+  "entries",
+  "fromEntries",
+  "assign",
+  "is",
+  "freeze",
+  "hasOwn",
+  "toString",
+  "toFixed",
+  "isFinite",
+  "isInteger",
+  "isNaN",
+  "MAX_SAFE_INTEGER",
+  "MIN_SAFE_INTEGER",
+  "MAX_VALUE",
+  "MIN_VALUE",
+  "POSITIVE_INFINITY",
+  "NEGATIVE_INFINITY",
+  "NaN",
+  "length",
+  "charAt",
+  "charCodeAt",
+  "slice",
+  "substring",
+  "indexOf",
+  "lastIndexOf",
+  "includes",
+  "startsWith",
+  "endsWith",
+  "split",
+  "trim",
+  "toLowerCase",
+  "toUpperCase",
+  "replace",
+  "replaceAll",
+  "repeat",
+  "padStart",
+  "padEnd",
+  "fromCharCode",
+  "test",
+  "exec",
+  "index",
+  "input",
+  "description",
+  "iterator",
+  "done",
+  "value",
+  "next",
+  "push",
+  "pop",
+  "shift",
+  "unshift",
+  "splice",
+  "concat",
+  "join",
+  "reverse",
+  "sort",
+  "every",
+  "some",
+  "forEach",
+  "map",
+  "filter",
+  "reduce",
+  "find",
+  "findIndex",
+  "flatMap",
+  "fill",
+  "at",
+  "isArray",
+  "from",
+  "size",
+  "clear",
+  "delete",
+  "get",
+  "has",
+  "set",
+  "add",
+  "then",
+  "name",
+  "message",
+  "stack",
+  "abs",
+  "ceil",
+  "clz32",
+  "floor",
+  "imul",
+  "max",
+  "min",
+  "pow",
+  "round",
+  "sign",
+  "sqrt",
+  "trunc",
+  "parse",
+  "stringify",
+  "log",
+  "error",
+  "warn",
+]);
+
+const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
+  const localDecls = new Set<string>();
+  let isSupported = true;
+  const collectDecls = (node: ts.Node): void => {
+    if (!isSupported) return;
+    if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
+      isSupported = false;
+      return;
+    }
+    if (
+      ts.isVariableDeclarationList(node) &&
+      (node.flags & (ts.NodeFlags.Using | ts.NodeFlags.AwaitUsing)) !== 0
+    ) {
+      isSupported = false;
+      return;
+    }
+    if (ts.isDecorator(node) || ts.isMetaProperty(node)) {
+      isSupported = false;
+      return;
+    }
+    if (
+      ts.isVariableDeclaration(node) ||
+      ts.isParameter(node) ||
+      ts.isBindingElement(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isClassExpression(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isTypeParameterDeclaration(node) ||
+      ts.isEnumDeclaration(node) ||
+      ts.isEnumMember(node) ||
+      ts.isPropertyDeclaration(node) ||
+      ts.isPropertySignature(node) ||
+      ts.isPropertyAssignment(node) ||
+      ts.isShorthandPropertyAssignment(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isMethodSignature(node) ||
+      ts.isGetAccessorDeclaration(node) ||
+      ts.isSetAccessorDeclaration(node)
+    ) {
+      const name = node.name;
+      if (name !== undefined && ts.isIdentifier(name)) localDecls.add(name.text);
+    } else if (ts.isLabeledStatement(node)) {
+      localDecls.add(node.label.text);
+    }
+    ts.forEachChild(node, collectDecls);
+  };
+  collectDecls(sourceFile);
+  if (!isSupported) return false;
+  let isCovered = true;
+  const checkRefs = (node: ts.Node): void => {
+    if (!isCovered) return;
+    if (ts.isTypeReferenceNode(node)) {
+      const typeName = node.typeName;
+      if (ts.isQualifiedName(typeName)) {
+        isCovered = false;
+        return;
+      }
+      if (!localDecls.has(typeName.text) && !CORE_PRELUDE_TYPES.has(typeName.text)) {
+        isCovered = false;
+        return;
+      }
+    } else if (ts.isPropertyAccessExpression(node)) {
+      const propName = node.name.text;
+      if (!localDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
+        isCovered = false;
+        return;
+      }
+      checkRefs(node.expression);
+      return;
+    } else if (ts.isIdentifier(node)) {
+      const parent = node.parent;
+      const isDeclOrLabel =
+        (ts.isPropertyAssignment(parent) && parent.name === node) ||
+        (ts.isPropertySignature(parent) && parent.name === node) ||
+        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodDeclaration(parent) && parent.name === node) ||
+        (ts.isMethodSignature(parent) && parent.name === node) ||
+        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (ts.isLabeledStatement(parent) && parent.label === node) ||
+        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (ts.isTypeReferenceNode(parent) && parent.typeName === node);
+      if (!isDeclOrLabel && !localDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text)) {
+        isCovered = false;
+        return;
+      }
+    }
+    ts.forEachChild(node, checkRefs);
+  };
+  checkRefs(sourceFile);
+  return isCovered;
+};
+
 const tryCreateFastProgram = (
   root: string,
   rootText: string,
@@ -348,6 +628,7 @@ const tryCreateFastProgram = (
     options: fastOptions,
     host: fastHost,
   });
+  if (isCoveredByCorePrelude(rootFile)) return program;
   return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
 };
 
@@ -490,12 +771,15 @@ const resolveLiteral = (
   return { resolvedModule: { resolvedFileName: found, extension, isExternalLibraryImport: false } };
 };
 
-const parseProject = (configPath: string, system: ProgramSystem) => {
+const parseProject = (configPath: string, targetFile: string, system: ProgramSystem) => {
   const project = ts.getParsedCommandLineOfConfigFile(
     configPath,
     {},
     {
       ...system,
+      readDirectory: system.isHost
+        ? createSingleFileReadDirectory(targetFile, system)
+        : system.readDirectory,
       onUnRecoverableConfigFileDiagnostic: (error) => {
         throw new TlaTypeScriptError(
           ts.flattenDiagnosticMessageText(error.messageText, "\n"),
@@ -507,7 +791,7 @@ const parseProject = (configPath: string, system: ProgramSystem) => {
   );
   if (project === undefined) return undefined;
   const parsed = { project, fileNames: new Set(project.fileNames) };
-  system.projects.set(configPath, parsed);
+  system.projects.set(system.isHost ? `${configPath}\0${targetFile}` : configPath, parsed);
   return parsed;
 };
 
@@ -515,10 +799,12 @@ const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
+  const key =
+    configPath === undefined ? undefined : system.isHost ? `${configPath}\0${file}` : configPath;
   const parsed =
-    configPath === undefined
+    configPath === undefined || key === undefined
       ? undefined
-      : (system.projects.get(configPath) ?? parseProject(configPath, system));
+      : (system.projects.get(key) ?? parseProject(configPath, file, system));
   if (parsed === undefined || !parsed.fileNames.has(file)) return undefined;
   const project = parsed.project;
   const error = ts.getConfigFileParsingDiagnostics(project)[0];

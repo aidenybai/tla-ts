@@ -94,7 +94,7 @@ export const combineSets = (
     !isMixedSet(right) &&
     !isFilteredByInterval &&
     !isFilteredInWrittenOrder &&
-    (operator === "\\cup" || !hasTypedModelValues()) &&
+    !hasTypedModelValues() &&
     !isBeyondSetBound(left) &&
     !isBeyondSetBound(right)
   ) {

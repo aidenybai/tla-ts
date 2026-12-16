@@ -694,17 +694,23 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
       : leftDomain.length - rightDomain.length;
   }
-  if (leftDomain !== rightDomain && !(getShape(left) > 0 && getShape(left) === getShape(right))) {
+  const leftShape = left.shape > 0 ? left.shape : getShape(left);
+  const isSameRecordShape =
+    leftShape > 0 && leftShape === (right.shape > 0 ? right.shape : getShape(right));
+  if (!isSameRecordShape && leftDomain !== rightDomain) {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
       const rightKey = rightDomain[index];
       if (typeof leftKey !== typeof rightKey) {
         return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
       }
+      if (leftKey === rightKey && typeof leftKey !== "object") continue;
       const keyComparison = isEquality
-        ? valuesEqual(leftKey, rightKey)
-          ? 0
-          : 1
+        ? typeof leftKey !== "object"
+          ? 1
+          : valuesEqual(leftKey, rightKey)
+            ? 0
+            : 1
         : compareValues(leftKey, rightKey);
       if (keyComparison === 0) continue;
       // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
@@ -712,7 +718,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
         ? keyComparison
         : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
     }
-  } else if (hasCompoundKeys(leftDomain)) {
+  } else if (!isSameRecordShape && hasCompoundKeys(leftDomain)) {
     for (let index = 0; index < leftDomain.length; index++) {
       const key = leftDomain[index];
       if (
@@ -729,15 +735,28 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
   for (let index = 0; index < leftRange.length; index++) {
     const leftValue = leftRange[index];
     const rightValue = rightRange[index];
-    // V8 can't inline the recursive compareValues here, so two numbers skip the call.
-    const valueComparison =
-      typeof leftValue === "number" && typeof rightValue === "number"
-        ? leftValue - rightValue
-        : isEquality
-          ? valuesEqual(leftValue, rightValue)
-            ? 0
-            : 1
-          : compareValues(leftValue, rightValue);
+    if (leftValue === rightValue) {
+      if (
+        typeof leftValue !== "object" ||
+        leftValue.kind === "ModelValue" ||
+        ((leftValue.kind === "Function" || leftValue.kind === "Set") &&
+          (leftValue.flags & VALUE_SELF_COMPARED) !== 0)
+      ) {
+        continue;
+      }
+      compareWithItself(leftValue, isEquality);
+      continue;
+    }
+    const leftType = typeof leftValue;
+    if (leftType === typeof rightValue && leftType !== "object") {
+      if (isEquality) return 1;
+      if (leftType === "number") return Number(leftValue) - Number(rightValue);
+    }
+    const valueComparison = isEquality
+      ? valuesEqual(leftValue, rightValue)
+        ? 0
+        : 1
+      : compareValues(leftValue, rightValue);
     if (valueComparison !== 0) return valueComparison;
   }
   return 0;
@@ -1289,19 +1308,33 @@ export const createSortedFunction = (domain: Value[], range: Value[]): FunctionV
   new SortedFunction(domain, range);
 
 const shapeNames: string[][] = [[]];
+const shapeKeyHashes: Int32Array[] = [new Int32Array(0)];
+const shapeKeyFingerprints: Int32Array[] = [new Int32Array(0)];
 const shapeIds = new Map<string, number>();
 const fieldSlots = new Map<string, number[]>();
 
 export const getRecordShape = (names: Value[]) => {
-  if (!names.every((name) => typeof name === "string") || new Set(names).size !== names.length) {
-    return 0;
+  const length = names.length;
+  for (let index = 0; index < length; index++) {
+    if (typeof names[index] !== "string") return 0;
   }
-  const fields = names.filter((name) => typeof name === "string");
-  const key = fields.join("\u0000");
+  const key = length === 2 ? `${String(names[0])}\u0000${String(names[1])}` : names.join("\u0000");
   const known = shapeIds.get(key);
   if (known !== undefined) return known;
+  if (new Set(names).size !== length) return 0;
+  const fields: string[] = [];
+  const hashes = new Int32Array(length);
+  const fingerprints = new Int32Array(length);
+  for (let index = 0; index < length; index++) {
+    const field = String(names[index]);
+    fields.push(field);
+    hashes[index] = hashString(field);
+    fingerprints[index] = fingerprintString(field);
+  }
   const shape = shapeNames.length;
   shapeNames.push(fields);
+  shapeKeyHashes[shape] = hashes;
+  shapeKeyFingerprints[shape] = fingerprints;
   shapeIds.set(key, shape);
   for (const [field, slots] of fieldSlots) slots[shape] = fields.indexOf(field);
   return shape;
@@ -1465,7 +1498,16 @@ const normalizeCachedSet = (value: Value) => {
 
 export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left === right) {
-    compareWithItself(left, true);
+    if (
+      typeof left === "object" &&
+      left.kind !== "ModelValue" &&
+      !(
+        (left.kind === "Function" || left.kind === "Set") &&
+        (left.flags & VALUE_SELF_COMPARED) !== 0
+      )
+    ) {
+      compareWithItself(left, true);
+    }
     return true;
   }
   if (typeof left !== "object" || typeof right !== "object") {
@@ -2393,10 +2435,16 @@ const compareReceiver = (left: Value, right: Value) => {
   return comparison;
 };
 
-// TLC's ValueVec#sort compares each element with the ones before it, which orders what lazy elements evaluate.
+// TLC's ValueVec#sort binary-searches the elements before each one, and only typed model values compare with a neighbor but throw against an element further back.
 const isStrictlySorted = (elements: Value[]) => {
+  const isTyped = hasTypedModelValues();
   for (let index = 1; index < elements.length; index++) {
-    if (compareValues(elements[index], elements[index - 1]) <= 0) return false;
+    let low = isTyped ? 0 : index - 1;
+    while (low < index) {
+      const middle = (low + index) >>> 1;
+      if (compareValues(elements[index], elements[middle]) <= 0) return false;
+      low = middle + 1;
+    }
   }
   return true;
 };
@@ -2416,7 +2464,7 @@ const MAXIMUM_INSERTION_SORT_LENGTH = 32;
 
 export const createSet = (elements: Value[]): SetValue => {
   if (elements.length < 2 || isStrictlySorted(elements)) return createSortedSet(elements);
-  if (elements.length > MAXIMUM_INSERTION_SORT_LENGTH) {
+  if (elements.length > MAXIMUM_INSERTION_SORT_LENGTH && !hasTypedModelValues()) {
     const sorted = [...elements].sort(compareValues);
     // TLC makes each element after the first a compareTo receiver, which keeps a set it converts.
     for (let index = 1; index < elements.length; index++) cacheSet(elements[index]);
@@ -6254,6 +6302,9 @@ const findKeyIndexLikeTlc = (
   argument: Value,
   describeWrongKey: (functionValue: FunctionValue, argument: Value) => string,
 ) => {
+  if (typeof argument === "string" && functionValue.shape > 0) {
+    return getFieldSlots(argument)[functionValue.shape];
+  }
   const domain = functionValue.domain;
   if (typeof argument !== typeof domain[0]) {
     const functionClass = getFunctionClass(functionValue);
@@ -6772,15 +6823,84 @@ const getReadyHash = (value: Value): number => {
   if (value.kind !== "Function") return UNREADY_HASH;
   if (value.hash !== 0 || (value.flags & VALUE_PAGE) !== 0) return value.hash;
   let hash = FUNCTION_HASH_SEED;
-  for (let index = 0; index < value.domain.length; index++) {
-    const keyHash = getReadyHash(value.domain[index]);
-    if (keyHash === UNREADY_HASH || keyHash === UNFINGERPRINTABLE_HASH) return keyHash;
-    const itemHash = getReadyHash(value.range[index]);
-    if (itemHash === UNREADY_HASH || itemHash === UNFINGERPRINTABLE_HASH) return itemHash;
-    hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
+  const shape = value.shape;
+  const domain = value.domain;
+  const range = value.range;
+  const length = domain.length;
+  if (shape > 0) {
+    const keyHashes = shapeKeyHashes[shape];
+    for (let index = 0; index < length; index++) {
+      const itemHash = getReadyHash(range[index]);
+      if (itemHash === UNREADY_HASH || itemHash === UNFINGERPRINTABLE_HASH) return itemHash;
+      hash = (hash + getEntryContribution(keyHashes[index], itemHash)) | 0;
+    }
+  } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
+    for (let index = 0; index < length; index++) {
+      const itemHash = getReadyHash(range[index]);
+      if (itemHash === UNREADY_HASH || itemHash === UNFINGERPRINTABLE_HASH) return itemHash;
+      hash = (hash + getEntryContribution(TUPLE_KEY_HASHES[index], itemHash)) | 0;
+    }
+  } else {
+    for (let index = 0; index < length; index++) {
+      const keyHash = getReadyHash(domain[index]);
+      if (keyHash === UNREADY_HASH || keyHash === UNFINGERPRINTABLE_HASH) return keyHash;
+      const itemHash = getReadyHash(range[index]);
+      if (itemHash === UNREADY_HASH || itemHash === UNFINGERPRINTABLE_HASH) return itemHash;
+      hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
+    }
   }
   value.hash = hash;
   return hash;
+};
+
+export const setRecordFields = (source: FunctionValue, range: Value[]) => {
+  const changed = setFunctionClass(
+    createSortedFunction(source.domain, range),
+    source.functionClass,
+  );
+  const shape = source.shape;
+  changed.shape = shape;
+  let isInnerHashed = source.hash !== 0 && source.hash !== UNFINGERPRINTABLE_HASH;
+  let isFingerprinted = source.fingerprint !== 0;
+  if (!isInnerHashed && !isFingerprinted) return changed;
+  let hash = source.hash;
+  let fingerprint = source.fingerprint;
+  const keyHashes = shape > 0 ? shapeKeyHashes[shape] : undefined;
+  const keyFingerprints = shape > 0 ? shapeKeyFingerprints[shape] : undefined;
+  for (let index = 0; index < range.length; index++) {
+    const previous = source.range[index];
+    const next = range[index];
+    if (next === previous) continue;
+    const nextHash = getReadyHash(next);
+    if (nextHash === UNREADY_HASH || nextHash === UNFINGERPRINTABLE_HASH) {
+      isInnerHashed = false;
+      isFingerprinted = false;
+      break;
+    }
+    if (isInnerHashed) {
+      const keyHash =
+        keyHashes !== undefined ? keyHashes[index] : getValueHash(source.domain[index]);
+      hash =
+        (hash -
+          getEntryContribution(keyHash, getValueHash(previous)) +
+          getEntryContribution(keyHash, nextHash)) |
+        0;
+    }
+    if (isFingerprinted) {
+      const keyFingerprint =
+        keyFingerprints !== undefined
+          ? keyFingerprints[index]
+          : getValueFingerprint(source.domain[index]);
+      fingerprint =
+        (fingerprint -
+          getEntryFingerprintOf(keyFingerprint, getValueFingerprint(previous)) +
+          getEntryFingerprintOf(keyFingerprint, getValueFingerprint(next))) |
+        0;
+    }
+  }
+  if (isInnerHashed) changed.hash = hash;
+  if (isFingerprinted) changed.fingerprint = fingerprint;
+  return changed;
 };
 
 export const createChangedFunction = (source: FunctionValue, range: Value[]) => {
@@ -6788,9 +6908,14 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
     createSortedFunction(source.domain, range),
     source.functionClass,
   );
-  changed.shape = source.shape;
+  const shape = source.shape;
+  changed.shape = shape;
   let isInnerHashed = source.hash !== 0 && source.hash !== UNFINGERPRINTABLE_HASH;
+  if (!isInnerHashed) return changed;
   let hash = source.hash;
+  const keyHashes = shape > 0 ? shapeKeyHashes[shape] : undefined;
+  const isSmallTuple =
+    keyHashes === undefined && source.functionClass === "tuple" && range.length <= TUPLE_KEY_LIMIT;
   for (let index = 0; index < range.length && isInnerHashed; index++) {
     const previous = source.range[index];
     const next = range[index];
@@ -6798,9 +6923,14 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
     const nextHash = getReadyHash(next);
     if (nextHash === UNREADY_HASH || nextHash === UNFINGERPRINTABLE_HASH) {
       isInnerHashed = false;
-      continue;
+      break;
     }
-    const keyHash = getValueHash(source.domain[index]);
+    const keyHash =
+      keyHashes !== undefined
+        ? keyHashes[index]
+        : isSmallTuple
+          ? TUPLE_KEY_HASHES[index]
+          : getValueHash(source.domain[index]);
     hash =
       (hash -
         getEntryContribution(keyHash, getValueHash(previous)) +
@@ -6850,15 +6980,17 @@ export const hashInsertedEntry = (
 };
 
 export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
-  const range = finite.range.slice();
   const previous = finite.range[position];
+  if (previous === next && finite.writtenKeys === undefined) return finite;
+  const range = finite.range.slice();
   range[position] = next;
   const updated = setFunctionClass(
     createSortedFunction(finite.domain, range),
     finite.functionClass,
   );
   updated.writtenKeys = finite.writtenKeys;
-  updated.shape = getShape(finite);
+  const shape = getShape(finite);
+  updated.shape = shape;
   const isInnerHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
   if (!isInnerHashed && finite.fingerprint === 0) return updated;
   if (previous === next) {
@@ -6868,8 +7000,15 @@ export const setFunctionValue = (finite: FunctionValue, position: number, next: 
   }
   const nextHash = getReadyHash(next);
   if (nextHash === UNREADY_HASH || nextHash === UNFINGERPRINTABLE_HASH) return updated;
+  const isSmallTuple =
+    shape === 0 && finite.functionClass === "tuple" && position < TUPLE_KEY_LIMIT;
   if (isInnerHashed) {
-    const keyHash = getValueHash(finite.domain[position]);
+    const keyHash =
+      shape > 0
+        ? shapeKeyHashes[shape][position]
+        : isSmallTuple
+          ? TUPLE_KEY_HASHES[position]
+          : getValueHash(finite.domain[position]);
     updated.hash =
       (finite.hash -
         getEntryContribution(keyHash, getValueHash(previous)) +
@@ -6877,9 +7016,16 @@ export const setFunctionValue = (finite: FunctionValue, position: number, next: 
       0;
   }
   if (finite.fingerprint !== 0) {
-    const key = finite.domain[position];
+    const keyFingerprint =
+      shape > 0
+        ? shapeKeyFingerprints[shape][position]
+        : isSmallTuple
+          ? TUPLE_KEY_FINGERPRINTS[position]
+          : getValueFingerprint(finite.domain[position]);
     updated.fingerprint =
-      (finite.fingerprint - getEntryFingerprint(key, previous) + getEntryFingerprint(key, next)) |
+      (finite.fingerprint -
+        getEntryFingerprintOf(keyFingerprint, getValueFingerprint(previous)) +
+        getEntryFingerprintOf(keyFingerprint, getValueFingerprint(next))) |
       0;
   }
   return updated;
@@ -6928,13 +7074,32 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
     return hash;
   }
   let hash = FUNCTION_HASH_SEED;
-  for (let index = 0; index < value.domain.length; index++) {
-    const keyHash = getValueHash(value.domain[index]);
-    const itemHash = getValueHash(value.range[index]);
-    if (keyHash === UNFINGERPRINTABLE_HASH || itemHash === UNFINGERPRINTABLE_HASH) {
-      return UNFINGERPRINTABLE_HASH;
+  const shape = value.shape;
+  const domain = value.domain;
+  const range = value.range;
+  const length = domain.length;
+  if (shape > 0) {
+    const keyHashes = shapeKeyHashes[shape];
+    for (let index = 0; index < length; index++) {
+      const itemHash = getValueHash(range[index]);
+      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
+      hash = (hash + getEntryContribution(keyHashes[index], itemHash)) | 0;
     }
-    hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
+  } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
+    for (let index = 0; index < length; index++) {
+      const itemHash = getValueHash(range[index]);
+      if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
+      hash = (hash + getEntryContribution(TUPLE_KEY_HASHES[index], itemHash)) | 0;
+    }
+  } else {
+    for (let index = 0; index < length; index++) {
+      const keyHash = getValueHash(domain[index]);
+      const itemHash = getValueHash(range[index]);
+      if (keyHash === UNFINGERPRINTABLE_HASH || itemHash === UNFINGERPRINTABLE_HASH) {
+        return UNFINGERPRINTABLE_HASH;
+      }
+      hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
+    }
   }
   return hash;
 };
@@ -7016,6 +7181,11 @@ export const getFingerprintReceivers = (value: Value) => {
 
 export const getNumberHash = (value: number) => finalizeHash(value ^ 0x5bd1e995);
 
+const TUPLE_KEY_LIMIT = 1024;
+const TUPLE_KEY_HASHES = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
+  finalizeHash((index + 1) ^ 0x5bd1e995),
+);
+
 const hasEnumerableParameters = (value: LazyFunctionValue) => {
   const domains = getLazyParameterDomains(value);
   if (!domains) return isEnumerable(value.domain);
@@ -7054,6 +7224,10 @@ const finalizeFingerprint = (hash: number) => {
   const second = Math.imul(first ^ (first >>> 12), 0x297a2d39);
   return second ^ (second >>> 15);
 };
+
+const TUPLE_KEY_FINGERPRINTS = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
+  finalizeFingerprint((index + 1) ^ 0x68e31da4),
+);
 
 const fingerprintString = (value: string) => {
   let hash = 0x9747b28c;
@@ -7100,8 +7274,29 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
     return fingerprint;
   }
   let fingerprint = FUNCTION_FINGERPRINT_SEED;
-  for (let index = 0; index < value.domain.length; index++) {
-    fingerprint = (fingerprint + getEntryFingerprint(value.domain[index], value.range[index])) | 0;
+  const shape = value.shape;
+  const domain = value.domain;
+  const range = value.range;
+  const length = domain.length;
+  if (shape > 0) {
+    const keyFingerprints = shapeKeyFingerprints[shape];
+    for (let index = 0; index < length; index++) {
+      fingerprint =
+        (fingerprint +
+          getEntryFingerprintOf(keyFingerprints[index], getValueFingerprint(range[index]))) |
+        0;
+    }
+  } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
+    for (let index = 0; index < length; index++) {
+      fingerprint =
+        (fingerprint +
+          getEntryFingerprintOf(TUPLE_KEY_FINGERPRINTS[index], getValueFingerprint(range[index]))) |
+        0;
+    }
+  } else {
+    for (let index = 0; index < length; index++) {
+      fingerprint = (fingerprint + getEntryFingerprint(domain[index], range[index])) | 0;
+    }
   }
   return fingerprint;
 };
