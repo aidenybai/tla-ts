@@ -25,7 +25,21 @@ reconciles the body with the declared length. `node:http`'s own parser rejects t
 (`HPE_INVALID_TRANSFER_ENCODING`), `undici` refuses the response
 (`UND_ERR_RES_CONTENT_LENGTH_MISMATCH`), and a `Content-Length` reader stops mid-chunk, so the
 leftover bytes become the head of the next message. Reproduced end to end on Node v26.15.0 with
-no flags: `audit/repro/node-framing.txt`. Status: **open upstream**, `MUST NOT` sender rule.
+no flags: `audit/repro/node-framing.txt`, and the two-responses-on-one-connection case:
+`audit/repro/node-desync.txt`. Clients split: `curl`, Python `http.client` and Go `net/http` pick
+chunked and read `hello`, undici rejects, a `Content-Length` reader reads `5\r\nhe`. Next.js is not
+a trigger: it rewrites an explicit `Content-Length` to `Transfer-Encoding: chunked` (lab probe
+`/both`). Status: **open upstream**, `MUST NOT` sender rule, real trigger is a `node:http` app that
+writes an upstream's header object.
+
+**`packages/website/bugs/react-deep-argument.md`** — *A nested Server Action argument overflows the
+stack.* `reviveModel` (`react-server/src/ReactFlightReplyServer.js:654`) recurses once per nesting
+level with no bound, so a 24 KB action body at depth 4,000 answers `500` with
+`RangeError: Maximum call stack size exceeded` and the action never runs; depth 3,000 on the same
+server answers `200` and runs it. The 1 MB action body limit allows ~170,000 levels. `decodeReply`
+alone overflows at 10,000 in both 16.5.2 and canary.21, and `main` still has no depth bound.
+Evidence: `audit/repro/deep-argument.txt`, `audit/repro/deep-decode.txt`. Status: **open upstream**,
+availability (fail-closed 500), no side effect committed.
 
 **`packages/website/bugs/nextjs-cookie-prototype.md`** — *A cookie named after an `Object.prototype`
 member reads as present in every request.* `matchHas` reads `cookies[key]` out of a plain object
@@ -55,7 +69,10 @@ not history.
 | Image optimizer redirect skipping `remotePatterns` | Real, but already published (`nextjs-image-redirect`); the private-IP check still runs on the new hop, so only public hosts leak. | that bug page |
 | Client-supplied `x-forwarded-host` | No effect on `request.url` or `nextUrl.host`: with `Host: 127.0.0.1:3200` the proxy still sees `localhost:3200` while `request.headers.get('host')` sees the real header. The header is passed through to the app, nothing more. | `audit/repro/x-forwarded.txt` |
 | Client-supplied `x-forwarded-proto` | Real and measured: it rewrites `request.url` and `nextUrl.protocol` (`http` → `https`), so a redirect built from `request.url` gets the client's scheme. It can only upgrade, which is the safe direction, so no page. | `audit/repro/x-forwarded.txt` |
-| Flight prototype pollution via `__proto__`/`constructor` keys, deep nesting, `$@` cycles, bad `Next-Action` ids, `decodeAction` fields | Each tested to a graceful result (no pollution; deep nesting only at 10k) | lane report, `lane-actions/` |
+| Flight prototype pollution via `__proto__`/`constructor` keys, `$@` cycles, bad `Next-Action` ids, `decodeAction` fields | Each tested to a graceful result (no pollution). Deep nesting is a real bug, but a different one: the stack overflows, so it has its own page. | lane report, `lane-actions/`; `react-deep-argument` |
+| A quoted cookie value in a Proxy matcher | `matchHas` parses with `cookie`, which strips the quotes, so `role="admin"` satisfies `value: "admin"`, while `cookies()` in the app keeps them (`"admin"`). The two disagree, but the matcher sees more privilege, so the app check fails closed. No page. | `/gated` probe, `role="admin"` → `role.["admin"]. gate.[ran].` |
+| A 404 or a 500 cached by a CDN | Both carry `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`, so an error never sticks to a shared cache. | `curl -D - /nope`, `/boom` |
+| Server Action body limit bypass | Both Node paths enforce it: the multipart stream goes through `sizeLimitTransform` and the non-multipart `getReader` loop counts bytes (`action-handler.js:673`, `:697`). Over the limit the action answers `500` with an RSC error chunk whose digest maps to 413, and Node resets the connection instead of leaving unread bytes on it. | `audit/repro/oversize.mjs`, `server4.log` |
 | Cross-user RSC payload reuse through the `_rsc` cache-busting parameter | A page that reads `cookies()` answers `Cache-Control: private, no-cache, no-store` and `Vary: rsc, next-router-state-tree, ...`; two users get their own payload on the same `_rsc` URL. | `GET /who?_rsc` with `u=alice` / `u=bob` |
 | The Proxy is skipped for some HTTP methods | GET, HEAD, OPTIONS, POST and PUT all run it (the gated route sees `x-proxy-method` for each). | `curl -X {GET,HEAD,OPTIONS,POST,PUT}` |
 | Client-supplied `x-middleware-override-headers` | Ignored as an instruction. A client that sends `x-middleware-override-headers: x-user` with `x-user: fake` still reads the header the Proxy set (`real-user`), so the client cannot delete or replace a header the Proxy injected. | `/override` probe, 5 variants |
