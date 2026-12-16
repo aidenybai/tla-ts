@@ -20,4 +20,14 @@ describe("printing TLA+ definitions for TypeScript models", () => {
   ])("preserves parentheses and indentation in %s", (definition) => {
     expect(getText(definition)).toBe(definition);
   });
+
+  it("prints tuples with more elements than a call can take as arguments", () => {
+    const definition = `X == <<${"0, ".repeat(69_999)}0>>`;
+    expect(getText(definition)).toBe(definition);
+  });
+
+  it("prints long EXCEPT paths", () => {
+    const definition = `X == [r EXCEPT !${".k".repeat(150_000)} = 1]`;
+    expect(getText(definition)).toBe(definition);
+  });
 });
