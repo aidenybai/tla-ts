@@ -199,6 +199,89 @@ THEOREM TRUE OBVIOUS
   });
 });
 
+describe("tlapm parses prover directives in the surrounding grammar", () => {
+  it.each([
+    ['THEOREM TRUE (*{ by (prover:"zenon") }*) OBVIOUS', 20, "Unexpected ("],
+    ['THEOREM TRUE OBVIOUS (*{ by (prover:"zenon") }*)', 28, "Unexpected ("],
+    ["X == TRUE (*{ by (zenon) }*)\nTHEOREM TRUE BY X", 10, "Unexpected )"],
+    ["THEOREM FALSE (*{ unknown }*)", 26, "Unexpected }*)"],
+    ["(*{ _ }*) CONSTANT X", 10, "Unexpected keyword CONSTANT"],
+    ["THEOREM FALSE PROOF", 20, "Unexpected ===="],
+    ["THEOREM FALSE (*{", 15, "Unterminated pragma"],
+    [
+      'X[a \\in {0}] == TRUE (*{ by (prover:"zenon") }*)\nTHEOREM TRUE OBVIOUS',
+      22,
+      "A prover pragma requires an operator definition",
+    ],
+  ])("rejects %j at the directive or offending token", (body, column, message) => {
+    const directory = writeModule("Test", `---- MODULE Test ----\n${body}\n====\n`);
+    const result = runTlapmIn(directory, ["-N", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain(`File "./Test.tla", line 2, character ${column}\n${message}\n`);
+  });
+
+  it.each(["a\\q", "x}*)y"])("keeps %j inside a quoted prover name", (name) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----
+X == TRUE (*{ by (prover:"${name}") }*)
+THEOREM TRUE BY X
+====
+`,
+    );
+    const result = runTlapmIn(directory, [...PRINT_OBLIGATIONS, "Test.tla"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("@!!obl:ASSUME X \nPROVE  TRUE\n");
+  });
+
+  it("keeps an explicit suppression across a comment", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nTHEOREM FALSE PROOF (*{ _ }*) (* harmless *) BY TRUE\n====\n",
+    );
+    const result = runTlapmIn(directory, [...PRINT_OBLIGATIONS, "Test.tla"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("@!!BEGIN\n@!!type:obligationsnumber\n@!!count:0\n@!!END\n\n");
+  });
+
+  it.each([
+    ["AXIOM M == TRUE = (TRUE) (* ordinary *) (*{ by (zenon) }*)", 10],
+    ['M == TRUE (* note *) (*{ by (prover:"zenon"; timeout: \\h2) }*)', 2],
+    ['M == TRUE (*{ by (* note *) (prover:"zenon") }*)', 10],
+  ])("uses the prover and budget from %s", (definition, seconds) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\n${definition}\nTHEOREM TRUE BY M\n====\n`,
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "fail", "Test.tla"]);
+    expect(result.status).toBe(0);
+    expect(getResultLines(result.stderr)).toEqual([
+      "@!!status:to be proved",
+      "@!!status:to be proved",
+      "@!!status:proved",
+      "@!!prover:zenon",
+      `@!!meth:time-limit: ${seconds}`,
+      "@!!already:false",
+      "@!!status:trivial",
+      "@!!prover:tlapm",
+      "@!!already:false",
+      "[INFO]: All 2 obligations proved.",
+    ]);
+  });
+
+  it("uses the outer Zenon method and includes its fallback in the OBVIOUS span", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nTHEOREM TRUE OBVIOUS (* does nothing *) (*{ by (zenon 1.5 (fail)) }*)\n====\n",
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "fail", "Test.tla"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain(
+      "@!!loc:2:14:2:70\n@!!status:proved\n@!!prover:zenon\n@!!meth:time-limit: 1.5;",
+    );
+  });
+});
+
 describe("tlapm reads subexpression selectors", () => {
   it("reports a quoted colon after a selector bang", () => {
     const directory = writeModule(

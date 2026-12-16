@@ -29,7 +29,7 @@ import {
   type Sequent,
 } from "./expression";
 import type { ModuleUnit, Mule } from "./module";
-import { findPragma, findSuppressPragma, readNewMethod, readOldMethod } from "./pragma";
+import type { createPragmas } from "./pragma";
 import {
   expandChoose,
   expandFcn,
@@ -108,11 +108,12 @@ const TUPLY_FAILURE = "use instead the class`E_visit.iter_concrete`";
 const STEP_TUPLY_FAILURE = "use instead the class `P_visit.map_concrete`";
 
 export const createModuleConverter = (
-  file: string,
+  pragmas: ReturnType<typeof createPragmas>,
   text: string,
   counter: Counter,
   isExpandingTuples: boolean,
 ) => {
+  const file = pragmas.file;
   const lines = text.split("\n");
 
   const getRangeLocus = (range: SourceRange): Locus => ({
@@ -123,32 +124,8 @@ export const createModuleConverter = (
     endColumn: range.end.column + 1,
   });
 
-  const withPragma = (locus: Locus) => {
-    const open = findPragma(lines, { line: locus.endLine - 1, column: locus.endColumn - 1 });
-    if (!open) return locus;
-    for (let index = open.line; index < lines.length; index++) {
-      const close = lines[index].indexOf("}*)", index === open.line ? open.column : 0);
-      if (close !== -1) return { ...locus, endLine: index + 1, endColumn: close + 4 };
-    }
-    return locus;
-  };
-
-  const getMethod = (range: SourceRange | undefined) =>
-    range && readOldMethod(lines, { line: range.end.line - 1, column: range.end.column });
-
-  const getSuppressPragma = (keyword: SourceRange) =>
-    findSuppressPragma(lines, { line: keyword.start.line - 1, column: keyword.start.column - 1 });
-
-  const isSuppressed = (keyword: SourceRange) => getSuppressPragma(keyword) !== undefined;
-
-  const withMethod = (range: SourceRange) => {
-    const method = getMethod(range);
-    const location = getRangeLocus(range);
-    return method ? { location: withPragma(location), method } : { location };
-  };
-
-  const withExpressionMethod = (expression: Expr, range: SourceRange | undefined): Expr => {
-    const method = getMethod(range);
+  const withExpressionMethod = (expression: Expr, owner: Expression | AssumeProve): Expr => {
+    const method = pragmas.methods.get(owner);
     return method ? placeAt({ kind: "With", expression, method }, expression) : expression;
   };
 
@@ -740,8 +717,7 @@ export const createModuleConverter = (
             },
             { location },
           );
-    const end = definition.location.range?.end;
-    const methods = end && readNewMethod(lines, { line: end.line - 1, column: end.column }, file);
+    const methods = pragmas.settings.get(definition);
     return methods
       ? { kind: "Bpragma", name, body: operatorBody, methods, location }
       : { kind: "Operator", name, body: operatorBody, location };
@@ -836,8 +812,9 @@ export const createModuleConverter = (
       case "Obvious":
         return {
           kind: "Obvious",
-          ...withMethod(proof.keyword),
-          isSuppressed: isSuppressed(proof.keyword),
+          location: getRangeLocus(proof.keyword),
+          method: pragmas.methods.get(proof),
+          isSuppressed: pragmas.suppressions.has(proof),
         };
       case "Omitted":
         return {
@@ -852,8 +829,8 @@ export const createModuleConverter = (
           isOnly: proof.isOnly,
           location: getRangeLocus(proof.keyword),
           step: { kind: "Unnamed", level, id: 0 },
-          method: getMethod(proof.location.range),
-          isSuppressed: isSuppressed(proof.keyword),
+          method: pragmas.methods.get(proof),
+          isSuppressed: pragmas.suppressions.has(proof),
         };
       case "Steps": {
         const tokens = proof.steps.map((step) => STEP_PATTERN.exec(step.token));
@@ -893,9 +870,10 @@ export const createModuleConverter = (
     };
     const withStepMethod = (converted: Step): Step => ({
       ...converted,
-      ...withMethod(step.head),
+      location: head,
+      method: pragmas.methods.get(body),
       step: number,
-      isSuppressed: isSuppressed(step.statement),
+      isSuppressed: pragmas.suppressions.has(body),
     });
     switch (body.kind) {
       case "Use":
@@ -912,8 +890,8 @@ export const createModuleConverter = (
               isOnly: body.isOnly,
               location,
               step: number,
-              method: getMethod(body.location.range),
-              isSuppressed: isSuppressed(body.keyword),
+              method: pragmas.methods.get(body),
+              isSuppressed: pragmas.suppressions.has(body),
             }
           : { kind: "Hide", usable, location, step: number };
       }
@@ -1020,42 +998,39 @@ export const createModuleConverter = (
             name: unit.assumption.name,
             expression: withExpressionMethod(
               convertExpression(unit.assumption.expression, false),
-              unit.assumption.location.range,
+              unit.assumption.expression,
             ),
             location: getLocus(unit.assumption.location),
           };
         case "Theorem": {
           const theorem = unit.theorem;
           const location = getLocus(theorem.location);
-          const end = withPragma(location);
+
           const sequent = convertSequent(theorem.statement);
           return {
             kind: "Theorem",
             name: theorem.name,
             sequent: {
               ...sequent,
-              active: withExpressionMethod(sequent.active, theorem.statement.location.range),
+              active: withExpressionMethod(sequent.active, theorem.statement),
             },
             axiomCount: 0,
             proof: convertProof(theorem.proof, 0, {
-              ...end,
-              startLine: end.endLine,
-              startColumn: end.endColumn,
+              ...location,
+              startLine: location.endLine,
+              startColumn: location.endColumn,
             }),
             location,
           };
         }
         case "Use": {
           // A module unit's locus takes in the suppress pragma that tlapm reads as its first tokens.
-          const pragma = getSuppressPragma(unit.use.keyword);
+          const pragma = pragmas.suppressions.get(unit.use);
           return {
             kind: "Mutate",
             mode: unit.use.kind,
             usable: convertUsable(unit.use),
-            location: mergeLoci(
-              pragma && getPointLocus({ line: pragma.line + 1, column: pragma.column + 1 }, 0),
-              getUseLocus(unit.use),
-            ),
+            location: mergeLoci(pragma && getPointLocus(pragma, 0), getUseLocus(unit.use)),
           };
         }
         case "Module":

@@ -22,12 +22,11 @@ import { compareNames, flatten, getDependencies, STANDARD_MODULES, type Mule } f
 import { expandInstance, normalize, type Pipeline } from "./normalize";
 import { formatObligation, type PrinterOptions } from "./printer";
 import { getUnique, type Counter, type ObligationKind } from "./proof";
-import type { OldMethod } from "./pragma";
+import { createPragmas, type OldMethod } from "./pragma";
 import { createSimplifier } from "./simplify";
 import { createModuleConverter } from "./source";
 import { tokenize, MODULE_HEADER } from "../lexer";
 import { parse } from "../parser";
-import type { Module } from "../ast";
 
 interface ObligationSource {
   file: string;
@@ -71,13 +70,14 @@ const catchSyntaxFailure = <Value>(read: () => Value): Value | SyntaxFailure => 
   }
 };
 
-const parseSource = (source: string): Module | SyntaxFailure[] => {
+const parseSource = (source: string, file: string) => {
   const tokens = catchSyntaxFailure(() => tokenize(source, true));
   if (!Array.isArray(tokens)) return [tokens];
-  const parsed = catchSyntaxFailure(() => parse(source, "tlapm", tokens));
-  if (!("reason" in parsed)) return parsed;
+  const pragmas = createPragmas(file);
+  const module = catchSyntaxFailure(() => parse(source, pragmas, tokens));
+  if (!("reason" in module)) return { module, pragmas };
   const end = tokens[tokens.length - 1];
-  if (!parsed.isEnd || end.spelling !== "\t") return [parsed];
+  if (!module.isEnd || end.spelling !== "\t") return [module];
   return [
     {
       reason: "Unexpected TAB character. TLAPS does not handle TAB characters in source files.",
@@ -85,8 +85,8 @@ const parseSource = (source: string): Module | SyntaxFailure[] => {
       column: end.column,
       isEnd: false,
     },
-    parsed,
-  ];
+    module,
+  ] satisfies SyntaxFailure[];
 };
 
 const loadMule = (
@@ -98,7 +98,7 @@ const loadMule = (
 ): Mule => {
   if (!MODULE_HEADER.test(input.source)) throw new TlaProofError("No tokens in file");
   const source = input.source.replace(/\r\n?/g, "\n");
-  const parsed = parseSource(source);
+  const parsed = parseSource(source, input.file);
   if (Array.isArray(parsed)) {
     for (const failure of parsed) {
       const proof = failure.proof;
@@ -123,7 +123,7 @@ const loadMule = (
     onWarning({ text: `${errorPrefix}Error: ${message}`, channel: "stderr" });
     throw new TlaProofError(message, { failure: "Module.Parser.parse_file" });
   }
-  const mule = createModuleConverter(input.file, source, counter, isMain)(parsed);
+  const mule = createModuleConverter(parsed.pragmas, source, counter, isMain)(parsed.module);
   const fileName = input.file.slice(input.file.lastIndexOf("/") + 1);
   const name = fileName.replace(/\.tla$/, "");
   if (mule.name === name) return mule;

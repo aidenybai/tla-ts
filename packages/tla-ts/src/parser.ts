@@ -27,6 +27,7 @@ import { getNumeralValue, readAtAsIdentifier, tokenize, type Token } from "./lex
 import { getDefEntryErrors, type DefEntryError } from "./sany/generator-def-entries";
 import { getSanyParseError } from "./sany/parse-error";
 import { TokenLocation, TokenRange, withRangeEnd } from "./source-location";
+import type { createPragmas, MethodTarget, OldMethod, PragmaSetting } from "./obligations/pragma";
 import { createSourceFile } from "./sany/source";
 
 interface Precedence {
@@ -525,14 +526,14 @@ export const extractModule = (source: string, name: string) => {
   return section && `${section.lines.join("\n")}\n`;
 };
 
-type ParseMode = "tlc" | "tlapm" | "sany";
+type ParseMode = "tlc" | "sany" | ReturnType<typeof createPragmas>;
 
 export const parse = (
   source: string,
   mode: ParseMode,
-  sourceTokens = tokenize(source, mode === "tlapm"),
+  sourceTokens = tokenize(source, typeof mode !== "string"),
 ): Module => {
-  const isTlapm = mode === "tlapm";
+  const isTlapm = typeof mode !== "string";
   const tokens = isTlapm ? sourceTokens : sourceTokens.map(readAtAsIdentifier);
   let cursor = 0;
   const offsideColumns: number[] = [];
@@ -829,9 +830,9 @@ export const parse = (
     return items;
   };
 
-  const parseTlapmList = <Item>(first: Item, parseItem: () => Item) => {
+  const parseTlapmList = <Item>(first: Item, parseItem: () => Item, separator = ",") => {
     const items = [first];
-    if (!isAt(",")) return items;
+    if (!isAt(separator)) return items;
     const parseNext = () => {
       advance();
       return parseItem();
@@ -841,7 +842,7 @@ export const parse = (
         const item = attempt(parseNext);
         if (item === undefined) break;
         items.push(item);
-      } while (isAt(","));
+      } while (isAt(separator));
     });
     return items;
   };
@@ -2021,9 +2022,101 @@ export const parse = (
     return { body, bodyRange: getRange(start) };
   };
 
-  const parseDefinition = (isLocal: boolean): Definition | Instance => {
-    const start = cursor;
-    return withRange(parseDefinitionUnit(isLocal), start);
+  const readOldMethod = (owner: MethodTarget) => {
+    if (!isTlapm || !isAt("(*{") || !isAt("by", 1)) return;
+    const method = attempt(() => {
+      cursor += 2;
+      let depth = 0;
+      let outer: OldMethod | undefined;
+      do {
+        expect("(");
+        const name = expectExpressionIdentifier();
+        depth++;
+        if (name !== "zenon" && name !== "isabelle") {
+          const known = mode.oldNames.get(name);
+          if (known === undefined)
+            throw createUnexpected("Expected a prover method", tokens[cursor - 1]);
+          outer ??= { name: known };
+          break;
+        }
+        if (name === "isabelle") {
+          if (peek().kind !== "String") throw createUnexpected("Expected an Isabelle tactic");
+          const tactic = advance().text;
+          outer ??= { name, tactic };
+        }
+        outer ??= { name };
+        const number = peek();
+        if (number.kind === "Number" || number.kind === "Decimal") {
+          cursor++;
+          if (depth === 1) outer.timeout = getNumeralValue(number.text);
+        }
+        if (name === "isabelle") break;
+      } while (isAt("("));
+      while (depth > 0) {
+        expect(")");
+        depth--;
+      }
+      expect("}*)");
+      return outer;
+    });
+    if (method) mode.methods.set(owner, method);
+  };
+
+  const readProofMethod = (owner: Proof | StepBody, suppression: Token | undefined) => {
+    if (isTlapm && suppression) mode.suppressions.set(owner, suppression);
+    readOldMethod(owner);
+  };
+
+  const parseNewMethod = (file: string) => {
+    const parseValue = (): PragmaSetting["value"] => {
+      const token = peek();
+      if (accept("@")) return { kind: "Default" };
+      if (token.kind === "String") return { kind: "String", value: advance().text };
+      if (token.kind === "Number" || token.kind === "Decimal")
+        return { kind: "Float", value: getNumeralValue(advance().text) };
+      throw createUnexpected("Expected a method value");
+    };
+    const parseSetting = (): PragmaSetting => {
+      const hint = expectIdentifier();
+      const token = tokens[cursor - 1];
+      expect(":");
+      return {
+        hint,
+        value: commit(parseValue),
+        location: {
+          file,
+          startLine: token.line,
+          startColumn: token.column,
+          endLine: token.line,
+          endColumn: token.endColumn + 1,
+        },
+      };
+    };
+    cursor++;
+    const groups: PragmaSetting[][] = [];
+    while (accept("by") || accept("set")) {
+      expect("(");
+      groups.push(parseTlapmList(commit(parseSetting), parseSetting, ";"));
+      expect(")");
+    }
+    expect("}*)");
+    return groups;
+  };
+
+  const parseDefinition = (isLocal: boolean, start = cursor): Definition | Instance => {
+    const definition = withRange(parseDefinitionUnit(isLocal), start);
+    if (isTlapm && definition.kind !== "Instance" && isAt("(*{")) {
+      const open = peek();
+      const groups = attempt(() => withRestorePoint(() => parseNewMethod(mode.file)));
+      if (groups)
+        commit(() => {
+          // Deviation from tlapm: It asserts on a prover pragma attached to a function definition.
+          if (definition.kind === "Function")
+            throw createError("A prover pragma requires an operator definition", open);
+          mode.settings.set(definition, groups);
+        });
+    }
+    return definition;
   };
 
   const toParam = (named: RangedName): OperatorParam => ({
@@ -2456,6 +2549,20 @@ export const parse = (
     return peek(offset).kind === "Identifier" && isAt(terminator, offset + 1);
   };
 
+  const parseMethodStep = (): StepBody | undefined => {
+    if (isAt("USE")) return parseUseOrHide();
+    if (accept("HAVE")) return { kind: "Have", expression: parseExpression() };
+    if (accept("TAKE")) {
+      const isBounded = isBoundAhead();
+      const names = getNames(isBounded ? [] : parseSeparated(expectName));
+      const bounds = isBounded ? parseBounds() : [];
+      return { kind: "Take", names: names.names, nameRanges: names.ranges, bounds };
+    }
+    if (accept("WITNESS"))
+      return { kind: "Witness", expressions: parseSeparated(() => parseExpression()) };
+    return undefined;
+  };
+
   const parseDefineStep = () => {
     const token = peek();
     const start = cursor;
@@ -2468,28 +2575,11 @@ export const parse = (
     return withRange(define, start);
   };
 
+  const parseStepStatement = () => (isAssumeAt() ? parseAssumeProve() : parseExpression());
+
   const parseStepBody = (): StepBody => {
     const token = peek();
-    if (isAt("USE") || isAt("HIDE")) return parseUseOrHide();
-    if (!isTlapm && isAt("INSTANCE")) {
-      const start = cursor;
-      return withRange(parseInstance(undefined, [], false, getLocation(token)), start);
-    }
-    if (isAt("DEFINE") || isDefinitionStart()) {
-      if (!isTlapm) return parseDefineStep();
-      const definition = attempt(() => withRestorePoint(parseDefineStep));
-      if (definition) return definition;
-    }
-    if (accept("HAVE")) return { kind: "Have", expression: parseExpression() };
-    if (accept("TAKE")) {
-      const isBounded = isBoundAhead();
-      const names = getNames(isBounded ? [] : parseSeparated(expectName));
-      const bounds = isBounded ? parseBounds() : [];
-      return { kind: "Take", names: names.names, nameRanges: names.ranges, bounds };
-    }
-    if (accept("WITNESS")) {
-      return { kind: "Witness", expressions: parseSeparated(() => parseExpression()) };
-    }
+    if (isAt("HIDE")) return parseUseOrHide();
     if (accept("PICK")) {
       const isNames = isNameListAhead(":");
       const names = getNames(isNames ? parseSeparated(expectName) : []);
@@ -2504,10 +2594,27 @@ export const parse = (
       };
     }
     if (accept("CASE")) return { kind: "Case", expression: parseExpression() };
+    if (accept("SUFFICES"))
+      return { kind: "Assert", isSuffices: true, statement: parseStepStatement() };
+    const suppression = isTlapm ? parseSuppression() : undefined;
+    const body = parseMethodStep();
+    if (body) {
+      readProofMethod(body, suppression);
+      return body;
+    }
+    if (!isTlapm && isAt("INSTANCE")) {
+      const start = cursor;
+      return withRange(parseInstance(undefined, [], false, getLocation(token)), start);
+    }
+    if (isAt("DEFINE") || isDefinitionStart()) {
+      if (!isTlapm) return parseDefineStep();
+      const definition = attempt(() => withRestorePoint(parseDefineStep));
+      if (definition) return definition;
+    }
     return {
       kind: "Assert",
-      isSuffices: accept("SUFFICES"),
-      statement: isAssumeAt() ? parseAssumeProve() : parseExpression(),
+      isSuffices: false,
+      statement: parseStepStatement(),
     };
   };
 
@@ -2571,8 +2678,14 @@ export const parse = (
     return withRange(proof, start);
   };
 
-  const isPreproofStart = () =>
-    peek().kind === "Step" || (peek().kind === "Keyword" && PROOF_STARTS.has(peek().text));
+  let incompletePragma: Token | undefined;
+  const parseSuppression = () => {
+    if (!accept("(*{")) return undefined;
+    const open = tokens[cursor - 1];
+    if ((accept("_") || accept("suppress")) && accept("}*)")) return open;
+    incompletePragma ??= open;
+    return undefined;
+  };
 
   const getStepSpan = (head: SourceRange, body: StepBody) => {
     if (body.kind !== "Use" && body.kind !== "Hide") return getSpan(head);
@@ -2580,18 +2693,27 @@ export const parse = (
     return mergeSpans(getSpan(withRangeEnd(head, head.start)), getSpan(lastDef ?? body.keyword));
   };
 
-  const parsePreproof = (): Preproof => {
+  const parsePreproof = (): Preproof | undefined => {
     const first = cursor;
-    const location = getLocation(peek());
     const isProof = accept("PROOF");
-    const leaf = parseLeafProof(location);
+    const suppression = parseSuppression();
+    const keywordStart = cursor;
+    const leaf = parseLeafProof(getLocation(tokens[first]));
     if (leaf) {
+      if (leaf.kind !== "Omitted") {
+        readProofMethod(leaf, suppression);
+        if (leaf.kind === "Obvious" && cursor > keywordStart + 1)
+          leaf.keyword = getRange(keywordStart);
+      }
       const proof = withRange(leaf, first);
       return { kind: "Leaf", proof, span: getSpan(proof.keyword), first, end: cursor - 1 };
     }
     const token = peek();
     if (token.kind !== "Step") {
-      throw createUnexpected(`Expected a step number but found ${describeToken(token)}`);
+      // Deviation from tlapm: It silently drops PROOF if no proof follows.
+      if (isProof)
+        throw createUnexpected(`Expected a step number but found ${describeToken(token)}`);
+      return undefined;
     }
     const start = cursor;
     advance();
@@ -2719,10 +2841,14 @@ export const parse = (
   };
 
   const parseTlapmProof = () => {
-    if (!isPreproofStart()) return undefined;
     const items: Preproof[] = [];
-    while (isPreproofStart()) items.push(parsePreproof());
+    while (isProofStart(peek()) || isAt("(*{")) {
+      const item = parsePreproof();
+      if (!item) break;
+      items.push(item);
+    }
     const first = items[0];
+    if (!first) return undefined;
     if (first.kind === "Step") items[0] = { ...first, isProof: true };
     const nested = nestProof(items, 0, 0, first.span);
     const extra = items[nested.next];
@@ -2777,6 +2903,7 @@ export const parse = (
     const keyword = advance();
     const name = parseFactName();
     const statement = isAssumeAt() ? parseAssumeProve() : parseTheoremExpression();
+    readOldMethod(statement);
     const proof = isTlapm ? parseTlapmProof() : isProofStart(peek()) ? parseProof() : undefined;
     const theorem = withRange({ name, statement, proof, location: getLocation(keyword) }, start);
     module.theorems.push(theorem);
@@ -2789,10 +2916,12 @@ export const parse = (
     const start = cursor;
     const keyword = advance();
     const name = parseFactName();
+    const expression = parseExpression();
+    readOldMethod(expression);
     return withRange(
       {
         name,
-        expression: parseExpression(),
+        expression,
         isAxiom: keyword.text === "AXIOM",
         location: getLocation(keyword),
       },
@@ -2835,26 +2964,8 @@ export const parse = (
     }
     while (true) {
       const tokenIndex = cursor;
-      const token = peek();
-      if (token.kind === "ModuleEnd") {
-        setRange(location, moduleStart, tokenIndex);
-        module.recordFields = [...new Set(module.recordFields)].sort();
-        openModules.pop();
-        recursiveScopes.pop();
-        return module;
-      }
-      if (token.kind === "Separator") {
-        if (isAt("MODULE", 1)) {
-          const submodule = parseModuleBody();
-          module.modules.push(submodule);
-          module.units.push({ kind: "Module", module: submodule });
-          expect("====");
-          continue;
-        }
-        advance();
-        continue;
-      }
-      switch (token.kind === "Keyword" ? token.text : undefined) {
+      const first = peek();
+      switch (first.kind === "Keyword" ? first.text : undefined) {
         case "CONSTANT":
         case "CONSTANTS": {
           const unitLocation = getLocation(advance());
@@ -2880,6 +2991,53 @@ export const parse = (
           module.units.push({ kind: "Variables", declarations, location: unitLocation });
           continue;
         }
+        case "RECURSIVE": {
+          const unitLocation = getLocation(advance());
+          const declarations = declareRecursive();
+          setRange(unitLocation, tokenIndex);
+          module.units.push({ kind: "Recursive", declarations, location: unitLocation });
+          continue;
+        }
+        case "INSTANCE":
+          addDefinitionUnit(
+            module,
+            withRange(parseInstance(undefined, [], false, getLocation(first)), tokenIndex),
+          );
+          continue;
+        case "LOCAL": {
+          advance();
+          if (isAt("INSTANCE")) {
+            addDefinitionUnit(
+              module,
+              withRange(parseInstance(undefined, [], true, getLocation(first)), tokenIndex),
+            );
+            continue;
+          }
+          addDefinitionUnit(module, parseDefinition(true, tokenIndex));
+          continue;
+        }
+      }
+      const suppression = isTlapm ? parseSuppression() : undefined;
+      const token = peek();
+      if (token.kind === "ModuleEnd") {
+        setRange(location, moduleStart, tokenIndex);
+        module.recordFields = [...new Set(module.recordFields)].sort();
+        openModules.pop();
+        recursiveScopes.pop();
+        return module;
+      }
+      if (token.kind === "Separator") {
+        if (isAt("MODULE", 1)) {
+          const submodule = parseModuleBody();
+          module.modules.push(submodule);
+          module.units.push({ kind: "Module", module: submodule });
+          expect("====");
+          continue;
+        }
+        advance();
+        continue;
+      }
+      switch (token.kind === "Keyword" ? token.text : undefined) {
         case "ASSUME":
         case "ASSUMPTION":
         case "AXIOM": {
@@ -2897,33 +3055,9 @@ export const parse = (
             throw createUnexpected(`Expected a module unit but found ${describeToken(token)}`);
           }
           const use = parseUseOrHide();
+          if (isTlapm && suppression) mode.suppressions.set(use, suppression);
           module.uses.push(use);
           module.units.push({ kind: "Use", use });
-          continue;
-        }
-        case "RECURSIVE": {
-          const unitLocation = getLocation(advance());
-          const declarations = declareRecursive();
-          setRange(unitLocation, tokenIndex);
-          module.units.push({ kind: "Recursive", declarations, location: unitLocation });
-          continue;
-        }
-        case "INSTANCE":
-          addDefinitionUnit(
-            module,
-            withRange(parseInstance(undefined, [], false, getLocation(token)), tokenIndex),
-          );
-          continue;
-        case "LOCAL": {
-          advance();
-          if (isAt("INSTANCE")) {
-            addDefinitionUnit(
-              module,
-              withRange(parseInstance(undefined, [], true, getLocation(token)), tokenIndex),
-            );
-            continue;
-          }
-          addDefinitionUnit(module, withRange(parseDefinitionUnit(true), tokenIndex));
           continue;
         }
       }
@@ -2931,6 +3065,7 @@ export const parse = (
         parseTheorem(module);
         continue;
       }
+      if (tokenIndex !== cursor) throw createUnexpected("Expected a module unit");
       addDefinitionUnit(module, parseDefinition(false));
     }
   };
@@ -2946,6 +3081,8 @@ export const parse = (
   };
 
   const module = parseModuleBody();
+  // Deviation from tlapm: It can discard an incomplete pragma and silently omit a proof.
+  if (incompletePragma) throw createError("Unterminated pragma", incompletePragma);
   const sanyError = isKeywordModuleName ? getSanyParseError(source) : undefined;
   if (sanyError !== undefined) throw new TlaSyntaxError(sanyError);
   return module;

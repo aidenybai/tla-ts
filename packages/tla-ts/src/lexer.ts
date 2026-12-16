@@ -581,6 +581,10 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
       continue;
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
+      if (isTlapm && source[index + 2] === "{") {
+        lexer.pushToken("Operator", "(*{", 3);
+        continue;
+      }
       let depth = 0;
       do {
         commentMark.lastIndex = lexer.index;
@@ -714,6 +718,11 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
       continue;
     }
     const character = source[index];
+    if (isTlapm && (character === ";" || (character === "}" && source.startsWith("}*)", index)))) {
+      const text = character === ";" ? ";" : "}*)";
+      lexer.pushToken("Operator", text, text.length);
+      continue;
+    }
     if (code >= 128 && UNICODE_NAMES.has(character)) {
       lexer.pushToken("Identifier", names.get(character) ?? character, 1);
       names.set(character, character);
