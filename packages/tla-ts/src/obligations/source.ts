@@ -83,6 +83,11 @@ const BUILTINS = new Map<string, Builtin>(
   }),
 );
 
+const getOperatorDefinition = (name: string, body: Expr, location: Locus): Defn =>
+  body.kind === "Fcn"
+    ? { kind: "Operator", name, body, location, shouldBindSelf: true }
+    : { kind: "Operator", name, body, location };
+
 const getCanonicalName = (name: string) => lookupOperator(name).name;
 
 const STEP_PATTERN = /^<(\d+|\*|\+)>([A-Za-z0-9_]*)\.*$/;
@@ -646,17 +651,16 @@ export const createModuleConverter = (
         : getCanonicalName(definition.name);
     const body = convertExpression(definition.body, isExcept);
     if (definition.kind === "Function") {
-      return {
-        kind: "Operator",
+      return getOperatorDefinition(
         name,
-        body: hasTuple(definition.bounds)
+        hasTuple(definition.bounds)
           ? expandTuples(expandFcn(getTuplyBounds(definition.bounds, isExcept), body), location)
           : placeAt(
               { kind: "Fcn", bounds: convertBounds(definition.bounds, isExcept), body },
               { location },
             ),
         location,
-      };
+      );
     }
     const operatorBody =
       definition.params.length === 0
@@ -678,7 +682,7 @@ export const createModuleConverter = (
     const methods = pragmas.settings.get(definition);
     return methods
       ? { kind: "Bpragma", name, body: operatorBody, methods, location }
-      : { kind: "Operator", name, body: operatorBody, location };
+      : getOperatorDefinition(name, operatorBody, location);
   };
 
   const convertNewSymbol = (symbol: NewSymbol): Hyp => {

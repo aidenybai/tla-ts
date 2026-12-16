@@ -9,6 +9,17 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps the original function binding inside an imported LET", () => {
+    const source =
+      "---- MODULE Test ----\nI == INSTANCE Inner\nTHEOREM I!C = FALSE BY DEF I!C, I!A, I!B\n====\n";
+    const inner =
+      "---- MODULE Inner ----\nA == TRUE\nB == FALSE\nC == LET D[x \\in {0}] == A IN D[0]\n====\n";
+    const modules = getObligations([{ file: "Test.tla", source }], (name) =>
+      name === "Inner" ? { file: "Inner.tla", source: inner } : undefined,
+    );
+    expect(modules[0].obligations[0].text).toContain("D == [x \\in {0} |-> I!A]");
+  });
+
   it("binds the parameters of definitions with prover pragmas", () => {
     expect(getTexts('P(x) == x (*{ by (prover:"zenon") }*)\nTHEOREM TRUE BY DEF P')).toEqual([
       "ASSUME P(x) == x\nPROVE  TRUE\n",

@@ -233,7 +233,7 @@ export type Defn = DefnCore & { location?: Locus };
 
 type DefnCore =
   | { kind: "Recursive"; name: string; shape: Shape }
-  | { kind: "Operator"; name: string; body: Expr }
+  | { kind: "Operator"; name: string; body: Expr; shouldBindSelf?: true }
   | { kind: "Instance"; name: string; instance: InstanceDefinition }
   | { kind: "Bpragma"; name: string; body: Expr; methods: PragmaSetting[][] };
 

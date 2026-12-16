@@ -114,6 +114,23 @@ describe("tlapm reaches a tab while looking ahead", () => {
 });
 
 describe("tlapm resolves imported modules", () => {
+  it.each([
+    ["I!C[0] = FALSE", "failed"],
+    ["I!C[0] = TRUE", "proved"],
+  ])("keeps the original function binding when proving %s", (claim, status) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nTHEOREM LET I == INSTANCE Inner IN ${claim} OBVIOUS\n====\n`,
+    );
+    writeFileSync(
+      join(directory, "Inner.tla"),
+      "---- MODULE Inner ----\nA == TRUE\nB == FALSE\nC[x \\in {0}] == A\n====\n",
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain(`@!!status:${status}\n@!!prover:zenon\n`);
+  });
+
   it("reports a missing module after a long inline conjunction", () => {
     const directory = writeModule(
       "Wide10000",
