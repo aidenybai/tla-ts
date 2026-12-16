@@ -72,7 +72,7 @@ matcher validates the first copy and `request.cookies.get` injects the last, so 
 bypassed without skipping it. The tenant data now lives in a second process (`ops-service.mjs`, started by
 `audit/lab.sh`), so the rows carry two ids: `pid` is the service that owns the data, `appPid` is Next. A POST with
 `Cookie: tenant=evil; tenant=acme` and `x-tenant: victim` answers
-`{"service":"ops-service","pid":1344357,"tenant":"victim","list":["forged-for-victim"],"appPid":1345025}` and the
+`{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"],"appPid":1359422}` and the
 victim's own read returns that row, so the gate bypass moves integrity as well as confidentiality, across a process
 boundary. Same output on 16.5.2 and canary.21. Evidence: `audit/repro/tenant-escalation.txt`
 (`audit/repro/tenant-escalation.sh` against `audit/lab.sh`). Vectors: `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = 9.1

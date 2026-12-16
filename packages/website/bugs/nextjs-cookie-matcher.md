@@ -84,20 +84,22 @@ Cookie: tenant=evil; tenant=acme   x-tenant: victim  -> <main>tenant.[victim].</
 Cookie: tenant=acme; tenant=evil   x-tenant: victim  -> <main>tenant.[evil].</main>
 Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-from-client].</main>
 # the tenant data is another process: pid is the ops service, appPid is Next
-{"service":"ops-service","pid":1344357,"tenant":"acme","list":[],"appPid":1345025}
+{"service":"ops-service","pid":1358832,"tenant":"acme","list":[],"appPid":1359422}
 # gate skipped, so the client's own x-tenant reaches the other process
-{"service":"ops-service","pid":1344357,"tenant":"victim","list":["forged-for-victim"],"appPid":1345025}
+{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"],"appPid":1359422}
 # gate ran, and the Proxy injected the last copy of the cookie
-{"service":"ops-service","pid":1344357,"tenant":"evil","list":[],"appPid":1345025}
+{"service":"ops-service","pid":1358832,"tenant":"evil","list":[],"appPid":1359422}
 # the victim's own read returns the row it never wrote
-{"service":"ops-service","pid":1344357,"tenant":"victim","list":["forged-for-victim"],"appPid":1345025}
+{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"],"appPid":1359422}
+# the data service alone: no cookie, no session, only the header it is handed
+{"service":"ops-service","pid":1358832,"tenant":"victim","list":["forged-for-victim"]}
 ```
 
 Row two is the order a browser sends whenever a cookie on `Path=/tenant` shares the name with one on `Path=/`: the matcher sees `evil`, the Proxy never runs, and the client's own `x-tenant: victim` is believed. Row three needs no skipped Proxy: the Proxy validates `acme` and then `request.cookies.get` writes `evil` into the header, so the Proxy spends one copy and uses the other. The last two rows are the write: the attacker never held a `victim` session, the victim's next read returns the attacker's order, and both requests answer `200` without a log line.
 
 ## The two components
 
-The rows above carry two process ids because the tenant data is not in the Next server. `pid` is a second process that owns the rows and believes the `x-tenant` header it is handed; `appPid` is the Next server that forwards it. That is the ordinary shape of a self-hosted deployment — an edge that decides identity in front of a service that owns data — and it is what makes this a scope change rather than a routing bug: the component that guessed wrong (the matcher, in `appPid`) is not the component that lost the data (the service, in `pid`), and the second one has no way to check the first one's work.
+The rows above carry two process ids because the tenant data is not in the Next server. `pid` is a second process that owns the rows and believes the `x-tenant` header it is handed; `appPid` is the Next server that forwards it. The last row asks that second process directly: no cookie, no session, just `x-tenant: victim`, and it serves the row. That is the ordinary shape of a self-hosted deployment — an edge that decides identity in front of a service that owns data — and it is what makes this a scope change rather than a routing bug: the component that guessed wrong (the matcher, in `appPid`) is not the component that lost the data (the service, in `pid`), and the second one has no way to check the first one's work.
 
 Scored as one authority, a duplicate cookie is `AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` = **9.1**. Scored across the boundary the transcript shows — matcher in one process, data in another — the same bytes are `AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N` = **10.0**. The evidence is identical; only the question changes.
 

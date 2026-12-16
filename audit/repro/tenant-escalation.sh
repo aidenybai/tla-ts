@@ -15,6 +15,7 @@ probe() {
   printf 'Cookie: %-26s x-tenant: %-7s -> %s\n' "$cookie" "${header:-<none>}" \
     "$(echo "$body" | grep -o '<main>.*</main>' | sed 's/<!-- -->//g')"
 }
+curl -s -X POST "http://127.0.0.1:$((PORT + 50))/reset" >/dev/null
 probe "tenant=acme" "victim"
 probe "tenant=evil; tenant=acme" "victim"
 probe "tenant=acme; tenant=evil" "victim"
@@ -39,3 +40,6 @@ curl -s -H "Cookie: tenant=acme; tenant=evil" "http://127.0.0.1:$PORT/api/orders
 echo
 echo "# the victim's own read returns the row it never wrote"
 curl -s -H "Cookie: tenant=acme; tenant=victim" "http://127.0.0.1:$PORT/api/orders"
+echo
+echo "# the data service alone: no cookie, no session, only the header it is handed"
+curl -s -H "x-tenant: victim" "http://127.0.0.1:$((PORT + 50))/orders"

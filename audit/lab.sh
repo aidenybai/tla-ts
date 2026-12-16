@@ -119,6 +119,12 @@ const port = Number(process.argv[2]);
 const orders = new Map();
 http
   .createServer(async (request, response) => {
+    if (request.url === "/reset") {
+      orders.clear();
+      response.writeHead(204);
+      response.end();
+      return;
+    }
     const tenant = request.headers["x-tenant"] ?? "none";
     const list = orders.get(tenant) ?? [];
     if (request.method === "POST") {
