@@ -1,6 +1,6 @@
 # `revalidateTag()` cannot purge the minimal-mode response cache
 
-After a mutation plus `revalidateTag()`, every request that hits the shared LRU keeps receiving the pre-purge response for the full TTL, and a client that pins `x-invocation-id` keeps it indefinitely. The purge reaches the `use cache` entry — a request with a *fresh* id shows the new value — but the response cache has no tag metadata and never asks.
+After a mutation plus `revalidateTag()`, every request that hits the shared LRU keeps receiving the pre-purge response for the full TTL, and a client that pins `x-invocation-id` keeps it indefinitely. The purge reaches the `use cache` entry — a request with a _fresh_ id shows the new value — but the response cache has no tag metadata and never asks.
 
 ## The bug
 
