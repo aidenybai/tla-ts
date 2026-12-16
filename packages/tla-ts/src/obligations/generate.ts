@@ -60,7 +60,10 @@ export const getDefineHyp = (definition: Defn): Hyp => ({
   location: definition.location,
 });
 
-export const proveAssertion = (context: Hyp[], sequent: Sequent, step: Step, time: Time) => {
+type Assertion = Extract<Step, { kind: "Assert" | "Suffices" }>;
+
+export const proveAssertion = (context: Hyp[], step: Assertion, time: Time) => {
+  const sequent = step.sequent;
   const visibility: Visibility = isAnonymous(step.step) ? "Visible" : "Hidden";
   const hyps = sequent.context.map((hyp): Hyp =>
     hyp.kind === "Fact" ? { ...hyp, visibility } : hyp,
@@ -80,19 +83,13 @@ export const proveAssertion = (context: Hyp[], sequent: Sequent, step: Step, tim
   };
 };
 
-export const useAssertion = (
-  isSuffices: boolean,
-  context: Hyp[],
-  goal: Expr,
-  sequent: Sequent,
-  step: Step,
-  time: Time,
-) => {
-  const visibility: Visibility = isSuffices || isAnonymous(step.step) ? "Visible" : "Hidden";
+export const useAssertion = (context: Hyp[], goal: Expr, step: Assertion, time: Time) => {
+  const visibility: Visibility =
+    step.kind === "Suffices" || isAnonymous(step.step) ? "Visible" : "Hidden";
   return {
     context: [
       ...context,
-      getStepDefinition(step, placeAt(exprifySequent(sequent), step), time),
+      getStepDefinition(step, placeAt(exprifySequent(step.sequent), step), time),
       getFact(placeAt({ kind: "Ix", index: 1 }, step), visibility, time, step.location),
     ],
     active: shiftExpr(2, goal),
@@ -334,31 +331,24 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           time,
         };
       case "Assert": {
-        const inner = proveAssertion(sequent.context, step.sequent, step, time);
+        const inner = proveAssertion(sequent.context, step, time);
         const proof = generate(inner, step.proof, inner.time, summary);
         const generated: Step = { ...step, proof };
         return {
-          sequent: useAssertion(
-            false,
-            sequent.context,
-            sequent.active,
-            step.sequent,
-            generated,
-            time,
-          ),
+          sequent: useAssertion(sequent.context, sequent.active, generated, time),
           step: generated,
           time,
         };
       }
       case "Suffices": {
         const proof = generate(
-          useAssertion(true, sequent.context, sequent.active, step.sequent, step, time),
+          useAssertion(sequent.context, sequent.active, step, time),
           step.proof,
           time,
           summary,
         );
         const generated: Step = { ...step, proof };
-        const next = proveAssertion(sequent.context, step.sequent, generated, time);
+        const next = proveAssertion(sequent.context, generated, time);
         return { sequent: next, step: generated, time: next.time };
       }
       default:
