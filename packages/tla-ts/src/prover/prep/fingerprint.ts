@@ -2,6 +2,7 @@ import { TlapmBugError } from "../../errors";
 import type { PrintedObligation } from "../../obligations";
 import {
   adjoin,
+  getCitedDefinition,
   type Builtin,
   type Expr,
   type Scope,
@@ -381,10 +382,8 @@ export const getFingerprint = (
 
   // Deviation from tlapm: Only a standalone TRUE pragma can be erased without changing a claim.
   const printAssertion = (context: Sequent["context"], index: number, expression: Expr) => {
-    const operator = expression.kind === "Apply" ? expression.operator : expression;
-    if (operator.kind !== "Ix") return printExpr(expression);
-    const cited = context[index - operator.index];
-    if (cited?.kind !== "Defn" || cited.definition.kind !== "Bpragma") return printExpr(expression);
+    const cited = getCitedDefinition(context, index, expression);
+    if (cited?.definition.kind !== "Bpragma") return printExpr(expression);
     const body = cited.definition.body;
     const value =
       expression.kind !== "Apply"

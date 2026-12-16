@@ -284,6 +284,13 @@ export const AT_NOWHERE: Expr = { kind: "At", isExcept: false };
 
 export const getTrue = (from: ExprProps) => placeAt({ kind: "Internal", builtin: "TRUE" }, from);
 
+export const getCitedDefinition = (context: Hyp[], index: number, expression: Expr) => {
+  const operator = expression.kind === "Apply" ? expression.operator : expression;
+  if (operator.kind !== "Ix" || operator.index < 1) return undefined;
+  const target = context[index - operator.index];
+  return target?.kind === "Defn" ? target : undefined;
+};
+
 export const getHypName = (hyp: Hyp) => {
   switch (hyp.kind) {
     case "Fresh":

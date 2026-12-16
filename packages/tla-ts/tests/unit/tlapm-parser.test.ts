@@ -719,6 +719,44 @@ describe("tlapm computes a method from a pragma", () => {
 });
 
 describe("tlapm ships an obligation whose frontend fails", () => {
+  it("reports the method arity before computing assumption levels", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nVARIABLE x\nM == TRUE (*{ by (prover:\"enabledaxioms\") }*)\nTHEOREM ASSUME (x' = 1) <=> FALSE PROVE (ENABLED (x' = 1)) <=> (ENABLED FALSE) BY M(1)\n====\n",
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain("Too many arguments\n@!!END");
+  });
+
+  it.each([
+    ['M == TRUE (*{ by (prover:"enabledaxioms") }*)', "BY M"],
+    ["M(t,p) == TRUE (*{ by (timeout:@; prover:@) }*)", 'BY M(1,"enabledaxioms")'],
+    ['M == TRUE (*{ by (prover:"zenon") by (prover:"enabledaxioms") }*)', "BY M"],
+    [
+      '---- MODULE Inner ----\nM == TRUE (*{ by (prover:"enabledaxioms") }*)\n====\nI == INSTANCE Inner',
+      "BY I!M",
+    ],
+    ["", "OBVIOUS (*{ by (enabledaxioms) }*)"],
+  ])("checks the level of assumptions with %s and %s", (definition, proof) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nVARIABLE x\n${definition}\nTHEOREM ASSUME (x' = 1) <=> FALSE PROVE (ENABLED (x' = 1)) <=> (ENABLED FALSE) ${proof}\n====\n`,
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.stderr).toContain("@!!status:failed\n@!!prover:enabledaxioms\n");
+    expect(result.stderr).toContain("@!!reason:ENABLEDaxioms depends on assumptions of level > 1");
+  });
+
+  it("allows a state-level assumption with a parameterized ENABLEDaxioms", () => {
+    const directory = writeModule(
+      "Test",
+      '---- MODULE Test ----\nVARIABLE x\nM(p) == TRUE (*{ by (prover:@) }*)\nTHEOREM ASSUME (x = 1) <=> FALSE PROVE (ENABLED (x = 1)) <=> (ENABLED FALSE) BY M("enabledaxioms")\n====\n',
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.stderr).toContain("[INFO]: All 2 obligations proved.");
+  });
+
   it("still answers each method from the fingerprints file", () => {
     const source = `---- MODULE Stored ----
 EXTENDS Naturals, TLAPS

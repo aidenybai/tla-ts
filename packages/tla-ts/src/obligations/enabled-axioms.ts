@@ -3,6 +3,7 @@ import {
   adjoin,
   adjoinAll,
   AT_NOWHERE,
+  getCitedDefinition,
   getErrorNote,
   getFact,
   mapAccumulate,
@@ -27,10 +28,36 @@ const DUMMY_FACT = getFact(AT_NOWHERE, "Visible", "Always", undefined);
 const getTarget = (context: Hyp[], index: number, expression: Expr) =>
   expression.kind === "Ix" ? context[index - expression.index] : undefined;
 
-const isDirective = (hyp: Hyp | undefined) =>
-  hyp?.kind === "Defn" &&
-  hyp.definition.kind === "Bpragma" &&
-  hyp.definition.name === "ENABLEDaxioms";
+// Deviation from tlapm: Aliases can select ENABLEDaxioms regardless of their declaration name.
+const isDirective = (context: Hyp[], index: number, expression: Expr) => {
+  if (expression.kind === "With") return expression.method.name === "enabledaxioms";
+  const cited = getCitedDefinition(context, index, expression);
+  if (!cited) return false;
+  const definition = cited.definition;
+  if (definition.kind === "Operator")
+    return (
+      cited.visibility === "Visible" &&
+      definition.body.kind === "With" &&
+      definition.body.method.name === "enabledaxioms"
+    );
+  if (definition.kind !== "Bpragma") return false;
+  const args = expression.kind === "Apply" ? expression.args : undefined;
+  for (let group = 0; group < definition.methods.length; group++) {
+    const settings = definition.methods[group];
+    let argumentIndex = 0;
+    let isEnabled = false;
+    for (let position = 0; position < settings.length; position++) {
+      const setting = settings[position];
+      if (setting.hint === "prover") {
+        const value = setting.value.kind === "Default" ? args?.[argumentIndex] : setting.value;
+        isEnabled = value?.kind === "String" && value.value === "enabledaxioms";
+      }
+      if (setting.value.kind === "Default") argumentIndex++;
+    }
+    if (isEnabled && argumentIndex === (args?.length ?? 0)) return true;
+  }
+  return false;
+};
 
 const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking: boolean) => {
   let isUsed = false;
@@ -47,12 +74,14 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
   const checkLeaf = (state: CheckState, innerProof: Proof, isOnly: boolean): Proof => {
     const innerContext = state.context;
     if (!isChecking && isUsed) return innerProof;
-    const isFound = innerContext.some(
-      (hyp, index) =>
-        hyp.kind === "Fact" &&
-        (!isChecking || hyp.visibility === "Visible") &&
-        isDirective(getTarget(innerContext, index, hyp.expression)),
-    );
+    const isFound =
+      innerProof.method?.name === "enabledaxioms" ||
+      innerContext.some(
+        (hyp, index) =>
+          hyp.kind === "Fact" &&
+          (!isChecking || hyp.visibility === "Visible") &&
+          isDirective(innerContext, index, hyp.expression),
+      );
     if (!isChecking) {
       isUsed = isFound;
       return innerProof;

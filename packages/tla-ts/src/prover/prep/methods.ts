@@ -1,5 +1,10 @@
 import { TlaMethodError, TlapmBugError, TlaProverError } from "../../errors";
-import type { Expr, Locus, Sequent } from "../../obligations/expression";
+import {
+  getCitedDefinition,
+  type Expr,
+  type Locus,
+  type Sequent,
+} from "../../obligations/expression";
 import type { OldMethod, PragmaSetting } from "../../obligations/pragma";
 import type { Backend } from "../verdict";
 
@@ -226,10 +231,8 @@ const getCitedMethods = (sequent: Sequent) => {
       methods.push(getNamedMethod(expression.method));
       continue;
     }
-    const operator = expression.kind === "Apply" ? expression.operator : expression;
-    if (operator.kind !== "Ix" || operator.index < 1) continue;
-    const cited = sequent.context[index - operator.index];
-    if (cited?.kind !== "Defn") continue;
+    const cited = getCitedDefinition(sequent.context, index, expression);
+    if (!cited) continue;
     const definition = cited.definition;
     if (definition.kind === "Bpragma") {
       if (hyp.useLocation !== useLocation) {
