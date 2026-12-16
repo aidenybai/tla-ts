@@ -1,6 +1,6 @@
 # The Server Actions origin matcher does not behave like `remotePatterns`
 
-`isCsrfOriginAllowed` hand-rolls its own wildcard matcher (it can't use picomatch on the edge) and says so: "*the goal is to match the functionality for remotePatterns*". It does not. `allowedOrigins: ['**']` — the natural way to write "any origin" — accepts nothing, and `*.example.com` refuses subdomains that `remotePatterns` happily matches.
+`isCsrfOriginAllowed` hand-rolls its own wildcard matcher (it can't use picomatch on the edge) and says so: "_the goal is to match the functionality for remotePatterns_". It does not. `allowedOrigins: ['**']` — the natural way to write "any origin" — accepts nothing, and `*.example.com` refuses subdomains that `remotePatterns` happily matches.
 
 ## The bug
 
@@ -24,20 +24,20 @@ The lone-wildcard cases come from a deliberate guard:
 
 ```js
 // Prevent wildcards from matching entire domains (e.g. '**' or '*.com')
-if (patternParts.length === 1 && (patternParts[0] === '*' || patternParts[0] === '**')) {
-  return false
+if (patternParts.length === 1 && (patternParts[0] === "*" || patternParts[0] === "**")) {
+  return false;
 }
 ```
 
 The comment names `*.com` — a single-label wildcard — but the branch also catches `'*'` and `'**'`, which is exactly how you spell "any origin". So an app that sets
 
 ```ts
-experimental: { serverActions: { allowedOrigins: ['**'] } }
+export default { experimental: { serverActions: { allowedOrigins: ["**"] } } };
 ```
 
 gets every cross-origin Server Action rejected, and the warning it logs only appears when an action is actually refused. `*.example.com` has the same problem one layer down: `a.b.example.com` matches `remotePatterns` but not this matcher, so copying a working image allowlist into `allowedOrigins` breaks the deeper subdomains. Case handling diverges too: DNS names are case-insensitive and the CSRF matcher lowercases both sides, while picomatch is case-sensitive, so an uppercase pattern works for actions and silently fails for images.
 
-All three are fail-closed, so this is a configuration trap rather than a hole — but it is the *security* matcher, it claims parity with the other one, and the failure is silent.
+All three are fail-closed, so this is a configuration trap rather than a hole — but it is the _security_ matcher, it claims parity with the other one, and the failure is silent.
 
 ## The model
 
@@ -94,6 +94,6 @@ Let a lone wildcard mean "any host", which is what the documentation and the sib
 +    // silently allow nothing.
 +    return domainParts.length > 0
    }
- 
+
    while (patternParts.length) {
 ```

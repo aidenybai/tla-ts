@@ -1,13 +1,19 @@
 import type { AstManager } from "./ast";
 import { getDoubleParameter } from "./gparams";
-import { DEFAULT_CONFIG, getPhaseSelection, getRestartStrategy, type SmtSetup } from "./smt-setup";
+import {
+  DEFAULT_CONFIG,
+  getContextParams,
+  getPhaseSelection,
+  getRestartStrategy,
+  type KernelParams,
+  type SmtSetup,
+} from "./smt-setup";
 import { AssertedFormulas } from "./asserted-formulas";
 import { getCaseSplitStrategy } from "./case-split-queue";
 import { Context } from "./context";
 import { L_TRUE } from "./lbool";
 import { Mus } from "./mus";
 import { RefVector } from "./ref-vector";
-import type { KernelParams } from "./solver";
 
 export const getGlobalSmtParams = (
   parameters: ReadonlyMap<string, string>,
@@ -52,32 +58,7 @@ export class SmtKernel {
       params.isEmatching,
       params.isProofsEnabled,
     );
-    this.context = new Context(manager, {
-      isMbqi: params.isMbqi,
-      mbqiMaxIterations: params.mbqiMaxIterations,
-      isFindingMacros: params.isFindingMacros,
-      isEmatching: params.isEmatching,
-      relevancyLevel: params.relevancyLevel ?? 2,
-      caseSplitStrategy: params.caseSplitStrategy,
-      phaseSelection: params.phaseSelection,
-      restartStrategy: params.restartStrategy,
-      restartFactor: params.restartFactor,
-      randomSeed: params.randomSeed,
-      intHammerPeriod: params.intHammerPeriod,
-      isArithPropagatingEqs: params.isArithPropagatingEqs,
-      qiCost: params.qiCost,
-      qiEagerThreshold: params.qiEagerThreshold,
-      qiLazyThreshold: params.qiLazyThreshold,
-      qiMaxInstances: params.qiMaxInstances,
-      qiMaxEagerMultipatterns: params.qiMaxEagerMultipatterns,
-      isQiUpdatingGeneration: params.isQiUpdatingGeneration,
-      mbqiMaxCexs: params.mbqiMaxCexs,
-      mbqiForceTemplate: params.mbqiForceTemplate,
-      mbqiId: params.mbqiId,
-      isModelValidating: params.isModelValidating,
-      isArrayExtensional: params.isArrayExtensional,
-      isProofsEnabled: params.isProofsEnabled,
-    });
+    this.context = new Context(manager, getContextParams(params));
     this.setup = params.setup;
     this.isCoreMinimizing = params.isCoreMinimizing ?? false;
   }

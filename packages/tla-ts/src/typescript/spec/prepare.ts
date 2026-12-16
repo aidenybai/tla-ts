@@ -8,7 +8,7 @@ import type { OperatorLevels } from "../../levels";
 import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
-import { getParsedTexts, type PreparedModule } from "../../tlc/order";
+import { getUnitTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, type Value } from "../../values";
 import { noteLetOwners, packPreparedFacts, type LetOwners } from "../../dependencies";
 import {
@@ -19,6 +19,7 @@ import {
 } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
+import { getDeferredBodyCheck } from "../../lazy-body";
 import {
   assembleRuntime,
   createLibrary,
@@ -70,7 +71,7 @@ import {
   type Gate,
   type JsTlaRuntime,
   type LibraryParts,
-  type PreparedGraph,
+  type WrittenPreparedHost,
   type PreparedHost,
   type RuntimeParts,
 } from "./prepare-fast";
@@ -126,12 +127,7 @@ const prepare = (name: string, text: string): PreparedModule => {
     tokens,
     module: parse(text, "tlc", tokens),
     levels: undefined,
-    texts: {
-      parsed: [...new Set(getParsedTexts(tokens))],
-      strings: [
-        ...new Set(tokens.flatMap((token) => (token.kind === "String" ? [token.text] : []))),
-      ],
-    },
+    texts: getUnitTexts(tokens),
   };
 };
 
@@ -235,9 +231,11 @@ const prepareModules = (
         }),
       ),
     };
-    const definitions = isRuntime
-      ? createModuleView(valued)(valued.module.definitions.map((definition) => definition.name))
-          .module.definitions
+    const viewTables = isRuntime ? getViewTables(valued) : undefined;
+    const definitions = viewTables
+      ? createModuleView({ ...valued, viewTables })(
+          valued.module.definitions.map((definition) => definition.name),
+        ).module.definitions
       : valued.module.definitions;
     return {
       ...valued,
@@ -245,7 +243,7 @@ const prepareModules = (
       letOwners,
       hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
       hasRuntimeVariables: /\b(?:TLCGet|Trace|CounterExample)\b/.test(valued.text),
-      viewTables: isRuntime ? getViewTables(valued) : undefined,
+      viewTables,
     };
   });
 };
@@ -254,7 +252,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
   let position = 0;
-  const graph: PreparedGraph<unknown> = {
+  const graph = {
     modules: modules.map((prepared, index) => ({
       name: prepared.name,
       text: prepared.text,
@@ -268,8 +266,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       viewTables: prepared.viewTables,
     })),
   };
-  const definitions = new Set<object>(modules.flatMap((prepared) => prepared.module.definitions));
-  return encodeGraph(graph, (holder, key) => key === "body" && definitions.has(holder));
+  return encodeGraph(graph, getDeferredBodyCheck(modules));
 };
 
 const getLibraryParts = (
@@ -409,19 +406,22 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
   const path = process.getBuiltinModule("node:path");
   const chunks: Uint8Array[] = [];
   let cursor = 0;
-  const pushChunk = (bytes: Uint8Array, align4: boolean): [number, number] => {
-    if (align4 && (cursor & 3) !== 0) {
-      const pad = 4 - (cursor & 3);
-      chunks.push(new Uint8Array(pad));
-      cursor += pad;
-    }
+  const pushChunk = (bytes: Uint8Array): WrittenPreparedHost["binaryLayout"][number] => {
     const start = cursor;
     chunks.push(bytes);
     cursor += bytes.byteLength;
     return [start, bytes.byteLength];
   };
-  const decodeBase64 = (text: string | undefined): Uint8Array =>
-    text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
+  const pushAlignedBytes = (text: string | undefined) => {
+    const bytes =
+      text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
+    if ((cursor & 3) !== 0) {
+      const pad = 4 - (cursor & 3);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
+    return pushChunk(bytes);
+  };
   const graphBinary = convertStreamToBinary(
     prepared.graph.stream,
     prepared.graph.tables[3],
@@ -432,27 +432,34 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     prepared.extensions.tables[3],
     prepared.extensions.tables[5],
   );
-  const encodeInt32Chunk = (values: number[] | undefined): [number, number] => {
+  const encodeInt32Chunk = (
+    values: number[] | undefined,
+  ): WrittenPreparedHost["binaryLayout"][number] => {
     if (values === undefined || values.length === 0) return [0, 0];
+    if ((cursor & 3) !== 0) {
+      const pad = 4 - (cursor & 3);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
     const array = Int32Array.from(values);
-    return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength), true);
+    return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
   };
-  const binaryLayout: [number, number][] = [
-    pushChunk(graphBinary.bytes, false),
-    pushChunk(decodeBase64(prepared.graph.bytes), true),
-    pushChunk(extBinary.bytes, false),
-    pushChunk(decodeBase64(prepared.extensions.bytes), true),
+  const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
+    pushChunk(graphBinary.bytes),
+    pushAlignedBytes(prepared.graph.bytes),
+    pushChunk(extBinary.bytes),
+    pushAlignedBytes(prepared.extensions.bytes),
     encodeInt32Chunk(graphBinary.starts),
     encodeInt32Chunk(graphBinary.lazyStarts),
     encodeInt32Chunk(extBinary.starts),
     encodeInt32Chunk(extBinary.lazyStarts),
   ];
   const graphStrings = prepared.graph.tables[0].slice();
-  const textSlices: [stringIndex: number, offset: number, length: number][] = [];
+  const textSlices: WrittenPreparedHost["textSlices"] = [];
   for (let index = 0; index < graphStrings.length; index++) {
     const value = graphStrings[index];
     if (value.length >= OOB_TEXT_MIN_LENGTH) {
-      const [offset, length] = pushChunk(Buffer.from(value, "utf8"), false);
+      const [offset, length] = pushChunk(Buffer.from(value, "utf8"));
       const sliceIndex = textSlices.length;
       textSlices.push([index, offset, length]);
       graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
@@ -487,7 +494,7 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
       binaryLayout,
       binaryStream: true,
       textSlices,
-    }),
+    } satisfies WrittenPreparedHost),
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
 };

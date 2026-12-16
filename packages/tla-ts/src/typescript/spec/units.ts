@@ -1,4 +1,5 @@
 import { getPresent } from "../../get-present";
+import { decodeCodeUnits, getSequenceElements, type Value } from "../../values";
 import {
   apply,
   boundIn,
@@ -93,6 +94,9 @@ export const getPatchedUnits = (text: string) => {
         ),
       );
 };
+
+export const getUnitsText = (value: Value): string =>
+  decodeCodeUnits(Array.from(getSequenceElements(value) ?? [], Number));
 
 const HEX = "0123456789abcdef";
 

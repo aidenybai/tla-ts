@@ -1,11 +1,14 @@
-import type {
-  Bound,
-  ExceptPathStep,
-  Expression,
-  ModuleUnit,
-  OperatorDefinition,
-  SourceLocation,
-  SourceRange,
+import {
+  getModuleUnitLocation,
+  getRecursiveNames,
+  type Bound,
+  type ExceptPathStep,
+  type Expression,
+  type Module,
+  type ModuleUnit,
+  type OperatorDefinition,
+  type SourceLocation,
+  type SourceRange,
 } from "../../ast";
 import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
@@ -1827,41 +1830,43 @@ export const forEachBodyName = (
   }
 };
 
-const getUnitLine = (unit: ModuleUnit) => {
-  switch (unit.kind) {
-    case "Definition":
-      return unit.definition.location.line;
-    case "Instance":
-      return unit.instance.location.line;
-    case "Assumption":
-      return unit.assumption.location.line;
-    case "Theorem":
-      return unit.theorem.location.line;
-    case "Use":
-      return unit.use.location.line;
-    case "Module":
-      return unit.module.location.line;
-    default:
-      return unit.location.line;
-  }
-};
-
 const mergeByLine = <Item>(
   left: readonly Item[],
   right: readonly Item[],
   getLine: (item: Item) => number,
 ) => {
   const merged: Item[] = [];
+  merged.length = left.length + right.length;
+  let written = 0;
   let position = 0;
   for (const item of left) {
     while (position < right.length && getLine(right[position]) < getLine(item)) {
-      merged.push(right[position]);
-      position++;
+      merged[written++] = right[position++];
     }
-    merged.push(item);
+    merged[written++] = item;
   }
-  return [...merged, ...right.slice(position)];
+  while (position < right.length) merged[written++] = right[position++];
+  return merged;
 };
+
+const mergeDefinitions = (
+  module: Module,
+  definitions: OperatorDefinition[],
+  recordFields: string[],
+): Module => ({
+  ...module,
+  definitions: mergeByLine(
+    module.definitions,
+    definitions,
+    (definition) => definition.location.line,
+  ),
+  units: mergeByLine(
+    module.units,
+    definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
+    (unit) => getModuleUnitLocation(unit).line,
+  ),
+  recordFields,
+});
 
 interface LaidOutTree {
   definition: OperatorDefinition;
@@ -2002,27 +2007,10 @@ export const layOutLazyModule = (
   }
   const text = lines.join("\n");
   const module = parse(text, "tlc", tokenize(text));
-  const recursive = new Set(
-    module.units.flatMap((unit) =>
-      unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
-    ),
-  );
+  const recursive = new Set(getRecursiveNames(module));
   for (const definition of definitions) definition.isRecursive = recursive.has(definition.name);
   return {
-    module: {
-      ...module,
-      definitions: mergeByLine(
-        module.definitions,
-        definitions,
-        (definition) => definition.location.line,
-      ),
-      units: mergeByLine(
-        module.units,
-        definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
-        getUnitLine,
-      ),
-      recordFields: shipped.recordFields,
-    },
+    module: mergeDefinitions(module, definitions, shipped.recordFields),
     trees: definitions,
   };
 };
@@ -2050,11 +2038,7 @@ const layOutParts = <Tree>(
   const text = lines.join("\n");
   const tokens = tokenize(text);
   const module = parse(text, "tlc", tokens);
-  const recursive = new Set(
-    module.units.flatMap((unit) =>
-      unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
-    ),
-  );
+  const recursive = new Set(getRecursiveNames(module));
   for (const tree of trees) {
     tree.definition.isRecursive = recursive.has(tree.definition.name);
   }
@@ -2062,20 +2046,7 @@ const layOutParts = <Tree>(
   const definitions = trees.map((tree) => tree.definition);
   const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
   return {
-    module: {
-      ...module,
-      definitions: mergeByLine(
-        module.definitions,
-        definitions,
-        (definition) => definition.location.line,
-      ),
-      units: mergeByLine(
-        module.units,
-        definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
-        getUnitLine,
-      ),
-      recordFields,
-    },
+    module: mergeDefinitions(module, definitions, recordFields),
     texts,
     trees: definitions,
     shipped: {

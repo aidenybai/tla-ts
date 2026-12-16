@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { hasModifier } from "../context";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 import { getPresent } from "../../get-present";
@@ -1579,9 +1580,7 @@ export const getNativeFunctions = (
     if (
       functionNode === undefined ||
       functionNode.asteriskToken !== undefined ||
-      (ts.getModifiers(functionNode) ?? []).some(
-        (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
-      )
+      hasModifier(functionNode, ts.SyntaxKind.AsyncKeyword)
     ) {
       return undefined;
     }

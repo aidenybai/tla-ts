@@ -8,9 +8,9 @@ The local branch validates with a WHATWG relative parse — `new URL(url, 'http:
 
 ```js
 if (!isRedirect && !hasLocalMatch(localPatterns, url)) {
-  return { errorMessage: '"url" parameter is not allowed' }
+  return { errorMessage: '"url" parameter is not allowed' };
 }
-return { href: url, isAbsolute: false }
+return { href: url, isAbsolute: false };
 ```
 
 `fetchInternalImage` re-parses that raw string with `parseRelativeUrl`, which concatenates (`http://n` + url) and keeps it as a **path**. So:
@@ -101,7 +101,7 @@ Canonicalise once and use that string for the check, the recursion test and the 
 +++ b/packages/next/src/server/image-optimizer.ts
 @@ -144,19 +144,26 @@ function validateUrlParam(
    }
- 
+
    if (url.startsWith('/')) {
 -    if (
 -      /\/_next\/image($|\/)/.test(
@@ -131,6 +131,6 @@ Canonicalise once and use that string for the check, the recursion test and the 
 -    return { href: url, isAbsolute: false }
 +    return { href: canonical, isAbsolute: false }
    }
- 
+
    let hrefParsed: URL
 ```

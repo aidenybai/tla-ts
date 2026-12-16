@@ -2,6 +2,7 @@ import {
   forEachChild,
   getChildren,
   getReferencedName,
+  hasSameSetAsPrevious,
   isAssumeProve,
   isLocallyResolved,
   isRecursiveConstruction,
@@ -62,6 +63,7 @@ import {
   type Context,
   type Environment,
   type Evaluator,
+  type OperatorCode,
   type OperatorHead,
 } from "./evaluate";
 import {
@@ -348,11 +350,17 @@ const generateHelper = (
   return `${name}(${frame.context}, ${frame.state}, ${frame.isPrimed ? "undefined" : frame.next}${parameters})`;
 };
 
-const generateLoop = (generator: Generator, list: string, element: string, code: string) => {
-  const position = createLocal(generator);
-  const low = createLocal(generator);
-  const subsets = createLocal(generator);
-  const size = createLocal(generator);
+export const generateLoop = <Owner>(
+  owner: Owner,
+  createName: (owner: Owner) => string,
+  list: string,
+  element: string,
+  code: string,
+): string => {
+  const position = createName(owner);
+  const low = createName(owner);
+  const subsets = createName(owner);
+  const size = createName(owner);
   return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${code} }`;
 };
 
@@ -365,7 +373,7 @@ const generateQuantifier = (
   return generateHelper(generator, frame, (bodyFrame) => {
     const lists = expression.bounds.map(() => createLocal(generator));
     const declarations = expression.bounds.map((bound, index) =>
-      index > 0 && expression.bounds[index - 1].set === bound.set
+      hasSameSetAsPrevious(expression.bounds, index)
         ? `const ${lists[index]} = ${lists[index - 1]};`
         : `const ${lists[index]} = enumerate(${generateExpression(generator, bound.set, bodyFrame)}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
     );
@@ -376,7 +384,7 @@ const generateQuantifier = (
     });
     const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${addReference(generator, expression)}) !== ${isForall}) return ${!isForall};`;
     const loops = elements.reduce(
-      (code, element, index) => generateLoop(generator, lists[index], element, code),
+      (code, element, index) => generateLoop(generator, createLocal, lists[index], element, code),
       test,
     );
     return `${declarations.join(" ")} ${loops} return ${isForall};`;
@@ -400,7 +408,7 @@ const generateChoose = (
       ? " else break;"
       : "";
     const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};${stop}`;
-    return `const ${list} = ${elements}; ${generateLoop(generator, list, element, test)} return noChoice(${node});`;
+    return `const ${list} = ${elements}; ${generateLoop(generator, createLocal, list, element, test)} return noChoice(${node});`;
   });
 
 const generateSetFilter = (
@@ -427,7 +435,7 @@ const generateSetFilter = (
       ? " else break;"
       : "";
     const test = `if (filterPredicate(${generateExpression(generator, expression.predicate, bodyFrame)}, ${node})) addBounded(${kept}, ${element});${stop}`;
-    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, list, element, test)} return normalizedSet(${kept});`;
+    return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, createLocal, list, element, test)} return normalizedSet(${kept});`;
   });
 
 const generateFunctionConstruction = (
@@ -449,7 +457,7 @@ const generateFunctionConstruction = (
     const set = generateExpression(generator, expression.bounds[0].set, bodyFrame);
     bodyFrame.locals.set(name, element);
     const store = `const ${value} = ${generateExpression(generator, expression.body, bodyFrame)}; if (!${isBeyond}) ${values}.push(${value});`;
-    return `const ${domain} = ${set}; ${built} const ${isBeyond} = isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : functionDomain(${domain}); if (${isBeyond}) cardinality(${domain}); const ${values} = []; ${generateLoop(generator, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : constructedFunction(${domain}, ${keys}, ${values});`;
+    return `const ${domain} = ${set}; ${built} const ${isBeyond} = isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : functionDomain(${domain}); if (${isBeyond}) cardinality(${domain}); const ${values} = []; ${generateLoop(generator, createLocal, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : constructedFunction(${domain}, ${keys}, ${values});`;
   });
 
 const getStringLiterals = (elements: Expression[]) =>
@@ -1188,21 +1196,48 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
   }
 };
 
+const createGenerator = (
+  environment: Environment,
+  root: Expression,
+  hasTlcEval: boolean | undefined,
+): Generator => ({
+  environment,
+  references: [],
+  helpers: [],
+  counter: 0,
+  hasEmptied: false,
+  hasTlcEval,
+  root,
+  isUnsupported: false,
+  inlined: [],
+});
+
+const createGeneratedFunction = (
+  generator: Generator,
+  body: string,
+  signature?: string[],
+): OperatorCode["strict"] | undefined => {
+  const generatedHelpers = createGeneratedHelpers();
+  if (signature !== undefined && generator.isUnsupported) return undefined;
+  const helperNames = Object.keys(generatedHelpers);
+  if (helperNames.length + generator.references.length > MAX_PARAMETERS) return undefined;
+  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
+  const parameters =
+    signature === undefined ? "" : signature.map((parameter) => `, ${parameter}`).join("");
+  const source = `${generator.helpers.join("\n")}\nreturn (context${parameters}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
+  const factory = new Function(...helperNames, ...referenceNames, source);
+  return factory(...Object.values(generatedHelpers), ...generator.references);
+};
+
 const generateEvaluator = (
   expression: Expression,
   environment: Environment,
 ): Evaluator | undefined => {
-  const generator: Generator = {
+  const generator = createGenerator(
     environment,
-    references: [],
-    helpers: [],
-    counter: 0,
-    hasEmptied: false,
-    hasTlcEval: environment.facts.hasTlcEval ? true : undefined,
-    root: expression,
-    isUnsupported: false,
-    inlined: [],
-  };
+    expression,
+    environment.facts.hasTlcEval ? true : undefined,
+  );
   const frame: Frame = {
     context: "context",
     state: "state",
@@ -1215,14 +1250,7 @@ const generateEvaluator = (
   };
   const body = generateExpression(generator, expression, frame);
   if (body === "reference0(context)") return getEvaluator(expression, environment);
-  const generatedHelpers = createGeneratedHelpers();
-  if (Object.keys(generatedHelpers).length + generator.references.length > MAX_PARAMETERS) {
-    return undefined;
-  }
-  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
-  const source = `${generator.helpers.join("\n")}\nreturn (context) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; return ${body}; };`;
-  const factory = new Function(...Object.keys(generatedHelpers), ...referenceNames, source);
-  return factory(...Object.values(generatedHelpers), ...generator.references);
+  return createGeneratedFunction(generator, `return ${body};`);
 };
 
 const isEagerCodegen = globalThis.process?.env.TLA_TS_EAGER_CODEGEN !== undefined;
@@ -1412,7 +1440,7 @@ const generateTailStatement = (
 export const generateOperator = (
   closure: Closure,
   environment: Environment,
-): ((context: Context, ...args: (Value | ArgumentBinding)[]) => Value) | undefined => {
+): OperatorCode["strict"] | undefined => {
   if (!OPERATOR_KINDS.has(closure.body.kind)) return undefined;
   if (!environment.isCodeGenerationAllowed) return undefined;
   const hasTlcEval =
@@ -1421,17 +1449,7 @@ export const generateOperator = (
       : environment.facts.hasTlcEval
         ? true
         : undefined;
-  const generator: Generator = {
-    environment,
-    references: [],
-    helpers: [],
-    counter: 0,
-    hasEmptied: false,
-    hasTlcEval,
-    root: closure.body,
-    isUnsupported: false,
-    inlined: [],
-  };
+  const generator = createGenerator(environment, closure.body, hasTlcEval);
   const parameters = closure.params.map((_param, index) => `binding${index}`);
   const reads = getOperatorHead(closure, environment).reads;
   const values = reads.map((read) => `value${read.index}`);
@@ -1475,15 +1493,5 @@ export const generateOperator = (
     ...values,
     ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),
   ];
-  const generatedHelpers = createGeneratedHelpers();
-  if (
-    generator.isUnsupported ||
-    Object.keys(generatedHelpers).length + generator.references.length > MAX_PARAMETERS
-  ) {
-    return undefined;
-  }
-  const referenceNames = generator.references.map((_reference, index) => `reference${index}`);
-  const source = `${generator.helpers.join("\n")}\nreturn (context${signature.map((parameter) => `, ${parameter}`).join("")}) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; ${body} };`;
-  const factory = new Function(...Object.keys(generatedHelpers), ...referenceNames, source);
-  return factory(...Object.values(generatedHelpers), ...generator.references);
+  return createGeneratedFunction(generator, body, signature);
 };

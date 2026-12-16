@@ -22,7 +22,6 @@ import {
   configureTypedTierRuntime,
   countBits,
   createArena,
-  createChunkExpander,
   DEOPT,
   fillRankByteTable,
   FN_WIDE,
@@ -53,9 +52,7 @@ import {
   type LiveBinding,
   type Plain,
   type StateTable,
-  type TypedChunk,
   type TypedChunkResult,
-  type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import {
   getDefinitionLevel,
@@ -156,8 +153,6 @@ configureTypedTierRuntime({
   combineExtensions,
   getSetHeaderExtension,
 });
-
-export { createChunkExpander, type TypedChunk, type TypedChunkResult, type TypedWorkerProgram };
 
 interface IntType {
   kind: "Int";
@@ -1409,7 +1404,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const functions = new Map<string, string>();
   const runs = new Set<number>();
   let longest = MAXIMUM_ZERO_RUN;
-  const isRun = (length: number) => length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
+  const addZeroRun = (length: number) => {
+    if (length > longest) longest = length;
+    const isRun = length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
+    if (isRun) runs.add(length);
+    return isRun;
+  };
   const inspectExtensions = (extensions: Int32Array, start = 0) => {
     let isAllRuns = extensions.length > start;
     let hasRuns = false;
@@ -1417,14 +1417,9 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     const firstLength = extensions.length > start ? extensions[start] : 0;
     for (let index = start; index < extensions.length; index += 3) {
       const length = extensions[index];
-      if (length > longest) longest = length;
       if (length !== firstLength) isUniformLength = false;
-      if (isRun(length)) {
-        hasRuns = true;
-        runs.add(length);
-      } else {
-        isAllRuns = false;
-      }
+      if (addZeroRun(length)) hasRuns = true;
+      else isAllRuns = false;
     }
     return { isAllRuns, hasRuns, isUniformLength, firstLength };
   };
@@ -1687,9 +1682,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       const poolIndex = getRecPoolIndex(resolved, plains);
       const pool = plains.recPoolList[poolIndex];
       const readElement = createValueReader(resolved.element, plains);
-      const maxLenBox = { value: longest };
-      pool.ensureFingerprints(readElement, runs, maxLenBox);
-      longest = maxLenBox.value;
+      longest = Math.max(longest, pool.ensureFingerprints(readElement, runs));
       return `const rp${name} = RP[${poolIndex}]; if (rp${name}.fpDirty) rp${name}.ensureChunkTables(); if (rp${name}.fpChunkMode === 1) { const fl${name} = rp${name}.fullLen; const fe${name} = rp${name}.fullExt; const fr${name} = rp${name}.fullRuns; ${code.scalarMaybeRun(`fr${name}[${name}]`, `fl${name}[${name}]`, `fe${name}[${name} << 1]`, `fe${name}[(${name} << 1) | 1]`)} } else if (rp${name}.fpChunkMode === 2) { ${code.set(`H.count(${name})`)} const nl${name} = rp${name}.nibLen; const ne${name} = rp${name}.nibExt; const nr${name} = rp${name}.nibRuns; for (let rm${name} = rp${name}.rankMask(${name}), nb${name} = 0; rm${name} !== 0; rm${name} >>>= 4, nb${name} += 16) { const ni${name} = rm${name} & 15; if (ni${name} !== 0) { const nk${name} = nb${name} | ni${name}; ${code.scalarMaybeRun(`nr${name}[nk${name}]`, `nl${name}[nk${name}]`, `ne${name}[nk${name} << 1]`, `ne${name}[(nk${name} << 1) | 1]`)} } } } else if (rp${name}.fpChunkMode === 0) { ${code.set("0")} } else { const fp${name} = rp${name}.rankFpExt; const fl${name} = rp${name}.rankFpLen; const rr${name} = rp${name}.rankRuns; ${code.set(`H.count(${name})`)} for (let rm${name} = rp${name}.rankMask(${name}); rm${name} !== 0; rm${name} &= rm${name} - 1) { const r${name} = 31 - Math.clz32(rm${name} & -rm${name}); ${code.scalarMaybeRun(`rr${name}[r${name}]`, `fl${name}[r${name}]`, `fp${name}[r${name} << 1]`, `fp${name}[(r${name} << 1) | 1]`)} } }`;
     }
     if (resolved.kind === "Seq") {
@@ -2236,11 +2229,10 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
                 ? getRecordHeaderValueExtension(shape.order.length, shape.names[0], true)
                 : getPairExtension(shape.names[index], true);
             const length = falsePair[0];
-            if (length > longest) longest = length;
-            if (isRun(length)) runs.add(length);
+            const isRun = addZeroRun(length);
             const highCode = `(${valueCode} ? ${truePair[1]} : ${falsePair[1]})`;
             const lowCode = `(${valueCode} ? ${truePair[2]} : ${falsePair[2]})`;
-            return isRun(length)
+            return isRun
               ? code.scalarRun(`Z[${length}]`, highCode, lowCode)
               : code.scalarFixed(length, highCode, lowCode);
           }
@@ -2248,9 +2240,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
             index === 0
               ? getRecordHeaderExtension(shape.order.length, shape.names[0])
               : getExtension(shape.names[index]);
-          if (extension[0] > longest) longest = extension[0];
-          if (isRun(extension[0])) runs.add(extension[0]);
-          const scalar = isRun(extension[0])
+          const scalar = addZeroRun(extension[0])
             ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
             : code.scalarFixed(extension[0], String(extension[1]), String(extension[2]));
           return `${scalar} ${getCode(shape.types[index], valueCode)}`;
@@ -2277,7 +2267,6 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     zeroRuns: getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
-    recPools: plains.recPoolList.map((pool) => pool.toData(true)),
   };
   return {
     fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
@@ -10234,7 +10223,6 @@ const compileSpec = (
         ${stateWriterCode}
         while ((n & 3) !== 0) d[n++] = 0;
         _bytes.size = n;
-        _ctx.sentStates++;
         if (_records.size + 3 > _records.data.length) _growRecords(_records);
         const _rec = _records.data;
         const _r = _records.size;
@@ -10522,7 +10510,6 @@ const getCodeInputs = (
     bitmaps: program.bitmaps,
     ranks,
     rankOrder: getRankOrder(ranks),
-    recPools: program.plains.recPoolList.map((pool) => pool.toData(true)),
     indexes: program.indexes,
     lookups: program.lookups,
     atoms,
@@ -11295,24 +11282,11 @@ const search = (
     const levelStarts =
       first < level.end && level.end < statistics.distinct ? [first, level.end] : [first];
     const chunks = new Map<number, number>();
-    const freeInputs: Uint8Array<SharedArrayBuffer>[] = [];
-    const recycledOutputs = Array.from(
-      { length: active.count },
-      (): { records: Int32Array<SharedArrayBuffer>; bytes: Uint8Array<SharedArrayBuffer> }[] => [],
-    );
+    const freeChunks: TypedChunkResult[] = [];
     let base = first;
     let dispatched = first;
     let dispatchLevel = 0;
     let recycled = reader.page;
-    const takeInput = (byteLength: number) => {
-      let buffer = freeInputs.pop();
-      if (buffer === undefined || buffer.length < byteLength) {
-        let capacity = 1 << 14;
-        while (capacity < byteLength) capacity *= 2;
-        buffer = new Uint8Array(new SharedArrayBuffer(capacity));
-      }
-      return buffer;
-    };
     const dispatch = (isForced: boolean) => {
       while (dispatched < statistics.distinct && chunks.size < MAXIMUM_UNMERGED_CHUNKS) {
         let worker = 0;
@@ -11351,24 +11325,24 @@ const search = (
               ? keys.size
               : keys.ends[chunkPage];
         const byteLength = byteEnd - byteStart;
-        const inputBytes = takeInput(byteLength);
+        const buffers = freeChunks.pop();
+        let inputBytes = buffers?.inputBytes;
+        if (inputBytes === undefined || inputBytes.length < byteLength) {
+          let capacity = 1 << 14;
+          while (capacity < byteLength) capacity *= 2;
+          inputBytes = new Uint8Array(new SharedArrayBuffer(capacity));
+        }
         inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
-        const recycledOutput = recycledOutputs[worker].pop();
         active.send(worker, {
           kind: "chunk",
           first: dispatched,
           count: end - dispatched,
           depth: startDepth + dispatchLevel,
           bytes: inputBytes,
-          byteLength,
-          ...(table.sharedHashes !== undefined && {
-            coordHashes: table.sharedHashes,
-            coordMask: table.mask,
-          }),
-          ...(recycledOutput !== undefined && {
-            recycledRecords: recycledOutput.records,
-            recycledBytes: recycledOutput.bytes,
-          }),
+          coordHashes: table.sharedHashes,
+          coordMask: table.mask,
+          recycledRecords: buffers?.records,
+          recycledBytes: buffers?.bytes,
         });
         chunks.set(dispatched, end);
         dispatched = end;
@@ -11380,12 +11354,8 @@ const search = (
       const chunkEnd = chunks.get(merged);
       if (chunkEnd === undefined) break;
       const result = active.receive(merged, () => dispatch(false));
+      if (result.isFailed) break;
       chunks.delete(merged);
-      freeInputs.push(result.inputBytes);
-      if (result.isFailed) {
-        recycledOutputs[result.worker].push({ records: result.records, bytes: result.bytes });
-        break;
-      }
       const records = result.records;
       const bytes = result.bytes;
       const srcWords = new Int32Array(bytes.buffer);
@@ -11490,7 +11460,7 @@ const search = (
           );
         }
       }
-      recycledOutputs[result.worker].push({ records: result.records, bytes: result.bytes });
+      freeChunks.push(result);
       merged = chunkEnd;
       if (merged - base > starts.size >> 1) {
         starts.data.copyWithin(0, merged - base, starts.size);
@@ -11511,6 +11481,29 @@ const search = (
     reader.data = keys.pages[recycled];
     reader.position = merged < statistics.distinct ? starts.data[merged - base] : keys.size;
     return merged;
+  };
+  const expandInWorkers = (index: number, active: TypedWorkers) => {
+    if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
+    if (!isPoolLoaded) {
+      active.load({
+        code: {
+          source: compiled.workerSource ?? compiled.code.source,
+          inputs: compiled.code.inputs,
+        },
+        fingerprinter: workerFingerprinter,
+        isEncoded,
+        isImaged,
+        isDeadlockChecked: check.isDeadlockChecked,
+        maximumSetSize: getMaximumSetSize(),
+      });
+      isPoolLoaded = true;
+      return index;
+    }
+    if (!active.isReady()) return index;
+    if (program.plains.recPoolList.length > 0)
+      active.loadRecords(program.plains.recPoolList.map((recPool) => recPool.getWorkerData()));
+    pool = undefined;
+    return searchInWorkers(index + 1, active) - 1;
   };
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;
@@ -11581,29 +11574,7 @@ const search = (
           Math.max(statistics.distinct - index - 2, 0),
           statistics.depth,
         );
-        if (pool && statistics.distinct - index - 1 >= WORKER_HANDOFF_CHUNK * pool.count) {
-          if (!isPoolLoaded) {
-            const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
-            pool.load({
-              code: {
-                source: compiled.workerSource ?? compiled.code.source,
-                inputs: { ...compiled.code.inputs, recPools: frozenPools },
-              },
-              fingerprinter:
-                workerFingerprinter === undefined
-                  ? undefined
-                  : { ...workerFingerprinter, recPools: frozenPools },
-              isEncoded,
-              isImaged,
-              isDeadlockChecked: check.isDeadlockChecked,
-              maximumSetSize: getMaximumSetSize(),
-            });
-            isPoolLoaded = true;
-          } else if (pool.isReady()) {
-            index = searchInWorkers(index + 1, pool) - 1;
-            pool = undefined;
-          }
-        }
+        if (pool) index = expandInWorkers(index, pool);
       }
     }
   } else {
@@ -11666,29 +11637,7 @@ const search = (
           Math.max(statistics.distinct - index - 2, 0),
           statistics.depth,
         );
-        if (pool && statistics.distinct - index - 1 >= WORKER_HANDOFF_CHUNK * pool.count) {
-          if (!isPoolLoaded) {
-            const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
-            pool.load({
-              code: {
-                source: compiled.workerSource ?? compiled.code.source,
-                inputs: { ...compiled.code.inputs, recPools: frozenPools },
-              },
-              fingerprinter:
-                workerFingerprinter === undefined
-                  ? undefined
-                  : { ...workerFingerprinter, recPools: frozenPools },
-              isEncoded,
-              isImaged,
-              isDeadlockChecked: check.isDeadlockChecked,
-              maximumSetSize: getMaximumSetSize(),
-            });
-            isPoolLoaded = true;
-          } else if (pool.isReady()) {
-            index = searchInWorkers(index + 1, pool) - 1;
-            pool = undefined;
-          }
-        }
+        if (pool) index = expandInWorkers(index, pool);
       }
     }
   }

@@ -104,6 +104,8 @@ interface ProductSetValue extends LazySet, CostedSet {
   hasFilter: boolean;
 }
 
+export type CartesianProduct = FunctionSetValue | RecordSetValue | ProductSetValue;
+
 interface SequenceSetValue extends LazySet {
   kind: "SequenceSet";
   base: Value;
@@ -157,8 +159,10 @@ export interface ValueCostModel {
   node: number;
 }
 
-export interface CostModel extends ValueCostModel {
-  startConversion: () => (drawn?: number) => void;
+interface CostModel {
+  charges: ChargeTable;
+  node: number;
+  chargeConstruction: (charges: ChargeTable, node: number, sets: Value[], drawn?: number) => void;
 }
 
 export interface LazyFunctionValue {
@@ -193,7 +197,7 @@ interface MethodValue extends OperatorFields {
 
 export type OperatorValue = OpLambdaValue | MethodValue;
 
-interface CountedLazyFunctionValue extends LazyFunctionValue {
+export interface CountedLazyFunctionValue extends LazyFunctionValue {
   costModel: CostModel;
 }
 
@@ -238,6 +242,9 @@ type ConvertibleSetValue =
   | SetOperationValue
   | FilteredSetValue
   | UnionValue;
+
+export const isCartesianProduct = (value: ObjectValue) =>
+  value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet";
 
 const isLazySet = (value: ObjectValue): value is ConvertibleSetValue =>
   value.kind !== "ModelValue" &&
@@ -663,6 +670,7 @@ const compareWrittenLikeTlc = (
   return compareOrEqualLikeTlc(left, right, isEquality);
 };
 
+// Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
 const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
   const leftWrittenKeys = left.writtenKeys;
   const rightWrittenKeys = right.writtenKeys;
@@ -855,6 +863,8 @@ export const truncateStringOrder = (count: number) => {
 export const getUnorderedString = () => stringOrder.unorderedString;
 
 let isVersion174 = false;
+
+export const shouldCheckProductEmptiness = () => !isVersion174;
 
 const printing = { isExpanded: true, isViewPrinted: false };
 
@@ -1209,10 +1219,7 @@ export const compareValues = (left: Value, right: Value): number => {
         : toFiniteSet(left);
       cacheSet(left);
       normalizeCachedSet(left);
-      return compareSets(
-        leftSet,
-        rightCharged ? toChargedSet(rightCharged, false, toArgumentSet) : toArgumentSet(right),
-      );
+      return compareSets(leftSet, toArgumentSet(right, rightCharged));
     }
     return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), false);
   }
@@ -1570,17 +1577,8 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
       left.factors.every((factor, index) => isReceiverEqual(factor, right.factors[index]))
     );
   }
-  const isInfiniteComparison =
-    isSetValue(left) && isSetValue(right) && !(isEnumerable(left) && isEnumerable(right));
-  if (isInfiniteComparison && isOverriddenComparison(left, right)) {
+  if (isOverriddenComparison(left, right) && isSetValue(left) && isSetValue(right)) {
     return compareOverriddenSets(left, right, "check equality of") === 0;
-  }
-  if (isInfiniteComparison) {
-    if (!isOverriddenSet(left)) {
-      const elements = convertAndCacheSet(left);
-      if (!isOverriddenSet(right)) return compareSets(elements, toChargedFiniteSet(right)) === 0;
-    }
-    return compareValues(left, right) === 0;
   }
   if (left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
@@ -1829,7 +1827,9 @@ const chargeConversionFromFunction = (value: FunctionValue | LazyFunctionValue) 
 export const getTupleCostModel = (value: Value | undefined) => {
   if (typeof value !== "object") return undefined;
   if (value.kind === "LazyFunction") {
-    return isCountedLazyFunction(value) && value.costModel.node >= 0 ? value.costModel : undefined;
+    return isCountedLazyFunction(value) && value.costModel.node >= 0
+      ? value.costModel.charges.costModels[value.costModel.node]
+      : undefined;
   }
   return value.kind === "Function" ? getConvertedCostModel(value) : undefined;
 };
@@ -1998,12 +1998,7 @@ const isComparedByClass = (left: ObjectValue, right: Value) =>
       left.kind === "RecordSet" ||
       left.kind === "ProductSet"));
 
-export const toSetEnumLikeTlc = (value: Value) => {
-  const charged = getChargedSet(value);
-  return charged
-    ? toChargedSet(charged, false, charged.kind === "Subset" ? toFiniteSet : toArgumentSet)
-    : toArgumentSet(value);
-};
+export const toSetEnumLikeTlc = (value: Value) => toArgumentSet(value, getChargedSet(value));
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
@@ -3005,6 +3000,20 @@ export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
     : elements;
 };
 
+const UNITS_CHUNK = 8192;
+
+export const decodeCodeUnits = (elements: readonly number[]): string => {
+  if (elements.length <= UNITS_CHUNK) return String.fromCharCode(...elements);
+  let text = "";
+  for (let start = 0; start < elements.length; start += UNITS_CHUNK) {
+    text += String.fromCharCode(...elements.slice(start, start + UNITS_CHUNK));
+  }
+  return text;
+};
+
+export const parsePrintedUnits = (text = ""): string =>
+  decodeCodeUnits((text.match(/\d+/g) ?? []).map(Number));
+
 const getCodeUnits = (text: string) => {
   // eslint-disable-next-line unicorn/no-new-array
   const units = new Array<Value>(text.length);
@@ -3102,18 +3111,6 @@ const formatUnion = (value: UnionValue) => `UNION(${formatValue(value.base)})`;
 
 const describeUnenumerableUnion = (value: UnionValue) =>
   `Attempted to enumerate the nonenumerable set:\n${formatUnion(value)}`;
-
-const getUnionSets = (
-  value: UnionValue,
-  getElements = (set: Value) => toFiniteSet(set).elements,
-) => {
-  if (!isTlcEnumerable(value.base)) throw createAttemptError(describeUnenumerableUnion, value);
-  return getElements(value.base);
-};
-
-// TLC's UnionValue streams S into UNION S, so -maxSetSize doesn't bound S.
-const getUnionBase = (base: Value) =>
-  typeof base === "object" && base.kind === "Set" ? base.elements : getStreamedElements(base);
 
 const describeUnenumerableUnionSet = (set: Value, index: number, union: UnionValue) =>
   index === 0
@@ -3269,7 +3266,10 @@ export interface LazySubsets {
   indices: number[];
 }
 
-export const getLazySubsets = (value: Value): LazySubsets | undefined => {
+export const getLazySubsets = (
+  value: Value,
+  maximum = 2 ** MAXIMUM_BUILT_SUBSET_BASE,
+): LazySubsets | undefined => {
   if (typeof value !== "object" || value.kind !== "Subset" || isOverriddenSet(value.base)) {
     return undefined;
   }
@@ -3277,7 +3277,7 @@ export const getLazySubsets = (value: Value): LazySubsets | undefined => {
   sets?.push(value);
   const base = getSubsetBase(value);
   sets?.pop();
-  if (base.length <= MAXIMUM_BUILT_SUBSET_BASE) return undefined;
+  if (2 ** base.length <= maximum) return undefined;
   return { kind: "LazySubsets", base, costNode: value.cost?.node, cursor: -1, indices: [] };
 };
 
@@ -3345,8 +3345,14 @@ const getSortedSubsets = (base: Value[], costNode: number | undefined) => {
 const describeUnenumerableSubsetBase = (value: SubsetValue) =>
   `Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n${prettyPrint(formatValue(value.base))}`;
 
+const getSubsetBaseSize = (
+  value: SubsetValue,
+  version: TlcVersion = isVersion174 ? "1.7.4" : "master",
+  charges?: ChargeTable,
+) => getCardinality(value.base, version, charges);
+
 const getSubsetBase = (value: SubsetValue) => {
-  if (getCardinality(value.base) === 0) return [];
+  if (getSubsetBaseSize(value) === 0) return [];
   if (!isSetValue(value.base)) throw createAttemptError(describeUnenumerableSubsetBase, value);
   return toFiniteSet(value.base).elements;
 };
@@ -3359,6 +3365,21 @@ const describeUnenumerableComponent = (value: RecordSetValue | ProductSetValue, 
     ? `Attempted to enumerate a set of the form [l1 : v1, ..., ln : vn],\nbut can't enumerate the value of the \`${value.names[index]}' field:\n${prettyPrint(formatValue(value.sets[index]))}`
     : `Attempted to enumerate a set of the form s1 \\X s2 ... \\X sn,\nbut can't enumerate s${index}:\n${prettyPrint(formatValue(value.factors[index]))}`;
 
+export const getProductComponent = (value: CartesianProduct, index: number) =>
+  value.kind === "FunctionSet"
+    ? value.range
+    : value.kind === "RecordSet"
+      ? value.sets[index]
+      : value.factors[index];
+
+const getEnumerableComponent = (value: CartesianProduct, index: number) => {
+  const set = getProductComponent(value, index);
+  if (value.kind !== "FunctionSet" && isOverriddenSet(set)) {
+    throw createAttemptError(describeUnenumerableComponent, value, index);
+  }
+  return set;
+};
+
 const getComponentElements = (
   value: RecordSetValue | ProductSetValue,
   getElements: (set: Value) => Value[] | LazySubsets,
@@ -3368,10 +3389,7 @@ const getComponentElements = (
   const lists: (Value[] | LazySubsets)[] = [];
   let isPastBound = false;
   for (let index = 0; index < sets.length; index++) {
-    const set = sets[index];
-    if (isOverriddenSet(set)) {
-      throw createAttemptError(describeUnenumerableComponent, value, index);
-    }
+    const set = getEnumerableComponent(value, index);
     markSortedSet(set);
     if (isBounded && isStreamedPastBound(set)) {
       isPastBound = true;
@@ -3401,9 +3419,7 @@ const enumerateSetOperation = (value: SetOperationValue, opened: OpenedStream | 
   if (value.operator === "\\" && !isTlcEnumerable(value.left)) {
     throw createAttemptError(describeUnenumerableDifference, value);
   }
-  if (value.operator === "\\cup") {
-    return toFiniteSet(createEnumeratedSet(listUnionLikeTlc(value, opened))).elements;
-  }
+  if (value.operator === "\\cup") return enumerateUnion(value, opened);
   const isLeftEnumerated = value.operator === "\\" || isTlcEnumerable(value.left);
   const enumerated = isLeftEnumerated ? value.left : value.right;
   const other = isLeftEnumerated ? value.right : value.left;
@@ -3569,7 +3585,7 @@ const getUnboundedElements = (value: Value): Value[] => {
 };
 
 const collectUnboundedSet = (
-  value: FunctionSetValue | RecordSetValue | ProductSetValue | FilteredSetValue,
+  value: CartesianProduct | FilteredSetValue,
   opened: OpenedStream | undefined,
   isSorted: boolean,
 ) => {
@@ -3586,7 +3602,7 @@ const collectUnboundedSet = (
   return set.elements;
 };
 
-const getStreamedSize = (set: Value): number | undefined => {
+export const getStreamedSize = (set: Value): number | undefined => {
   if (typeof set !== "object") return undefined;
   switch (set.kind) {
     case "Set":
@@ -3599,8 +3615,10 @@ const getStreamedSize = (set: Value): number | undefined => {
     }
     case "FunctionSet": {
       const domain = getStreamedSize(set.domain);
+      if (domain === undefined) return undefined;
+      if (domain === 0) return 1;
       const range = getStreamedSize(set.range);
-      return domain === undefined || range === undefined ? undefined : range ** domain;
+      return range === undefined ? undefined : range ** domain;
     }
     case "RecordSet":
     case "ProductSet": {
@@ -3609,6 +3627,7 @@ const getStreamedSize = (set: Value): number | undefined => {
       for (let index = 0; index < components.length; index++) {
         const componentSize = getStreamedSize(components[index]);
         if (componentSize === undefined) return undefined;
+        if (componentSize === 0) return 0;
         size *= componentSize;
       }
       return size;
@@ -3621,15 +3640,9 @@ const getStreamedSize = (set: Value): number | undefined => {
 // TLC streams a component into the product it collects, so the product fails past -maxSetSize before the component is built.
 const isStreamedPastBound = (set: Value) => (getStreamedSize(set) ?? 0) > getMaximumSetSize();
 
-const getPastBoundSubsets = (set: Value) => {
-  const subsets = getLazySubsets(set);
-  return subsets !== undefined && getLazySubsetCount(subsets) > getMaximumSetSize()
-    ? subsets
-    : undefined;
-};
-
 // TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
-const getCollectedComponent = (set: Value) => getPastBoundSubsets(set) ?? getUnboundedElements(set);
+const getCollectedComponent = (set: Value) =>
+  getLazySubsets(set, getMaximumSetSize()) ?? getUnboundedElements(set);
 
 const describeNonSet = (value: Value) => `Expected a set but found ${formatValue(value)}`;
 
@@ -3674,7 +3687,7 @@ const enumerateSet = (
       return getSortedSubsets(base, value.cost?.node);
     }
     case "FunctionSet": {
-      if (!isVersion174 && isEmptySet(value)) return [];
+      if (shouldCheckProductEmptiness() && isEmptySet(value)) return [];
       if (isOverriddenSet(value.domain)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
       }
@@ -3702,7 +3715,7 @@ const enumerateSet = (
       );
     }
     case "RecordSet": {
-      if (!isVersion174 && isEmptySet(value)) return [];
+      if (shouldCheckProductEmptiness() && isEmptySet(value)) return [];
       const fields = getComponentElements(value, getElements, isBounded);
       return setCostModels(
         getCartesianProduct(fields, isBounded, (combination) =>
@@ -3712,7 +3725,7 @@ const enumerateSet = (
       );
     }
     case "ProductSet": {
-      if (!isVersion174 && isEmptySet(value)) return [];
+      if (shouldCheckProductEmptiness() && isEmptySet(value)) return [];
       const factors = getComponentElements(value, getElements, isBounded);
       return setCostModels(getCartesianProduct(factors, isBounded, createTuple), value.cost);
     }
@@ -3730,26 +3743,8 @@ const enumerateSet = (
       });
       return toFiniteSet(createEnumeratedSet(kept)).elements;
     }
-    case "Union": {
-      const elements: Value[] = [];
-      const add = (element: Value) => {
-        addBoundedElement(elements, element);
-        return false;
-      };
-      for (const [index, set] of (opened
-        ? getOpenedUnionSets(value, opened)
-        : getUnionSets(value, getUnionBase)
-      ).entries()) {
-        const unionSet = getUnionSet(set, index, value);
-        if (isBeyondSetBound(unionSet)) throw new TlaSetBoundError(getSetBoundMessage());
-        someOpenedElement(
-          unionSet,
-          opened && index === 0 && isEnumeratedSet(value.base) ? opened : openSetStream(unionSet),
-          add,
-        );
-      }
-      return toFiniteSet(createEnumeratedSet(elements)).elements;
-    }
+    case "Union":
+      return enumerateUnion(value, opened);
     case "SetOperation":
       return enumerateSetOperation(value, opened);
     case "InfiniteSet":
@@ -3807,21 +3802,23 @@ const convertSet = (
 };
 
 // TLC's toSetEnum frames S \cup T, S \cap T, S \ T and UNION S only as their elements() opens them.
-const toOpenedSet = (value: SetOperationValue | UnionValue) =>
-  setTrace.sets !== undefined && !value.enumerated
-    ? convertSet(value, value, true)
-    : toFiniteSet(value);
+const convertArgumentSet = (value: Value, isSortedRead?: boolean) => {
+  if (typeof value === "object" && (value.kind === "SetOperation" || value.kind === "Union")) {
+    return setTrace.sets !== undefined && !value.enumerated
+      ? convertSet(value, value, true)
+      : toFiniteSet(value);
+  }
+  return toFiniteSet(value, isSortedRead);
+};
 
 // TLC's toSetEnum keeps nothing, so a filter inside runs again on the next conversion.
-const toArgumentSet = (value: Value, isSortedRead?: boolean) => {
-  const lazy = typeof value === "object" && isLazySet(value) ? value : undefined;
-  if (lazy === undefined || lazy.enumerated) return toFiniteSet(value);
-  const isRepeated = hasObservedPass(lazy);
-  const set =
-    lazy.kind === "SetOperation" || lazy.kind === "Union"
-      ? toOpenedSet(lazy)
-      : toFiniteSet(lazy, isSortedRead);
-  if (isRepeated) lazy.enumerated = undefined;
+const toArgumentSet = (value: Value, charged: CostedSetValue | undefined) => {
+  const isRepeated =
+    typeof value === "object" && isLazySet(value) && !value.enumerated && hasObservedPass(value);
+  const set = charged
+    ? toChargedSet(charged, false, convertArgumentSet)
+    : convertArgumentSet(value);
+  if (isRepeated) value.enumerated = undefined;
   return set;
 };
 
@@ -3847,6 +3844,9 @@ export const getChargedSet = (value: Value): CostedSetValue | undefined => {
       return undefined;
   }
 };
+
+export const hasSetCost = (charges: ChargeTable, value: Value) =>
+  getValueNode(charges, value) !== undefined || isCostedSet(charges, value);
 
 export const isCostedSet = (charges: ChargeTable, value: Value) => {
   if (typeof value !== "object") return false;
@@ -3944,7 +3944,7 @@ interface FilterStream {
 
 interface ProductStream {
   kind: "Product";
-  set: FunctionSetValue | RecordSetValue | ProductSetValue;
+  set: CartesianProduct;
   costModel: ValueCostModel | undefined;
   domain: Value[];
   parts: ElementStream[];
@@ -3968,8 +3968,7 @@ interface SelectedStream {
 interface UnionedStream {
   kind: "Unioned";
   union: UnionValue;
-  sets: Value[];
-  index: number;
+  base: ElementStream;
   part: ElementStream | undefined;
 }
 
@@ -3991,80 +3990,55 @@ interface CupStream {
 
 type OpenedStream = ElementStream | CupStream;
 
-const isPredicated = (value: Value): boolean => {
+type FilterPredicate = (filter: FilteredSetValue) => boolean;
+
+const isPredicated = (value: Value, matches?: FilterPredicate): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "FilteredSet":
-      return value.isCached !== true;
+      return (
+        value.isCached !== true && (!matches || matches(value) || isPredicated(value.base, matches))
+      );
     case "SetOperation":
       return (
         value.hasFilter &&
         value.isCached !== true &&
-        (isPredicated(value.left) || isPredicated(value.right))
+        (isPredicated(value.left, matches) || isPredicated(value.right, matches))
       );
     case "Union":
       return (
         value.isCached !== true &&
-        typeof value.base === "object" &&
-        (value.base.kind === "Set" || value.base.kind === "MixedSet") &&
-        hasPredicatedSet(value.base.elements)
+        (isEnumeratedSet(value.base)
+          ? hasPredicatedSet(value.base.elements, matches)
+          : isPredicated(value.base, matches))
       );
     case "FunctionSet":
     case "RecordSet":
     case "ProductSet":
-      return isPredicatedProduct(value);
+      return isPredicatedProduct(value, matches);
     default:
       return false;
   }
 };
 
-const isPredicatedProduct = (value: FunctionSetValue | RecordSetValue | ProductSetValue) =>
+const isPredicatedProduct = (value: CartesianProduct, matches?: FilterPredicate) =>
   value.hasFilter &&
   value.isCached !== true &&
   !value.enumerated &&
   (value.kind === "FunctionSet"
-    ? isPredicated(value.domain) || isPredicated(value.range)
-    : hasPredicatedSet(value.kind === "RecordSet" ? value.sets : value.factors));
+    ? isPredicated(value.domain, matches) || isPredicated(value.range, matches)
+    : hasPredicatedSet(value.kind === "RecordSet" ? value.sets : value.factors, matches));
 
-const hasPredicatedSet = (sets: Value[]) => {
+const hasPredicatedSet = (sets: Value[], matches?: FilterPredicate) => {
   for (let index = 0; index < sets.length; index++) {
-    if (isPredicated(sets[index])) return true;
+    if (isPredicated(sets[index], matches)) return true;
   }
   return false;
 };
 
-const hasObservedFilter = (value: Value): boolean => {
-  if (typeof value !== "object") return false;
-  switch (value.kind) {
-    case "FilteredSet":
-      return value.isPassObserved === true || hasObservedFilter(value.base);
-    case "SetOperation":
-      return hasObservedFilter(value.left) || hasObservedFilter(value.right);
-    case "Union":
-      return (
-        typeof value.base === "object" &&
-        (value.base.kind === "Set" || value.base.kind === "MixedSet") &&
-        hasObservedSet(value.base.elements)
-      );
-    case "FunctionSet":
-      return hasObservedFilter(value.domain) || hasObservedFilter(value.range);
-    case "RecordSet":
-      return hasObservedSet(value.sets);
-    case "ProductSet":
-      return hasObservedSet(value.factors);
-    default:
-      return false;
-  }
-};
+const isObservedFilter = (value: FilteredSetValue) => value.isPassObserved === true;
 
-const hasObservedSet = (sets: Value[]) => {
-  for (let index = 0; index < sets.length; index++) {
-    if (hasObservedFilter(sets[index])) return true;
-  }
-  return false;
-};
-
-export const hasObservedPass = (value: Value) => isPredicated(value) && hasObservedFilter(value);
+export const hasObservedPass = (value: Value) => isPredicated(value, isObservedFilter);
 
 export const createFunctionSet = (
   domain: Value,
@@ -4118,23 +4092,7 @@ export const createUnion = (base: Value, cost: SetCost | undefined): UnionValue 
 });
 
 const getPredicatedProduct = (value: ObjectValue) =>
-  (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-  isPredicatedProduct(value)
-    ? value
-    : undefined;
-
-// TLC's elements() streams [S -> T], [l : S], S \X T and SUBSET S, so a part past -maxSetSize is streamed, not built.
-const getPastBoundProduct = (value: ObjectValue) =>
-  (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-  !value.enumerated &&
-  isStreamedPastBound(value)
-    ? value
-    : undefined;
-
-const openPastBoundSubsets = (value: Value): SubsetStream | undefined => {
-  const subsets = isStreamedPastBound(value) ? getPastBoundSubsets(value) : undefined;
-  return subsets === undefined ? undefined : { kind: "Subsets", subsets, position: 0 };
-};
+  isCartesianProduct(value) && isPredicatedProduct(value) ? value : undefined;
 
 const EMPTY_STREAM: ListStream = { kind: "List", elements: [], position: 0 };
 
@@ -4150,11 +4108,23 @@ const getEnumeratedDomain = (domain: Value) => {
   return elements;
 };
 
+const openProductParts = (stream: ProductStream | ChargedProductStream) => {
+  const value = stream.set;
+  if (value.kind === "RecordSet") return value.sets.length;
+  if (value.kind === "ProductSet") return value.factors.length;
+  if (isOverriddenSet(value.domain)) {
+    throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
+  }
+  stream.domain = getEnumeratedDomain(value.domain);
+  if ((stream.domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
+    throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
+  }
+  return stream.domain.length;
+};
+
 // TLC's elements() checks that the set has an element and reads the first element of each component, which nextElement continues.
-const openProductStream = (
-  value: FunctionSetValue | RecordSetValue | ProductSetValue,
-): ElementStream => {
-  if (!isVersion174 && isEmptySet(value)) return EMPTY_STREAM;
+const openProductStream = (value: CartesianProduct): ElementStream => {
+  if (shouldCheckProductEmptiness() && isEmptySet(value)) return EMPTY_STREAM;
   const stream: ProductStream = {
     kind: "Product",
     set: value,
@@ -4164,27 +4134,9 @@ const openProductStream = (
     current: [],
     isDone: false,
   };
-  if (value.kind === "FunctionSet") {
-    openOperandStream(value.domain, true);
-    if (isOverriddenSet(value.domain)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
-    }
-    stream.domain = getEnumeratedDomain(value.domain);
-    if ((stream.domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
-    }
-  }
-  const sets =
-    value.kind === "FunctionSet"
-      ? stream.domain.map(() => value.range)
-      : value.kind === "RecordSet"
-        ? value.sets
-        : value.factors;
-  for (let index = 0; index < sets.length; index++) {
-    if (value.kind !== "FunctionSet" && isOverriddenSet(sets[index])) {
-      throw createAttemptError(describeUnenumerableComponent, value, index);
-    }
-    const part = openPart(sets[index]);
+  const count = openProductParts(stream);
+  for (let index = 0; index < count; index++) {
+    const part = openPart(getEnumerableComponent(value, index));
     const element = getNextElement(part);
     if (element === undefined) return EMPTY_STREAM;
     stream.parts.push(part);
@@ -4194,11 +4146,12 @@ const openProductStream = (
 };
 
 const openPart = (value: Value): ElementStream => {
-  if (typeof value === "object" && value.kind === "Interval") {
+  if (typeof value !== "object") return openListPart(value);
+  if (value.kind === "Interval") {
     return { kind: "Interval", low: value.low, high: value.high, next: value.low };
   }
   const sets = setTrace.sets;
-  if (typeof value === "object" && value.kind === "FilteredSet" && !isCachedSet(value)) {
+  if (value.kind === "FilteredSet" && !isCachedSet(value)) {
     sets?.push(value);
     if (!isTlcEnumerable(value.base)) toFiniteSet(value);
     const base = openPart(value.base);
@@ -4213,31 +4166,42 @@ const openPart = (value: Value): ElementStream => {
     sets?.pop();
     return stream;
   }
-  if (
-    typeof value === "object" &&
-    (value.kind === "SetOperation" || value.kind === "Union") &&
-    isPredicated(value)
-  ) {
-    return hasObservedFilter(value) || setTrace.sets !== undefined
+  if (value.kind === "Union" && !isCachedSet(value)) return openStreamedPart(value);
+  if (value.kind === "SetOperation" && isPredicated(value)) {
+    return hasObservedPass(value) || setTrace.sets !== undefined
       ? openStreamedPart(value)
       : computeLikeTlcOnFailure(openListPart, openStreamedPart, value, undefined);
   }
-  const product =
-    typeof value === "object"
-      ? (getPredicatedProduct(value) ?? getPastBoundProduct(value))
-      : undefined;
-  if (product === undefined) return openPastBoundSubsets(value) ?? openListPart(value);
-  sets?.push(product);
-  const stream = openProductStream(product);
-  sets?.pop();
-  return stream;
+  if (
+    isCartesianProduct(value) &&
+    (isPredicatedProduct(value) || (!value.enumerated && isStreamedPastBound(value)))
+  ) {
+    sets?.push(value);
+    const stream = openProductStream(value);
+    sets?.pop();
+    return stream;
+  }
+  if (value.kind === "Subset" && value.enumerated) {
+    return { kind: "List", elements: value.enumerated.elements, position: 0 };
+  }
+  if (value.kind === "Subset" && isStreamedPastBound(value)) {
+    const subsets = getLazySubsets(value, getMaximumSetSize());
+    if (subsets) return { kind: "Subsets", subsets, position: 0 };
+  }
+  return openListPart(value);
 };
 
-const openListPart = (value: Value): ElementStream => ({
-  kind: "List",
-  elements: getStreamedElements(value),
-  position: 0,
-});
+const openListPart = (value: Value): ElementStream => {
+  markSortedSet(value);
+  return {
+    kind: "List",
+    elements:
+      typeof value === "object" && value.kind === "Set"
+        ? value.elements
+        : getStreamedElements(value),
+    position: 0,
+  };
+};
 
 const openStreamedPart = (value: SetOperationValue | UnionValue) => {
   const sets = setTrace.sets;
@@ -4263,14 +4227,19 @@ const openOperationPart = (value: SetOperationValue): ElementStream => {
   };
 };
 
+const openNextUnionPart = (value: UnionValue, base: ElementStream, index: number) => {
+  const set = getNextElement(base);
+  return set === undefined ? undefined : openPart(getUnionSet(set, index, value));
+};
+
 const openUnionPart = (value: UnionValue): UnionedStream => {
-  const sets = getUnionSets(value);
+  if (!isTlcEnumerable(value.base)) throw createAttemptError(describeUnenumerableUnion, value);
+  const base = openPart(value.base);
   return {
     kind: "Unioned",
     union: value,
-    sets,
-    index: 0,
-    part: sets.length > 0 ? openPart(getUnionSet(sets[0], 0, value)) : undefined,
+    base,
+    part: openNextUnionPart(value, base, 0),
   };
 };
 
@@ -4309,9 +4278,8 @@ const resetStream = (stream: ElementStream): void => {
       resetStream(stream.base);
       return;
     case "Unioned":
-      stream.index = 0;
-      stream.part =
-        stream.sets.length > 0 ? openPart(getUnionSet(stream.sets[0], 0, stream.union)) : undefined;
+      resetStream(stream.base);
+      stream.part = openNextUnionPart(stream.union, stream.base, 0);
   }
 };
 
@@ -4375,11 +4343,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
       while (stream.part !== undefined) {
         const element = getNextElement(stream.part);
         if (element !== undefined) return element;
-        stream.index++;
-        stream.part =
-          stream.index < stream.sets.length
-            ? openPart(getUnionSet(stream.sets[stream.index], stream.index, stream.union))
-            : undefined;
+        stream.part = openNextUnionPart(stream.union, stream.base, 1);
       }
       return undefined;
   }
@@ -4396,7 +4360,7 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
   return false;
 };
 
-interface ChargeTable {
+export interface ChargeTable {
   values: WeakMap<object, number>;
   secondary: number[];
   costModels: ValueCostModel[];
@@ -4426,7 +4390,7 @@ interface ChargedProductStream {
   kind: "ChargedProduct";
   node: number;
   costModel: ValueCostModel;
-  set: FunctionSetValue | RecordSetValue | ProductSetValue;
+  set: CartesianProduct;
   domain: Value[];
   parts: ChargedStream[];
   current: Value[];
@@ -4495,35 +4459,35 @@ const getChargedProduct = (charges: ChargeTable, value: Value) => {
   return product;
 };
 
-const isConvertedFilter = (value: Value) =>
-  typeof value === "object" && value.kind === "FilteredSet" && value.isCached === true;
-
-const isChargedUnion = (charges: ChargeTable, value: SetOperationValue): boolean =>
-  value.operator === "\\cup" &&
-  value.enumerated === undefined &&
-  (isPredicated(value) || isConvertedFilter(value.left) || isConvertedFilter(value.right)) &&
-  getValueNode(charges, value) !== undefined &&
-  isTlcEnumerable(value.left) &&
-  isTlcEnumerable(value.right) &&
-  !isBeyondSetBound(value.left) &&
-  !isBeyondSetBound(value.right) &&
-  isChargedPart(charges, value.left) &&
-  isChargedPart(charges, value.right);
-
 export const getDrawnSet = (value: SetOperationValue) =>
   value.operator === "\\" || isTlcEnumerable(value.left) ? value.left : value.right;
 
-const isChargedSelection = (charges: ChargeTable, value: SetOperationValue): boolean =>
-  value.enumerated === undefined &&
-  isPredicated(value) &&
-  isTlcEnumerable(getDrawnSet(value)) &&
-  isChargedPart(charges, getDrawnSet(value));
+const isFilterOrSetOperation = (value: Value) =>
+  typeof value === "object" && (value.kind === "FilteredSet" || value.kind === "SetOperation");
 
-const isChargedOperation = (charges: ChargeTable, value: SetOperationValue) =>
-  value.operator === "\\cup" ? isChargedUnion(charges, value) : isChargedSelection(charges, value);
+const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boolean => {
+  if (value.enumerated !== undefined) return false;
+  if (value.operator !== "\\cup") {
+    const drawn = getDrawnSet(value);
+    return isTlcEnumerable(drawn) && isChargedPart(charges, drawn);
+  }
+  return (
+    (isPredicated(value) ||
+      isFilterOrSetOperation(value.left) ||
+      isFilterOrSetOperation(value.right)) &&
+    getValueNode(charges, value) !== undefined &&
+    isTlcEnumerable(value.left) &&
+    isTlcEnumerable(value.right) &&
+    !isBeyondSetBound(value.left) &&
+    !isBeyondSetBound(value.right) &&
+    isChargedPart(charges, value.left) &&
+    isChargedPart(charges, value.right)
+  );
+};
 
 const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (typeof value !== "object") return true;
+  if (value.kind === "Union") return value.cost?.charges === undefined;
   if (value.kind === "SetOperation") return isChargedOperation(charges, value);
   if (value.kind !== "FunctionSet" && value.kind !== "RecordSet" && value.kind !== "ProductSet") {
     return true;
@@ -4613,20 +4577,23 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
 };
 
 // TLC's isEmpty asks S \cup T, S \cap T, S \ T or { x \in S : p(x) } for its first element, which opens its enumerator.
-const isChargedEmpty = (charges: ChargeTable, value: Value): boolean => {
-  if (
-    typeof value !== "object" ||
-    (value.kind !== "SetOperation" &&
-      value.kind !== "FilteredSet" &&
-      value.kind !== "FunctionSet" &&
-      value.kind !== "RecordSet" &&
-      value.kind !== "ProductSet") ||
-    (value.kind === "FilteredSet"
-      ? getChargedFilterNode(charges, value) === undefined
-      : (value.kind !== "SetOperation" || value.operator === "\\cup") &&
-        getValueNode(charges, value) === undefined)
-  ) {
-    return isEmptySet(value);
+const isChargedEmpty = (charges: ChargeTable | undefined, value: Value): boolean => {
+  if (!charges || typeof value !== "object") return isEmptySet(value);
+  switch (value.kind) {
+    case "SetOperation":
+      if (!isChargedOperation(charges, value)) return isEmptyLikeTlc(charges, value);
+      break;
+    case "FilteredSet":
+      if (getChargedFilterNode(charges, value) === undefined) return isEmptyLikeTlc(charges, value);
+      break;
+    case "RecordSet":
+    case "ProductSet":
+    case "FunctionSet":
+      break;
+    case "Union":
+      return isEmptyLikeTlc(charges, value);
+    default:
+      return isEmptySet(value);
   }
   const sets = setTrace.sets;
   sets?.push(value);
@@ -4634,7 +4601,7 @@ const isChargedEmpty = (charges: ChargeTable, value: Value): boolean => {
     value.kind === "SetOperation" || value.kind === "FilteredSet"
       ? getNextChargedElement(charges, openChargedPart(charges, value)) === undefined
       : value.kind === "FunctionSet"
-        ? !isEmptySet(value.domain) && isChargedEmpty(charges, value.range)
+        ? !isChargedEmpty(charges, value.domain) && isChargedEmpty(charges, value.range)
         : hasChargedEmptySet(charges, value.kind === "RecordSet" ? value.sets : value.factors);
   sets?.pop();
   return isEmpty;
@@ -4657,10 +4624,10 @@ const hasChargedEmptySet = (charges: ChargeTable, sets: Value[]) => {
 
 const openChargedProduct = (
   charges: ChargeTable,
-  value: FunctionSetValue | RecordSetValue | ProductSetValue,
+  value: CartesianProduct,
   node: number,
 ): ChargedStream => {
-  if (!isVersion174 && isChargedEmpty(charges, value)) return EMPTY_CHARGED_STREAM;
+  if (shouldCheckProductEmptiness() && isChargedEmpty(charges, value)) return EMPTY_CHARGED_STREAM;
   const stream: ChargedProductStream = {
     kind: "ChargedProduct",
     node,
@@ -4671,27 +4638,9 @@ const openChargedProduct = (
     current: [],
     isDone: false,
   };
-  if (value.kind === "FunctionSet") {
-    openOperandStream(value.domain, true);
-    if (isOverriddenSet(value.domain)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
-    }
-    stream.domain = getEnumeratedDomain(value.domain);
-    if ((stream.domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
-      throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
-    }
-  }
-  const sets =
-    value.kind === "FunctionSet"
-      ? stream.domain.map(() => value.range)
-      : value.kind === "RecordSet"
-        ? value.sets
-        : value.factors;
-  for (let index = 0; index < sets.length; index++) {
-    if (value.kind !== "FunctionSet" && isOverriddenSet(sets[index])) {
-      throw createAttemptError(describeUnenumerableComponent, value, index);
-    }
-    const part = openChargedPart(charges, sets[index]);
+  const count = openProductParts(stream);
+  for (let index = 0; index < count; index++) {
+    const part = openChargedPart(charges, getEnumerableComponent(value, index));
     const element = getNextChargedElement(charges, part);
     if (element === undefined) return EMPTY_CHARGED_STREAM;
     stream.parts.push(part);
@@ -4832,15 +4781,19 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
   return set.elements;
 };
 
-const hasChargedStream = (charges: ChargeTable, value: ObjectValue) =>
-  value.kind === "FilteredSet"
-    ? !value.enumerated &&
-      isTlcEnumerable(value.base) &&
-      getChargedFilterNode(charges, value) !== undefined
-    : value.kind === "SetOperation"
-      ? isChargedOperation(charges, value)
-      : getChargedProduct(charges, value) !== undefined &&
-        getValueNode(charges, value) !== undefined;
+const openChargedStream = (charges: ChargeTable, value: Value) => {
+  if (typeof value !== "object") return undefined;
+  const hasStream =
+    value.kind === "FilteredSet"
+      ? !value.enumerated &&
+        isTlcEnumerable(value.base) &&
+        getChargedFilterNode(charges, value) !== undefined
+      : value.kind === "SetOperation"
+        ? isChargedOperation(charges, value)
+        : getChargedProduct(charges, value) !== undefined &&
+          getValueNode(charges, value) !== undefined;
+  return hasStream ? openChargedPart(charges, value) : undefined;
+};
 
 // TLC's x' \in S draws S through its enumerator, which charges its draws, and keeps nothing.
 export const forEachChargedElement = (
@@ -4848,16 +4801,33 @@ export const forEachChargedElement = (
   value: Value,
   visit: (element: Value) => void,
 ) => {
-  if (typeof value !== "object" || !hasChargedStream(charges, value)) return false;
-  const stream = openChargedPart(charges, value);
-  for (
-    let element = getNextChargedElement(charges, stream);
-    element !== undefined;
-    element = getNextChargedElement(charges, stream)
-  ) {
+  const stream = openChargedStream(charges, value);
+  if (!stream) return false;
+  for (;;) {
+    const element = getNextChargedElement(charges, stream);
+    if (element === undefined) return true;
     visit(element);
   }
-  return true;
+};
+
+export const isStreamedSubset = (charges: ChargeTable, subset: Value, superset: Value) => {
+  const stream = openChargedStream(charges, subset);
+  if (!stream) return undefined;
+  for (;;) {
+    const item = getNextChargedElement(charges, stream);
+    if (item === undefined) return true;
+    if (!charges.isMember(item, superset)) return false;
+  }
+};
+
+const isChargedUnionMember = (charges: ChargeTable, element: Value, base: Value) => {
+  const stream = openChargedStream(charges, base);
+  if (!stream) return undefined;
+  for (;;) {
+    const set = getNextChargedElement(charges, stream);
+    if (set === undefined) return false;
+    if (charges.isMember(element, set)) return true;
+  }
 };
 
 export const isChargedMember = (
@@ -4865,25 +4835,14 @@ export const isChargedMember = (
   element: Value,
   set: SubsetValue | UnionValue,
 ) => {
-  const isSubset = set.kind === "Subset";
-  const drawn = isSubset ? element : set.base;
-  if (typeof drawn !== "object" || !hasChargedStream(charges, drawn)) return undefined;
   const sets = setTrace.sets;
   sets?.push(set);
-  const stream = openChargedPart(charges, drawn);
-  let isDecided = false;
-  for (
-    let item = getNextChargedElement(charges, stream);
-    item !== undefined;
-    item = getNextChargedElement(charges, stream)
-  ) {
-    if (isSubset ? !charges.isMember(item, set.base) : charges.isMember(element, item)) {
-      isDecided = true;
-      break;
-    }
-  }
+  const member =
+    set.kind === "Subset"
+      ? isStreamedSubset(charges, element, set.base)
+      : isChargedUnionMember(charges, element, set.base);
   sets?.pop();
-  return isSubset !== isDecided;
+  return member;
 };
 
 // TLC's toSetEnum drains the enumerator of [S -> T], [a : S], S \X T, S \cup T, S \cap T, S \ T or { x \in S : p(x) }, which charges its draws, then charges the set its size. It keeps nothing, but convertAndCache keeps what it drains.
@@ -4914,10 +4873,8 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
   return set.elements;
 };
 
-const getProductStream = (
-  value: FunctionSetValue | RecordSetValue | ProductSetValue,
-  opened: OpenedStream | undefined,
-) => (opened === undefined || opened.kind === "Cup" ? openProductStream(value) : opened);
+const getProductStream = (value: CartesianProduct, opened: OpenedStream | undefined) =>
+  opened === undefined || opened.kind === "Cup" ? openProductStream(value) : opened;
 
 const getPulledElements = (stream: ElementStream, isBounded: boolean) => {
   const elements: Value[] = [];
@@ -4939,10 +4896,8 @@ const openStream = (value: Value, isEager: boolean): OpenedStream | undefined =>
       if (!isTlcEnumerable(value.base)) toFiniteSet(value);
       return openOperandStream(value.base, isEager);
     case "Union": {
-      if (!isEnumeratedSet(value.base) && isTlcEnumerable(value.base)) {
-        return openOperandStream(value.base, isEager);
-      }
-      const unionSets = getUnionSets(value);
+      if (!isEnumeratedSet(value.base)) return openUnionPart(value);
+      const unionSets = toFiniteSet(value.base).elements;
       return unionSets.length > 0
         ? openOperandStream(getUnionSet(unionSets[0], 0, value), isEager)
         : undefined;
@@ -4982,9 +4937,7 @@ const openStream = (value: Value, isEager: boolean): OpenedStream | undefined =>
 };
 
 // TLC's elements() does this work up front, which shows only in frames or before S \cup T streams its other operand.
-const openCombinedStream = (
-  value: SubsetValue | FunctionSetValue | RecordSetValue | ProductSetValue,
-) => {
+const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
   switch (value.kind) {
     case "Subset": {
       const base = value.base;
@@ -4997,17 +4950,18 @@ const openCombinedStream = (
       return;
     }
     case "FunctionSet": {
-      if (value.enumerated || isEmptySet(value)) return;
+      if (value.enumerated || (shouldCheckProductEmptiness() && isEmptySet(value))) return;
       const domain = value.domain;
       openOperandStream(domain, true);
       if (isOverriddenSet(domain)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "domain D", domain);
       }
       if (typeof domain === "object" && isLazySet(domain)) toFiniteSet(domain);
-      if (isEmptySet(domain)) return;
-      if (isOverriddenSet(value.range)) {
+      const isEmpty = isEmptySet(domain);
+      if ((!isEmpty || isVersion174) && isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
       }
+      if (isEmpty) return;
       // TLC allocates per element of an interval domain that its enumerator never lists.
       if (typeof domain === "object" && domain.kind === "Interval") getEnumeratedDomainSize(value);
       openOperandStream(value.range, true);
@@ -5015,13 +4969,12 @@ const openCombinedStream = (
     }
     case "RecordSet":
     case "ProductSet": {
-      if (value.enumerated || isEmptySet(value)) return;
+      if (value.enumerated || (shouldCheckProductEmptiness() && isEmptySet(value))) return;
       const sets = value.kind === "RecordSet" ? value.sets : value.factors;
       for (let index = 0; index < sets.length; index++) {
-        if (isOverriddenSet(sets[index])) {
-          throw createAttemptError(describeUnenumerableComponent, value, index);
-        }
-        openOperandStream(sets[index], true);
+        const component = getEnumerableComponent(value, index);
+        openOperandStream(component, true);
+        if (!shouldCheckProductEmptiness() && isEmptySet(component)) return;
       }
     }
   }
@@ -5050,23 +5003,28 @@ const openSetStream = (value: Value) =>
 const describeUnenumerableCup = (union: SetOperationValue) =>
   `Attempted to enumerate S \\cup T when S:\n${prettyPrint(formatValue(union.left))}\nand T:\n${prettyPrint(formatValue(union.right))}\nare not both enumerable`;
 
-const listUnionLikeTlc = (union: SetOperationValue, opened: OpenedStream | undefined) => {
-  if (!isTlcEnumerable(union.left) || !isTlcEnumerable(union.right)) {
-    throw createAttemptError(describeUnenumerableCup, union);
-  }
-  const cup = opened?.kind === "Cup" ? opened : undefined;
-  const left = cup ? cup.left : openOperandStream(union.left, true);
-  const right = cup ? cup.right : openOperandStream(union.right, true);
-  if (isBeyondSetBound(union.left)) throw new TlaSetBoundError(getSetBoundMessage());
+const enumerateUnion = (
+  union: SetOperationValue | UnionValue,
+  opened: OpenedStream | undefined,
+) => {
   const elements: Value[] = [];
   const add = (element: Value) => {
     addBoundedElement(elements, element);
     return false;
   };
-  someOpenedElement(union.left, left, add);
-  if (isBeyondSetBound(union.right)) throw new TlaSetBoundError(getSetBoundMessage());
-  someOpenedElement(union.right, right, add);
-  return elements;
+  if (union.kind === "Union") {
+    someOpenedElement(union, opened ?? openSetStream(union), add, elements);
+  } else {
+    if (!isTlcEnumerable(union.left) || !isTlcEnumerable(union.right)) {
+      throw createAttemptError(describeUnenumerableCup, union);
+    }
+    const cup = opened?.kind === "Cup" ? opened : undefined;
+    const left = cup ? cup.left : openOperandStream(union.left, true);
+    const right = cup ? cup.right : openOperandStream(union.right, true);
+    someOpenedElement(union.left, left, add, elements);
+    someOpenedElement(union.right, right, add, elements);
+  }
+  return toFiniteSet(createEnumeratedSet(elements)).elements;
 };
 
 // TLC's toSetEnum keeps nothing, so a filter whose pass observes something runs it again on the next pass.
@@ -5113,20 +5071,12 @@ export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
   return set.elements;
 };
 
-const someOpenedElement = (
-  value: Value,
-  opened: OpenedStream | undefined,
-  visit: (element: Value) => boolean,
-) =>
-  typeof value !== "object" || isCachedSet(value)
-    ? toFiniteSet(value).elements.some(visit)
-    : someElementOfStream(value, visit, opened);
-
 // TLC frames a set as its elements() opens the stream, but not as it streams it.
 export const someStreamedElement = (value: Value, visit: (element: Value) => boolean): boolean =>
   someOpenedElement(value, openSetStream(value), visit);
 
-const getOpenedElements = (value: Value, opened: OpenedStream | undefined) => {
+export const getStreamedElements = (value: Value) => {
+  const opened = openSetStream(value);
   const elements: Value[] = [];
   someOpenedElement(value, opened, (element) => {
     elements.push(element);
@@ -5134,17 +5084,6 @@ const getOpenedElements = (value: Value, opened: OpenedStream | undefined) => {
   });
   return elements;
 };
-
-export const getStreamedElements = (value: Value) => getOpenedElements(value, openSetStream(value));
-
-const getCombinedSets = (value: ObjectValue) =>
-  value.kind === "ProductSet"
-    ? value.factors
-    : value.kind === "RecordSet"
-      ? value.sets
-      : value.kind === "FunctionSet"
-        ? [value.range]
-        : undefined;
 
 export const isSettledValue = (value: Value): boolean => {
   if (typeof value !== "object") return true;
@@ -5173,6 +5112,11 @@ export const isSettledValue = (value: Value): boolean => {
   }
 };
 
+const isProductStreamedApart = (value: CartesianProduct): boolean =>
+  value.kind === "FunctionSet"
+    ? isStreamedApart(value.range)
+    : (value.kind === "RecordSet" ? value.sets : value.factors).some(isStreamedApart);
+
 const isStreamedApart = (value: Value): boolean => {
   if (typeof value !== "object" || isCachedSet(value)) return false;
   if (value.kind === "Union") return true;
@@ -5182,27 +5126,31 @@ const isStreamedApart = (value: Value): boolean => {
       value.operator === "\\cup" || isStreamedApart(value.left) || isStreamedApart(value.right)
     );
   }
-  return getCombinedSets(value)?.some(isStreamedApart) ?? false;
+  return isCartesianProduct(value) && isProductStreamedApart(value);
 };
 
-const getOpenedUnionSets = (value: UnionValue, opened: OpenedStream | undefined) =>
-  getUnionSets(value, (base) =>
-    isEnumeratedSet(base) ? getUnionBase(base) : getOpenedElements(base, opened),
-  );
-
-const someElementOfStream = (
-  value: ObjectValue,
-  visit: (element: Value) => boolean,
+const someOpenedElement = (
+  value: Value,
   opened: OpenedStream | undefined,
+  visit: (element: Value) => boolean,
+  collected?: Value[],
 ): boolean => {
+  if (collected !== undefined && isBeyondSetBound(value))
+    throw new TlaSetBoundError(getSetBoundMessage());
+  if (typeof value !== "object" || isCachedSet(value))
+    return toFiniteSet(value).elements.some(visit);
   markSortedSet(value);
   if (value.kind === "Union") {
-    return getOpenedUnionSets(value, opened).some((set, index) => {
-      const unionSet = getUnionSet(set, index, value);
-      return index === 0 && isEnumeratedSet(value.base)
-        ? someOpenedElement(unionSet, opened, visit)
-        : someStreamedElement(unionSet, visit);
-    });
+    if (!isEnumeratedSet(value.base)) {
+      return somePulledElement(opened?.kind === "Unioned" ? opened : openUnionPart(value), visit);
+    }
+    const sets = toFiniteSet(value.base).elements;
+    for (let index = 0; index < sets.length; index++) {
+      const set = getUnionSet(sets[index], index, value);
+      const part = index === 0 ? opened : openSetStream(set);
+      if (someOpenedElement(set, part, visit, collected)) return true;
+    }
+    return false;
   }
   if (value.kind === "FilteredSet" && isTlcEnumerable(value.base)) {
     const pass = value.startPass?.(false);
@@ -5221,34 +5169,29 @@ const someElementOfStream = (
       (element) => value.test(element, false) && visit(element),
     );
   }
-  if (
-    (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-    opened !== undefined
-  ) {
-    return somePulledElement(getProductStream(value, opened), visit);
+  if (isCartesianProduct(value)) {
+    if (opened !== undefined) return somePulledElement(getProductStream(value, opened), visit);
+    if (isProductStreamedApart(value)) {
+      return enumerateSet(value, false, getStreamedElements).some(visit);
+    }
+    if (!value.enumerated) {
+      return isSortedLikeTlc(value, false) && !isStreamedPastBound(value)
+        ? collectUnboundedSet(
+            value,
+            setTrace.sets ? openOperandStream(value, false) : undefined,
+            true,
+          ).some(visit)
+        : somePulledElement(openProductStream(value), visit);
+    }
   }
-  const components = getCombinedSets(value);
-  if (components?.some(isStreamedApart)) {
-    return enumerateSet(value, false, getStreamedElements).some(visit);
-  }
-  if (
-    value.kind === "Subset" &&
-    value.enumerated === undefined &&
-    getCardinality(value.base) > MAXIMUM_BUILT_SUBSET_BASE
-  ) {
-    return someSubset(getSubsetBase(value), visit, value.cost?.node);
-  }
-  if (
-    (value.kind === "FunctionSet" || value.kind === "RecordSet" || value.kind === "ProductSet") &&
-    !value.enumerated
-  ) {
-    return isSortedLikeTlc(value, false) && !isStreamedPastBound(value)
-      ? collectUnboundedSet(
-          value,
-          setTrace.sets ? openOperandStream(value, false) : undefined,
-          true,
-        ).some(visit)
-      : somePulledElement(openProductStream(value), visit);
+  if (value.kind === "Subset" && value.enumerated === undefined) {
+    const size = getSubsetBaseSize(value);
+    if (
+      size > MAXIMUM_BUILT_SUBSET_BASE ||
+      (collected !== undefined && 2 ** size > getMaximumSetSize() - collected.length)
+    ) {
+      return someSubset(getSubsetBase(value), visit, value.cost?.node);
+    }
   }
   if (value.kind !== "SetOperation") return getUnboundedElements(value).some(visit);
   if (value.operator === "\\cup") {
@@ -5321,8 +5264,6 @@ const isEmptyComposite = (
       return value.sets.some(isEmptySet);
     case "FunctionSet":
       return !isEmptySet(value.domain) && isEmptySet(value.range);
-    case "Union":
-      return getUnionSets(value).every((set, index) => isEmptySet(getUnionSet(set, index, value)));
     default:
       return !someStreamedElement(value, isAnyElement);
   }
@@ -5331,10 +5272,11 @@ const isEmptyComposite = (
 const getProductCardinality = (
   sets: Value[],
   version: TlcVersion | undefined,
+  charges: ChargeTable | undefined,
   describe: () => string,
 ) =>
   sets.reduce<number>((product, set) => {
-    const size = product * getCardinality(set, version);
+    const size = product * getCardinality(set, version, charges);
     if (size > MAXIMUM_INTEGER) throw createAttemptError(describe);
     return size;
   }, 1);
@@ -5361,7 +5303,11 @@ export const getIntervalSize = (low: number, high: number) => {
   return size;
 };
 
-export const getCardinality = (value: Value, version?: TlcVersion): number => {
+export const getCardinality = (
+  value: Value,
+  version?: TlcVersion,
+  charges?: ChargeTable,
+): number => {
   if (typeof value !== "object") throw createAttemptError(describeScalarCardinality, value);
   switch (value.kind) {
     case "ModelValue":
@@ -5383,21 +5329,27 @@ export const getCardinality = (value: Value, version?: TlcVersion): number => {
     case "ProductSet": {
       const sets = setTrace.sets;
       sets?.push(value);
-      const size = getCombinedCardinality(value, version);
+      const size = getCombinedCardinality(value, version, charges);
       sets?.pop();
       return size;
     }
+    case "SetOperation":
+    case "Union":
+      return charges
+        ? toChargedSet(value, true, toCachedSet).elements.length
+        : toCachedSet(value).elements.length;
     default:
+      if (charges && value.kind === "FilteredSet") drainChargedSet(charges, value, true);
       markSortedSet(value);
       return toCachedSet(value).elements.length;
   }
 };
 
 // TLC's FcnParams#size sizes each bound set in turn and never asks whether their product is empty.
-export const getParametersSize = (sets: Value[], version?: TlcVersion) => {
+export const getParametersSize = (sets: Value[], version?: TlcVersion, charges?: ChargeTable) => {
   let size = 1;
   for (let index = 0; index < sets.length; index++) {
-    size *= getCardinality(sets[index], version);
+    size *= getCardinality(sets[index], version, charges);
     if (size > MAXIMUM_INTEGER) return undefined;
   }
   return size;
@@ -5421,38 +5373,44 @@ export const createParametersOverflowError = (
   source: LazyFunctionSource | undefined,
 ) => createAttemptError(describeParametersOverflow, sets, source);
 
-const getLazyDomainSize = (value: LazyFunctionValue, version?: TlcVersion) => {
-  const domain = value.domain;
-  if (
-    value.boundTupleLengths === undefined ||
-    typeof domain !== "object" ||
-    domain.kind !== "ProductSet"
-  ) {
-    return getCardinality(domain, version);
-  }
-  const size = getParametersSize(domain.factors, version);
-  if (size === undefined) throw createParametersOverflowError(domain.factors, value.source);
+const getLazyParameterDomains = (value: LazyFunctionValue) =>
+  value.boundTupleLengths !== undefined &&
+  typeof value.domain === "object" &&
+  value.domain.kind === "ProductSet"
+    ? value.domain.factors
+    : undefined;
+
+const getLazyDomainSize = (
+  value: LazyFunctionValue,
+  version?: TlcVersion,
+  charges?: ChargeTable,
+) => {
+  const domains = getLazyParameterDomains(value);
+  if (!domains) return getCardinality(value.domain, version, charges);
+  const size = getParametersSize(domains, version, charges);
+  if (size === undefined) throw createParametersOverflowError(domains, value.source);
   return size;
 };
 
 const getCombinedCardinality = (
-  value: SubsetValue | FunctionSetValue | RecordSetValue | ProductSetValue,
+  value: SubsetValue | CartesianProduct,
   version: TlcVersion | undefined,
+  charges: ChargeTable | undefined,
 ) => {
   switch (value.kind) {
     case "Subset": {
-      const size = getCardinality(value.base, version);
+      const size = getSubsetBaseSize(value, version, charges);
       if (size >= 31) throw createAttemptError(describeOverflow, value);
       return 2 ** size;
     }
     case "FunctionSet": {
       if (version !== "1.7.4") {
-        if (isEmptySet(value.domain)) return 1;
-        if (isEmptySet(value.range)) return 0;
-        if (getCardinality(value.range, version) === 1) return 1;
+        if (isChargedEmpty(charges, value.domain)) return 1;
+        if (isChargedEmpty(charges, value.range)) return 0;
+        if (getCardinality(value.range, version, charges) === 1) return 1;
       }
-      const domainSize = getCardinality(value.domain, version);
-      const rangeSize = getCardinality(value.range, version);
+      const domainSize = getCardinality(value.domain, version, charges);
+      const rangeSize = getCardinality(value.range, version, charges);
       if (rangeSize <= 1) return domainSize === 0 ? 1 : rangeSize;
       let size = 1;
       for (let index = 0; index < domainSize; index++) {
@@ -5462,13 +5420,14 @@ const getCombinedCardinality = (
       return size;
     }
     case "RecordSet":
-      if (version !== "1.7.4" && isEmptySet(value)) return 0;
-      return getProductCardinality(value.sets, version, () => describeOverflow(value));
+      if (version !== "1.7.4" && isChargedEmpty(charges, value)) return 0;
+      return getProductCardinality(value.sets, version, charges, () => describeOverflow(value));
     case "ProductSet":
-      if (version !== "1.7.4" && isEmptySet(value)) return 0;
+      if (version !== "1.7.4" && isChargedEmpty(charges, value)) return 0;
       return getProductCardinality(
         value.factors,
         version,
+        charges,
         () =>
           `Overflow when computing the number of elements in ${prettyPrint(formatValue(value))}`,
       );
@@ -5619,27 +5578,50 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
     elements.push(value.apply(keys[index]));
   }
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.secondary[value.costModel.node] += keys.length;
+    value.costModel.charges.secondary[value.costModel.node] += keys.length;
   }
   return elements;
 };
 
-const hasSequenceDomain = (value: LazyFunctionValue) =>
-  typeof value.domain === "object" && value.domain.kind === "Interval"
-    ? value.domain.low === 1 || value.domain.high < value.domain.low
-    : isSequenceDomain(getUnboundedElements(value.domain));
+const checkTupleDomain = (value: LazyFunctionValue) => {
+  if (!isSetValue(value.domain) || isOverriddenSet(value.domain)) {
+    throw new TlaEvaluationError(
+      "To convert a function of form [x \\in S |-> f(x)] to a tuple, the set S must be enumerable.",
+    );
+  }
+};
+
+const getSequenceDomainLength = (value: LazyFunctionValue) => {
+  const domain = value.domain;
+  if (typeof domain === "object" && domain.kind === "Interval") {
+    if (domain.high < domain.low) return 0;
+    return domain.low === 1 ? domain.high : undefined;
+  }
+  const keys = getUnboundedElements(domain);
+  return isSequenceDomain(keys) ? keys.length : undefined;
+};
+
+export const getSequenceLength = (value: Value) => {
+  if (!isFunctionValue(value)) return undefined;
+  if (value.kind === "LazyFunction") {
+    if (value.boundTupleLengths !== undefined) return undefined;
+    checkTupleDomain(value);
+    if (!value.enumerated) return getSequenceDomainLength(value);
+  }
+  const finite = toFiniteFunction(value);
+  return isSortedSequenceDomain(finite.domain) ? finite.range.length : undefined;
+};
 
 export const getSequenceElements = (value: Value): Value[] | undefined => {
   if (typeof value !== "object" || !isFunctionValue(value)) return undefined;
   if (value.kind === "LazyFunction") {
     if (value.boundTupleLengths !== undefined) return undefined;
-    if (!isSetValue(value.domain) || isOverriddenSet(value.domain)) {
-      throw new TlaEvaluationError(
-        "To convert a function of form [x \\in S |-> f(x)] to a tuple, the set S must be enumerable.",
-      );
-    }
+    checkTupleDomain(value);
     // Applying once and keeping the values is the same as TLC's toTuple when nothing observes an application.
-    if (!value.enumerated && (value.isApplicationObserved || !hasSequenceDomain(value))) {
+    if (
+      !value.enumerated &&
+      (value.isApplicationObserved || getSequenceDomainLength(value) === undefined)
+    ) {
       return getAppliedSequenceElements(value);
     }
   }
@@ -5774,11 +5756,18 @@ export const isFingerprintedSince = (depth: number) =>
     .slice(depth)
     .some((set) => typeof set === "object" && setTrace.callStack?.sources.has(set) === true);
 
-export const isElementOf = (element: Value, set: Value): boolean => {
+export const isElementOf = (element: Value, set: Value): boolean =>
+  isElementOfWith(element, set, isElementOf);
+
+export const isElementOfWith = (
+  element: Value,
+  set: Value,
+  isMember: typeof isElementOf,
+): boolean => {
   const sets = setTrace.sets;
-  if (sets === undefined) return isElementOfSet(element, set);
+  if (sets === undefined) return isElementOfSet(element, set, isMember);
   sets.push(set);
-  const isElement = isElementOfSet(element, set);
+  const isElement = isElementOfSet(element, set, isMember);
   sets.pop();
   return isElement;
 };
@@ -5797,19 +5786,6 @@ export const getElementIndexLikeTlc = (element: Value, set: SetValue) => {
   const result = searchLikeTlc(element, set.elements);
   sets?.pop();
   return result.isFound ? result.index : -1;
-};
-
-export const isElementOfWith = (
-  element: Value,
-  set: Value,
-  isMember: typeof isElementOf,
-): boolean => {
-  const sets = setTrace.sets;
-  if (sets === undefined) return isElementOfComponents(element, set, isMember);
-  sets.push(set);
-  const isElement = isElementOfComponents(element, set, isMember);
-  sets.pop();
-  return isElement;
 };
 
 const isIntegerInSortedSet = (element: number, set: SetValue) => {
@@ -5855,13 +5831,13 @@ const isModelValueMember = (modelValue: ModelValue, set: Value): false => {
 };
 
 // The common cases stay small enough for V8 to inline.
-const isElementOfSet = (element: Value, set: Value): boolean => {
+const isElementOfSet = (element: Value, set: Value, isMember: typeof isElementOf): boolean => {
   if (typeof element === "number" && typeof set === "object") {
     if (set.kind === "Set" && !isTypedModelValueCreated)
-      return isIntegerInSortedSet(element, set) ?? isElementOfAnySet(element, set);
+      return isIntegerInSortedSet(element, set) ?? isElementOfAnySet(element, set, isMember);
     if (set.kind === "Interval") return element >= set.low && element <= set.high;
   }
-  return isElementOfAnySet(element, set);
+  return isElementOfAnySet(element, set, isMember);
 };
 
 const describeUnenumerableSubsetMember = (element: Value, set: SubsetValue) =>
@@ -5943,7 +5919,7 @@ const getFunctionSetMemberRange = (element: Value, set: FunctionSetValue) => {
   return isDomain && functionValue.range;
 };
 
-const getRecordSetMember = (element: Value, set: RecordSetValue) => {
+const isRecordSetMember = (element: Value, set: RecordSetValue, isMember: typeof isElementOf) => {
   forgetOwnWrittenOrder(element);
   const functionValue = isFunctionValue(element) ? toFiniteFunction(element) : undefined;
   // Deviation from TLC: FcnLambdaValue#toRcd and FcnRcdValue#toRcd return null for a function on an interval, so SetOfRcdsValue#member fails on [i \in 1..0 |-> i] but not on the equal <<>>.
@@ -5952,7 +5928,16 @@ const getRecordSetMember = (element: Value, set: RecordSetValue) => {
     throw createAttemptError(describeNonRecordMember, element, set);
   }
   chargeConversionFromFunction(functionValue);
-  return functionValue.domain.length === set.names.length && functionValue;
+  if (functionValue.domain.length !== set.names.length) return false;
+  for (let index = 0; index < set.names.length; index++) {
+    if (
+      set.names[index] !== functionValue.domain[index] ||
+      !isMember(functionValue.range[index], set.sets[index])
+    ) {
+      return false;
+    }
+  }
+  return true;
 };
 
 const getProductSetMemberElements = (element: Value, set: ProductSetValue) => {
@@ -6013,8 +5998,15 @@ const describeIntervalMember = (element: Value, set: IntervalValue) =>
 const describeInfiniteSetMember = (element: Value, set: InfiniteSetValue) =>
   `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of ${set.name}.`;
 
-const isElementOfAnySet = (element: Value, set: Value): boolean => {
-  if (!isSetValue(set)) throw createAttemptError(describeNonSetMembership, element, set);
+const areElementsOf = (elements: Value[], set: Value, isMember: typeof isElementOf) => {
+  for (let index = 0; index < elements.length; index++) {
+    if (!isMember(elements[index], set)) return false;
+  }
+  return true;
+};
+
+const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElementOf): boolean => {
+  if (typeof set !== "object") throw createAttemptError(describeNonSetMembership, element, set);
   switch (set.kind) {
     case "Set":
       // TLC's ValueVec#search makes the element the receiver of a sorted set's comparisons, and each member the receiver of an unsorted one's.
@@ -6043,97 +6035,25 @@ const isElementOfAnySet = (element: Value, set: Value): boolean => {
     }
     case "Subset":
       if (typeof element === "object" && element.kind === "Interval") {
-        return isIntervalSubset(element, set.base, isElementOf);
-      }
-      // TLC's SubsetValue#member enumerates the candidate, which sorts it in place.
-      markSortedSet(element);
-      return isReducibleSet(element)
-        ? toFiniteSet(element).elements.every((item) => isElementOf(item, set.base))
-        : isStreamedSubsetMember(element, set, isElementOf);
-    case "FunctionSet": {
-      const range = getFunctionSetMemberRange(element, set);
-      return range !== false && range.every((item) => isElementOf(item, set.range));
-    }
-    case "RecordSet": {
-      const record = getRecordSetMember(element, set);
-      return (
-        record !== false &&
-        set.names.every((name, index) => {
-          const position = findSortedIndex(record.domain, name);
-          return position !== -1 && isElementOf(record.range[position], set.sets[index]);
-        })
-      );
-    }
-    case "ProductSet": {
-      const elements = getProductSetMemberElements(element, set);
-      return (
-        elements !== false && elements.every((item, index) => isElementOf(item, set.factors[index]))
-      );
-    }
-    case "FilteredSet": {
-      if (set.isCached) return isElementOf(element, toFiniteSet(set));
-      const depth = setTrace.sets?.length ?? 0;
-      try {
-        return isElementOf(element, set.base) && set.test(element, true);
-      } catch (error) {
-        if (!isCaughtFilterError(error, depth)) throw error;
-        throw createAttemptError(describeUndecidedFilterMember, element, set);
-      }
-    }
-    case "Union":
-      return isReducibleSet(set.base)
-        ? getUnionMemberSets(set.base).some((inner) => isElementOf(element, inner))
-        : isStreamedUnionMember(element, set, isElementOf);
-    case "SetOperation":
-      if (set.operator === "\\cup")
-        return isElementOf(element, set.left) || isElementOf(element, set.right);
-      return (
-        isElementOf(element, set.left) &&
-        isElementOf(element, set.right) === (set.operator === "\\cap")
-      );
-    case "SequenceSet": {
-      const elements = getSequenceSetMemberElements(element, set);
-      return elements !== false && elements.every((item) => isElementOf(item, set.base));
-    }
-    default:
-      throw createAttemptError(describeNonSetMembership, element, set);
-  }
-};
-
-const isElementOfComponents = (
-  element: Value,
-  set: Value,
-  isMember: typeof isElementOf,
-): boolean => {
-  if (typeof set !== "object") return isElementOfAnySet(element, set);
-  switch (set.kind) {
-    case "Subset":
-      if (typeof element === "object" && element.kind === "Interval") {
         return isIntervalSubset(element, set.base, isMember);
       }
       markSortedSet(element);
       return isReducibleSet(element)
-        ? toFiniteSet(element).elements.every((item) => isMember(item, set.base))
+        ? areElementsOf(toFiniteSet(element).elements, set.base, isMember)
         : isStreamedSubsetMember(element, set, isMember);
     case "FunctionSet": {
       const range = getFunctionSetMemberRange(element, set);
-      return range !== false && range.every((item) => isMember(item, set.range));
+      return range !== false && areElementsOf(range, set.range, isMember);
     }
-    case "RecordSet": {
-      const record = getRecordSetMember(element, set);
-      return (
-        record !== false &&
-        set.names.every((name, index) => {
-          const position = findSortedIndex(record.domain, name);
-          return position !== -1 && isMember(record.range[position], set.sets[index]);
-        })
-      );
-    }
+    case "RecordSet":
+      return isRecordSetMember(element, set, isMember);
     case "ProductSet": {
       const elements = getProductSetMemberElements(element, set);
-      return (
-        elements !== false && elements.every((item, index) => isMember(item, set.factors[index]))
-      );
+      if (elements === false) return false;
+      for (let index = 0; index < elements.length; index++) {
+        if (!isMember(elements[index], set.factors[index])) return false;
+      }
+      return true;
     }
     case "FilteredSet": {
       if (set.isCached) return isMember(element, toFiniteSet(set));
@@ -6145,10 +6065,14 @@ const isElementOfComponents = (
         throw createAttemptError(describeUndecidedFilterMember, element, set);
       }
     }
-    case "Union":
-      return isReducibleSet(set.base)
-        ? getUnionMemberSets(set.base).some((inner) => isMember(element, inner))
-        : isStreamedUnionMember(element, set, isMember);
+    case "Union": {
+      if (!isReducibleSet(set.base)) return isStreamedUnionMember(element, set, isMember);
+      const sets = getUnionMemberSets(set.base);
+      for (let index = 0; index < sets.length; index++) {
+        if (isMember(element, sets[index])) return true;
+      }
+      return false;
+    }
     case "SetOperation":
       if (set.operator === "\\cup")
         return isMember(element, set.left) || isMember(element, set.right);
@@ -6157,15 +6081,14 @@ const isElementOfComponents = (
       );
     case "SequenceSet": {
       const elements = getSequenceSetMemberElements(element, set);
-      return elements !== false && elements.every((item) => isMember(item, set.base));
+      return elements !== false && areElementsOf(elements, set.base, isMember);
     }
     default:
-      return isElementOfAnySet(element, set);
+      throw createAttemptError(describeNonSetMembership, element, set);
   }
 };
 
 export const isUpdatedElementOf = (element: Value, member: Value, set: Value): boolean => {
-  if (element === member) return true;
   if (
     typeof element !== "object" ||
     typeof member !== "object" ||
@@ -6176,9 +6099,13 @@ export const isUpdatedElementOf = (element: Value, member: Value, set: Value): b
     element.domain !== member.domain
   )
     return isElementOf(element, set);
-  return element.range.every((item, index) =>
-    isUpdatedElementOf(item, member.range[index], set.range),
-  );
+  const range = element.range;
+  for (let index = 0; index < range.length; index++) {
+    const item = range[index];
+    const previous = member.range[index];
+    if (item !== previous && !isUpdatedElementOf(item, previous, set.range)) return false;
+  }
+  return true;
 };
 
 const isCountedLazyFunction = (value: LazyFunctionValue): value is CountedLazyFunctionValue =>
@@ -6234,17 +6161,14 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (value.enumerated) return value.enumerated;
     if (literalSort !== "none")
       throw new TlaEvaluationError("The set literal holds a lazy function");
-    const finishConversion = isCountedLazyFunction(value)
-      ? value.costModel.startConversion()
-      : undefined;
+    const model = isCountedLazyFunction(value) ? value.costModel : undefined;
     // TLC's FcnLambdaValue#toFcnRcd sizes its domain, which enumerates a filter under -maxSetSize, and then streams it.
-    getLazyDomainSize(value);
+    getLazyDomainSize(value, undefined, model?.charges);
     if (!isSetValue(value.domain)) {
       throw new TlaEvaluationError("The domains of formal parameters must be enumerable.");
     }
-    if (value.boundTupleLengths !== undefined && value.domain.kind === "ProductSet") {
-      checkParametersEnumerable(value.domain.factors);
-    }
+    const domains = getLazyParameterDomains(value);
+    if (domains) checkParametersEnumerable(domains);
     const domain = getFunctionDomain(value.domain, false);
     const copy = isLazyFunctionCopy(value) ? value : undefined;
     const copies = copy && getLazyFunctionCopies(copy);
@@ -6257,10 +6181,11 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       value.enumerated = createConstructedFunction(value.domain, domain, range);
     } catch (error) {
       // TLC's FcnLambdaValue#toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
-      if (!(error instanceof TlaStoppedAttemptError)) finishConversion?.(drawn);
+      if (!(error instanceof TlaStoppedAttemptError))
+        model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain], drawn);
       throw error;
     }
-    finishConversion?.();
+    model?.chargeConstruction(model.charges, model.node, domains ?? [value.domain]);
     return value.enumerated;
   }
   throw createAttemptError(describeNonFunction, value);
@@ -7252,6 +7177,15 @@ const TUPLE_KEY_HASHES = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, 
   finalizeHash((index + 1) ^ 0x5bd1e995),
 );
 
+const hasEnumerableParameters = (value: LazyFunctionValue) => {
+  const domains = getLazyParameterDomains(value);
+  if (!domains) return isEnumerable(value.domain);
+  for (let index = 0; index < domains.length; index++) {
+    if (!isEnumerable(domains[index])) return false;
+  }
+  return true;
+};
+
 export const getValueHash = (value: Value): number => {
   if (typeof value === "number") return getNumberHash(value);
   if (typeof value === "boolean") return value ? 0x2b7e1516 : 0x28aed2a6;
@@ -7267,7 +7201,7 @@ export const getValueHash = (value: Value): number => {
   }
   if (value.kind === "ModelValue") return value.hash;
   if (value.kind === "LazyFunction") {
-    return isEnumerable(value.domain)
+    return hasEnumerableParameters(value)
       ? getValueHash(toFiniteFunction(value))
       : UNFINGERPRINTABLE_HASH;
   }
@@ -7439,27 +7373,22 @@ const MAXIMUM_EXPANDED_PRODUCT = 1999;
 const getProductSize = (sets: Value[]) =>
   sets.reduce<number>((size, set) => (size === 0 ? 0 : size * getCardinality(set)), 1);
 
-const toPrintedSet = (value: LazySetValue) => {
-  const charged = getChargedSet(value);
-  return charged ? toChargedSet(charged, false, toArgumentSet) : toArgumentSet(value);
-};
-
 const expandLazySet = (value: LazySetValue) => {
   if (value.kind === "SetOperation" || value.kind === "FilteredSet" || value.kind === "Union") {
-    return toPrintedSet(value);
+    return toSetEnumLikeTlc(value);
   }
   value.cost?.charges?.chargePrintedSize(value);
   if (value.kind === "Subset") {
-    if (getCardinality(value.base) > MAXIMUM_EXPANDED_SUBSET_BASE) return undefined;
-    return toPrintedSet(value);
+    if (getSubsetBaseSize(value) > MAXIMUM_EXPANDED_SUBSET_BASE) return undefined;
+    return toSetEnumLikeTlc(value);
   }
   if (value.kind === "FunctionSet") {
     const domainSize = isEmptySet(value.domain) ? 0 : getCardinality(value.domain);
     const size = domainSize === 0 ? 1 : getCardinality(value.range) ** domainSize;
-    return size <= MAXIMUM_EXPANDED_PRODUCT ? toPrintedSet(value) : undefined;
+    return size <= MAXIMUM_EXPANDED_PRODUCT ? toSetEnumLikeTlc(value) : undefined;
   }
   const size = getProductSize(value.kind === "RecordSet" ? value.sets : value.factors);
-  return size <= MAXIMUM_EXPANDED_PRODUCT ? toPrintedSet(value) : undefined;
+  return size <= MAXIMUM_EXPANDED_PRODUCT ? toSetEnumLikeTlc(value) : undefined;
 };
 
 const getExpandedLazySet = (value: LazySetValue, isStrict: boolean) => {

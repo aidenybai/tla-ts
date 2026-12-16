@@ -1,6 +1,7 @@
 import { TlaStepEngineFallback } from "../errors";
 import {
   createTuple,
+  decodeCodeUnits,
   isModelValue,
   stringToUnits,
   TextUnits,
@@ -282,18 +283,11 @@ const assertCodeUnits: (elements: Value[]) => asserts elements is number[] = (el
   for (let index = 0; index < elements.length; index++) getNumber(elements[index]);
 };
 
-const UNITS_CHUNK = 8192;
-
 export const unitsToString = (units: Value): string => {
   if (units instanceof TextUnits) return units.text;
   const elements = getList(units);
   assertCodeUnits(elements);
-  if (elements.length <= UNITS_CHUNK) return String.fromCharCode(...elements);
-  let text = "";
-  for (let start = 0; start < elements.length; start += UNITS_CHUNK) {
-    text += String.fromCharCode(...elements.slice(start, start + UNITS_CHUNK));
-  }
-  return text;
+  return decodeCodeUnits(elements);
 };
 
 export const unitsToNames = (list: Value): string[] => getList(list).map(unitsToString);
