@@ -82,92 +82,80 @@ export const KEYWORDS = new Set([
   "WITNESS",
 ]);
 
-const BACKSLASH_OPERATORS = new Map([
-  ["in", "\\in"],
-  ["notin", "\\notin"],
-  ["subseteq", "\\subseteq"],
-  ["subset", "\\subset"],
-  ["supseteq", "\\supseteq"],
-  ["supset", "\\supset"],
-  ["cup", "\\cup"],
-  ["union", "\\cup"],
-  ["cap", "\\cap"],
-  ["intersect", "\\cap"],
-  ["X", "\\X"],
-  ["times", "\\X"],
-  ["o", "\\o"],
-  ["circ", "\\o"],
-  ["div", "\\div"],
-  ["land", "/\\"],
-  ["lor", "\\/"],
-  ["lnot", "~"],
-  ["neg", "~"],
-  ["equiv", "<=>"],
-  ["leq", "<="],
-  ["geq", ">="],
-  ["A", "\\A"],
-  ["forall", "\\A"],
-  ["E", "\\E"],
-  ["exists", "\\E"],
-  ["AA", "\\AA"],
-  ["EE", "\\EE"],
-  ["cdot", "\\cdot"],
-  ["sqsubseteq", "\\sqsubseteq"],
-  ["sqsupseteq", "\\sqsupseteq"],
-  ["sqsubset", "\\sqsubset"],
-  ["sqsupset", "\\sqsupset"],
-  ["sqcap", "\\sqcap"],
-  ["sqcup", "\\sqcup"],
-  ["oplus", "\\oplus"],
-  ["ominus", "\\ominus"],
-  ["otimes", "\\otimes"],
-  ["oslash", "\\oslash"],
-  ["odot", "\\odot"],
-  ["uplus", "\\uplus"],
-  ["prec", "\\prec"],
-  ["preceq", "\\preceq"],
-  ["succ", "\\succ"],
-  ["succeq", "\\succeq"],
-  ["sim", "\\sim"],
-  ["simeq", "\\simeq"],
-  ["approx", "\\approx"],
-  ["cong", "\\cong"],
-  ["asymp", "\\asymp"],
-  ["doteq", "\\doteq"],
-  ["propto", "\\propto"],
-  ["wr", "\\wr"],
-  ["star", "\\star"],
-  ["bullet", "\\bullet"],
-  ["bigcirc", "\\bigcirc"],
-  ["ll", "\\ll"],
-  ["gg", "\\gg"],
-]);
-
-const SYMBOL_ALIASES = new Map([
-  ["/=", "#"],
-  ["=<", "<="],
-  ["(+)", "\\oplus"],
-  ["(-)", "\\ominus"],
-  ["(.)", "\\odot"],
-  ["(/)", "\\oslash"],
-  ["(\\X)", "\\otimes"],
-]);
-
-const SYMBOL_OPERATORS = [
+const OPERATORS: (string | [spelling: string, text: string])[] = [
+  "\\",
+  "\\in",
+  "\\notin",
+  "\\subseteq",
+  "\\subset",
+  "\\supseteq",
+  "\\supset",
+  "\\cup",
+  ["\\union", "\\cup"],
+  "\\cap",
+  ["\\intersect", "\\cap"],
+  "\\X",
+  ["\\times", "\\X"],
+  "\\o",
+  ["\\circ", "\\o"],
+  "\\div",
+  ["\\land", "/\\"],
+  ["\\lor", "\\/"],
+  ["\\lnot", "~"],
+  ["\\neg", "~"],
+  ["\\equiv", "<=>"],
+  ["\\leq", "<="],
+  ["\\geq", ">="],
+  "\\A",
+  ["\\forall", "\\A"],
+  "\\E",
+  ["\\exists", "\\E"],
+  "\\AA",
+  "\\EE",
+  "\\cdot",
+  "\\sqsubseteq",
+  "\\sqsupseteq",
+  "\\sqsubset",
+  "\\sqsupset",
+  "\\sqcap",
+  "\\sqcup",
+  "\\oplus",
+  "\\ominus",
+  "\\otimes",
+  "\\oslash",
+  "\\odot",
+  "\\uplus",
+  "\\prec",
+  "\\preceq",
+  "\\succ",
+  "\\succeq",
+  "\\sim",
+  "\\simeq",
+  "\\approx",
+  "\\cong",
+  "\\asymp",
+  "\\doteq",
+  "\\propto",
+  "\\wr",
+  "\\star",
+  "\\bullet",
+  "\\bigcirc",
+  "\\ll",
+  "\\gg",
   "-+->",
-  "(\\X)",
+  ["(\\X)", "\\otimes"],
   "<=>",
   "|->",
   "...",
   "::=",
   ">>_",
-  "(+)",
-  "(-)",
-  "(.)",
-  "(/)",
+  ["(+)", "\\oplus"],
+  ["(-)", "\\ominus"],
+  ["(.)", "\\odot"],
+  ["(/)", "\\oslash"],
   "==",
   "=>",
-  "=<",
+  ["=<", "<="],
   "=|",
   "<<",
   "<=",
@@ -177,7 +165,7 @@ const SYMBOL_OPERATORS = [
   ">=",
   "/\\",
   "\\/",
-  "/=",
+  ["/=", "#"],
   "[]",
   "]_",
   "|-",
@@ -234,9 +222,6 @@ const SYMBOL_OPERATORS = [
   "&",
   "$",
   "?",
-];
-
-const UNICODE_OPERATORS = new Map([
   ["∃", "\\E"],
   ["∀", "\\A"],
   ["∷", "::"],
@@ -313,7 +298,7 @@ const UNICODE_OPERATORS = new Map([
   ["⊎", "\\uplus"],
   ["‖", "||"],
   ["≀", "\\wr"],
-]);
+];
 
 const getBasedLiteral = (text: string) =>
   `0${text[1] === "h" || text[1] === "H" ? "x" : text[1]}${text.slice(2)}`;
@@ -370,52 +355,42 @@ const skipClass = (source: string, index: number, characterClass: number) => {
   return end;
 };
 
-interface OperatorMatch {
+interface Operator {
+  spelling: string;
   text: string;
-  length: number;
 }
 
-const SYMBOL_OPERATORS_BY_START = new Map<number, string[]>();
-for (const symbol of SYMBOL_OPERATORS) {
-  const start = symbol.charCodeAt(0);
-  const candidates = SYMBOL_OPERATORS_BY_START.get(start) ?? [];
-  candidates.push(symbol);
-  SYMBOL_OPERATORS_BY_START.set(start, candidates);
+const getOperatorPrefix = (source: string, index: number) =>
+  (source.charCodeAt(index) << 16) | source.charCodeAt(index + 1);
+
+const SINGLE_OPERATORS = new Map<number, Operator>();
+const LONG_OPERATORS = new Map<number, Operator[]>();
+for (const entry of OPERATORS) {
+  const spelling = typeof entry === "string" ? entry : entry[0];
+  const text = typeof entry === "string" ? entry : entry[1];
+  if (spelling.length === 1) {
+    SINGLE_OPERATORS.set(spelling.charCodeAt(0), { spelling, text });
+    continue;
+  }
+  const start = getOperatorPrefix(spelling, 0);
+  const candidates = LONG_OPERATORS.get(start) ?? [];
+  candidates.push({ spelling, text });
+  LONG_OPERATORS.set(start, candidates);
+}
+for (const candidates of LONG_OPERATORS.values()) {
+  candidates.sort((left, right) => right.spelling.length - left.spelling.length);
 }
 
-const matchSymbolOperator = (source: string, index: number) => {
-  const candidates = SYMBOL_OPERATORS_BY_START.get(source.charCodeAt(index));
-  if (candidates === undefined) return undefined;
-  for (let position = 0; position < candidates.length; position++) {
-    if (source.startsWith(candidates[position], index)) return candidates[position];
+const matchOperator = (source: string, index: number) => {
+  const candidates = LONG_OPERATORS.get(getOperatorPrefix(source, index));
+  if (candidates) {
+    for (let position = 0; position < candidates.length; position++) {
+      const candidate = candidates[position];
+      if (candidate.spelling.length === 2 || source.startsWith(candidate.spelling, index))
+        return candidate;
+    }
   }
-  return undefined;
-};
-
-const matchUnicodeOperator = (source: string, index: number) => {
-  if (source.charCodeAt(index) < 128) return undefined;
-  const pair = source.slice(index, index + 2);
-  if (UNICODE_OPERATORS.has(pair)) return pair;
-  const single = source[index];
-  return UNICODE_OPERATORS.has(single) ? single : undefined;
-};
-
-const matchOperator = (source: string, index: number): OperatorMatch | undefined => {
-  const code = source.charCodeAt(index);
-  if (code === CODE_BACKSLASH && isInClass(source.charCodeAt(index + 1), LETTER)) {
-    const word = source.slice(index + 1, skipClass(source, index + 1, LETTER));
-    let length = word.length;
-    while (length > 0 && !BACKSLASH_OPERATORS.has(word.slice(0, length))) length--;
-    const operator = BACKSLASH_OPERATORS.get(word.slice(0, length));
-    return { text: operator ?? "\\", length: operator === undefined ? 1 : length + 1 };
-  }
-  const unicodeSymbol = matchUnicodeOperator(source, index);
-  if (unicodeSymbol !== undefined) {
-    return { text: UNICODE_OPERATORS.get(unicodeSymbol) ?? "", length: unicodeSymbol.length };
-  }
-  const symbol = matchSymbolOperator(source, index);
-  if (symbol) return { text: SYMBOL_ALIASES.get(symbol) ?? symbol, length: symbol.length };
-  return code === CODE_BACKSLASH ? { text: "\\", length: 1 } : undefined;
+  return SINGLE_OPERATORS.get(source.charCodeAt(index));
 };
 
 const UNICODE_NAMES = new Set(["ℕ", "ℤ", "ℝ"]);
@@ -737,11 +712,11 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
     }
     const operator = matchOperator(source, index);
     if (operator) {
-      const spelling = source.slice(index, index + operator.length);
+      const spelling = operator.spelling;
       lexer.pushToken(
         "Operator",
         operator.text,
-        operator.length,
+        spelling.length,
         spelling === operator.text ? undefined : spelling,
       );
       continue;

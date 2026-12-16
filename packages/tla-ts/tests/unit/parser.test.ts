@@ -104,6 +104,15 @@ describe("parseModule reads operators like SANY", () => {
     ).toEqual(["\\", "\\in", "\\cap"]);
   });
 
+  it("reads \\intersectT as intersection with T, even though \\in is also an operator", () => {
+    const module = parseModule("---- MODULE M ----\nF(S, T) == S \\intersectT\n====");
+    expect(module.definitions[0].body).toMatchObject({
+      kind: "Apply",
+      operator: "\\cap",
+      args: [{ name: "S" }, { name: "T" }],
+    });
+  });
+
   const INNER = "---- MODULE Inner ----\nVARIABLE x\nFoo == x\n====\nM(x) == INSTANCE Inner";
 
   it.each(["7 * -2", "7 \\div -2", "2 ^ -1", "<<1>> \\o -1"])(
