@@ -27,6 +27,7 @@ import {
   createModuleResolver,
   getModuleFormat,
   getTypelessManifest,
+  getTypeModuleManifest,
   hasModuleSyntax,
   isTypelessModule,
   type ResolutionFailure,
@@ -2522,7 +2523,7 @@ export const compileToJsTla = (
       : tasks;
   const run =
     files[0].kind === "module"
-      ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
+      ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
       : isModule
         ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
         : hostFile !== 0
@@ -2655,6 +2656,17 @@ export const compileToJsTla = (
       name: "HostFilePath",
       arity: 1,
       text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${fileIds[index]} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostModulePackageJson",
+      arity: 1,
+      text: `HostModulePackageJson(file) ==\n  CASE ${files
+        .map((file, index) => {
+          const manifest =
+            file.kind === "module" ? getTypeModuleManifest(file.path, system) : undefined;
+          return `file = ${fileIds[index]} -> ${manifest === undefined ? "Empty" : getUnitsOf(manifest)}`;
+        })
+        .join("\n    [] ")}`,
     },
     {
       name: "HostReactFile",

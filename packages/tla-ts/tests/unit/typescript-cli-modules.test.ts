@@ -2039,6 +2039,72 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
+  it.each([
+    ["a require", "main.mjs", { "main.mjs": "require;\nexport {};\n" }],
+    ["a module in a function", "main.mjs", { "main.mjs": "const read = () => module;\nread();\n" }],
+    [
+      "a ReferenceError an imported module throws",
+      "main.mjs",
+      {
+        "main.mjs": 'import "./dep.mjs";\n',
+        "dep.mjs": 'throw new ReferenceError("__dirname is not defined");\n',
+      },
+    ],
+    [
+      "an exports in a .js file of a module package",
+      "main.js",
+      { "package.json": '{ "type": "module" }\n', "main.js": "exports;\n" },
+    ],
+    [
+      "a ReferenceError the program throws",
+      "main.mjs",
+      { "main.mjs": 'throw new ReferenceError("require is not defined");\n' },
+    ],
+  ])("prints Node's message for %s that an ES module leaves uncaught", (_name, entry, files) => {
+    const directory = copyFixtures("passing");
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+    const node = runNode(directory, entry);
+    expect(node.stderr).toContain(" is not defined in ES module scope");
+    expect(getExit(runCli(directory, [entry]))).toEqual(getExit(node));
+  });
+
+  it.each([
+    [
+      "an import()",
+      "main.mjs",
+      `const messages = [];
+try { await import("./plain.mjs"); } catch (error) { messages.push(error.message, error.code); }
+try { await import("./plain.mjs"); } catch (error) { messages.push(error.message); }
+try { await import("./awaits.mjs"); } catch (error) { messages.push(error.message, error.code); }
+try { exports; } catch (error) { messages.push(String(error)); }
+throw new Error(JSON.stringify(messages));
+`,
+    ],
+    [
+      "a require of an ES module",
+      "main.cjs",
+      `try { require("./plain.mjs"); } catch (error) { throw new Error(JSON.stringify(error.message)); }\n`,
+    ],
+    [
+      "a typeless TypeScript module",
+      "main.ts",
+      `let message = "";
+try { require("missing-package"); } catch (error) { message = String(error); }
+throw new Error(message);
+export {};
+`,
+    ],
+  ])("gives Node's message for a CommonJS global that %s catches", (_name, entry, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), "{}\n");
+    writeFileSync(join(directory, "plain.mjs"), "require;\nexport {};\n");
+    writeFileSync(join(directory, "awaits.mjs"), "await 0;\nrequire;\nexport {};\n");
+    writeFileSync(join(directory, entry), source);
+    const node = runNode(directory, entry);
+    expect(node.stderr).toContain("is not defined");
+    expect(getWarnedExit(runCli(directory, [entry]))).toEqual(getWarnedExit(node));
+  });
+
   it("reads the right source for functions in separate modules", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "word.mjs"), 'export const word = () => "éα😀";\n');
