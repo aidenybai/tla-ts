@@ -296559,4 +296559,145 @@ index 99976cc..5c89323 100644
          const heading = retrieveHeading(split); // Retrieve the headings from the CSV, unless the user specified the keys
 `,
   },
+  {
+    name: "eta-regex-old",
+    version: "4.6.1",
+    file: "src/parse.ts",
+    line: 111,
+    project: "eta",
+    slug: "eta-regex-quote",
+    title: "a quote inside a regular expression makes the template fail to parse",
+    summary:
+      "the scanner that finds the end of a tag treats a quote, a backtick and a block comment as the only literal sources, so a quote inside a regular expression is read as the start of a string and the tag is reported as an unclosed string. A string with an escaped punctuation character is rejected by the same scan, so templates that render in a common engine throw here before rendering. No CVE covers 4.6.1.",
+    example:
+      "the record renders a template whose expression replaces a quote through a regular expression, one with an escaped slash inside a string, and four ordinary templates including a division. On 4.6.1 the first two throw; with the record's patch they render their values, and the four ordinary templates keep their output.",
+    cause:
+      "the end-of-tag scan has no alternative for a regular expression literal, and the two string patterns spell out the characters a backslash may escape. The patch recognises a regex after an operator or opening bracket, skips it with its character class and flags, and lets a backslash escape any character inside a string.",
+    action: "ParsesTemplate()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "parsesQuotedStrings",
+    property:
+      "the record renders six templates, and `parsesQuotedStrings` requires the regex quote and escaped slash forms to render while the plain, regex, division and sum templates keep their output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParsesTemplate>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParsesTemplate = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const parsesQuotedStrings = () =>
+  !tested || (!leaked && fixed && controls);`,
+    record: `const loaded = await import("./module.js");
+const { Eta } = loaded;
+
+const engine = new Eta();
+const attempt = (template, data) => {
+  try {
+    return { isOk: true, text: engine.renderString(template, data) };
+  } catch (error) {
+    return { isOk: false, text: "" };
+  }
+};
+
+const quoteRegex = attempt('<%= it.text.replace(/"/g, "") %>', { text: 'a"b' });
+const slashString = attempt('<%= "a\\\\/b" %>', {});
+const plain = attempt("<%= it.text %>", { text: 'a"b' });
+const bareRegex = attempt('<%= it.text.replace(/x/g, "y") %>', { text: "xax" });
+const division = attempt("<%= it.a / it.b %>", { a: 6, b: 3 });
+const sum = attempt("<%= 1 + 1 %>", {});
+
+const leaked = quoteRegex.isOk === false || slashString.isOk === false;
+const fixed = quoteRegex.text === "ab" && slashString.text === "a/b";
+const controls = plain.text === "a&quot;b" && bareRegex.text === "yay" && division.text === "2" && sum.text === "2";
+
+console.log(JSON.stringify({ leaked, fixed, controls }));
+process.exit(0);
+`,
+    patch: `diff --git a/src/parse.ts b/src/parse.ts
+index 091c22c..f14af14 100644
+--- a/src/parse.ts
++++ b/src/parse.ts
+@@ -17,5 +17,5 @@ const templateLitReg =
+ 
+-const singleQuoteReg = /'(?:\\\\[\\s\\w"'\\\\\`]|[^\\n\\r'\\\\])*?'/g;
++const singleQuoteReg = /'(?:\\\\[\\s\\S]|[^\\n\\r'\\\\])*?'/g;
+ 
+-const doubleQuoteReg = /"(?:\\\\[\\s\\w"'\\\\\`]|[^\\n\\r"\\\\])*?"/g;
++const doubleQuoteReg = /"(?:\\\\[\\s\\S]|[^\\n\\r"\\\\])*?"/g;
+ 
+@@ -32,2 +32,39 @@ function getLineNo(str: string, index: number) {
+ 
++const regexPrefixChars = ",=:[!&|?{};+-*%~^<>(\`";
++
++function findRegexEnd(str: string, slashIndex: number) {
++  let previous = slashIndex - 1;
++
++  while (previous >= 0 && /\\s/.test(str[previous])) previous -= 1;
++
++  const preceding = previous >= 0 ? str[previous] : "";
++  if (preceding !== "" && !regexPrefixChars.includes(preceding)) {
++    return slashIndex + 1;
++  }
++
++  let isInClass = false;
++
++  for (let index = slashIndex + 1; index < str.length; index += 1) {
++    const char = str[index];
++
++    if (char === "\\\\") {
++      index += 1;
++    } else if (char === "\\n" || char === "\\r") {
++      return slashIndex + 1;
++    } else if (isInClass) {
++      if (char === "]") isInClass = false;
++    } else if (char === "[") {
++      isInClass = true;
++    } else if (char === "/") {
++      let end = index + 1;
++
++      while (end < str.length && /[a-z]/i.test(str[end])) end += 1;
++
++      return end;
++    }
++  }
++
++  return slashIndex + 1;
++}
++
+ export function parse(this: Eta, str: string): Array<AstObject> {
+@@ -111,3 +148,3 @@ export function parse(this: Eta, str: string): Array<AstObject> {
+   const parseCloseReg = new RegExp(
+-    "'|\\"|\`|\\\\/\\\\*|(\\\\s*(-|_)?" + escapeRegExp(config.tags[1]) + ")",
++    "'|\\"|\`|\\\\/\\\\*|\\\\/|(\\\\s*(-|_)?" + escapeRegExp(config.tags[1]) + ")",
+     "g",
+@@ -189,2 +226,4 @@ export function parse(this: Eta, str: string): Array<AstObject> {
+           }
++        } else if (char === "/") {
++          parseCloseReg.lastIndex = findRegexEnd(str, closeTag.index);
+         }
+`,
+  },
 ];

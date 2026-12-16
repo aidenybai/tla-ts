@@ -2048,5 +2048,10 @@
     "name": "json2csv-eol-old",
     "repository": "https://github.com/mrodrig/json-2-csv.git",
     "commit": "2a1a0657768648cf4479479d7578798b90e3145e"
+  },
+  {
+    "name": "eta-regex-old",
+    "repository": "https://github.com/bgub/eta.git",
+    "commit": "5d3122d8b0cdda1c1a9eb8f6a1085d4e9d5836e2"
   }
 ]
