@@ -48,6 +48,7 @@ import {
   createTuple,
   formatValue,
   getCardinality,
+  getChargedSet,
   getDomainLikeTlc,
   getFunctionClass,
   someStreamedElement,
@@ -72,6 +73,7 @@ import {
   createEnumeratedSet,
   createUnion,
   EMPTY_SET,
+  hasTypedModelValues,
   isEnumeratedSet,
   isMixedSet,
   type MixedSetValue,
@@ -177,7 +179,8 @@ export const CORE_OPERATORS: Builtin[] = [
       }
       return createEnumeratedSet(union.elements);
     };
-    if (isMixedSet(outer) || sets.some(isMixedSet)) return getUnionLikeTlc();
+    if (isMixedSet(outer) || sets.some(isMixedSet) || hasTypedModelValues())
+      return getUnionLikeTlc();
     if (sets.length === 0) return EMPTY_SET;
     // eslint-disable-next-line unicorn/no-new-array
     const convertedSets = new Array<SetValue>(sets.length);
@@ -464,7 +467,7 @@ const createFiniteSetsOperators = (version: TlcVersion) =>
           `Attempted to compute cardinality of the value\n${prettyPrint(formatValue(set))}`,
         );
       }
-      return getCardinality(set, version);
+      return getCardinality(set, version, getChargedSet(set)?.cost?.charges);
     }),
   ]);
 

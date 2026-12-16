@@ -1,7 +1,13 @@
 import type { Environment } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { createTuple, isModelValue, type ModelValue, type Value } from "../values";
-import { createEnvironmentLayout, createShape, type EnvironmentLayout, type Shape } from "./heap";
+import {
+  createEnvironmentLayout,
+  createShape,
+  FIELDS,
+  type EnvironmentLayout,
+  type Shape,
+} from "./heap";
 import type { NativeHeap } from "./native-heap";
 import type { NSym } from "./native-values";
 
@@ -41,6 +47,31 @@ export interface Constants {
   makeMadeBy: Shape;
   makeArrayIterator: Shape;
   makeSlots: Shape;
+  numberSlotE: number;
+  numberSlotI: number;
+  numberSlotK: number;
+  numberSlotM: number;
+  numberSlotNeg: number;
+  typedSlotType: number;
+  typedSlotValue: number;
+  refSlotId: number;
+  refSlotType: number;
+  contextSlotFn: number;
+  contextSlotGen: number;
+  contextSlotLex: number;
+  contextSlotPriv: number;
+  contextSlotVar: number;
+  bindingSlotValue: number;
+  bindingSlotMutable: number;
+  bindingSlotInit: number;
+  bindingSlotStrict: number;
+  bindingSlotDeletable: number;
+  descriptorSlotValue: number;
+  descriptorSlotWritable: number;
+  descriptorSlotGet: number;
+  descriptorSlotSet: number;
+  descriptorSlotEnumerable: number;
+  descriptorSlotConfigurable: number;
   declarativeEnvironment: EnvironmentLayout;
   functionEnvironment: EnvironmentLayout;
   symbols: NSym[];
@@ -68,6 +99,19 @@ export const createConstants = (environment: Environment, getValue: (name: strin
   }
   const [undefinedValue, nullValue, noPrivateEnvironment, trueValue, falseValue] =
     ENGINE_VALUE_NAMES.map(getValue);
+  const makeTyped = createShape(["type", "value"]);
+  const makeObjectRef = createShape(["type", "id"]);
+  const makeDescriptor = createShape([
+    "value",
+    "writable",
+    "get",
+    "set",
+    "enumerable",
+    "configurable",
+  ]);
+  const makeBinding = createShape(["value", "mutable", "init", "strict", "deletable"]);
+  const makeContext = createShape(["lex", "var", "priv", "fn", "gen"]);
+  const makeNumber = createShape(["k", "neg", "i", "m", "e"]);
   return {
     undefinedValue,
     nullValue,
@@ -79,17 +123,42 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     emptyTuple: createTuple([]),
     makeCompletion: createShape(["type", "value", "target"]),
     makeResult: createShape(["s", "c"]),
-    makeTyped: createShape(["type", "value"]),
+    makeTyped,
     makeBigInt: createShape(["neg", "mag"]),
-    makeObjectRef: createShape(["type", "id"]),
-    makeDescriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
-    makeBinding: createShape(["value", "mutable", "init", "strict", "deletable"]),
+    makeObjectRef,
+    makeDescriptor,
+    makeBinding,
     makeReference: createShape(["type", "base", "name", "strict", "this"]),
     makeEnvironmentBase: createShape(["type", "env"]),
     makeFrame: createShape(["f", "args", "this", "isNew", "site", "next"]),
     makeCaller: createShape(["f", "args", "next"]),
-    makeContext: createShape(["lex", "var", "priv", "fn", "gen"]),
-    makeNumber: createShape(["k", "neg", "i", "m", "e"]),
+    makeContext,
+    makeNumber,
+    numberSlotE: FIELDS.e.slots[makeNumber.shape],
+    numberSlotI: FIELDS.i.slots[makeNumber.shape],
+    numberSlotK: FIELDS.k.slots[makeNumber.shape],
+    numberSlotM: FIELDS.m.slots[makeNumber.shape],
+    numberSlotNeg: FIELDS.neg.slots[makeNumber.shape],
+    typedSlotType: FIELDS.type.slots[makeTyped.shape],
+    typedSlotValue: FIELDS.value.slots[makeTyped.shape],
+    refSlotId: FIELDS.id.slots[makeObjectRef.shape],
+    refSlotType: FIELDS.type.slots[makeObjectRef.shape],
+    contextSlotFn: FIELDS.fn.slots[makeContext.shape],
+    contextSlotGen: FIELDS.gen.slots[makeContext.shape],
+    contextSlotLex: FIELDS.lex.slots[makeContext.shape],
+    contextSlotPriv: FIELDS.priv.slots[makeContext.shape],
+    contextSlotVar: FIELDS.var.slots[makeContext.shape],
+    bindingSlotValue: FIELDS.value.slots[makeBinding.shape],
+    bindingSlotMutable: FIELDS.mutable.slots[makeBinding.shape],
+    bindingSlotInit: FIELDS.init.slots[makeBinding.shape],
+    bindingSlotStrict: FIELDS.strict.slots[makeBinding.shape],
+    bindingSlotDeletable: FIELDS.deletable.slots[makeBinding.shape],
+    descriptorSlotValue: FIELDS.value.slots[makeDescriptor.shape],
+    descriptorSlotWritable: FIELDS.writable.slots[makeDescriptor.shape],
+    descriptorSlotGet: FIELDS.get.slots[makeDescriptor.shape],
+    descriptorSlotSet: FIELDS.set.slots[makeDescriptor.shape],
+    descriptorSlotEnumerable: FIELDS.enumerable.slots[makeDescriptor.shape],
+    descriptorSlotConfigurable: FIELDS.configurable.slots[makeDescriptor.shape],
     makeLocalBase: createShape(["type", "slot", "constant"]),
     makeCallee: createShape(["f", "this"]),
     makeType: createShape(["type"]),

@@ -1,4 +1,4 @@
-import { TlaAssertionError, TlaModuleError } from "../errors";
+import { TlaAssertionError, TlaModuleError, TlaOutOfMemoryError } from "../errors";
 import type { Builtin, Context } from "../evaluate";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import {
@@ -12,7 +12,7 @@ import {
   getThunk,
   getValue,
   overrideWithJava,
-  toEnumeratedSet,
+  getSetArgumentElements,
 } from "../builtins";
 import {
   EMPTY_STATE,
@@ -21,12 +21,13 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
 } from "../runtime";
+import { advancePermutation } from "../permutation";
 import { createActionRecord, createTlcRecord, setTlcValue } from "./tlcext-operators";
 import { getRandomElement } from "./random";
 import {
   ANY_SET,
   createFunction,
-  createSet,
+  createNormalizedSet,
   createSortedFunction,
   createTuple,
   combineFunctions,
@@ -36,6 +37,7 @@ import {
   getFunctionClass,
   getSequenceElements,
   isFunctionValue,
+  MAXIMUM_ARRAY_LENGTH,
   normalizeDeeply,
   setCostModel,
   toFiniteFunction,
@@ -182,16 +184,6 @@ const getTlcValue = (runtime: CheckerRuntime, key: Value, context: Context | und
   return getRuntimeValue(runtime, key, context?.state);
 };
 
-const getPermutations = (elements: Value[]): Value[][] =>
-  elements.length === 0
-    ? [[]]
-    : elements.flatMap((element, index) =>
-        getPermutations([...elements.slice(0, index), ...elements.slice(index + 1)]).map((rest) => [
-          element,
-          ...rest,
-        ]),
-      );
-
 const convertLikeTlcEval = (value: Value): Value => {
   if (typeof value !== "object") return value;
   switch (value.kind) {
@@ -265,18 +257,31 @@ export const createTlcOperators = (
     isStateLevel: false,
   },
   defineOperator("Permutations", 1, (args) => {
-    const elements = toEnumeratedSet(
+    const elements = getSetArgumentElements(
       getValue(args, 0, "Permutations"),
       "Permutations",
       "a finite set",
-    ).elements;
-    return createSet(
-      getPermutations(elements).map((permutation) =>
-        createFunction(
-          elements.map((element, index): [Value, Value] => [element, permutation[index]]),
-        ),
-      ),
     );
+    let count = 1;
+    for (let size = 2; size <= elements.length; size++) {
+      count *= size;
+      if (count > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+    }
+    const domain = Array.from(elements);
+    const order = new Int32Array(domain.length);
+    for (let index = 0; index < order.length; index++) order[index] = index;
+    const functions: Value[] = [];
+    functions.length = count;
+    let position = 0;
+    do {
+      const range: Value[] = [];
+      range.length = domain.length;
+      for (let index = 0; index < order.length; index++) range[index] = domain[order[index]];
+      functions[position++] = createSortedFunction(domain, range);
+    } while (advancePermutation(order, 0, order.length));
+    return domain.length === 0
+      ? createNormalizedSet(functions)
+      : { kind: "MixedSet", elements: functions };
   }),
   defineHigherOrderOperator("SortSeq", 2, (args) => {
     const sequence = getValue(args, 0, "SortSeq");

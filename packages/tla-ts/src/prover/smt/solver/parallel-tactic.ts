@@ -10,7 +10,7 @@ import { RandomGen } from "./random-gen";
 import { RefVector } from "./ref-vector";
 import { isAncestor, isPathContaining, type SearchNode, SearchTree } from "./search-tree";
 import { SmtKernel } from "./smt-kernel";
-import type { KernelParams } from "./solver";
+import type { KernelParams } from "./smt-setup";
 
 interface ParallelParams {
   threadsMax: number;

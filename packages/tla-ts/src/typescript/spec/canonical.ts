@@ -73,33 +73,43 @@ IntlClasses ==
 IntlSlots == <<"boundFormat", "boundCompare", "segmenter">>
 \* The built-in functions whose data is a value: the cell of a promise's resolving functions or
 \* capability, and the host's: console.createTask's function that runs a task, the getter of a
-\* global's value, and the traps of the proxies that stand for process.hrtime, an AsyncResource, and
-\* a TextEncoder, of the value each one reads, the call of performance.now, of performance, the
-\* calls of a replaceable accessor's getter and setter, of the cell that holds its value, the
-\* construct of a MessageChannel and the reads of its ports, of the object of its ports' methods, and
-\* process.getBuiltinModule, of the process.
+\* global's value, and the traps of the proxies that stand for process.hrtime and a TextEncoder, of
+\* the value each one reads, the call of performance.now, of performance, the calls of a replaceable
+\* accessor's getter and setter, of the cell that holds its value, the construct of a MessageChannel
+\* and the reads of its ports, of the object of its ports' methods, and process.getBuiltinModule, of
+\* the process.
 ObjectDataBuiltins ==
   {<<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>, <<"Promise", "capabilityExecutor">>,
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
-   <<"Module", "hrtimeGet">>, <<"Module", "asyncResourceGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
+   <<"Module", "hrtimeGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>,
    <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
    <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}
-\* The host's AsyncResource constructor, whose data is a record of the functions run and destroy.
-AsyncResourceBuiltin == <<"Module", "asyncResource">>
+\* The host's AsyncResource constructor and the get trap of each AsyncResource, whose data is a
+\* record of the functions run and destroy.
+AsyncResourceBuiltins == {<<"Module", "asyncResource">>, <<"Module", "asyncResourceGet">>}
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* The built-in functions whose data refers to nothing: the host's that stop, and the reads of a
 \* host method's name and length, whose data is a name,
 \* a CommonJS module's require, whose data is its file's number, the reads of process.stdin,
 \* process.stdout and process.stderr, whose data is the stream's name, and the RegExp constructor, whose
-\* data is the strings of its last match, as RegExp.$1 reads, and the DOM model's traps, whose data
-\* names the objects they trap for.
+\* data is the strings of its last match, as RegExp.$1 reads, the DOM model's traps, whose data
+\* names the objects they trap for, and a DOMException's trap, whose data is its name, message, and
+\* code.
 NamedBuiltins ==
   {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
    <<"Module", "streamGet">>, <<"RegExp", "constructor">>, <<"Module", "domGet">>, <<"Module", "domSet">>,
-   <<"Module", "domHas">>}
+   <<"Module", "domHas">>, <<"Module", "domExceptionGet">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
 DefaultConstructorSlots == BuiltinSlots \cup {"ctorKind", "sourceText", "privateMethods", "fields", "initializers"}
+\* The element functions of Promise.all and its siblings, whose data is the combinator's record and
+\* the cell of whether the element settled.
+CombinatorElementBuiltins ==
+  {<<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>,
+   <<"Promise", "anyReject">>, <<"Promise", "allKeyedResolve">>, <<"Promise", "allSettledKeyedResolve">>,
+   <<"Promise", "allSettledKeyedReject">>}
+CombinatorRefs(comb, r) ==
+  ObjectRef(comb.c, r) \o CapabilityRefs(comb.cap, r) \o ObjectRef(comb.resolve, r) \o ObjectRef(comb.cell, r)
 SlotRefs(o, r) ==
   CASE o.class \in PlainClasses ->
          IF "initializers" \in DOMAIN o.slots THEN ValueRefs(o.slots.initializers, r) ELSE <<>>
@@ -127,11 +137,16 @@ SlotRefs(o, r) ==
     [] o.class = "cell" /\ DOMAIN o.slots = {"promise"} -> MaybeRef(o.slots.promise, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"resolve", "reject"} -> MaybeRef(o.slots.resolve, r) \o MaybeRef(o.slots.reject, r)
     [] o.class = "cell" /\ DOMAIN o.slots = {"value"} -> MaybeRef(o.slots.value, r)
+    \* A combinator's cell of its values, and of a keyed combinator's keys, which are strings and symbols.
+    [] o.class = "cell" /\ DOMAIN o.slots \in {{"values", "remaining"}, {"values", "keys", "remaining"}} -> ValueRefs(o.slots.values, r)
+    [] o.class = "cell" /\ DOMAIN o.slots = {"called"} -> <<>>
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in ObjectDataBuiltins -> ObjectRef(o.slots.data, r)
-    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id = AsyncResourceBuiltin ->
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in AsyncResourceBuiltins ->
          ObjectRef(o.slots.data.run, r) \o ObjectRef(o.slots.data.destroy, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in AwaitBuiltins ->
          OwnerRefs(o.slots.data.owner, r) \o FramesRefs(o.slots.data.frames, r)
+    [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ o.slots.id \in CombinatorElementBuiltins ->
+         CombinatorRefs(o.slots.data.comb, r) \o ObjectRef(o.slots.data.called, r)
     [] o.class = "builtin" /\ DOMAIN o.slots = BuiltinSlots /\ (o.slots.data = Empty \/ o.slots.id \in NamedBuiltins) -> <<>>
     [] o.class = "builtin" /\ DOMAIN o.slots = DefaultConstructorSlots /\ o.slots.id = <<"Class", "default">> ->
          ConcatMap(o.slots.fields, LAMBDA e : ElementRefs(e, r))
@@ -305,18 +320,24 @@ RenameSlots(o, number, r) ==
     [] o.class = "cell" ->
          CASE DOMAIN o.slots = {"promise"} -> [o.slots EXCEPT !.promise = RenameMaybe(@, number, r)]
            [] DOMAIN o.slots = {"value"} -> [o.slots EXCEPT !.value = RenameMaybe(@, number, r)]
+           [] "values" \in DOMAIN o.slots -> [o.slots EXCEPT !.values = RenameValues(@, number, r)]
+           [] DOMAIN o.slots = {"called"} -> o.slots
            [] OTHER -> [o.slots EXCEPT !.resolve = RenameMaybe(@, number, r), !.reject = RenameMaybe(@, number, r)]
     [] o.class = "builtin" /\ o.slots.id = <<"Class", "default">> /\ "fields" \in DOMAIN o.slots ->
          [o.slots EXCEPT !.fields = RenameElements(@, number, r), !.privateMethods = RenameElements(@, number, r),
                          !.initializers = IF @ = Empty THEN @ ELSE RenameValues(@, number, r)]
     [] o.class = "builtin" ->
          CASE o.slots.id \in ObjectDataBuiltins -> [o.slots EXCEPT !.data = RenameValue(@, number, r)]
-           [] o.slots.id = AsyncResourceBuiltin ->
+           [] o.slots.id \in AsyncResourceBuiltins ->
                 [o.slots EXCEPT !.data.run = RenameValue(@, number, r), !.data.destroy = RenameValue(@, number, r)]
            [] o.slots.id \in AwaitBuiltins ->
                 [o.slots EXCEPT !.data.owner = IF @.kind = "async" THEN [@ EXCEPT !.capability = RenameCapability(@, number, r)]
                                                ELSE [@ EXCEPT !.generator = RenameValue(@, number, r)],
                                 !.data.frames = RenameFrames(@, number, r)]
+           [] o.slots.id \in CombinatorElementBuiltins ->
+                [o.slots EXCEPT !.data.comb = [@ EXCEPT !.c = RenameValue(@, number, r), !.cap = RenameCapability(@, number, r),
+                                                        !.resolve = RenameValue(@, number, r), !.cell = RenameValue(@, number, r)],
+                                !.data.called = RenameValue(@, number, r)]
            [] OTHER -> o.slots
 RenameObject(o, number, r) ==
   [o EXCEPT !.proto = RenameMaybe(@, number, r),

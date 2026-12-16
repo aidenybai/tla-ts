@@ -19,7 +19,7 @@ export const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: 1 |
 export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
 ```
 
-`noOverdraft` is the invariant. It reads state and changes nothing.
+`noOverdraft` is the invariant. It reads state and changes nothing. A function that returns a boolean and assigns to a state variable, even one it sets back before it returns, could be an action or an invariant. TLA-ts stops at it and says so.
 
 ```shell
 npx tla bank.ts

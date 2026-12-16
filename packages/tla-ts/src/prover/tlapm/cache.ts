@@ -51,6 +51,8 @@ const REASONS = ["false", "timeout"];
 
 const VERSION = `tla-ts ${version}`;
 
+const WRITER = `${VERSION} fp2`;
+
 const CHECKED_VERSIONS = new Map([
   [PROVERS.zenon.field, 3],
   [PROVERS.isabelle.field, 4],
@@ -125,6 +127,7 @@ const decodeResult = (
   const reason = getField(getField(outcome, 0), 0);
   return {
     kind: "stored",
+    isLegacy: getField(result, 2) !== WRITER,
     method: {
       prover,
       timeLimitMs: seconds * 1000,
@@ -174,7 +177,7 @@ const encodeResult = (prover: StoredProver, attempt: ProofAttempt) => {
         now.getMinutes(),
         now.getSeconds(),
       ),
-      VERSION,
+      WRITER,
       VERSION,
       VERSION,
     ),
@@ -193,7 +196,7 @@ const encodeTable = (table: FingerprintTable) => {
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-export const saveHistory = (path: string, sources: string[]) => {
+export const saveHistory = (path: string, sources: Set<string>) => {
   const now = new Date();
   const history = `${path}.history`;
   const directory = join(

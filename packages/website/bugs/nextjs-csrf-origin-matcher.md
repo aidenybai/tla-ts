@@ -1,10 +1,10 @@
-# The Server Actions origin matcher does not behave like `remotePatterns`
+# A lone wildcard in allowedOrigins allows no origin in Next.js
 
-`isCsrfOriginAllowed` hand-rolls its own wildcard matcher (it can't use picomatch on the edge) and says so: "*the goal is to match the functionality for remotePatterns*". It does not. `allowedOrigins: ['**']` — the natural way to write "any origin" — accepts nothing, and `*.example.com` refuses subdomains that `remotePatterns` happily matches.
+`allowedOrigins: ['**']` allows no origin, so Next.js rejects every cross-origin Server Action. The app logs a warning only when it refuses an action.
 
 ## The bug
 
-Measured against both matchers with the same pattern/origin pairs:
+`isCsrfOriginAllowed` uses its own wildcard matcher, because it can't use picomatch on the edge. Its source says "the goal is to match the functionality for remotePatterns". The two matchers disagree. This table runs the same pairs of pattern and origin through both:
 
 ```text
 pattern              origin               csrf   remotePatterns
@@ -20,28 +20,32 @@ EXAMPLE.com          example.COM          true   false     <- divergence
 *.example.com        example.com.         false  false
 ```
 
-The lone-wildcard cases come from a deliberate guard:
+The cases with a lone wildcard come from a deliberate guard:
 
 ```js
 // Prevent wildcards from matching entire domains (e.g. '**' or '*.com')
-if (patternParts.length === 1 && (patternParts[0] === '*' || patternParts[0] === '**')) {
-  return false
+if (patternParts.length === 1 && (patternParts[0] === "*" || patternParts[0] === "**")) {
+  return false;
 }
 ```
 
-The comment names `*.com` — a single-label wildcard — but the branch also catches `'*'` and `'**'`, which is exactly how you spell "any origin". So an app that sets
+The comment names `*.com`, a wildcard with a single label. The branch also rejects `'*'` and `'**'`, which is how you write "any origin". Take an app with this config:
 
 ```ts
-experimental: { serverActions: { allowedOrigins: ['**'] } }
+export default { experimental: { serverActions: { allowedOrigins: ["**"] } } };
 ```
 
-gets every cross-origin Server Action rejected, and the warning it logs only appears when an action is actually refused. `*.example.com` has the same problem one layer down: `a.b.example.com` matches `remotePatterns` but not this matcher, so copying a working image allowlist into `allowedOrigins` breaks the deeper subdomains. Case handling diverges too: DNS names are case-insensitive and the CSRF matcher lowercases both sides, while picomatch is case-sensitive, so an uppercase pattern works for actions and silently fails for images.
+Next.js rejects every cross-origin Server Action for that app. It logs a warning only when it refuses an action.
 
-All three are fail-closed, so this is a configuration trap rather than a hole — but it is the *security* matcher, it claims parity with the other one, and the failure is silent.
+`*.example.com` has the same problem one level down. `a.b.example.com` matches `remotePatterns` but not this matcher. If you copy a working image allowlist into `allowedOrigins`, the deeper subdomains break.
+
+Case handling differs too. DNS names are case-insensitive, and the CSRF matcher lowercases both sides, but picomatch is case-sensitive. An uppercase pattern works for actions and fails silently for images.
+
+All three cases fail closed, so this is a configuration problem and not a security hole. It is still the security matcher, and its source claims parity with `remotePatterns`. The failure is also silent.
 
 ## The model
 
-Two matchers, one documented intent. The invariant: a pattern config is understood the same way by both.
+The model has two matchers and one documented intent. `match` tests an exact pattern or a lone wildcard. `theTwoMatchersAgree` says both matchers must give the same answer for a pattern.
 
 ```ts
 let tested = false;
@@ -79,7 +83,7 @@ State 2: <match("any")>
 
 ## The fix
 
-Let a lone wildcard mean "any host", which is what the documentation and the sibling matcher imply:
+The fix makes a lone wildcard mean "any host". The documentation and the `remotePatterns` matcher both imply that meaning.
 
 ```diff
 --- a/packages/next/src/server/app-render/csrf-protection.ts
@@ -94,6 +98,6 @@ Let a lone wildcard mean "any host", which is what the documentation and the sib
 +    // silently allow nothing.
 +    return domainParts.length > 0
    }
- 
+
    while (patternParts.length) {
 ```

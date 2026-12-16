@@ -9,13 +9,15 @@ import { formatString } from "../../printer";
 import {
   type FunctionNode,
   getCommonJsExports,
-  getCommonJsFunctions,
+  type CommonJsFunction,
   getAnyFunction,
   getBoundNames,
   hasExports,
+  hasModifier,
   isCast,
   isObjectType,
   isPlain,
+  isScript,
   isTypeReference,
   skipCasts,
 } from "../context";
@@ -38,16 +40,23 @@ export interface ExportCounts {
   calledOnLiterals: number;
 }
 
-interface CountedModel {
+export interface JsTlaScript {
+  isScript: true;
+  notes: string[];
   exportCounts: ExportCounts | undefined;
 }
 
-export const getExportCounts = (sourceFile: ts.SourceFile, model: CountedModel | undefined) =>
-  model === undefined
-    ? hasExports(sourceFile)
+export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefined => {
+  const commonJs = getCommonJsExports(sourceFile);
+  if (!isScript(sourceFile, commonJs)) return undefined;
+  return {
+    isScript: true,
+    notes: [],
+    exportCounts: hasExports(sourceFile, commonJs)
       ? { called: 0, functions: 0, calledOnLiterals: 0 }
-      : undefined
-    : model.exportCounts;
+      : undefined,
+  };
+};
 
 export const SKIPPED_EXPORT = "tla-ts calls no ";
 
@@ -669,13 +678,7 @@ const getCollectionType = (type: ts.Type) => {
   const base =
     declaration !== undefined &&
     ts.isClassLike(declaration) &&
-    declaration.members.every(
-      (member) =>
-        ts.canHaveModifiers(member) &&
-        (ts.getModifiers(member) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword,
-        ),
-    )
+    declaration.members.every((member) => hasModifier(member, ts.SyntaxKind.StaticKeyword))
       ? type.getBaseTypes()?.at(0)
       : undefined;
   return base !== undefined && ["Set", "Map"].includes(getTypeName(base)) ? base : type;
@@ -930,25 +933,25 @@ export const frameModel = (
     return { name: getName(declared, "state variable"), symbol, declared };
   });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
-  const writesState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
+  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
     const written = getWritten(node);
-    if (
-      written !== undefined &&
-      getWrittenRoots(written).some((root) => {
-        const symbol = ts.isIdentifier(root) ? getSymbol(root) : undefined;
-        return symbol !== undefined && stateSymbols.has(symbol);
-      })
-    ) {
-      return true;
-    }
+    const root =
+      written === undefined
+        ? undefined
+        : getWrittenRoots(written).find((candidate): candidate is ts.Identifier => {
+            const symbol = ts.isIdentifier(candidate) ? getSymbol(candidate) : undefined;
+            return symbol !== undefined && stateSymbols.has(symbol);
+          });
+    if (root !== undefined) return root;
     if (ts.isCallExpression(node)) {
       const helper = getTopLevelDeclaration(getSymbol(node.expression));
       if (helper !== undefined && !visited.has(helper)) {
         visited.add(helper);
-        if (writesState(helper, visited)) return true;
+        const found = findWrittenState(helper, visited);
+        if (found !== undefined) return found;
       }
     }
-    return ts.forEachChild(node, (child) => writesState(child, visited) || undefined) ?? false;
+    return ts.forEachChild(node, (child) => findWrittenState(child, visited));
   };
   const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
     if (ts.isIdentifier(node)) {
@@ -976,7 +979,8 @@ export const frameModel = (
     return ts.forEachChild(node, (child) => readsState(child, visited) || undefined) ?? false;
   };
   const helpers = declarations.filter((declared) => !isLet(declared));
-  const commonJsLocals = new Set(getCommonJsExports(sourceFile).values());
+  const commonJs = getCommonJsExports(sourceFile);
+  const commonJsLocals = new Set(commonJs.locals.values());
   const listed = new Set([
     ...declarations.flatMap((declared) => {
       const symbol = getSymbol(declared.identifier);
@@ -1035,10 +1039,8 @@ export const frameModel = (
         : `its signature ${shown}, which takes the most parameters, and which dual dispatches to by its predicate`;
     return { value, note, isArityDispatched: arity !== undefined };
   };
-  const getPropertyExport = (
-    exported: ReturnType<typeof getCommonJsFunctions>[number],
-  ): Exported => ({
-    name: exported.name,
+  const getPropertyExport = (exported: CommonJsFunction): Exported => ({
+    name: exported.identifier.text,
     declaration: exported.node,
     identifier: exported.identifier,
     node: exported.node,
@@ -1170,7 +1172,7 @@ export const frameModel = (
   const exported = [
     ...boundExported,
     ...reexported,
-    ...getCommonJsFunctions(sourceFile).map(getPropertyExport),
+    ...Array.from(commonJs.functions.values(), getPropertyExport),
   ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
   const unplainExported = helpers.flatMap((declared) => {
@@ -1854,12 +1856,7 @@ export const frameModel = (
     )[0];
     const isIn = (position: number) => {
       const parameter = declared?.[position];
-      return (
-        parameter !== undefined &&
-        (ts.getModifiers(parameter) ?? []).some(
-          (modifier) => modifier.kind === ts.SyntaxKind.InKeyword,
-        )
-      );
+      return parameter !== undefined && hasModifier(parameter, ts.SyntaxKind.InKeyword);
     };
     return given.reduce<Map<ts.Type, ts.Type> | undefined>((instantiation, argument, position) => {
       if (instantiation === undefined) return undefined;
@@ -3195,8 +3192,21 @@ export const frameModel = (
   const isStepExport = (definition: Exported) => {
     if (isStarted(definition.node)) return true;
     if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
-    if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
+    const written = findWrittenState(definition.body, new Set());
+    if (
+      written !== undefined &&
+      definition.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      (returnType.flags & ts.TypeFlags.BooleanLike) !== 0 &&
+      getTag(definition) === undefined
+    ) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't tell whether ${getShownName(definition)} is an action or an invariant: it returns a boolean, as an invariant does, and writes ${written.text}, as an action does. Return nothing from an action, and write no state in an invariant`,
+        written,
+      );
+    }
+    if (written !== undefined) return true;
     return (
       returnType === undefined ||
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
@@ -3904,7 +3914,7 @@ export const frameModel = (
   }
   return {
     isScript: called.length === 0,
-    exportCounts: hasExports(sourceFile)
+    exportCounts: hasExports(sourceFile, commonJs)
       ? {
           called: called.length,
           functions: exported.length + unplainExported.length,

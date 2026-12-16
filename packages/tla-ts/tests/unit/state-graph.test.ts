@@ -207,6 +207,23 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Excluded.dot")).toBe(readTlcDump("Excluded.dot"));
   });
 
+  it("rechecks a whole constraint once when writing an excluded successor", async () => {
+    const written = new Map<string, string>();
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = 1\nLimit == x = 0 /\\ x # 1 /\\ 1 \\div (1 - x) = 1\n====",
+      config: "INIT Init\nNEXT Next\nCONSTRAINT Limit",
+      coverage: 1,
+      dump: { path: "M.dot", dot: true, actionLabels: true, constrained: true },
+      writeFile: (path, content) => written.set(path, String(content)),
+    });
+    expect(result.status).toBe("success");
+    expect(written.get("M.dot")?.match(/line .* of module M/g)).toEqual([
+      "line 6, col 10 to line 6, col 45 of module M",
+    ]);
+    expect(result.coverage?.relations.at(-1)).toMatchObject({ distinct: 1, generated: 3 });
+  });
+
   it("writes an edge once with strict", async () => {
     const dump = await dumpFixture("state-graph", "Doubled", {
       path: "Doubled.dot",

@@ -7,6 +7,7 @@ import { getLineHoveredName } from "@/lib/line-marks";
 import type { OutputRow } from "@/lib/output-rows";
 import type { Mark, Source } from "@/lib/site-data";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
+import type { RunState } from "@/hooks/use-run";
 import { useTokenMorph } from "@/hooks/use-token-morph";
 import { CodeComment, CodeFold, CodeLine } from "./code-line";
 import { CopyButton } from "./copy-button";
@@ -91,7 +92,9 @@ const CodeRoot = (props: RootProps) => {
       <div
         className={cn(
           "relative flex w-full flex-wrap gap-2 overflow-hidden bg-card pl-4 shadow-raised",
-          isMultiline ? "rounded-[18px] py-4 pr-4" : "h-11 items-center rounded-[14px] pr-1.5",
+          isMultiline
+            ? "rounded-[18px] py-4 pr-4"
+            : "min-h-11 items-center rounded-[14px] py-1.5 pr-1.5",
         )}
       >
         {props.children}
@@ -107,7 +110,7 @@ const CodeContent = () => {
   useTokenMorph(contentRef, code.morphKey, code.colors);
   if (!code.isMultiline)
     return (
-      <code className="min-w-0 flex-1 truncate font-mono text-[13px]/[1.7] text-foreground">
+      <code className="min-w-0 flex-1 font-mono text-[13px]/[1.7] text-foreground">
         <CodeLine tokens={code.source.lines[0]} />
       </code>
     );
@@ -229,42 +232,42 @@ const CodeActions = (props: ActionsProps) => {
 };
 
 interface RunProps {
-  isRunning: boolean;
-  isDone: boolean;
+  state: RunState;
   isSuggested?: boolean;
   onRun: () => void;
 }
 
 const CodeRun = (props: RunProps) => {
   const isHydrated = useIsHydrated();
-  const label = props.isRunning ? "Running" : props.isDone ? "Run again" : "Run";
+  const isRunning = props.state === "running";
+  const label = isRunning ? "Running" : props.state === "done" ? "Run again" : "Run";
   return (
     <Tooltip.Root>
       <Tooltip.Trigger
         closeOnClick={false}
         render={
           <Button
-            variant={props.isDone || props.isRunning ? "outline" : "success"}
+            variant={props.state === "idle" ? "success" : "outline"}
             size="icon"
             data-run
             aria-label={label}
             disabled={!isHydrated}
-            aria-disabled={props.isRunning}
-            aria-busy={props.isRunning}
-            onClick={() => !props.isRunning && props.onRun()}
+            aria-disabled={isRunning}
+            aria-busy={isRunning}
+            onClick={() => !isRunning && props.onRun()}
             className={cn(
               props.isSuggested &&
-                !props.isRunning &&
+                !isRunning &&
                 "motion-safe:animate-pulse-ring motion-reduce:ring-3 motion-reduce:ring-success/40",
             )}
           />
         }
       >
-        <RunIcon isRunning={props.isRunning} isDone={props.isDone} />
+        <RunIcon state={props.state} />
       </Tooltip.Trigger>
       <Tooltip.Content>
         {label}
-        {isHydrated && !props.isRunning && (
+        {isHydrated && !isRunning && (
           <Kbd isInline>{APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}</Kbd>
         )}
       </Tooltip.Content>

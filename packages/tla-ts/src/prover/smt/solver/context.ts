@@ -99,9 +99,10 @@ import {
   RS_GEOMETRIC,
   RS_IN_OUT_GEOMETRIC,
   RS_LUBY,
+  type ContextParams,
+  type KernelParams,
   type SmtSetup,
 } from "./smt-setup";
-import type { KernelParams } from "./solver";
 import { getPresent } from "../../../get-present";
 
 const ACTIVITY_LIMIT = 1e100;
@@ -182,34 +183,6 @@ const isValidAssumption = (manager: AstManager, expr: number) => {
   return manager.getFamily(expr) !== FAMILY_BASIC && manager.getNumArgs(expr) === 0;
 };
 
-interface SmtParams {
-  isMbqi: boolean;
-  mbqiMaxIterations: number;
-  isFindingMacros?: boolean;
-  isEmatching?: boolean;
-  relevancyLevel: number;
-  caseSplitStrategy?: number;
-  phaseSelection?: number;
-  restartStrategy?: number;
-  restartFactor?: number;
-  randomSeed?: number;
-  intHammerPeriod?: number;
-  isArithPropagatingEqs?: boolean;
-  qiCost?: string;
-  qiEagerThreshold?: number;
-  qiLazyThreshold?: number;
-  qiMaxInstances?: number;
-  qiMaxEagerMultipatterns?: number;
-  isQiUpdatingGeneration?: boolean;
-  mbqiMaxCexs?: number;
-  mbqiForceTemplate?: number;
-  mbqiId?: string;
-  isModelValidating?: boolean;
-  isArrayExtensional?: boolean;
-  isArrayFakeSupport?: boolean;
-  isProofsEnabled?: boolean;
-}
-
 export class Context extends Internalizer {
   arith: TheoryLra | undefined;
   setup: SmtSetup | undefined;
@@ -265,7 +238,7 @@ export class Context extends Internalizer {
 
   constructor(
     manager: AstManager,
-    readonly params: SmtParams,
+    readonly params: ContextParams,
   ) {
     super(
       manager,
@@ -295,7 +268,7 @@ export class Context extends Internalizer {
     };
   }
 
-  mkFresh(params: SmtParams) {
+  mkFresh(params: ContextParams) {
     const fresh = new Context(this.manager, params);
     fresh.config = { ...this.config, relevancyLevel: params.relevancyLevel };
     for (const theory of this.theories) fresh.registerFamily(theory.id);

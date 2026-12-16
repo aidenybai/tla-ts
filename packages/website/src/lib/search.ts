@@ -159,6 +159,12 @@ export const getStateNames = (state: SearchState) =>
     ? state.variables.map((variable) => variable.name)
     : [getCallName(state.call)];
 
+export const getStatesById = (states: SearchState[]): Map<string, SearchState> => {
+  const statesById = new Map<string, SearchState>();
+  for (const state of states) statesById.set(state.id, state);
+  return statesById;
+};
+
 export const getPath = (
   states: Map<string, SearchState>,
   stateId: string | undefined,
@@ -174,10 +180,11 @@ export const getPath = (
   return path;
 };
 
-export const getExploredSearch = (search: Search): Search => ({
-  ...search,
-  listedStates: search.checkedStates,
-  edges: search.edges.filter((edge) =>
-    search.checkedStates.some((found) => found.id === edge.toId && found.parentId === edge.fromId),
-  ),
-});
+export const getExploredSearch = (search: Search): Search => {
+  const statesById = getStatesById(search.checkedStates);
+  return {
+    ...search,
+    listedStates: search.checkedStates,
+    edges: search.edges.filter((edge) => statesById.get(edge.toId)?.parentId === edge.fromId),
+  };
+};

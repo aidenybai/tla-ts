@@ -13,11 +13,17 @@ import {
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
 } from "./errors";
-import { createTracingEnvironment, getUnassignedVariables, type State } from "./evaluate";
+import {
+  createTracingEnvironment,
+  getUnassignedVariables,
+  isComplete,
+  type State,
+} from "./evaluate";
 import { EXIT_STATUS, getMessageExitStatus, withLivenessExitCode } from "./exit-codes";
 import { createLivenessChecker } from "./liveness-checker";
 import {
   addActionCoverage,
+  collectInitialStates,
   getIncompleteSuccessorMessage,
   prepareSearch,
   reportAssumptionViolation,
@@ -25,12 +31,7 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { createLivenessDump, createStateWriter } from "./state-graph";
-import {
-  findMatchingSuccessor,
-  forEachInitialState,
-  forEachSuccessor,
-  type Successor,
-} from "./successors";
+import { findMatchingSuccessor, forEachSuccessor, type Successor } from "./successors";
 import {
   formatNestedMessage,
   formatTlcDate,
@@ -42,11 +43,10 @@ import {
 } from "./tlc/messages";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom } from "./tlc/random";
-import { replayInitialStates, replaySuccessors, walkSuccessors } from "./tlc/replay";
+import { getReplayedSuccessors, isLiteralAction, walkSuccessors } from "./tlc/replay";
 import { getOptimisticProbability, getActualProbability } from "./tlc/summary";
 import { formatTraceSpecState } from "./tlc/trace-spec";
 import {
-  createModelValue,
   formatErrorState,
   formatFingerprintedState,
   formatInitialState,
@@ -211,7 +211,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   if (assumptionStatus !== undefined) return closeDump(assumptionStatus);
 
   const nextActions = description.actions;
-  const coverage = prepared.coverage;
+  const coverage = environment.coverage;
   const covered = coverage && addActionCoverage(coverage, environment, description);
   // Deviation from TLC: TLCExt#pickSuccessor casts the DFID checker to ModelChecker and fails, so tla-ts asks as model checking does.
   runtime.getSuccessorAction = (state, next) =>
@@ -226,7 +226,6 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         ) !== undefined,
     );
   const statuses = new Map<bigint, number>();
-  const violatingFingerprints = new Set<bigint>();
   const fingerprintSet = { level: 1, leveled: 0, buckets: INITIAL_BUCKETS };
   const setStatus = (fingerprint: bigint, status: number) => {
     const old = statuses.get(fingerprint);
@@ -262,8 +261,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     checker.stopCode = "error";
     return true;
   };
-  const toRecord = (state: (Value | undefined)[]) =>
-    search.toRecord(state.map((value) => value ?? createModelValue("null")));
+  const toRecord = search.getTraceRecord;
   const printSummary = () => {
     const report = nextActions.length > 0 ? prepared.getCoverage() : undefined;
     if (report) output({ kind: "coverage", coverage: report });
@@ -305,30 +303,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const initialEntries: StateEntry[] = [];
   let errorState: Value[] | undefined;
   const computeInitialStates = (): number => {
-    const generated: (Value | undefined)[][] = [];
-    const addGenerated = (state: (Value | undefined)[]) => {
-      if (generated.length === getSetBound()) throw new TlaTooManyStatesError();
-      generated.push(state);
-      return false;
-    };
-    const init = search.spec.init;
-    if (covered) {
-      replayInitialStates(covered.inits, environment, addGenerated, (partial) =>
-        addGenerated([...partial]),
-      );
-    } else if (init) {
-      forEachInitialState(
-        init,
-        environment,
-        addGenerated,
-        search.spec.scope,
-        search.spec.initPredicates,
-        addGenerated,
-      );
-    }
+    const generated = collectInitialStates(search.spec, environment, covered?.inits);
     generatedCount = generated.length;
     for (const state of generated) {
-      if (!state.every((value) => value !== undefined)) {
+      if (!isComplete(state)) {
         message(
           MESSAGE_CODE.initialStateIncomplete,
           `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
@@ -433,7 +411,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
 
   const findCheckFailure = (state: Value[], successor: Value[], isNew: boolean) => {
     try {
-      const invariant = isNew ? search.findViolatedInvariant(successor, state) : undefined;
+      const invariant = isNew ? search.findViolatedInvariant(successor, "unchecked") : undefined;
       if (invariant) {
         return {
           code: MESSAGE_CODE.invariantViolatedBehavior,
@@ -479,7 +457,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       ...(successor ? [successor] : []),
     ];
     const records = states.map(toRecord);
-    const isInvariant = code === MESSAGE_CODE.invariantViolatedBehavior;
+    const isInvariant =
+      options.version !== "1.7.4" && code === MESSAGE_CODE.invariantViolatedBehavior;
     output({
       kind: "behavior",
       states: records.map((record, index) =>
@@ -502,7 +481,6 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const expandState = (depth: number, isLeaf: boolean, successors: StateEntry[]) => {
     const entry = stack[depth];
     const state = entry.state;
-    if (violatingFingerprints.has(entry.fingerprint)) search.markViolating(state);
     evaluatedState = state;
     evaluatedLevel = entry.level;
     const source = stateWriter && search.getGraphState(state, entry.fingerprint, depth + 1);
@@ -550,9 +528,6 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           }
           const failure = findCheckFailure(state, successor, status === 0);
           if (failure?.isViolated && isContinued) {
-            if (isInModel && failure.code === MESSAGE_CODE.invariantViolatedBehavior) {
-              violatingFingerprints.add(fingerprint);
-            }
             printTrace(failure.code, failure.text, failure.text, depth, successor);
             checker.continuedCode = failure.code;
             continue;
@@ -682,33 +657,31 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     let isViolated = false;
     try {
       const isPassed = (covered?.actions ?? nextActions).every((action) => {
-        const successors: Value[][] = [];
-        replaySuccessors([action], entry.state, tracing, (successor) => successors.push(successor));
+        if (isLiteralAction(action)) return true;
+        const successors = getReplayedSuccessors(action, entry.state, tracing);
         generatedCount += successors.length;
-        return successors.every(
-          (successor) =>
-            successor.every((value) => value !== undefined) &&
-            search.checkReplayedSuccessor(
-              entry.state,
-              successor,
-              tracing,
-              () => {
-                const fingerprint = runtime.getFingerprint(successor);
-                const isNew = setStatus(fingerprint, 0) === 0;
-                if (source) {
-                  stateWriter?.writeUnlabeledSuccessor(
-                    source,
-                    search.getGraphState(successor, fingerprint, level + 1),
-                    !isNew,
-                  );
-                }
-                return isNew;
-              },
-              () => {
-                isViolated = true;
-                return false;
-              },
-            ),
+        return successors.every((successor) =>
+          search.checkReplayedSuccessor(
+            entry.state,
+            successor,
+            tracing,
+            () => {
+              const fingerprint = runtime.getFingerprint(successor);
+              const isNew = setStatus(fingerprint, 0) === 0;
+              if (source) {
+                stateWriter?.writeUnlabeledSuccessor(
+                  source,
+                  search.getGraphState(successor, fingerprint, level + 1),
+                  !isNew,
+                );
+              }
+              return isNew;
+            },
+            () => {
+              isViolated = true;
+              return false;
+            },
+          ),
         );
       });
       // TLC's printTrace throws a ClassCastException on the main thread, which its invariant and action-property catches swallow without -continue, so a violation ends the replay with no nested expressions.

@@ -3,6 +3,7 @@ import {
   getArgumentName,
   getChildren,
   getOpDefBody,
+  getRecursiveDeclarations,
   type AssumeProve,
   type Assumption,
   type Declaration,
@@ -141,14 +142,17 @@ import {
   type PlainRecord,
   recordPlainModule,
   replayPlainModule,
+  resolveAcceptedModule,
 } from "./plain-module";
 import { createInstanceChecker, type KeyedDeclaration } from "./substitution-levels";
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
+  getPackedPreparedFacts,
   type LetOwners,
   type LocalFacts,
-  type PreparedFacts,
+  type PackedPreparedFacts,
+  type PreparedFactsTable,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
 import { createTlcOrder, type PreparedModule, type TlcOrder } from "./tlc/order";
@@ -388,7 +392,7 @@ const getModuleConstantOrder = (module: Module) =>
   getConstantOrder(
     module.units.flatMap((unit) => (unit.kind === "Definition" ? [unit.definition] : [])),
     module.instances,
-    module.units.flatMap((unit) => (unit.kind === "Recursive" ? unit.declarations : [])),
+    getRecursiveDeclarations(module),
   );
 
 const getModuleScope = (module: Module, enclosing: ReadonlyMap<string, Module>) =>
@@ -423,7 +427,12 @@ export const createEnvironment = (
   };
   const preparedTextModules: PreparedModule[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
-  const preparedFacts = new Map<Definition, PreparedFacts>();
+  const preparedFactPacks: PackedPreparedFacts[] = [];
+  const preparedFactEntries = new Map<Definition, number>();
+  const preparedFacts: PreparedFactsTable = {
+    packs: preparedFactPacks,
+    entries: preparedFactEntries,
+  };
   const letOwners = new Set<LetOwners>();
   const narrowDefinitions = new Set<Definition>();
   const theorems = new Map<string, SourceRange>();
@@ -1718,6 +1727,13 @@ export const createEnvironment = (
     const extendsReport: ModuleReport = { location: MODULE_START, errors: [], warnings: [] };
     const reports = [extendsReport];
     const mergeExtended = (symbols: Symbols) => {
+      if (exported.size === 0) {
+        for (const [name, symbol] of symbols) {
+          visible.set(name, symbol);
+          exported.set(name, symbol);
+        }
+        return;
+      }
       for (const [name, symbol] of symbols) {
         const current = exported.get(name);
         if (!current) {
@@ -1725,12 +1741,14 @@ export const createEnvironment = (
           exported.set(name, symbol);
           continue;
         }
+        if (current === symbol || !current.range || !symbol.range) {
+          continue;
+        }
+        const currentRange = current.sourceRange ?? current.range;
+        const symbolRange = symbol.sourceRange ?? symbol.range;
         if (
-          current === symbol ||
-          !current.range ||
-          !symbol.range ||
-          formatRange(current.sourceRange ?? current.range) ===
-            formatRange(symbol.sourceRange ?? symbol.range)
+          isSameRange(currentRange, symbolRange) ||
+          formatRange(currentRange) === formatRange(symbolRange)
         ) {
           continue;
         }
@@ -1831,9 +1849,7 @@ export const createEnvironment = (
         firstDeclarations.get(innerDeclaration.name) === innerDeclaration,
     ))
       exported.set(declaration.name, getDeclarationSymbol(declaration));
-    const recursiveDeclarations = parsed.units.flatMap((item) =>
-      item.kind === "Recursive" ? item.declarations : [],
-    );
+    const recursiveDeclarations = getRecursiveDeclarations(parsed);
     const outerRecursive = scope.recursiveCount.declarations
       .filter((declared) => !declared.isTaken)
       .map((declared) => declared.declaration);
@@ -2179,18 +2195,36 @@ export const createEnvironment = (
       }
       return result;
     };
-    const plain = isPlainChecked ? checkPlain(parsed, false) : undefined;
+    const fastResolved =
+      isPlainChecked &&
+      options.isSanyAccepted === true &&
+      options.onPlainModule === undefined &&
+      options.onModuleLevels === undefined
+        ? resolveAcceptedModule(parsed, visible, (name) => getKey({ name }))
+        : undefined;
+    if (fastResolved !== undefined && !fastResolved.isWide) {
+      for (const item of parsed.definitions) narrowDefinitions.add(item);
+    }
+    const plain =
+      fastResolved === undefined && isPlainChecked ? checkPlain(parsed, false) : undefined;
     const plainLevels = plain?.levels;
     if (plain && !plain.isWide) for (const item of parsed.definitions) narrowDefinitions.add(item);
-    const leadingUnits = parsed.units.slice(
-      0,
-      parsed.units.findIndex((item) => item.kind !== "Definition"),
-    );
+    const leadingUnits =
+      fastResolved === undefined
+        ? parsed.units.slice(
+            0,
+            parsed.units.findIndex((item) => item.kind !== "Definition"),
+          )
+        : [];
     const leading = leadingUnits.flatMap((item) =>
       item.kind === "Definition" ? [item.definition] : [],
     );
     const leadingPlain =
-      isPlainChecked && plain === undefined && leading.length > 0 && prepared?.module === parsed
+      fastResolved === undefined &&
+      isPlainChecked &&
+      plain === undefined &&
+      leading.length > 0 &&
+      prepared?.module === parsed
         ? checkPlain(
             {
               ...parsed,
@@ -2211,7 +2245,7 @@ export const createEnvironment = (
     const resolvedLeading = new Set(plainLeading);
     if (leadingPlain && !leadingPlain.isWide)
       for (const item of plainLeading) narrowDefinitions.add(item);
-    const isLinkedAsIs = isAccepted || plainLevels !== undefined;
+    const isLinkedAsIs = isAccepted || fastResolved !== undefined || plainLevels !== undefined;
     const module = isLinkedAsIs
       ? parsed
       : subexpressions.resolve(
@@ -2242,18 +2276,34 @@ export const createEnvironment = (
     if (accepted) preparedTextModules.push(accepted);
     if (accepted?.values) preparedValues.push(accepted.values);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
-    const acceptedFacts = accepted?.facts;
-    if (acceptedFacts) {
-      for (const definition of module.definitions) {
-        const facts = acceptedFacts.get(definition.name);
-        if (facts) preparedFacts.set(definition, facts);
-        if (facts && !facts.isWide) narrowDefinitions.add(definition);
+    const acceptedFacts = getPackedPreparedFacts(accepted?.facts);
+    if (acceptedFacts !== undefined) {
+      let packIndex = preparedFactPacks.indexOf(acceptedFacts);
+      if (packIndex === -1) {
+        packIndex = preparedFactPacks.length;
+        preparedFactPacks.push(acceptedFacts);
+      }
+      const packBits = packIndex << 20;
+      const slots = acceptedFacts.definitionSlots;
+      const isWide = acceptedFacts.isWide;
+      const moduleDefinitions = module.definitions;
+      for (let index = 0; index < moduleDefinitions.length; index++) {
+        const definition = moduleDefinitions[index];
+        const slot = slots.get(definition.name);
+        if (slot !== undefined) {
+          preparedFactEntries.set(definition, packBits | slot);
+          if (isWide[slot] === 0) narrowDefinitions.add(definition);
+        }
       }
     }
-    const definitionPositions =
-      acceptedLevels !== undefined
-        ? new Map(module.definitions.map((definition, position) => [definition, position]))
-        : undefined;
+    if (acceptedLevels !== undefined) {
+      for (let position = 0; position < module.definitions.length; position++) {
+        const definition = module.definitions[position];
+        if (unit.definitions.get(definition.name) === definition) {
+          lazyPreparedLevels.set(getKey(definition), [acceptedLevels, position]);
+        }
+      }
+    }
     const definitionLevels =
       acceptedLevels === undefined && leadingPlain !== undefined
         ? new Map(
@@ -2263,10 +2313,6 @@ export const createEnvironment = (
     for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
-      if (acceptedLevels !== undefined) {
-        const position = definitionPositions?.get(definition);
-        if (position !== undefined) lazyPreparedLevels.set(key, [acceptedLevels, position]);
-      }
       parameterized.set(key, !isParameterFree);
       // SANY's checks resolved every body of a module they accepted.
       if (
@@ -2358,6 +2404,9 @@ export const createEnvironment = (
     };
     if (!checkedModules.has(parsed.name)) checkedModules.set(parsed.name, linked);
     if (isLinkedAsIs && instanceChecks.length === firstCheck) {
+      if (fastResolved !== undefined) {
+        addRecursiveSections(module, recursiveSections, () => []);
+      }
       if (plainLevels) options.onModuleLevels?.(module, plainLevels);
       if (!scope.isHidden) linkOrder.push(linked);
       return linked;

@@ -88,7 +88,8 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import type { CompiledInput, LearnedInput } from "./typescript";
+import type { CompiledSpec } from "../compile";
+import type { CompiledInput } from "./typescript";
 import {
   clearHeldOutput,
   getHeldExports,
@@ -412,11 +413,11 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const readConfig = (input: LearnedInput | undefined) => {
+  const readConfig = (programConfig: string | undefined) => {
     try {
       const read = parseConfig(
-        args.configPath === undefined && input !== undefined
-          ? input.config
+        args.configPath === undefined && programConfig !== undefined
+          ? programConfig
           : [
               configPath.endsWith(".tla")
                 ? getEmbeddedConfig(
@@ -424,7 +425,7 @@ const checkSpec = async (
                     configPath.replaceAll(".tla", ""),
                   )
                 : fileSystem.readFileSync(configPath, "utf8"),
-              ...(input?.config.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
+              ...(programConfig?.split("\n").filter((line) => line.startsWith("CONSTANT")) ?? []),
             ].join("\n"),
         version,
       );
@@ -442,7 +443,7 @@ const checkSpec = async (
       return error;
     }
   };
-  const config = readConfig(compiled);
+  const config = readConfig(compiled?.config);
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -556,8 +557,8 @@ const checkSpec = async (
         compiled !== undefined && args.workers > 1
           ? await import("../typescript/spec/worker-program")
           : undefined;
-      const getLearnedSpec = (input: LearnedInput): LearnedSpec => {
-        const learnedConfig = readConfig(input);
+      const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
+        const learnedConfig = readConfig(input.config);
         if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
         return {
@@ -593,7 +594,12 @@ const checkSpec = async (
         traceSpec,
         coverage: args.coverage,
         isSanyReported: true,
-        isSanyAccepted: report !== undefined,
+        isSanyAccepted:
+          report !== undefined ||
+          (compiled !== undefined &&
+            args.invariants.length === 0 &&
+            args.moduleOperators.length === 0 &&
+            traceSpec === undefined),
         parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&

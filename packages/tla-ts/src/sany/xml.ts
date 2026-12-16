@@ -1,5 +1,6 @@
 import { TlaInvariantError, TlaJavaException, TlaUnsupportedError } from "../errors";
 import { setExitCode } from "../exit-codes";
+import { getHashMapBucket, getHashMapCapacity } from "../java-hash";
 import { trimJava } from "../java-string";
 import type { TlcVersion } from "../tlc/version";
 import type { SanySpecification } from "./generator";
@@ -311,11 +312,6 @@ const getDefinitionFrames = (kind: ContextNode["kind"], location: string): JavaF
     { at: `semantic.${definitionAt}`, failedFor: location },
   ];
 };
-
-const getHashMapCapacity = (size: number, capacity = 16): number =>
-  size > capacity * 0.75 ? getHashMapCapacity(size, capacity * 2) : capacity;
-
-const getHashMapBucket = (key: number, capacity: number) => (key ^ (key >>> 16)) & (capacity - 1);
 
 const splitLines = (text: string) => {
   const lines = text.split(/\r?\n/);
@@ -891,8 +887,8 @@ const exportSpecification = (
   const capacity = getHashMapCapacity(entries.size);
   const context = createElement(
     "context",
-    [...entries.entries()]
-      .toSorted(
+    [...entries]
+      .sort(
         (left, right) => getHashMapBucket(left[0], capacity) - getHashMapBucket(right[0], capacity),
       )
       .map((pair) => createElement("entry", [createText("UID", pair[0]), pair[1]])),

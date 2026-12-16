@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getModifier, hasModifier } from "../context";
 import { TlaStrippingError, TlaTypeScriptError } from "../../errors";
 
 interface Token {
@@ -157,15 +158,6 @@ const VISITED_KINDS = new Set([
 const isWord = (kind: ts.SyntaxKind) =>
   kind === SyntaxKind.Identifier ||
   (kind >= SyntaxKind.FirstKeyword && kind <= SyntaxKind.LastKeyword);
-
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
-
-const getModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node)
-    ? ts.getModifiers(node)?.find((modifier) => modifier.kind === kind)
-    : undefined;
 
 const isDeclare = (node: ts.Node): boolean => {
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;

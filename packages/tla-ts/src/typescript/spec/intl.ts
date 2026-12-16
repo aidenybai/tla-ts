@@ -1,7 +1,13 @@
 import ts from "@typescript/typescript6";
-import { getUnitsOf } from "./units";
-import { joinInHalves } from "./units";
-import { formatValue, getSequenceElements, isModelValue, type Value } from "../../values";
+import { getUnitsOf, joinInHalves } from "./units";
+import {
+  decodeCodeUnits,
+  parsePrintedUnits,
+  formatValue,
+  getSequenceElements,
+  isModelValue,
+  type Value,
+} from "../../values";
 
 type Validator = (value: unknown) => boolean;
 
@@ -1293,7 +1299,7 @@ const getList = (decoded: Decoded | undefined): readonly Decoded[] =>
 
 const getText = (decoded: Decoded | undefined) =>
   Array.isArray(decoded) && decoded.every((unit) => typeof unit === "number")
-    ? decoded.map((unit) => String.fromCharCode(Number(unit))).join("")
+    ? decodeCodeUnits(decoded)
     : undefined;
 
 const getOption = (decoded: Decoded | undefined) =>
@@ -1849,9 +1855,7 @@ export const getHostIntl = (
   const learnedTables = getTables(learnedEntries, "IntlLearned");
   const strings = new Set(
     [...entries.values()].flatMap((answer) =>
-      [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) =>
-        String.fromCharCode(...(match[1].match(/\d+/g) ?? []).map(Number)),
-      ),
+      [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) => parsePrintedUnits(match[1])),
     ),
   );
   const tableKey = defaultLocales.size === 0 ? "key" : "read";

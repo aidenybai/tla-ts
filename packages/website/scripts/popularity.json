@@ -1374,5 +1374,65 @@
   "xml-crypto": {
     "downloads": 10104436,
     "stars": 214
+  },
+  "bezier-js": {
+    "downloads": 1905419,
+    "stars": 1877
+  },
+  "complex.js": {
+    "downloads": 5302979,
+    "stars": 253
+  },
+  "culori": {
+    "downloads": 7994881,
+    "stars": 1271
+  },
+  "d3-chord": {
+    "downloads": 37660485,
+    "stars": 130
+  },
+  "d3-geo": {
+    "downloads": 63439258,
+    "stars": 1129
+  },
+  "d3-interpolate": {
+    "downloads": 121534331,
+    "stars": 511
+  },
+  "d3-path": {
+    "downloads": 145345340,
+    "stars": 199
+  },
+  "d3-polygon": {
+    "downloads": 38357529,
+    "stars": 102
+  },
+  "d3-quadtree": {
+    "downloads": 44668928,
+    "stars": 240
+  },
+  "d3-time": {
+    "downloads": 115849551,
+    "stars": 241
+  },
+  "@dagrejs/graphlib": {
+    "downloads": 10825894,
+    "stars": 1754
+  },
+  "gl-matrix": {
+    "downloads": 18072731,
+    "stars": 5709
+  },
+  "@js-joda/core": {
+    "downloads": 8542197,
+    "stars": 1663
+  },
+  "@tweenjs/tween.js": {
+    "downloads": 28408300,
+    "stars": 10184
+  },
+  "d3-force": {
+    "downloads": 43781602,
+    "stars": 2022
   }
 }
