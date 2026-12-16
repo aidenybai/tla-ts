@@ -141,6 +141,7 @@ import {
   type PlainRecord,
   recordPlainModule,
   replayPlainModule,
+  resolveAcceptedModule,
 } from "./plain-module";
 import { createInstanceChecker, type KeyedDeclaration } from "./substitution-levels";
 import { formatPrompt } from "./tlc/messages";
@@ -2179,18 +2180,36 @@ export const createEnvironment = (
       }
       return result;
     };
-    const plain = isPlainChecked ? checkPlain(parsed, false) : undefined;
+    const fastResolved =
+      isPlainChecked &&
+      options.isSanyAccepted === true &&
+      options.onPlainModule === undefined &&
+      options.onModuleLevels === undefined
+        ? resolveAcceptedModule(parsed, visible, (name) => getKey({ name }))
+        : undefined;
+    if (fastResolved !== undefined && !fastResolved.isWide) {
+      for (const item of parsed.definitions) narrowDefinitions.add(item);
+    }
+    const plain =
+      fastResolved === undefined && isPlainChecked ? checkPlain(parsed, false) : undefined;
     const plainLevels = plain?.levels;
     if (plain && !plain.isWide) for (const item of parsed.definitions) narrowDefinitions.add(item);
-    const leadingUnits = parsed.units.slice(
-      0,
-      parsed.units.findIndex((item) => item.kind !== "Definition"),
-    );
+    const leadingUnits =
+      fastResolved === undefined
+        ? parsed.units.slice(
+            0,
+            parsed.units.findIndex((item) => item.kind !== "Definition"),
+          )
+        : [];
     const leading = leadingUnits.flatMap((item) =>
       item.kind === "Definition" ? [item.definition] : [],
     );
     const leadingPlain =
-      isPlainChecked && plain === undefined && leading.length > 0 && prepared?.module === parsed
+      fastResolved === undefined &&
+      isPlainChecked &&
+      plain === undefined &&
+      leading.length > 0 &&
+      prepared?.module === parsed
         ? checkPlain(
             {
               ...parsed,
@@ -2211,7 +2230,7 @@ export const createEnvironment = (
     const resolvedLeading = new Set(plainLeading);
     if (leadingPlain && !leadingPlain.isWide)
       for (const item of plainLeading) narrowDefinitions.add(item);
-    const isLinkedAsIs = isAccepted || plainLevels !== undefined;
+    const isLinkedAsIs = isAccepted || fastResolved !== undefined || plainLevels !== undefined;
     const module = isLinkedAsIs
       ? parsed
       : subexpressions.resolve(
@@ -2358,6 +2377,9 @@ export const createEnvironment = (
     };
     if (!checkedModules.has(parsed.name)) checkedModules.set(parsed.name, linked);
     if (isLinkedAsIs && instanceChecks.length === firstCheck) {
+      if (fastResolved !== undefined) {
+        addRecursiveSections(module, recursiveSections, () => []);
+      }
       if (plainLevels) options.onModuleLevels?.(module, plainLevels);
       if (!scope.isHidden) linkOrder.push(linked);
       return linked;

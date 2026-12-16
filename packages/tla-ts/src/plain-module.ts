@@ -38,7 +38,7 @@ import {
   UNBOUNDED_CHOOSE_LEVELS,
 } from "./levels";
 import { isDeserializer, isWideString, shareNumbers } from "./dependencies";
-import { CORE_SYMBOLS, LOCAL_RESOLUTION, type Symbols } from "./resolve";
+import { CORE_SYMBOLS, DEFINITION_RESOLUTION, LOCAL_RESOLUTION, type Symbols } from "./resolve";
 import { deferNames } from "./lazy-body";
 
 export interface PlainContext {
@@ -100,6 +100,290 @@ export interface PlainRecord {
   isWide: boolean;
   hasQualifiedKey: boolean;
 }
+
+export interface FastResolvedModule {
+  isWide: boolean;
+}
+
+export const resolveAcceptedModule = (
+  module: Module,
+  imported: Symbols,
+  getKey: (name: string) => string,
+): FastResolvedModule | undefined => {
+  if (
+    module.instances.length > 0 ||
+    module.assumptions.length > 0 ||
+    module.theorems.length > 0 ||
+    module.uses.length > 0 ||
+    module.modules.length > 0
+  ) {
+    return undefined;
+  }
+  const own = new Set<string>();
+  for (let index = 0; index < module.units.length; index++) {
+    const unit = module.units[index];
+    if (unit.kind === "Recursive") {
+      for (let declIndex = 0; declIndex < unit.declarations.length; declIndex++) {
+        own.add(unit.declarations[declIndex].name);
+      }
+    }
+  }
+  for (let index = 0; index < module.definitions.length; index++) {
+    const definition = module.definitions[index];
+    if (definition.kind !== "Operator") return undefined;
+    own.add(definition.name);
+  }
+  const localNames: string[] = [];
+  const localKinds: number[] = [];
+  const renameExpressions: (Expression & { kind: "Identifier" | "Apply" | "OperatorReference" })[] =
+    [];
+  const renameKeys: string[] = [];
+  const localExpressions: (Expression & { kind: "Identifier" | "Apply" })[] = [];
+  const localResolutions: number[] = [];
+  let isWide = false;
+
+  const pushPattern = (pattern: Bound["pattern"]) => {
+    if (pattern.kind === "Name") {
+      localNames.push(pattern.name);
+      localKinds.push(0);
+    } else {
+      const patternNames = pattern.names;
+      for (let index = 0; index < patternNames.length; index++) {
+        localNames.push(patternNames[index]);
+        localKinds.push(0);
+      }
+    }
+  };
+
+  const resolveName = (
+    expression: Expression & { kind: "Identifier" | "Apply" | "OperatorReference" },
+    name: string,
+  ): boolean => {
+    for (let index = localNames.length - 1; index >= 0; index--) {
+      if (localNames[index] === name) {
+        if (expression.kind !== "OperatorReference") {
+          localExpressions.push(expression);
+          localResolutions.push(localKinds[index]);
+        }
+        return true;
+      }
+    }
+    if (name.includes("!")) return false;
+    const key = own.has(name) ? getKey(name) : imported.get(name)?.key;
+    if (key !== undefined && key !== name) {
+      if (key.includes("!")) return false;
+      renameExpressions.push(expression);
+      renameKeys.push(key);
+    }
+    return true;
+  };
+
+  const walkList = (expressions: Expression[]): boolean => {
+    for (let index = 0; index < expressions.length; index++) {
+      if (!walk(expressions[index])) return false;
+    }
+    return true;
+  };
+
+  const walkBounds = (bounds: Bound[], body: Expression): boolean => {
+    for (let index = 0; index < bounds.length; index++) {
+      if (!walk(bounds[index].set)) return false;
+    }
+    const depth = localNames.length;
+    for (let index = 0; index < bounds.length; index++) {
+      pushPattern(bounds[index].pattern);
+    }
+    const isOk = walk(body);
+    localNames.length = depth;
+    localKinds.length = depth;
+    return isOk;
+  };
+
+  const walk = (expression: Expression): boolean => {
+    switch (expression.kind) {
+      case "Number":
+      case "Decimal":
+      case "ExceptAt":
+        return true;
+      case "String":
+        if (isWideString(expression.value)) isWide = true;
+        return true;
+      case "Identifier":
+        return resolveName(expression, expression.name);
+      case "Apply":
+        if (isDeserializer(expression.operator)) isWide = true;
+        if (!resolveName(expression, expression.operator)) return false;
+        return walkList(expression.args);
+      case "OperatorReference":
+        return resolveName(expression, expression.operator);
+      case "And":
+      case "Or":
+        return walkList(expression.operands);
+      case "Prime":
+      case "Unchanged":
+      case "Enabled":
+      case "Always":
+      case "Eventually":
+        return walk(expression.expression);
+      case "If":
+        return (
+          walk(expression.condition) &&
+          walk(expression.consequent) &&
+          walk(expression.alternative)
+        );
+      case "Case": {
+        const arms = expression.arms;
+        for (let index = 0; index < arms.length; index++) {
+          if (!walk(arms[index].condition) || !walk(arms[index].body)) return false;
+        }
+        return expression.other === undefined || walk(expression.other);
+      }
+      case "Let": {
+        if (expression.recursive !== undefined || expression.instances !== undefined) return false;
+        const depth = localNames.length;
+        const innerDefs = expression.definitions;
+        for (let index = 0; index < innerDefs.length; index++) {
+          const inner = innerDefs[index];
+          if (inner.kind !== "Operator" || inner.isRecursive) {
+            localNames.length = depth;
+            localKinds.length = depth;
+            return false;
+          }
+          const innerDepth = localNames.length;
+          for (let paramIndex = 0; paramIndex < inner.params.length; paramIndex++) {
+            localNames.push(inner.params[paramIndex].name);
+            localKinds.push(0);
+          }
+          const isInnerOk = walk(inner.body);
+          localNames.length = innerDepth;
+          localKinds.length = innerDepth;
+          if (!isInnerOk) {
+            localNames.length = depth;
+            localKinds.length = depth;
+            return false;
+          }
+          localNames.push(inner.name);
+          localKinds.push(1);
+        }
+        const isBodyOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isBodyOk;
+      }
+      case "Lambda": {
+        const depth = localNames.length;
+        for (let index = 0; index < expression.params.length; index++) {
+          localNames.push(expression.params[index]);
+          localKinds.push(0);
+        }
+        const isOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isOk;
+      }
+      case "Forall":
+      case "Exists":
+        return walkBounds(expression.bounds, expression.body);
+      case "UnboundedQuantifier": {
+        const depth = localNames.length;
+        for (let index = 0; index < expression.names.length; index++) {
+          localNames.push(expression.names[index]);
+          localKinds.push(0);
+        }
+        const isOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isOk;
+      }
+      case "Choose": {
+        if (expression.set !== undefined && !walk(expression.set)) return false;
+        const depth = localNames.length;
+        pushPattern(expression.pattern);
+        const isOk = walk(expression.body);
+        localNames.length = depth;
+        localKinds.length = depth;
+        return isOk;
+      }
+      case "SetEnumeration":
+      case "Tuple":
+        return walkList(expression.elements);
+      case "SetFilter":
+        return walkBounds([expression.bound], expression.predicate);
+      case "SetMap":
+        return walkBounds(expression.bounds, expression.expression);
+      case "FunctionConstruction":
+        if (isRecursiveConstruction(expression)) return false;
+        return walkBounds(expression.bounds, expression.body);
+      case "FunctionSet":
+        return walk(expression.domain) && walk(expression.range);
+      case "Record": {
+        const fields = expression.fields;
+        for (let index = 0; index < fields.length; index++) {
+          if (!walk(fields[index].value)) return false;
+        }
+        return true;
+      }
+      case "Except": {
+        if (!walk(expression.function)) return false;
+        const updates = expression.updates;
+        for (let index = 0; index < updates.length; index++) {
+          const update = updates[index];
+          const path = update.path;
+          for (let stepIndex = 0; stepIndex < path.length; stepIndex++) {
+            const step = path[stepIndex];
+            if (step.kind === "Index" && !walkList(step.args)) return false;
+          }
+          if (!walk(update.value)) return false;
+        }
+        return true;
+      }
+      case "FunctionApplication":
+        return walk(expression.function) && walkList(expression.args);
+      case "Bracket":
+        return walkList(expression.args);
+      case "FieldAccess":
+        return walk(expression.record);
+      case "Product":
+        return walkList(expression.factors);
+      case "BoxAction":
+      case "AngleAction":
+        return walk(expression.action) && walk(expression.subscript);
+      case "WeakFairness":
+      case "StrongFairness":
+        return (
+          walk(expression.subscript) &&
+          walk(expression.action) &&
+          (expression.enabled === undefined || walk(expression.enabled))
+        );
+      default:
+        return false;
+    }
+  };
+
+  for (let index = 0; index < module.definitions.length; index++) {
+    const definition = module.definitions[index];
+    if (definition.kind !== "Operator") return undefined;
+    localNames.length = 0;
+    localKinds.length = 0;
+    for (let paramIndex = 0; paramIndex < definition.params.length; paramIndex++) {
+      localNames.push(definition.params[paramIndex].name);
+      localKinds.push(0);
+    }
+    if (!walk(definition.body)) return undefined;
+  }
+
+  for (let index = 0; index < localExpressions.length; index++) {
+    localExpressions[index].resolution =
+      localResolutions[index] === 1 ? DEFINITION_RESOLUTION : LOCAL_RESOLUTION;
+  }
+  for (let index = 0; index < renameExpressions.length; index++) {
+    const expression = renameExpressions[index];
+    const key = renameKeys[index];
+    if (expression.kind === "Identifier") expression.name = key;
+    else expression.operator = key;
+  }
+  return { isWide };
+};
 
 export const checkPlainModule = (
   module: Module,

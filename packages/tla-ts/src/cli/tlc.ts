@@ -592,7 +592,12 @@ const checkSpec = async (
         traceSpec,
         coverage: args.coverage,
         isSanyReported: true,
-        isSanyAccepted: report !== undefined,
+        isSanyAccepted:
+          report !== undefined ||
+          (compiled !== undefined &&
+            args.invariants.length === 0 &&
+            args.moduleOperators.length === 0 &&
+            traceSpec === undefined),
         parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&

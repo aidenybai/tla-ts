@@ -1,5 +1,6 @@
 import type { Definition, Expression, Module, ModuleUnit, SourceLocation } from "./ast";
 import type { Token } from "./lexer";
+import type { OperatorLevels } from "./levels";
 import { parseModule } from "./parser";
 import { getParsedTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
 import type { Value } from "./values";
@@ -357,6 +358,29 @@ const readModule = (prepared: PreparedModule) => {
   };
 };
 
+const createLazyViewLevels = (
+  source: readonly (OperatorLevels | undefined)[],
+  positions: Int32Array,
+): (OperatorLevels | undefined)[] => {
+  const cache: (OperatorLevels | undefined)[] = Array.from({ length: positions.length });
+  const isDecoded = new Uint8Array(positions.length);
+  return new Proxy(cache, {
+    get(target, property, receiver) {
+      if (typeof property === "string") {
+        const index = Number(property);
+        if (Number.isInteger(index) && index >= 0 && index < target.length) {
+          if (isDecoded[index] === 0) {
+            isDecoded[index] = 1;
+            target[index] = source[positions[index]];
+          }
+          return target[index];
+        }
+      }
+      return Reflect.get(target, property, receiver);
+    },
+  });
+};
+
 export const createModuleView = (prepared: PreparedModule) => {
   const tables = readModule(prepared);
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
@@ -417,6 +441,15 @@ export const createModuleView = (prepared: PreparedModule) => {
         for (const token of tables.getUnitTokens(unit)) tokens.push(token);
       }
     }
+    let levels: (OperatorLevels | undefined)[] | undefined;
+    if (tables.levels !== undefined) {
+      const definitions = tables.module.definitions;
+      const keptPositions: number[] = [];
+      for (let position = 0; position < definitions.length; position++) {
+        if (isKept(definitions[position].location)) keptPositions.push(position);
+      }
+      levels = createLazyViewLevels(tables.levels, Int32Array.from(keptPositions));
+    }
     const result: PreparedModule = {
       name: tables.name,
       text: "",
@@ -432,11 +465,7 @@ export const createModuleView = (prepared: PreparedModule) => {
               keptUnits[unit] === 1 ? texts.strings : [],
             ),
           },
-      levels:
-        tables.levels &&
-        tables.module.definitions.flatMap((definition, position) =>
-          isKept(definition.location) ? [tables.levels?.[position]] : [],
-        ),
+      levels,
       values: tables.getValues(isKept),
       facts: tables.facts,
       letOwners: tables.letOwners,
