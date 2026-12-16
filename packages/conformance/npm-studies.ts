@@ -270097,122 +270097,6 @@ index 7ae7355..41b419c 100644
 `,
   },
   {
-    name: "fastglob-base-old",
-    version: "3.3.3",
-    file: "src/managers/tasks.ts",
-    line: 103,
-    project: "fast-glob",
-    slug: "fast-glob-proto-base",
-    title: "a directory named after an object property makes the glob throw",
-    summary:
-      "fast-glob groups patterns by the directory they start in and stores the groups in a plain object, testing membership with `in`, so a base named `__proto__`, `constructor`, `toString`, `valueOf` or `hasOwnProperty` resolves to an inherited value and the first push throws `TypeError: collection[base].push is not a function`. Every file below that directory is lost, and a walker handed a caller-supplied tree dies instead of returning a list. No CVE covers 3.3.3.",
-    example:
-      "the record creates a tree with a `__proto__` directory and a `src` directory, globs each and then the whole tree. On 3.3.3 the `__proto__` glob throws; with the record's patch it returns `__proto__/file.txt`, the literal `src` glob is unchanged and the whole-tree glob still finds both files.",
-    cause:
-      "the grouping object is a bare `{}` and the membership test is `base in collection`, which is true for every name inherited from `Object.prototype`, so the code calls `.push` on a prototype member or on a built-in function. The patch groups into a null-prototype object, where `in` sees only the bases the walk found.",
-    action: "GlobProtoBase()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noLostFile",
-    property:
-      "the record globs a directory named `__proto__`, an ordinary directory and the whole tree, and `noLostFile` requires the unusual base to return its file while the other two globs keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <GlobProtoBase>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    compile: { entry: "src/index.ts", outDir: "out" },
-    dependencies: [
-      "@nodelib/fs.scandir@2.1.5",
-      "@nodelib/fs.stat@2.0.5",
-      "@nodelib/fs.walk@1.2.8",
-      "braces@3.0.3",
-      "fastq@1.20.5",
-      "fill-range@7.1.1",
-      "glob-parent@5.1.2",
-      "is-extglob@2.1.1",
-      "is-glob@4.0.3",
-      "is-number@7.0.0",
-      "merge2@1.4.1",
-      "micromatch@4.0.8",
-      "picomatch@2.3.2",
-      "queue-microtask@1.2.3",
-      "reusify@1.1.0",
-      "run-parallel@1.2.0",
-      "to-regex-range@5.0.1",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const GlobProtoBase = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noLostFile = () => !tested || (!leaked && fixed && controls);`,
-    record: `import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import fastGlobModule from "./package/out/index.js";
-
-const fastGlob = fastGlobModule.default ?? fastGlobModule;
-
-const root = mkdtempSync(join(tmpdir(), "glob-base-"));
-const cwd = join(root, "tree");
-let result = { leaked: true, fixed: false, controls: false };
-
-try {
-  mkdirSync(join(cwd, "__proto__"), { recursive: true });
-  mkdirSync(join(cwd, "src"), { recursive: true });
-  writeFileSync(join(cwd, "__proto__", "file.txt"), "one\\n");
-  writeFileSync(join(cwd, "src", "file.txt"), "two\\n");
-
-  try {
-    const found = fastGlob.globSync("__proto__/*", { cwd });
-    result.fixed = JSON.stringify(found) === JSON.stringify(["__proto__/file.txt"]);
-    result.leaked = result.fixed === false;
-  } catch (error) {
-    result.leaked = true;
-  }
-
-  const literalDirectory = fastGlob.globSync("src/*.txt", { cwd });
-  const globalPattern = fastGlob.globSync("**/*.txt", { cwd }).sort();
-  result.controls =
-    JSON.stringify(literalDirectory) === JSON.stringify(["src/file.txt"]) &&
-    JSON.stringify(globalPattern) ===
-      JSON.stringify(["__proto__/file.txt", "src/file.txt"]);
-} finally {
-  rmSync(root, { recursive: true, force: true });
-}
-
-console.log(JSON.stringify(result));
-process.exit(0);`,
-    patch: `diff --git a/src/managers/tasks.ts b/src/managers/tasks.ts
-index 1d27082..c419223 100644
---- a/src/managers/tasks.ts
-+++ b/src/managers/tasks.ts
-@@ -102,3 +102,3 @@ export function getNegativePatternsAsPositive(patterns: Pattern[], ignore: Patte
- export function groupPatternsByBaseDirectory(patterns: Pattern[]): PatternsGroup {
--	const group: PatternsGroup = {};
-+	const group: PatternsGroup = Object.create(null);
- 
-`,
-  },
-  {
     name: "ini-backslash-old",
     version: "7.0.0",
     file: "lib/ini.js",
@@ -296138,40 +296022,41 @@ index ea2b04e..e2da896 100644
 `,
   },
   {
-    name: "immer-set-old",
-    version: "11.2.14",
-    file: "src/plugins/mapset.ts",
-    line: 215,
-    project: "immer",
-    slug: "immer-set-union",
-    title: "set drafts compute union and intersection from an empty set",
+    name: "joi-proto-key",
+    version: "18.3.2",
+    file: "lib/types/keys.js",
+    line: 676,
+    project: "hapijs/joi",
+    slug: "joi-proto-key",
+    title: "strict object schema accepts an own __proto__ key and drops it",
     summary:
-      "a draft set inherits the set composition methods from the native prototype, but a draft keeps its members in an internal copy rather than the native slot those methods read, so a recipe that calls union, intersection, difference, subset or disjoint on a draft gets an answer about an empty set. Members that only the original set held are silently dropped from the produced value. No CVE covers 11.2.14.",
+      "Joi 18.3.2 clones the input object with Object.assign, so an own __proto__ key sets the prototype of the clone instead of copying the key. A schema that rejects unknown keys accepts a payload carrying __proto__ and returns an object without it. No CVE covers 18.3.2.",
     example:
-      "the record takes a union of two sets inside a recipe, then checks intersection, disjointness and membership on a drafted set, and runs four controls. On 11.2.14 the union drops the original members and the intersection is empty; with the record's patch both follow the drafted members, and the controls keep their results.",
+      "const Joi = require('joi');\nconst schema = Joi.object({ a: Joi.number() });\nconst payload = JSON.parse('{\"a\":1,\"__proto__\":5}');\nconst result = schema.validate(payload);\n// unpatched: result.error === undefined, Object.keys(result.value) === ['a']\n// patched: result.error.details[0].type === 'object.unknown', path ['__proto__']",
     cause:
-      "the draft overrides add, delete, has and the iterators but not the composition methods, which read the native internal slot the constructor leaves empty. The patch defines the composition methods over the drafted members.",
-    action: "ProbeSetUnion()",
+      "internals.clone in lib/types/keys.js copies the input with Object.assign, which walks the source with [[Set]] and therefore hits the __proto__ accessor inherited from Object.prototype. The own key vanishes, so the unknown-key check never sees it and never reports object.unknown, and the parsed value loses the field. Defining each own enumerable key on the clone keeps it.",
+    action: "AcceptProtoKey()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "keepsDraftSetMembers",
+    invariant: "NoUndeclaredKeyAccepted",
     property:
-      "the record runs three composition calls and four controls, and `keepsDraftSetMembers` requires the union and intersection to include the drafted members while the membership and identity controls keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
+      "An object schema that declares keys and disallows unknown keys reports every own key of the input that it does not declare.",
+    trace: String.raw`State 1
+/\\ verdict = "none"
+/\\ declared = {"a"}
+/\\ stored = {"a", "__proto__"}
+/\\ payload = {"a", "__proto__"}
 
-State 2: <ProbeSetUnion>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
+State 2: AcceptProtoKey
+/\\ verdict = "accept"
+/\\ declared = {"a"}
+/\\ stored = {"a"}
+/\\ payload = {"a", "__proto__"}`,
     states: 2,
     bundle: "node",
-    entry: "src/immer.ts",
+    entry: "entry-joi-proto-key.mjs",
+    dependencies: ["joi@18.3.2"],
     model: `import { outputs } from "./outputs.ts";
 
 let tested = false;
@@ -296179,161 +296064,1758 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const ProbeSetUnion = () => {
+export const AcceptProtoKey = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const keepsDraftSetMembers = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { enableMapSet, produce } = loaded;
-
-enableMapSet();
-
-const base = new Set(["a", "b"]);
-const incoming = new Set(["b", "c"]);
-const next = produce(base, (draft) => draft.union(incoming));
-const members = Array.from(next).sort().join(",");
-
-const item = { id: 1 };
-let intersectionSize = -1;
-let isDisjoint = null;
-let hasItem = false;
-produce(new Set([item]), (draft) => {
-  hasItem = draft.has(item);
-  intersectionSize = draft.intersection(new Set([item])).size;
-  isDisjoint = draft.isDisjointFrom(new Set([item]));
-});
-
-const native = new Set(["a", "b"]);
-const nativeUnion = Array.from(native.union(incoming)).sort().join(",");
-
-const addBase = new Set(["x"]);
-const added = produce(addBase, (draft) => {
-  draft.add("y");
-  draft.delete("x");
-});
-
-const leaked = members === "b,c" && intersectionSize === 0 && isDisjoint === true;
-const fixed = members === "a,b,c" && intersectionSize === 1 && isDisjoint === false;
-const controls =
-  hasItem === true &&
-  Array.from(base).sort().join(",") === "a,b" &&
-  nativeUnion === "a,b,c" &&
-  Array.from(added).join(",") === "y" &&
-  Array.from(addBase).join(",") === "x" &&
-  next instanceof Set;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
+export const NoUndeclaredKeyAccepted = () =>
+  !tested || (!leaked && fixed && controls);
 `,
-    patch: `diff --git a/src/plugins/mapset.ts b/src/plugins/mapset.ts
-index ecb1a42..2840979 100644
---- a/src/plugins/mapset.ts
-+++ b/src/plugins/mapset.ts
-@@ -323,2 +323,62 @@ export function enableMapSet() {
- 		}
+    record: `// entry-joi-proto-key.mjs
+// Runs against the tree named by MODULE_ROOT (default: /tmp/scout-schema/unpatched).
+// Prints {"leaked":bool,"fixed":bool,"controls":bool}.
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const root = process.env.MODULE_ROOT || '/tmp/scout-schema/unpatched';
+const require = createRequire(join(root, 'package.json'));
+const Joi = require('joi');
+
+const strict = Joi.object({ a: Joi.number() });
+const permissive = Joi.object({ a: Joi.number() }).unknown();
+
+const payload = JSON.parse('{"a":1,"__proto__":5}');
+const result = strict.validate(payload);
+
+const accepted = result.error === undefined;
+const dropped = !Object.prototype.hasOwnProperty.call(result.value, '__proto__');
+const reportedUnknown =
+  result.error !== undefined &&
+  result.error.details.length === 1 &&
+  result.error.details[0].type === 'object.unknown' &&
+  result.error.details[0].path.length === 1 &&
+  result.error.details[0].path[0] === '__proto__';
+const kept = Object.prototype.hasOwnProperty.call(permissive.validate(payload).value, '__proto__');
+
+const isRejected = (json, type) => {
+  const verdict = strict.validate(JSON.parse(json));
+  return verdict.error !== undefined && verdict.error.details[0].type === type;
+};
+
+const controls =
+  strict.validate(JSON.parse('{"a":1}')).error === undefined &&
+  isRejected('{"a":"x"}', 'number.base') &&
+  isRejected('{"a":1,"b":2}', 'object.unknown') &&
+  isRejected('{"a":1,"constructor":5}', 'object.unknown') &&
+  Object.keys(payload).length === 2;
+
+console.log(JSON.stringify({ leaked: accepted && dropped, fixed: reportedUnknown && kept, controls }));
+`,
+    patch: `diff --git a/lib/types/keys.js b/lib/types/keys.js
+index 8b5984e..b6f0a86 100755
+--- a/lib/types/keys.js
++++ b/lib/types/keys.js
+@@ -675,3 +675,10 @@ internals.clone = function (value, prefs) {
+         const clone = Object.create(proto);
+-        Object.assign(clone, value);
++        for (const key of Reflect.ownKeys(value)) {
++            const descriptor = Object.getOwnPropertyDescriptor(value, key);
++            if (!descriptor.enumerable) {
++                continue;
++            }
 +
-+		union(other: AnySet) {
-+			assertUnrevoked(this[DRAFT_STATE])
-+			const result = new Set(this.values())
-+			for (const value of other) {
-+				if (!this.has(value)) result.add(value)
-+			}
-+			return result
-+		}
++            Object.defineProperty(clone, key, { value: value[key], enumerable: true, writable: true, configurable: true });
++        }
+ 
+`,
+  },
+  {
+    name: "commander-electron-argv",
+    version: "15.1.0",
+    file: "lib/command.js",
+    line: 1000,
+    project: "tj/commander.js",
+    slug: "commander-electron-argv",
+    title: "electron run-as-node makes commander parse the script path as a command-argument",
+    summary:
+      "Commander auto-detects the electron argument convention from process.versions.electron alone, so a process started with ELECTRON_RUN_AS_NODE still takes the electron branch; process.defaultApp is unset there, so it slices one argument too few and the script path is parsed as a command-argument. A positional option then holds the path of the CLI file instead of the value the user typed and every following argument moves one place; no GitHub advisory mentions it. No CVE covers 15.1.0.",
+    example:
+      "$ ELECTRON_RUN_AS_NODE=1 Electron child.js --verbose ARG\n\nimport { Command } from 'commander';\nnew Command().argument('[input...]').option('--verbose').parse();\n\nobserved program.args: [\"/path/to/child.js\",\"ARG\"]\nexpected program.args: [\"ARG\"]",
+    cause:
+      "The auto-detection asks only whether process.versions.electron exists. Running as node still reports an electron version, but process.type is undefined and process.defaultApp is unset, so the electron branch reads user arguments from argv.slice(1) instead of argv.slice(2).",
+    action: "DetectRunAsNode()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "NoScriptPathInArguments",
+    property:
+      "With runAsNode set, Parse never places scriptPath in arguments: the model keeps runAsNode, from, scriptPath and arguments, and NoScriptPathInArguments says scriptPath is not an element of arguments.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DetectRunAsNode>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/command.js",
+    dependencies: ["commander@15.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DetectRunAsNode = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const NoScriptPathInArguments = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { Command } from './module.js';
+
+const reset = () => {
+  delete process.versions.electron;
+  if (Object.hasOwn(process, 'defaultApp')) delete process.defaultApp;
+  delete process.env.ELECTRON_RUN_AS_NODE;
+};
+
+const parse = (setup) => {
+  reset();
+  setup();
+  const program = new Command();
+  program.exitOverride().configureOutput({ writeErr() {}, writeOut() {} });
+  program.argument('[input...]').option('--verbose');
+  program.parse();
+  return { args: program.args, verbose: program.opts().verbose };
+};
+
+const asRunAsNode = () => {
+  process.versions.electron = '43.4.1';
+  process.env.ELECTRON_RUN_AS_NODE = '1';
+  process.argv = ['/path/to/Electron', '/path/to/child.js', '--verbose', 'ARG'];
+};
+
+const asElectronMain = () => {
+  process.versions.electron = '43.4.1';
+  Object.defineProperty(process, 'defaultApp', { value: true, configurable: true });
+  process.argv = ['/path/to/Electron', '/path/to/child.js', '--verbose', 'ARG'];
+};
+
+const asNode = () => {
+  process.argv = ['/usr/bin/node', '/path/to/child.js', '--verbose', 'ARG'];
+};
+
+const runAsNode = parse(asRunAsNode);
+const electronMain = parse(asElectronMain);
+const node = parse(asNode);
+
+const leaked =
+  JSON.stringify(runAsNode.args) === JSON.stringify(['/path/to/child.js', 'ARG']) &&
+  runAsNode.verbose === true;
+const fixed =
+  JSON.stringify(runAsNode.args) === JSON.stringify(['ARG']) &&
+  runAsNode.verbose === true;
+const controls =
+  JSON.stringify(electronMain.args) === JSON.stringify(['ARG']) &&
+  electronMain.verbose === true &&
+  JSON.stringify(node.args) === JSON.stringify(['ARG']) &&
+  node.verbose === true;
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }));
+`,
+    patch: `diff --git a/lib/command.js b/lib/command.js
+index c57ea3a..dd5e3ce 100644
+--- a/lib/command.js
++++ b/lib/command.js
+@@ -999,3 +999,6 @@ Expecting one of '\${allowedValues.join("', '")}'\`);
+     if (argv === undefined && parseOptions.from === undefined) {
+-      if (process.versions?.electron) {
++      if (
++        process.versions?.electron &&
++        process.env.ELECTRON_RUN_AS_NODE === undefined
++      ) {
+         parseOptions.from = 'electron';
+`,
+  },
+  {
+    name: "commander-variadic-global",
+    version: "15.1.0",
+    file: "lib/command.js",
+    line: 1796,
+    project: "tj/commander.js",
+    slug: "commander-variadic-global",
+    title: "a subcommand variadic option swallows operands separated from it by a global option",
+    summary:
+      "The program parses and removes its own options from the argument list before the subcommand parses the rest, so a global option that sat between a variadic option and the operands is deleted rather than recorded. The subcommand then sees arguments that were never adjacent and keeps reading operands into the variadic option, while the operands that follow move into the wrong place; no GitHub advisory mentions it. No CVE covers 15.1.0.",
+    example:
+      '$ cli debug -a cat dog -o /out f1 -- f2\n\nconst program = new Command().option(\'-o, --output <dir>\');\nprogram.command(\'debug\').option(\'-a, --animals <list...>\').argument(\'[files...]\');\n\nobserved: animals ["cat","dog","f1"], files ["f2"]\nexpected: animals ["cat","dog"], files ["f1","f2"]',
+    cause:
+      "parseOptions consumes a recognised option without recording that the pass-through argument list was spliced, and the variadic continuation only stops at an argument that still starts with a dash, so the arguments before and after the removed option look adjacent.",
+    action: "ConsumeGlobalOption()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "NoOperandInVariadicOption",
+    property:
+      "An operand that the user wrote after a global option is never an element of a variadic option value: the model keeps stream, variadic, files and output, and NoOperandInVariadicOption says variadic is a subset of flagValues, the values written directly after the flag.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ConsumeGlobalOption>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/command.js",
+    dependencies: ["commander@15.1.0"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ConsumeGlobalOption = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const NoOperandInVariadicOption = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { Command } from './module.js';
+
+const parse = (argv) => {
+  const program = new Command();
+  program.exitOverride().configureOutput({ writeErr() {}, writeOut() {} });
+  program.option('-o, --output <dir>');
+  program.option('-g, --global');
+  let result = null;
+  const sub = program.command('debug');
+  sub.option('-a, --animals <list...>');
+  sub.option('-b <value>');
+  sub.argument('[files...]');
+  sub.action((files, options) => {
+    result = {
+      animals: options.animals,
+      value: options.b,
+      files: files,
+      output: program.opts().output,
+      global: program.opts().global,
+    };
+  });
+  try {
+    program.parse(argv, { from: 'user' });
+  } catch (thrown) {
+    return { error: thrown.code };
+  }
+  return result;
+};
+
+const separated = parse(['debug', '-a', 'cat', 'dog', '-o', '/out', 'f1', '--', 'f2']);
+const glob = parse(['debug', '-a', 'cat', 'dog', '-g', 'f1']);
+const subOption = parse(['debug', '-a', 'cat', '-o', '/out', '-b', 'B', 'f1']);
+const adjacent = parse(['debug', '-a', 'cat', 'dog', 'f1']);
+const bare = parse(['debug', '-a', 'cat', 'dog']);
+
+const leaked =
+  JSON.stringify(separated.animals) === JSON.stringify(['cat', 'dog', 'f1']) &&
+  JSON.stringify(separated.files) === JSON.stringify(['f2']) &&
+  separated.output === '/out' &&
+  JSON.stringify(glob.animals) === JSON.stringify(['cat', 'dog', 'f1']) &&
+  JSON.stringify(glob.files) === JSON.stringify([]) &&
+  glob.global === true;
+const fixed =
+  JSON.stringify(separated.animals) === JSON.stringify(['cat', 'dog']) &&
+  JSON.stringify(separated.files) === JSON.stringify(['f1', 'f2']) &&
+  separated.output === '/out' &&
+  JSON.stringify(glob.animals) === JSON.stringify(['cat', 'dog']) &&
+  JSON.stringify(glob.files) === JSON.stringify(['f1']) &&
+  glob.global === true;
+const controls =
+  JSON.stringify(subOption) ===
+    JSON.stringify({ animals: ['cat'], value: 'B', files: ['f1'], output: '/out' }) &&
+  JSON.stringify(adjacent) === JSON.stringify({ animals: ['cat', 'dog', 'f1'], files: [] }) &&
+  JSON.stringify(bare) === JSON.stringify({ animals: ['cat', 'dog'], files: [] });
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }));
+`,
+    patch: `diff --git a/lib/command.js b/lib/command.js
+index c57ea3a..8c770d8 100644
+--- a/lib/command.js
++++ b/lib/command.js
+@@ -13,2 +13,7 @@ import { suggestSimilar } from './suggestSimilar.js';
+ 
++// Marks the position of an option this command consumed from the arguments it is
++// passing through to a subcommand, so a variadic option in the subcommand stops
++// there rather than reading arguments which were not adjacent on the command line.
++const consumedOptionBoundary = '\\u0000commander:consumed-option';
 +
-+		intersection(other: AnySet) {
-+			assertUnrevoked(this[DRAFT_STATE])
-+			const result = new Set<any>()
-+			for (const value of this.values()) {
-+				if (other.has(value) || other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) result.add(value)
-+			}
-+			return result
-+		}
+ export class Command extends EventEmitter {
+@@ -1215,3 +1220,3 @@ Expecting one of '\${allowedValues.join("', '")}'\`);
+   _executeSubCommand(subcommand, args) {
+-    args = args.slice();
++    args = args.slice().filter((arg) => arg !== consumedOptionBoundary);
+     const sourceExt = ['.js', '.ts', '.tsx', '.mjs', '.cjs'];
+@@ -1562,3 +1567,3 @@ Expecting one of '\${allowedValues.join("', '")}'\`);
+   _parseCommand(operands, unknown) {
+-    const parsed = this.parseOptions(unknown);
++    const parsed = this._parseOptions(unknown);
+     this._parseOptionsEnv(); // after cli, so parseArg not called on both cli and env
+@@ -1567,3 +1572,5 @@ Expecting one of '\${allowedValues.join("', '")}'\`);
+     unknown = parsed.unknown;
+-    this.args = operands.concat(unknown);
++    this.args = operands.concat(
++      unknown.filter((arg) => arg !== consumedOptionBoundary),
++    );
+ 
+@@ -1760,2 +1767,16 @@ Expecting one of '\${allowedValues.join("', '")}'\`);
+   parseOptions(args) {
++    const parsed = this._parseOptions(args);
++    return {
++      operands: parsed.operands,
++      unknown: parsed.unknown.filter(
++        (arg) => arg !== consumedOptionBoundary,
++      ),
++    };
++  }
 +
-+		difference(other: AnySet) {
-+			assertUnrevoked(this[DRAFT_STATE])
-+			const result = new Set<any>()
-+			for (const value of this.values()) {
-+				if (!other.has(value) && !other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) result.add(value)
-+			}
-+			return result
-+		}
++  /**
++   * @private
++   */
 +
-+		symmetricDifference(other: AnySet) {
-+			assertUnrevoked(this[DRAFT_STATE])
-+			const result = new Set(this.difference(other))
-+			for (const value of other) {
-+				if (!this.has(value)) result.add(value)
-+			}
-+			return result
-+		}
++  _parseOptions(args) {
+     const operands = []; // operands, not options or values
+@@ -1787,2 +1808,7 @@ Expecting one of '\${allowedValues.join("', '")}'\`);
+ 
++      if (arg === consumedOptionBoundary) {
++        activeVariadicOption = null;
++        continue;
++      }
 +
-+		isSubsetOf(other: AnySet) {
-+			assertUnrevoked(this[DRAFT_STATE])
-+			for (const value of this.values()) {
-+				if (!other.has(value) && !other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) return false
-+			}
-+			return true
-+		}
+       // literal
+@@ -1825,2 +1851,4 @@ Expecting one of '\${allowedValues.join("', '")}'\`);
+           }
++          if (dest === unknown && this.commands.length !== 0)
++            dest.push(consumedOptionBoundary);
+           activeVariadicOption = option.variadic ? option : null;
+`,
+  },
+  {
+    name: "compression-end-callback-old",
+    version: "1.8.2",
+    file: "index.js",
+    line: 115,
+    project: "expressjs/compression",
+    slug: "compression-end-callback",
+    title:
+      "compression drops the res.end completion callback and throws when the callback is the only argument",
+    summary:
+      "compression 1.8.2 wraps res.write and res.end with only the chunk and encoding parameters, so a callback passed after them is never forwarded and a callback passed as the only argument of res.end is measured and buffered as if it were a chunk. A route that ends a compressed response with res.end(callback) therefore throws ERR_INVALID_ARG_TYPE and never runs the callback, which is the only place the app can close a transaction or release a resource. No CVE covers 1.8.2.",
+    example:
+      "With Accept-Encoding: gzip, res.write(body) followed by res.end(function () { ran = true }) throws ERR_INVALID_ARG_TYPE and ran stays false, and res.end(body, function () { ran = true }) sends the gzip body while the callback is dropped. Patched: no throw and both callbacks run.",
+    cause:
+      "The res.write and res.end wrappers declare only chunk and encoding, so a trailing callback is never passed on to the compression stream or to the original response, and the callback-only form of res.end reaches chunkLength and toBuffer as a chunk.",
+    action: "CompressResponse()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "CallbacksAreInvoked",
+    property: "Always(CallbacksAreInvoked)",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CompressResponse>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "bytes@3.1.2",
+      "compressible@2.0.18",
+      "debug@2.6.9",
+      "destroy@1.2.0",
+      "negotiator@0.6.4",
+      "on-headers@1.1.0",
+      "safe-buffer@5.2.1",
+      "vary@1.1.2",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CompressResponse = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const CallbacksAreInvoked = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `const run = async () => {
+  const http = await import('node:http')
+  const mod = await import('./module.js')
+  const compression = mod.default || mod
+
+  const serve = (handler) => new Promise((resolve) => {
+    const state = { threw: null, ran: false, encoding: null }
+    const server = http.createServer((req, res) => {
+      compression()(req, res, () => handler(res, state))
+    })
+    server.listen(0, () => {
+      const port = server.address().port
+      const client = http.request({ port: port, path: '/', headers: { 'accept-encoding': 'gzip' } }, (res) => {
+        state.encoding = res.headers['content-encoding'] || null
+        res.resume()
+        res.on('end', () => {
+          setImmediate(() => {
+            server.close()
+            resolve(state)
+          })
+        })
+      })
+      client.on('error', () => {
+        server.close()
+        resolve(state)
+      })
+      client.end()
+    })
+  })
+
+  const body = 'a'.repeat(4000)
+
+  const compressed = await serve((res, state) => {
+    res.setHeader('Content-Type', 'text/plain')
+    try {
+      res.end(body, function () { state.ran = true })
+    } catch (err) {
+      state.threw = err.code || err.message
+      res.destroy()
+    }
+  })
+
+  const streamed = await serve((res, state) => {
+    res.setHeader('Content-Type', 'text/plain')
+    try {
+      res.write(body)
+      res.end(function () { state.ran = true })
+    } catch (err) {
+      state.threw = err.code || err.message
+      res.destroy()
+    }
+  })
+
+  const belowThreshold = await serve((res, state) => {
+    res.setHeader('Content-Type', 'text/plain')
+    try {
+      res.end('abc', function () { state.ran = true })
+    } catch (err) {
+      state.threw = err.code || err.message
+      res.destroy()
+    }
+  })
+
+  const leaked = compressed.threw !== null || !compressed.ran ||
+    streamed.threw !== null || !streamed.ran
+  const controls = compressed.encoding === 'gzip' &&
+    belowThreshold.threw === null && belowThreshold.ran === true &&
+    belowThreshold.encoding === null
+
+  console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }))
+}
+
+run()
+`,
+    patch: `diff --git a/index.js b/index.js
+index 91e992c..0e788c4 100644
+--- a/index.js
++++ b/index.js
+@@ -100,3 +100,11 @@ function compression (options) {
+ 
+-    res.write = function write (chunk, encoding) {
++    res.write = function write (chunk, encoding, callback) {
++      if (typeof chunk === 'function') {
++        callback = chunk
++        chunk = encoding = undefined
++      } else if (typeof encoding === 'function') {
++        callback = encoding
++        encoding = undefined
++      }
 +
-+		isSupersetOf(other: AnySet) {
-+			assertUnrevoked(this[DRAFT_STATE])
-+			for (const value of other) {
-+				if (!this.has(value)) return false
-+			}
-+			return true
-+		}
+       if (ended) {
+@@ -110,7 +118,15 @@ function compression (options) {
+       return stream
+-        ? stream.write(toBuffer(chunk, encoding))
+-        : _write.call(this, chunk, encoding)
++        ? stream.write(toBuffer(chunk, encoding), callback)
++        : _write.call(this, chunk, encoding, callback)
+     }
+ 
+-    res.end = function end (chunk, encoding) {
++    res.end = function end (chunk, encoding, callback) {
++      if (typeof chunk === 'function') {
++        callback = chunk
++        chunk = encoding = undefined
++      } else if (typeof encoding === 'function') {
++        callback = encoding
++        encoding = undefined
++      }
 +
-+		isDisjointFrom(other: AnySet) {
-+			assertUnrevoked(this[DRAFT_STATE])
-+			for (const value of this.values()) {
-+				if (other.has(value) || other.has((value as any)?.[DRAFT_STATE]?.base_ ?? value)) return false
-+			}
-+			return true
+       if (ended) {
+@@ -129,3 +145,3 @@ function compression (options) {
+       if (!stream) {
+-        return _end.call(this, chunk, encoding)
++        return _end.call(this, chunk, encoding, callback)
+       }
+@@ -137,4 +153,4 @@ function compression (options) {
+       return chunk
+-        ? stream.end(toBuffer(chunk, encoding))
+-        : stream.end()
++        ? stream.end(toBuffer(chunk, encoding), callback)
++        : stream.end(callback)
+     }
+`,
+  },
+  {
+    name: "cors-wildcard-credentials-old",
+    version: "2.8.6",
+    file: "lib/index.js",
+    line: 41,
+    project: "expressjs/cors",
+    slug: "cors-wildcard-credentials",
+    title:
+      "cors echoes a wildcard origin next to allow-credentials, so browsers reject every credentialed cross-origin request",
+    summary:
+      "With credentials enabled and origin left at its default, cors 2.8.6 answers every origin with access-control-allow-origin: * next to access-control-allow-credentials: true. The Fetch standard forbids that pair for a request sent with credentials, so the browser fails the CORS check and the page cannot read the response. No CVE covers 2.8.6.",
+    example:
+      "Mount cors({ credentials: true }) and send a GET with Origin https://evil.example. Unpatched response headers: access-control-allow-origin: *, access-control-allow-credentials: true. Patched response headers: access-control-allow-origin: https://evil.example, vary: Origin, access-control-allow-credentials: true.",
+    cause:
+      "configureOrigin checks the configured origin for the wildcard and writes a literal star without looking at options.credentials, while configureCredentials adds allow-credentials in a separate step, so the two headers never agree on whether the origin is concrete.",
+    action: "ConfigureOrigin()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "CredentialedOriginsAreExplicit",
+    property: "Always(CredentialedOriginsAreExplicit)",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ConfigureOrigin>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["object-assign@4.1.1", "vary@1.1.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ConfigureOrigin = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const CredentialedOriginsAreExplicit = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `const run = async () => {
+  const http = await import('node:http')
+  const mod = await import('./module.js')
+  const cors = mod.default || mod
+
+  const request = (corsOptions, headers) => new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      cors(corsOptions)(req, res, () => {
+        if (!res.writableEnded) {
+          res.setHeader('Content-Type', 'text/plain')
+          res.end('ok')
+        }
+      })
+    })
+    server.listen(0, () => {
+      const port = server.address().port
+      const client = http.request({ port: port, path: '/', headers: headers }, (res) => {
+        res.resume()
+        res.on('end', () => {
+          server.close()
+          resolve({ status: res.statusCode, headers: res.headers })
+        })
+      })
+      client.on('error', (err) => {
+        server.close()
+        resolve({ error: err.message })
+      })
+      client.end()
+    })
+  })
+
+  const hostile = { Origin: 'https://evil.example' }
+  const credentialed = await request({ credentials: true }, hostile)
+  const anonymous = await request({}, hostile)
+  const fixedOrigin = await request({ origin: 'https://app.example', credentials: true }, hostile)
+  const originList = await request({ origin: ['https://app.example'], credentials: true }, hostile)
+
+  const allowOrigin = credentialed.headers['access-control-allow-origin']
+  const allowCredentials = credentialed.headers['access-control-allow-credentials']
+  const leaked = allowOrigin === '*' && allowCredentials === 'true'
+  const controls = anonymous.headers['access-control-allow-origin'] === '*' &&
+    fixedOrigin.headers['access-control-allow-origin'] === 'https://app.example' &&
+    fixedOrigin.headers['access-control-allow-credentials'] === 'true' &&
+    originList.headers['access-control-allow-origin'] === undefined
+
+  console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }))
+}
+
+run()
+`,
+    patch: `diff --git a/lib/index.js b/lib/index.js
+index ad899ca..4fcb64f 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -44,4 +44,10 @@
+         key: 'Access-Control-Allow-Origin',
+-        value: '*'
++        value: options.credentials && requestOrigin ? requestOrigin : '*'
+       }]);
++      if (options.credentials) {
++        headers.push([{
++          key: 'Vary',
++          value: 'Origin'
++        }]);
++      }
+     } else if (isString(options.origin)) {
+`,
+  },
+  {
+    name: "fs-extra-symlink-copy-over-a-regular-file",
+    version: "11.4.1",
+    file: "lib/copy/copy.js",
+    line: 153,
+    project: "jprichardson/node-fs-extra",
+    slug: "fs-extra-copy-symlink",
+    title: "copying a symlink over an existing regular file throws eexist even with overwrite",
+    summary:
+      "fs-extra copy and copySync throw EEXIST whenever the source is a symbolic link and the destination is an existing regular file, because onLink calls symlink on a destination that it never unlinked. With the default overwrite the copy aborts and the destination keeps its old contents, while the file over file and link over link cases succeed. No CVE covers 11.4.1.",
+    example:
+      'const fs = require("fs-extra")\nfs.writeFileSync("out/file", "OLD")\nfs.symlinkSync("target", "src/link")\nawait fs.copy("src/link", "out/file")\n// throws EEXIST, out/file is still the old regular file',
+    cause:
+      "onLink reads the destination with readlink to learn which link it replaces. A regular file makes readlink fail with EINVAL, and the catch branch calls fs.symlink straight away, so the file is still there and symlink fails with EEXIST. The branch for a symlink destination unlinks first, and onFile unlinks before it copies a file, so only this branch skips the removal.",
+    action: "CopySymlinkOntoFile()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "DestIsSymlinkToTarget",
+    property:
+      "After copy where the source is a symlink, the destination is a symlink with the source target, whatever kind of entry the destination held before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <CopySymlinkOntoFile>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "lib/index.js",
+    dependencies: ["graceful-fs@4.2.12", "jsonfile@6.2.1", "universalify@2.0.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const CopySymlinkOntoFile = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const DestIsSymlinkToTarget = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { verify } from '/tmp/reports/entries/entry-fs-extra-copy-symlink.mjs'
+
+const local = new URL('./module.js', import.meta.url)
+const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
+console.log(JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }))
+`,
+    patch: `diff --git a/lib/copy/copy-sync.js b/lib/copy/copy-sync.js
+index 8bb1ec5..0daacb1 100644
+--- a/lib/copy/copy-sync.js
++++ b/lib/copy/copy-sync.js
+@@ -142,6 +142,14 @@ function onLink (destStat, src, dest, opts) {
+     } catch (err) {
+-      // dest exists and is a regular file or directory,
+-      // Windows may throw UNKNOWN error. If dest already exists,
+-      // fs throws error anyway, so no need to guard against it here.
+-      if (err.code === 'EINVAL' || err.code === 'UNKNOWN') return fs.symlinkSync(resolvedSrc, dest)
++      // dest exists and is not a symlink: a regular file or a directory,
++      // Windows may throw UNKNOWN error.
++      if (err.code === 'EINVAL' || err.code === 'UNKNOWN') {
++        // A link that already points at dest is already in place.
++        if (path.resolve(path.dirname(src), resolvedSrc) === path.resolve(dest)) return
++        if (opts.overwrite) {
++          fs.unlinkSync(dest)
++          return fs.symlinkSync(resolvedSrc, dest)
++        }
++        if (opts.errorOnExist) throw new Error(\`'\${dest}' already exists\`)
++        return
++      }
+       throw err
+diff --git a/lib/copy/copy.js b/lib/copy/copy.js
+index ab01a5f..78b75fe 100644
+--- a/lib/copy/copy.js
++++ b/lib/copy/copy.js
+@@ -149,6 +149,14 @@ async function onLink (destStat, src, dest, opts) {
+   } catch (e) {
+-    // dest exists and is a regular file or directory,
+-    // Windows may throw UNKNOWN error. If dest already exists,
+-    // fs throws error anyway, so no need to guard against it here.
+-    if (e.code === 'EINVAL' || e.code === 'UNKNOWN') return fs.symlink(resolvedSrc, dest)
++    // dest exists and is not a symlink: a regular file or a directory,
++    // Windows may throw UNKNOWN error.
++    if (e.code === 'EINVAL' || e.code === 'UNKNOWN') {
++      // A link that already points at dest is already in place.
++      if (path.resolve(path.dirname(src), resolvedSrc) === path.resolve(dest)) return
++      if (opts.overwrite) {
++        await fs.unlink(dest)
++        return fs.symlink(resolvedSrc, dest)
++      }
++      if (opts.errorOnExist) throw new Error(\`'\${dest}' already exists\`)
++      return
++    }
+     throw e
+`,
+  },
+  {
+    name: "hono-formdata",
+    version: "5.0.3",
+    file: "src/utils/body.ts",
+    line: 138,
+    project: "honojs/hono",
+    slug: "hono-form-data-boundary",
+    title: "hono body parsing throws when a multipart content type carries no boundary",
+    summary:
+      "c.req.parseBody() hands the body to Response.formData() for every request whose media type is multipart/form-data, and that call throws a TypeError when the parameter list has no boundary or the body ends before the closing delimiter, so the handler ends as a 500. Every other unparsable media type returns an empty record, and the client alone chooses the header, so one request with a bare multipart content type fails the route. No CVE covers 5.0.3.",
+    example:
+      "app.post('/f', async (c) => c.json(await c.req.parseBody())) answers 500 with a TypeError for Content-Type multipart/form-data and a body of a few bytes, and answers 200 with an empty record after the patch.",
+    cause:
+      "parseBody() treats multipart/form-data and application/x-www-form-urlencoded as the two form media types and awaits bufferToFormData() with no failure path, while the form data parser rejects a missing boundary and a body cut short. A missing boundary is a client error that the parser reports as an exception, and it escapes the helper the same way for every caller. Falling back to an empty FormData turns it into the empty record the helper already returns for every other unreadable body.",
+    action: "ParseBody()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "ParseBodyAlwaysReturnsData",
+    property:
+      "parseBody() returns a record for every request, including one whose content type claims a form body that cannot be read as one.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseBody>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["hono@5.0.3"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseBody = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const ParseBodyAlwaysReturnsData = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { Hono } from './module.js';
+
+const post = async (contentType, body) => {
+	const app = new Hono();
+	app.post('/f', async (c) => c.json(await c.req.parseBody()));
+	app.onError((err, c) => c.text('error', 500));
+	const response = await app.request(
+		new Request('http://localhost/f', {
+			method: 'POST',
+			headers: { 'content-type': contentType },
+			body: body
+		})
+	);
+	return { status: response.status, body: await response.text() };
+};
+
+const form = await post(
+	'multipart/form-data; boundary=b',
+	'--b\\r\\nContent-Disposition: form-data; name="a"\\r\\n\\r\\n1\\r\\n--b--\\r\\n'
+);
+const urlencoded = await post('application/x-www-form-urlencoded', 'a=1');
+const plain = await post('text/plain', 'a=1');
+const unframed = await post('multipart/form-data', 'x=1');
+
+const controls =
+	form.status === 200 &&
+	form.body === '{"a":"1"}' &&
+	urlencoded.status === 200 &&
+	urlencoded.body === '{"a":"1"}' &&
+	plain.status === 200 &&
+	plain.body === '{}';
+
+const leaked = unframed.status === 500;
+
+console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }));
+`,
+    patch: `diff --git a/src/utils/body.ts b/src/utils/body.ts
+index 94506b2b..85532ef9 100644
+--- a/src/utils/body.ts
++++ b/src/utils/body.ts
+@@ -137,3 +137,6 @@ async function parseFormData<T extends BodyData>(
+   const arrayBuffer = await (request as Request).arrayBuffer()
+-  const formDataPromise = bufferToFormData(arrayBuffer, headers.get('Content-Type') || '')
++  const formDataPromise = bufferToFormData(
++    arrayBuffer,
++    headers.get('Content-Type') || ''
++  ).catch(() => new FormData())
+   if (!isRawRequest(request)) {
+`,
+  },
+  {
+    name: "hono-redirect",
+    version: "5.0.3",
+    file: "src/context.ts",
+    line: 857,
+    project: "honojs/hono",
+    slug: "hono-redirect-location",
+    title: "hono redirect throws on a location that holds a control character",
+    summary:
+      "Context.redirect() writes the location straight into the Location header and only calls encodeURI when the string holds a character outside Latin-1, so a location with a line feed or a carriage return reaches Headers.set, which throws a TypeError and ends the request as a 500. A redirect route that forwards a query value, the shape the docs show, fails on demand for any client that appends an encoded line feed to the link. No CVE covers 5.0.3.",
+    example:
+      "app.get('/go', (c) => c.redirect(c.req.query('next') ?? '/')) answers 500 with no Location header for a request whose next value is a slash, a line feed and a b, and answers 302 with Location /a, encoded line feed, b after the patch.",
+    cause:
+      "The guard !/[^\\x00-\\xFF]/.test(locationString) asks whether every character is Latin-1 rather than whether every character is allowed in a field value. CR and LF are Latin-1, so they skip encodeURI and reach Headers.set, which validates the value and throws. Testing for control characters as well keeps the throw out of the request path.",
+    action: "Redirect()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "RedirectAlwaysSucceeds",
+    property:
+      "Every call to Context.redirect() returns a redirect response whose Location header is a valid field value, whatever the location string holds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <Redirect>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.ts",
+    dependencies: ["hono@5.0.3"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const Redirect = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const RedirectAlwaysSucceeds = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { Hono } from './module.js';
+
+const redirectTo = async (next) => {
+	const app = new Hono();
+	app.get('/go', (c) => c.redirect(c.req.query('next') ?? '/'));
+	app.onError((err, c) => c.text('error', 500));
+	const response = await app.request('http://localhost/go?next=' + encodeURIComponent(next));
+	return { status: response.status, location: response.headers.get('location') };
+};
+
+const plain = await redirectTo('/a');
+const multibyte = await redirectTo('/\\u3042');
+const carrier = await redirectTo('//evil.example');
+const hostile = await redirectTo('/a\\nb');
+
+const controls =
+	plain.status === 302 &&
+	plain.location === '/a' &&
+	multibyte.status === 302 &&
+	multibyte.location === '/%E3%81%82' &&
+	carrier.status === 302 &&
+	carrier.location === '//evil.example';
+
+const leaked = hostile.status === 500;
+
+console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }));
+`,
+    patch: `diff --git a/src/context.ts b/src/context.ts
+index 055f1889..af889e2e 100644
+--- a/src/context.ts
++++ b/src/context.ts
+@@ -854,5 +854,7 @@ export class Context<
+         'Location',
+-        // Multibytes should be encoded
++        // Multibytes and control characters should be encoded
+         // eslint-disable-next-line no-control-regex
+-        !/[^\\x00-\\xFF]/.test(locationString) ? locationString : encodeURI(locationString)
++        !/[^\\x00-\\xFF]|[\\x00-\\x1F\\x7F]/.test(locationString)
++          ? locationString
++          : encodeURI(locationString)
+       )
+`,
+  },
+  {
+    name: "http-errors-nan-status-old",
+    version: "2.0.1",
+    file: "index.js",
+    line: 76,
+    project: "jshttp/http-errors",
+    slug: "http-errors-nan-status",
+    title: "http-errors keeps a nan status, so the error cannot be written as a response",
+    summary:
+      "http-errors 2.0.1 lets a NaN status through the guard that is meant to replace an unusable status with 500, so the returned error carries status and statusCode NaN with an empty message. Handing that status to a response makes node throw ERR_HTTP_INVALID_STATUS_CODE from writeHead, so a status taken from request input becomes a failed response instead of a 500. No CVE covers 2.0.1.",
+    example:
+      "const err = createError(Number('not-a-number')); res.statusCode = err.status; res.writeHead(err.status) leaves status NaN with message \"\" and throws ERR_HTTP_INVALID_STATUS_CODE. Patched: status 500 and writeHead succeeds.",
+    cause:
+      "The normalizing guard rejects a non-number, and then rejects an unknown code only when it falls outside 400 to 599, so NaN survives because both bounds compare false against it and it is never the first branch.",
+    action: "ParseStatus()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "EveryStatusIsWritable",
+    property: "Always(EveryStatusIsWritable)",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <ParseStatus>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "index.js",
+    dependencies: [
+      "depd@2.0.0",
+      "inherits@2.0.4",
+      "setprototypeof@1.2.0",
+      "statuses@2.0.2",
+      "toidentifier@1.0.1",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const ParseStatus = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const EveryStatusIsWritable = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `const run = async () => {
+  const http = await import('node:http')
+  const mod = await import('./module.js')
+  const createError = mod.default || mod
+
+  const writable = (status) => {
+    const res = new http.ServerResponse({ method: 'GET' })
+    res.statusCode = status
+    try {
+      res.writeHead(status)
+      return true
+    } catch (err) {
+      return err.code !== 'ERR_HTTP_INVALID_STATUS_CODE'
+    }
+  }
+
+  const fromInput = createError(Number('not-a-number'))
+  const found = createError(404)
+  const asString = createError('404')
+  const clientErrorRange = createError(599)
+
+  const leaked = !writable(fromInput.status) || fromInput.message === ''
+  const controls = found.status === 404 && writable(found.status) &&
+    asString.status === 500 && clientErrorRange.status === 599
+
+  console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }))
+}
+
+run()
+`,
+    patch: `diff --git a/index.js b/index.js
+index 82271f6..ee4d5fe 100644
+--- a/index.js
++++ b/index.js
+@@ -75,3 +75,3 @@ function createError () {
+ 
+-  if (typeof status !== 'number' ||
++  if (typeof status !== 'number' || Number.isNaN(status) ||
+     (!statuses.message[status] && (status < 400 || status >= 600))) {
+`,
+  },
+  {
+    name: "marked-stack-overflow-on-a-nested-block-quote",
+    version: "18.4.2",
+    file: "src/Lexer.ts",
+    line: 130,
+    project: "markedjs/marked",
+    slug: "marked-blockquote-stack-overflow",
+    title: "a deeply nested block quote overflows the stack while it is lexed",
+    summary:
+      "The block quote tokenizer lexes the quoted text with a nested call into the block lexer, which dispatches back into the tokenizer when that text starts with another marker, so each level of nesting adds stack frames with no depth counter anywhere. A line of nested quote markers exhausts the stack and marked.parse throws RangeError instead of returning HTML, and the depth at which that happens moves between about 1900 and 2000 levels from one process to the next, so a document that renders once can fail on the next run. No CVE covers 18.4.2.",
+    example:
+      "marked.parse('>'.repeat(5000) + ' a') throws 'RangeError: Maximum call stack size exceeded' and returns no HTML, and answers 512 nested block quotes followed by the remaining markers as text after the patch, while 300 nested quotes render exactly as before.",
+    cause:
+      "Tokenizer.blockquote calls this.lexer.blockTokens for the quoted text, and blockTokens reaches blockquote again for the next marker, so the call stack grows with the nesting of the document; the parser then walks the same tree with its own recursion. Nothing counts the depth, so the only limit is the size of the stack. 18.4.2 is the latest published release, and the one advisory that covers a similar recursion, GHSA-6v9c-7cg6-27q7, is fixed in 18.0.2 and concerns a vertical tab, not nesting.",
+    action: "LexBlockQuote()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "LexingDoesNotOverflow",
+    property:
+      "Lexing any document returns tokens instead of throwing, whatever its nesting depth, and every document nested less than the limit lexes exactly as it did before.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <LexBlockQuote>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/marked.ts",
+    dependencies: ["marked@18.4.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const LexBlockQuote = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const LexingDoesNotOverflow = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { verify } from '/tmp/reports/entries/entry-marked-blockquote-stack-overflow.mjs'
+
+const local = new URL('./module.js', import.meta.url)
+const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
+console.log(JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }))
+`,
+    patch: `diff --git a/src/Lexer.ts b/src/Lexer.ts
+index d812cd5..58aa3fc 100644
+--- a/src/Lexer.ts
++++ b/src/Lexer.ts
+@@ -7,2 +7,4 @@ import type { MarkedOptions } from './MarkedOptions.ts';
+ 
++const maxNesting = 512;
++
+ /**
+@@ -27,2 +29,4 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+     inBlockquote: boolean;
++    /** block nesting depth, so a deeply nested document cannot exhaust the stack */
++    nesting: number;
+     /** the last block token lexed in the current block run, so a tokenizer can check the token before it */
+@@ -52,2 +56,3 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+       inBlockquote: false,
++      nesting: 0,
+     };
+@@ -131,2 +136,9 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+     this.tokenizer.lexer = this;
++    if (this.state.nesting++ >= maxNesting) {
++      // past the limit a block quote or list item is read as text, which bounds
++      // the recursion of the lexer and of the parser that walks the same tree
++      this.state.nesting--;
++      tokens.push({ type: 'text', raw: src, text: src, tokens: this.inline(src) });
++      return tokens;
++    }
+     // list items and block quotes lex their contents with a nested call, so
+@@ -328,2 +340,3 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+ 
++    this.state.nesting--;
+     this.state.top = true;
+`,
+  },
+  {
+    name: "pg-pool-end-drops-waiters",
+    version: "3.14.0",
+    file: "packages/pg-pool/index.js",
+    line: 144,
+    project: "brianc/node-postgres",
+    slug: "pg-pool-end-drops-waiters",
+    title: "pool end abandons the requests that are waiting for a client",
+    summary:
+      "pg-pool 3.14.0 closes the idle clients and returns from its ending branch without touching the pending queue, so a request that is waiting for a free client is neither run nor called back. Its promise never settles while end() reports success, which turns a query queued at shutdown into a silently lost request, and a process that awaits it hangs. No CVE covers pg-pool 3.14.0.",
+    example:
+      "node ev-pg-pool-end.cjs    (pool of one client, the client is busy, two queries wait)\nwaiting before end: 2\nend resolved, waiting now: 2\nevents: [ 'query select 1', 'first settled' ]",
+    cause:
+      "Pool._pulseQueue tests this.ending first and returns at line 144 after closing the idle clients, before a pending item is shifted; only connect() rejects the callers that arrive after end(), so the requests queued before end() stay in _pendingQueue for ever and their callbacks are never called. The fix calls every pending item back with the same error that connect() gives after end.",
+    action: "End()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "EveryRequestAnswered",
+    property:
+      "every request handed to the pool is answered, with a result or with an error, before end() resolves",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <End>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/pg-pool/index.js",
+    dependencies: ["pg@8.23.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const End = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const EveryRequestAnswered = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `async function main() {
+  const mod = await import('./module.js')
+  const ns = mod && mod.default ? mod.default : mod
+  const Pool = typeof ns === 'function' ? ns : ns.Pool
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const events = []
+  class FakeClient {
+    constructor() {
+      this._queryable = true
+      this._ending = false
+    }
+    connect(callback) {
+      setTimeout(callback, 0)
+    }
+    query(text, values, callback) {
+      events.push('start ' + text)
+      setTimeout(() => callback(null, { rows: [], command: 'SELECT' }), 40)
+    }
+    end(callback) {
+      this._ending = true
+      if (callback) setTimeout(callback, 0)
+    }
+    on() {
+      return this
+    }
+    once() {
+      return this
+    }
+    removeListener() {
+      return this
+    }
+    ref() {}
+    unref() {}
+  }
+  const settle = (promise, record) => {
+    record.state = 'pending'
+    promise.then(
+      () => {
+        record.state = 'resolved'
+      },
+      () => {
+        record.state = 'rejected'
+      }
+    )
+  }
+  const pool = new Pool({ max: 1, Client: FakeClient, idleTimeoutMillis: 60000 })
+  const first = { state: 'pending' }
+  settle(pool.query('select 1'), first)
+  await delay(20)
+  const second = { state: 'pending' }
+  settle(pool.query('select 2'), second)
+  await delay(10)
+  const queued = pool.waitingCount
+  const ending = pool.end().then(
+    () => 'resolved',
+    () => 'rejected'
+  )
+  const endState = await ending
+  await delay(200)
+  const leaked = queued === 1 && endState === 'resolved' && second.state === 'pending'
+  const fixed = queued === 1 && endState === 'resolved' && second.state === 'rejected'
+  const soloPool = new Pool({ max: 1, Client: FakeClient, idleTimeoutMillis: 60000 })
+  const solo = { state: 'pending' }
+  settle(soloPool.query('select 3'), solo)
+  await delay(80)
+  const soloEnd = await soloPool.end().then(
+    () => 'resolved',
+    () => 'rejected'
+  )
+  await delay(100)
+  const emptied = new Pool({ max: 1, Client: FakeClient, idleTimeoutMillis: 60000 })
+  const emptyEnd = await emptied.end().then(
+    () => 'resolved',
+    () => 'rejected'
+  )
+  const controls =
+    events.indexOf('start select 1') === 0 &&
+    events.indexOf('start select 2') === -1 &&
+    first.state === 'resolved' &&
+    solo.state === 'resolved' &&
+    soloEnd === 'resolved' &&
+    emptyEnd === 'resolved'
+  console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }))
+}
+main()
+`,
+    patch: `diff --git a/packages/pg-pool/index.js b/packages/pg-pool/index.js
+index ab514fa..0b69dc5 100644
+--- a/packages/pg-pool/index.js
++++ b/packages/pg-pool/index.js
+@@ -139,2 +139,7 @@ class Pool extends EventEmitter {
+       }
++      const pending = this._pendingQueue
++      this._pendingQueue = []
++      for (const pendingItem of pending) {
++        pendingItem.callback(new Error('Cannot use a pool after calling end on the pool'), undefined, NOOP)
++      }
+       if (!this._clients.length) {
+`,
+  },
+  {
+    name: "pg-statement-name-prototype",
+    version: "8.23.1",
+    file: "packages/pg/lib/connection.js",
+    line: 26,
+    project: "brianc/node-postgres",
+    slug: "pg-statement-name-prototype",
+    title: "a prepared statement named after an object prototype key is rejected",
+    summary:
+      'pg 8.23.1 keeps prepared statement names in two plain objects, so a lookup for a name such as constructor or toString finds Object.prototype instead of the client table. The first query that uses such a name is refused with "Prepared statements must be unique" before a parse message is sent, so a caller that builds the statement name from input loses that query. No CVE covers pg 8.23.1.',
+    example:
+      'node ev-pg-statement.cjs        (PostgreSQL 15.20, a fresh client for each name)\nname "plain_stmt" text "select 1" first use -> rows [{"v":1}], parse sent\nname "plain_stmt" text "select 1" -> rows [{"v":1}]\nname "plain_stmt" text "select 1" second use of the same client -> rows [{"v":1}], no parse sent\nname "constructor" text "select 1" -> ERROR Prepared statements must be unique - \'constructor\' was used for a different statement\nname "toString" text "select 1" -> ERROR Prepared statements must be unique - \'toString\' was used for a different statement\nname "valueOf" text "select 1" -> ERROR Prepared statements must be unique - \'valueOf\' was used for a different statement\nname "hasOwnProperty" text "select 1" -> ERROR Prepared statements must be unique - \'hasOwnProperty\' was used for a different statement\nname "__proto__" text "select 1" -> ERROR Prepared statements must be unique - \'__proto__\' was used for a different statement',
+    cause:
+      "lib/connection.js line 26 and line 27 create parsedStatements and submittedNamedStatements as {}, and lib/query.js reads them with a plain property lookup at line 156 and line 188 and writes submittedNamedStatements at line 222. Object.prototype holds a defined value for constructor, toString, valueOf, hasOwnProperty and __proto__, so submit() compares the statement text against that inherited function and refuses, and hasBeenParsed() then reports a statement as parsed that was never sent. The native client keeps the same table in lib/native/client.js line 61.",
+    action: "Prepare()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "EveryRequestPrepared",
+    property:
+      "a request for a named prepared statement reaches the server on its first use, whatever its name, and is not re-parsed on later uses",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <Prepare>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "packages/pg/lib/client.js",
+    dependencies: [
+      "pg-cloudflare@1.2.7",
+      "pg-connection-string@2.14.1",
+      "pg-protocol@1.16.1",
+      "pg-types@2.2.0",
+      "pgpass@1.0.5",
+    ],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const Prepare = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const EveryRequestPrepared = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `async function main() {
+  const mod = await import('./module.js')
+  const ns = mod && mod.default ? mod.default : mod
+  const Client = typeof ns === 'function' ? ns : ns.Client
+  const Query = Client.Query
+  const makeStream = () => {
+    return { writable: true, on() {}, once() {}, removeListener() {}, write() {}, setNoDelay() {}, ref() {}, unref() {} }
+  }
+  const connect = () => {
+    const client = new Client({ stream: makeStream() })
+    const connection = client.connection
+    const methods = ['parse', 'bind', 'describe', 'execute', 'sync', 'flush', 'query']
+    for (const method of methods) {
+      connection[method] = function (arg) {
+        sent.push(method)
+      }
+    }
+    var sent = []
+    const run = (name, text) => {
+      sent = []
+      const query = new Query({ name: name, text: text })
+      const error = query.submit(connection)
+      return { error: error ? String(error.message) : null, sent: sent.slice() }
+    }
+    return run
+  }
+  const run = connect()
+  const hostile = run('toString', 'select 1')
+  const leaked = hostile.error !== null && hostile.sent.length === 0
+  const fixed = hostile.error === null && hostile.sent[0] === 'parse'
+  const plain = run('statement_one', 'select 1')
+  const repeat = run('statement_one', 'select 1')
+  const hyphen = run('user-lookup', 'select 2')
+  const controls =
+    plain.error === null &&
+    plain.sent[0] === 'parse' &&
+    plain.sent.indexOf('bind') > 0 &&
+    repeat.error === null &&
+    repeat.sent[0] === 'bind' &&
+    repeat.sent.indexOf('parse') === -1 &&
+    hyphen.error === null &&
+    hyphen.sent[0] === 'parse'
+  console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }))
+}
+main()
+`,
+    patch: `diff --git a/packages/pg/lib/connection.js b/packages/pg/lib/connection.js
+index 85f3113..a6313a5 100644
+--- a/packages/pg/lib/connection.js
++++ b/packages/pg/lib/connection.js
+@@ -25,4 +25,4 @@ class Connection extends EventEmitter {
+     this._keepAliveInitialDelayMillis = config.keepAliveInitialDelayMillis
+-    this.parsedStatements = {}
+-    this.submittedNamedStatements = {}
++    this.parsedStatements = Object.create(null)
++    this.submittedNamedStatements = Object.create(null)
+     this.ssl = config.ssl || false
+diff --git a/packages/pg/lib/native/client.js b/packages/pg/lib/native/client.js
+index 9ec3c8c..d703e4e 100644
+--- a/packages/pg/lib/native/client.js
++++ b/packages/pg/lib/native/client.js
+@@ -60,3 +60,3 @@ const Client = (module.exports = function (config) {
+   // a hash to hold named queries
+-  this.namedQueries = {}
++  this.namedQueries = Object.create(null)
+ })
+`,
+  },
+  {
+    name: "postcss-selector-parser-unclosed-pseudo-crash",
+    version: "7.2.1",
+    file: "src/parser.js",
+    line: 888,
+    project: "postcss/postcss-selector-parser",
+    slug: "postcss-selector-parser-unclosed-pseudo-crash",
+    title: "postcss-selector-parser crashes on an unclosed pseudo class",
+    summary:
+      "Parsing a selector that ends right after the opening parenthesis of a pseudo class, the shape an editor or a JIT build holds while a user is still typing, makes Parser#parentheses read this.tokens[this.position] after it has consumed the parenthesis, and that entry is undefined at end of input. tokenStart then reads a field of undefined and the parser throws TypeError: Cannot read properties of undefined (reading '1') instead of its own Expected a closing parenthesis error, which the same method raises for every other unclosed parenthesis. No CVE covers 7.2.1.",
+    example:
+      "parser().processSync(':not(') answers TypeError: Cannot read properties of undefined (reading '1'), while parser().processSync(':not(a') answers Error: Expected a closing parenthesis. and parser().processSync(':not(a)') returns the selector unchanged. The patched build answers Error: Expected a closing parenthesis. for both truncated inputs and keeps the closed selectors, the attribute selectors and the nth-child selectors byte for byte.",
+    cause:
+      "Parser#parentheses increments this.position past the opening parenthesis and then builds the empty child selector from this.tokens[this.position] without checking that the token stream still has an entry, so tokenStart(undefined) reads FIELDS.START_LINE and throws before the function reaches the unbalanced check at its end, which already falls back to the opening token and raises the proper error.",
+    action: "PatchParenthesisGuard()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "RaisedExpectedError",
+    property:
+      "Every unclosed pseudo class is rejected with the parser error for a missing closing parenthesis, so a caller of processSync sees the library error and never a TypeError.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <PatchParenthesisGuard>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "src/index.js",
+    dependencies: ["postcss-selector-parser@7.2.1", "util-deprecate@1.0.2"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const PatchParenthesisGuard = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const RaisedExpectedError = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import parser from './module.js';
+
+function processSelector(selector) {
+  try {
+    return { ok: true, css: parser().processSync(selector), type: 'none', message: 'none' };
+  } catch (error) {
+    return { ok: false, css: undefined, type: error.constructor.name, message: error.message };
+  }
+}
+
+const truncated = processSelector(':not(');
+const leaked = truncated.ok === false && truncated.type === 'TypeError';
+const fixed = truncated.ok === false && truncated.message === 'Expected a closing parenthesis.';
+const closed = processSelector(':not(a');
+const controls =
+  processSelector('.a > .b').css === '.a > .b' &&
+  processSelector(':is(.a, .b)').css === ':is(.a, .b)' &&
+  processSelector('[a="b" i]').css === '[a="b" i]' &&
+  processSelector(':nth-child(2n+1)').css === ':nth-child(2n+1)' &&
+  processSelector(':not(.a, .b)').css === ':not(.a, .b)' &&
+  closed.ok === false &&
+  closed.type === 'Error' &&
+  closed.message === 'Expected a closing parenthesis.';
+
+console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }));
+`,
+    patch: `diff --git a/src/parser.js b/src/parser.js
+index bac81a4..304cb1e 100644
+--- a/src/parser.js
++++ b/src/parser.js
+@@ -886,5 +886,6 @@ export default class Parser {
+     if (last && last.type === types.PSEUDO) {
++      const nextToken = this.tokens[this.position] || openingToken;
+       const selector = new Selector({
+-        source: { start: tokenStart(this.tokens[this.position]) },
+-        sourceIndex: this.tokens[this.position][TOKEN.START_POS],
++        source: { start: tokenStart(nextToken) },
++        sourceIndex: nextToken[TOKEN.START_POS],
+       });
+`,
+  },
+  {
+    name: "punycode-codepoint",
+    version: "2.3.1",
+    file: "punycode.js",
+    line: 280,
+    project: "mathiasbynens/punycode.js",
+    slug: "punycode-codepoint-range",
+    title:
+      "punycode accepts a code point above the last unicode code point and throws an internal error",
+    summary:
+      "decode checks its arithmetic against maxInt, 2^31-1, and never against the last Unicode code point, so a short hostile label drives n to 2224539 and String.fromCodePoint throws RangeError: Invalid code point 2224539 from inside the library. That message comes from V8, not from the three errors punycode raises, so a caller that maps the library errors cannot classify it. No CVE covers 2.3.1.",
+    example:
+      "node -e \"const p=require('/tmp/reports/punycode-codepoint-range/module.js'); p.decode('v392p')\" throws RangeError: Invalid code point 2224539; the patched module throws RangeError: Invalid input, the error the library raises for every other label it rejects.",
+    cause:
+      "The overflow guard before n += floor(i / out) compares against maxInt, so the accumulated code point only has to fit in a 32 bit integer. Nothing checks the result against 0x10FFFF before the whole output array is spread into String.fromCodePoint, which validates each argument and throws its own RangeError.",
+    action: "AcceptNonCodePoint()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "CodePointInRange",
+    property:
+      "decode returns a string of Unicode code points or raises one of the errors in the library error table.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <AcceptNonCodePoint>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "punycode.js",
+    dependencies: ["punycode@2.3.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const AcceptNonCodePoint = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const CodePointInRange = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import punycode from './module.js';
+
+const throwsInvalidInput = (label) => {
+	try {
+		punycode.decode(label);
+		return false;
+	} catch (error) {
+		return error.message === 'Invalid input';
+	}
+};
+
+const controls =
+	punycode.decode('bcher-kva') === 'b\\u00fccher' &&
+	punycode.encode('b\\u00fccher') === 'bcher-kva' &&
+	punycode.toUnicode('xn--bcher-kva.com') === 'b\\u00fccher.com' &&
+	throwsInvalidInput('zzzzzzzzz') === true;
+
+const leaked = throwsInvalidInput('v392p') === false;
+
+console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }));
+`,
+    patch: `diff --git a/punycode.js b/punycode.js
+index a1ef251..3fcf61a 100644
+--- a/punycode.js
++++ b/punycode.js
+@@ -272,2 +272,5 @@ const decode = function(input) {
+ 		n += floor(i / out);
++		if (n > 0x10FFFF) {
++			error('invalid-input');
 +		}
+ 		i %= out;
+`,
+  },
+  {
+    name: "punycode-mailbox",
+    version: "2.3.1",
+    file: "punycode.js",
+    line: 73,
+    project: "mathiasbynens/punycode.js",
+    slug: "punycode-mailbox-truncation",
+    title: "punycode drops the domain of a mailbox whose local part contains an at sign",
+    summary:
+      "mapDomain splits an address on every at sign and re-encodes only parts[1], so a mailbox whose quoted local part contains an at sign loses its domain and toASCII returns the local part alone. The domain is the text after the last at sign, which mapDomain never looks at. No CVE covers 2.3.1.",
+    example:
+      'node -e "const p=require(\'/tmp/reports/punycode-mailbox-truncation/module.js\'); console.log(JSON.stringify(p.toASCII(\'\\"a@b\\"@bücher.com\')))" prints "\\"a@b\\""; the patched module prints "\\"a@b\\"@xn--bcher-kva.com".',
+    cause:
+      "mapDomain calls domain.split('@'), rebuilds result as parts[0] + '@' and sets domain = parts[1]. Every later segment is discarded, and the text that gets encoded is the second segment rather than the substring after the last at sign.",
+    action: "DropMailbox()",
+    observation: "leaked",
+    actual: true,
+    expected: false,
+    invariant: "MailboxPreserved",
+    property:
+      "toASCII and toUnicode keep every character of the address and transcode only the label bytes.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE
+
+State 2: <DropMailbox>
+/\ tested = TRUE
+/\ leaked = TRUE
+/\ fixed = FALSE
+/\ controls = TRUE`,
+    states: 2,
+    bundle: "node",
+    entry: "punycode.js",
+    dependencies: ["punycode@2.3.1"],
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let leaked = true;
+let fixed = false;
+let controls = true;
+
+export const DropMailbox = () => {
+  tested = true;
+  leaked = outputs.leaked === true;
+  fixed = outputs.fixed === true;
+  controls = outputs.controls === true;
+};
+
+export const MailboxPreserved = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import punycode from './module.js';
+
+const controls =
+	punycode.toASCII('user@b\\u00fccher.com') === 'user@xn--bcher-kva.com' &&
+	punycode.toASCII('b\\u00fccher.com') === 'xn--bcher-kva.com' &&
+	punycode.toUnicode('xn--bcher-kva.com') === 'b\\u00fccher.com' &&
+	punycode.decode(punycode.encode('"a@b"')) === '"a@b"';
+
+const leaked =
+	punycode.toASCII('"a@b"@b\\u00fccher.com') !== '"a@b"@xn--bcher-kva.com' ||
+	punycode.toUnicode('"a@b"@xn--bcher-kva.com') !== '"a@b"@b\\u00fccher.com';
+
+console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }));
+`,
+    patch: `diff --git a/punycode.js b/punycode.js
+index a1ef251..4459c7f 100644
+--- a/punycode.js
++++ b/punycode.js
+@@ -72,9 +72,9 @@ function map(array, callback) {
+ function mapDomain(domain, callback) {
+-	const parts = domain.split('@');
++	const lastAt = domain.lastIndexOf('@');
+ 	let result = '';
+-	if (parts.length > 1) {
++	if (lastAt !== -1) {
+ 		// In email addresses, only the domain name should be punycoded. Leave
+-		// the local part (i.e. everything up to \`@\`) intact.
+-		result = parts[0] + '@';
+-		domain = parts[1];
++		// the local part (i.e. everything up to the last \`@\`) intact.
++		result = domain.slice(0, lastAt + 1);
++		domain = domain.slice(lastAt + 1);
  	}
 `,
   },
   {
-    name: "immer-payload-old",
-    version: "11.2.14",
-    file: "src/core/finalize.ts",
-    line: 111,
-    project: "immer",
-    slug: "immer-discarded-payload-freeze",
-    title: "a caller object the recipe discards stays frozen",
+    name: "punycode-uppercase",
+    version: "2.3.1",
+    file: "punycode.js",
+    line: 17,
+    project: "mathiasbynens/punycode.js",
+    slug: "punycode-uppercase-ace",
+    title: "punycode returns an ace label unchanged when its xn-- prefix is uppercase",
     summary:
-      "the finalization pass freezes the copy of every draft a recipe modified, even when the finished recipe no longer references that draft, so an object the caller assigned into a child draft that the recipe then deleted stays frozen after the call returns. The caller's next write throws in strict mode or is dropped, although the result contains no reference to the object. No CVE covers 11.2.14.",
+      "toUnicode tests the label with the case sensitive pattern /^xn--/ before decoding, so a label whose prefix is written XN-- or Xn-- is handed back as ASCII instead of being decoded, even though the decoder it would call lowercases its input and accepts uppercase digits. A caller that converts a host for display or for comparison sees the punycode form while the lowercase spelling of the same host converts. No CVE covers 2.3.1.",
     example:
-      "the record assigns a payload into a child draft, deletes the child, and tries to write to the payload, then keeps a payload as a control and repeats the discarded case with auto freezing off. On 11.2.14 the discarded payload is frozen and refuses the write; with the record's patch it stays writable, and the kept and unfrozen controls keep their results.",
+      'node -e "const p=require(\'/tmp/reports/punycode-uppercase-ace/module.js\'); console.log(JSON.stringify(p.toUnicode(\'XN--BCHER-KVA.com\')))" prints "XN--BCHER-KVA.com"; the patched module prints "bücher.com", the value the lowercase spelling already produces.',
     cause:
-      "the pass walks every modified draft copy, including drafts finalization detached from the result, while auto freezing is documented as a side effect for objects that end up in the produced value. The patch freezes the result itself, which reaches only the values it holds.",
-    action: "ProbeDiscardedPayload()",
+      "regexPunycode = /^xn--/ is matched against the raw label, and toUnicode calls decode only when that test passes. decode itself is case insensitive because toUnicode lowercases the remainder first, so the prefix test is the only place that treats case as significant.",
+    action: "SkipLabel()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "freezesOnlyResultPayloads",
+    invariant: "AddressDecoded",
     property:
-      "the record runs three produce calls, and `freezesOnlyResultPayloads` requires the discarded payload to stay writable while the kept payload stays frozen and the auto freezing off case stays unfrozen.",
+      "toUnicode returns the Unicode form of every label that carries the ACE prefix, whatever its case.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE
 
-State 2: <ProbeDiscardedPayload>
+State 2: <SkipLabel>
 /\ tested = TRUE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE`,
     states: 2,
     bundle: "node",
-    entry: "src/immer.ts",
+    entry: "punycode.js",
+    dependencies: ["punycode@2.3.1"],
     model: `import { outputs } from "./outputs.ts";
 
 let tested = false;
@@ -296341,102 +297823,78 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const ProbeDiscardedPayload = () => {
+export const SkipLabel = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const freezesOnlyResultPayloads = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { produce, setAutoFreeze } = loaded;
+export const AddressDecoded = () =>
+  !tested || (!leaked && fixed && controls);
+`,
+    record: `import punycode from './module.js';
 
-const discarded = { value: 1 };
-const next = produce({ child: {} }, (draft) => {
-  draft.child.payload = discarded;
-  delete draft.child;
-});
-
-const keptPayload = { value: 1 };
-const kept = produce({ child: {} }, (draft) => {
-  draft.child.payload = keptPayload;
-});
-
-setAutoFreeze(false);
-const unfrozenCase = { value: 1 };
-produce({ child: {} }, (draft) => {
-  draft.child.payload = unfrozenCase;
-  delete draft.child;
-});
-setAutoFreeze(true);
-
-let isWritable = false;
-try {
-  discarded.value = 2;
-  isWritable = discarded.value === 2;
-} catch (error) {
-  isWritable = false;
-}
-
-const leaked = Object.isFrozen(discarded) === true && isWritable === false;
-const fixed = Object.isFrozen(discarded) === false && isWritable === true;
 const controls =
-  JSON.stringify(next) === "{}" &&
-  kept.child.payload === keptPayload &&
-  Object.isFrozen(kept.child.payload) === true &&
-  Object.isFrozen(unfrozenCase) === false;
+	punycode.toUnicode('xn--bcher-kva.com') === 'b\\u00fccher.com' &&
+	punycode.toUnicode('xn--BCHER-KVA.com') === 'b\\u00fccher.com' &&
+	punycode.decode('BCHER-KVA') === 'B\\u00fcCHER' &&
+	punycode.toASCII('b\\u00fccher.com') === 'xn--bcher-kva.com' &&
+	punycode.toUnicode('example.com') === 'example.com';
 
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
+const leaked =
+	punycode.toUnicode('XN--BCHER-KVA.com') !== 'b\\u00fccher.com' ||
+	punycode.toUnicode('Xn--bcher-kva.com') !== 'b\\u00fccher.com';
+
+console.log(JSON.stringify({ leaked: leaked, fixed: !leaked, controls: controls }));
 `,
-    patch: `diff --git a/src/core/finalize.ts b/src/core/finalize.ts
-index bf225a9..28c4ee0 100644
---- a/src/core/finalize.ts
-+++ b/src/core/finalize.ts
-@@ -55,3 +55,2 @@ export function processResult(result: any, scope: ImmerScope) {
- 	if (shouldAutoFreeze(scope)) {
--		freezeDraftCopies(scope)
- 		freeze(result, true)
+    patch: `diff --git a/punycode.js b/punycode.js
+index a1ef251..b23540d 100644
+--- a/punycode.js
++++ b/punycode.js
+@@ -16,3 +16,3 @@ const delimiter = '-'; // '\\x2D'
+ /** Regular expressions */
+-const regexPunycode = /^xn--/;
++const regexPunycode = /^xn--/i;
+ const regexNonASCII = /[^\\0-\\x7F]/; // Note: U+007F DEL is excluded too.
 `,
   },
   {
-    name: "json2csv-quoted-old",
-    version: "5.6.0",
-    file: "src/csv2json.ts",
-    line: 169,
-    project: "json-2-csv",
-    slug: "json-2-csv-quoted-comma",
-    title: "a quoted last field that ends with the delimiter is cut short",
+    name: "remarkable-nested-brackets-rescanned-per-label",
+    version: "2.0.1",
+    file: "lib/helpers/parse_link_label.js",
+    line: 33,
+    project: "jonschlinkert/remarkable",
+    slug: "remarkable-nested-label-rescan",
+    title: "every nested bracket rescans the rest of the document for its label",
     summary:
-      "a last column value written as a quoted string ending in the delimiter is read back without its closing quote, and a value that is only the delimiter is read back empty. The other columns and every following record still parse, so the wrong value reaches the caller with no error, and the document this library wrote itself does not survive a round trip. No CVE covers 5.6.0.",
+      "parseLinkLabel walks forward from an opening bracket to its closing bracket, calling the inline skip for every character, and nested brackets mean the scan for each of them runs to the end of the document, so rendering costs time quadratic in the input. A single line of 40000 nested brackets, 64 kB, takes 2.2 s of CPU and every doubling of the input quadruples that, while markdown-it renders the same line in 20 ms and produces the same text. No CVE covers 2.0.1.",
     example:
-      "the record reads back a document whose last field is a quoted value ending in a comma, then two ordinary records. On 5.6.0 the quoted value loses its tail; with the record's patch it round trips, and the ordinary records keep their values.",
+      "new Remarkable().render('['.repeat(20000) + 'a' + ']'.repeat(20000)) answers '<p>' plus the input plus '</p>' after 2.2 s, and the same text after 9 ms once the patch bounds the nesting, so the patch changes speed and not output.",
     cause:
-      "the branch for a quoted field that starts after the delimiter and ends at the line end also runs for a field that is closing, because it never checks whether the scan is already inside a wrapped field. The patch requires the scan to be outside one.",
-    action: "ReadQuotedComma()",
+      "The helper counts nesting as it scans but never limits it, and the labelUnmatchedScopes shortcut it keeps for unclosed brackets never fires here because each nested bracket does find a closing bracket, so no scan is ever skipped. Bounding the nesting bounds the characters one bracket can scan, since a label nested deeper than the limit is not a link label. 2.0.1 is the last published release, so the scan is unchanged upstream.",
+    action: "ScanLinkLabel()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "keepsQuotedComma",
+    invariant: "LabelScanBoundsWork",
     property:
-      "the record parses two documents, and `keepsQuotedComma` requires the quoted trailing delimiter to round trip while the plain records keep their values.",
+      "The characters a document makes the label scanner read stay within a constant multiple of its length, so the time a render takes grows with the input and not with its square.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE
 
-State 2: <ReadQuotedComma>
+State 2: <ScanLinkLabel>
 /\ tested = TRUE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE`,
     states: 2,
     bundle: "node",
-    entry: "src/converter.ts",
-    dependencies: ["deeks@3.2.1", "doc-path@4.1.4"],
+    entry: "lib/index.js",
+    dependencies: ["remarkable@2.0.1"],
     model: `import { outputs } from "./outputs.ts";
 
 let tested = false;
@@ -296444,74 +297902,77 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const ReadQuotedComma = () => {
+export const ScanLinkLabel = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const keepsQuotedComma = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { csv2json } = loaded;
-
-const doc = 'id,note\\n1,"x,"\\n2,"y"';
-const rows = csv2json(doc);
-const isCorrect = rows.length === 2 && rows[0].note === "x," && rows[1].note === "y";
-const controlRows = csv2json("id,note\\n1,x\\n2,y");
-const controls = controlRows.length === 2 && controlRows[0].note === "x" && controlRows[1].note === "y";
-
-console.log(JSON.stringify({ leaked: !isCorrect, fixed: isCorrect, controls }));
-process.exit(0);
+export const LabelScanBoundsWork = () =>
+  !tested || (!leaked && fixed && controls);
 `,
-    patch: `diff --git a/src/csv2json.ts b/src/csv2json.ts
-index 99976cc..5c89323 100644
---- a/src/csv2json.ts
-+++ b/src/csv2json.ts
-@@ -168,3 +168,3 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
-                 }
--            } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap && charAfter === options.delimiter.eol) {
-+            } else if (charBefore === options.delimiter.field && character === options.delimiter.wrap && charAfter === options.delimiter.eol && !stateVariables.insideWrapDelimiter) {
-                 // We reached the start of a wrapped new field that begins with an EOL delimiter
+    record: `import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { verify } from '/tmp/reports/entries/entry-remarkable-nested-label-rescan.mjs'
+
+const local = new URL('./module.js', import.meta.url)
+const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
+console.log(JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }))
+`,
+    patch: `diff --git a/lib/helpers/parse_link_label.js b/lib/helpers/parse_link_label.js
+index 6a74d96..b87a3ed 100644
+--- a/lib/helpers/parse_link_label.js
++++ b/lib/helpers/parse_link_label.js
+@@ -11,2 +11,6 @@
+ 
++// A label nested deeper than this is not a link label. Bounding the nesting
++// bounds the work one document can ask for: every '[' scans its own label.
++var MAX_LINK_LABEL_NESTING = 32;
++
+ export default function parseLinkLabel(state, start) {
+@@ -33,2 +37,3 @@ export default function parseLinkLabel(state, start) {
+       level++;
++      if (level > MAX_LINK_LABEL_NESTING) { break; }
+     } else if (marker === 0x5D /* ] */) {
 `,
   },
   {
-    name: "json2csv-eol-old",
-    version: "5.6.0",
-    file: "src/csv2json.ts",
-    line: 386,
-    project: "json-2-csv",
-    slug: "json-2-csv-trailing-eol",
-    title: "a document that ends with a line break keeps the break inside its last value",
+    name: "remarkable-table-cell-split-on-an-escaped-pipe",
+    version: "2.0.1",
+    file: "lib/rules_block/table.js",
+    line: 59,
+    project: "jonschlinkert/remarkable",
+    slug: "remarkable-table-escaped-pipe",
+    title: "a pipe escaped with a backslash still ends a table cell",
     summary:
-      "a document that ends with a line break, which is how spreadsheets and writers terminate a file, gives back the last field with that break inside the value, and a carriage return document with a matched end of line option gains an extra empty record. The caller sees a value that no longer equals the cell, or a record the file does not contain. No CVE covers 5.6.0.",
+      "The table rule splits a header row and every body row on the pipe character alone, so a pipe escaped as a backslash and a pipe ends the cell anyway and every later cell of that row moves one column to the right, with the backslash left in the rendered text. A header row that holds the escaped pipe then disagrees with the delimiter row in column count and the whole table is dropped, its source rendered as a paragraph; marked and markdown-it both keep the pipe inside the one cell. No CVE covers 2.0.1.",
     example:
-      "the record reads a line feed document that ends with a break, a carriage return document with a matched option, and two ordinary documents. On 5.6.0 the last value carries the break and the carriage return form gains a phantom record; with the record's patch both read correctly, and the ordinary documents keep their values.",
+      "new Remarkable().render('| a | b |\\n|---|---|\\n| x \\\\| y | z |') answers '<td>x \\</td><td>y</td><td>z</td>', three cells under a two column header, and answers '<td>x | y</td><td>z</td>' after the patch, the same cells marked and markdown-it produce.",
     cause:
-      "the last character of the input reaches the field builder with no end index, so the slice runs to the end of the string, and an empty remainder still emits a line. The patch removes the single terminator of the last record before splitting.",
-    action: "ReadTrailingEol()",
+      "The header path and the body path both call lineText.replace(/^\\||\\|$/g, '').split('|'), a plain split that cannot tell a delimiter pipe from an escaped one. The inline escape rule already turns a backslash and a pipe into a literal pipe, so cells only need to keep the escaped pipe instead of splitting on it. 2.0.1 is the last published release, so nothing upstream has changed the split.",
+    action: "RenderTableRow()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "keepsLastValue",
+    invariant: "CellCountMatchesHeader",
     property:
-      "the record parses four documents, and `keepsLastValue` requires the trailing break forms to read without it while the ordinary documents keep their values.",
+      "Every table row renders as many cells as the delimiter row declares, and an escaped pipe never ends a cell.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE
 
-State 2: <ReadTrailingEol>
+State 2: <RenderTableRow>
 /\ tested = TRUE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE`,
     states: 2,
     bundle: "node",
-    entry: "src/converter.ts",
-    dependencies: ["deeks@3.2.1", "doc-path@4.1.4"],
+    entry: "lib/index.js",
+    dependencies: ["remarkable@2.0.1"],
     model: `import { outputs } from "./outputs.ts";
 
 let tested = false;
@@ -296519,74 +297980,108 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const ReadTrailingEol = () => {
+export const RenderTableRow = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const keepsLastValue = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { csv2json } = loaded;
-
-const lfRows = csv2json("id,note\\n1,alice\\n");
-const crlfRows = csv2json("id,note\\r\\n1,alice\\r\\n", { delimiter: { field: ",", wrap: '"', eol: "\\r\\n" } });
-const isCorrect = lfRows.length === 1 && lfRows[0].note === "alice" && crlfRows.length === 1 && crlfRows[0].note === "alice";
-const controlRows = csv2json("id,note\\n1,x\\n2,y");
-const controls =
-  controlRows.length === 2 &&
-  controlRows[0].note === "x" &&
-  controlRows[1].note === "y" &&
-  csv2json("id,note\\n1,alice").length === 1;
-
-console.log(JSON.stringify({ leaked: !isCorrect, fixed: isCorrect, controls }));
-process.exit(0);
+export const CellCountMatchesHeader = () =>
+  !tested || (!leaked && fixed && controls);
 `,
-    patch: `diff --git a/src/csv2json.ts b/src/csv2json.ts
-index 99976cc..5c89323 100644
---- a/src/csv2json.ts
-+++ b/src/csv2json.ts
-@@ -385,3 +385,7 @@ export const Csv2Json = function (options: FullCsv2JsonOptions) {
-         const stripped = stripExcelBOM(data);
--        const split = splitLines(stripped);
-+        const eolDelimiter = options.delimiter.eol;
-+        const withoutTrailingEol = stripped.length > eolDelimiter.length && stripped.substring(stripped.length - eolDelimiter.length) === eolDelimiter
-+            ? stripped.substring(0, stripped.length - eolDelimiter.length)
-+            : stripped;
-+        const split = splitLines(withoutTrailingEol);
-         const heading = retrieveHeading(split); // Retrieve the headings from the CSV, unless the user specified the keys
+    record: `import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { verify } from '/tmp/reports/entries/entry-remarkable-table-escaped-pipe.mjs'
+
+const local = new URL('./module.js', import.meta.url)
+const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
+console.log(JSON.stringify({ leaked: result.leaked, fixed: result.fixed, controls: result.controls }))
+`,
+    patch: `diff --git a/lib/rules_block/table.js b/lib/rules_block/table.js
+index e1bcfb7..2b42f6f 100644
+--- a/lib/rules_block/table.js
++++ b/lib/rules_block/table.js
+@@ -9,2 +9,38 @@ function getLine(state, line) {
+ 
++// Split a table row on the pipes that delimit cells. An odd run of backslashes
++// before a pipe escapes it, and the inline parser turns that escape into the
++// literal pipe, so the pipe stays in the cell.
++function splitRow(lineText) {
++  var cells = [],
++      cell = '',
++      ch, i, slashes;
++
++  for (i = 0; i < lineText.length; i++) {
++    ch = lineText.charCodeAt(i);
++
++    if (ch === 0x7C/* | */) {
++      slashes = 0;
++      while (cell.length - slashes > 0 && cell.charCodeAt(cell.length - slashes - 1) === 0x5C/* \\ */) {
++        slashes++;
++      }
++      if (slashes % 2 === 1) {
++        cell += '|';
++        continue;
++      }
++      cells.push(cell);
++      cell = '';
++      continue;
++    }
++
++    cell += lineText[i];
++  }
++  cells.push(cell);
++
++  // empty columns before and after a row are allowed and are not cells
++  if (cells.length && !cells[0].trim()) { cells.shift(); }
++  if (cells.length && !cells[cells.length - 1].trim()) { cells.pop(); }
++
++  return cells;
++}
++
+ export default function table(state, startLine, endLine, silent) {
+@@ -58,3 +94,3 @@ export default function table(state, startLine, endLine, silent) {
+   if (lineText.indexOf('|') === -1) { return false; }
+-  rows = lineText.replace(/^\\||\\|$/g, '').split('|');
++  rows = splitRow(lineText);
+   if (aligns.length !== rows.length) { return false; }
+@@ -108,3 +144,3 @@ export default function table(state, startLine, endLine, silent) {
+     if (lineText.indexOf('|') === -1) { break; }
+-    rows = lineText.replace(/^\\||\\|$/g, '').split('|');
++    rows = splitRow(lineText);
+ 
 `,
   },
   {
-    name: "eta-regex-old",
-    version: "4.6.1",
-    file: "src/parse.ts",
-    line: 111,
-    project: "eta",
-    slug: "eta-regex-quote",
-    title: "a quote inside a regular expression makes the template fail to parse",
+    name: "sql-escaper-named-placeholder-prototype",
+    version: "1.10.5",
+    file: "src/to-positional.ts",
+    line: 91,
+    project: "mysqljs/sql-escaper",
+    slug: "sql-escaper-named-placeholder-prototype",
+    title:
+      "a named placeholder named after an object prototype key takes the inherited member as its value",
     summary:
-      "the scanner that finds the end of a tag treats a quote, a backtick and a block comment as the only literal sources, so a quote inside a regular expression is read as the start of a string and the tag is reported as an unclosed string. A string with an escaped punctuation character is rejected by the same scan, so templates that render in a common engine throw here before rendering. No CVE covers 4.6.1.",
+      'sql-escaper 1.10.5 reads the value of a named placeholder with a plain property lookup, so a name that Object.prototype defines, such as constructor, toString or hasOwnProperty, resolves to that member when the caller object does not hold it. mysql2 escapes that member and binds its source text, so the value that reaches MySQL is the string "function Object() { [native code] }" instead of NULL. No CVE covers sql-escaper 1.10.5.',
     example:
-      "the record renders a template whose expression replaces a quote through a regular expression, one with an escaped slash inside a string, and four ordinary templates including a division. On 4.6.1 the first two throw; with the record's patch they render their values, and the four ordinary templates keep their output.",
+      'node ev-escaper.cjs        (mysql2 3.27.0 on sql-escaper 1.10.5, MySQL 26.10)\n"select :a as x" {"a":5} -> 5\n"select :a as x" {} -> null\n"select :constructor as x" {} -> "function Object() { [native code] }"\n"select :toString as x" {} -> "function toString() { [native code] }"\n"select :hasOwnProperty as x" {} -> "function hasOwnProperty() { [native code] }"\n"select :constructor as x" {"constructor":7} -> 7',
     cause:
-      "the end-of-tag scan has no alternative for a regular expression literal, and the two string patterns spell out the characters a backslash may escape. The patch recognises a regex after an operator or opening bracket, skips it with its character class and flags, and lets a backslash escape any character inside a string.",
-    action: "ParsesTemplate()",
+      'src/to-positional.ts line 94 indexes the caller values object with the placeholder name and tests nothing, while every other lookup in the package calls hasOwnProperty first (expand.ts line 36, escaping/value.ts line 42). The positional branch keeps undefined for a value that is absent, and test/named-placeholders.test.ts pins the named case to undefined under the case name "a missing name", so only the inherited names deviate.',
+    action: "Resolve()",
     observation: "leaked",
     actual: true,
     expected: false,
-    invariant: "parsesQuotedStrings",
+    invariant: "MissingNameResolvesToUndefined",
     property:
-      "the record renders six templates, and `parsesQuotedStrings` requires the regex quote and escaped slash forms to render while the plain, regex, division and sum templates keep their output.",
+      "a placeholder that the caller values object does not hold resolves to undefined, whatever its name",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE
 /\ fixed = FALSE
 /\ controls = TRUE
 
-State 2: <ParsesTemplate>
+State 2: <Resolve>
 /\ tested = TRUE
 /\ leaked = TRUE
 /\ fixed = FALSE
@@ -296601,103 +298096,72 @@ let leaked = true;
 let fixed = false;
 let controls = true;
 
-export const ParsesTemplate = () => {
+export const Resolve = () => {
   tested = true;
   leaked = outputs.leaked === true;
   fixed = outputs.fixed === true;
   controls = outputs.controls === true;
 };
 
-export const parsesQuotedStrings = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { Eta } = loaded;
-
-const engine = new Eta();
-const attempt = (template, data) => {
-  try {
-    return { isOk: true, text: engine.renderString(template, data) };
-  } catch (error) {
-    return { isOk: false, text: "" };
-  }
-};
-
-const quoteRegex = attempt('<%= it.text.replace(/"/g, "") %>', { text: 'a"b' });
-const slashString = attempt('<%= "a\\\\/b" %>', {});
-const plain = attempt("<%= it.text %>", { text: 'a"b' });
-const bareRegex = attempt('<%= it.text.replace(/x/g, "y") %>', { text: "xax" });
-const division = attempt("<%= it.a / it.b %>", { a: 6, b: 3 });
-const sum = attempt("<%= 1 + 1 %>", {});
-
-const leaked = quoteRegex.isOk === false || slashString.isOk === false;
-const fixed = quoteRegex.text === "ab" && slashString.text === "a/b";
-const controls = plain.text === "a&quot;b" && bareRegex.text === "yay" && division.text === "2" && sum.text === "2";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
+export const MissingNameResolvesToUndefined = () =>
+  !tested || (!leaked && fixed && controls);
 `,
-    patch: `diff --git a/src/parse.ts b/src/parse.ts
-index 091c22c..f14af14 100644
---- a/src/parse.ts
-+++ b/src/parse.ts
-@@ -17,5 +17,5 @@ const templateLitReg =
+    record: `async function main() {
+  const mod = await import('./module.js')
+  const ns = mod && mod.default ? mod.default : mod
+  const toPositional = ns.toPositional || (ns.default && ns.default.toPositional)
+  const hostile = toPositional('select :constructor as x', {})
+  const inherited = toPositional('select :hasOwnProperty as x', {})
+  const leaked =
+    hostile.values.length === 1 &&
+    hostile.values[0] === Object &&
+    inherited.values.length === 1 &&
+    inherited.values[0] === Object.prototype.hasOwnProperty
+  const fixed =
+    hostile.values.length === 1 &&
+    hostile.values[0] === undefined &&
+    inherited.values.length === 1 &&
+    inherited.values[0] === undefined
+  const own = toPositional('select :toString as x', { toString: 'own' })
+  const missing = toPositional('select :missing as x', {})
+  const ordinary = toPositional('select :id, :name', { id: 7, name: 'ana' })
+  const positional = toPositional('select ?, ?', ['a', 'b'])
+  const controls =
+    own.values[0] === 'own' &&
+    missing.values.length === 1 &&
+    missing.values[0] === undefined &&
+    ordinary.sql === 'select ?, ?' &&
+    ordinary.values[0] === 7 &&
+    ordinary.values[1] === 'ana' &&
+    positional.values[0] === 'a' &&
+    positional.values[1] === 'b'
+  console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }))
+}
+main()
+`,
+    patch: `diff --git a/src/to-positional.ts b/src/to-positional.ts
+index b8aa7fd..e6489ad 100644
+--- a/src/to-positional.ts
++++ b/src/to-positional.ts
+@@ -19,2 +19,3 @@ import { charCode } from './scanning/characters.js';
+ import { executableOpenersScanned } from './scanning/sql-context.js';
++import { hasOwnProperty } from './value-kinds.js';
  
--const singleQuoteReg = /'(?:\\\\[\\s\\w"'\\\\\`]|[^\\n\\r'\\\\])*?'/g;
-+const singleQuoteReg = /'(?:\\\\[\\s\\S]|[^\\n\\r'\\\\])*?'/g;
+@@ -90,6 +91,12 @@ export const toPositional = (
  
--const doubleQuoteReg = /"(?:\\\\[\\s\\w"'\\\\\`]|[^\\n\\r"\\\\])*?"/g;
-+const doubleQuoteReg = /"(?:\\\\[\\s\\S]|[^\\n\\r"\\\\])*?"/g;
- 
-@@ -32,2 +32,39 @@ function getLineNo(str: string, index: number) {
- 
-+const regexPrefixChars = ",=:[!&|?{};+-*%~^<>(\`";
++    const name = isQuestionMark
++      ? undefined
++      : sql.slice(position + 1, placeholderEnd);
 +
-+function findRegexEnd(str: string, slashIndex: number) {
-+  let previous = slashIndex - 1;
-+
-+  while (previous >= 0 && /\\s/.test(str[previous])) previous -= 1;
-+
-+  const preceding = previous >= 0 ? str[previous] : "";
-+  if (preceding !== "" && !regexPrefixChars.includes(preceding)) {
-+    return slashIndex + 1;
-+  }
-+
-+  let isInClass = false;
-+
-+  for (let index = slashIndex + 1; index < str.length; index += 1) {
-+    const char = str[index];
-+
-+    if (char === "\\\\") {
-+      index += 1;
-+    } else if (char === "\\n" || char === "\\r") {
-+      return slashIndex + 1;
-+    } else if (isInClass) {
-+      if (char === "]") isInClass = false;
-+    } else if (char === "[") {
-+      isInClass = true;
-+    } else if (char === "/") {
-+      let end = index + 1;
-+
-+      while (end < str.length && /[a-z]/i.test(str[end])) end += 1;
-+
-+      return end;
-+    }
-+  }
-+
-+  return slashIndex + 1;
-+}
-+
- export function parse(this: Eta, str: string): Array<AstObject> {
-@@ -111,3 +148,3 @@ export function parse(this: Eta, str: string): Array<AstObject> {
-   const parseCloseReg = new RegExp(
--    "'|\\"|\`|\\\\/\\\\*|(\\\\s*(-|_)?" + escapeRegExp(config.tags[1]) + ")",
-+    "'|\\"|\`|\\\\/\\\\*|\\\\/|(\\\\s*(-|_)?" + escapeRegExp(config.tags[1]) + ")",
-     "g",
-@@ -189,2 +226,4 @@ export function parse(this: Eta, str: string): Array<AstObject> {
-           }
-+        } else if (char === "/") {
-+          parseCloseReg.lastIndex = findRegexEnd(str, closeTag.index);
-         }
+     positionalValues.push(
+-      isQuestionMark
++      name === undefined
+         ? valuesByName[questionMarks++]
+-        : valuesByName[sql.slice(position + 1, placeholderEnd)]
++        : hasOwnProperty.call(valuesByName, name)
++          ? valuesByName[name]
++          : undefined
+     );
 `,
   },
 ];
