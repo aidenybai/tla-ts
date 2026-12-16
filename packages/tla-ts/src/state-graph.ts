@@ -25,9 +25,15 @@ export interface GraphState {
   getAlias: () => Record<string, Value> | undefined;
 }
 
-interface GraphAction {
+export interface GraphAction {
   name: string;
   signature: string;
+  label: string;
+}
+
+export interface StateGraph {
+  addInitialState: (state: GraphState) => void;
+  addStep: (state: GraphState, successor: GraphState, action: GraphAction | undefined) => void;
 }
 
 export interface StateWriter {
@@ -220,6 +226,28 @@ const createDotWriter = (
     },
   };
 };
+
+export const createGraphWriter = (
+  graph: StateGraph,
+  writer: StateWriter | undefined,
+): StateWriter => ({
+  writeInitialState: (state) => {
+    graph.addInitialState(state);
+    writer?.writeInitialState(state);
+  },
+  writeSuccessor: (state, successor, isSeen, action) => {
+    graph.addStep(state, successor, action);
+    writer?.writeSuccessor(state, successor, isSeen, action);
+  },
+  writeUnlabeledSuccessor: (state, successor, isSeen) => {
+    graph.addStep(state, successor, undefined);
+    writer?.writeUnlabeledSuccessor(state, successor, isSeen);
+  },
+  writeConstrained: (state, successor, action, constraint) =>
+    writer?.writeConstrained(state, successor, action, constraint),
+  writeStuttering: (state) => writer?.writeStuttering(state),
+  close: () => writer?.close(),
+});
 
 export const createStateWriter = (
   dump: StateDump,
