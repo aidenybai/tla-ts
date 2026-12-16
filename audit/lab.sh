@@ -10,10 +10,11 @@ mkdir -p "$LAB/app/admin/auth" "$LAB/app/admin" "$LAB/app/api/secret" "$LAB/app/
   "$LAB/app/override" "$LAB/app/boom" "$LAB/app/tenant" "$LAB/app/api/orders"
 cd "$LAB"
 NEXT=${NEXT:-16.5.2}
-[ -d node_modules/next ] || npm i "next@$NEXT" react@19.2.0 react-dom@19.2.0 --no-audit --no-fund
+# package.json first, or npm walks up to a parent project and installs nothing here.
 cat > package.json <<JSON
 { "name": "nextlab", "private": true, "dependencies": { "next": "$NEXT", "react": "19.2.0", "react-dom": "19.2.0" } }
 JSON
+[ -d node_modules/next ] || npm i --no-audit --no-fund
 cat > app/layout.tsx <<'TSX'
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html><body>{children}</body></html>;
@@ -242,9 +243,14 @@ export const config = {
   ],
 };
 TS
+# Without a pinned root, a package.json above the lab makes Next infer a wider
+# workspace, borrow a second react, and crash the first cold build in _global-error.
 cat > next.config.ts <<'TS'
 import type { NextConfig } from "next";
-const config: NextConfig = {};
+const config: NextConfig = {
+  turbopack: { root: process.cwd() },
+  outputFileTracingRoot: process.cwd(),
+};
 export default config;
 TS
 OPS_PORT=$((PORT + 50))
