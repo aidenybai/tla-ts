@@ -43,6 +43,12 @@ describe("measured npm studies", () => {
     await expect(verifyStudy({ ...study, proposed })).rejects.toThrow("Could not prove LessWork");
   });
 
+  it("rejects savings for two points when D3 returns before building a hull", async () => {
+    const study = PERFORMANCE_STUDIES.find((entry) => entry.slug === "d3-polygon-mirrored-hull");
+    if (!study) throw new TlaConfigError("Missing hull study");
+    await expect(verifyStudy({ ...study, minimum: 2 })).rejects.toThrow("Could not prove LessWork");
+  });
+
   it("rejects a regression without a counterexample and a patch that misses the last input", async () => {
     const study = MEASURED_STUDIES.find((entry) => entry.slug === "jstat-pareto-scale");
     if (study?.kind !== "correctness") throw new TlaConfigError("Missing Pareto study");

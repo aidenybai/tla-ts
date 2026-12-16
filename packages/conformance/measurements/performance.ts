@@ -9195,12 +9195,12 @@ export const run = (n: number) => {
     workload:
       "Build a convex hull of `n` points whose heights repeat every 17 samples. Count the coordinate pairs created for the reflected cloud and compare the ordered hull vertices.",
     calculation:
-      "Each source point creates one reflected pair. Negating the turn direction inside the lower scan works on the existing sorted coordinates and needs no reflected pairs.",
+      "D3 returns `null` for fewer than three points. At three points the original creates three reflected pairs. The proposed scan reverses the turn test on the sorted coordinates and creates no pairs.",
     unit: "mirrored pairs",
     example: `import hull from "./package/src/hull.js";
 
 export const run = (n: number) => hull(Array.from({ length: n }, (_, i) => [i, (i * i) % 17]));`,
-    controls: `export const controls = () => [hull([]), hull([[2, 2], [1, 1], [3, 3]]), hull([[1, 0], [1, 0], [0, 2], [1, 2], [0, 0]])];`,
+    controls: `export const controls = () => [hull([]), run(2), hull([[2, 2], [1, 1], [3, 3]]), hull([[1, 0], [1, 0], [0, 2], [1, 2], [0, 0]])];`,
     probes: [
       [
         "[sortedPoints[i][0], -sortedPoints[i][1]]",
@@ -9209,10 +9209,10 @@ export const run = (n: number) => hull(Array.from({ length: n }, (_, i) => [i, (
     ],
     action: "BuildLowerHull",
     setup: ["0", "0"],
-    step: ["1", "0"],
-    original: "n",
+    step: ["IF n < 3 THEN 0 ELSE 1", "0"],
+    original: "IF n < 3 THEN 0 ELSE n",
     proposed: "0",
-    minimum: 2,
+    minimum: 3,
     samples: [
       [4, 0],
       [5, 0],

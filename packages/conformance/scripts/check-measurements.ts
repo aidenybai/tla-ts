@@ -66,7 +66,9 @@ const measure = async (directory: string, study: MeasuredStudy, id: string) => {
     readings.push(study.kind === "performance" ? count : output);
   }
   results.push(await workload.controls());
-  return { results, readings };
+  count = 0;
+  if (study.kind === "performance") results.push(await workload.run(study.minimum));
+  return { results, readings, minimumWork: count };
 };
 
 const runVersion = async (
@@ -112,6 +114,10 @@ const checkStudy = async (directory: string, study: MeasuredStudy) => {
   if (!isDeepStrictEqual(original.results, proposed.results))
     throw new TlaConfigError(
       `The proposed patch changed a result that should match for ${study.slug}`,
+    );
+  if (study.kind === "performance" && original.minimumWork <= proposed.minimumWork)
+    throw new TlaConfigError(
+      `${study.slug} at n = ${study.minimum} measured ${original.minimumWork} and ${proposed.minimumWork} ${study.unit}. Expected less work at the start of the proof.`,
     );
   for (const [index, sample] of study.samples.entries()) {
     if (original.readings[index] !== sample[0] || proposed.readings[index] !== sample[1])
