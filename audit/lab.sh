@@ -146,6 +146,34 @@ http
   })
   .listen(port, "127.0.0.1", () => console.log(`ops service pid ${process.pid} on :${port}`));
 JS
+# A 1x1 PNG that records who fetched it, so the image optimizer's own fetch can
+# be inspected from outside: /api/pixel-log lists the Cookie headers it saw.
+mkdir -p "$LAB/app/api/pixel" "$LAB/app/api/pixel-log"
+cat > app/api/pixel/store.ts <<'TS'
+export const getSeen = () =>
+  ((globalThis as { pixelSeen?: string[] }).pixelSeen ??= ["unset"]);
+TS
+cat > app/api/pixel/route.ts <<'TS'
+import { getSeen } from "./store";
+export const dynamic = "force-dynamic";
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+export function GET(request: Request) {
+  const seen = getSeen();
+  seen.push(request.headers.get("cookie") ?? "none");
+  if (seen.length > 20) seen.shift();
+  return new Response(pixel, { headers: { "content-type": "image/png" } });
+}
+TS
+cat > app/api/pixel-log/route.ts <<'TS'
+import { getSeen } from "../pixel/store";
+export const dynamic = "force-dynamic";
+export function GET() {
+  return Response.json(getSeen());
+}
+TS
 cat > app/api/orders/route.ts <<'TS'
 export const dynamic = "force-dynamic";
 const forward = async (request: Request) => {
