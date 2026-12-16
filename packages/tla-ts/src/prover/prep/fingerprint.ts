@@ -100,6 +100,7 @@ type Ident =
   | { kind: "HypIndex"; index: number; isEnabledOnly: boolean }
   | { kind: "Var" }
   | { kind: "VarIndex"; index: number }
+  | { kind: "Pragma" }
   | { kind: "None" };
 
 const OCAML_ESCAPES: Record<number, string> = {
@@ -149,12 +150,14 @@ interface ProofFingerprint {
   legacyResults: "all" | "failures" | "none";
 }
 
-export const getFingerprint = (
-  obligation: PrintedObligation,
-  frontends?: ReadonlySet<string>,
+const computeFingerprint = (
+  sequent: Sequent,
+  purpose: "Isabelle" | ReadonlySet<string> | undefined,
+  prefix: string,
 ): ProofFingerprint => {
-  const hasFrontends = frontends !== undefined && frontends.size > 0;
-  const isEnabledAlone = frontends?.size === 1 && frontends.has("expandenabled");
+  const isComment = purpose === "Isabelle";
+  const hasFrontends = !isComment && purpose !== undefined && purpose.size > 0;
+  const isEnabledAlone = hasFrontends && purpose.size === 1 && purpose.has("expandenabled");
   let legacyResults: ProofFingerprint["legacyResults"] = "all";
   const stack: Ident[] = [];
   let nextHyp = 1;
@@ -202,10 +205,14 @@ export const getFingerprint = (
     expression: Extract<Expr, { kind: "Quant" | "Fcn" | "SetOf" }>,
   ) => {
     const bounds = expression.bounds;
-    let result = expression.kind === "Fcn" || bounds.length > 1 ? `${bounds.length};` : "";
+    let result =
+      !isComment && (expression.kind === "Fcn" || bounds.length > 1) ? `${bounds.length};` : "";
     for (let index = 0; index < bounds.length; index++) {
       const domain = bounds[index].domain;
-      const number = getVariableNumber(entries[index]);
+      if (isComment && domain.kind !== "Domain") continue;
+      // OCaml evaluates the tail of Stack.popn first. tlapm reverses the result except in Quant.
+      const position = isComment && expression.kind !== "Quant" ? bounds.length - index - 1 : index;
+      const number = getVariableNumber(entries[position]);
       const value = domain.kind === "Domain" ? printExpr(domain.expression) : domain.kind;
       result += `${number}:${value},`;
     }
@@ -219,9 +226,9 @@ export const getFingerprint = (
   };
 
   const printNumbers = (entries: Ident[]) => {
-    let result = entries.length > 1 ? `${entries.length};` : "";
+    let result = !isComment && entries.length > 1 ? `${entries.length};` : "";
     for (let index = 0; index < entries.length; index++) {
-      result += `${getVariableNumber(entries[index])}.`;
+      result += `${getVariableNumber(entries[isComment ? entries.length - index - 1 : index])}.`;
     }
     return result;
   };
@@ -231,6 +238,8 @@ export const getFingerprint = (
       case "Ix": {
         const ident = getEntry(expression.index);
         switch (ident.kind) {
+          case "Pragma":
+            return "";
           case "None":
             return `$V(${expression.index}SHOULD_NOT_APPEAR)`;
           case "Hyp": {
@@ -264,9 +273,25 @@ export const getFingerprint = (
         return `$Lam(${printNumbers(bound.entries)}${bound.text})`;
       }
       case "Sequent":
+        if (isComment) {
+          const previousHyp = nextHyp;
+          const previousVariable = nextVariable;
+          nextHyp = 1;
+          nextVariable = 1;
+          const text = printSequent(expression.sequent);
+          nextHyp = previousHyp;
+          nextVariable = previousVariable;
+          return text;
+        }
         // Deviation from tlapm: Nested sequents share the outer scope and its numbering.
         return `$Sequent(${printSequent(expression.sequent)})`;
       case "Apply":
+        if (
+          isComment &&
+          expression.operator.kind === "Ix" &&
+          getEntry(expression.operator.index).kind === "Pragma"
+        )
+          return "";
         return `$OpApp(${printExpr(expression.operator)};${printList(expression.args, expression.operator)})`;
       case "With":
       case "Parens":
@@ -287,6 +312,7 @@ export const getFingerprint = (
         const body = printExpr(expression.body);
         // Deviation from tlapm: A proof of LET A == TRUE B == FALSE IN A must not prove IN B.
         const entries = popVariables(expression.definitions.length);
+        if (isComment) return definitionsText + body;
         return `$Let(${printNumbers(entries)};${definitionsText}${body})`;
       }
       case "Quant": {
@@ -382,6 +408,7 @@ export const getFingerprint = (
 
   // Deviation from tlapm: Only a standalone TRUE pragma can be erased without changing a claim.
   const printAssertion = (context: Sequent["context"], index: number, expression: Expr) => {
+    if (isComment) return printExpr(expression);
     const cited = getCitedDefinition(context, index, expression);
     if (cited?.definition.kind !== "Bpragma") return printExpr(expression);
     const body = cited.definition.body;
@@ -414,6 +441,7 @@ export const getFingerprint = (
         case "Defn": {
           const definition = hyp.definition;
           if (definition.kind === "Recursive") stack.push({ kind: "Hyp", label: "CON" });
+          else if (isComment && definition.kind === "Bpragma") stack.push({ kind: "Pragma" });
           else if (definition.kind === "Instance") throw new TlapmBugError();
           else stack.push({ kind: "Hyp", label: "HYP" });
           break;
@@ -493,11 +521,22 @@ export const getFingerprint = (
     return parts.join("");
   };
 
+  const key = getMd5(prefix + printSequent(sequent));
+  return { key, legacyResults };
+};
+
+// tlapm prints its original fingerprint in the Isabelle lemma comment.
+export const getIsabelleFingerprint = (sequent: Sequent) =>
+  computeFingerprint(sequent, "Isabelle", "").key;
+
+export const getFingerprint = (
+  obligation: PrintedObligation,
+  frontends?: ReadonlySet<string>,
+): ProofFingerprint => {
   let prefix = "";
-  if (hasFrontends) {
+  if (frontends !== undefined && frontends.size > 0) {
     for (const frontend of FRONTENDS) if (frontends.has(frontend)) prefix += `${frontend};`;
     if (frontends.has("enabledaxioms")) prefix += String(obligation.isEnabledAxiomsSound);
   }
-  const key = getMd5(prefix + printSequent(obligation.sequent));
-  return { key, legacyResults };
+  return computeFingerprint(obligation.sequent, frontends, prefix);
 };

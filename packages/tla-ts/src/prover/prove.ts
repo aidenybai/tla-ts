@@ -18,7 +18,7 @@ import { decide, decideZenonDirect } from "./deciders";
 import { createDecidePool, type DecidePool } from "./decide-pool";
 import { encodeIsabelle, encodeIsabelleTheory } from "./isabelle/encode";
 import { processObligation } from "./prep/action";
-import { getFingerprint } from "./prep/fingerprint";
+import { getFingerprint, getIsabelleFingerprint } from "./prep/fingerprint";
 import {
   expandDefs,
   flatten,
@@ -135,7 +135,6 @@ interface BackendInput {
   obligation: PrintedObligation;
   sequent: Sequent;
   getShipped: () => Sequent;
-  fingerprint: string;
   method: Method;
   session: EncodingSession;
   name: string;
@@ -207,7 +206,10 @@ const ENCODERS: Record<Backend, Encoder> = {
         input.getShipped(),
         input.method.tactic ?? "auto",
         input.name,
-        { location: getLocation(input.obligation), fingerprint: input.fingerprint },
+        {
+          location: getLocation(input.obligation),
+          fingerprint: getIsabelleFingerprint(input.obligation.sequent),
+        },
         input.write,
       ),
     suffix: ".thy",
@@ -327,7 +329,6 @@ export const encodeForBackend = (
     obligation,
     sequent,
     getShipped: () => shipFirstOrder(sequent, DEFAULT_SETTINGS),
-    fingerprint: getFingerprint(obligation, methods.frontends).key,
     method,
     session,
     name: getTemporaryName(),
@@ -547,7 +548,6 @@ const proveWithBackends = async (
             obligation,
             sequent,
             getShipped,
-            fingerprint: fingerprint.key,
             method,
             session,
             name,
