@@ -16,6 +16,8 @@ body.append("0", `[${payload}]`);
     await decoder.decodeReply(body, {});
     console.log(`${label} depth ${depth}: ok`);
   } catch (error) {
-    console.log(`${label} depth ${depth}: ${error.constructor.name} ${String(error.message).slice(0, 40)}`);
+    console.log(
+      `${label} depth ${depth}: ${error.constructor.name} ${String(error.message).slice(0, 40)}`,
+    );
   }
 })();

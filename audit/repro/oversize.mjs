@@ -23,7 +23,9 @@ socket.on("data", (chunk) => {
     socket.write("GET /who HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n");
   }
 });
-socket.on("error", (error) => console.log(`${at()} socket error ${error.code}, replies ${replies}`));
+socket.on("error", (error) =>
+  console.log(`${at()} socket error ${error.code}, replies ${replies}`),
+);
 socket.on("close", () => console.log(`${at()} server closed the socket, replies ${replies}`));
 socket.on("connect", () => {
   const body = Buffer.alloc(size, " ");

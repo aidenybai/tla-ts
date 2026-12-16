@@ -47,5 +47,12 @@ console.log(JSON.stringify(firstBody));
 console.log("$ # and what it then reads as the start of response 2:");
 console.log(JSON.stringify(leftover.slice(0, 24)));
 console.log("$ # a chunked reader instead consumes the whole first message and finds response 2:");
-console.log(JSON.stringify(stream.slice(stream.indexOf("HTTP/1.1 200 OK", stream.indexOf("HTTP/1.1 200 OK") + 1), stream.indexOf("HTTP/1.1 200 OK", stream.indexOf("HTTP/1.1 200 OK") + 1) + 24)));
+console.log(
+  JSON.stringify(
+    stream.slice(
+      stream.indexOf("HTTP/1.1 200 OK", stream.indexOf("HTTP/1.1 200 OK") + 1),
+      stream.indexOf("HTTP/1.1 200 OK", stream.indexOf("HTTP/1.1 200 OK") + 1) + 24,
+    ),
+  ),
+);
 server.close();

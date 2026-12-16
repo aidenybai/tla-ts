@@ -46,13 +46,13 @@ $ # and what it then reads as the start of response 2
 
 Real clients disagree on the pair, which is why the boundary matters:
 
-| client | framing it picks | result |
-| --- | --- | --- |
-| `curl` 8.5.0 | chunked | `hello` |
-| Python 3.12 `http.client` | chunked | `hello` |
-| Go `net/http` | chunked | `hello` |
-| Node `fetch` (undici) | rejects the response | `UND_ERR_RES_CONTENT_LENGTH_MISMATCH` |
-| a reader that prefers `Content-Length` | 5 bytes | `5\r\nhe` |
+| client                                 | framing it picks     | result                                |
+| -------------------------------------- | -------------------- | ------------------------------------- |
+| `curl` 8.5.0                           | chunked              | `hello`                               |
+| Python 3.12 `http.client`              | chunked              | `hello`                               |
+| Go `net/http`                          | chunked              | `hello`                               |
+| Node `fetch` (undici)                  | rejects the response | `UND_ERR_RES_CONTENT_LENGTH_MISMATCH` |
+| a reader that prefers `Content-Length` | 5 bytes              | `5\r\nhe`                             |
 
 An intermediary that prefers `Content-Length` reframes the leftover bytes as a new message, which is request smuggling in the request direction and response splitting in the response direction. The RFC puts the reconciliation on the intermediary, so a proxy that does not reconcile the pair frames the message the wrong way. A hop from Node to Node does not get that far: it fails outright.
 
