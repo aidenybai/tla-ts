@@ -9,7 +9,6 @@ import {
   getParamFresh,
   getScopeAt,
   isBuiltinApply,
-  mapAccumulate,
   type Bound,
   type Builtin,
   type Expr,
@@ -276,11 +275,13 @@ const applyOperatorExprs = (
 };
 
 export const getContextLevel = (scope: Scope | undefined, hyps: Hyp[]) => {
-  const [inner, levels] = mapAccumulate(scope, hyps, (current, hyp) => {
-    const next = adjoin(current, hyp);
-    return [next, getHypLevel(next).level];
-  });
-  return { scope: inner, level: Math.max(0, ...levels) };
+  let inner = scope;
+  let level = 0;
+  for (let index = 0; index < hyps.length; index++) {
+    inner = adjoin(inner, hyps[index]);
+    level = Math.max(level, getHypLevel(inner).level);
+  }
+  return { scope: inner, level };
 };
 
 export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelInfo => {

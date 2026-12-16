@@ -9,6 +9,26 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("checks an action at the end of a long ASSUME list within a proof step", () => {
+    const source = `---- MODULE Test ----
+VARIABLE x
+ENABLEDaxioms == TRUE (*{ by (prover:"enabledaxioms") }*)
+THEOREM TRUE
+<1>1. ASSUME ${"TRUE, ".repeat(130_000)}x' = 0 PROVE TRUE
+  BY ENABLEDaxioms
+<1> QED OBVIOUS
+====
+`;
+    const warnings: string[] = [];
+    getObligations([{ file: "Test.tla", source }], () => undefined, {
+      lines: { start: 0, end: 0 },
+      onWarning: (warning) => warnings.push(warning.text),
+    });
+    expect(warnings).toEqual([
+      'File "Test.tla", line 6, characters 3-4:\nError: ENABLEDaxioms depends on assumption of expression level > 1',
+    ]);
+  });
+
   it("keeps the original function binding inside an imported LET", () => {
     const source =
       "---- MODULE Test ----\nI == INSTANCE Inner\nTHEOREM I!C = FALSE BY DEF I!C, I!A, I!B\n====\n";

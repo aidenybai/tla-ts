@@ -46,41 +46,40 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
 
   const checkLeaf = (state: CheckState, innerProof: Proof, isOnly: boolean): Proof => {
     const innerContext = state.context;
+    if (!isChecking && isUsed) return innerProof;
+    const isFound = innerContext.some(
+      (hyp, index) =>
+        hyp.kind === "Fact" &&
+        (!isChecking || hyp.visibility === "Visible") &&
+        isDirective(getTarget(innerContext, index, hyp.expression)),
+    );
     if (!isChecking) {
-      isUsed ||= innerContext.some(
-        (hyp, index) =>
-          hyp.kind === "Fact" && isDirective(getTarget(innerContext, index, hyp.expression)),
-      );
+      isUsed = isFound;
       return innerProof;
     }
-    const scopes = mapAccumulate<Scope | undefined, Hyp, Scope | undefined>(
-      undefined,
-      innerContext,
-      (scope, hyp) => [adjoin(scope, hyp), scope],
-    )[1];
-    const facts = innerContext.flatMap((hyp, index) =>
-      hyp.kind === "Fact" && hyp.visibility === "Visible" && hyp.expression.kind !== "At"
-        ? [{ expression: hyp.expression, index }]
-        : [],
-    );
-    const isFound = facts.some((fact) =>
-      isDirective(getTarget(innerContext, fact.index, fact.expression)),
-    );
     if (isOnly && !isFound) return { ...innerProof, isEnabledAxiomsSound: true };
-    const level = Math.max(
-      0,
-      ...facts.map((fact) => {
-        const target = getTarget(innerContext, fact.index, fact.expression);
-        if (!target) return getLevelInfo(scopes[fact.index], fact.expression).level;
-        if (!isOnly && target.kind === "Fact" && target.visibility === "Visible")
-          throw new TlapmBugError();
-        return target.kind === "Defn" &&
-          target.definition.kind === "Operator" &&
-          target.visibility === "Visible"
-          ? (state.stepLevels.get(target.definition.name) ?? 0)
-          : 0;
-      }),
-    );
+    let scope: Scope | undefined;
+    let level = 0;
+    for (let index = 0; index < innerContext.length; index++) {
+      const hyp = innerContext[index];
+      const previous = scope;
+      scope = adjoin(scope, hyp);
+      if (hyp.kind !== "Fact" || hyp.visibility !== "Visible" || hyp.expression.kind === "At")
+        continue;
+      const target = getTarget(innerContext, index, hyp.expression);
+      if (!target) {
+        level = Math.max(level, getLevelInfo(previous, hyp.expression).level);
+        continue;
+      }
+      if (!isOnly && target.kind === "Fact" && target.visibility === "Visible")
+        throw new TlapmBugError();
+      if (
+        target.kind === "Defn" &&
+        target.definition.kind === "Operator" &&
+        target.visibility === "Visible"
+      )
+        level = Math.max(level, state.stepLevels.get(target.definition.name) ?? 0);
+    }
     if (!isOnly) state.level.value = Math.max(state.level.value, level);
     if (!isFound || level <= 1) return { ...innerProof, isEnabledAxiomsSound: true };
     onWarning(
