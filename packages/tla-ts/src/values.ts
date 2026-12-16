@@ -1939,7 +1939,7 @@ const compareFunctionLikeTlc = (
   }
   return compareTlcFunctions(
     { ...functionValue, low: getIntervalLow(left, functionValue.domain) },
-    left,
+    functionValue,
     right,
     isEquality,
   );
@@ -6271,8 +6271,32 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
   if (typeof argument === "number" && typeof first === "number") {
     const offset = argument - first;
     if (domain[offset] === argument) return offset;
+    const length = domain.length;
+    if (length <= 8) {
+      for (let index = 0; index < length; index++) {
+        if (domain[index] === argument) return index;
+      }
+      return -1;
+    }
+    let low = 0;
+    let high = length - 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      const probe = domain[mid];
+      if (typeof probe !== "number") return -1;
+      if (probe === argument) return mid;
+      if (probe < argument) low = mid + 1;
+      else high = mid - 1;
+    }
+    return -1;
   }
-  return domain.length <= 8 ? domain.indexOf(argument) : -1;
+  const length = domain.length;
+  if (length <= 8) {
+    for (let index = 0; index < length; index++) {
+      if (domain[index] === argument) return index;
+    }
+  }
+  return -1;
 };
 
 export const createNonIntegerKeyError = (argument: Value) =>
@@ -6898,7 +6922,7 @@ export const hashInsertedEntry = (
 };
 
 export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
-  const range = [...finite.range];
+  const range = finite.range.slice();
   const previous = finite.range[position];
   range[position] = next;
   const updated = setFunctionClass(
@@ -6909,27 +6933,26 @@ export const setFunctionValue = (finite: FunctionValue, position: number, next: 
   updated.shape = getShape(finite);
   const isInnerHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
   if (!isInnerHashed && finite.fingerprint === 0) return updated;
+  if (previous === next) {
+    updated.hash = finite.hash;
+    updated.fingerprint = finite.fingerprint;
+    return updated;
+  }
   const nextHash = getReadyHash(next);
   if (nextHash === UNREADY_HASH || nextHash === UNFINGERPRINTABLE_HASH) return updated;
   if (isInnerHashed) {
     const keyHash = getValueHash(finite.domain[position]);
     updated.hash =
-      previous === next
-        ? finite.hash
-        : (finite.hash -
-            getEntryContribution(keyHash, getValueHash(previous)) +
-            getEntryContribution(keyHash, nextHash)) |
-          0;
+      (finite.hash -
+        getEntryContribution(keyHash, getValueHash(previous)) +
+        getEntryContribution(keyHash, nextHash)) |
+      0;
   }
   if (finite.fingerprint !== 0) {
     const key = finite.domain[position];
     updated.fingerprint =
-      previous === next
-        ? finite.fingerprint
-        : (finite.fingerprint -
-            getEntryFingerprint(key, previous) +
-            getEntryFingerprint(key, next)) |
-          0;
+      (finite.fingerprint - getEntryFingerprint(key, previous) + getEntryFingerprint(key, next)) |
+      0;
   }
   return updated;
 };

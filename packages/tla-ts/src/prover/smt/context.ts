@@ -1,24 +1,22 @@
 import { formatName } from "./format";
 
-interface QuantifierScope {
-  depth: number;
-  exits: (() => void)[];
-}
-
 interface LetScope {
   depth: number;
   names: number[];
 }
 
-const getLetNames = (tokens: RegExpMatchArray[], start: number) => {
+const getLetNames = (tokens: string[], start: number) => {
   const names: number[] = [];
   let position = start;
   let depth = 0;
   do {
-    const token = tokens[position][0];
-    if (token === "(") depth++;
-    if (token === ")") depth--;
-    if (token === "(" && depth === 2) names.push(position + 1);
+    const token = tokens[position];
+    if (token === "(") {
+      depth++;
+      if (depth === 2) names.push(position + 1);
+    } else if (token === ")") {
+      depth--;
+    }
     position++;
   } while (depth > 0);
   return { names, end: position - 1 };
@@ -55,30 +53,130 @@ export const createContext = () => {
       else salts.set(identifier.base, previous);
     };
   };
-  return { names, adjoin, enter };
+  return { names, salts, adjoin, enter };
+};
+
+const isWhitespaceCode = (code: number) =>
+  code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11;
+
+const stripSuffix = (raw: string): string => {
+  const hash = raw.lastIndexOf("#");
+  if (hash === -1 || hash === raw.length - 1) return raw;
+  for (let i = hash + 1; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    if (c < 48 || c > 57) return raw;
+  }
+  let end = hash;
+  const colon = raw.lastIndexOf(":", hash - 1);
+  if (colon !== -1 && colon < hash - 1) {
+    let isAllWord = true;
+    for (let i = colon + 1; i < hash; i++) {
+      const c = raw.charCodeAt(i);
+      if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95)) {
+        isAllWord = false;
+        break;
+      }
+    }
+    if (isAllWord) end = colon;
+  }
+  return raw.slice(0, end);
 };
 
 export const createPrinter = (declared: Map<string, Identifier>) => {
   const context = createContext();
+  const names = context.names;
+  const salts = context.salts;
+  const tokTexts: string[] = [];
+  const tokStarts: number[] = [];
+  const tokEnds: number[] = [];
+  const scopeDepths: number[] = [];
+  const scopeExitStarts: number[] = [];
+  const exitNames: string[] = [];
+  const exitBases: string[] = [];
+  const exitPrevSalts: (number | undefined)[] = [];
+  const exitStacks: string[][] = [];
+
   return (line: string) => {
-    const declaration = /^\(declare-fun (\S+)/.exec(line)?.[1];
-    if (declaration !== undefined) {
-      const identifier = declared.get(declaration);
-      if (identifier) context.enter(identifier);
-      else context.names.add(declaration);
-      return line;
+    if (line.startsWith("(declare-fun ")) {
+      let end = 13;
+      const len = line.length;
+      while (end < len && !isWhitespaceCode(line.charCodeAt(end))) end++;
+      if (end > 13) {
+        const declaration = line.slice(13, end);
+        const identifier = declared.get(declaration);
+        if (identifier) {
+          salts.set(identifier.base, identifier.salt);
+          names.add(identifier.name);
+        } else {
+          names.add(declaration);
+        }
+        return line;
+      }
     }
     if (!line.includes("forall") && !line.includes("exists") && !line.includes("let")) {
       return line;
     }
-    const tokens = [...line.matchAll(/\|[^|]*\||[()]|[^\s()|]+/g)];
+    tokTexts.length = 0;
+    tokStarts.length = 0;
+    tokEnds.length = 0;
+    const len = line.length;
+    let i = 0;
+    while (i < len) {
+      const c = line.charCodeAt(i);
+      if (isWhitespaceCode(c)) {
+        i++;
+        continue;
+      }
+      if (c === 40) {
+        tokTexts.push("(");
+        tokStarts.push(i);
+        tokEnds.push(++i);
+        continue;
+      }
+      if (c === 41) {
+        tokTexts.push(")");
+        tokStarts.push(i);
+        tokEnds.push(++i);
+        continue;
+      }
+      if (c === 124) {
+        const start = i;
+        const close = line.indexOf("|", i + 1);
+        if (close !== -1) {
+          i = close + 1;
+          tokTexts.push(line.slice(start, i));
+          tokStarts.push(start);
+          tokEnds.push(i);
+          continue;
+        }
+        i++;
+        continue;
+      }
+      const start = i++;
+      while (i < len) {
+        const ch = line.charCodeAt(i);
+        if (isWhitespaceCode(ch) || ch === 40 || ch === 41 || ch === 124) break;
+        i++;
+      }
+      tokTexts.push(line.slice(start, i));
+      tokStarts.push(start);
+      tokEnds.push(i);
+    }
+
+    const tokCount = tokTexts.length;
     const replacements = new Map<number, string>();
     const renames = new Map<string, string[]>();
-    const scopes: QuantifierScope[] = [];
-    const lets = new Map<number, LetScope>();
-    const bindName = (index: number, scope: QuantifierScope) => {
-      const raw = tokens[index][0];
-      const identifier = context.adjoin(raw.replace(/(:\w+)?#\d+$/, ""));
+    scopeDepths.length = 0;
+    scopeExitStarts.length = 0;
+    exitNames.length = 0;
+    exitBases.length = 0;
+    exitPrevSalts.length = 0;
+    exitStacks.length = 0;
+    let lets: Map<number, LetScope> | undefined;
+
+    const bindName = (index: number) => {
+      const raw = tokTexts[index];
+      const identifier = context.adjoin(stripSuffix(raw));
       let stack = renames.get(raw);
       if (stack === undefined) {
         stack = [identifier.name];
@@ -86,63 +184,88 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
       } else {
         stack.push(identifier.name);
       }
-      const targetStack = stack;
-      scope.exits.push(context.enter(identifier), () => {
-        targetStack.pop();
-      });
+      const prevSalt = salts.get(identifier.base);
+      salts.set(identifier.base, identifier.salt);
+      names.add(identifier.name);
+      exitNames.push(identifier.name);
+      exitBases.push(identifier.base);
+      exitPrevSalts.push(prevSalt);
+      exitStacks.push(stack);
       replacements.set(index, identifier.name);
     };
+
     let position = 0;
     let depth = 0;
-    while (position < tokens.length) {
-      const token = tokens[position][0];
-      if (token === "(" && tokens[position + 1]?.[0] === "let") {
-        const found = getLetNames(tokens, position + 2);
-        lets.set(found.end, { depth: depth + 1, names: found.names });
-      }
-      const isQuantifier =
-        token === "(" &&
-        (tokens[position + 1]?.[0] === "forall" || tokens[position + 1]?.[0] === "exists") &&
-        tokens[position + 2]?.[0] === "(";
-      if (isQuantifier) {
+    while (position < tokCount) {
+      const token = tokTexts[position];
+      if (token === "(") {
+        const nextTok = tokTexts[position + 1];
+        if (nextTok === "let") {
+          const found = getLetNames(tokTexts, position + 2);
+          if (lets === undefined) lets = new Map();
+          lets.set(found.end, { depth: depth + 1, names: found.names });
+        } else if (
+          (nextTok === "forall" || nextTok === "exists") &&
+          tokTexts[position + 2] === "("
+        ) {
+          depth++;
+          scopeDepths.push(depth);
+          scopeExitStarts.push(exitNames.length);
+          position += 3;
+          while (tokTexts[position] === "(") {
+            bindName(position + 1);
+            position += 4;
+          }
+          position++;
+          continue;
+        }
         depth++;
-        const scope: QuantifierScope = { depth, exits: [] };
-        scopes.push(scope);
-        position += 3;
-        while (tokens[position]?.[0] === "(") {
-          bindName(position + 1, scope);
-          position += 4;
+      } else if (token === ")") {
+        const topIdx = scopeDepths.length - 1;
+        if (topIdx >= 0 && scopeDepths[topIdx] === depth) {
+          scopeDepths.pop();
+          const exitStart = scopeExitStarts.pop() ?? 0;
+          for (let e = exitNames.length - 1; e >= exitStart; e--) {
+            exitStacks[e].pop();
+            names.delete(exitNames[e]);
+            const prev = exitPrevSalts[e];
+            if (prev === undefined) salts.delete(exitBases[e]);
+            else salts.set(exitBases[e], prev);
+          }
+          exitNames.length = exitStart;
+          exitBases.length = exitStart;
+          exitPrevSalts.length = exitStart;
+          exitStacks.length = exitStart;
         }
-        position++;
-        continue;
-      }
-      if (token === "(") depth++;
-      if (token === ")") {
-        if (scopes.at(-1)?.depth === depth)
-          for (const exit of scopes.pop()?.exits.toReversed() ?? []) exit();
         depth--;
-      }
-      const renameStack = renames.get(token);
-      if (renameStack !== undefined && renameStack.length > 0) {
-        replacements.set(position, renameStack[renameStack.length - 1]);
-      }
-      // tlapm names a LET's definitions in order, though it prints them last first.
-      const letScope = lets.get(position);
-      if (letScope !== undefined) {
-        const scope: QuantifierScope = { depth: letScope.depth, exits: [] };
-        for (let idx = letScope.names.length - 1; idx >= 0; idx--) {
-          bindName(letScope.names[idx], scope);
+      } else {
+        const renameStack = renames.get(token);
+        if (renameStack !== undefined && renameStack.length > 0) {
+          replacements.set(position, renameStack[renameStack.length - 1]);
         }
-        scopes.push(scope);
+      }
+      if (lets !== undefined) {
+        const letScope = lets.get(position);
+        if (letScope !== undefined) {
+          scopeDepths.push(letScope.depth);
+          scopeExitStarts.push(exitNames.length);
+          for (let idx = letScope.names.length - 1; idx >= 0; idx--) {
+            bindName(letScope.names[idx]);
+          }
+        }
       }
       position++;
     }
     if (replacements.size === 0) return line;
-    return tokens
-      .map((match, index) => {
-        const end = tokens[index + 1]?.index ?? line.length;
-        return `${replacements.get(index) ?? match[0]}${line.slice(match.index + match[0].length, end)}`;
-      })
-      .join("");
+    let out = "";
+    let lastEnd = 0;
+    for (let idx = 0; idx < tokCount; idx++) {
+      const rep = replacements.get(idx);
+      if (rep !== undefined) {
+        out += line.slice(lastEnd, tokStarts[idx]) + rep;
+        lastEnd = tokEnds[idx];
+      }
+    }
+    return out + line.slice(lastEnd);
   };
 };

@@ -1,4 +1,4 @@
-import { TRUE, type Expr, type Expressions } from "./expr";
+import { EQ_ID, TRUE, type Expr, type Expressions } from "./expr";
 
 export type Direction = "left" | "right";
 
@@ -179,6 +179,11 @@ const getSymbol = (leaves: Expr[]) => {
   return atom.symbol;
 };
 
+const REL_REFLEXIVE = 1;
+const REL_SYMMETRIC = 2;
+const REL_TRANSITIVE = 4;
+const REL_ANY = 8;
+
 export const createRelations = (exprs: Expressions) => {
   const equalityOrigin = { formula: TRUE, directions: [], variables: [] };
   const relations = new Map<string, RelationInfo>([
@@ -193,6 +198,36 @@ export const createRelations = (exprs: Expressions) => {
       },
     ],
   ]);
+  let hasExtraRelations = false;
+  let flagsById: Uint8Array | undefined;
+
+  const updateFlags = (symbol: string, record: RelationInfo) => {
+    const id = exprs.getSymbolId(symbol);
+    if (id !== EQ_ID) hasExtraRelations = true;
+    if (flagsById === undefined) {
+      flagsById = new Uint8Array(Math.max(64, id + 1));
+      flagsById[EQ_ID] = REL_REFLEXIVE | REL_SYMMETRIC | REL_TRANSITIVE | REL_ANY;
+    } else if (id >= flagsById.length) {
+      let nextSize = flagsById.length * 2;
+      while (nextSize <= id) nextSize *= 2;
+      const grown = new Uint8Array(nextSize);
+      grown.set(flagsById);
+      flagsById = grown;
+    }
+    let flags = 0;
+    const isRefl = record.reflexive !== undefined;
+    const isSym =
+      record.symmetric !== undefined || (isRefl && record.transitiveSymmetric !== undefined);
+    const isTrans =
+      record.transitive !== undefined || (isRefl && record.transitiveSymmetric !== undefined);
+    if (isRefl) flags |= REL_REFLEXIVE;
+    if (isSym) flags |= REL_SYMMETRIC;
+    if (isTrans) flags |= REL_TRANSITIVE;
+    if (isRefl || record.symmetric !== undefined || record.transitive !== undefined) {
+      flags |= REL_ANY;
+    }
+    flagsById[id] = flags;
+  };
 
   const getRecord = (symbol: string) => {
     const existing = relations.get(symbol);
@@ -227,12 +262,14 @@ export const createRelations = (exprs: Expressions) => {
       const transitive = getOrigin(getTransitive(leaves));
       const transitiveSymmetric = getOrigin(getTransitiveSymmetric(leaves));
       if (!reflexive && !symmetric && !transitive && !transitiveSymmetric) continue;
-      const record = getRecord(getSymbol(leaves));
+      const symbol = getSymbol(leaves);
+      const record = getRecord(symbol);
       if (reflexive) record.reflexive = reflexive;
       if (symmetric) record.symmetric = symmetric;
       if (transitive) record.transitive = transitive;
       if (transitiveSymmetric) record.transitiveSymmetric = transitiveSymmetric;
       record.type = conjunct.type;
+      updateFlags(symbol, record);
     }
   };
 
@@ -251,9 +288,41 @@ export const createRelations = (exprs: Expressions) => {
 
   const get = (symbol: string) => relations.get(symbol);
 
+  const isReflexiveById = (symbolId: number) =>
+    !hasExtraRelations
+      ? symbolId === EQ_ID
+      : flagsById !== undefined &&
+        symbolId < flagsById.length &&
+        (flagsById[symbolId] & REL_REFLEXIVE) !== 0;
+
+  const isSymmetricById = (symbolId: number) =>
+    !hasExtraRelations
+      ? symbolId === EQ_ID
+      : flagsById !== undefined &&
+        symbolId < flagsById.length &&
+        (flagsById[symbolId] & REL_SYMMETRIC) !== 0;
+
+  const isTransitiveById = (symbolId: number) =>
+    !hasExtraRelations
+      ? symbolId === EQ_ID
+      : flagsById !== undefined &&
+        symbolId < flagsById.length &&
+        (flagsById[symbolId] & REL_TRANSITIVE) !== 0;
+
+  const isAnyById = (symbolId: number) =>
+    !hasExtraRelations
+      ? symbolId === EQ_ID
+      : flagsById !== undefined &&
+        symbolId < flagsById.length &&
+        (flagsById[symbolId] & REL_ANY) !== 0;
+
   return {
     analyse,
     isSubsumed,
+    isReflexiveById,
+    isSymmetricById,
+    isTransitiveById,
+    isAnyById,
     isReflexive: (symbol: string) => get(symbol)?.reflexive !== undefined,
     isSymmetric: (symbol: string) => {
       const record = get(symbol);

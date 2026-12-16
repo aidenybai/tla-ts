@@ -430,10 +430,15 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
   };
   const decodeBase64 = (text: string | undefined): Uint8Array =>
     text === undefined || text.length === 0 ? new Uint8Array(0) : Buffer.from(text, "base64");
-  const graphBinary = convertStreamToBinary(prepared.graph.stream, prepared.graph.tables[3]);
+  const graphBinary = convertStreamToBinary(
+    prepared.graph.stream,
+    prepared.graph.tables[3],
+    prepared.graph.tables[5],
+  );
   const extBinary = convertStreamToBinary(
     prepared.extensions.stream,
     prepared.extensions.tables[3],
+    prepared.extensions.tables[5],
   );
   const binaryLayout: [number, number][] = [
     pushChunk(graphBinary.bytes, false),
@@ -458,6 +463,7 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     prepared.graph.tables[2],
     ...(graphBinary.starts !== undefined ? [graphBinary.starts] : []),
     ...(prepared.graph.tables[4] !== undefined ? [prepared.graph.tables[4]] : []),
+    ...(graphBinary.lazyStarts !== undefined ? [graphBinary.lazyStarts] : []),
   ] as EncodedGraph["tables"];
   const extTables: EncodedGraph["tables"] = [
     prepared.extensions.tables[0],
@@ -465,6 +471,7 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     prepared.extensions.tables[2],
     ...(extBinary.starts !== undefined ? [extBinary.starts] : []),
     ...(prepared.extensions.tables[4] !== undefined ? [prepared.extensions.tables[4]] : []),
+    ...(extBinary.lazyStarts !== undefined ? [extBinary.lazyStarts] : []),
   ] as EncodedGraph["tables"];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),

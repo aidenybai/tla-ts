@@ -532,20 +532,28 @@ export const readPreparedHost = (
     for (const [stringIndex, offset, length] of textSlices) {
       graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
     }
-    const readStream = (index: number, starts: number[] | undefined) => {
+    const readStream = (
+      index: number,
+      starts: number[] | undefined,
+      lazyStarts: number[] | undefined,
+    ) => {
       const [offset, length] = layout[index];
-      if (length === 0) return { stream: "", starts };
+      if (length === 0) return { stream: "", starts, lazyStarts };
       if (written.binaryStream === true) {
-        return convertBinaryToAsciiStream(buffer.subarray(offset, offset + length), starts);
+        return convertBinaryToAsciiStream(
+          buffer.subarray(offset, offset + length),
+          starts,
+          lazyStarts,
+        );
       }
-      return { stream: buffer.toString("latin1", offset, offset + length), starts };
+      return { stream: buffer.toString("latin1", offset, offset + length), starts, lazyStarts };
     };
     const readBase64 = (index: number) => {
       const [offset, length] = layout[index];
       return length === 0 ? undefined : buffer.subarray(offset, offset + length).toString("base64");
     };
-    const graphDecoded = readStream(0, written.graph.tables[3]);
-    const extDecoded = readStream(2, written.extensions.tables[3]);
+    const graphDecoded = readStream(0, written.graph.tables[3], written.graph.tables[5]);
+    const extDecoded = readStream(2, written.extensions.tables[3], written.extensions.tables[5]);
     const graphBytes = readBase64(1);
     const extBytes = readBase64(3);
     const { binaryLayout: _b, binaryStream: _bs, textSlices: _t, ...rest } = written;
@@ -555,6 +563,7 @@ export const readPreparedHost = (
       written.graph.tables[2],
       ...(graphDecoded.starts !== undefined ? [graphDecoded.starts] : []),
       ...(written.graph.tables[4] !== undefined ? [written.graph.tables[4]] : []),
+      ...(graphDecoded.lazyStarts !== undefined ? [graphDecoded.lazyStarts] : []),
     ] as EncodedGraph["tables"];
     const extTables: EncodedGraph["tables"] = [
       written.extensions.tables[0],
@@ -562,6 +571,7 @@ export const readPreparedHost = (
       written.extensions.tables[2],
       ...(extDecoded.starts !== undefined ? [extDecoded.starts] : []),
       ...(written.extensions.tables[4] !== undefined ? [written.extensions.tables[4]] : []),
+      ...(extDecoded.lazyStarts !== undefined ? [extDecoded.lazyStarts] : []),
     ] as EncodedGraph["tables"];
     return {
       prepared: {

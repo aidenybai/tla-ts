@@ -1,4 +1,4 @@
-import type { Builtin, Context, Environment } from "./evaluate";
+import { getStartupValue, type Builtin, type Context, type Environment } from "./evaluate";
 import {
   TlaError,
   TlaStepEngineDifferenceError,
@@ -92,8 +92,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
   const getValue = (key: string) => {
     const definition = context.environment.definitions.get(key);
     if (definition?.kind !== "Operator") throw new TlaStepEngineFallback(`no ${key}`);
-    const id = context.environment.facts.ids.get(definition);
-    const value = id === undefined ? undefined : context.environment.startupValues[id];
+    const value = getStartupValue(definition, context.environment);
     if (value === undefined && context.environment.deferredStartup.get(definition) === "withheld") {
       throw new TlaWithheldValueError(definition.name);
     }

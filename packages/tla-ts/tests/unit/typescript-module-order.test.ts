@@ -100,7 +100,7 @@ describe("name a module's definitions the same way in every program", () => {
       "tax.ts",
       'import { round } from "./format.ts";\nexport const tax = (price: number) => round(price * 0.2);\n',
     ],
-    ["format.ts", "export const round = (value: number) => `${Math.round(value)}`;\n"],
+    ["format.ts", "export const round = (value: number) => `€${Math.round(value)}`;\n"],
     ["extra.ts", "export const extra = (value: number) => [value, `${value}`];\n"],
   ]);
 
@@ -111,8 +111,9 @@ describe("name a module's definitions the same way in every program", () => {
         isModule: true,
         system: programSystem,
       }).loadModule("ProgramCode") ?? "";
+    const sources = code.matchAll(/^SourceText(\w+) == ((?:StringUnits|HexUnits)\(".+"\))$/gm);
     return new Map(
-      [...code.matchAll(/^SourceText(\w+) == (".+")$/gm)].map((match) => [
+      [...sources].map((match) => [
         match[2],
         [...code.matchAll(new RegExp(`^\\w+?${match[1]}(?:_\\d+)? ==`, "gm"))].map(
           (definition) => definition[0],

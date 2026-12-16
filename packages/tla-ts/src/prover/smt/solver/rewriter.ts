@@ -300,24 +300,59 @@ export class Rewriter extends RewriterTpl {
       const reduced = this.array.mkLambdaCore(expr, body);
       if (reduced !== -1) return reduced;
     }
-    const patterns = newPatterns.filter((pattern, index) => newPatterns.indexOf(pattern) === index);
-    const merged = isMerging
-      ? manager.mkQuantifier({
-          ...data,
-          sorts: [...data.sorts, ...nested.sorts],
-          names: [...data.names, ...nested.names],
-          body: nested.body,
-          patterns: [],
-          weight: Math.min(data.weight, nested.weight),
-        })
-      : manager.mkQuantifier({
-          ...data,
-          body,
-          patterns: this.substitutePatterns(patterns),
-          noPatterns: data.noPatterns.filter(
-            (noPattern, index) => data.noPatterns.indexOf(noPattern) === index,
-          ),
-        });
+    const patterns =
+      newPatterns.length <= 1
+        ? newPatterns
+        : newPatterns.filter((pattern, index) => newPatterns.indexOf(pattern) === index);
+    let merged: number;
+    if (isMerging) {
+      merged = manager.mkQuantifier({
+        ...data,
+        sorts: [...data.sorts, ...nested.sorts],
+        names: [...data.names, ...nested.names],
+        body: nested.body,
+        patterns: [],
+        weight: Math.min(data.weight, nested.weight),
+      });
+    } else {
+      const nextPatterns = this.substitutePatterns(patterns);
+      const nextNoPatterns =
+        data.noPatterns.length <= 1
+          ? data.noPatterns
+          : data.noPatterns.filter(
+              (noPattern, index) => data.noPatterns.indexOf(noPattern) === index,
+            );
+      let same =
+        body === data.body &&
+        nextPatterns.length === data.patterns.length &&
+        (nextPatterns.length > 0
+          ? data.noPatterns.length === 0
+          : nextNoPatterns.length === data.noPatterns.length);
+      if (same) {
+        for (let i = 0; i < nextPatterns.length; i++) {
+          if (nextPatterns[i] !== data.patterns[i]) {
+            same = false;
+            break;
+          }
+        }
+      }
+      if (same && nextPatterns.length === 0) {
+        for (let i = 0; i < nextNoPatterns.length; i++) {
+          if (nextNoPatterns[i] !== data.noPatterns[i]) {
+            same = false;
+            break;
+          }
+        }
+      }
+      merged = same
+        ? expr
+        : manager.mkQuantifier({
+            ...data,
+            body,
+            patterns: nextPatterns,
+            noPatterns: nextNoPatterns,
+          });
+    }
     const reduced = this.unusedVarsEliminator.apply(merged);
     manager.releaseLater(reduced);
     if (

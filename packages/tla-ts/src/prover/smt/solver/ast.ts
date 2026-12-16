@@ -678,7 +678,12 @@ export class AstManager {
   hasLabelFlags = new Uint8Array(1024);
   depths = new Int32Array(1024);
   hashes = new Uint32Array(1024);
-  quantifiers = new Map<number, QuantifierData>();
+  quantifiers: QuantifierData[] = [];
+  private quantHandles = new Int32Array(256).fill(-1);
+  private quantHashes = new Int32Array(256);
+  private numQuantifiers = 0;
+  private varTable = new Map<number, number>();
+  private decWorklist: number[] = [];
   readonly flatLiterals = new FlatLiterals(this);
   funcDecls: FuncDecl[] = [];
   sortNames: string[] = ["Bool", "Int", "Real"];
@@ -1048,7 +1053,12 @@ export class AstManager {
   }
 
   withTemporary(body: () => number) {
-    return this.withTemporaries(body, (result) => [result]);
+    const outer = this.temporariesMark;
+    this.temporariesMark = this.temporaries.length;
+    const result = body();
+    this.refCounts[result]++;
+    this.endTemporaries(outer);
+    return result;
   }
 
   withTemporaries<T>(body: () => T, getKept: (result: T) => number[]) {
@@ -1095,23 +1105,26 @@ export class AstManager {
 
   decRef(expr: number) {
     if (this.ids[expr] === -1) return;
-    this.refCounts[expr]--;
-    if (this.refCounts[expr] > 0) return;
-    const worklist = [expr];
-    for (let node = worklist.pop(); node !== undefined; node = worklist.pop()) {
+    if (--this.refCounts[expr] > 0) return;
+    const worklist = this.decWorklist;
+    worklist.push(expr);
+    while (worklist.length > 0) {
+      const node = worklist.pop();
+      if (node === undefined) break;
       if (node < 0) {
         this.freeSmallIds.push(-1 - node);
         this.numDecls--;
         continue;
       }
       this.deleteNode(node);
-      if (this.kinds[node] === KIND_APP) {
+      const kind = this.kinds[node];
+      if (kind === KIND_APP) {
         const smallId = this.releaseDecl(node);
         if (this.decls[node] === OP_ALGEBRAIC_NUM)
           this.freeAlgebraicIds.push(this.getAlgebraicId(node));
         if (smallId !== -1) worklist.push(-1 - smallId);
       }
-      if (this.kinds[node] !== KIND_QUANTIFIER) {
+      if (kind !== KIND_QUANTIFIER) {
         const end = this.argStarts[node + 1];
         for (let index = this.argStarts[node]; index < end; index++)
           this.releaseChild(this.argPool[index], worklist);
@@ -1119,8 +1132,9 @@ export class AstManager {
       }
       const data = this.getQuantifier(node);
       this.releaseChild(data.body, worklist);
-      for (const pattern of data.patterns) this.releaseChild(pattern, worklist);
-      for (const noPattern of data.noPatterns) this.releaseChild(noPattern, worklist);
+      for (let i = 0; i < data.patterns.length; i++) this.releaseChild(data.patterns[i], worklist);
+      for (let i = 0; i < data.noPatterns.length; i++)
+        this.releaseChild(data.noPatterns[i], worklist);
     }
   }
 
@@ -2152,24 +2166,62 @@ export class AstManager {
     )
       throw new SmtInvariantError(`${funcDecl.name} needs a value`);
     let hash = decl;
-    for (let index = start; index < args.length; index++)
+    const argsLength = args.length;
+    for (let index = start; index < argsLength; index++)
       hash = (Math.imul(hash, 0x9e3779b1) + args[index]) | 0;
-    const count = args.length - start;
-    const mask = this.appHandles.length - 1;
+    const count = argsLength - start;
+    const appHandles = this.appHandles;
+    const appHashes = this.appHashes;
+    const decls = this.decls;
+    const argStarts = this.argStarts;
+    const argPool = this.argPool;
+    const mask = appHandles.length - 1;
     let slot = hash & mask;
-    for (; this.appHandles[slot] !== -1; slot = (slot + 1) & mask) {
-      const candidate = this.appHandles[slot];
-      if (this.appHashes[slot] !== hash || this.decls[candidate] !== decl) continue;
-      const poolStart = this.argStarts[candidate];
-      if (this.argStarts[candidate + 1] - poolStart !== count) continue;
-      let isSame = true;
-      for (let index = 0; index < count && isSame; index++)
-        isSame = this.argPool[poolStart + index] === args[start + index];
-      if (isSame) return this.revive(candidate);
+    if (count === 2) {
+      const a0 = args[start];
+      const a1 = args[start + 1];
+      for (; appHandles[slot] !== -1; slot = (slot + 1) & mask) {
+        const candidate = appHandles[slot];
+        if (appHashes[slot] !== hash || decls[candidate] !== decl) continue;
+        const poolStart = argStarts[candidate];
+        if (
+          argStarts[candidate + 1] - poolStart === 2 &&
+          argPool[poolStart] === a0 &&
+          argPool[poolStart + 1] === a1
+        ) {
+          return this.ids[candidate] !== -1 ? candidate : this.revive(candidate);
+        }
+      }
+    } else if (count === 1) {
+      const a0 = args[start];
+      for (; appHandles[slot] !== -1; slot = (slot + 1) & mask) {
+        const candidate = appHandles[slot];
+        if (appHashes[slot] !== hash || decls[candidate] !== decl) continue;
+        const poolStart = argStarts[candidate];
+        if (argStarts[candidate + 1] - poolStart === 1 && argPool[poolStart] === a0) {
+          return this.ids[candidate] !== -1 ? candidate : this.revive(candidate);
+        }
+      }
+    } else {
+      for (; appHandles[slot] !== -1; slot = (slot + 1) & mask) {
+        const candidate = appHandles[slot];
+        if (appHashes[slot] !== hash || decls[candidate] !== decl) continue;
+        const poolStart = argStarts[candidate];
+        if (argStarts[candidate + 1] - poolStart !== count) continue;
+        let isSame = true;
+        for (let index = 0; index < count; index++) {
+          if (argPool[poolStart + index] !== args[start + index]) {
+            isSame = false;
+            break;
+          }
+        }
+        if (isSame) return this.ids[candidate] !== -1 ? candidate : this.revive(candidate);
+      }
     }
     if (start > 0) {
-      shrink(this.argBuffer, 0);
-      for (let index = start; index < args.length; index++) this.argBuffer.push(args[index]);
+      const buf = this.argBuffer;
+      buf.length = count;
+      for (let index = 0; index < count; index++) buf[index] = args[start + index];
     }
     const nodeArgs = start > 0 ? this.argBuffer : args;
     const hasOwnHash = hasOwnDeclHash(funcDecl.family);
@@ -2349,52 +2401,146 @@ export class AstManager {
   }
 
   mkVar(index: number, sort: number) {
+    const key = sort * 65536 + index;
+    if (index < 65536 && sort < 65536) {
+      const existing = this.varTable.get(key);
+      if (existing !== undefined) {
+        return this.ids[existing] !== -1 ? existing : this.revive(existing);
+      }
+      const id = this.create(
+        KIND_VAR,
+        -1,
+        [],
+        sort,
+        index,
+        combineHash(index, this.sortHashes[sort]),
+      );
+      this.varTable.set(key, id);
+      this.registerNode(id);
+      return id;
+    }
     return this.intern(`v${index}:${sort}`, KIND_VAR, -1, [], sort, index, () =>
       combineHash(index, this.sortHashes[sort]),
     );
   }
 
+  private insertQuantifier(hash: number, id: number) {
+    const mask = this.quantHandles.length - 1;
+    let slot = hash & mask;
+    while (this.quantHandles[slot] !== -1) slot = (slot + 1) & mask;
+    this.quantHandles[slot] = id;
+    this.quantHashes[slot] = hash;
+    this.numQuantifiers++;
+  }
+
   mkQuantifier(data: QuantifierData) {
-    if (data.names.length !== data.sorts.length)
+    const sorts = data.sorts;
+    const names = data.names;
+    const numSorts = sorts.length;
+    if (names.length !== numSorts)
       throw new SmtInvariantError("a quantifier needs a name for each variable");
     // Z3 keeps no-patterns only on a quantifier without patterns.
-    const noPatterns = data.patterns.length > 0 ? [] : data.noPatterns;
-    const key = `q${data.kind}:${data.sorts.join(",")}:${JSON.stringify(data.names)}:${
-      data.body
-    }:${data.patterns.join(",")}:${noPatterns.join(",")}:${data.weight}:${data.qid}`;
-    const existing = this.table.get(key);
-    if (existing !== undefined) {
-      // A dead quantifier comes back as the new one Z3 makes, with its skolem id.
-      if (this.ids[existing] === -1) {
-        const old = this.getQuantifier(existing);
-        this.quantifiers.set(existing, { ...old, skid: data.skid });
+    const patterns = data.patterns;
+    const numPatterns = patterns.length;
+    const noPatterns = numPatterns > 0 ? [] : data.noPatterns;
+    const numNoPatterns = noPatterns.length;
+    let hash = (Math.imul(data.kind, 0x9e3779b1) + data.body) | 0;
+    hash = (Math.imul(hash, 0x9e3779b1) + data.weight) | 0;
+    hash = (Math.imul(hash, 0x9e3779b1) + getSymbolHash(data.qid)) | 0;
+    for (let i = 0; i < numSorts; i++) hash = (Math.imul(hash, 0x9e3779b1) + sorts[i]) | 0;
+    for (let i = 0; i < numPatterns; i++) hash = (Math.imul(hash, 0x9e3779b1) + patterns[i]) | 0;
+    for (let i = 0; i < numNoPatterns; i++)
+      hash = (Math.imul(hash, 0x9e3779b1) + noPatterns[i]) | 0;
+    const quantHandles = this.quantHandles;
+    const quantHashes = this.quantHashes;
+    const quantifiers = this.quantifiers;
+    const values = this.values;
+    const mask = quantHandles.length - 1;
+    let slot = hash & mask;
+    for (; quantHandles[slot] !== -1; slot = (slot + 1) & mask) {
+      if (quantHashes[slot] !== hash) continue;
+      const candidate = quantHandles[slot];
+      const qIdx = values[candidate];
+      const old = quantifiers[qIdx];
+      if (
+        old.kind !== data.kind ||
+        old.body !== data.body ||
+        old.weight !== data.weight ||
+        old.qid !== data.qid ||
+        old.sorts.length !== numSorts ||
+        old.patterns.length !== numPatterns ||
+        old.noPatterns.length !== numNoPatterns
+      ) {
+        continue;
       }
-      return this.revive(existing);
+      let isSame = true;
+      for (let i = 0; i < numSorts; i++) {
+        if (old.sorts[i] !== sorts[i] || old.names[i] !== names[i]) {
+          isSame = false;
+          break;
+        }
+      }
+      if (!isSame) continue;
+      for (let i = 0; i < numPatterns; i++) {
+        if (old.patterns[i] !== patterns[i]) {
+          isSame = false;
+          break;
+        }
+      }
+      if (!isSame) continue;
+      for (let i = 0; i < numNoPatterns; i++) {
+        if (old.noPatterns[i] !== noPatterns[i]) {
+          isSame = false;
+          break;
+        }
+      }
+      if (!isSame) continue;
+      // A dead quantifier comes back as the new one Z3 makes, with its skolem id.
+      if (this.ids[candidate] === -1) {
+        quantifiers[qIdx] = { ...old, skid: data.skid };
+        return this.revive(candidate);
+      }
+      return candidate;
     }
+    const qIdx = quantifiers.length;
+    quantifiers.push({
+      ...data,
+      sorts: sorts.slice(),
+      names: names.slice(),
+      patterns: patterns.slice(),
+      noPatterns: noPatterns.slice(),
+    });
     const id = this.create(
       KIND_QUANTIFIER,
       -1,
       [data.body],
       data.kind === QUANTIFIER_LAMBDA
-        ? this.mkArraySort([...data.sorts, this.sorts[data.body]])
+        ? this.mkArraySort([...sorts, this.sorts[data.body]])
         : SORT_BOOL,
-      0,
+      qIdx,
       mkMix(
-        astArrayHash(data.sorts, this.sortHashes, data.kind === QUANTIFIER_FORALL ? 31 : 19),
-        data.patterns.length,
+        astArrayHash(sorts, this.sortHashes, data.kind === QUANTIFIER_FORALL ? 31 : 19),
+        numPatterns,
         this.hashes[data.body],
       ),
     );
-    this.table.set(key, id);
     const bodyBound = this.freeVarBounds[data.body];
-    this.freeVarBounds[id] = Math.max(0, bodyBound - data.sorts.length);
-    this.quantifiers.set(id, {
-      ...data,
-      sorts: [...data.sorts],
-      names: [...data.names],
-      patterns: [...data.patterns],
-      noPatterns: [...noPatterns],
-    });
+    this.freeVarBounds[id] = Math.max(0, bodyBound - numSorts);
+    if (2 * (this.numQuantifiers + 1) > quantHandles.length) {
+      const oldHandles = quantHandles;
+      const oldHashes = quantHashes;
+      this.quantHandles = new Int32Array(2 * oldHandles.length).fill(-1);
+      this.quantHashes = new Int32Array(2 * oldHandles.length);
+      this.numQuantifiers = 0;
+      for (let index = 0; index < oldHandles.length; index++) {
+        if (oldHandles[index] !== -1) this.insertQuantifier(oldHashes[index], oldHandles[index]);
+      }
+      this.insertQuantifier(hash, id);
+    } else {
+      quantHandles[slot] = id;
+      quantHashes[slot] = hash;
+      this.numQuantifiers++;
+    }
     this.registerNode(id);
     return id;
   }
@@ -2455,9 +2601,9 @@ export class AstManager {
   }
 
   getQuantifier(expr: number) {
-    const data = this.quantifiers.get(expr);
-    if (data === undefined) throw new SmtInvariantError("the expression is not a quantifier");
-    return data;
+    if (this.kinds[expr] !== KIND_QUANTIFIER)
+      throw new SmtInvariantError("the expression is not a quantifier");
+    return this.quantifiers[this.values[expr]];
   }
 
   isLambda(expr: number) {

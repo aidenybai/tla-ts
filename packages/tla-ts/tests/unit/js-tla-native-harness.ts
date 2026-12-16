@@ -22,7 +22,10 @@ RECURSIVE IdentifierValue(_, _, _, _, _)
 ${getRuntimeDefinition("IdentifierValue")}
 RECURSIVE RunOfUnit(_, _, _, _)
 ${getRuntimeDefinition("RunOfUnit")}
-${getRuntimeDefinition("CodeUnitsOfRuns")}`;
+${getRuntimeDefinition("CodeUnitsOfRuns")}
+${getRuntimeDefinition("CharacterUnits")}
+${getRuntimeDefinition("StringUnits")}
+${getRuntimeDefinition("HexUnits")}`;
 
 const loadModule = (name: string) => {
   const path = join(ECMASCRIPT_DIRECTORY, `${name === "ESRuntime" ? "JS" : name}.tla`);
