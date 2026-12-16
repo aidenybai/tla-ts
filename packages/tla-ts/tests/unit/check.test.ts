@@ -3288,6 +3288,30 @@ ASSUME TLCFP(a) = -887695703
   });
 
   it.each([
+    ["{Ku2, Kc1, Ka3, Kc2}", "x' = 0", ["success", undefined, 2]],
+    ["{<<Ku2>>, <<Kc1>>, <<Ka3>>, <<Kc2>>}", "x' = 0", ["success", undefined, 2]],
+    [
+      "{Ku2, Kc1, Ka3, Kc2}",
+      "UNCHANGED x",
+      [
+        "error",
+        `${UNEXPECTED_EXCEPTION}Attempted to compare the differently-typed model values a_1 and c_1`,
+        1,
+      ],
+    ],
+  ])(
+    "permutes %s before it sorts it when Next is %s, as TLC's TLCStateMut#fingerPrint does",
+    async (set, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nCONSTANTS Ka1, Ka3, Kc1, Kc2, Ku2\nVARIABLE x\nSym == Permutations({Ka1, Ka3})\nInit == x = ${set}\nNext == ${next}\n====`,
+        config:
+          "CONSTANTS\nKc2 = c_2\nKc1 = c_1\nKu2 = u2\nKa3 = a_3\nKa1 = a_1\nINIT Init\nNEXT Next\nSYMMETRY Sym",
+      });
+      expect([result.status, result.failure?.message, result.distinctStates]).toEqual(expected);
+    },
+  );
+
+  it.each([
     [
       "tests inequality",
       "\\E t \\in {<<k>> : k \\in Keys} : t # x",

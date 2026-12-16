@@ -1189,9 +1189,10 @@ const searchStates = (
                     }
                     continue;
                   }
-                  canonicalizeState(successor);
+                  if (!search.isFingerprintedFirst) canonicalizeState(successor);
                   if (!isInModel(successor)) continue;
                   const fingerprintState = getFingerprintState(successor);
+                  if (search.isFingerprintedFirst) canonicalizeState(successor);
                   const hash = getStateHash(fingerprintState);
                   const index = findStateIndex(seenStates, hash, fingerprintState);
                   successors.push({
@@ -1613,8 +1614,9 @@ const searchStates = (
     current.candidateLevel = 1;
     const isInModel = search.satisfiesConstraints(state);
     // TLC fingerprints only a state in the model, which sorts its records in place.
-    if (isInModel) canonicalizeState(state);
+    if (isInModel && !search.isFingerprintedFirst) canonicalizeState(state);
     const fingerprintState = isInModel ? getFingerprintState(state) : state;
+    if (isInModel && search.isFingerprintedFirst) canonicalizeState(state);
     const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       // Deviation from TLC: ModelChecker's DoInitFunctor sets every worker's _Possible counts, so with -workers N _Possible#counts counts an initial state's witness N times.
@@ -1664,8 +1666,11 @@ const searchStates = (
     const isStateInModel = search.satisfiesConstraints(successor.state, state);
     if (isStateInModel) search.trackStatePossible(successor.state);
     const isInModel = isStateInModel && search.satisfiesActionConstraints(state, successor.state);
-    if (isInModel && isCanonicalizedFirst) canonicalizeState(successor.state);
+    if (isInModel && isCanonicalizedFirst && !search.isFingerprintedFirst) {
+      canonicalizeState(successor.state);
+    }
     const fingerprintState = isInModel ? getFingerprintState(successor.state) : successor.state;
+    if (isInModel && search.isFingerprintedFirst) canonicalizeState(successor.state);
     const hash = isInModel ? getModelStateHash(fingerprintState) : 0;
     if (isInModel) {
       search.trackActionPossible(state, successor.state);

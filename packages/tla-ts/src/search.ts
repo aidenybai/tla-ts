@@ -151,6 +151,7 @@ import {
   getModelValues,
   getSetBound,
   getWrittenPairs,
+  hasTypedModelValues,
   isEqualLikeTlc,
   isFunctionValue,
   isUpdatedElementOf,
@@ -937,6 +938,7 @@ export interface Search {
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
   isSymmetric: boolean;
+  isFingerprintedFirst: boolean;
   isViewed: boolean;
   isConstrained: boolean;
   isLookupPure: boolean;
@@ -1791,6 +1793,8 @@ export const createSearch = (
         config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
     }),
     isSymmetric: symmetryGroup !== undefined,
+    // TLC's TLCStateMut#fingerPrint permutes a state before it sorts it, and typed model values make the order show in which comparison throws.
+    isFingerprintedFirst: symmetryGroup !== undefined && hasTypedModelValues(),
     isViewed: view !== undefined,
     isConstrained: constraints.length > 0 || actionConstraints.length > 0,
     isLookupPure:
