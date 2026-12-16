@@ -159,76 +159,53 @@ const getRlimit = (budget: string, locus: Locus | undefined) => {
   return Math.max(1, Math.trunc(Math.min(count * RLIMIT_BASE, MAX_RLIMIT)));
 };
 
-interface MethodValues {
-  args: Expr[];
-  prover?: string;
-  proverLocus?: Locus;
-  timeout?: number;
-  rlimit?: number;
-  tactic?: string;
-}
-
 const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | undefined): Method => {
-  const values = settings.reduce<MethodValues>(
-    (state, setting) => {
-      const value = setting.value;
-      const argument = value.kind === "Default" ? state.args[0] : undefined;
-      const rest = value.kind === "Default" ? state.args.slice(1) : state.args;
-      if (setting.hint !== "prover" && setting.hint !== "tactic" && setting.hint !== "timeout")
-        throw new TlaMethodError(
-          `Unknown keyword in proof method definition: ${setting.hint}`,
-          setting.location,
-        );
-      if (value.kind === "Default" && !argument)
-        throw new TlaMethodError("Some arguments are missing", use);
-      if (setting.hint === "timeout") {
-        if (value.kind === "Float") return { ...state, timeout: value.value };
-        if (value.kind === "String")
-          return { ...state, rlimit: getRlimit(value.value, setting.location) };
-        if (argument?.kind === "Num")
-          return {
-            ...state,
-            args: rest,
-            timeout: Number(`${argument.integer}.${argument.fraction}`),
-          };
-        if (argument?.kind === "String")
-          return { ...state, args: rest, rlimit: getRlimit(argument.value, argument.location) };
-        throw new TlaMethodError(`This argument should be ${BUDGET_FORMS}`, argument?.location);
-      }
-      if (value.kind === "Float")
-        throw new TlaMethodError("Argument should be a string or @", setting.location);
-      const text =
-        value.kind === "String"
-          ? value.value
-          : argument?.kind === "String"
-            ? argument.value
-            : undefined;
-      if (text === undefined)
-        throw new TlaMethodError(
-          `This argument should be a string (${setting.hint === "prover" ? "prover name" : "proof tactic"})`,
-          argument?.location,
-        );
-      if (setting.hint === "tactic") return { ...state, args: rest, tactic: text };
-      return {
-        ...state,
-        args: rest,
-        prover: text,
-        proverLocus: value.kind === "Default" ? use : setting.location,
-      };
-    },
-    { args },
-  );
-  if (values.args.length > 0) throw new TlaMethodError("Too many arguments", use);
-  if (values.prover === undefined)
-    throw new TlaMethodError("Missing prover name", settings[0].location);
-  const known = PROVERS.get(values.prover);
-  if (!known) throw new TlaMethodError(`Unknown prover: ${values.prover}`, values.proverLocus);
-  if (values.rlimit !== undefined && !known.isBudgeted)
+  const limits: ProverLimits = {};
+  let prover: string | undefined;
+  let proverLocus: Locus | undefined;
+  let argumentIndex = 0;
+  for (const setting of settings) {
+    const argument = setting.value.kind === "Default" ? args[argumentIndex++] : undefined;
+    if (setting.hint !== "prover" && setting.hint !== "tactic" && setting.hint !== "timeout")
+      throw new TlaMethodError(
+        `Unknown keyword in proof method definition: ${setting.hint}`,
+        setting.location,
+      );
+    if (setting.value.kind === "Default" && !argument)
+      throw new TlaMethodError("Some arguments are missing", use);
+    const value = argument ?? setting.value;
+    if (setting.hint === "timeout") {
+      if (value.kind === "String")
+        limits.rlimit = getRlimit(value.value, argument ? argument.location : setting.location);
+      else if (value.kind === "Float") limits.timeout = value.value;
+      else if (value.kind === "Num") limits.timeout = Number(`${value.integer}.${value.fraction}`);
+      else throw new TlaMethodError(`This argument should be ${BUDGET_FORMS}`, argument?.location);
+      continue;
+    }
+    if (value.kind === "Float")
+      throw new TlaMethodError("Argument should be a string or @", setting.location);
+    if (value.kind !== "String")
+      throw new TlaMethodError(
+        `This argument should be a string (${setting.hint === "prover" ? "prover name" : "proof tactic"})`,
+        argument?.location,
+      );
+    if (setting.hint === "tactic") {
+      limits.tactic = value.value;
+      continue;
+    }
+    prover = value.value;
+    proverLocus = argument ? use : setting.location;
+  }
+  if (argumentIndex < args.length) throw new TlaMethodError("Too many arguments", use);
+  if (prover === undefined) throw new TlaMethodError("Missing prover name", settings[0].location);
+  const known = PROVERS.get(prover);
+  if (!known) throw new TlaMethodError(`Unknown prover: ${prover}`, proverLocus);
+  if (limits.rlimit !== undefined && !known.isBudgeted)
     throw new TlaMethodError(
       'A Z3 rlimit budget ("rN") is only supported by the SMT and Z3 backends.',
       use,
     );
-  return getProverMethod(values.prover, values);
+  return getProverMethod(prover, limits);
 };
 
 const getOldMethod = (method: OldMethod) => getProverMethod(method.name, method);

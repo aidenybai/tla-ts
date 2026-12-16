@@ -487,6 +487,18 @@ describe("tlapm reads a float as OCaml's float_of_string does", () => {
 });
 
 describe("tlapm computes a method from a pragma", () => {
+  it("uses successive arguments for @ and the last setting for each option", () => {
+    const directory = writeModule(
+      "Test",
+      '---- MODULE Test ----\nF(p,t) == TRUE (*{ by (prover:"fail";prover:@;timeout:@) }*)\nTHEOREM TRUE BY F("zenon", 1)\n====\n',
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "fail", "Test.tla"]);
+    expect(result.status).toBe(0);
+    const lines = getResultLines(result.stderr);
+    expect(lines).toContain("@!!prover:zenon");
+    expect(lines).toContain("@!!meth:time-limit: 1");
+  });
+
   it("gives Cooper's method no time limit, whatever timeout the pragma sets", () => {
     const directory = writeModule(
       "Cooper",
