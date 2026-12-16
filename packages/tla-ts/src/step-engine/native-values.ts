@@ -132,9 +132,9 @@ export class NDesc {
 
 export class NCompletion {
   readonly type: string;
-  readonly value: NativeValue;
-  readonly target: Value;
-  readonly ctx: NativeValue;
+  value: NativeValue;
+  target: Value;
+  ctx: NativeValue;
 
   constructor(type: string, value: NativeValue, target: Value, context: NativeValue = undefined) {
     this.type = type;
@@ -206,7 +206,12 @@ export const numberToTla = (number: number): Value => {
   const emptyTuple = constants.emptyTuple;
   const makeNumber = constants.makeNumber;
   const makeTyped = constants.makeTyped;
-  if (Number.isInteger(number) && Math.abs(number) < INT_LIMIT && !Object.is(number, -0)) {
+  if (
+    (number | 0) === number &&
+    number > -INT_LIMIT &&
+    number < INT_LIMIT &&
+    (number !== 0 || 1 / number > 0)
+  ) {
     return makeTyped(["number", makeNumber(["int", number < 0, number, emptyTuple, 0])]);
   }
   if (Object.is(number, -0)) {
@@ -296,7 +301,7 @@ export const namesToUnits = (names: string[]): FunctionValue =>
   createTuple(names.map(stringToUnits));
 
 export const keyToTla = (key: NKey): Value => {
-  if (key instanceof NSym) return key.tla;
+  if (typeof key !== "string") return key.tla;
   const keys = registers.constants.keys;
   const found = keys.get(key);
   if (found !== undefined) return found;
@@ -512,7 +517,7 @@ export const descriptorFromTla = (record: Value): NDesc => {
 };
 
 export const toRaw = (value: NativeValue): Value =>
-  value instanceof Raw ? value.value : toTla(value);
+  typeof value === "object" && value !== null && value instanceof Raw ? value.value : toTla(value);
 
 export const toList = (value: NativeValue): NativeValue[] => {
   if (Array.isArray(value)) return value;

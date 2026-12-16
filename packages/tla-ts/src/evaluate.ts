@@ -151,6 +151,7 @@ import {
   getSequenceLength,
   hasLazyKeys,
   hasObservedPass,
+  hasTypedModelValues,
   isReceiverEqual,
   isFunctionValue,
   isOverriddenSet,
@@ -1715,10 +1716,14 @@ export const evaluateStartupDefinitions = (
 const isStateWithin = (state: State | undefined, cached: State | undefined) => {
   if (cached === undefined || state === cached) return true;
   try {
-    return cached.every(
-      (value, index) =>
-        value === undefined || (state?.[index] !== undefined && valuesEqual(state[index], value)),
-    );
+    for (let index = 0; index < cached.length; index++) {
+      const value = cached[index];
+      if (value === undefined) continue;
+      if (state === undefined) return false;
+      const current = state[index];
+      if (current === undefined || !valuesEqual(current, value)) return false;
+    }
+    return true;
   } catch (error) {
     if (error instanceof TlaEvaluationError) return false;
     throw error;
@@ -3397,10 +3402,68 @@ const getInterpretedCall = (
   const body: Evaluator = tail
     ? (bodyContext) => evaluateTailCalls(closure, tail, bodyContext)
     : getEntryEvaluator(closure.body, environment);
+  const params = closure.params;
+  const baseScope = closure.scope;
+  if (params.length === 1) {
+    const param0 = params[0].name;
+    return (context: Context, binding0: ArgumentBinding) =>
+      body({
+        environment,
+        scope: { name: param0, binding: binding0, parent: baseScope },
+        state: context.state,
+        next: context.next,
+        isKeepLazy: context.isKeepLazy,
+        isPrimed: context.isPrimed,
+      });
+  }
+  if (params.length === 2) {
+    const param0 = params[0].name;
+    const param1 = params[1].name;
+    return (context: Context, binding0: ArgumentBinding, binding1: ArgumentBinding) =>
+      body({
+        environment,
+        scope: {
+          name: param1,
+          binding: binding1,
+          parent: { name: param0, binding: binding0, parent: baseScope },
+        },
+        state: context.state,
+        next: context.next,
+        isKeepLazy: context.isKeepLazy,
+        isPrimed: context.isPrimed,
+      });
+  }
+  if (params.length === 3) {
+    const param0 = params[0].name;
+    const param1 = params[1].name;
+    const param2 = params[2].name;
+    return (
+      context: Context,
+      binding0: ArgumentBinding,
+      binding1: ArgumentBinding,
+      binding2: ArgumentBinding,
+    ) =>
+      body({
+        environment,
+        scope: {
+          name: param2,
+          binding: binding2,
+          parent: {
+            name: param1,
+            binding: binding1,
+            parent: { name: param0, binding: binding0, parent: baseScope },
+          },
+        },
+        state: context.state,
+        next: context.next,
+        isKeepLazy: context.isKeepLazy,
+        isPrimed: context.isPrimed,
+      });
+  }
   return (context: Context, ...bindings: ArgumentBinding[]) => {
-    let scope = closure.scope;
+    let scope = baseScope;
     for (let index = 0; index < bindings.length; index++) {
-      scope = { name: closure.params[index].name, binding: bindings[index], parent: scope };
+      scope = { name: params[index].name, binding: bindings[index], parent: scope };
     }
     return body({
       environment,
@@ -3439,6 +3502,124 @@ export const isArgumentBinding = (argument: StrictArgument): argument is Argumen
   "kind" in argument &&
   (argument.kind === "Value" || argument.kind === "Thunk");
 
+const createDirectHeadCall = (
+  generated: OperatorCode["strict"],
+  reads: OperatorHead["reads"],
+  lazyIndexes: number[],
+): OperatorCode["call"] => {
+  const readCount = reads.length;
+  const lazyCount = lazyIndexes.length;
+  const total = readCount + lazyCount;
+  if (total === 1) {
+    return reads[0].isKeptLazy
+      ? (headContext, binding0) =>
+          generated(headContext, readBinding(binding0, toKeepLazyContext(headContext)))
+      : (headContext, binding0) => generated(headContext, readBinding(binding0, headContext));
+  }
+  if (total === 2) {
+    if (readCount === 2) {
+      const readIndex0 = reads[0].index;
+      const isLazy0 = reads[0].isKeptLazy;
+      const isLazy1 = reads[1].isKeptLazy;
+      if (!isLazy0 && !isLazy1) {
+        return readIndex0 === 0
+          ? (headContext, binding0, binding1) =>
+              generated(
+                headContext,
+                readBinding(binding0, headContext),
+                readBinding(binding1, headContext),
+              )
+          : (headContext, binding0, binding1) =>
+              generated(
+                headContext,
+                readBinding(binding1, headContext),
+                readBinding(binding0, headContext),
+              );
+      }
+      return readIndex0 === 0
+        ? (headContext, binding0, binding1) =>
+            generated(
+              headContext,
+              readBinding(binding0, isLazy0 ? toKeepLazyContext(headContext) : headContext),
+              readBinding(binding1, isLazy1 ? toKeepLazyContext(headContext) : headContext),
+            )
+        : (headContext, binding0, binding1) =>
+            generated(
+              headContext,
+              readBinding(binding1, isLazy0 ? toKeepLazyContext(headContext) : headContext),
+              readBinding(binding0, isLazy1 ? toKeepLazyContext(headContext) : headContext),
+            );
+    }
+    const readIndex0 = reads[0].index;
+    const isLazy0 = reads[0].isKeptLazy;
+    return readIndex0 === 0
+      ? (headContext, binding0, binding1) =>
+          generated(
+            headContext,
+            readBinding(binding0, isLazy0 ? toKeepLazyContext(headContext) : headContext),
+            binding1,
+          )
+      : (headContext, binding0, binding1) =>
+          generated(
+            headContext,
+            readBinding(binding1, isLazy0 ? toKeepLazyContext(headContext) : headContext),
+            binding0,
+          );
+  }
+  if (
+    total === 3 &&
+    readCount === 3 &&
+    !reads[0].isKeptLazy &&
+    !reads[1].isKeptLazy &&
+    !reads[2].isKeptLazy &&
+    reads[0].index === 0 &&
+    reads[1].index === 1 &&
+    reads[2].index === 2
+  ) {
+    return (headContext, binding0, binding1, binding2) =>
+      generated(
+        headContext,
+        readBinding(binding0, headContext),
+        readBinding(binding1, headContext),
+        readBinding(binding2, headContext),
+      );
+  }
+  if (
+    total === 4 &&
+    readCount === 4 &&
+    !reads[0].isKeptLazy &&
+    !reads[1].isKeptLazy &&
+    !reads[2].isKeptLazy &&
+    !reads[3].isKeptLazy &&
+    reads[0].index === 0 &&
+    reads[1].index === 1 &&
+    reads[2].index === 2 &&
+    reads[3].index === 3
+  ) {
+    return (headContext, binding0, binding1, binding2, binding3) =>
+      generated(
+        headContext,
+        readBinding(binding0, headContext),
+        readBinding(binding1, headContext),
+        readBinding(binding2, headContext),
+        readBinding(binding3, headContext),
+      );
+  }
+  return (headContext, ...headBindings) => {
+    // eslint-disable-next-line unicorn/no-new-array
+    const args = new Array<StrictArgument>(total);
+    for (let position = 0; position < readCount; position++) {
+      const read = reads[position];
+      const readContext = read.isKeptLazy ? toKeepLazyContext(headContext) : headContext;
+      args[position] = readBinding(headBindings[read.index], readContext);
+    }
+    for (let position = 0; position < lazyCount; position++) {
+      args[readCount + position] = headBindings[lazyIndexes[position]];
+    }
+    return generated(headContext, ...args);
+  };
+};
+
 export const getOperatorCode = (closure: Closure, environment: Environment): OperatorCode => {
   const known = environment.operatorCodes.get(closure.body);
   if (known !== undefined) return known;
@@ -3462,15 +3643,7 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
         }
         const lazyIndexes = getLazyIndexes({ reads, isTotal: false });
         code.strict = generated;
-        code.call = (headContext, ...headBindings) => {
-          const args: StrictArgument[] = [];
-          for (const read of reads) {
-            const readContext = read.isKeptLazy ? toKeepLazyContext(headContext) : headContext;
-            args.push(readBinding(headBindings[read.index], readContext));
-          }
-          for (const index of lazyIndexes) args.push(headBindings[index]);
-          return generated(headContext, ...args);
-        };
+        code.call = createDirectHeadCall(generated, reads, lazyIndexes);
         return code.call(laterContext, ...laterBindings);
       };
       return interpreted(context, ...bindings);
@@ -3552,6 +3725,16 @@ const compileGeneratedCall = (
       code.isInterpreted
         ? call(context)
         : code.call(context, first(context), second(context), third(context));
+  }
+  if (binders.length === 4) {
+    const first = binders[0];
+    const second = binders[1];
+    const third = binders[2];
+    const fourth = binders[3];
+    return (context) =>
+      code.isInterpreted
+        ? call(context)
+        : code.call(context, first(context), second(context), third(context), fourth(context));
   }
   return (context) =>
     code.isInterpreted
@@ -4116,7 +4299,7 @@ export const getFunctionBuilder = (
       pairs.push([key, body(withScope(context, scope))]);
       return false;
     });
-    return hasLazyKeys(domain)
+    return hasLazyKeys(domain) || hasTypedModelValues()
       ? sortLikeFcnRcdValue(
           pairs.map((pair) => pair[0]),
           pairs.map((pair) => pair[1]),
@@ -4771,19 +4954,24 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       };
     }
     case "Case": {
-      const arms = expression.arms.map((arm) => ({
-        source: arm.condition,
-        condition: getChildEvaluator(arm.condition),
-        body: getChildEvaluator(arm.body),
-      }));
+      const count = expression.arms.length;
+      const sources: Expression[] = [];
+      const conditions: Evaluator[] = [];
+      const bodies: Evaluator[] = [];
+      for (let index = 0; index < count; index++) {
+        const arm = expression.arms[index];
+        sources.push(arm.condition);
+        conditions.push(getChildEvaluator(arm.condition));
+        bodies.push(getChildEvaluator(arm.body));
+      }
       const other = expression.other ? getChildEvaluator(expression.other) : undefined;
       return (context) => {
-        for (const arm of arms) {
-          const value = arm.condition(context);
+        for (let index = 0; index < count; index++) {
+          const value = conditions[index](context);
           if (typeof value !== "boolean") {
-            throw createCaseConditionError(arm.source, value);
+            throw createCaseConditionError(sources[index], value);
           }
-          if (value) return arm.body(context);
+          if (value) return bodies[index](context);
         }
         if (other) return other(context);
         throw createCaseExhaustedError(expression);
