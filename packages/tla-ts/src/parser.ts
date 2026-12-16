@@ -1794,15 +1794,25 @@ export const parse = (
         )
       : undefined;
 
+  const getBracketDepthChange = (index: number) => {
+    const token = tokens[index];
+    if (token.kind !== "Operator") return 0;
+    if (
+      (token.text === "<<" || token.text === ">>") &&
+      tokens[index - 1].kind === "Operator" &&
+      tokens[index - 1].text === "!"
+    )
+      return 0;
+    return OPENING_BRACKETS.has(token.text) ? 1 : CLOSING_BRACKETS.has(token.text) ? -1 : 0;
+  };
+
   const hasNonfixComma = () => {
-    let depth = 0;
-    for (let index = cursor + 1; index < tokens.length; index++) {
+    let depth = 1;
+    for (let index = cursor + 2; index < tokens.length; index++) {
       const token = tokens[index];
-      if (token.kind !== "Operator") continue;
-      if (depth === 1 && token.text === ",") return true;
-      if (tokens[index - 1].text === "!") continue;
-      if (OPENING_BRACKETS.has(token.text)) depth++;
-      if (CLOSING_BRACKETS.has(token.text) && --depth === 0) return false;
+      if (depth === 1 && token.kind === "Operator" && token.text === ",") return true;
+      depth += getBracketDepthChange(index);
+      if (depth === 0) return false;
     }
     return false;
   };
@@ -2151,19 +2161,6 @@ export const parse = (
     return declarations;
   };
 
-  const getClosingOffset = (start: number) => {
-    let depth = 0;
-    let offset = start;
-    do {
-      const token = peek(offset);
-      if (token.kind === "End") return offset;
-      if (token.kind === "Operator" && OPENING_BRACKETS.has(token.text)) depth++;
-      if (token.kind === "Operator" && CLOSING_BRACKETS.has(token.text)) depth--;
-      offset++;
-    } while (depth > 0);
-    return offset;
-  };
-
   const isDefinitionStart = () => {
     const token = peek();
     if (token.kind !== "Identifier") {
@@ -2171,7 +2168,16 @@ export const parse = (
     }
     const next = peek(1);
     // Deviation from SANY: TLAplusParser#belchDEF marks the definition at the first == it meets, so SANY rejects F[x \in LET y == 1 IN {y}] == x.
-    if (isAt("(", 1) || isAt("[", 1)) return isAt("==", getClosingOffset(1));
+    if (isAt("(", 1) || isAt("[", 1)) {
+      let offset = 2;
+      let depth = 1;
+      while (depth > 0) {
+        if (peek(offset).kind === "End") return false;
+        depth += getBracketDepthChange(cursor + offset);
+        offset++;
+      }
+      return isAt("==", offset);
+    }
     if (next.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(next.text))
       return isAt("==", 2);
     if (next.kind === "Operator" && INFIX_OPERATORS.has(next.text)) {

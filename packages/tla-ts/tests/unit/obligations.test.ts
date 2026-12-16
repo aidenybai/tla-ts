@@ -8,6 +8,26 @@ const getTexts = (body: string) =>
   )[0].obligations.map((obligation) => obligation.text);
 
 describe("proof obligations match tlapm", () => {
+  it("keeps every bracket after a quoted bang in operator arguments", () => {
+    expect(
+      getTexts(`THEOREM #(("!"), "!") OBVIOUS
+THEOREM #([k |-> "!"], FALSE) OBVIOUS
+THEOREM #({"!"}, {}) OBVIOUS`),
+    ).toEqual(['"!" # "!"\n', '[k |-> "!"] # FALSE\n', '{"!"} # {}\n']);
+  });
+
+  it.each([
+    ["<<", "{0}"],
+    [">>", "{1}"],
+  ])("reads !%s as a selector in an implicit proof definition", (selector, set) => {
+    expect(
+      getTexts(String.raw`A == {0} \X {1}
+THEOREM TRUE
+<1>1. f[k \in A!${selector}] == k
+<1> QED OBVIOUS`),
+    ).toEqual([`ASSUME f == [k \\in ${set} |-> k]\nPROVE  TRUE\n`]);
+  });
+
   it("keeps the grouping of nonfix applications and prefix operators", () => {
     expect(
       getTexts(String.raw`THEOREM +(1, 2) * 3 = 9 OBVIOUS
