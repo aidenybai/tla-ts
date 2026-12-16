@@ -740,7 +740,7 @@ const getProperties = (
                 ? (getReferenceName(innerBody, innerBody.name, environment) ??
                   (isLocallyResolved(innerBody)
                     ? undefined
-                    : getDefinition(innerBody.name, environment)?.name) ??
+                    : environment.definitions.get(innerBody.name)?.name) ??
                   innerBody.name)
                 : partName,
           expression: withFrames(innerBody),
