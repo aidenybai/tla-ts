@@ -298,6 +298,33 @@ describe("the Bags module matches TLC", () => {
     },
   );
 
+  it.each([
+    ["((Ku1 :> 5 @@ Ka1 :> 1) \\sqsubseteq SetToBag({Kd1}))", ["success", undefined]],
+    [
+      "CopiesIn(Kd1, (Ka2 :> 2 @@ Ka1 :> 1))",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.Bags.CopiesIn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of the differently-typed model values d_1 and a_2",
+      ],
+    ],
+    [
+      "BagIn(Kd1, (Ka2 :> 2 @@ Ka1 :> 1))",
+      [
+        "error",
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.IBoolValue tlc2.module.Bags.BagIn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of the differently-typed model values d_1 and a_2",
+      ],
+    ],
+  ])(
+    "reads the keys of the bags in %s in the order TLC's Bags holds them",
+    async (value, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC, Bags\nCONSTANTS Ka1, Ka2, Ku1, Kd1\nVARIABLE x\nInit == x = ${value}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nKa1 = a_1\nKa2 = a_2\nKu1 = u1\nKd1 = d_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
   it("applies an operator whose body is not a literal", async () => {
     const result = await checkBags(
       "ASSUME BagOfAll(LAMBDA e : TRUE, <<1>>) = (TRUE :> 1)\nASSUME LET H(e) == -1 IN BagOfAll(H, <<1, 1>>) = (-1 :> 2)\nASSUME BagOfAll(LAMBDA e : C, <<1>>) = (C :> 1)",
