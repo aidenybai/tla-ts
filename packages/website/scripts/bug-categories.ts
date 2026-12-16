@@ -11,6 +11,7 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["t3code-asset-dotdot", "correctness"],
   ["t3code-browser-session-origin", "security"],
   ["tough-cookie", "security"],
+  ["ejs-include-escape", "security"],
   ["es-toolkit-clone-proto", "security"],
   ["rfdc-proto", "security"],
   ["nanoid", "performance"],

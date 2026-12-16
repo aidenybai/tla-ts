@@ -17,13 +17,14 @@ describe("npm corpus manifest", () => {
   const directory = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-manifest-"));
   afterAll(() => fileSystem.rmSync(directory, { recursive: true, force: true }));
 
-  it("includes all 100 selected packages at pinned revisions", () => {
+  it("includes all 101 selected packages at pinned revisions", () => {
     const repositories = getNpmRepositories();
     const packages = repositories.flatMap((repository) => repository.packages);
-    expect(packages).toHaveLength(100);
-    expect(new Set(packages).size).toBe(100);
+    expect(packages).toHaveLength(101);
+    expect(new Set(packages).size).toBe(101);
     expect(packages).toContain("lru-cache");
     expect(packages).toContain("immer");
+    expect(packages).toContain("ejs");
     expect(packages).toContain("@reduxjs/toolkit");
     expect(repositories.every((repository) => /^[a-f0-9]{40}$/.test(repository.commit))).toBe(true);
   });
