@@ -2395,10 +2395,15 @@ const compareReceiver = (left: Value, right: Value) => {
   return comparison;
 };
 
-// TLC's ValueVec#sort compares each element with the ones before it, which orders what lazy elements evaluate.
+// TLC's ValueVec#sort binary-searches the elements before each one, which orders what lazy elements evaluate and compares model values that throw where neighbors don't.
 const isStrictlySorted = (elements: Value[]) => {
   for (let index = 1; index < elements.length; index++) {
-    if (compareValues(elements[index], elements[index - 1]) <= 0) return false;
+    let low = 0;
+    while (low < index) {
+      const middle = (low + index) >>> 1;
+      if (compareValues(elements[index], elements[middle]) <= 0) return false;
+      low = middle + 1;
+    }
   }
   return true;
 };

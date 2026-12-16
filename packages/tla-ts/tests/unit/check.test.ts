@@ -3071,6 +3071,35 @@ ASSUME TLCFP(a) = -887695703
 
   it.each([
     [
+      "{A1, A2, B, C1}",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_2"],
+    ],
+    [
+      "{S[i] : i \\in DOMAIN S}",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_2"],
+    ],
+    [
+      "{{A1}, {A2}, {B}, {C1}}",
+      ["error", "Attempted to compare the differently-typed model values c_1 and a_2"],
+    ],
+    [
+      "{A1, A2, B, 1}",
+      ["error", "Attempted to compare the typed model value a_2 and the non-model value\n1"],
+    ],
+    ["{A1, B, C1}", ["success", undefined]],
+  ])(
+    "compares the elements of %s in sorted order as TLC's ValueVec#sort does, past each one's neighbor",
+    async (set, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANTS A1, A2, B, C1\nVARIABLE x\nS == <<A1, A2, B, C1>>\nInit == x = ${set}\nNext == UNCHANGED x\n====`,
+        config: "CONSTANTS\nA1 = a_1\nA2 = a_2\nB = b\nC1 = c_1\nINIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "tests inequality",
       "\\E t \\in {<<k>> : k \\in Keys} : t # x",
       [
