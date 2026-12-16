@@ -22,7 +22,9 @@ export type ObligationKind =
   | { kind: "Error"; message: string }
   | { kind: "Omitted"; omission: Omission };
 
-export interface Obligation {
+export type Obligation = SelectedObligation | "Skipped";
+
+interface SelectedObligation {
   sequent: Sequent;
   location: Locus | undefined;
   kind: ObligationKind;

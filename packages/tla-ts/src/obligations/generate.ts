@@ -164,28 +164,6 @@ interface ProofSummary {
   omitted: Locus[];
 }
 
-const obligate = (
-  sequent: Sequent,
-  from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
-  kind: ObligationKind,
-  summary: ProofSummary | undefined,
-): Obligation => {
-  if (summary) {
-    summary.total++;
-    if (kind.kind === "Omitted" && from.location) {
-      if (kind.omission === "Implicit") summary.absent.push(from.location);
-      if (kind.omission === "Explicit") summary.omitted.push(from.location);
-    }
-  }
-  return {
-    sequent,
-    location: from.location,
-    kind,
-    method: from.method,
-    isEnabledAxiomsSound: from.isEnabledAxiomsSound,
-  };
-};
-
 const addSummary = (summary: ProofSummary, next: ProofSummary) => {
   summary.total += next.total;
   for (let index = 0; index < next.absent.length; index++) summary.absent.push(next.absent[index]);
@@ -208,6 +186,34 @@ interface GeneratedStep {
 }
 
 export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWarning: Warn) => {
+  const obligate = (
+    sequent: Sequent,
+    from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
+    kind: ObligationKind,
+    summary: ProofSummary | undefined,
+  ): Obligation => {
+    if (summary) {
+      summary.total++;
+      if (kind.kind === "Omitted" && from.location) {
+        if (kind.omission === "Implicit") summary.absent.push(from.location);
+        if (kind.omission === "Explicit") summary.omitted.push(from.location);
+      }
+    }
+    const location = from.location;
+    if (
+      kind.kind === "Omitted" ||
+      (location && (location.startLine < lines.start || location.endLine > lines.end))
+    )
+      return "Skipped";
+    return {
+      sequent,
+      location,
+      kind,
+      method: from.method,
+      isEnabledAxiomsSound: from.isEnabledAxiomsSound,
+    };
+  };
+
   const generate = (
     sequent: Sequent,
     proof: Proof,

@@ -259,29 +259,24 @@ export const getObligations = (
     if (!module.isImportant) return [];
     const generated: Obligation[] = [];
     const summary = generateModule([], result, generated);
-    const obligations = generated.flatMap((obligation, index): PrintedObligation[] => {
-      const location = obligation.location;
-      if (
-        obligation.kind.kind === "Omitted" ||
-        (location && (location.startLine < lines.start || location.endLine > lines.end))
-      )
-        return [];
+    const obligations: PrintedObligation[] = [];
+    for (let index = 0; index < generated.length; index++) {
+      const obligation = generated[index];
+      if (obligation === "Skipped") continue;
       const text =
         obligation.kind.kind === "Error"
           ? obligation.kind.message
           : `${formatObligation(obligation.sequent, options.printing)}\n`;
-      return [
-        {
-          id: index + 1,
-          locus: location,
-          text,
-          kind: obligation.kind,
-          sequent: obligation.sequent,
-          method: obligation.method,
-          isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
-        },
-      ];
-    });
+      obligations.push({
+        id: index + 1,
+        locus: obligation.location,
+        text,
+        kind: obligation.kind,
+        sequent: obligation.sequent,
+        method: obligation.method,
+        isEnabledAxiomsSound: obligation.isEnabledAxiomsSound,
+      });
+    }
     return [{ name: module.name, location: module.location, obligations, summary }];
   });
 };
