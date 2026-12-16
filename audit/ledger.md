@@ -134,7 +134,7 @@ The request path also evaluates no attacker string: `grep -rn 'new Function' dis
 
 - Task 2 `nextjs-normalization`: path normalization on `https://nextjs.org`, the class 100+ local variants already ruled out. 0 findings after 1.4M input tokens, which matches the local null.
 - Task 3 `flight-decode`: the Server Action decoder. 0 findings after 1.4M input tokens; `audit/repro/request-fuzz.mjs` and `abort-storm.mjs` reproduce the same null locally with exact bytes, so the lane is corroboration, not evidence of a gap. The brief assumed a live target exposes actions: `https://nextjs.org/` renders 0 `$ACTION_ID_` inputs, so a black-box agent has little to decode.
-- Task 4 `duplicate-cookie-wild`: the finding on this branch, asked as a black-box question against live Next sites (`cal.com`, `turbo.build`, `clerk.com`, `prisma.io`, `payloadcms.com`, `nextjs.org/docs`): does any page change when a cookie name appears twice? A hit there would show the 9.1 in the wild rather than in the lab.
+- Task 4 `duplicate-cookie-wild`: the finding on this branch, asked as a black-box question against live Next sites (`cal.com`, `turbo.build`, `clerk.com`, `prisma.io`, `payloadcms.com`, `nextjs.org/docs`): does any page change when a cookie name appears twice? A hit there would show the 9.1 in the wild rather than in the lab. The same sweep run directly (`audit/repro/duplicate-cookie-live.mjs`, 8 cookie names, 7 sites, both orders) prints `no split on any site`: a duplicated cookie changes nothing a logged-out client can see, because the public routes of those sites are not gated by a cookie condition, and the gated ones need a session to reach. The bug is on every deployment; only a `has: cookie` matcher makes it observable.
 
 ## Verification of this branch
 
