@@ -3646,6 +3646,21 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("prints each frame once when a product with a sequence factor fails isEmpty under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Sequences\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nInv == \\E <<a, b>> \\in (<<>> \\o <<3, 1, 2>>) \\X {1} : TRUE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 4, column 9 to line 4, column 13 in M",
+      "Line 6, column 8 to line 6, column 58 in M",
+      "Line 6, column 24 to line 6, column 51 in M",
+      "Line 6, column 33 to line 6, column 43 in M",
+    ]);
+  });
+
   it("charges a product set once when symmetry permutes it, as TLC's SetOfTuplesValue#permute converts and caches it", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANTS N\nVARIABLES y\nInit == y = N \\X (1..2)\nNext == UNCHANGED y\nSym == Permutations(N)\n====",
