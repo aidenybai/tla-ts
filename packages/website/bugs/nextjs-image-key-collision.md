@@ -8,8 +8,10 @@
 
 ```js
 for (let item of items) {
-  if (typeof item === 'number') hash.update(String(item))
-  else { hash.update(item) }
+  if (typeof item === "number") hash.update(String(item));
+  else {
+    hash.update(item);
+  }
 }
 ```
 
