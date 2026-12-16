@@ -179,7 +179,7 @@ const extraFiles = new Map([
   ["d3-force", ["test/collide-test.js"]],
   ["d3-geo", ["test/length-test.js"]],
   ["d3-time-format", ["locale/cs-CZ.json"]],
-  ["jstat", ["Makefile"]],
+  ["jstat", ["Makefile", "test/distribution/kumaraswamy-test.js"]],
   ["mnemonist", ["*.js"]],
   ["semver", ["classes", "internal", "functions"]],
 ]);

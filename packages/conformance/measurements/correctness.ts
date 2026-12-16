@@ -343,6 +343,59 @@ export const run = (n: number) => {
     kind: "correctness",
     name: "color-convert",
     project: "color-convert",
+    slug: "color-convert-basic-palette",
+    file: "conversions.js",
+    line: 736,
+    title: "The first 16 terminal colors produce negative RGB values",
+    summary:
+      "Palette index 0 becomes `[-51, -153, -204]`. The decoder subtracts 16 to locate a color in the RGB cube even when the index belongs to the terminal's basic palette.",
+    workload:
+      "Decode index `n − 1` and its bright counterpart at `n + 7`. Count the colors with at least one channel outside the range from 0 through 255.",
+    calculation:
+      "Eight pairs cover all 16 basic colors. Terminals can choose different shades for the same index, but each red, green and blue channel must stay within the RGB range.",
+    unit: "colors outside the RGB range",
+    example: `import convert from "./package/conversions.js";
+
+export const run = (n: number) => [n - 1, n + 7].filter(index =>
+  convert.ansi256.rgb([index]).some((channel: number) => channel < 0 || channel > 255)
+).length;`,
+    controls: `export const controls = () => Array.from({ length: 240 }, (_, index) =>
+  convert.ansi256.rgb([index + 16])
+);`,
+    action: "DecodePalettePair",
+    expected: "0",
+    samples: [
+      [2, 0],
+      [2, 0],
+      [2, 0],
+      [2, 0],
+      [2, 0],
+      [2, 0],
+      [2, 0],
+      [2, 0],
+    ],
+    fix: "Map the eight basic colors to foreground codes 30 through 37 and the bright colors to 90 through 97. Reuse the library's 16-color decoder. Keep the cube and grayscale conversions for the other 240 indices.",
+    patch: `diff --git a/conversions.js b/conversions.js
+--- a/conversions.js
++++ b/conversions.js
+@@ -727,6 +727,11 @@ convert.ansi16.rgb = function (args) {
+ convert.ansi256.rgb = function (args) {
+ \targs = args[0];
+\x20
++	if (args >= 0 && args < 16) {
++		const code = args < 8 ? 30 + args : 90 + (args - 8);
++		return convert.ansi16.rgb([code]);
++	}
++
+ \t// Handle greyscale
+ \tif (args >= 232) {
+ \t\tconst c = (args - 232) * 10 + 8;
+`,
+  },
+  {
+    kind: "correctness",
+    name: "color-convert",
+    project: "color-convert",
     slug: "color-convert-hwb-chroma",
     file: "conversions.js",
     line: 927,
@@ -382,52 +435,6 @@ export const run = (n: number) => Math.round(convert.hwb.hcg([120, 50 + n, 50 + 
  \tconst v = 1 - b;
  \tconst c = v - w;
  \tlet g = 0;
-`,
-  },
-  {
-    kind: "correctness",
-    name: "color-convert",
-    project: "color-convert",
-    slug: "color-convert-red-hue",
-    file: "conversions.js",
-    line: 801,
-    title: "A red hue near magenta comes back with too much blue",
-    summary:
-      "With red at its maximum and blue above green, the RGB converter produces a negative hue. The reverse conversion chooses the wrong hue sector and can push blue above its starting value.",
-    workload:
-      "Convert `[255, 0, n]` to hue, chroma and gray, then convert back. Round the blue channel to a byte.",
-    calculation:
-      "The input already lies inside the RGB cube. Changing coordinates and returning to RGB should preserve the original `n` units of blue.",
-    unit: "blue channel",
-    example: `import convert from "./package/conversions.js";
-
-export const run = (n: number) => Math.round(convert.hcg.rgb(convert.rgb.hcg([255, 0, n]))[2]);`,
-    controls: `export const controls = () => [convert.rgb.hcg([250, 0, 255]), convert.rgb.hcg([60, 60, 60]), convert.rgb.hcg([255, 128, 0])];`,
-    action: "RoundTripMagenta",
-    expected: "n",
-    samples: [
-      [256, 1],
-      [257, 2],
-      [258, 3],
-      [259, 4],
-      [260, 5],
-      [261, 6],
-      [262, 7],
-      [263, 8],
-    ],
-    fix: "Move a negative fraction of a turn into the positive interval before converting it to degrees. Leave positive hues unchanged.",
-    patch: `diff --git a/conversions.js b/conversions.js
---- a/conversions.js
-+++ b/conversions.js
-@@ -798,7 +798,7 @@ convert.rgb.hcg = function (rgb) {
- \t}
-\x20
- \thue /= 6;
--	hue %= 1;
-+	if (hue < 0) hue += 1;
-\x20
- \treturn [hue * 360, chroma * 100, grayscale * 100];
- };
 `,
   },
   {
@@ -2599,6 +2606,64 @@ export const run = (n: number) => {
     kind: "correctness",
     name: "dayjs",
     project: "Day.js",
+    slug: "dayjs-invalid-interval",
+    file: "src/plugin/isBetween/index.js",
+    line: 9,
+    title: "A missing date falls inside a closed interval",
+    summary:
+      "Day.js treats `null` as an invalid date. The `isBetween` plugin checks an inclusive endpoint by negating a strict comparison. Both strict comparisons return false for an invalid date, so both inclusive checks pass.",
+    workload:
+      "Use the interval from zero to `2n` milliseconds after the Unix epoch and the midpoint `n`. Replace the midpoint, the start and the end with `null` in three separate calls. Count the calls that report a match.",
+    calculation:
+      "A closed interval includes its endpoints. Each match still needs three valid timestamps. Every call has one missing timestamp, so the count must be zero.",
+    unit: "matches",
+    example: `import dayjs from "./package/src/index.js";
+import isBetween from "./package/src/plugin/isBetween/index.js";
+
+dayjs.extend(isBetween);
+
+export const run = (n: number) => {
+  const middle = dayjs(n);
+  return Number(dayjs(null).isBetween(0, 2 * n, "millisecond", "[]"))
+    + Number(middle.isBetween(null, 2 * n, "millisecond", "[]"))
+    + Number(middle.isBetween(0, null, "millisecond", "[]"));
+};`,
+    controls: `export const controls = () => ["()", "[]", "(]", "[)"].flatMap(bounds =>
+  [-1, 0, 1, 2, 3].flatMap(value => [
+    dayjs(value).isBetween(0, 2, "millisecond", bounds),
+    dayjs(value).isBetween(2, 0, "millisecond", bounds),
+  ])
+);`,
+    action: "CheckClosedInterval",
+    expected: "0",
+    samples: [
+      [3, 0],
+      [3, 0],
+      [3, 0],
+      [3, 0],
+      [3, 0],
+      [3, 0],
+      [3, 0],
+      [3, 0],
+    ],
+    fix: "Check the date and both endpoints before comparing them. The existing comparison still handles reversed bounds and all four choices of open and closed ends.",
+    patch: `diff --git a/src/plugin/isBetween/index.js b/src/plugin/isBetween/index.js
+--- a/src/plugin/isBetween/index.js
++++ b/src/plugin/isBetween/index.js
+@@ -2,6 +2,7 @@ export default (o, c, d) => {
+   c.prototype.isBetween = function (a, b, u, i) {
+     const dA = d(a)
+     const dB = d(b)
++    if (!this.isValid() || !dA.isValid() || !dB.isValid()) return false
+     i = i || '()'
+     const dAi = i[0] === '('
+     const dBi = i[1] === ')'
+`,
+  },
+  {
+    kind: "correctness",
+    name: "dayjs",
+    project: "Day.js",
     slug: "dayjs-minute-offset",
     file: "src/plugin/utc/index.js",
     line: 89,
@@ -3716,52 +3781,6 @@ export const run = (n: number) => Range(0, n + 1, 0.1).indexOf(n);`,
     kind: "correctness",
     name: "immutable",
     project: "Immutable.js",
-    slug: "immutable-empty-membership",
-    file: "src/Repeat.js",
-    line: 42,
-    title: "An empty Repeat still contains its value",
-    summary:
-      "Taking an empty slice of a repeated sequence keeps the value in a field. `includes` compares that field, even when the sequence contains no entries.",
-    workload:
-      "Build a repeat of `n` sevens and slice from position `n` to position `n`. Record one if the empty slice says it includes seven.",
-    calculation:
-      "The slice starts and ends at the same position. It cannot contain any value. Both index lookup methods already account for the empty case.",
-    unit: "positive membership tests",
-    example: `import { Repeat } from "./package/src/Immutable.js";
-
-export const run = (n: number) => Number(Repeat(7, n).slice(n, n).includes(7));`,
-    controls: `export const controls = () => [Repeat(7, 1).includes(7), Repeat(7, 2).includes(8), Repeat(7).includes(7)];`,
-    action: "SearchEmptyRepeat",
-    expected: "0",
-    samples: [
-      [1, 0],
-      [1, 0],
-      [1, 0],
-      [1, 0],
-      [1, 0],
-      [1, 0],
-      [1, 0],
-      [1, 0],
-    ],
-    fix: "Require a nonempty sequence before comparing the stored value. This also prevents a previous empty slice from influencing a later lookup.",
-    patch: `diff --git a/src/Repeat.js b/src/Repeat.js
---- a/src/Repeat.js
-+++ b/src/Repeat.js
-@@ -39,7 +39,7 @@ export class Repeat extends IndexedSeq {
-   }
-\x20
-   includes(searchValue) {
--    return is(this._value, searchValue);
-+    return this.size !== 0 && is(this._value, searchValue);
-   }
-\x20
-   slice(begin, end) {
-`,
-  },
-  {
-    kind: "correctness",
-    name: "immutable",
-    project: "Immutable.js",
     slug: "immutable-equivalent-ranges",
     file: "src/Range.js",
     line: 131,
@@ -4308,6 +4327,72 @@ export const run = (n: number) => Math.round(1000 * jStat.beta.mode(0.5, n + 1))
      return (alpha - 1 ) / ( alpha + beta - 2);
    },
 \x20
+`,
+  },
+  {
+    kind: "correctness",
+    name: "jstat",
+    project: "jStat",
+    slug: "jstat-density-support",
+    file: "src/distribution.js",
+    line: 380,
+    title: "The Kumaraswamy density returns NaN outside the unit interval",
+    summary:
+      "With both shape parameters set to two, the density takes the logarithm of a negative number on either side of the unit interval. A second test group with the same name replaces the one that checks those inputs.",
+    workload:
+      "Set both shapes to two. Evaluate the density at `−n` and `1 + n`. Count how many of the two calls return exactly zero. The original returns `NaN` for both.",
+    calculation:
+      "The cumulative probability stays at zero below zero and at one above one. The density is the derivative of those two constant functions, so both values must be zero.",
+    unit: "zero densities",
+    example: `import jStat from "./package/dist/jstat.js";
+
+export const run = (n: number) => {
+  const density = jStat.kumaraswamy.pdf;
+  return Number(density(-n, 2, 2) === 0) + Number(density(1 + n, 2, 2) === 0);
+};`,
+    controls: `export const controls = () => [
+  jStat.kumaraswamy.pdf(0, 1, 2),
+  jStat.kumaraswamy.pdf(1, 2, 1),
+  jStat.kumaraswamy.pdf(0.5, 2, 2),
+  jStat.kumaraswamy.pdf(0.25, 3, 4),
+];`,
+    action: "CheckDensitySupport",
+    expected: "2",
+    samples: [
+      [0, 2],
+      [0, 2],
+      [0, 2],
+      [0, 2],
+      [0, 2],
+      [0, 2],
+      [0, 2],
+      [0, 2],
+    ],
+    fix: "Return zero outside the unit interval before evaluating the logarithms. Keep the existing formulas at the endpoints. Give the first test group its own name so the test runner checks both groups.",
+    patch: `diff --git a/src/distribution.js b/src/distribution.js
+--- a/src/distribution.js
++++ b/src/distribution.js
+@@ -373,6 +373,8 @@ jStat.extend(jStat.invgamma, {
+ // extend kumaraswamy function with static methods
+ jStat.extend(jStat.kumaraswamy, {
+   pdf: function pdf(x, alpha, beta) {
++    if (x < 0 || x > 1)
++      return 0;
+     if (x === 0 && alpha === 1)
+       return beta;
+     else if (x === 1 && beta === 1)
+diff --git a/test/distribution/kumaraswamy-test.js b/test/distribution/kumaraswamy-test.js
+--- a/test/distribution/kumaraswamy-test.js
++++ b/test/distribution/kumaraswamy-test.js
+@@ -5,7 +5,7 @@ var suite = vows.describe('jStat.distribution');
+ require('../env.js');
+\x20
+ suite.addBatch({
+-  'kumaraswamy pdf': {
++  'kumaraswamy pdf outside support': {
+     'topic': function() {
+       return jStat;
+     },
 `,
   },
   {
@@ -6725,77 +6810,6 @@ export const run = (n: number) => {
 \x20
        // Get a new closing notifier and subscribe to it.
        innerFrom(closingSelector()).subscribe((closingSubscriber = createOperatorSubscriber(subscriber, openBuffer, noop)));
-`,
-  },
-  {
-    kind: "correctness",
-    name: "rxjs",
-    project: "RxJS",
-    slug: "rxjs-inclusive-stop",
-    file: "src/internal/operators/takeWhile.ts",
-    line: 61,
-    title: "An inclusive take continues after the first failing value",
-    summary:
-      "The operator sends the boundary value downstream before completing. During that callback the source is still connected, so another emission can pass the predicate after the boundary.",
-    workload:
-      "Send `n` positive values and then zero through an inclusive positive predicate. On zero, the observer immediately sends one more positive value. Count deliveries.",
-    calculation:
-      "The first zero ends the sequence and counts once because the mode is inclusive. The final count must be `n + 1`.",
-    unit: "deliveries",
-    example: `import { Subject } from "./package/src/internal/Subject.ts";
-import { takeWhile } from "./package/src/internal/operators/takeWhile.ts";
-
-export const run = (n: number) => {
-  const source = new Subject<number>();
-  const values: number[] = [];
-  source.pipe(takeWhile(value => value > 0, true)).subscribe(value => {
-    values.push(value);
-    if (value === 0) source.next(42);
-  });
-  for (let i = 1; i <= n; i++) source.next(i);
-  source.next(0);
-  return values.length;
-};`,
-    controls: `export const controls = () => { const s = new Subject<number>(); const values: number[] = []; s.pipe(takeWhile(x => x > 0)).subscribe(x => values.push(x)); s.next(1); s.next(0); s.next(3); return values; };`,
-    action: "IncludeLastValue",
-    expected: "n + 1",
-    samples: [
-      [3, 2],
-      [4, 3],
-      [5, 4],
-      [6, 5],
-      [7, 6],
-      [8, 7],
-      [9, 8],
-      [10, 9],
-    ],
-    fix: "Disconnect from the source before forwarding the optional boundary value. Complete downstream after its callback returns.",
-    patch: `diff --git a/src/internal/operators/takeWhile.ts b/src/internal/operators/takeWhile.ts
---- a/src/internal/operators/takeWhile.ts
-+++ b/src/internal/operators/takeWhile.ts
-@@ -55,12 +55,15 @@ export function takeWhile<T>(predicate: (value: T, index: number) => boolean, in
- export function takeWhile<T>(predicate: (value: T, index: number) => boolean, inclusive = false): MonoTypeOperatorFunction<T> {
-   return operate((source, subscriber) => {
-     let index = 0;
--    source.subscribe(
--      createOperatorSubscriber(subscriber, (value) => {
--        const result = predicate(value, index++);
--        (result || inclusive) && subscriber.next(value);
--        !result && subscriber.complete();
--      })
--    );
-+    const input = createOperatorSubscriber<T>(subscriber, (value) => {
-+      if (predicate(value, index++)) {
-+        subscriber.next(value);
-+        return;
-+      }
-+      input.unsubscribe();
-+      if (inclusive) subscriber.next(value);
-+      subscriber.complete();
-+    });
-+    source.subscribe(input);
-   });
- }
 `,
   },
   {
