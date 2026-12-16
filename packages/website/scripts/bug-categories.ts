@@ -19,6 +19,7 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["nextjs-cookie-prototype", "security"],
   ["node-dual-framing", "security"],
   ["react-flight-order", "security"],
+  ["react-deep-argument", "security"],
   ["vite-css-import-fs-bypass", "security"],
   ["tough-cookie", "security"],
   ["es-toolkit-clone-proto", "security"],
