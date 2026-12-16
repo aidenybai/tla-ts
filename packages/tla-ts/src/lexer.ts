@@ -1,5 +1,5 @@
 import { TlaSyntaxError } from "./errors";
-import { getEndOfFile } from "./sany/lexer";
+import { getEndOfFile, getTabStop } from "./sany/lexer";
 import { SANY_STANDARD_MODULES } from "./sany/modules";
 import { STANDARD_TOKENS } from "./sany/standard-tokens";
 
@@ -446,12 +446,7 @@ const matchStep = (source: string, index: number, isTlapm: boolean) => {
 export const readAtAsIdentifier = (token: Token): Token =>
   token.kind === "Operator" && token.text === "@" ? { ...token, kind: "Identifier" } : token;
 
-const TAB_SIZE = 8;
-
 const STRING_ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", f: "\f" };
-
-const getWidthAfter = (width: number, code: number) =>
-  code === CODE_TAB ? width + TAB_SIZE - (width % TAB_SIZE) : width + 1;
 
 const BASED_NUMBER_DIGITS = new Map([
   ["b", BINARY_DIGIT],
@@ -475,41 +470,24 @@ class Lexer {
   readonly source: string;
   index: number;
   line: number;
-  lineStart: number;
-  scanLineStart = -1;
-  scanPosition = 0;
-  scanWidth = 0;
-  nextTab = -1;
+  columnBase: number;
+  nextTab: number;
 
   constructor(source: string, index: number, line: number, lineStart: number) {
     this.source = source;
     this.index = index;
     this.line = line;
-    this.lineStart = lineStart;
+    this.columnBase = lineStart;
+    this.nextTab = source.indexOf("\t", lineStart);
   }
 
   getColumn() {
-    const source = this.source;
-    const index = this.index;
-    if (this.scanLineStart !== this.lineStart) {
-      this.scanLineStart = this.lineStart;
-      this.scanPosition = this.lineStart;
-      this.scanWidth = 0;
+    while (this.nextTab !== -1 && this.nextTab <= this.index) {
+      const tab = this.nextTab;
+      if (tab >= this.columnBase) this.columnBase = tab + 1 - getTabStop(tab - this.columnBase);
+      this.nextTab = this.source.indexOf("\t", Math.max(tab + 1, this.columnBase));
     }
-    while (this.scanPosition < index) {
-      if (this.nextTab < this.scanPosition) {
-        const tab = source.indexOf("\t", this.scanPosition);
-        this.nextTab = tab === -1 ? source.length : tab;
-      }
-      if (this.nextTab >= index) {
-        this.scanWidth += index - this.scanPosition;
-        this.scanPosition = index;
-      } else {
-        this.scanWidth = getWidthAfter(this.scanWidth + this.nextTab - this.scanPosition, CODE_TAB);
-        this.scanPosition = this.nextTab + 1;
-      }
-    }
-    return getWidthAfter(this.scanWidth, index < source.length ? source.charCodeAt(index) : 0);
+    return this.index - this.columnBase + 1;
   }
 
   pushToken(kind: TokenKind, text: string, length: number, spelling?: string) {
@@ -534,7 +512,7 @@ class Lexer {
         (code === CODE_RETURN && source.charCodeAt(this.index + 1) !== CODE_NEWLINE)
       ) {
         this.line++;
-        this.lineStart = this.index + 1;
+        this.columnBase = this.index + 1;
       }
       this.index++;
     }
@@ -617,7 +595,7 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
         else if (mark === "*)") depth--;
         else {
           lexer.line++;
-          lexer.lineStart = lexer.index;
+          lexer.columnBase = lexer.index;
         }
       } while (depth > 0);
       continue;

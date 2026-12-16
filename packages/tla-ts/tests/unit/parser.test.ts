@@ -46,6 +46,16 @@ describe("parseModule records ranges like SANY", () => {
     );
   });
 
+  it("counts tab stops inside and after a multiline comment", () => {
+    const module = parseModule(
+      "---- MODULE TabStops ----\n\tStart\t==\tTRUE\n(*\t\n\t*)\tEnd\t== FALSE\n====",
+    );
+    expect(module.definitions.map((definition) => describeRange(definition.location))).toEqual([
+      "line 2, col 9 to line 2, col 28 of module TabStops",
+      "line 4, col 17 to line 4, col 32 of module TabStops",
+    ]);
+  });
+
   it("covers a definition from its name to the end of its body", () => {
     expect(describeRange(definitions.get("AndError")?.location ?? { line: 0, column: 0 })).toBe(
       "line 9, col 1 to line 10, col 16 of module Ranges",
