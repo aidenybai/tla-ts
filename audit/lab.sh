@@ -111,20 +111,40 @@ export default async function Tenant() {
 }
 TSX
 # Per-tenant state that the Proxy's identity header writes into, for the write probe.
+cat > ops-service.mjs <<'JS'
+// The tenant data lives in this process, not in the Next server, so the Proxy
+// and the data it protects are two components with two authorities.
+import http from "node:http";
+const port = Number(process.argv[2]);
+const orders = new Map();
+http
+  .createServer(async (request, response) => {
+    const tenant = request.headers["x-tenant"] ?? "none";
+    const list = orders.get(tenant) ?? [];
+    if (request.method === "POST") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      list.push(body);
+      orders.set(tenant, list);
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ service: "ops-service", pid: process.pid, tenant, list }));
+  })
+  .listen(port, "127.0.0.1", () => console.log(`ops service pid ${process.pid} on :${port}`));
+JS
 cat > app/api/orders/route.ts <<'TS'
 export const dynamic = "force-dynamic";
-const orders = new Map<string, Set<string>>();
-export async function POST(request: Request) {
-  const tenant = request.headers.get("x-tenant") ?? "none";
-  const list = orders.get(tenant) ?? new Set<string>();
-  list.add(await request.text());
-  orders.set(tenant, list);
-  return Response.json({ tenant, list: [...list] });
-}
-export async function GET(request: Request) {
-  const tenant = request.headers.get("x-tenant") ?? "none";
-  return Response.json({ tenant, list: [...(orders.get(tenant) ?? [])] });
-}
+const forward = async (request: Request) => {
+  const response = await fetch(`${process.env.OPS_URL}/orders`, {
+    method: request.method,
+    headers: { "x-tenant": request.headers.get("x-tenant") ?? "none" },
+    body: request.method === "POST" ? await request.text() : undefined,
+  });
+  const data: Record<string, unknown> = await response.json();
+  return Response.json({ ...data, appPid: process.pid });
+};
+export const GET = forward;
+export const POST = forward;
 TS
 # A Server Action that takes a FormData argument, for the part-order probe.
 cat > app/echo-wrap/page.tsx <<'TSX'
@@ -182,11 +202,15 @@ import type { NextConfig } from "next";
 const config: NextConfig = {};
 export default config;
 TS
+OPS_PORT=$((PORT + 50))
+(fuser -k "$OPS_PORT"/tcp 2>/dev/null || true) || true
+node ops-service.mjs "$OPS_PORT" >ops.log 2>&1 &
 npx next build >/dev/null
 (fuser -k "$PORT"/tcp 2>/dev/null || true) || true
-npx next start -p "$PORT" >server.log 2>&1 &
+OPS_URL="http://127.0.0.1:$OPS_PORT" npx next start -p "$PORT" >server.log 2>&1 &
 sleep 4
 action_id() { grep -roh '"[0-9a-f]\{40,\}"' ".next/server/app/$1" | head -1 | tr -d '"'; }
+cat ops.log
 echo "lab up on :$PORT"
 echo "deep action id: $(action_id deep)"
 echo "echo-wrap action id: $(action_id echo-wrap)"

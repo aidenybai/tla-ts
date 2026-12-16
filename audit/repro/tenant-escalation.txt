@@ -9,10 +9,14 @@ Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-fr
 Cookie: role=admin                 gate: ran     -> role.[admin]
 Cookie: role=evil; role=admin      gate: skipped -> role.[admin]
 Cookie: role=admin; role=evil      gate: ran     -> role.[evil]
-# write as the client, landed in the victim tenant because the gate skipped
-{"tenant":"victim","list":["forged-for-victim"]}
-# the victim reads its list and finds that row
-{"tenant":"victim","list":["forged-for-victim"]}
+# the tenant data is another process: pid is the ops service, appPid is Next
+{"service":"ops-service","pid":1344357,"tenant":"acme","list":[],"appPid":1345025}
+# gate skipped, so the client's own x-tenant reaches the other process
+{"service":"ops-service","pid":1344357,"tenant":"victim","list":["forged-for-victim"],"appPid":1345025}
+# gate ran, and the Proxy injected the last copy of the cookie
+{"service":"ops-service","pid":1344357,"tenant":"evil","list":[],"appPid":1345025}
+# the victim's own read returns the row it never wrote
+{"service":"ops-service","pid":1344357,"tenant":"victim","list":["forged-for-victim"],"appPid":1345025}
 # labcanary
 Next.js 16.6.0-canary.21
 $ ./audit/repro/tenant-escalation.sh 3211
@@ -24,7 +28,11 @@ Cookie: tenant=evil; tenant=acme   x-tenant: <none>  -> <main>tenant.[headers-fr
 Cookie: role=admin                 gate: ran     -> role.[admin]
 Cookie: role=evil; role=admin      gate: skipped -> role.[admin]
 Cookie: role=admin; role=evil      gate: ran     -> role.[evil]
-# write as the client, landed in the victim tenant because the gate skipped
-{"tenant":"victim","list":["forged-for-victim"]}
-# the victim reads its list and finds that row
-{"tenant":"victim","list":["forged-for-victim"]}
+# the tenant data is another process: pid is the ops service, appPid is Next
+{"service":"ops-service","pid":1345403,"tenant":"acme","list":[],"appPid":1346039}
+# gate skipped, so the client's own x-tenant reaches the other process
+{"service":"ops-service","pid":1345403,"tenant":"victim","list":["forged-for-victim"],"appPid":1346039}
+# gate ran, and the Proxy injected the last copy of the cookie
+{"service":"ops-service","pid":1345403,"tenant":"evil","list":[],"appPid":1346039}
+# the victim's own read returns the row it never wrote
+{"service":"ops-service","pid":1345403,"tenant":"victim","list":["forged-for-victim"],"appPid":1346039}
