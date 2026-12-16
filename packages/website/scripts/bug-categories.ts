@@ -14,6 +14,8 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["nextjs-remote-pattern-port", "security"],
   ["nextjs-csrf-origin-matcher", "security"],
   ["nextjs-image-backslash", "security"],
+  ["nextjs-cookie-quoted", "security"],
+  ["nextjs-setcookie-roundtrip", "security"],
   ["tough-cookie", "security"],
   ["es-toolkit-clone-proto", "security"],
   ["rfdc-proto", "security"],
