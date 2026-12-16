@@ -1,10 +1,12 @@
-# `cookies().set()` writes cookie attributes verbatim, so `sameSite: true` becomes Lax
+# `cookies().set()` turned `sameSite: true` into Lax in Next.js
 
-The documented `sameSite: true` option is serialized as the literal token `SameSite=true`, which is not a valid value, so browsers ignore it and apply their default Lax. `path` and `domain` are interpolated with no validation, so a `;` in a request-derived value injects real attributes.
+`cookies().set()` writes `sameSite: true` as the invalid `SameSite=true`, so browsers apply Lax and send the cookie on cross-site navigation. A `;` in a `path` or `domain` from the request injects cookie attributes.
 
 ## The bug
 
-`stringifyCookie` interpolates every attribute as-is and `normalizeCookie` only fills in `path: '/'`. Measured on a route that passes query-provided options straight to `cookies().set()`:
+`cookies().set()` serializes the documented `sameSite: true` option as the literal token `SameSite=true`. That is not a valid value, so browsers ignore it and apply their default, Lax. `cookies().set()` also interpolates `path` and `domain` with no validation.
+
+`stringifyCookie` interpolates every attribute unchanged. `normalizeCookie` only fills in `path: '/'`. A route that passes options from the query to `cookies().set()` gave this result:
 
 ```text
 Error: Invariant theCookieKeepsItsSameSite is violated.
@@ -20,17 +22,17 @@ State 2: <setCookie("boolean-true")>
 /\ written = "lax"
 ```
 
-Three separate consequences from one missing normalisation step:
+The one missing normalisation step has three separate consequences:
 
-- `sameSite: true` is documented as Strict and type-checks, but the browser sees an unknown token and falls back to its default — cookies you asked to withhold on cross-site navigation are sent.
-- `sameSite: 'none'` and `partitioned: true` need `Secure`; a `__Host-` name requires `Secure` and no `Domain`. None of that is enforced, so the browser silently refuses to store the cookie.
-- `path`/`domain` are copied into the header, so a `;` in a value derived from the request (`/site/<tenant>`, a locale, a redirect target) ends the attribute list and starts new ones — `Path=/admin` wins in the example above, and an injected `Domain=example.com` makes Chromium reject the cookie outright.
+- `sameSite: true` is documented as Strict and passes the type check. The browser sees an unknown token and applies its default. It then sends cookies that you asked it to withhold on cross-site navigation.
+- `sameSite: 'none'` and `partitioned: true` need `Secure`. A `__Host-` name requires `Secure` and no `Domain`. The writer enforces none of that, so the browser silently refuses to store the cookie.
+- The writer copies `path` and `domain` into the header. A `;` in a value derived from the request ends the attribute list and starts new attributes. Such a value can be `/site/<tenant>`, a locale or a redirect target. `Path=/admin` wins in the example above, and an injected `Domain=example.com` makes Chromium reject the cookie.
 
-The same map also collapses two `set()` calls for one name to the last one, so a response cannot express two cookies with the same name at different paths.
+The same map also keeps only the last of two `set()` calls for one name. A response therefore cannot contain two cookies with the same name at different paths.
 
 ## The model
 
-What the caller asked for must be what the browser stores. The invariant: the attributes in the header mean what the option says.
+The browser must store what the caller asked for. `theCookieKeepsItsSameSite` says the attributes in the header mean what the option says.
 
 ```ts
 let tested = false;
@@ -69,7 +71,7 @@ State 2: <setCookie("boolean-true")>
 
 ## The fix
 
-Normalise the attributes instead of interpolating them, and reject delimiters in the ones that are strings:
+The fix normalises the attributes instead of interpolating them. It also rejects delimiters in the string attributes:
 
 ```diff
 --- a/packages/cookies/src/response-cookies.ts
