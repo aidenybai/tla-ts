@@ -586,13 +586,15 @@ class RewriterEngine extends SubstCore {
       this.finishExpandDef(expr, frame);
       return;
     }
-    const numArgs = manager.getNumArgs(expr);
+    const argStart = manager.argStarts[expr];
+    const numArgs = manager.argStarts[expr + 1] - argStart;
+    const argPool = manager.argPool;
     if (frame.maxDepth === 0 && !this.isSubstituting && manager.getOp(expr) !== OP_ITE)
       for (; frame.childIndex < numArgs; frame.childIndex++)
-        this.pushResult(manager.getArg(expr, frame.childIndex));
+        this.pushResult(argPool[argStart + frame.childIndex]);
     while (frame.childIndex < numArgs) {
-      if (this.isConstantFolded(expr, frame)) return;
-      const arg = manager.getArg(expr, frame.childIndex);
+      if (frame.childIndex === 1 && this.isConstantFolded(expr, frame)) return;
+      const arg = argPool[argStart + frame.childIndex];
       frame.childIndex++;
       if (!this.visit(arg, frame.maxDepth)) return;
     }
@@ -609,20 +611,21 @@ class RewriterEngine extends SubstCore {
         previous.state === PROCESS_CHILDREN
       ) {
         this.numFrames--;
-        this.setNewChildFlag(expr, -1);
+        if (this.numFrames > 0) this.frames[this.numFrames - 1].hasNewChild = true;
         return;
       }
     }
     const newArgs = this.newArgs;
     const resultStack = this.resultStack;
-    shrink(newArgs, 0);
-    for (let index = frame.spos; index < resultStack.length; index++)
-      newArgs.push(resultStack[index]);
+    const spos = frame.spos;
+    const count = resultStack.length - spos;
+    newArgs.length = count;
+    for (let index = 0; index < count; index++) newArgs[index] = resultStack[spos + index];
     const reduced = this.reduceAppHook.call(this.config, decl, newArgs, manager.sorts[expr]);
     if (typeof reduced !== "number") {
       this.setLastResult(reduced.expr);
       manager.decRef(reduced.expr);
-      this.shrinkResults(frame.spos);
+      this.shrinkResults(spos);
       this.pushResult(reduced.expr);
       frame.state = REWRITE_BUILTIN;
       if (this.visit(reduced.expr, getRewriteDepth(reduced)))
@@ -656,11 +659,11 @@ class RewriterEngine extends SubstCore {
       manager.decRef(reduced);
     }
     const result = this.lastResult;
-    this.shrinkResults(frame.spos);
+    this.shrinkResults(spos);
     this.pushResult(result);
     this.cacheResult(expr, result, frame.isCaching);
     this.numFrames--;
-    this.setNewChildFlag(expr, result);
+    if (expr !== result && this.numFrames > 0) this.frames[this.numFrames - 1].hasNewChild = true;
     this.setLastResult(-1);
   }
 

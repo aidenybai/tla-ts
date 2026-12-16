@@ -88,6 +88,7 @@ export interface FingerprinterCode {
 
 export interface StateTable {
   hashes: Int32Array;
+  sharedHashes?: Int32Array<SharedArrayBuffer>;
   indices: Int32Array;
   mask: number;
   zeroIndex: number;
@@ -103,6 +104,22 @@ export interface FastEmitContext {
   expanding: { state: Plain[]; index: number };
   violations: { state: Plain[]; queued: number; composed: number }[];
   growTable: (table: StateTable) => void;
+}
+
+export interface WorkerEmitContext {
+  sent: HashSetTable;
+  sentCount: number;
+  coordHashes: Int32Array<SharedArrayBuffer> | undefined;
+  coordMask: number;
+  records: { data: Int32Array<SharedArrayBuffer>; size: number };
+  bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
+  parent: Plain[];
+  successors: number;
+  sentStates: number;
+  isFailed: boolean;
+  growSent: (table: HashSetTable) => void;
+  growRecords: (words: { data: Int32Array<SharedArrayBuffer>; size: number }) => void;
+  growBytes: (bytes: { data: Uint8Array<SharedArrayBuffer>; size: number }) => void;
 }
 
 export interface CompiledSpec {
@@ -122,11 +139,15 @@ export interface CompiledSpec {
   encode: (state: Plain[], arena: Arena) => void;
   hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
   createFastEmit?: (context: FastEmitContext) => (successor: Plain[], isUnchanged: boolean) => void;
+  createWorkerEmit?: (
+    context: WorkerEmitContext,
+  ) => (successor: Plain[], isUnchanged: boolean) => void;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.
   represent: (state: Plain[]) => Plain[];
   code: SpecCode;
+  workerSource?: string;
 }
 
 export interface TypedWorkerProgram {
@@ -145,6 +166,8 @@ export interface TypedChunk {
   depth: number;
   bytes: Uint8Array<SharedArrayBuffer>;
   byteLength: number;
+  coordHashes?: Int32Array<SharedArrayBuffer>;
+  coordMask?: number;
   recycledRecords?: Int32Array<SharedArrayBuffer>;
   recycledBytes?: Uint8Array<SharedArrayBuffer>;
 }
@@ -1806,29 +1829,57 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
   const hash = new Int32Array(2);
   const freeRecords: Int32Array<SharedArrayBuffer>[] = [];
   const freeBytes: Uint8Array<SharedArrayBuffer>[] = [];
-  const records = { data: new Int32Array(new SharedArrayBuffer(1 << 14)), size: 0 };
-  const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 16)), size: 0 };
+  const records = { data: new Int32Array(new SharedArrayBuffer(1 << 17)), size: 0 };
+  const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 19)), size: 0 };
   const sent: HashSetTable = {
     slots: new Int32Array(2 << 14),
     mask: (1 << 14) - 1,
     hasZero: false,
   };
-  let sentCount = 0;
-  let parent: Plain[] = [];
-  let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
-  let successors = 0;
-  let sentStates = 0;
-  let isFailed = false;
   const hasModelConstraints =
     compiled.constraints.length > 0 || compiled.actionConstraints.length > 0;
   const hasActionProperties = compiled.actionProperties !== undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
+  const workerCtx: WorkerEmitContext = {
+    sent,
+    sentCount: 0,
+    coordHashes: undefined,
+    coordMask: 0,
+    records,
+    bytes,
+    parent: [],
+    successors: 0,
+    sentStates: 0,
+    isFailed: false,
+    growSent: growHashSetTable,
+    growRecords: growSharedWords,
+    growBytes: growSharedBytes,
+  };
+  const createWorkerEmit = compiled.createWorkerEmit;
+  const fastWorkerEmit =
+    worker.isEncoded &&
+    !hasModelConstraints &&
+    !hasActionProperties &&
+    createWorkerEmit !== undefined
+      ? createWorkerEmit(workerCtx)
+      : undefined;
+  let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   const isSent = (low: number, high: number) => {
     if (low === 0 && high === 0) {
       if (sent.hasZero) return true;
       sent.hasZero = true;
       return false;
+    }
+    const coordHashes = workerCtx.coordHashes;
+    if (coordHashes !== undefined && low !== 0 && high !== 0) {
+      const coordMask2 = (workerCtx.coordMask << 1) | 1;
+      for (let base = (low & workerCtx.coordMask) << 1; ; base = (base + 2) & coordMask2) {
+        const storedLow = coordHashes[base];
+        const storedHigh = coordHashes[base + 1];
+        if (storedLow === low && storedHigh === high) return true;
+        if (storedLow === 0 && storedHigh === 0) break;
+      }
     }
     const slots = sent.slots;
     for (let slot = low & sent.mask; ; slot = (slot + 1) & sent.mask) {
@@ -1838,27 +1889,29 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
       if (storedLow === 0 && storedHigh === 0) {
         slots[base] = low;
         slots[base + 1] = high;
-        if (++sentCount * 2 > sent.mask + 1) growHashSetTable(sent);
+        if (++workerCtx.sentCount * 2 > sent.mask + 1) growHashSetTable(sent);
         return false;
       }
       if (storedLow === low && storedHigh === high) return true;
     }
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
-    if (isFailed) return;
-    successors++;
+    if (workerCtx.isFailed) return;
+    workerCtx.successors++;
     if (
       hasActionProperties &&
       holdsActionProperties !== undefined &&
       !holdsActionProperties(successor)
     ) {
-      isFailed = true;
+      workerCtx.isFailed = true;
       return;
     }
     if (hasModelConstraints) {
-      const isOutOfModel = !isInModel(compiled, successor, parent);
+      const isOutOfModel = !isInModel(compiled, successor, workerCtx.parent);
       if (isOutOfModel || isUnchanged) {
-        if (isOutOfModel && !holdsInvariants(compiled, successor, parent)) isFailed = true;
+        if (isOutOfModel && !holdsInvariants(compiled, successor, workerCtx.parent)) {
+          workerCtx.isFailed = true;
+        }
         return;
       }
     } else if (isUnchanged) {
@@ -1870,10 +1923,10 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
       invariantCount === 0
         ? true
         : firstInvariant !== undefined
-          ? firstInvariant(successor, parent)
-          : holdsInvariants(compiled, successor, parent);
+          ? firstInvariant(successor, workerCtx.parent)
+          : holdsInvariants(compiled, successor, workerCtx.parent);
     if (!isOk) {
-      isFailed = true;
+      workerCtx.isFailed = true;
       return;
     }
     compiled.encode(successor, scratch);
@@ -1888,7 +1941,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     }
     bytes.size = baseOffset + length;
     scratch.size = startOffset;
-    sentStates++;
+    workerCtx.sentStates++;
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -1897,25 +1950,30 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
     rec[r + 2] = hash[1];
     records.size = r + 3;
   };
+  const stepEmit = fastWorkerEmit ?? emit;
   return (chunk: TypedChunk): TypedChunkResult => {
     if (chunk.recycledRecords !== undefined) freeRecords.push(chunk.recycledRecords);
     if (chunk.recycledBytes !== undefined) freeBytes.push(chunk.recycledBytes);
-    records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 14));
+    records.data = freeRecords.pop() ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
-    bytes.data = freeBytes.pop() ?? new Uint8Array(new SharedArrayBuffer(1 << 16));
+    bytes.data = freeBytes.pop() ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
     bytes.size = 0;
-    isFailed = false;
+    workerCtx.coordHashes = chunk.coordHashes;
+    workerCtx.coordMask = chunk.coordMask ?? 0;
+    workerCtx.isFailed = false;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
-      for (let offset = 0; offset < chunk.count && !isFailed; offset++) {
+      for (let offset = 0; offset < chunk.count && !workerCtx.isFailed; offset++) {
         const state = compiled.decode(cursor);
         if (fingerprint) fingerprint(worker.isImaged ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
-        parent = state;
-        holdsActionProperties = compiled.actionProperties?.(state);
+        workerCtx.parent = state;
+        holdsActionProperties = hasActionProperties
+          ? compiled.actionProperties?.(state)
+          : undefined;
         compiled.composed[0] = 0;
-        successors = 0;
-        sentStates = 0;
+        workerCtx.successors = 0;
+        workerCtx.sentStates = 0;
         if (records.size + 4 > records.data.length) growSharedWords(records);
         const head = records.size;
         records.data[head] = words[0];
@@ -1923,18 +1981,18 @@ export const createChunkExpander = (worker: TypedWorkerProgram, workerPosition =
         records.data[head + 2] = 0;
         records.data[head + 3] = 0;
         records.size = head + 4;
-        compiled.next(state, emit);
-        if (successors === 0 && worker.isDeadlockChecked) isFailed = true;
-        records.data[head + 2] = compiled.composed[0] + successors;
-        records.data[head + 3] = sentStates;
+        compiled.next(state, stepEmit);
+        if (workerCtx.successors === 0 && worker.isDeadlockChecked) workerCtx.isFailed = true;
+        records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
+        records.data[head + 3] = workerCtx.sentStates;
       }
     } catch {
-      isFailed = true;
+      workerCtx.isFailed = true;
     }
     return {
       first: chunk.first,
       worker: workerPosition,
-      isFailed,
+      isFailed: workerCtx.isFailed,
       records: records.data,
       recordLength: records.size,
       bytes: bytes.data,

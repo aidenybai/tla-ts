@@ -4514,10 +4514,14 @@ const compileQuantifier = (
       const rest = expectBool(compileValue(program, hoisted.rest, restBounds.frame));
       const isNegatedGuard = hoisted.isNegatedGuard;
       const isCheckFailNegated = isForall ? !hoisted.isNegatedRest : hoisted.isNegatedRest;
+      const outerLoop = firstBounds.frame.loop;
+      const isRestIndependent =
+        outerLoop !== undefined &&
+        isLoopInvariant(program, hoisted.rest, restBounds.frame.scope, outerLoop, new Set());
       return {
         type: createBool(),
         emit: () =>
-          `(() => { ${firstBounds.getHeaders()} { if (${isNegatedGuard ? "!" : ""}(${guard.emit()})) { ${restBounds.getHeaders()} { if (${isCheckFailNegated ? "!" : ""}(${rest.emit()})) return ${!isForall}; } } } return ${isForall}; })()`,
+          `(() => { ${firstBounds.getHeaders()} { if (${isNegatedGuard ? "!" : ""}(${guard.emit()})) { ${restBounds.getHeaders()} { if (${isCheckFailNegated ? "!" : ""}(${rest.emit()})) return ${!isForall}; }${isRestIndependent ? ` return ${isForall};` : ""} } } return ${isForall}; })()`,
       };
     }
   }
@@ -9559,6 +9563,7 @@ const compileSpec = (
   temporalAtoms: LiveAtom[],
   stepPositions: number[],
   actions: SpecAction[] | undefined,
+  hasTableIndices = true,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
   const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
@@ -9771,15 +9776,16 @@ const compileSpec = (
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
-  const getUnchanged = (body: string) => {
+  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
     const reads = new Set(
       [...body.matchAll(/\bv(\d+)\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
+    const parentCheck = hasParentVar ?? "parent !== undefined";
     return /\b(state|parent|J)\b/.test(body)
       ? undefined
-      : `parent !== undefined${[...reads].map((index) => ` && state[${index}] === parent[${index}]`).join("")}`;
+      : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
   const unwrapIife = (expression: string): string | undefined => {
     if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
@@ -9805,21 +9811,28 @@ const compileSpec = (
   };
   const getStatePredicate = (conjuncts: Compiled[]) => {
     const bodies = conjuncts.map((conjunct) => conjunct.emit());
-    const unchanged = getUnchanged(bodies.join(" "));
-    const guard = unchanged === undefined ? "" : `if (${unchanged}) return true;`;
-    const body =
-      bodies.length === 1
-        ? bodies[0]
-        : bodies
-            .map((inner) => {
-              const kept = getUnchanged(inner);
-              return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
-            })
-            .join(" && ");
-    const unwrapped = bodies.length === 1 ? unwrapIife(body) : undefined;
-    return unwrapped !== undefined
-      ? `(state, parent) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
-      : `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
+    const joined = bodies.join(" ");
+    const unchanged = getUnchanged(joined);
+    if (bodies.length === 1) {
+      const guard = unchanged === undefined ? "" : `if (${unchanged}) return true;`;
+      const body = bodies[0];
+      const unwrapped = unwrapIife(body);
+      return unwrapped !== undefined
+        ? `(state, parent) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
+        : `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
+    }
+    const unpacked = unpack(joined);
+    const guard =
+      unchanged === undefined
+        ? ""
+        : `const _hp = parent !== undefined; if (${getUnchanged(joined, "_hp", true)}) return true;`;
+    const body = bodies
+      .map((inner) => {
+        const kept = getUnchanged(inner, unchanged !== undefined ? "_hp" : undefined, true);
+        return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
+      })
+      .join(" && ");
+    return `(state, parent) => { ${unpacked} ${guard} return ${body}; }`;
   };
   const codec: Codec = {
     plains: program.plains,
@@ -10148,7 +10161,90 @@ const compileSpec = (
         );
   const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
   const isDecodeInPlace = check.liveness === undefined;
-  const source = `let d, n, i, t, W, Y, E = new Array(${program.variableTypes.length}), e = 0;
+  const hasWorkers = check.workers > 1 && check.liveness === undefined;
+  const isFastWorkerEmit = !isHashUsingArena && !/\bW\b/.test(stateWriterCode);
+  const decodeBody = isStateSliceUsed
+    ? `Y = d; e++; X[0] = i; ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")} cursor.position = (i + 3) & ~3; ${
+        isDecodeInPlace
+          ? `${readers.map((_value, index) => `E[${index}] = value${index};`).join(" ")} return E;`
+          : `E = [${readers.map((_value, index) => `value${index}`).join(", ")}]; return E;`
+      }`
+    : isDecodeInPlace
+      ? `${readers.map((reader, index) => `E[${index}] = ${reader};`).join(" ")} cursor.position = (i + 3) & ~3; return E;`
+      : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`;
+  const workerEmitCode =
+    !hasWorkers || !isFastWorkerEmit
+      ? "undefined"
+      : `(_ctx) => {
+      const _sent = _ctx.sent;
+      const _records = _ctx.records;
+      const _bytes = _ctx.bytes;
+      const _growSent = _ctx.growSent;
+      const _growRecords = _ctx.growRecords;
+      const _growBytes = _ctx.growBytes;
+      ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
+      return (state, isUnchanged) => {
+        if (_ctx.isFailed) return;
+        _ctx.successors++;
+        if (isUnchanged) return;
+        ${unpack(`${hashWriterCode} ${stateWriterCode}`)}
+        ${hashInitCode}
+        ${hashWriterCode}
+        if (a === 0 && b === 0) {
+          if (_sent.hasZero) return;
+          _sent.hasZero = true;
+        } else {
+          const _ch = _ctx.coordHashes;
+          if (_ch !== undefined && a !== 0 && b !== 0) {
+            const _cm = _ctx.coordMask;
+            const _cm2 = (_cm << 1) | 1;
+            for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
+              const _cl = _ch[_cb];
+              if (_cl === a && _ch[_cb + 1] === b) return;
+              if (_cl === 0 && _ch[_cb + 1] === 0) break;
+            }
+          }
+          const _slots = _sent.slots;
+          const _smask = _sent.mask;
+          const _smask2 = (_smask << 1) | 1;
+          for (let _sb = (a & _smask) << 1; ; _sb = (_sb + 2) & _smask2) {
+            const _sl = _slots[_sb];
+            if (_sl === a && _slots[_sb + 1] === b) return;
+            if (_sl === 0 && _slots[_sb + 1] === 0) {
+              _slots[_sb] = a;
+              _slots[_sb + 1] = b;
+              if (++_ctx.sentCount * 2 > _smask + 1) _growSent(_sent);
+              break;
+            }
+          }
+        }
+        ${
+          invariantCodes.length === 0
+            ? ""
+            : invariantCodes.length === 1
+              ? `if (!_inv0(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
+              : invariantCodes.length === 2
+                ? `if (!_inv0(state, _ctx.parent) || !_inv1(state, _ctx.parent)) { _ctx.isFailed = true; return; }`
+                : `for (let _iv = 0; _iv < _invs.length; _iv++) { if (!_invs[_iv](state, _ctx.parent)) { _ctx.isFailed = true; return; } }`
+        }
+        while (_bytes.size + ${RESERVED_BYTES} > _bytes.data.length) _growBytes(_bytes);
+        d = _bytes.data;
+        const _start = _bytes.size;
+        n = _start;
+        ${stateWriterCode}
+        while ((n & 3) !== 0) d[n++] = 0;
+        _bytes.size = n;
+        _ctx.sentStates++;
+        if (_records.size + 3 > _records.data.length) _growRecords(_records);
+        const _rec = _records.data;
+        const _r = _records.size;
+        _rec[_r] = n - _start;
+        _rec[_r + 1] = a;
+        _rec[_r + 2] = b;
+        _records.size = _r + 3;
+      };
+    }`;
+  const preamble = `let d, n, i, t, W, Y, E = new Array(${program.variableTypes.length}), e = 0;
   const S0 = new Array(${program.variableTypes.length});
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
@@ -10162,8 +10258,9 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
+  const _invs = [${invariantCodes.join(", ")}];`;
+  const source = `${preamble}
   const ${liveStep} = ${liveStepCode};
-  const _invs = [${invariantCodes.join(", ")}];
   return {
     init: ${initCode === undefined ? "undefined" : `(emit) => { ${initCode} }`},
     next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
@@ -10206,16 +10303,14 @@ const compileSpec = (
         : `(_ctx) => {
       const _table = _ctx.table;
       const _arena = _ctx.keys;
-      const _hasIdx = _ctx.hasTableIndices;
       const _stats = _ctx.statistics;
       const _exp = _ctx.expansion;
       const _lvl = _ctx.level;
-      const _cur = _ctx.expanding;
-      const _viol = _ctx.violations;
+      ${invariantCodes.length > 0 ? "const _cur = _ctx.expanding; const _viol = _ctx.violations;" : ""}
       const _grow = _ctx.growTable;
       ${invariantCodes.length === 1 ? "const _inv0 = _invs[0];" : invariantCodes.length === 2 ? "const _inv0 = _invs[0], _inv1 = _invs[1];" : ""}
       return (state, isUnchanged) => {
-        if (_viol.length > 0) return;
+        ${invariantCodes.length > 0 ? "if (_viol.length > 0) return;" : ""}
         _exp.successors++;
         _stats.generated++;
         if (isUnchanged) return;
@@ -10231,6 +10326,9 @@ const compileSpec = (
         } else {
           const _hashes = _table.hashes;
           const _mask = _table.mask;
+          ${
+            hasTableIndices
+              ? `const _indices = _table.indices;
           for (let _slot = a & _mask; ; _slot = (_slot + 1) & _mask) {
             const _base = _slot << 1;
             const _storedLow = _hashes[_base];
@@ -10239,14 +10337,27 @@ const compileSpec = (
               _distinct = _stats.distinct;
               _hashes[_base] = a;
               _hashes[_base + 1] = b;
-              if (_hasIdx) _table.indices[_slot] = _distinct;
+              _indices[_slot] = _distinct;
               if (++_stats.distinct * 2 > _mask + 1) _grow(_table);
               break;
             }
+          }`
+              : `const _mask2 = (_mask << 1) | 1;
+          for (let _base = (a & _mask) << 1; ; _base = (_base + 2) & _mask2) {
+            const _storedLow = _hashes[_base];
+            if (_storedLow === a && _hashes[_base + 1] === b) return;
+            if (_storedLow === 0 && _hashes[_base + 1] === 0) {
+              _distinct = _stats.distinct;
+              _hashes[_base] = a;
+              _hashes[_base + 1] = b;
+              if (++_stats.distinct * 2 > _mask + 1) _grow(_table);
+              break;
+            }
+          }`
           }
         }
         _exp.newStates++;
-        if (_lvl.depth + 1 > _stats.depth) _stats.depth = _lvl.depth + 1;
+        if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
         W = _arena;
         _arena.start = _arena.size;
         if (_arena.size + ${RESERVED_BYTES} > _arena.data.length) H.addPage(_arena);
@@ -10270,17 +10381,89 @@ const compileSpec = (
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
+      ${decodeBody}
+    },
+    writeKey: (state, arena) => {
+      ${unpack(keyCode)}
+      W = arena;
+      arena.start = arena.size;
+      if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
+      d = arena.data;
+      n = arena.size;
+      ${keyCode}
+      while ((n & 3) !== 0) d[n++] = 0;
+      arena.size = n;
+    },
+    represent: (state) => {
+      ${unpack(smallestCode)}
+      ${smallestCode}
+      return [${smallest.join(", ")}];
+    },
+  };`;
+  const isMinimalWorker =
+    isFastWorkerEmit &&
+    images.length === 0 &&
+    check.view === undefined &&
+    constraintCodes.length === 0 &&
+    actionConstraintCodes.length === 0 &&
+    actionProperties.length === 0;
+  const workerSource = !hasWorkers
+    ? undefined
+    : isMinimalWorker
+      ? `${preamble}
+  return {
+    next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
+    invariants: _invs,
+    actionProperties: undefined,
+    taken: C,
+    composed: G,
+    constraints: [],
+    actionConstraints: [],
+    createWorkerEmit: ${workerEmitCode},
+    decode: (cursor) => {
+      d = cursor.data;
+      i = cursor.position;
+      ${decodeBody}
+    },
+  };`
+      : `${preamble}
+  return {
+    next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
+    invariants: _invs,
+    actionProperties: ${actionPropertyCode},
+    taken: C,
+    composed: G,
+    constraints: [${constraintCodes.join(", ")}],
+    actionConstraints: [${actionConstraintCodes.join(", ")}],
+    encode: (state, arena) => {
+      ${unpack(stateWriterCode)}
+      W = arena;
+      arena.start = arena.size;
+      if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
+      d = arena.data;
+      n = arena.size;
+      ${stateWriterCode}
+      while ((n & 3) !== 0) d[n++] = 0;
+      arena.size = n;
+    },
+    hash: (state, arena, hash) => {
+      ${unpack(hashWriterCode)}
       ${
-        isStateSliceUsed
-          ? `Y = d; e++; X[0] = i; ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")} cursor.position = (i + 3) & ~3; ${
-              isDecodeInPlace
-                ? `${readers.map((_value, index) => `E[${index}] = value${index};`).join(" ")} return E;`
-                : `E = [${readers.map((_value, index) => `value${index}`).join(", ")}]; return E;`
-            }`
-          : isDecodeInPlace
-            ? `${readers.map((reader, index) => `E[${index}] = ${reader};`).join(" ")} cursor.position = (i + 3) & ~3; return E;`
-            : `const out = [${readers.join(", ")}]; cursor.position = (i + 3) & ~3; return out;`
+        isHashUsingArena
+          ? `W = arena; arena.start = arena.size; if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena); d = arena.data; n = arena.size;`
+          : ""
       }
+      ${hashInitCode}
+      ${hashWriterCode}
+      ${isHashUsingArena ? "arena.size = arena.start;" : ""}
+      hash[0] = a;
+      hash[1] = b;
+    },
+    createWorkerEmit: ${workerEmitCode},
+    decode: (cursor) => {
+      d = cursor.data;
+      i = cursor.position;
+      ${decodeBody}
     },
     writeKey: (state, arena) => {
       ${unpack(keyCode)}
@@ -10318,7 +10501,12 @@ const compileSpec = (
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
   const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
-  return { ...runSource(code, program.level, program.plains.recPoolList), liveBindings, code };
+  return {
+    ...runSource(code, program.level, program.plains.recPoolList),
+    liveBindings,
+    code,
+    workerSource,
+  };
 };
 
 const getCodeInputs = (
@@ -10347,12 +10535,30 @@ const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
   const hasIndices = oldIndices.length > 0;
-  const hashes = new Int32Array(oldHashes.length * 2);
+  const sharedHashes =
+    table.sharedHashes !== undefined
+      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
+      : undefined;
+  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
   const indices = hasIndices ? new Int32Array(oldIndices.length * 2) : oldIndices;
   const mask = table.mask * 2 + 1;
+  const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
+  table.sharedHashes = sharedHashes;
   table.indices = indices;
   table.mask = mask;
+  if (!hasIndices) {
+    for (let position = 0; position < oldHashes.length; position += 2) {
+      const low = oldHashes[position];
+      const high = oldHashes[position + 1];
+      if (low === 0 && high === 0) continue;
+      let base = (low & mask) << 1;
+      while (hashes[base] !== 0 || hashes[base + 1] !== 0) base = (base + 2) & mask2;
+      hashes[base] = low;
+      hashes[base + 1] = high;
+    }
+    return;
+  }
   for (let position = 0; position < oldHashes.length; position += 2) {
     const low = oldHashes[position];
     const high = oldHashes[position + 1];
@@ -10362,7 +10568,7 @@ const growTable = (table: StateTable) => {
     const base = slot << 1;
     hashes[base] = low;
     hashes[base + 1] = high;
-    if (hasIndices) indices[slot] = oldIndices[position >> 1];
+    indices[slot] = oldIndices[position >> 1];
   }
 };
 
@@ -10551,7 +10757,8 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const CHUNK_STATES = 512;
+const CHUNK_STATES = 2048;
+const WORKER_HANDOFF_CHUNK = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -10625,12 +10832,19 @@ const search = (
   const isTakingSteps = takers.some((taken) => taken.length > 0);
   const stepAtoms = getStepAtoms(check.liveness ?? []);
   const stepPositions = atoms.flatMap((atom, position) => (stepAtoms.has(atom) ? [position] : []));
+  const isPathKept =
+    check.isDeadlockChecked ||
+    check.invariants.length > 0 ||
+    check.actionProperties.length > 0 ||
+    (check.liveness !== undefined && check.livenessCheck !== "off");
+  const hasTableIndices = isPathKept || check.liveness !== undefined;
   const compiled = compileSpec(
     program,
     check,
     atoms,
     stepPositions,
     isTakingSteps ? actions : undefined,
+    hasTableIndices,
   );
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
@@ -10659,11 +10873,6 @@ const search = (
   };
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
-  const isPathKept =
-    check.isDeadlockChecked ||
-    check.invariants.length > 0 ||
-    check.actionProperties.length > 0 ||
-    (check.liveness !== undefined && check.livenessCheck !== "off");
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
   const fingerprints = Array.from({ length: 256 }, () => ({
     pages: new Array<Int32Array>(),
@@ -10673,10 +10882,14 @@ const search = (
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
-  const hasTableIndices = isPathKept || check.liveness !== undefined;
   const isIndexReadOnAdd = check.liveness !== undefined;
+  const isSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
+  const initialSharedHashes = isSharedHashes
+    ? new Int32Array(new SharedArrayBuffer((2 << 17) * 4))
+    : undefined;
   const table: StateTable = {
-    hashes: new Int32Array(2 << 17),
+    hashes: initialSharedHashes ?? new Int32Array(2 << 17),
+    sharedHashes: initialSharedHashes,
     indices: new Int32Array(hasTableIndices ? 1 << 17 : 0),
     mask: (1 << 17) - 1,
     zeroIndex: -1,
@@ -11148,6 +11361,10 @@ const search = (
           depth: startDepth + dispatchLevel,
           bytes: inputBytes,
           byteLength,
+          ...(table.sharedHashes !== undefined && {
+            coordHashes: table.sharedHashes,
+            coordMask: table.mask,
+          }),
           ...(recycledOutput !== undefined && {
             recycledRecords: recycledOutput.records,
             recycledBytes: recycledOutput.bytes,
@@ -11171,6 +11388,10 @@ const search = (
       }
       const records = result.records;
       const bytes = result.bytes;
+      const srcWords = new Int32Array(bytes.buffer);
+      let hashes = table.hashes;
+      let mask = table.mask;
+      let mask2 = (mask << 1) | 1;
       let record = 0;
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
@@ -11186,27 +11407,79 @@ const search = (
         let newStates = 0;
         for (let sent = 0; sent < sentStates; sent++) {
           const length = records[record++];
-          keyHash[0] = records[record++];
-          keyHash[1] = records[record++];
-          if (findState(true) === -1) {
+          const low = records[record++];
+          const high = records[record++];
+          let isNew = false;
+          if (low === 0 && high === 0) {
+            if (table.zeroIndex === -1) {
+              table.zeroIndex = statistics.distinct;
+              if (++statistics.distinct * 2 > mask + 1) {
+                growTable(table);
+                hashes = table.hashes;
+                mask = table.mask;
+                mask2 = (mask << 1) | 1;
+              }
+              isNew = true;
+            }
+          } else if (!hasTableIndices) {
+            for (let slotBase = (low & mask) << 1; ; slotBase = (slotBase + 2) & mask2) {
+              const storedLow = hashes[slotBase];
+              if (storedLow === low && hashes[slotBase + 1] === high) break;
+              if (storedLow === 0 && hashes[slotBase + 1] === 0) {
+                hashes[slotBase] = low;
+                hashes[slotBase + 1] = high;
+                if (++statistics.distinct * 2 > mask + 1) {
+                  growTable(table);
+                  hashes = table.hashes;
+                  mask = table.mask;
+                  mask2 = (mask << 1) | 1;
+                }
+                isNew = true;
+                break;
+              }
+            }
+          } else {
+            for (let slot = low & mask; ; slot = (slot + 1) & mask) {
+              const slotBase = slot << 1;
+              const storedLow = hashes[slotBase];
+              if (storedLow === low && hashes[slotBase + 1] === high) break;
+              if (storedLow === 0 && hashes[slotBase + 1] === 0) {
+                hashes[slotBase] = low;
+                hashes[slotBase + 1] = high;
+                table.indices[slot] = statistics.distinct;
+                if (++statistics.distinct * 2 > mask + 1) {
+                  growTable(table);
+                  hashes = table.hashes;
+                  mask = table.mask;
+                  mask2 = (mask << 1) | 1;
+                }
+                isNew = true;
+                break;
+              }
+            }
+          }
+          if (isNew) {
             keys.start = keys.size;
             if (keys.size + Math.max(length, RESERVED_BYTES) > keys.data.length) addPage(keys);
-            const data = keys.data;
-            for (let offset = 0; offset < length; offset++) {
-              data[keys.size + offset] = bytes[byte + offset];
+            const dstWords = keys.words;
+            const wDst = keys.size >> 2;
+            const wSrc = byte >> 2;
+            const wLen = length >> 2;
+            for (let offset = 0; offset < wLen; offset++) {
+              dstWords[wDst + offset] = srcWords[wSrc + offset];
             }
             pushWord(starts, keys.size);
             pushWord(pageIndexes, keys.pages.length - 1);
             keys.size += length;
             newStates++;
-            statistics.depth = Math.max(statistics.depth, level.depth + 1);
+            if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
             if (startDepth + levelStarts.length === level.depth + 1) {
               levelStarts.push(statistics.distinct - 1);
             }
           }
           byte += length;
         }
-        outDegrees[Math.min(newStates, OUT_DEGREE_BUCKETS - 1)]++;
+        outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
         if ((index & 63) === 63) {
           check.reportProgress?.(
@@ -11308,12 +11581,12 @@ const search = (
           Math.max(statistics.distinct - index - 2, 0),
           statistics.depth,
         );
-        if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
+        if (pool && statistics.distinct - index - 1 >= WORKER_HANDOFF_CHUNK * pool.count) {
           if (!isPoolLoaded) {
             const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
             pool.load({
               code: {
-                source: compiled.code.source,
+                source: compiled.workerSource ?? compiled.code.source,
                 inputs: { ...compiled.code.inputs, recPools: frozenPools },
               },
               fingerprinter:
@@ -11393,12 +11666,12 @@ const search = (
           Math.max(statistics.distinct - index - 2, 0),
           statistics.depth,
         );
-        if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
+        if (pool && statistics.distinct - index - 1 >= WORKER_HANDOFF_CHUNK * pool.count) {
           if (!isPoolLoaded) {
             const frozenPools = program.plains.recPoolList.map((recPool) => recPool.toData(true));
             pool.load({
               code: {
-                source: compiled.code.source,
+                source: compiled.workerSource ?? compiled.code.source,
                 inputs: { ...compiled.code.inputs, recPools: frozenPools },
               },
               fingerprinter:

@@ -1,18 +1,20 @@
 import { TlaZenonError } from "../../errors";
 import { difference, IN_ID, isApp, isDisjoint, isMeta, isRelation, union, type Expr } from "./expr";
 import { getLimitFailure, type Limits } from "./limits";
-import { EMPTY_QUEUE, getQueueHead, removeNode, type Node, type Queue } from "./node";
+import { cloneQueue, EMPTY_QUEUE, getQueueHead, removeNode, type Node, type Queue } from "./node";
 import type { Definition } from "./parse";
 import type { Hypothesis } from "./phrase";
 import type { Proof, Rule } from "./proof";
 import { addNodes, type SearchContext } from "./rules";
+
+const EMPTY_BRANCH: Expr[] = [];
 
 const isTrivial = (context: SearchContext, formula: Expr) =>
   formula.kind === "true" ||
   (formula.kind === "not" && formula.args[0].kind === "false") ||
   (isRelation(formula) &&
     formula.args[0] === formula.args[1] &&
-    context.relations.isReflexive(formula.symbol));
+    context.relations.isReflexiveById(formula.symbolId));
 
 const reduceBranch = (context: SearchContext, branch: Expr[]) => {
   const length = branch.length;
@@ -31,15 +33,17 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
         formula.args[0].args[1].symbol === "TLA.emptyset") ||
       index.isMember(formula)
     ) {
-      return [];
+      return EMPTY_BRANCH;
     }
-    const atom = formula.kind === "not" ? formula.args[0] : formula;
-    if (isRelation(atom) && relations.isSymmetric(atom.symbol)) {
-      const swapped = exprs.eapp2ById(atom.symbol, atom.symbolId, atom.args[1], atom.args[0]);
-      const reversed = formula.kind === "not" ? exprs.enot(swapped) : swapped;
-      return index.isMember(reversed) ? [] : [formula];
+    const isNeg = formula.kind === "not";
+    const atom = isNeg ? formula.args[0] : formula;
+    if (isRelation(atom) && relations.isSymmetricById(atom.symbolId)) {
+      const swapped = exprs.peekApp2ById(atom.symbolId, atom.args[1], atom.args[0]);
+      if (swapped === undefined) return branch;
+      const reversed = isNeg ? exprs.peekNot(swapped) : swapped;
+      return reversed !== undefined && index.isMember(reversed) ? EMPTY_BRANCH : branch;
     }
-    return [formula];
+    return branch;
   }
   const kept: Expr[] = [];
   for (let position = 0; position < length; position++) {
@@ -55,11 +59,18 @@ const reduceBranch = (context: SearchContext, branch: Expr[]) => {
     )
       continue;
     if (index.isMember(formula) || kept.includes(formula)) continue;
-    const atom = formula.kind === "not" ? formula.args[0] : formula;
-    if (isRelation(atom) && relations.isSymmetric(atom.symbol)) {
-      const swapped = exprs.eapp2ById(atom.symbol, atom.symbolId, atom.args[1], atom.args[0]);
-      const reversed = formula.kind === "not" ? exprs.enot(swapped) : swapped;
-      if (!index.isMember(reversed) && !kept.includes(reversed)) kept.push(formula);
+    const isNeg = formula.kind === "not";
+    const atom = isNeg ? formula.args[0] : formula;
+    if (isRelation(atom) && relations.isSymmetricById(atom.symbolId)) {
+      const swapped = exprs.peekApp2ById(atom.symbolId, atom.args[1], atom.args[0]);
+      if (swapped === undefined) {
+        kept.push(formula);
+        continue;
+      }
+      const reversed = isNeg ? exprs.peekNot(swapped) : swapped;
+      if (reversed === undefined || (!index.isMember(reversed) && !kept.includes(reversed))) {
+        kept.push(formula);
+      }
       continue;
     }
     kept.push(formula);
@@ -232,7 +243,7 @@ export const search = (
   let formGoalnesses: number[] | undefined = initialGoalnesses;
   let formGoalness = 0;
   let formIndex = 0;
-  let queue = EMPTY_QUEUE;
+  let queue = cloneQueue(EMPTY_QUEUE);
 
   const makeResult = (searchNode: Node, states: BranchState[]): Proof => {
     let conclusions: Expr[] = [];
@@ -269,9 +280,16 @@ export const search = (
     for (;;) {
       const open = findOpenBranch(currentNode, currentStates);
       if (open !== undefined) {
+        let hasOtherOpen = false;
+        for (let branchIndex = 0; branchIndex < currentStates.length; branchIndex++) {
+          if (branchIndex !== open && currentStates[branchIndex] === "open") {
+            hasOtherOpen = true;
+            break;
+          }
+        }
         stack.push({
           node: currentNode,
-          queue: currentQueue,
+          queue: hasOtherOpen ? cloneQueue(currentQueue) : EMPTY_QUEUE,
           states: currentStates,
           current: open,
         });
@@ -317,7 +335,7 @@ export const search = (
       formIndex++;
       if (isTrivial(context, formula)) continue;
       index.add(formula, goalness);
-      queue = addNodes(context, queue, formula, goalness);
+      addNodes(context, queue, formula, goalness);
       continue;
     }
     const head = getQueueHead(queue);
@@ -334,10 +352,8 @@ export const search = (
     }
     for (;;) {
       statistics.inferences++;
-      const removed = removeNode(queue);
-      if (removed === undefined) return "exhausted";
-      queue = removed[1];
-      const popped = removed[0];
+      const popped = removeNode(queue);
+      if (popped === undefined) return "exhausted";
       if (popped.materialize !== undefined) popped.materialize(popped);
       const branches = popped.branches;
       const branchCount = branches.length;

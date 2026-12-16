@@ -29,6 +29,7 @@ import {
   findGlobalName,
   getChoiceElements,
   getDeferredValue,
+  getStartupValue,
   getOperatorCode,
   getDomainOperator,
   getFieldSelector,
@@ -938,7 +939,7 @@ const compileExpression = (
         throw new Unsupported(`the definition ${expression.name}`);
       }
       const id = environment.facts.ids.get(definition);
-      const startup = id === undefined ? undefined : environment.startupValues[id];
+      const startup = getStartupValue(definition, environment);
       if (startup !== undefined) return addReference(unit, startup);
       const callee = getNativeOperator(unit.registry, {
         kind: "Closure",

@@ -394,8 +394,6 @@ export const mapAccumulate = <State, Item, Result>(
 interface MappedPrefix<State> {
   state: State;
   hyp: Hyp | undefined;
-  parent: MappedPrefix<State> | undefined;
-  contextLen: number;
   firstKey: Hyp | undefined;
   firstNext: MappedPrefix<State> | undefined;
   next: WeakMap<Hyp, MappedPrefix<State>> | undefined;
@@ -408,8 +406,6 @@ export const createContextMap = <State>(
   const empty: MappedPrefix<State> = {
     state: initial,
     hyp: undefined,
-    parent: undefined,
-    contextLen: 0,
     firstKey: undefined,
     firstNext: undefined,
     next: undefined,
@@ -417,23 +413,24 @@ export const createContextMap = <State>(
   return (keys: Hyp[], inputs = keys) => {
     let prefix = empty;
     const count = keys.length;
+    const context: Hyp[] = [];
     for (let index = 0; index < count; index++) {
       const key = keys[index];
       if (prefix.firstKey === key) {
         prefix = prefix.firstNext as MappedPrefix<State>;
+        if (prefix.hyp !== undefined) context.push(prefix.hyp);
         continue;
       }
       const known = prefix.next?.get(key);
       if (known !== undefined) {
         prefix = known;
+        if (prefix.hyp !== undefined) context.push(prefix.hyp);
         continue;
       }
       const [state, hyp] = step(prefix.state, inputs[index], key);
       const mapped: MappedPrefix<State> = {
         state,
         hyp,
-        parent: prefix,
-        contextLen: prefix.contextLen + (hyp !== undefined ? 1 : 0),
         firstKey: undefined,
         firstNext: undefined,
         next: undefined,
@@ -446,17 +443,7 @@ export const createContextMap = <State>(
         prefix.next.set(key, mapped);
       }
       prefix = mapped;
-    }
-    const len = prefix.contextLen;
-    const context: Hyp[] = [];
-    context.length = len;
-    let cursor = len - 1;
-    for (
-      let node: MappedPrefix<State> | undefined = prefix;
-      node !== undefined;
-      node = node.parent
-    ) {
-      if (node.hyp !== undefined) context[cursor--] = node.hyp;
+      if (hyp !== undefined) context.push(hyp);
     }
     return { state: prefix.state, context };
   };

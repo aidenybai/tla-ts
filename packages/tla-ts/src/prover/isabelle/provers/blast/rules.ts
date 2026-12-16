@@ -15,7 +15,7 @@ import {
 } from "../../pure/tactic";
 import { dummyT, mkApp, mkConst } from "../../pure/term";
 import { assumption, rotateRule, rs, rsn, type Thm } from "../../pure/thm";
-import { gensym, type BlastState } from "./state";
+import { nextSkolemId, type BlastState } from "./state";
 import {
   FALSE_NAME,
   GOAL_NAME,
@@ -68,7 +68,7 @@ const deleteConcl = (state: BlastState, prems: readonly BlastTerm[]): BlastTerm[
 const skoPrem = (skolems: BlastTerm[], prem: BlastTerm): BlastTerm => {
   const body = destConstApp(prem, "Pure.all");
   if (body?.kind !== "Abs") return prem;
-  const skolem = mkBlastSkolem("", []);
+  const skolem = mkBlastSkolem(0, []);
   skolems.push(skolem);
   return skoPrem(skolems, blastSubstBound(skolem, body.body));
 };
@@ -207,6 +207,7 @@ class InstantiatedRule implements TableauRule {
       vars.push(
         mkBlastVar({
           value: index === this.template.concl ? mkBlastConst(FALSE_NAME) : undefined,
+          stamp: 0,
         }),
       );
     this.vars = vars;
@@ -247,6 +248,8 @@ const getRuleTemplate = (state: BlastState, rule: Thm, isIntro: boolean) => {
   return template;
 };
 
+const EMPTY_SKOLEMS: readonly BlastTerm[] = [];
+
 const instantiateRule = (
   state: BlastState,
   vars: readonly VarRef[],
@@ -254,12 +257,14 @@ const instantiateRule = (
   isIntro: boolean,
 ): TableauRule | undefined => {
   const template = getRuleTemplate(state, rule, isIntro);
+  if (template.major === undefined) return undefined;
+  if (template.skolems === 0) {
+    return new InstantiatedRule(state, rule, isIntro, template, template.major, EMPTY_SKOLEMS);
+  }
   const skolems: BlastTerm[] = [];
   for (let slot = 0; slot < template.skolems; slot += 1)
-    skolems.push(mkBlastSkolem(gensym(state, "S"), vars));
-  return template.major === undefined
-    ? undefined
-    : new InstantiatedRule(state, rule, isIntro, template, template.major, skolems);
+    skolems.push(mkBlastSkolem(nextSkolemId(state), vars));
+  return new InstantiatedRule(state, rule, isIntro, template, template.major, skolems);
 };
 
 const isVarForm = (state: BlastState, term: BlastTerm) =>
