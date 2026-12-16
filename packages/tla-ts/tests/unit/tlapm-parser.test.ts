@@ -787,6 +787,45 @@ describe("tlapm ships an obligation whose frontend fails", () => {
     expect(result.stderr).toContain("@!!reason:ENABLEDaxioms depends on assumptions of level > 1");
   });
 
+  it.each([
+    [
+      "a defined assumption",
+      "P == (x' = 1) <=> FALSE\nTHEOREM ASSUME P PROVE (ENABLED (x' = 1)) <=> (ENABLED FALSE) BY ENABLEDaxioms DEF P",
+    ],
+    [
+      "a cited assumption",
+      "ASSUME P == (x' = 1) <=> FALSE\nTHEOREM (ENABLED (x' = 1)) <=> (ENABLED FALSE) BY ONLY P, ENABLEDaxioms",
+    ],
+    [
+      "a pragma",
+      "P == (x' = 1) <=> FALSE (*{ by (prover:\"enabledaxioms\") }*)\nTHEOREM ASSUME P PROVE (ENABLED (x' = 1)) <=> (ENABLED FALSE) OBVIOUS",
+    ],
+    [
+      "a USE step",
+      "THEOREM ASSUME (x' = 1) <=> FALSE PROVE (ENABLED (x' = 1)) <=> (ENABLED FALSE)\n<1> USE ENABLEDaxioms\n<1> USE (ENABLED (x' = 1)) <=> (ENABLED FALSE)\n<1> HIDE ENABLEDaxioms\n<1> QED OBVIOUS",
+    ],
+    [
+      "a module USE",
+      "ASSUME P == (x' = 1) <=> FALSE\nUSE P\nUSE ENABLEDaxioms\nUSE (ENABLED (x' = 1)) <=> (ENABLED FALSE)\nHIDE ENABLEDaxioms\nTHEOREM (ENABLED (x' = 1)) <=> (ENABLED FALSE) OBVIOUS",
+    ],
+  ])("checks an action premise in %s before applying ENABLEDaxioms", (_name, proof) => {
+    const directory = writeModule(
+      "Test",
+      `---- MODULE Test ----\nEXTENDS TLAPS\nVARIABLE x\n${proof}\n====\n`,
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.stderr).toContain("@!!reason:ENABLEDaxioms depends on assumptions of level > 1");
+  });
+
+  it("respects a hidden module premise before applying ENABLEDaxioms", () => {
+    const directory = writeModule(
+      "Test",
+      "---- MODULE Test ----\nEXTENDS TLAPS\nVARIABLE x\nASSUME P == x' = x'\nUSE P\nHIDE P\nTHEOREM ASSUME (x = 1) <=> FALSE PROVE (ENABLED (x = 1)) <=> (ENABLED FALSE) BY ENABLEDaxioms\n====\n",
+    );
+    const result = runTlapmIn(directory, [...PROVE, "--method", "zenon", "Test.tla"]);
+    expect(result.stderr).toContain("[INFO]: All 3 obligations proved.");
+  });
+
   it("keeps a parameter under ENABLED at state level for ENABLEDaxioms", () => {
     const directory = writeModule(
       "Test",

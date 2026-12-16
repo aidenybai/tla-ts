@@ -1,4 +1,5 @@
 import { TlaMethodError, TlapmBugError, TlaProverError } from "../../errors";
+import { getAssumptionLevel } from "../../obligations/enabled-axioms";
 import {
   getCitedDefinition,
   type Expr,
@@ -258,6 +259,7 @@ const getCitedMethods = (sequent: Sequent) => {
 
 export interface MethodObligation {
   sequent: Sequent;
+  isEnabledAxiomsSound?: boolean;
   method?: OldMethod;
 }
 
@@ -273,7 +275,17 @@ export const findMethods = (obligation: MethodObligation, defaultMethods = DEFAU
     if (FRONTENDS.has(method.prover)) frontends.add(method.prover);
     else provers.push(method);
   }
-  return { frontends, provers: provers.length > 0 ? provers : defaultMethods };
+  // Deviation from tlapm: USE can itself require a proof under ENABLEDaxioms.
+  const isEnabledAxiomsSound =
+    obligation.isEnabledAxiomsSound ??
+    (frontends.has("enabledaxioms") && getAssumptionLevel(obligation.sequent.context) > 1
+      ? false
+      : undefined);
+  return {
+    frontends,
+    provers: provers.length > 0 ? provers : defaultMethods,
+    isEnabledAxiomsSound,
+  };
 };
 
 const DEFAULT_METHOD_NAMES = new Map([

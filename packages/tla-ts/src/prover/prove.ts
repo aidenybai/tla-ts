@@ -368,7 +368,7 @@ const proveWithBackends = async (
       timeLimitMs: method.timeLimitMs * run.settings.stretch,
     })),
   };
-  const fingerprint = getFingerprint(obligation, methods.frontends);
+  const fingerprint = getFingerprint(obligation, methods);
   const earlier = run.lastByFingerprint.get(fingerprint.key);
   run.lastByFingerprint.set(fingerprint.key, index);
   await (earlier === undefined ? undefined : run.running.get(earlier));

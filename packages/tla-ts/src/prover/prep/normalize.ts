@@ -222,7 +222,6 @@ const expandEnabledCdot = (
 
 interface ExpandedObligation extends MethodObligation {
   locus?: Locus;
-  isEnabledAxiomsSound?: boolean;
 }
 
 export const normalizeExpand = (
@@ -233,7 +232,7 @@ export const normalizeExpand = (
   expandEnabledCdot(
     normalizeSequent(expandDefs(obligation.sequent)),
     obligation.locus,
-    obligation.isEnabledAxiomsSound,
+    methods.isEnabledAxiomsSound,
     methods.frontends,
     onWarning,
   );

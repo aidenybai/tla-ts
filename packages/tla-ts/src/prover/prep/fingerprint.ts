@@ -13,7 +13,7 @@ import { getLevelInfo } from "../../obligations/levels";
 import { isConstantDefinition } from "../../obligations/temporal";
 import { LEVEL_PREFIXES } from "./action";
 import { getMd5 } from "./md5";
-import { FRONTENDS } from "./methods";
+import { FRONTENDS, type findMethods } from "./methods";
 
 const BUILTIN_NUMBERS: Builtin[] = [
   "TRUE",
@@ -570,12 +570,13 @@ const getEnabledWitness = (sequent: Sequent) => {
 
 export const getFingerprint = (
   obligation: PrintedObligation,
-  frontends?: ReadonlySet<string>,
+  methods?: ReturnType<typeof findMethods>,
 ): ProofFingerprint => {
+  const frontends = methods?.frontends;
   let prefix = "";
   if (frontends !== undefined && frontends.size > 0) {
     for (const frontend of FRONTENDS) if (frontends.has(frontend)) prefix += `${frontend};`;
-    if (frontends.has("enabledaxioms")) prefix += String(obligation.isEnabledAxiomsSound);
+    if (frontends.has("enabledaxioms")) prefix += String(methods?.isEnabledAxiomsSound);
   }
   const sequent = obligation.sequent;
   const exact = computeFingerprint(sequent, frontends, prefix);

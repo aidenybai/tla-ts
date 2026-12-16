@@ -19,7 +19,7 @@ import {
   setDefinition,
   setExpression,
 } from "./generate";
-import { getContextLevel, getLevelInfo } from "./levels";
+import { getContextLevel, getExprLevel, getLevelInfo } from "./levels";
 import type { Proof, Step } from "./proof";
 
 interface CheckState {
@@ -63,6 +63,23 @@ const isDirective = (context: Hyp[], index: number, expression: Expr) => {
   return false;
 };
 
+// Deviation from tlapm: a bare reference to an action is an action-level assumption too.
+export const getAssumptionLevel = (context: Hyp[], stepLevels?: ReadonlyMap<Defn, number>) => {
+  let scope: Scope | undefined;
+  let level = 0;
+  for (let index = 0; index < context.length; index++) {
+    const hyp = context[index];
+    const previous = scope;
+    scope = adjoin(scope, hyp);
+    if (hyp.kind !== "Fact" || hyp.visibility !== "Visible" || hyp.expression.kind === "At")
+      continue;
+    const target = getTarget(context, index, hyp.expression);
+    const proved = target?.kind === "Defn" ? stepLevels?.get(target.definition) : undefined;
+    level = Math.max(level, proved ?? getExprLevel(previous, hyp.expression));
+  }
+  return level;
+};
+
 const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking: boolean) => {
   let isUsed = false;
   const stepLevels = new Map<Defn, number>();
@@ -92,28 +109,7 @@ const visitTheorem = (context: Hyp[], proof: Proof, onWarning: Warn, isChecking:
       return innerProof;
     }
     if (isOnly && !isFound) return { ...innerProof, isEnabledAxiomsSound: true };
-    let scope: Scope | undefined;
-    let level = 0;
-    for (let index = 0; index < innerContext.length; index++) {
-      const hyp = innerContext[index];
-      const previous = scope;
-      scope = adjoin(scope, hyp);
-      if (hyp.kind !== "Fact" || hyp.visibility !== "Visible" || hyp.expression.kind === "At")
-        continue;
-      const target = getTarget(innerContext, index, hyp.expression);
-      if (!target) {
-        level = Math.max(level, getLevelInfo(previous, hyp.expression).level);
-        continue;
-      }
-      if (!isOnly && target.kind === "Fact" && target.visibility === "Visible")
-        throw new TlapmBugError();
-      if (
-        target.kind === "Defn" &&
-        target.definition.kind === "Operator" &&
-        target.visibility === "Visible"
-      )
-        level = Math.max(level, stepLevels.get(target.definition) ?? 0);
-    }
+    const level = getAssumptionLevel(innerContext, stepLevels);
     if (!isOnly) state.level = Math.max(state.level, level);
     if (!isFound || level <= 1) return { ...innerProof, isEnabledAxiomsSound: true };
     onWarning(

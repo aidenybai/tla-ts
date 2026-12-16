@@ -33,6 +33,7 @@ import {
   type ModuleUnit,
   type Mule,
 } from "./module";
+import { setDefinition, setExpression } from "./generate";
 import { getUnique, type Counter, type Proof } from "./proof";
 import type { createSimplifier } from "./simplify";
 import {
@@ -515,10 +516,19 @@ export const normalize = (
         emit({ ...unit, name, sequent, proof: simplified });
         continue;
       }
-      case "Mutate":
+      case "Mutate": {
         pipeline.latestModules = modules;
-        emit({ ...unit, usable: pipeline.anonymizer.usable(current, unit.usable) });
+        const usable = pipeline.anonymizer.usable(current, unit.usable);
+        emit({ ...unit, usable });
+        if (unit.mode === "Hide" && module.isImportant) {
+          let context = getScopeHyps(current);
+          for (const def of usable.defs) context = setDefinition("Hidden", context, def);
+          for (const fact of usable.facts)
+            context = setExpression(pipeline.onWarning, "Hidden", fact, context);
+          current = adjoinAll(undefined, context);
+        }
         continue;
+      }
       case "Submod":
         emit({ ...unit, module: normalize(pipeline, modules, current, unit.module) });
         continue;
